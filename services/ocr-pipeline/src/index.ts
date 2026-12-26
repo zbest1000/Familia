@@ -19,19 +19,23 @@
 // modules load so auto-instrumentation can patch them.
 import "@familia/observability/init";
 
-import { PrismaClient } from "@prisma/client";
-import { type Job, Worker } from "bullmq";
+import { type Job, UnrecoverableError, Worker } from "bullmq";
 import IORedis from "ioredis";
 import pino from "pino";
 
+import { DocumentStore } from "./documents.js";
 import { extract, shutdownExtractor } from "./extract.js";
 import { readDocument, storageInfo } from "./storage.js";
 
 const log = pino({ name: "ocr-pipeline" });
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
+// The API reads the same variable: they must agree on the name.
+const QUEUE_NAME = process.env.OCR_QUEUE_NAME ?? "ocr-extraction";
 
 type OcrJob = {
   documentId: string;
+  /** Who the document belongs to. The worker can reach only this user's documents. */
+  userId: string;
 };
 
 function buildRedisOptions() {
@@ -47,8 +51,9 @@ function buildRedisOptions() {
   } as const;
 }
 
+// First, so that a missing URL stops the worker before it takes any job.
+const documents = new DocumentStore(process.env.WORKER_DATABASE_URL);
 const connection = new IORedis(buildRedisOptions());
-const prisma = new PrismaClient();
 
 connection.on("connect", () =>
   log.info({ tls: REDIS_URL.startsWith("rediss://") }, "redis connected"),
@@ -57,12 +62,14 @@ connection.on("error", (e) => log.warn({ err: e.message }, "redis error"));
 
 export function startOcrWorker() {
   const worker = new Worker<OcrJob>(
-    "ocr-extraction",
+    QUEUE_NAME,
     async (job: Job<OcrJob>) => {
-      const { documentId } = job.data;
+      const { documentId, userId } = job.data;
       log.info({ jobId: job.id, documentId, attempt: job.attemptsMade + 1 }, "starting extraction");
 
-      const doc = await prisma.vaultDocument.findUnique({ where: { id: documentId } });
+      if (!userId) throw new UnrecoverableError("the job names no owner for the document");
+      const owned = { documentId, userId };
+      const doc = await documents.find(owned);
       if (!doc) {
         log.warn({ documentId }, "document not found, skipping");
         return { ok: false, reason: "document_not_found" };
@@ -78,10 +85,7 @@ export function startOcrWorker() {
         result.rawText.replace(/\s+/g, " ").trim().length > 0 || result.analytes.length > 0;
 
       if (!hasUseful) {
-        await prisma.vaultDocument.update({
-          where: { id: documentId },
-          data: { extractionState: "extraction_unavailable" },
-        });
+        await documents.markUnavailable(owned);
         log.warn({ documentId }, "no usable text extracted; marking unavailable");
         return { ok: false, reason: "no_text" };
       }
@@ -107,27 +111,11 @@ export function startOcrWorker() {
         analytes: result.analytes,
       };
 
-      await prisma.$transaction(async (tx) => {
-        await tx.stagedExtraction.upsert({
-          where: { documentId },
-          update: {
-            kind,
-            data,
-            modelVersion: result.modelVersion,
-            overallConfidence,
-          },
-          create: {
-            documentId,
-            kind,
-            data,
-            modelVersion: result.modelVersion,
-            overallConfidence,
-          },
-        });
-        await tx.vaultDocument.update({
-          where: { id: documentId },
-          data: { extractionState: "review_pending", extractionConfidence: overallConfidence },
-        });
+      await documents.stageForReview(owned, {
+        kind,
+        data,
+        modelVersion: result.modelVersion,
+        overallConfidence,
       });
 
       log.info(
@@ -187,7 +175,7 @@ if (isEntry) {
     await worker.close();
     await shutdownExtractor();
     await connection.quit();
-    await prisma.$disconnect();
+    await documents.close();
     process.exit(0);
   };
   process.on("SIGTERM", () => void shutdown("SIGTERM"));

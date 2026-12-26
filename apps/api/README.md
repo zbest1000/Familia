@@ -8,8 +8,15 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 - Auth controller stub (`POST /auth/signup/start`) — full sign-up flow lands in Sprint 1
 - Users controller stub (`GET /users/me` reads `X-User-Id` until auth lands)
 - Modules: Auth, Users, Family, Consent, HealthRecords, Audit (most are placeholders that import the engine + state machines)
-- PrismaService wired; schema lives at `prisma/schema.prisma`
+- Schema lives at `prisma/schema.prisma`
 - Audit writer wired against an `audit_entries` Postgres table
+
+## Database access
+
+- A signed-in user: `UserDbService.run(userId, (tx) => …)`. It is the only way to query. Row-level security limits each query to that user's rows, and no user means no rows.
+- Before a user is known (`auth/`) and the readiness check (`health/`): `SystemDbService`. ESLint and Nest modules keep it out of the rest of the API.
+- Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
+- Call file storage, queues and email outside `run`.
 
 ## Resilience contract
 

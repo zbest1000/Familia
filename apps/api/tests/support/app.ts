@@ -1,7 +1,7 @@
 import { Test } from "@nestjs/testing";
 
 import { AppModule } from "../../src/app.module";
-import { PrismaService } from "../../src/common/prisma.service";
+import { UserDbService } from "../../src/common/user-db.service";
 import { configureApp } from "../../src/configure-app";
 
 import type { TestDb } from "./db";
@@ -28,7 +28,7 @@ export async function createTestApp(db: TestDb): Promise<INestApplication> {
   configureApp(app, ["http://localhost:3001"]);
   try {
     await app.init();
-    await assertRestrictedConnection(app.get(PrismaService), db.appUrl);
+    await assertRestrictedConnection(app.get(UserDbService), db.appUrl);
   } catch (err) {
     await app.close();
     throw err;
@@ -36,17 +36,18 @@ export async function createTestApp(db: TestDb): Promise<INestApplication> {
   return app;
 }
 
-async function assertRestrictedConnection(prisma: PrismaService, appUrl: string): Promise<void> {
-  const [role] = await prisma.$queryRaw<
-    { name: string; superuser: boolean; bypass: boolean; owner: boolean }[]
-  >`
+async function assertRestrictedConnection(userDb: UserDbService, appUrl: string): Promise<void> {
+  const [role] = await userDb.run(
+    "any user",
+    (tx) => tx.$queryRaw<{ name: string; superuser: boolean; bypass: boolean; owner: boolean }[]>`
     SELECT rolname AS name, rolsuper AS superuser, rolbypassrls AS bypass,
       EXISTS (
         SELECT 1 FROM pg_class
         WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
           AND pg_has_role(relowner, 'MEMBER')
       ) AS owner
-    FROM pg_roles WHERE rolname = current_user`;
+    FROM pg_roles WHERE rolname = current_user`,
+  );
   const expected = decodeURIComponent(new URL(appUrl).username);
   if (!role || role.name !== expected || role.superuser || role.bypass || role.owner) {
     throw new Error(

@@ -1,13 +1,12 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerModule } from "@nestjs/throttler";
 
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { PrismaModule } from "./common/prisma.module";
 import { UserScopedThrottlerGuard } from "./common/throttler.guard";
-import { UserContextInterceptor } from "./common/user-context.interceptor";
 import { ConsentModule } from "./consent/consent.module";
 import { EmailModule } from "./email/email.module";
 import { ExportsModule } from "./exports/exports.module";
@@ -51,14 +50,6 @@ import { WearablesModule } from "./wearables/wearables.module";
     {
       provide: APP_GUARD,
       useClass: UserScopedThrottlerGuard,
-    },
-    {
-      // Wraps every request handler in an ALS scope carrying the user id
-      // → the PrismaService middleware sets `app.current_user_id` GUC
-      // → RLS policies in 20260427030000_rls_per_user enforce per-user
-      // visibility at the database layer.
-      provide: APP_INTERCEPTOR,
-      useClass: UserContextInterceptor,
     },
   ],
 })

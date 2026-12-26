@@ -13,7 +13,7 @@ metadata:
 spec:
   secretTargetRef:
     - parameter: addressFromConnectionString
-      name: familia-secrets
+      name: familia-notifier-secrets
       key: REDIS_URL
 ---
 apiVersion: keda.sh/v1alpha1

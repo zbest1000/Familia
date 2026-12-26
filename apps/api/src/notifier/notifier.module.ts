@@ -67,7 +67,8 @@ let ocrQueue: Queue | null = null;
           connection = new IORedis(buildRedisOptions(url));
           connection.on("error", (e) => log.warn(`redis error: ${e.message}`));
         }
-        ocrQueue = new Queue(OCR_QUEUE, {
+        // The worker reads the same variable: they must agree on the name.
+        ocrQueue = new Queue(config.get<string>("OCR_QUEUE_NAME", OCR_QUEUE), {
           connection,
           defaultJobOptions: {
             attempts: 3, // OCR is expensive; cap retries

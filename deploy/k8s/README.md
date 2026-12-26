@@ -57,6 +57,7 @@ You also need:
   CREATE ROLE worker_login LOGIN PASSWORD '…' IN ROLE familia_worker; -- worker-database-url
   ```
 
+- **One Secret per workload**, all defined in `02-external-secrets.yaml`: `familia-secrets` (API), `familia-ocr-worker-secrets`, `familia-notifier-secrets` and `familia-migration-secrets`. The OCR worker must never receive the API's database URLs.
 - A **`ClusterIssuer`** named `letsencrypt-prod` for cert-manager.
 - A container registry holding the four images (defaults assume GHCR at `ghcr.io/zbest1000/familia-{api,web,ocr-worker,notifier}`). Replace with your registry in the `image:` fields.
 

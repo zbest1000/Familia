@@ -8,10 +8,11 @@ import {
   selectMessageVariant,
   variantMayContainGeneticLanguage,
 } from "@familia/state-machines";
-import { ForbiddenException, Injectable, NotFoundException, Inject } from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException, Inject, Logger } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
+import { enqueueSaved } from "../notifier/enqueue";
 import { NOTIFIER_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 
 import type { CreateAlertDto } from "./dto";
@@ -21,20 +22,23 @@ import type {
   RelationshipClass,
   RelationshipType,
 } from "@familia/domain";
+import type { Prisma } from "@prisma/client";
 import type { Queue } from "bullmq";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
 @Injectable()
 export class AlertsService {
+  private readonly log = new Logger("AlertsService");
+
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly audit: AuditService,
     @Inject(NOTIFIER_QUEUE_TOKEN) private readonly notifier: Queue,
   ) {}
 
   async preview(dto: CreateAlertDto, meta: ReqMeta) {
-    const planned = await this.planRecipients(dto, meta);
+    const planned = await this.db.run(meta.actorUserId, (tx) => this.planRecipients(tx, dto, meta));
     return {
       type: dto.type,
       topic: dto.topic,
@@ -50,107 +54,123 @@ export class AlertsService {
   }
 
   async send(dto: CreateAlertDto, meta: ReqMeta) {
-    const { rendered, skipped, senderName } = await this.planRecipients(dto, meta);
+    const { created, contentHash, rendered, skipped, senderName } = await this.db.run(
+      meta.actorUserId,
+      async (tx) => {
+        const { rendered, skipped, senderName } = await this.planRecipients(tx, dto, meta);
 
-    const contentHash = createHash("sha256")
-      .update(
-        JSON.stringify({
-          type: dto.type,
-          topic: dto.topic,
-          recipients: rendered.map((r) => ({
-            rid: r.rid,
-            key: r.variantKey,
-            hash: createHash("sha256").update(r.text).digest("hex"),
-          })),
-        }),
-      )
-      .digest("hex");
+        const contentHash = createHash("sha256")
+          .update(
+            JSON.stringify({
+              type: dto.type,
+              topic: dto.topic,
+              recipients: rendered.map((r) => ({
+                rid: r.rid,
+                key: r.variantKey,
+                hash: createHash("sha256").update(r.text).digest("hex"),
+              })),
+            }),
+          )
+          .digest("hex");
 
-    // Persist alert + per-recipient rows + audit (one tx). All planning was
-    // done above by planRecipients.
-    void senderName; // already baked into rendered[].text
-    const created = await this.db.$transaction(async (tx) => {
-      const alert = await tx.alert.create({
-        data: {
-          senderUserId: meta.actorUserId,
-          type: dto.type,
-          topic: dto.topic,
-          personalNote: dto.personalNote ?? null,
-          disclosureMode: dto.disclosureMode,
-          state: "sent",
-          contentHash,
-          approvedAt: new Date(),
-          sentAt: new Date(),
-        },
-      });
-      for (const r of rendered) {
-        await tx.alertRecipient.create({
+        const created = await tx.alert.create({
           data: {
-            alertId: alert.id,
-            recipientUserId: r.rid,
-            relationshipClass: r.relationshipClass,
-            messageVariantKey: r.variantKey,
-            renderedMessage: r.text,
-            renderedMessageHash: createHash("sha256").update(r.text).digest("hex"),
-            state: "delivered",
-            deliveredAt: new Date(),
+            senderUserId: meta.actorUserId,
+            type: dto.type,
+            topic: dto.topic,
+            personalNote: dto.personalNote ?? null,
+            disclosureMode: dto.disclosureMode,
+            state: "sent",
+            contentHash,
+            approvedAt: new Date(),
+            sentAt: new Date(),
           },
         });
-      }
-      return alert;
-    });
+        for (const r of rendered) {
+          await tx.alertRecipient.create({
+            data: {
+              alertId: created.id,
+              recipientUserId: r.rid,
+              relationshipClass: r.relationshipClass,
+              messageVariantKey: r.variantKey,
+              renderedMessage: r.text,
+              renderedMessageHash: createHash("sha256").update(r.text).digest("hex"),
+              state: "delivered",
+              deliveredAt: new Date(),
+            },
+          });
+        }
 
-    // Audit transitions (drafting → previewing → queued → sent).
-    const transitions: Array<{
-      from: string | null;
-      to: string;
-      evt: AuditEventType;
-    }> = [
-      { from: null, to: "drafting", evt: "alert.created" },
-      { from: "drafting", to: "previewing", evt: "alert.previewed" },
-      { from: "previewing", to: "queued", evt: "alert.approved" },
-      { from: "queued", to: "sent", evt: "alert.sent" },
-    ];
-    for (const tr of transitions) {
-      await this.audit.write({
-        eventType: tr.evt,
-        subjectId: created.id,
-        actorUserId: meta.actorUserId,
-        targetUserId: meta.actorUserId,
-        fromState: tr.from,
-        toState: tr.to,
-        metadata: { type: dto.type, recipientCount: rendered.length, skipped: skipped.length },
-        policyVersion: POLICY_VERSION,
-        requestSource: "api",
-        clientIp: meta.clientIp ?? null,
-      });
-    }
+        // Audit transitions (drafting → previewing → queued → sent).
+        const transitions: Array<{
+          from: string | null;
+          to: string;
+          evt: AuditEventType;
+        }> = [
+          { from: null, to: "drafting", evt: "alert.created" },
+          { from: "drafting", to: "previewing", evt: "alert.previewed" },
+          { from: "previewing", to: "queued", evt: "alert.approved" },
+          { from: "queued", to: "sent", evt: "alert.sent" },
+        ];
+        for (const tr of transitions) {
+          await this.audit.write(
+            {
+              eventType: tr.evt,
+              subjectId: created.id,
+              actorUserId: meta.actorUserId,
+              targetUserId: meta.actorUserId,
+              fromState: tr.from,
+              toState: tr.to,
+              metadata: { recipientCount: rendered.length, skipped: skipped.length },
+              policyVersion: POLICY_VERSION,
+              requestSource: "api",
+              clientIp: meta.clientIp ?? null,
+            },
+            tx,
+          );
+        }
 
-    // Per-recipient deliver audits + enqueue zero-content push notifications.
-    for (const r of rendered) {
-      await this.audit.write({
-        eventType: "alert.delivered",
-        subjectId: created.id,
-        actorUserId: meta.actorUserId,
-        targetUserId: r.rid,
-        fromState: "queued",
-        toState: "delivered",
-        metadata: { variantKey: r.variantKey, relationshipClass: r.relationshipClass },
-        policyVersion: POLICY_VERSION,
-        requestSource: "api",
-        clientIp: meta.clientIp ?? null,
-      });
-      await this.notifier.add(
-        "alert.delivered",
-        {
-          channel: "push",
-          recipientUserId: r.rid,
-          copyKey: "push.alertReceived",
-          copyVars: { sender: senderName ?? "A family member" },
-        },
-        { jobId: `alert:${created.id}:${r.rid}` },
-      );
-    }
+        // Per-recipient deliver audits.
+        for (const r of rendered) {
+          await this.audit.write(
+            {
+              eventType: "alert.delivered",
+              subjectId: created.id,
+              actorUserId: meta.actorUserId,
+              targetUserId: r.rid,
+              fromState: "queued",
+              toState: "delivered",
+              metadata: { relationshipClass: r.relationshipClass },
+              policyVersion: POLICY_VERSION,
+              requestSource: "api",
+              clientIp: meta.clientIp ?? null,
+            },
+            tx,
+          );
+        }
+        return { created, contentHash, rendered, skipped, senderName };
+      },
+    );
+
+    // Zero-content push notifications. The alert is already in each inbox.
+    await Promise.all(
+      rendered.map((r) =>
+        enqueueSaved(
+          this.notifier,
+          {
+            name: "alert.delivered",
+            data: {
+              channel: "push",
+              recipientUserId: r.rid,
+              copyKey: "push.alertReceived",
+              copyVars: { sender: senderName ?? "A family member" },
+            },
+            jobId: `alert:${created.id}:${r.rid}`,
+          },
+          this.log,
+        ),
+      ),
+    );
 
     return {
       id: created.id,
@@ -168,50 +188,54 @@ export class AlertsService {
   }
 
   async listSent(meta: ReqMeta) {
-    return this.db.alert.findMany({
-      where: { senderUserId: meta.actorUserId },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      select: {
-        id: true,
-        type: true,
-        topic: true,
-        state: true,
-        disclosureMode: true,
-        sentAt: true,
-        createdAt: true,
-        recipients: {
-          select: {
-            recipientUserId: true,
-            relationshipClass: true,
-            messageVariantKey: true,
-            state: true,
-            openedAt: true,
-            acknowledgedAt: true,
+    return this.db.run(meta.actorUserId, (tx) =>
+      tx.alert.findMany({
+        where: { senderUserId: meta.actorUserId },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: {
+          id: true,
+          type: true,
+          topic: true,
+          state: true,
+          disclosureMode: true,
+          sentAt: true,
+          createdAt: true,
+          recipients: {
+            select: {
+              recipientUserId: true,
+              relationshipClass: true,
+              messageVariantKey: true,
+              state: true,
+              openedAt: true,
+              acknowledgedAt: true,
+            },
           },
         },
-      },
-    });
+      }),
+    );
   }
 
   async inbox(meta: ReqMeta) {
-    const rows = await this.db.alertRecipient.findMany({
-      where: { recipientUserId: meta.actorUserId },
-      orderBy: { id: "desc" },
-      take: 50,
-      include: {
-        alert: {
-          select: {
-            id: true,
-            senderUserId: true,
-            type: true,
-            topic: true,
-            disclosureMode: true,
-            sentAt: true,
+    const rows = await this.db.run(meta.actorUserId, (tx) =>
+      tx.alertRecipient.findMany({
+        where: { recipientUserId: meta.actorUserId },
+        orderBy: { id: "desc" },
+        take: 50,
+        include: {
+          alert: {
+            select: {
+              id: true,
+              senderUserId: true,
+              type: true,
+              topic: true,
+              disclosureMode: true,
+              sentAt: true,
+            },
           },
         },
-      },
-    });
+      }),
+    );
     return rows.map((r) => ({
       alertId: r.alertId,
       type: r.alert.type,
@@ -230,7 +254,7 @@ export class AlertsService {
   // Shared planner used by both preview() and send(). Looks up relationships,
   // chooses message variant per recipient, renders text, runs the genetic-
   // language guard. Throws if no recipients are deliverable.
-  private async planRecipients(dto: CreateAlertDto, meta: ReqMeta) {
+  private async planRecipients(tx: Prisma.TransactionClient, dto: CreateAlertDto, meta: ReqMeta) {
     const filteredRecipientIds = Array.from(
       new Set(dto.recipientUserIds.filter((id) => id !== meta.actorUserId)),
     );
@@ -238,7 +262,7 @@ export class AlertsService {
       throw new ForbiddenException("alert needs at least one recipient that is not yourself");
     }
 
-    const relationships = await this.db.familyRelationship.findMany({
+    const relationships = await tx.familyRelationship.findMany({
       where: {
         userId: meta.actorUserId,
         relatedUserId: { in: filteredRecipientIds },
@@ -282,7 +306,7 @@ export class AlertsService {
 
     let senderName: string | null = null;
     if (dto.disclosureMode === "identified") {
-      const sender = await this.db.user.findUnique({
+      const sender = await tx.user.findUnique({
         where: { id: meta.actorUserId },
         select: { firstName: true, lastName: true },
       });
@@ -314,31 +338,36 @@ export class AlertsService {
   }
 
   async acknowledge(alertId: string, meta: ReqMeta) {
-    const row = await this.db.alertRecipient.findFirst({
-      where: { alertId, recipientUserId: meta.actorUserId },
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const row = await tx.alertRecipient.findFirst({
+        where: { alertId, recipientUserId: meta.actorUserId },
+      });
+      if (!row) throw new NotFoundException();
+      await tx.alertRecipient.update({
+        where: { id: row.id },
+        data: {
+          state: "acknowledged",
+          acknowledgedAt: new Date(),
+          openedAt: row.openedAt ?? new Date(),
+        },
+      });
+      await this.audit.write(
+        {
+          eventType: "alert.acknowledged",
+          subjectId: alertId,
+          actorUserId: meta.actorUserId,
+          targetUserId: meta.actorUserId,
+          fromState: row.state,
+          toState: "acknowledged",
+          metadata: {},
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      return { ok: true };
     });
-    if (!row) throw new NotFoundException();
-    await this.db.alertRecipient.update({
-      where: { id: row.id },
-      data: {
-        state: "acknowledged",
-        acknowledgedAt: new Date(),
-        openedAt: row.openedAt ?? new Date(),
-      },
-    });
-    await this.audit.write({
-      eventType: "alert.acknowledged",
-      subjectId: alertId,
-      actorUserId: meta.actorUserId,
-      targetUserId: meta.actorUserId,
-      fromState: row.state,
-      toState: "acknowledged",
-      metadata: {},
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-    return { ok: true };
   }
 }
 

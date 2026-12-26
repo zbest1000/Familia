@@ -10,7 +10,10 @@
 #
 # Usage:
 #   # Point at your dev/staging cloud infra
-#   export DATABASE_URL=postgres://...
+#   # Three restricted login users, one per role. See deploy/k8s/README.md.
+#   export DATABASE_URL=postgres://...          # member of familia_app
+#   export SYSTEM_DATABASE_URL=postgres://...   # member of familia_system
+#   export WORKER_DATABASE_URL=postgres://...   # member of familia_worker
 #   export REDIS_URL=rediss://...
 #   docker compose -f docker-compose.app.yml up --build
 
@@ -25,6 +28,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: ${DATABASE_URL}
+      SYSTEM_DATABASE_URL: ${SYSTEM_DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       JWT_SECRET: ${JWT_SECRET}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
@@ -68,7 +72,8 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL}
+      # Its own database user only, never the API's.
+      WORKER_DATABASE_URL: ${WORKER_DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       LOCAL_STORAGE_ROOT: /var/familia/uploads
       S3_REGION: ${S3_REGION:-}

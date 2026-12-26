@@ -32,7 +32,7 @@ spec:
             - configMapRef:
                 name: familia-config
             - secretRef:
-                name: familia-secrets
+                name: familia-notifier-secrets
           env:
             - name: OTEL_SERVICE_NAME
               value: "familia-notifier"

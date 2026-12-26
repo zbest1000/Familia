@@ -2,6 +2,12 @@
 
 OCR + LLM extraction worker. Processes `ocr-extraction` jobs.
 
+## Database access
+
+- Connects with `WORKER_DATABASE_URL` only, and does not start without it. Do not give it the API's `DATABASE_URL`.
+- Each job names the document and its owner. The worker tells Postgres who the owner is, so row-level security hides every other user's documents (`src/documents.ts`).
+- Set `OCR_QUEUE_NAME` (default `ocr-extraction`) to the same value here and in the API.
+
 ## Resilience contract
 
 - **Independent process**. Crashes don't affect the API.

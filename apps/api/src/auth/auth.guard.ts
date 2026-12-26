@@ -6,8 +6,7 @@ import {
   createParamDecorator,
 } from "@nestjs/common";
 
-import { PrismaService } from "../common/prisma.service";
-
+import { AuthService } from "./auth.service";
 import { JwtService } from "./jwt.service";
 
 import type { AuthedRequest, RequestUser } from "./auth.types";
@@ -16,7 +15,7 @@ import type { AuthedRequest, RequestUser } from "./auth.types";
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
-    private readonly db: PrismaService,
+    private readonly auth: AuthService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -30,8 +29,7 @@ export class AuthGuard implements CanActivate {
 
     // Confirm session is still active. A revoked session must reject the
     // access token even if its JWT exp is still in the future.
-    const session = await this.db.session.findUnique({ where: { id: payload.sid } });
-    if (!session || session.revokedAt || session.userId !== payload.sub) {
+    if (!(await this.auth.isSessionActive(payload.sid, payload.sub))) {
       throw new UnauthorizedException("session revoked");
     }
 
@@ -42,11 +40,8 @@ export class AuthGuard implements CanActivate {
     };
     req.user = reqUser;
 
-    // Best-effort touch of last-seen — don't await (fire and forget).
-    void this.db.session.update({
-      where: { id: session.id },
-      data: { lastSeenAt: new Date() },
-    });
+    // Not awaited: the request must not wait for this, or fail because of it.
+    void this.auth.touchSession(payload.sid);
 
     return true;
   }

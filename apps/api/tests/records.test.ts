@@ -1,0 +1,189 @@
+// Signed-in requests over HTTP, with the restricted database users.
+
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { PrismaClient } from "@prisma/client";
+import request from "supertest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+
+import { AuditService } from "../src/audit/audit.service";
+import { NOTIFIER_QUEUE_TOKEN, OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
+import { StorageService } from "../src/storage/storage.service";
+
+import { createTestApp } from "./support/app";
+import { createTestDb, createUser, type TestDb } from "./support/db";
+
+import type { INestApplication } from "@nestjs/common";
+import type { Queue } from "bullmq";
+
+type TestUser = Awaited<ReturnType<typeof createUser>>;
+type Method = "get" | "post" | "patch" | "delete";
+
+let db: TestDb;
+let app: INestApplication;
+let owner: PrismaClient;
+let uploads: string;
+let a: TestUser;
+let b: TestUser;
+
+beforeAll(async () => {
+  uploads = await mkdtemp(join(tmpdir(), "familia-records-"));
+  process.env.LOCAL_STORAGE_ROOT = uploads;
+  db = await createTestDb();
+  app = await createTestApp(db);
+  owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+  a = await createUser(db, "a@example.com");
+  b = await createUser(db, "b@example.com");
+  // No jobs: another worker on this Redis server must not pick them up.
+  for (const token of [OCR_QUEUE_TOKEN, NOTIFIER_QUEUE_TOKEN]) {
+    vi.spyOn(app.get<Queue>(token, { strict: false }), "add").mockResolvedValue({} as never);
+  }
+});
+
+afterAll(async () => {
+  await owner?.$disconnect();
+  await app?.close();
+  await db?.drop();
+  await rm(uploads, { recursive: true, force: true });
+});
+
+function as(user: TestUser, method: Method, path: string) {
+  const http = request(app.getHttpServer());
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of methods
+  return http[method](path).set("Authorization", `Bearer ${user.bearer}`);
+}
+
+function upload(user: TestUser, title: string) {
+  return as(user, "post", "/vault/documents")
+    .field("kind", "mental_health")
+    .field("title", title)
+    .attach("file", Buffer.from("synthetic file"), {
+      filename: "note.txt",
+      contentType: "text/plain",
+    });
+}
+
+async function storedFiles(): Promise<string[]> {
+  const entries = await readdir(uploads, { recursive: true, withFileTypes: true });
+  return entries.filter((e) => e.isFile()).map((e) => e.name);
+}
+
+it("creates, reads, changes and removes a user's own records", async () => {
+  for (const path of ["/health/conditions", "/health/medications"]) {
+    const created = await as(a, "post", path).send({ name: "First name" }).expect(201);
+    const one = `${path}/${created.body.id}`;
+    await as(a, "patch", one).send({ name: "Second name" }).expect(200);
+    expect((await as(a, "get", one).expect(200)).body.name).toBe("Second name");
+    await as(a, "delete", one).expect(200);
+    const list = await as(a, "get", path).expect(200);
+    expect(list.body.map((r: { id: string }) => r.id)).toEqual([created.body.id]);
+
+    // Another user cannot see the record, so it does not exist for them.
+    await as(b, "get", one).expect(404);
+    await as(b, "patch", one).send({ name: "Mine now" }).expect(404);
+    await as(b, "delete", one).expect(404);
+  }
+});
+
+it("refuses to list another user's records and tells that user about the attempt", async () => {
+  for (const scope of ["conditions", "medications"]) {
+    await as(b, "get", `/health/${scope}?userId=${a.userId}`).expect(403);
+    const audit = await as(a, "get", "/audit?eventType=consent.access_evaluated").expect(200);
+    expect(audit.body.items).toContainEqual(
+      expect.objectContaining({
+        subjectId: `${scope}:${a.userId}`,
+        actorUserId: b.userId,
+        toState: "deny",
+      }),
+    );
+    await as(b, "get", `/health/${scope}?userId=00000000-0000-4000-8000-000000000000`).expect(404);
+    await as(b, "get", `/health/${scope}?userId=nobody`).expect(404);
+  }
+});
+
+it("saves check-ins, wearable samples and a doctor packet", async () => {
+  await as(a, "post", "/health/check-ins").send({ physical: 7 }).expect(201);
+  expect((await as(a, "get", "/health/check-ins/latest").expect(200)).body.physical).toBe(7);
+  expect((await as(b, "get", "/health/check-ins").expect(200)).body).toEqual([]);
+
+  const sample = {
+    source: "manual",
+    metric: "heart_rate",
+    value: 61,
+    capturedAt: new Date().toISOString(),
+  };
+  await as(a, "post", "/wearables/samples")
+    .send({ samples: [sample] })
+    .expect(201);
+  expect((await as(a, "get", "/wearables/summary").expect(200)).body.sampleCount).toBe(1);
+  expect((await as(b, "get", "/wearables/summary").expect(200)).body.sampleCount).toBe(0);
+
+  const packet = await as(a, "post", "/exports/doctor-packet").send({}).expect(201);
+  expect(packet.headers["content-type"]).toBe("application/pdf");
+  expect(packet.body.subarray(0, 4).toString()).toBe("%PDF");
+});
+
+it("keeps documents private to their owner", async () => {
+  const { id } = (await upload(a, "Mine").expect(201)).body;
+  expect((await as(a, "get", `/vault/documents/${id}`).expect(200)).body.title).toBe("Mine");
+  await as(a, "get", `/vault/documents/${id}/download`).expect(200);
+  await as(b, "get", `/vault/documents/${id}`).expect(404);
+  await as(b, "get", `/vault/documents/${id}/download`).expect(404);
+  expect((await as(b, "get", "/vault/documents").expect(200)).body).toEqual([]);
+});
+
+it("saves no document when its file cannot be stored", async () => {
+  const before = await owner.vaultDocument.count();
+  const put = vi.spyOn(app.get(StorageService), "put").mockRejectedValueOnce(new Error("no disk"));
+  await upload(a, "Unstored").expect(500);
+  put.mockRestore();
+  expect(await owner.vaultDocument.count()).toBe(before);
+});
+
+it("removes the stored file when the document cannot be saved", async () => {
+  const documents = await owner.vaultDocument.count();
+  const files = await storedFiles();
+  const write = vi
+    .spyOn(app.get(AuditService), "write")
+    .mockRejectedValueOnce(new Error("audit write failed"));
+  await upload(a, "Unsaved").expect(500);
+  write.mockRestore();
+  expect(await owner.vaultDocument.count()).toBe(documents);
+  expect(await storedFiles()).toEqual(files);
+});
+
+it("keeps the document when the scanning queue is down or does not answer", async () => {
+  const queue = app.get<Queue>(OCR_QUEUE_TOKEN, { strict: false });
+  vi.mocked(queue.add).mockRejectedValueOnce(new Error("queue down"));
+  await upload(a, "Queue down").expect(201);
+  vi.mocked(queue.add).mockReturnValueOnce(new Promise(() => {}));
+  await upload(a, "Queue silent").expect(201);
+  const titles = (await as(a, "get", "/vault/documents")).body.map(
+    (d: { title: string }) => d.title,
+  );
+  expect(titles).toEqual(expect.arrayContaining(["Queue down", "Queue silent"]));
+});
+
+it("puts no health content in audit metadata", async () => {
+  const secret = "Zebrafever";
+  for (const path of ["/health/conditions", "/health/medications"]) {
+    const { id } = (await as(a, "post", path).send({ name: secret, notes: secret })).body;
+    await as(a, "patch", `${path}/${id}`).send({ notes: secret }).expect(200);
+    await as(a, "delete", `${path}/${id}`).expect(200);
+  }
+  await as(a, "post", "/health/check-ins").send({ freeText: secret, symptoms: [secret] });
+  const capturedAt = new Date().toISOString();
+  await as(a, "post", "/wearables/samples")
+    .send({ samples: [{ source: "manual", metric: secret, value: 1, capturedAt }] })
+    .expect(201);
+  await as(a, "post", "/exports/doctor-packet").send({ reason: secret }).expect(201);
+  await upload(a, secret).expect(201);
+
+  const entries = await owner.auditEntry.findMany({ where: { targetUserId: a.userId } });
+  const metadata = JSON.stringify(entries.map((e) => e.metadata));
+  expect(entries.length).toBeGreaterThan(9);
+  expect(metadata).not.toContain(secret);
+  expect(metadata).not.toContain("mental_health");
+});

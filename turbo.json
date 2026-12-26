@@ -33,6 +33,18 @@
         "REDIS_URL"
       ]
     },
+    "@familia/api#test": {
+      "outputs": ["coverage/**"],
+      "inputs": ["$TURBO_DEFAULT$", "../../services/ocr-pipeline/src/**"],
+      "dependsOn": ["^build", "@familia/api#prisma:generate"],
+      "env": [
+        "DATABASE_URL",
+        "SYSTEM_DATABASE_URL",
+        "WORKER_DATABASE_URL",
+        "MIGRATION_DATABASE_URL",
+        "REDIS_URL"
+      ]
+    },
     "test:invariants": {
       "outputs": [],
       "dependsOn": ["^build", "@familia/api#prisma:generate"],

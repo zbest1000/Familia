@@ -5,11 +5,16 @@
 // rejects the upload. Reads are cacheable but for now go through to
 // the backing store.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -76,6 +81,14 @@ export class StorageService implements OnModuleInit {
     const path = join(this.localRoot, key);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, body);
+  }
+
+  async delete(key: string): Promise<void> {
+    if (this.backend === "s3" && this.s3) {
+      await this.s3.send(new DeleteObjectCommand({ Bucket: this.s3Bucket, Key: key }));
+      return;
+    }
+    await rm(join(this.localRoot, key), { force: true });
   }
 
   async get(key: string): Promise<{ stream: Readable; contentType: string | null }> {

@@ -2,7 +2,7 @@ import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
 
 import type { RequestUser } from "../auth/auth.types";
 
@@ -16,7 +16,7 @@ const QueryDto = z.object({
 @UseGuards(AuthGuard)
 @Controller("audit")
 export class AuditController {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: UserDbService) {}
 
   /**
    * Returns audit entries for the current user.
@@ -33,26 +33,28 @@ export class AuditController {
 
     const where = q.scope === "mine" ? { targetUserId: me.userId } : { actorUserId: me.userId };
 
-    const rows = await this.db.auditEntry.findMany({
-      where: { ...where, ...(q.eventType ? { eventType: q.eventType } : {}) },
-      take: q.limit + 1,
-      ...(q.cursor ? { skip: 1, cursor: { eventId: q.cursor } } : {}),
-      orderBy: [{ createdAt: "desc" }, { eventId: "desc" }],
-      select: {
-        eventId: true,
-        eventType: true,
-        subjectId: true,
-        actorUserId: true,
-        targetUserId: true,
-        fromState: true,
-        toState: true,
-        metadata: true,
-        policyVersion: true,
-        requestSource: true,
-        clientIp: true,
-        createdAt: true,
-      },
-    });
+    const rows = await this.db.run(me.userId, (tx) =>
+      tx.auditEntry.findMany({
+        where: { ...where, ...(q.eventType ? { eventType: q.eventType } : {}) },
+        take: q.limit + 1,
+        ...(q.cursor ? { skip: 1, cursor: { eventId: q.cursor } } : {}),
+        orderBy: [{ createdAt: "desc" }, { eventId: "desc" }],
+        select: {
+          eventId: true,
+          eventType: true,
+          subjectId: true,
+          actorUserId: true,
+          targetUserId: true,
+          fromState: true,
+          toState: true,
+          metadata: true,
+          policyVersion: true,
+          requestSource: true,
+          clientIp: true,
+          createdAt: true,
+        },
+      }),
+    );
 
     const hasMore = rows.length > q.limit;
     const items = hasMore ? rows.slice(0, q.limit) : rows;

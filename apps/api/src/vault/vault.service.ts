@@ -4,10 +4,12 @@ import { POLICY_VERSION } from "@familia/consent-engine";
 import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
+import { enqueueSaved } from "../notifier/enqueue";
 import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 import { StorageService } from "../storage/storage.service";
 
+import type { VaultDocument } from "@prisma/client";
 import type { Queue } from "bullmq";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
@@ -29,7 +31,7 @@ export const ALLOWED_KINDS = [
 export class VaultService {
   private readonly log = new Logger("VaultService");
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
     @Inject(OCR_QUEUE_TOKEN) private readonly ocrQueue: Queue,
@@ -41,60 +43,68 @@ export class VaultService {
     args: { kind: (typeof ALLOWED_KINDS)[number]; title?: string },
     meta: ReqMeta,
   ) {
-    const profile = await this.db.profile.findFirst({
-      where: { ownerUserId: userId, kind: "self" },
-    });
+    const profile = await this.db.run(userId, (tx) =>
+      tx.profile.findFirst({ where: { ownerUserId: userId, kind: "self" } }),
+    );
     if (!profile) throw new NotFoundException("self-profile missing");
 
     const documentId = randomUUID();
     const storageKey = `users/${userId}/documents/${documentId}`;
     const contentHash = createHash("sha256").update(file.buffer).digest("hex");
 
+    // The file goes first, so that a document never exists without its file.
     await this.storage.put(storageKey, file.buffer, file.mimetype);
 
-    const doc = await this.db.vaultDocument.create({
-      data: {
-        id: documentId,
-        userId,
-        profileId: profile.id,
-        kind: args.kind,
-        title: args.title?.trim() || file.originalname,
-        storageKey,
-        contentType: file.mimetype,
-        sizeBytes: file.size,
-        contentHash,
-        source: "manual",
-        sensitivity: args.kind === "mental_health" ? "highly_sensitive" : "standard",
-        extractionState: "ocr_pending",
-      },
-    });
-
-    await this.audit.write({
-      eventType: "document.uploaded",
-      subjectId: doc.id,
-      actorUserId: userId,
-      targetUserId: userId,
-      fromState: null,
-      toState: "uploaded",
-      metadata: { kind: args.kind, sizeBytes: file.size, contentType: file.mimetype },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-
-    // Best-effort enqueue. Failure to enqueue does not block the upload —
-    // the document stays in 'ocr_pending' until the OCR worker drains it.
-    // Resilience contract: docs/16 §6.
+    let writesSucceeded = false;
+    let doc: VaultDocument;
     try {
-      const job = await this.ocrQueue.add(
-        "extract",
-        { documentId: doc.id },
-        { jobId: `ocr-${doc.id}` },
-      );
-      this.log.log(`enqueued OCR job ${job.id} for document ${doc.id}`);
+      doc = await this.db.run(userId, async (tx) => {
+        const created = await tx.vaultDocument.create({
+          data: {
+            id: documentId,
+            userId,
+            profileId: profile.id,
+            kind: args.kind,
+            title: args.title?.trim() || file.originalname,
+            storageKey,
+            contentType: file.mimetype,
+            sizeBytes: file.size,
+            contentHash,
+            source: "manual",
+            sensitivity: args.kind === "mental_health" ? "highly_sensitive" : "standard",
+            extractionState: "ocr_pending",
+          },
+        });
+        await this.audit.write(
+          {
+            eventType: "document.uploaded",
+            subjectId: created.id,
+            actorUserId: userId,
+            targetUserId: userId,
+            fromState: null,
+            toState: "uploaded",
+            metadata: { sizeBytes: file.size, contentType: file.mimetype },
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+        writesSucceeded = true;
+        return created;
+      });
     } catch (err) {
-      this.log.warn(`failed to enqueue OCR job for document ${doc.id}: ${(err as Error).message}`);
+      await this.cleanUpAfterFailedSave(storageKey, writesSucceeded);
+      throw err;
     }
+
+    // If this fails the document is kept, unscanned, in 'ocr_pending'.
+    // Resilience contract: docs/16 §6.
+    await enqueueSaved(
+      this.ocrQueue,
+      { name: "extract", data: { documentId: doc.id, userId }, jobId: `ocr-${doc.id}` },
+      this.log,
+    );
 
     return {
       id: doc.id,
@@ -108,29 +118,49 @@ export class VaultService {
     };
   }
 
+  /**
+   * The file was stored but the document was not saved. Nobody can see or delete
+   * the file, so remove it, but only when it is certain that no document refers
+   * to it: if the commit itself failed, the database may have saved it anyway.
+   */
+  private async cleanUpAfterFailedSave(storageKey: string, mayBeSaved: boolean): Promise<void> {
+    if (mayBeSaved) {
+      this.log.error(`kept ${storageKey}: its document may or may not have been saved`);
+      return;
+    }
+    try {
+      await this.storage.delete(storageKey);
+    } catch (err) {
+      this.log.error(`file left without a document: ${storageKey}: ${(err as Error).message}`);
+    }
+  }
+
   async list(userId: string) {
-    const rows = await this.db.vaultDocument.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        kind: true,
-        title: true,
-        contentType: true,
-        sizeBytes: true,
-        extractionState: true,
-        createdAt: true,
-        sensitivity: true,
-      },
-    });
-    return rows;
+    return this.db.run(userId, (tx) =>
+      tx.vaultDocument.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          kind: true,
+          title: true,
+          contentType: true,
+          sizeBytes: true,
+          extractionState: true,
+          createdAt: true,
+          sensitivity: true,
+        },
+      }),
+    );
   }
 
   async getDetail(userId: string, id: string) {
-    const doc = await this.db.vaultDocument.findUnique({
-      where: { id },
-      include: { stagedExtraction: true },
-    });
+    const doc = await this.db.run(userId, (tx) =>
+      tx.vaultDocument.findUnique({
+        where: { id },
+        include: { stagedExtraction: true },
+      }),
+    );
     if (!doc) throw new NotFoundException();
     if (doc.userId !== userId) throw new ForbiddenException();
     return {
@@ -155,7 +185,7 @@ export class VaultService {
   }
 
   async getSignedDownload(userId: string, id: string, meta: ReqMeta) {
-    const doc = await this.db.vaultDocument.findUnique({ where: { id } });
+    const doc = await this.db.run(userId, (tx) => tx.vaultDocument.findUnique({ where: { id } }));
     if (!doc) throw new NotFoundException();
     if (doc.userId !== userId) throw new ForbiddenException();
 
@@ -164,18 +194,24 @@ export class VaultService {
       downloadFilename: doc.title || `document-${doc.id}`,
     });
 
-    await this.audit.write({
-      eventType: "document.downloaded",
-      subjectId: doc.id,
-      actorUserId: userId,
-      targetUserId: userId,
-      fromState: null,
-      toState: null,
-      metadata: { kind: doc.kind, backend: signed.backend, ttlSeconds: 300 },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
+    // Recorded before the link is handed out: no entry, no link.
+    await this.db.run(userId, (tx) =>
+      this.audit.write(
+        {
+          eventType: "document.downloaded",
+          subjectId: doc.id,
+          actorUserId: userId,
+          targetUserId: userId,
+          fromState: null,
+          toState: null,
+          metadata: { backend: signed.backend, ttlSeconds: 300 },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      ),
+    );
 
     if (signed.backend === "s3") {
       return {
@@ -197,30 +233,35 @@ export class VaultService {
   }
 
   async acceptExtraction(userId: string, id: string, meta: ReqMeta) {
-    const doc = await this.db.vaultDocument.findUnique({
-      where: { id },
-      include: { stagedExtraction: true },
-    });
-    if (!doc) throw new NotFoundException();
-    if (doc.userId !== userId) throw new ForbiddenException();
-    if (!doc.stagedExtraction) throw new NotFoundException("no extraction to accept");
+    return this.db.run(userId, async (tx) => {
+      const doc = await tx.vaultDocument.findUnique({
+        where: { id },
+        include: { stagedExtraction: true },
+      });
+      if (!doc) throw new NotFoundException();
+      if (doc.userId !== userId) throw new ForbiddenException();
+      if (!doc.stagedExtraction) throw new NotFoundException("no extraction to accept");
 
-    const updated = await this.db.vaultDocument.update({
-      where: { id },
-      data: { extractionState: "review_accepted" },
+      const updated = await tx.vaultDocument.update({
+        where: { id },
+        data: { extractionState: "review_accepted" },
+      });
+      await this.audit.write(
+        {
+          eventType: "document.reviewed",
+          subjectId: id,
+          actorUserId: userId,
+          targetUserId: userId,
+          fromState: doc.extractionState,
+          toState: updated.extractionState,
+          metadata: { decision: "accepted" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      return { ok: true, extractionState: updated.extractionState };
     });
-    await this.audit.write({
-      eventType: "document.reviewed",
-      subjectId: id,
-      actorUserId: userId,
-      targetUserId: userId,
-      fromState: doc.extractionState,
-      toState: updated.extractionState,
-      metadata: { kind: doc.kind, decision: "accepted" },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-    return { ok: true, extractionState: updated.extractionState };
   }
 }

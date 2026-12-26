@@ -1,16 +1,12 @@
 import { Injectable } from "@nestjs/common";
 
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: UserDbService) {}
 
   async findById(id: string) {
-    return this.db.user.findUnique({ where: { id } });
-  }
-
-  async count(): Promise<number> {
-    return this.db.user.count();
+    return this.db.run(id, (tx) => tx.user.findUnique({ where: { id } }));
   }
 }

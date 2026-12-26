@@ -5,11 +5,11 @@
 import { Readable } from "node:stream";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import PDFDocument from "pdfkit";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -23,44 +23,62 @@ export type PacketOptions = {
 
 @Injectable()
 export class PacketService {
-  private readonly log = new Logger("PacketService");
-
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly audit: AuditService,
   ) {}
 
   async generate(opts: PacketOptions, meta: ReqMeta): Promise<NodeJS.ReadableStream> {
-    const user = await this.db.user.findUnique({ where: { id: meta.actorUserId } });
-    if (!user) throw new NotFoundException("user");
+    // The audit entry is written before the packet leaves: no entry, no packet.
+    const records = await this.db.run(meta.actorUserId, async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: meta.actorUserId } });
+      if (!user) throw new NotFoundException("user");
 
-    const [meds, conditions, allergies, encounters] = await Promise.all([
-      opts.includeMedications !== false
-        ? this.db.medication.findMany({
-            where: { userId: meta.actorUserId, status: "active" },
-            orderBy: { name: "asc" },
-          })
-        : Promise.resolve([]),
-      opts.includeConditions !== false
-        ? this.db.condition.findMany({
-            where: { userId: meta.actorUserId, status: "active" },
-            orderBy: { name: "asc" },
-          })
-        : Promise.resolve([]),
-      opts.includeAllergies !== false
-        ? this.db.allergy.findMany({
-            where: { userId: meta.actorUserId },
-            orderBy: { allergen: "asc" },
-          })
-        : Promise.resolve([]),
-      opts.includeRecentEncounters !== false
-        ? this.db.encounter.findMany({
-            where: { userId: meta.actorUserId },
-            orderBy: { startTime: "desc" },
-            take: 8,
-          })
-        : Promise.resolve([]),
-    ]);
+      const [meds, conditions, allergies, encounters] = await Promise.all([
+        opts.includeMedications !== false
+          ? tx.medication.findMany({
+              where: { userId: meta.actorUserId, status: "active" },
+              orderBy: { name: "asc" },
+            })
+          : Promise.resolve([]),
+        opts.includeConditions !== false
+          ? tx.condition.findMany({
+              where: { userId: meta.actorUserId, status: "active" },
+              orderBy: { name: "asc" },
+            })
+          : Promise.resolve([]),
+        opts.includeAllergies !== false
+          ? tx.allergy.findMany({
+              where: { userId: meta.actorUserId },
+              orderBy: { allergen: "asc" },
+            })
+          : Promise.resolve([]),
+        opts.includeRecentEncounters !== false
+          ? tx.encounter.findMany({
+              where: { userId: meta.actorUserId },
+              orderBy: { startTime: "desc" },
+              take: 8,
+            })
+          : Promise.resolve([]),
+      ]);
+
+      await this.audit.write(
+        {
+          eventType: "export.generated",
+          subjectId: meta.actorUserId,
+          actorUserId: meta.actorUserId,
+          targetUserId: meta.actorUserId,
+          fromState: null,
+          toState: "generated",
+          metadata: { format: "pdf" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      return { user, meds, conditions, allergies, encounters };
+    });
 
     const doc = new PDFDocument({
       size: "LETTER",
@@ -73,39 +91,7 @@ export class PacketService {
     });
     const stream = Readable.from(toAsyncIterable(doc));
     // Render then end. doc.end() must come after content is queued.
-    void this.render(doc, {
-      user,
-      meds,
-      conditions,
-      allergies,
-      encounters,
-      reason: opts.reason,
-    });
-
-    // Audit (fire-and-forget, but record).
-    void this.audit
-      .write({
-        eventType: "export.generated",
-        subjectId: meta.actorUserId,
-        actorUserId: meta.actorUserId,
-        targetUserId: meta.actorUserId,
-        fromState: null,
-        toState: "generated",
-        metadata: {
-          format: "pdf",
-          reason: opts.reason ?? null,
-          counts: {
-            medications: meds.length,
-            conditions: conditions.length,
-            allergies: allergies.length,
-            encounters: encounters.length,
-          },
-        },
-        policyVersion: POLICY_VERSION,
-        requestSource: "api",
-        clientIp: meta.clientIp ?? null,
-      })
-      .catch((err) => this.log.warn(`audit write failed: ${(err as Error).message}`));
+    void this.render(doc, { ...records, reason: opts.reason });
 
     return stream;
   }

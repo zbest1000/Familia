@@ -40,7 +40,6 @@ const WITHOUT_ROW_SECURITY = [
   "Alert",
   "AlertRecipient",
   "AuditEntry",
-  "AuthChallenge",
   "ConsentGrant",
   "FamilyInvite",
 ];

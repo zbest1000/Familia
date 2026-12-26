@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { sha256 } from "@familia/crypto";
 import { Injectable, Logger } from "@nestjs/common";
 
-import { PrismaService } from "../common/prisma.service";
+import { SystemDbService } from "../common/system-db.service";
 import { EmailService } from "../email/email.service";
 
 const CHALLENGE_TTL_SECONDS = 600; // 10 minutes
@@ -21,7 +21,7 @@ export class OtpService {
   private readonly log = new Logger("OtpService");
 
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: SystemDbService,
     private readonly email: EmailService,
   ) {}
 

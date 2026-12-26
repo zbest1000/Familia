@@ -1,13 +1,14 @@
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { SystemDbService } from "../common/system-db.service";
 
 import { JwtService } from "./jwt.service";
 import { OtpService, type OtpVerifyResult } from "./otp.service";
 
 import type { VerifySigninDto, VerifySignupDto } from "./dto";
+import type { Prisma } from "@prisma/client";
 
 type SessionTokens = {
   accessToken: string;
@@ -17,8 +18,10 @@ type SessionTokens = {
 
 @Injectable()
 export class AuthService {
+  private readonly log = new Logger("AuthService");
+
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: SystemDbService,
     private readonly otp: OtpService,
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
@@ -49,7 +52,9 @@ export class AuthService {
       throw new ConflictException("an account with that email already exists; sign in instead");
     }
 
-    const created = await this.db.$transaction(async (tx) => {
+    // The account, its profile, its first session and their audit entries: all or
+    // nothing, so a failure never leaves an account that is only partly set up.
+    return this.db.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           email,
@@ -59,8 +64,9 @@ export class AuthService {
           timezone: dto.timezone ?? null,
         },
       });
-      // Create the user's own self-profile.
-      await tx.profile.create({
+      // The user's own self-profile. createMany because create also reads the new
+      // row back, and the sign-in role may not read profiles.
+      await tx.profile.createMany({
         data: {
           kind: "self",
           ownerUserId: user.id,
@@ -68,23 +74,23 @@ export class AuthService {
           dateOfBirth: user.dateOfBirth,
         },
       });
-      return user;
+      await this.audit.write(
+        {
+          eventType: "user.created",
+          subjectId: user.id,
+          actorUserId: user.id,
+          targetUserId: user.id,
+          fromState: null,
+          toState: "active",
+          metadata: { via: "signup" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.ipAddress ?? null,
+        },
+        tx,
+      );
+      return { userId: user.id, ...(await this.issueSession(tx, user.id, user.email, meta)) };
     });
-
-    await this.audit.write({
-      eventType: "user.created",
-      subjectId: created.id,
-      actorUserId: created.id,
-      targetUserId: created.id,
-      fromState: null,
-      toState: "active",
-      metadata: { via: "signup" },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.ipAddress ?? null,
-    });
-
-    return { userId: created.id, ...(await this.issueSession(created.id, created.email, meta)) };
   }
 
   async completeSignin(
@@ -102,7 +108,10 @@ export class AuthService {
       throw new UnauthorizedException("no account for that email");
     }
 
-    return { userId: user.id, ...(await this.issueSession(user.id, user.email, meta)) };
+    const tokens = await this.db.$transaction((tx) =>
+      this.issueSession(tx, user.id, user.email, meta),
+    );
+    return { userId: user.id, ...tokens };
   }
 
   async refresh(
@@ -150,22 +159,46 @@ export class AuthService {
   }
 
   async signout(args: { sessionId: string; userId: string; ipAddress?: string | null }) {
-    await this.db.session.update({
-      where: { id: args.sessionId },
-      data: { revokedAt: new Date() },
+    await this.db.$transaction(async (tx) => {
+      await tx.session.update({
+        where: { id: args.sessionId },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.write(
+        {
+          eventType: "auth.signed_out",
+          subjectId: args.sessionId,
+          actorUserId: args.userId,
+          targetUserId: args.userId,
+          fromState: "active",
+          toState: "revoked",
+          metadata: {},
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: args.ipAddress ?? null,
+        },
+        tx,
+      );
     });
-    await this.audit.write({
-      eventType: "auth.signed_out",
-      subjectId: args.sessionId,
-      actorUserId: args.userId,
-      targetUserId: args.userId,
-      fromState: "active",
-      toState: "revoked",
-      metadata: {},
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: args.ipAddress ?? null,
-    });
+  }
+
+  // ─── used by AuthGuard on every signed-in request ───────────────────────
+
+  async isSessionActive(sessionId: string, userId: string): Promise<boolean> {
+    const session = await this.db.session.findUnique({ where: { id: sessionId } });
+    return session !== null && !session.revokedAt && session.userId === userId;
+  }
+
+  /** Best effort: never throws. */
+  async touchSession(sessionId: string): Promise<void> {
+    try {
+      await this.db.session.updateMany({
+        where: { id: sessionId },
+        data: { lastSeenAt: new Date() },
+      });
+    } catch (err) {
+      this.log.warn(`could not update last-seen: ${(err as Error).message}`);
+    }
   }
 
   // ─── helpers ────────────────────────────────────────────────────────────
@@ -180,12 +213,13 @@ export class AuthService {
   }
 
   private async issueSession(
+    tx: Prisma.TransactionClient,
     userId: string,
     email: string | null,
     meta: { ipAddress?: string | null; userAgent?: string | null },
   ): Promise<SessionTokens> {
     const refresh = this.jwt.generateRefreshToken();
-    const session = await this.db.session.create({
+    const session = await tx.session.create({
       data: {
         userId,
         refreshTokenHash: refresh.hash,
@@ -200,18 +234,21 @@ export class AuthService {
       sid: session.id,
       email,
     });
-    await this.audit.write({
-      eventType: "auth.signed_in",
-      subjectId: session.id,
-      actorUserId: userId,
-      targetUserId: userId,
-      fromState: null,
-      toState: "active",
-      metadata: {},
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.ipAddress ?? null,
-    });
+    await this.audit.write(
+      {
+        eventType: "auth.signed_in",
+        subjectId: session.id,
+        actorUserId: userId,
+        targetUserId: userId,
+        fromState: null,
+        toState: "active",
+        metadata: {},
+        policyVersion: POLICY_VERSION,
+        requestSource: "api",
+        clientIp: meta.ipAddress ?? null,
+      },
+      tx,
+    );
     return {
       accessToken,
       refreshToken: refresh.token,

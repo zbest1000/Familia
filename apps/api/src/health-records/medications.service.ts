@@ -2,60 +2,52 @@ import { POLICY_VERSION } from "@familia/consent-engine";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
 import { ConsentService } from "../consent/consent.service";
 
+import { auditedRead } from "./audited-read";
 import { NewMedicationDto, UpdateMedicationDto, parseApproxDate } from "./dto";
 
 import type { Prisma } from "@prisma/client";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
 @Injectable()
 export class MedicationsService {
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly consent: ConsentService,
     private readonly audit: AuditService,
   ) {}
 
   async list(targetUserId: string, meta: ReqMeta) {
-    await this.evaluateRead({
-      actor: meta.actorUserId,
-      target: targetUserId,
-      ip: meta.clientIp,
-    });
-    const rows = await this.db.medication.findMany({
-      where: { userId: targetUserId },
-      orderBy: [{ status: "asc" }, { name: "asc" }],
-    });
-    return rows;
+    return this.readAs(meta, targetUserId, (tx) =>
+      tx.medication.findMany({
+        where: { userId: targetUserId },
+        orderBy: [{ status: "asc" }, { name: "asc" }],
+      }),
+    );
   }
 
   async getById(id: string, meta: ReqMeta) {
-    const row = await this.db.medication.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException();
-    await this.evaluateRead({
-      actor: meta.actorUserId,
-      target: row.userId,
-      ip: meta.clientIp,
+    return this.readAs(meta, meta.actorUserId, async (tx) => {
+      const row = await tx.medication.findFirst({ where: { id, userId: meta.actorUserId } });
+      if (!row) throw new NotFoundException();
+      return row;
     });
-    return row;
   }
 
   async create(targetUserId: string, dto: NewMedicationDto, meta: ReqMeta) {
     if (meta.actorUserId !== targetUserId) {
       throw new ForbiddenException("you can only add records to your own profile");
     }
-    const profile = await this.db.profile.findFirst({
-      where: { ownerUserId: targetUserId, kind: "self" },
-    });
-    if (!profile) throw new NotFoundException("self-profile missing");
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const profile = await tx.profile.findFirst({
+        where: { ownerUserId: targetUserId, kind: "self" },
+      });
+      if (!profile) throw new NotFoundException("self-profile missing");
 
-    const created = await this.db.$transaction(async (tx) => {
-      const med = await tx.medication.create({
+      const created = await tx.medication.create({
         data: {
           userId: targetUserId,
           profileId: profile.id,
@@ -77,141 +69,119 @@ export class MedicationsService {
           sensitivity: "standard",
         },
       });
-      return med;
-    });
 
-    await this.audit.write({
-      eventType: "record.created",
-      subjectId: created.id,
-      actorUserId: meta.actorUserId,
-      targetUserId,
-      fromState: null,
-      toState: created.status,
-      metadata: { kind: "medication", name: created.name },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
+      await this.audit.write(
+        {
+          eventType: "record.created",
+          subjectId: created.id,
+          actorUserId: meta.actorUserId,
+          targetUserId,
+          fromState: null,
+          toState: created.status,
+          metadata: { kind: "medication" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
 
-    return created;
+      return created;
+    });
   }
 
   async update(id: string, dto: UpdateMedicationDto, meta: ReqMeta) {
-    const existing = await this.db.medication.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException();
-    if (existing.userId !== meta.actorUserId) {
-      throw new ForbiddenException("you can only edit your own records");
-    }
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const existing = await tx.medication.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException();
+      if (existing.userId !== meta.actorUserId) {
+        throw new ForbiddenException("you can only edit your own records");
+      }
 
-    const updated = await this.db.medication.update({
-      where: { id },
-      data: stripUndef({
-        name: dto.name,
-        genericName: dto.genericName,
-        doseValue: dto.doseValue,
-        doseUnit: dto.doseUnit,
-        doseText: dto.doseText,
-        route: dto.route,
-        frequencyText: dto.frequencyText,
-        status: dto.status,
-        startDate: dto.startDate !== undefined ? parseApproxDate(dto.startDate) : undefined,
-        stopDate: dto.stopDate !== undefined ? parseApproxDate(dto.stopDate) : undefined,
-        prescriber: dto.prescriber,
-        pharmacy: dto.pharmacy,
-        reason: dto.reason,
-        notes: dto.notes,
-      }),
+      const updated = await tx.medication.update({
+        where: { id },
+        data: stripUndef({
+          name: dto.name,
+          genericName: dto.genericName,
+          doseValue: dto.doseValue,
+          doseUnit: dto.doseUnit,
+          doseText: dto.doseText,
+          route: dto.route,
+          frequencyText: dto.frequencyText,
+          status: dto.status,
+          startDate: dto.startDate !== undefined ? parseApproxDate(dto.startDate) : undefined,
+          stopDate: dto.stopDate !== undefined ? parseApproxDate(dto.stopDate) : undefined,
+          prescriber: dto.prescriber,
+          pharmacy: dto.pharmacy,
+          reason: dto.reason,
+          notes: dto.notes,
+        }),
+      });
+
+      await this.audit.write(
+        {
+          eventType: "record.updated",
+          subjectId: id,
+          actorUserId: meta.actorUserId,
+          targetUserId: existing.userId,
+          fromState: existing.status,
+          toState: updated.status,
+          metadata: { kind: "medication", changedKeys: Object.keys(dto) },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+
+      return updated;
     });
-
-    await this.audit.write({
-      eventType: "record.updated",
-      subjectId: id,
-      actorUserId: meta.actorUserId,
-      targetUserId: existing.userId,
-      fromState: existing.status,
-      toState: updated.status,
-      metadata: { kind: "medication", changedKeys: Object.keys(dto) },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-
-    return updated;
   }
 
   async softDelete(id: string, meta: ReqMeta): Promise<{ ok: true }> {
-    const existing = await this.db.medication.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException();
-    if (existing.userId !== meta.actorUserId) {
-      throw new ForbiddenException("you can only delete your own records");
-    }
-    // No deletedAt column on Medication yet — for now mark status=completed,
-    // a future schema addition will introduce a real soft-delete column.
-    const updated = await this.db.medication.update({
-      where: { id },
-      data: { status: "completed", stopDate: new Date() },
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const existing = await tx.medication.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException();
+      if (existing.userId !== meta.actorUserId) {
+        throw new ForbiddenException("you can only delete your own records");
+      }
+      // No deletedAt column on Medication yet — for now mark status=completed,
+      // a future schema addition will introduce a real soft-delete column.
+      const updated = await tx.medication.update({
+        where: { id },
+        data: { status: "completed", stopDate: new Date() },
+      });
+      await this.audit.write(
+        {
+          eventType: "record.soft_deleted",
+          subjectId: id,
+          actorUserId: meta.actorUserId,
+          targetUserId: existing.userId,
+          fromState: existing.status,
+          toState: updated.status,
+          metadata: { kind: "medication" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      return { ok: true };
     });
-    await this.audit.write({
-      eventType: "record.soft_deleted",
-      subjectId: id,
-      actorUserId: meta.actorUserId,
-      targetUserId: existing.userId,
-      fromState: existing.status,
-      toState: updated.status,
-      metadata: { kind: "medication", name: existing.name },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-    return { ok: true };
   }
 
-  // ─── helpers ────────────────────────────────────────────────────────────
-
-  private async evaluateRead(args: {
-    actor: string;
-    target: string;
-    ip: string | null | undefined;
-  }) {
-    if (!UUID_RE.test(args.target)) {
-      throw new NotFoundException();
-    }
-    // Audit FK constraint requires target user to exist. We surface a clean
-    // 404 rather than letting the audit insert blow up with a 500.
-    if (args.actor !== args.target) {
-      const exists = await this.db.user.findUnique({
-        where: { id: args.target },
-        select: { id: true },
-      });
-      if (!exists) throw new NotFoundException();
-    }
-
-    const decision = await this.consent.evaluate({
-      actorUserId: args.actor,
-      targetUserId: args.target,
-      resource: {
-        id: "list",
-        category: "medications",
-        sensitivity: "standard",
-        ownerUserId: args.target,
-      },
-      purpose: "read",
-    });
-    await this.audit.write({
-      eventType: "consent.access_evaluated",
-      subjectId: `medications:${args.target}`,
-      actorUserId: args.actor,
-      targetUserId: args.target,
-      fromState: null,
-      toState: decision.decision,
-      metadata: { reason: decision.reason, scope: "medications" },
-      policyVersion: decision.policyVersion,
-      requestSource: "api",
-      clientIp: args.ip ?? null,
-    });
-    if (decision.decision === "deny") {
-      throw new ForbiddenException(`access denied: ${decision.reason}`);
-    }
+  private readAs<T>(
+    meta: ReqMeta,
+    target: string,
+    read: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const args = {
+      scope: "medications" as const,
+      actor: meta.actorUserId,
+      target,
+      ip: meta.clientIp,
+    };
+    return auditedRead({ db: this.db, consent: this.consent, audit: this.audit }, args, read);
   }
 }
 
