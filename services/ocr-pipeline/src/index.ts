@@ -24,7 +24,7 @@ import IORedis from "ioredis";
 import pino from "pino";
 
 import { DocumentStore } from "./documents.js";
-import { errorClass } from "./errors.js";
+import { errorClass, thrownAt } from "./errors.js";
 import { createProcessor, type OcrJob, WORKER_OPTIONS } from "./process-job.js";
 import { readInOwnProcess } from "./reader.js";
 import { readDocument, storageInfo } from "./storage.js";
@@ -82,9 +82,7 @@ if (isEntry) {
   // An error out of band must not end the jobs that are running. Its message can
   // quote a document, so only its class and where it was thrown are logged.
   const survive = (err: unknown) => {
-    const stack = err instanceof Error ? err.stack : undefined;
-    const thrownAt = stack?.split("\n").filter((line) => /^\s+at /.test(line));
-    log.error({ errorClass: errorClass(err), thrownAt }, "unexpected error");
+    log.error({ errorClass: errorClass(err), thrownAt: thrownAt(err) }, "unexpected error");
   };
   process.on("uncaughtException", survive);
   process.on("unhandledRejection", survive);
