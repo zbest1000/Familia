@@ -143,6 +143,8 @@ async function silentStore() {
   await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
   url.hostname = "127.0.0.1";
   url.port = String((proxy.address() as AddressInfo).port);
+  // The proxy looks for words in the messages, which it could not in encrypted ones.
+  url.searchParams.set("sslmode", "disable");
   const store = new DocumentStore(url.href);
   const close = async () => {
     sockets.forEach((socket) => socket.destroy());
