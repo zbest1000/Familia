@@ -33,6 +33,7 @@
   },
   "pnpm": {
     "overrides": {
+      "@types/react": "~19.2.10",
       "next>postcss": "^8.5.18"
     },
     "packageExtensions": {
