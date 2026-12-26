@@ -199,7 +199,7 @@ it("rolls back the change when the audit write fails", async () => {
 ```ts
 it("never logs the code, email body or a condition name", async () => {
   const logs = await captureLogs(() => signUpAndAddCondition({ name: "Zebra-condition" }));
-  expect(logs).not.toMatch(/\b\d{6}\b/);
+  expect(logs).not.toMatch(/\b\d{4}-?\d{4}\b/);
   expect(logs).not.toContain("Zebra-condition");
   expect(JSON.stringify(await allAuditEntries())).not.toContain("Zebra-condition");
 });
@@ -218,7 +218,7 @@ it("ignores a forged X-Forwarded-For when TRUSTED_PROXY_HOPS=0", ...); // 11th a
 ```
 
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Claim a code with one conditional update (`consumedAt` is null, not expired, attempts below 5, purpose matches) and check the affected count. Count each attempt before comparing. Compare hashes with `timingSafeEqual`. Hash the code with HMAC-SHA-256 keyed by `OTP_SECRET` and the challenge ID, because a plain hash of six digits is easily reversed.
+- [ ] **Step 3: Implement.** Claim a code with one conditional update (`consumedAt` is null, not expired, attempts below 5, purpose matches) and check the affected count. Count each attempt before comparing. Compare hashes with `timingSafeEqual`. Hash the code with HMAC-SHA-256 keyed by `OTP_SECRET` and the challenge ID, because a plain hash of eight digits is easily reversed.
 - [ ] **Step 4: Sign-in for an unknown email** sends that address a short "There is no account for this email" message instead of a code, limited to 3 an hour per address. Both cases return the same body and do the same amount of work, so neither the response nor its timing reveals who has an account.
 - [ ] **Step 5: Audit metadata** keeps record kind and changed field names only. The migration removes the `name` key from existing `AuditEntry.metadata`.
 - [ ] **Step 6: Run.** Expected: PASS.

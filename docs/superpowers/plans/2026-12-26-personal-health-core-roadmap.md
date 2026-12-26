@@ -31,3 +31,15 @@ Steps run in order, except that 3 and 5 can run side by side after 2.
 ## After part 1
 
 Phone app, then hospital import (part 2), then cycle and pregnancy (part 3), including the flow calendar and daily pregnancy check-in on the step 4 journal.
+
+## Before launch
+
+Found while building step 1. Each must be done or consciously accepted before real people use the app.
+
+- Alarm on unusual numbers of wrong sign-in codes across all accounts. With eight digits, an attack on 10,000 accounts has about a 0.3% chance a day of opening one of them.
+- Alarm on the email sending quota, and a way to handle floods of code emails to one address without letting an attacker block its owner.
+- Clean-up job for old sign-in codes: the rows hold email and IP addresses.
+- Confirm the load balancer passes real client addresses to the API. If it does not, everyone shares one rate limit.
+- The production database must not use a Turkish locale, which lower-cases the letter I differently in email addresses.
+- Read-only storage key for the document worker.
+- Test the phone app on real devices after the Expo upgrade.
