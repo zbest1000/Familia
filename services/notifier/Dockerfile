@@ -22,7 +22,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 RUN pnpm --filter @familia/service-notifier... build
 
-RUN pnpm --filter @familia/service-notifier deploy --prod /deploy
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm --filter @familia/service-notifier deploy --prod /deploy
 
 # ───────────────────────── runtime ─────────────────────────
 FROM base AS runtime

@@ -1,5 +1,5 @@
-node_modules/
-.pnpm-store/
+**/node_modules/
+**/.pnpm-store/
 **/dist/
 **/build/
 **/.next/
@@ -14,14 +14,24 @@ initial idea docs/
 .vscode/
 .claude/
 **/*.log
-.env
-.env.*
-!.env.example
+**/*.tsbuildinfo
 **/.DS_Store
 **/Thumbs.db
+# Settings and secrets, in every folder: a pattern without **/ matches the root only
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+# Tests and their data. `pnpm deploy` copies whole package folders into the image.
+**/tests/
+**/*.test.ts
+**/*.test.tsx
+**/vitest.config.ts
 # Runtime artifacts
-tmp/
-*.traineddata
+**/tmp/
+**/*.traineddata
 apps/api/smoke-*.pdf
 apps/api/smoke-*.mjs
 # K8s manifests don't need to ship in any image

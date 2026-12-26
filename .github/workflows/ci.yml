@@ -93,3 +93,64 @@ jobs:
           MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
         run: pnpm test:invariants
+
+  images:
+    name: Build and start container images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: familia
+          POSTGRES_PASSWORD: familia
+          POSTGRES_DB: familia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Builds the services in the compose file. Nothing is pushed.
+      - name: Build images
+        uses: docker/bake-action@v7
+        with:
+          source: .
+          files: docker-compose.app.yml
+          load: true
+          set: |
+            api.cache-from=type=gha,scope=image-api
+            api.cache-to=type=gha,scope=image-api,ignore-error=true
+            web.cache-from=type=gha,scope=image-web
+            web.cache-to=type=gha,scope=image-web,ignore-error=true
+            ocr-worker.cache-from=type=gha,scope=image-ocr-worker
+            ocr-worker.cache-to=type=gha,scope=image-ocr-worker,ignore-error=true
+            notifier.cache-from=type=gha,scope=image-notifier
+            notifier.cache-to=type=gha,scope=image-notifier,ignore-error=true
+
+      - name: Start images
+        env:
+          # The script makes its own restricted users on this server.
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          REDIS_URL: redis://localhost:6379
+        run: deploy/check-images.sh
