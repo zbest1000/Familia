@@ -7,8 +7,8 @@ import { expect } from "@playwright/test";
 
 import { PORTS } from "../playwright.config";
 
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { Server as HttpServer } from "node:http";
+import type { AddressInfo, Server } from "node:net";
 
 export async function startWeb(api: Server, stallSeconds: number): Promise<ChildProcess> {
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
@@ -29,11 +29,11 @@ export async function startWeb(api: Server, stallSeconds: number): Promise<Child
   return web;
 }
 
-export async function stopWeb(api: Server, web: ChildProcess): Promise<void> {
+export async function stopWeb(api: Server | HttpServer, web: ChildProcess): Promise<void> {
   if (web.exitCode === null) {
     web.kill();
     await once(web, "exit");
   }
-  api.closeAllConnections();
+  if ("closeAllConnections" in api) api.closeAllConnections();
   api.close();
 }

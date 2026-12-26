@@ -1,7 +1,6 @@
-// The web server keeps its connections to the API and uses them again for other
-// visitors. So one visitor's broken request must never leave a connection out of
-// step. Each test sends a bad request, written byte by byte, and then a normal one
-// from another connection, 20 times.
+// One visitor's broken request must never affect another visitor. Each test sends
+// a bad request, written byte by byte, and then a normal one from another
+// connection, 20 times.
 
 import { createServer, type Server } from "node:http";
 import { connect, type Socket } from "node:net";
@@ -47,6 +46,16 @@ test.beforeAll(async () => {
       res.writeHead(200);
       const timer = setInterval(() => res.write("x".repeat(1000)), 10);
       res.on("close", () => clearInterval(timer));
+      return;
+    }
+    if (mode === "not-modified") {
+      res.writeHead(304, { "Content-Encoding": "gzip" }).end();
+      return;
+    }
+    if (mode === "upgrade") {
+      res.socket?.write(
+        "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n",
+      );
       return;
     }
     if (mode === "gzip") {
@@ -125,19 +134,19 @@ async function repeatedly<T>(bad: () => Promise<T>): Promise<T[]> {
     expected.push(`200 ${i}`);
   }
   expect(normal).toEqual(expected);
+  // Never one that has already served someone else.
+  expect(connections).toBe(received.length);
   expect(received.filter((line) => line.includes("smuggled"))).toEqual([]);
   return results;
 }
 
-/** Each bad request must have cost its connection, not given it to the next visitor. */
-const expectNoneKept = () => expect(connections).toBeGreaterThanOrEqual(TIMES);
-
 const all = <T>(value: T) => Array<T>(TIMES).fill(value);
 
-test("normal requests share a connection to the API", async () => {
-  // Otherwise the tests below would prove nothing.
-  await repeatedly(async () => {});
-  expect(connections).toBeLessThan(3);
+test("every request has its own connection to the API, which is then closed", async () => {
+  for (let i = 0; i < 15; i++) await repeatedly(async () => {});
+  expect(connections).toBe(15 * TIMES);
+  const left = () => new Promise((resolve) => api.getConnections((_err, count) => resolve(count)));
+  await expect.poll(left).toBe(0);
 });
 
 for (const method of ["GET", "HEAD"]) {
@@ -198,7 +207,6 @@ for (const method of ["POST", "PATCH", "DELETE"]) {
       raw.socket.destroy();
       await sleep(10);
     });
-    expectNoneKept();
   });
 
   test(`${method} that the API answers before the body is finished`, async () => {
@@ -213,7 +221,6 @@ for (const method of ["POST", "PATCH", "DELETE"]) {
       return statusOf(raw);
     });
     expect(statuses).toEqual(all(413));
-    expectNoneKept();
   });
 }
 
@@ -221,7 +228,6 @@ test("an upload that stalls", async () => {
   test.setTimeout(60_000);
   const bytes = head("POST /api/vault/documents", "Content-Length: 1000") + SMUGGLED;
   expect(await repeatedly(() => exchange(bytes))).toEqual(all(408));
-  expectNoneKept();
 });
 
 for (const [what, bytes, status] of [
@@ -250,7 +256,6 @@ test("an API response that is cut short", async () => {
       ),
   );
   expect(results).toEqual(all("cut off"));
-  expectNoneKept();
 });
 
 test("a visitor who disconnects during a download", async () => {
@@ -259,12 +264,21 @@ test("a visitor who disconnects during a download", async () => {
     await until(() => raw.text().includes("xxx"));
     raw.socket.destroy();
   });
-  expectNoneKept();
 });
 
 test("an API response that is compressed, although we ask for none", async () => {
   const get = async () =>
     (await fetch(`http://127.0.0.1:${PORTS.ownWeb}/api/exports/x?mode=gzip`)).status;
   expect(await repeatedly(get)).toEqual(all(502));
-  expectNoneKept();
+});
+
+test("a response without a body may name an encoding", async () => {
+  const url = `http://127.0.0.1:${PORTS.ownWeb}/api/exports/x?mode=`;
+  expect((await fetch(`${url}gzip`, { method: "HEAD" })).status).toBe(200);
+  expect((await fetch(`${url}not-modified`)).status).toBe(304);
+});
+
+test("an API that wants to change the protocol", async () => {
+  const get = () => exchange(head("GET /api/exports/x?mode=upgrade"));
+  expect(await repeatedly(get)).toEqual(all(502));
 });

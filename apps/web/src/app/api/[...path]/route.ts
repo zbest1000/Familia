@@ -92,9 +92,9 @@ function exactly(length: number): Transform {
  * Sends the request to the API and gives back its response as soon as that starts.
  * Bodies pass through as they arrive, no faster than the other side takes them.
  *
- * Connections to the API are used again for other visitors. So the API must always
- * get exactly the body that it was told to expect. If anything stops that, the
- * connection is destroyed.
+ * Each request has its own connection to the API, which is closed afterwards. On a
+ * connection that is used again, anything out of step, such as bytes that the API
+ * sends too late, would reach the next visitor as their answer.
  *
  * Not with fetch(): the one in Next.js keeps a copy of each request body in memory.
  */
@@ -110,14 +110,26 @@ function send(
 
     const request = url.startsWith("https:") ? httpsRequest : httpRequest;
     const upstream = request(url, {
+      agent: false,
       method: req.method,
-      headers: uploading ? { ...headers, "content-length": String(length) } : headers,
+      headers: {
+        ...headers,
+        // We close the connection, not the API. If the API closed it after refusing a
+        // file that it has not read, its answer would be lost.
+        connection: "keep-alive",
+        ...(uploading && { "content-length": String(length) }),
+      },
       signal: req.signal,
     });
     upstream.on("response", (response) => {
       // The API answered early, such as to refuse a file, and may not read the rest.
       if (uploading) response.on("end", () => upstream.destroy());
       resolve(response);
+    });
+    // Status 101. We never ask for another protocol.
+    upstream.on("upgrade", (_response, socket) => {
+      socket.destroy();
+      reject(new Error("the API changed the protocol"));
     });
     // Has no effect once the response has started. The response then fails itself.
     upstream.on("error", reject);
@@ -180,15 +192,17 @@ async function forward(req: NextRequest): Promise<Response> {
     return fail(502, "api_unavailable");
   }
 
+  const status = upstream.statusCode ?? 502;
+  const bodiless = req.method === "HEAD" || [204, 205, 304].includes(status);
+
   // We asked for none. Next.js removes this header from what we return, so the
   // visitor would get bytes that they cannot read.
-  if ((upstream.headers["content-encoding"] ?? "identity") !== "identity") {
+  if (!bodiless && (upstream.headers["content-encoding"] ?? "identity") !== "identity") {
     upstream.destroy();
     console.error("the API compressed a response, although asked not to");
     return fail(502, "api_unavailable");
   }
 
-  const status = upstream.statusCode ?? 502;
   const responseHeaders = new Headers();
   const skipped = [
     ...CONNECTION_HEADERS,
@@ -200,7 +214,7 @@ async function forward(req: NextRequest): Promise<Response> {
   }
   responseHeaders.set("Cache-Control", "no-store");
 
-  if ([204, 205, 304].includes(status)) {
+  if (bodiless) {
     upstream.resume();
     return new Response(null, { status, headers: responseHeaders });
   }

@@ -29,6 +29,11 @@ test.beforeAll(async () => {
     const index = received.push(0) - 1;
     void (async () => {
       if (mode === "silent") return;
+      if (mode === "refuse") {
+        // Reads nothing of the body.
+        res.writeHead(415).end("refused");
+        return;
+      }
       if (mode === "drip" || mode === "stall") {
         res.writeHead(200);
         for (let i = 0; i < 4; i++) {
@@ -138,6 +143,16 @@ test("answers before the body arrives when it will refuse it", async () => {
   expect((await only("/api/not-listed", 20 * MB)).status).toBe(404);
   expect((await only("/api/vault/documents", 20 * MB)).status).toBe(401);
   expect((await only("/api/vault/documents", 40 * MB, COOKIE)).status).toBe(413);
+});
+
+test("passes on an early refusal by the API, which reads none of the file", async () => {
+  const results: Result[] = [];
+  for (let i = 0; i < 20; i++) {
+    results.push(await post("/api/vault/documents?mode=refuse", 5 * MB, COOKIE));
+  }
+  expect(results).toEqual(results.map(() => ({ status: 415, body: "refused", complete: true })));
+  const open = () => new Promise((resolve) => api.getConnections((_err, n) => resolve(n)));
+  await expect.poll(open).toBe(0);
 });
 
 test("keeps no copy of 12 uploads at once", async () => {
