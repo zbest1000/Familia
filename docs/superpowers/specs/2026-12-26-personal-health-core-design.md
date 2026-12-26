@@ -235,10 +235,12 @@ New shared package `packages/checkups`: rules and the schedule function, with no
 
 The owner pointed to [HL7 FHIR](https://hl7.org/fhir/), the standard hospitals use to exchange health records. Part 1 keeps its own Postgres tables and does not run a FHIR server **[call]**: the app needs things FHIR does not aim to cover simply, such as reminders and screening answers. Instead, every clinical record is built so it converts to and from FHIR without loss.
 
-- **Version [call]:** FHIR R4 with the US Core profiles, because that is what US hospital patient-access connections use. The mapping lives in one shared package so a later version can be added beside it.
+- **Version [call]:** FHIR R4 with the US Core profiles, version 6.1.0 or later, because US certification rules for [patient-access connections](https://healthit.gov/test-method/standardized-api-patient-and-population-services) reference them. Confirm the required version when part 2 starts. The mapping lives in one shared package so a later version can be added beside it.
 - **Every clinical record stores:** an optional standard code and its code system (SNOMED CT or ICD-10 for conditions, RxNorm for medications, LOINC for results, CVX for vaccines), where it came from, the source system's record ID, and when it was last updated there. In part 1 users type plain names and codes stay empty unless known. No licensed code set is needed.
 - **Imported and user-entered data stay distinguishable**, and an import in part 2 never silently overwrites what the user typed.
 - **Export** is a FHIR R4 bundle, checked in automated tests with a FHIR validator.
+
+**Part 2 candidate, not a part 1 dependency:** the owner suggested [Fasten Health](https://www.fastenhealth.com/). Its paid Fasten Connect service returns patient records from many US health systems in FHIR format, so one integration could replace many. Its separate open-source app does not connect to hospitals itself and must not be copied into this product without a licence review. Pricing, agreements, coverage and alternatives are compared in the part 2 design.
 
 | Our record                     | FHIR resource                                                  |
 | ------------------------------ | -------------------------------------------------------------- |
