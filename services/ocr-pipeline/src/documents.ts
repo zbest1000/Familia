@@ -16,6 +16,9 @@ export type Extraction = {
   overallConfidence: number;
 };
 
+/** `pageCount` is that of the whole document, also when only some pages were read. */
+export type Finding = Extraction & { pageCount: number };
+
 /**
  * Only in these states may the worker change a document. In every later one somebody
  * may have seen or accepted what was read, and a second reading must not touch that.
@@ -73,7 +76,10 @@ export class DocumentStore {
   }
 
   /** False, and nothing changes, if the document is gone or no longer waits. */
-  stageForReview({ documentId, userId }: OwnedDocument, found: Extraction): Promise<boolean> {
+  stageForReview(
+    { documentId, userId }: OwnedDocument,
+    { pageCount, ...found }: Finding,
+  ): Promise<boolean> {
     // Here, so that nothing the worker writes can miss it.
     const extraction = storable(found);
     return this.runAs(userId, async (tx) => {
@@ -84,6 +90,7 @@ export class DocumentStore {
         data: {
           extractionState: "review_pending",
           extractionConfidence: extraction.overallConfidence,
+          pageCount,
         },
       });
       if (count === 0) return false;

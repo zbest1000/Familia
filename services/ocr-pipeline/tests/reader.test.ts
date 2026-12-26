@@ -236,6 +236,7 @@ const GOOD = {
     rawText: "text",
     rawTextLength: 4,
     pages: 1,
+    totalPages: 1,
     textLayerSource: "tesseract",
     durationMs: 1,
     analytes: [],
@@ -318,6 +319,7 @@ it("reads the first 20 pages of a TIFF", async () => {
     .toBuffer();
   const result = await readInOwnProcess({ buffer: tiff, contentType: "image/tiff" });
   expect(result.pages).toBe(20);
+  expect(result.totalPages).toBe(22);
   expect(result.rawText.match(/Page/g)).toHaveLength(20);
 }, 60_000);
 

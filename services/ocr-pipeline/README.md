@@ -18,7 +18,12 @@ It needs the same storage settings as the API. Without S3 that means the same fo
 - That process is no wall against a file that takes it over. The worker's passwords are not in its environment, but it runs as the same user, so it could read them from the worker's, and it can reach the network.
 - A document is only read, and a text only saved, while the document waits for it (`ocr_pending` or `extraction_unavailable`). A second reading never changes one that is in review, accepted or rejected.
 - Reading makes no request to another computer. The English language file comes from the npm package `@tesseract.js-data/eng` (MIT; the data is Tesseract's own, Apache-2.0), variant `4.0.0_best_int`.
-- Of a scanned PDF or a TIFF, the first 20 pages are read. Of an animated GIF or WebP, the first picture is. The first 50,000 characters of a text are kept.
+- Each page of a PDF is read for itself: its typed text, and with Tesseract what is scanned. A page counts as scanned if it has fewer than 40 typed characters, or a large picture where nothing is typed (`src/pictures-on-page.ts`).
+- `VaultDocument.pageCount` is the number of pages of the document. In `StagedExtraction.data`, `pages` is how many of them were read completely, and `totalPages` is `pageCount` again. If `pages` is smaller, the person must be told that the document was not read completely.
+- Text drawn as lines, without a picture or letters, is not noticed on a page with typed text.
+- A lab value has a unit only if one was read, and is "high", "low" or "normal" only by the range printed beside it.
+- The kind of a document is the one that the person chose.
+- At most 20 pages of a document are read with Tesseract. Of an animated GIF or WebP, the first picture is. The first 50,000 characters of a text are kept.
 - JPEG, PNG, WebP, GIF, TIFF and BMP pictures are read. HEIC and AVIF are not.
 - A picture above 64 million pixels is given up from its header (`PictureTooLarge`), and so is a PDF page that holds one above 36 million. Pictures above 24 million are scaled down to that first, and the pages of a TIFF to 9 million.
 - Tesseract misreads letters that are some hundred pixels high. If all words of a picture are that large, or nothing was found on a large one, it is made smaller and read again (`src/large-letters.ts`).
@@ -34,4 +39,4 @@ It needs the same storage settings as the API. Without S3 that means the same fo
 - **Non-critical**: documents are saved synchronously by the API. Extraction is async — if the worker is down, the user sees "saved as a file; reading for details".
 - **Bounded concurrency** (2 by default) since OCR + LLM are expensive.
 - **Circuit breakers** on Textract and Claude (TODO Sprint 7).
-- **Hallucination guardrails**: outputs are validated against schemas in `@familia/extraction` before staging. Anything that fails validation is logged and the document is left in `extraction_pending`.
+- **Nothing guessed**: a lab value is stored only as the document states it, and left out when that is unclear (`src/lab-values.ts`). What a reading process answers is checked (`src/answer.ts`). The schemas in `@familia/extraction` are not used yet.
