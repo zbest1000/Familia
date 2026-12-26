@@ -423,7 +423,7 @@ it("lists only what is current and not denied in the doctor packet, and no aller
     "entered_in_error",
     "unknown",
   ];
-  const statuses = ["active", "inactive", "resolved", "unknown"];
+  const statuses = ["active", "inactive", "resolved", "in_remission", "unknown"];
   const each = statuses.flatMap((status) =>
     verifications.map((verificationStatus) => ({ ...shared, status, verificationStatus })),
   );
@@ -465,12 +465,18 @@ it("lists only what is current and not denied in the doctor packet, and no aller
     const lines = text.mock.calls.map(([line]) => line).filter((line) => line.startsWith("•"));
     expect(lines).toEqual([
       "• m:active",
+      "• m:paused  ·  paused",
       "• m:unknown  ·  status not stated",
       "• c:active/confirmed",
       "• c:active/differential  ·  one of several possible diagnoses",
       "• c:active/provisional  ·  provisional diagnosis",
       "• c:active/unconfirmed  ·  unconfirmed",
       "• c:active/unknown  ·  confirmation not stated",
+      "• c:in_remission/confirmed  ·  in remission",
+      "• c:in_remission/differential  ·  in remission  ·  one of several possible diagnoses",
+      "• c:in_remission/provisional  ·  in remission  ·  provisional diagnosis",
+      "• c:in_remission/unconfirmed  ·  in remission  ·  unconfirmed",
+      "• c:in_remission/unknown  ·  in remission  ·  confirmation not stated",
       "• c:unknown/confirmed  ·  status not stated",
       "• c:unknown/differential  ·  one of several possible diagnoses  ·  status not stated",
       "• c:unknown/provisional  ·  provisional diagnosis  ·  status not stated",
@@ -483,7 +489,7 @@ it("lists only what is current and not denied in the doctor packet, and no aller
 });
 
 describe("the sections of the doctor packet", () => {
-  const SECTIONS = ["Active medications", "Active conditions"];
+  const SECTIONS = ["Current medications", "Current conditions"];
   const LEFT_OUT = { includeMedications: false, includeConditions: false };
 
   /** What is printed under each heading. */
@@ -550,7 +556,7 @@ describe("the sections of the doctor packet", () => {
         "This summary has no information about allergies. Please ask the patient.",
       ]);
       // Above everything that is listed.
-      expect(lines.indexOf(about[0] ?? "")).toBeLessThan(lines.indexOf("Active medications"));
+      expect(lines.indexOf(about[0] ?? "")).toBeLessThan(lines.indexOf("Current medications"));
     } finally {
       text.mockRestore();
     }
@@ -590,7 +596,7 @@ describe("the sections of the doctor packet", () => {
         medication: { status: "completed" },
       },
     ],
-    ["not current", { condition: { status: "in_remission" }, medication: { status: "paused" } }],
+    ["not current", { condition: { status: "inactive" }, medication: { status: "stopped" } }],
   ])("do not say that nothing is on file when all records are %s", async (what, values) => {
     const user = await createUser(db, `packet-${what.replaceAll(" ", "-")}@example.com`);
     await addOneOfEach(user, "fhir_import", values);

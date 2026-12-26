@@ -85,6 +85,11 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `X-Device-Id` and the `__Host-device` cookie only decide whether to send the new-device email. They never give access.
 - `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
 
+## Doctor packet
+
+- Everything in it that a person or another system wrote goes through `printable()` in `src/exports/printable.ts`. The font has Latin, Greek and Cyrillic letters and the usual medical signs. Other text is refused with 422 `packet_unprintable_text`, the `field`, the `characters` and a `message` to show, and nothing goes into the activity log. For a name, there is a line to write it by hand.
+- Test it with the text of the finished file (`tests/support/pdf.ts`), not with what the code asked to print.
+
 ## When something fails
 
 - Consent is decided in the API itself (`@familia/consent-engine`), with no other service.

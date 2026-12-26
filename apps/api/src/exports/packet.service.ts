@@ -17,11 +17,15 @@ import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 import { knownPart } from "../health-records/stored-date";
 
+import { BOLD, printable, REGULAR, toPrintable } from "./printable";
+
 // A doctor must not read something ruled out or withdrawn as something the patient has.
 const NOT_DENIED = { notIn: ["refuted", "entered_in_error"] };
 
-// "Unknown" is listed and marked, because the record may well be current.
-const LISTED = { in: ["active", "unknown"] };
+// "Unknown" is listed and marked, because the record may well be current. So is what is
+// paused or in remission: a doctor who doesn't read it would not know to ask.
+const LISTED_MEDICATIONS = { in: ["active", "paused", "unknown"] };
+const LISTED_CONDITIONS = { in: ["active", "in_remission", "unknown"] };
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -48,13 +52,16 @@ export class PacketService {
       const [meds, conditions] = await Promise.all([
         opts.includeMedications !== false
           ? tx.medication.findMany({
-              where: { userId, status: LISTED },
+              where: { userId, status: LISTED_MEDICATIONS },
               orderBy: [{ status: "asc" }, { name: "asc" }],
               select: {
                 name: true,
                 source: true,
                 status: true,
                 doseText: true,
+                doseValue: true,
+                doseUnit: true,
+                route: true,
                 frequencyText: true,
                 reason: true,
               },
@@ -64,7 +71,7 @@ export class PacketService {
           ? tx.condition.findMany({
               where: {
                 userId: meta.actorUserId,
-                status: LISTED,
+                status: LISTED_CONDITIONS,
                 verificationStatus: NOT_DENIED,
               },
               orderBy: [{ status: "asc" }, { name: "asc" }],
@@ -90,6 +97,9 @@ export class PacketService {
         ),
       };
 
+      // Before the entry: a packet that can't be printed is not made.
+      const content = printed({ user, meds, conditions, reason: opts.reason });
+
       await this.audit.write(
         {
           eventType: "export.generated",
@@ -105,119 +115,171 @@ export class PacketService {
         },
         tx,
       );
-      return { user, meds, conditions, emptyLines };
+      return { ...content, emptyLines };
     });
 
     const doc = new PDFDocument({
       size: "LETTER",
       margins: { top: 56, bottom: 56, left: 56, right: 56 },
+      font: REGULAR,
       info: {
         Title: t("en", "packet.documentTitle"),
         Author: APP_NAME,
-        Subject: opts.reason ?? "Health summary",
+        Subject: records.reason || "Health summary",
       },
     });
     const stream = Readable.from(toAsyncIterable(doc));
     // Render then end. doc.end() must come after content is queued.
-    void this.render(doc, { ...records, reason: opts.reason });
+    render(doc, records);
 
     return stream;
   }
+}
 
-  private async render(
-    doc: PDFKit.PDFDocument,
-    args: {
-      user: {
-        firstName: string;
-        lastName: string | null;
-        dateOfBirth: Date | null;
-        bloodType: string | null;
-      };
-      meds: Array<{
-        name: string;
-        source: string;
-        status: string;
-        doseText: string | null;
-        frequencyText: string | null;
-        reason: string | null;
-      }>;
-      conditions: Array<{
-        name: string;
-        source: string;
-        status: string;
-        verificationStatus: string;
-        severity: string | null;
-        onsetDate: Date | null;
-        onsetDatePrecision: string;
-      }>;
-      emptyLines: Record<"meds" | "conditions", string | undefined>;
-      reason?: string;
-    },
-  ) {
-    const fullName = [args.user.firstName, args.user.lastName].filter(Boolean).join(" ");
+type StoredContent = {
+  user: {
+    firstName: string;
+    lastName: string | null;
+    dateOfBirth: Date | null;
+    bloodType: string | null;
+  };
+  meds: Array<{
+    name: string;
+    source: string;
+    status: string;
+    doseText: string | null;
+    doseValue: number | null;
+    doseUnit: string | null;
+    route: string | null;
+    frequencyText: string | null;
+    reason: string | null;
+  }>;
+  conditions: Array<{
+    name: string;
+    source: string;
+    status: string;
+    verificationStatus: string;
+    severity: string | null;
+    onsetDate: Date | null;
+    onsetDatePrecision: string;
+  }>;
+  reason: string | undefined;
+};
 
-    // Header.
-    doc.fontSize(20).text("Patient health summary", { align: "left" });
-    doc.moveDown(0.2);
-    doc.fontSize(10).fillColor("#666").text(t("en", "packet.madeWith"));
+type Content = {
+  /** Null if it has letters that the file can't show. */
+  name: string | null;
+  dateOfBirth: string | undefined;
+  bloodType: string;
+  reason: string;
+  meds: Array<{ line: string; reason: string }>;
+  conditions: string[];
+};
+
+/**
+ * The words of the packet. Everything that a person or another system wrote goes
+ * through `printable`, which refuses what the font can't show.
+ */
+function printed({ user, meds, conditions, reason }: StoredContent): Content {
+  return {
+    name: nameOf(user),
+    dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10),
+    bloodType: printable("user.bloodType", user.bloodType),
+    reason: printable("reason", reason),
+    meds: meds.map((m) => ({
+      line: joined([
+        `• ${printable("medication.name", m.name)}`,
+        m.status === "paused" && t("en", "record.status.paused"),
+        doseOf(m),
+        printable("medication.route", m.route),
+        printable("medication.frequencyText", m.frequencyText),
+        ...marksOf(m),
+      ]),
+      reason: printable("medication.reason", m.reason),
+    })),
+    conditions: conditions.map((c) =>
+      joined([
+        `• ${printable("condition.name", c.name)}`,
+        c.status === "in_remission" && t("en", "record.status.in_remission"),
+        // Left out if it is not known, as on the website.
+        c.severity !== "unknown" && c.severity,
+        c.onsetDate && `onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`,
+        ...marksOf(c),
+      ]),
+    ),
+  };
+}
+
+const joined = (parts: Array<string | false | null>) => parts.filter(Boolean).join("  ·  ");
+
+/** Refusing would leave the person without any packet: the app can't change a name. */
+function nameOf(user: StoredContent["user"]): string | null {
+  const names = [user.firstName, user.lastName].map(toPrintable);
+  if (names.some(({ missing }) => missing.length > 0)) return null;
+  return names.flatMap(({ text }) => text || []).join(" ") || "—";
+}
+
+/** What the person wrote, or else the number and unit that came from another system. */
+function doseOf(m: StoredContent["meds"][number]): string {
+  const text = printable("medication.doseText", m.doseText);
+  if (text || m.doseValue === null) return text;
+  // All digits, and never "1e-7".
+  const value = new Intl.NumberFormat("en-US", {
+    useGrouping: false,
+    maximumSignificantDigits: 15,
+  }).format(m.doseValue);
+  const unit = printable("medication.doseUnit", m.doseUnit);
+  return unit ? `${value} ${unit}` : t("en", "packet.doseWithoutUnit", { value });
+}
+
+function render(
+  doc: PDFKit.PDFDocument,
+  args: Content & { emptyLines: Record<"meds" | "conditions", string | undefined> },
+): void {
+  // Header.
+  doc.fontSize(20).text("Patient health summary", { align: "left" });
+  doc.moveDown(0.2);
+  doc.fontSize(10).fillColor("#666").text(t("en", "packet.madeWith"));
+  doc.fillColor("#000");
+  doc.moveDown(1);
+
+  // Patient block.
+  doc.fontSize(12).text(args.name === null ? t("en", "packet.nameByHand") : `Name: ${args.name}`);
+  if (args.dateOfBirth) doc.text(`Date of birth: ${args.dateOfBirth}`);
+  if (args.bloodType) doc.text(`Blood type: ${args.bloodType}`);
+  if (args.reason) {
+    doc.moveDown(0.5);
+    doc.fontSize(10).fillColor("#444").text(`For: ${args.reason}`);
     doc.fillColor("#000");
-    doc.moveDown(1);
-
-    // Patient block.
-    doc.fontSize(12).text(`Name: ${fullName || "—"}`);
-    if (args.user.dateOfBirth)
-      doc.text(`Date of birth: ${args.user.dateOfBirth.toISOString().slice(0, 10)}`);
-    if (args.user.bloodType) doc.text(`Blood type: ${args.user.bloodType}`);
-    if (args.reason) {
-      doc.moveDown(0.5);
-      doc.fontSize(10).fillColor("#444").text(`For: ${args.reason}`);
-      doc.fillColor("#000");
-    }
-    doc.moveDown(1);
-
-    // Before any list, where a doctor who only looks at the top sees it.
-    doc.fontSize(12).font("Helvetica-Bold").text(t("en", "packet.noAllergyInformation"));
-    doc.font("Helvetica");
-    doc.moveDown(0.5);
-
-    // Active medications.
-    section(doc, "Active medications", args.emptyLines.meds);
-    for (const m of args.meds) {
-      let line = `• ${m.name}`;
-      if (m.doseText) line += `  ·  ${m.doseText}`;
-      if (m.frequencyText) line += `  ·  ${m.frequencyText}`;
-      line += marksOf(m);
-      doc.fontSize(11).text(line);
-      if (m.reason)
-        doc.fontSize(10).fillColor("#444").text(`     for ${m.reason}`).fillColor("#000");
-    }
-    doc.moveDown(0.5);
-
-    // Active conditions.
-    section(doc, "Active conditions", args.emptyLines.conditions);
-    for (const c of args.conditions) {
-      let line = `• ${c.name}`;
-      // Left out if it is not known, as on the website.
-      if (c.severity && c.severity !== "unknown") line += `  ·  ${c.severity}`;
-      if (c.onsetDate) line += `  ·  onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`;
-      line += marksOf(c);
-      doc.fontSize(11).text(line);
-    }
-
-    doc.moveDown(2);
-    doc
-      .fontSize(8)
-      .fillColor("#666")
-      .text(
-        t("en", "packet.madeOn", { time: new Date().toISOString().slice(0, 16).replace("T", " ") }),
-        {
-          align: "center",
-        },
-      )
-      .fillColor("#000");
-
-    doc.end();
   }
+  doc.moveDown(1);
+
+  // Before any list, where a doctor who only looks at the top sees it.
+  doc.fontSize(12).font(BOLD).text(t("en", "packet.noAllergyInformation"));
+  doc.font(REGULAR);
+  doc.moveDown(0.5);
+
+  section(doc, t("en", "packet.medications"), args.emptyLines.meds);
+  for (const { line, reason } of args.meds) {
+    doc.fontSize(11).text(line);
+    if (reason) doc.fontSize(10).fillColor("#444").text(`     for ${reason}`).fillColor("#000");
+  }
+  doc.moveDown(0.5);
+
+  section(doc, t("en", "packet.conditions"), args.emptyLines.conditions);
+  for (const line of args.conditions) doc.fontSize(11).text(line);
+
+  doc.moveDown(2);
+  doc
+    .fontSize(8)
+    .fillColor("#666")
+    .text(
+      t("en", "packet.madeOn", { time: new Date().toISOString().slice(0, 16).replace("T", " ") }),
+      { align: "center" },
+    )
+    .fillColor("#000");
+
+  doc.end();
 }
 
 /**
@@ -234,10 +296,8 @@ async function emptyLine(
   return t("en", (await countAll()) > 0 ? "packet.nothingCurrent" : "packet.nothingOnFile");
 }
 
-function marksOf(record: Parameters<typeof recordMarks>[0]): string {
-  return recordMarks(record)
-    .map((mark) => `  ·  ${t("en", `record.${mark}`)}`)
-    .join("");
+function marksOf(record: Parameters<typeof recordMarks>[0]): string[] {
+  return recordMarks(record).map((mark) => t("en", `record.${mark}`));
 }
 
 function section(doc: PDFKit.PDFDocument, title: string, empty?: string) {
