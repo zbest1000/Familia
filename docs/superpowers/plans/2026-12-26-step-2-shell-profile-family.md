@@ -6,7 +6,7 @@
 
 **Architecture:** The API's sign-in guard also checks that an account is finished and has agreed, and refuses by default; the few routes that work earlier say so. Families are their own tables, and everything one person may learn about another comes from narrow database functions that apply membership and blocks. Screening answers are one validated document per profile, kept apart from health records.
 
-**Tech Stack:** as in step 1 (NestJS 11, Prisma 5.22, Postgres 16, Next.js 15.5, React 19, Expo SDK 57, zod 4, Vitest 3 after Task 0, Playwright 1.63), plus `jsqr` for reading a QR code inside the page.
+**Tech Stack:** as in step 1 (NestJS 11, Prisma 5.22, Postgres 16, Next.js 15.5, React 19, Expo SDK 57, zod 4, Vitest 4 after Task 0, Playwright 1.63), plus `jsqr` for reading a QR code inside the page.
 
 **Spec:** [step 2 design](../specs/2026-12-26-step-2-shell-profile-family-design.md), which wins over the [part 1 design](../specs/2026-12-26-personal-health-core-design.md) and the [family requirements](../specs/2026-12-26-family-sharing-requirements.md) for this step. Section numbers below refer to it.
 
@@ -56,9 +56,9 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 
 **Files:** `package.json` files, `pnpm-lock.yaml`, `vitest.config.ts` files, `.github/workflows/security.yml`
 
-- [ ] **Step 1: Update** `vitest` to a 3.x or later version without known holes, `vite` with it, and the others by an update or a pnpm override. Read each upgrade guide. No test loses an assertion, and the number of tests per package is the same before and after.
-- [ ] **Step 2: Let CI see it.** `security.yml` runs `pnpm audit --audit-level high` for everything, not only for what ships. Expected: exit 0.
-- [ ] **Step 3: Run all checks, browser tests and `deploy/check-images.sh`, then commit** `chore: update the test and build tools`.
+- [x] **Step 1: Update** `vitest` to a 3.x or later version without known holes, `vite` with it, and the others by an update or a pnpm override. Read each upgrade guide. No test loses an assertion, and the number of tests per package is the same before and after.
+- [x] **Step 2: Let CI see it.** `security.yml` runs `pnpm audit --audit-level high` for everything, not only for what ships. Expected: exit 0.
+- [x] **Step 3: Run all checks, browser tests and `deploy/check-images.sh`, then commit** `chore: update the test and build tools`.
 
 ### Task 1: Countries, legal texts and settings
 
