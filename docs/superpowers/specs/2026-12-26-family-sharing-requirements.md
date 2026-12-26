@@ -1,0 +1,49 @@
+# Family tree and sharing: requirements for part 7
+
+Status: owner's request of 2026-12-26 plus proposals. Not designed or approved yet. Items marked **[call]** are proposals to confirm in the part 7 design.
+
+## What the owner asked for
+
+1. A family tree that shows how people are related.
+2. Each user chooses what to disclose about their health or life, to the whole family or to each member individually.
+3. Name and age are not part of that choice. **[call]** Read as: people who are connected always see each other's name and age; everything else is a choice.
+
+## Sharing rules
+
+- Nothing but name and age is shared until the user chooses it.
+- Two levels: a setting for all family, and a setting per person. The per-person setting always wins, whether it shares more or less.
+- Choices are by category: conditions, medications, allergies, vaccines, visits, results, checkups, cycle and pregnancy, journal and mood, appointments, emergency information, life events. Single records can be hidden inside a shared category.
+- **[call]** Sensitive items (sexual health, mental health, pregnancy, substance use, genetics, anything the user marks) are never included in "all family". They are shared only with a named person, after a confirmation.
+- "See what Mom sees" previews the exact view before and after a change.
+- Changes and removals work at once. The app says plainly that it cannot take back what someone already read or saved.
+- **[call]** The app does not hint at hidden items. A viewer sees what is shared, not a list of what is not.
+- New family members start with name and age only. They do not inherit the "all family" setting until the user confirms.
+- Sharing choices are private: nobody sees what another member was given.
+- The database enforces the choices, not only the screens.
+
+## Family tree
+
+- Shows the user, parents, grandparents, siblings, children, partners and wider family, with labels from the viewer's side ("your aunt").
+- Supports step, half, adoptive, foster, donor, guardian, former partner and chosen family. Biological links are marked separately, because they matter for inherited health risk. That mark is private by default: it can reveal an adoption or a donor.
+- A living person appears with an account only after accepting. Both sides confirm the relationship.
+- A relative without an account can be added as a private note visible only to the person who added it.
+- People who have died can be marked respectfully and send no reminders.
+- **[call]** Each person sees only their own connections. Showing a relative's other relatives needs that relative's agreement.
+- Either side can disconnect at any time, without a notice that names a reason.
+- A list view does the same job for screen readers and small phones.
+
+## Health use of the tree
+
+- Family history recorded in part 1 ("mother, breast cancer, age 45") can attach to a place in the tree.
+- A relative's shared condition becomes a suggestion for the user's own family history, never an automatic entry.
+- It may inform checkup reminders only through clinician-reviewed rules, and without naming the relative in a notification.
+
+## Open for part 7
+
+- Children's records, guardians, and what changes when a child grows up. Rules differ by state and country.
+- Protection for people pressured by family to share. **[call]** A quiet way to stop sharing, and a safety review before release.
+- Showing age for someone who does not want it known. The owner's rule is that connected people always see it. Exact birth date is never shown.
+
+## What exists already
+
+The database has two-way relationships, a biological-link mark, relatives without accounts, deceased status, and sharing grants per person with presets and expiry. There is no tree screen, no "all family" setting and no per-category choice screen. Step 1 keeps this code, repairs its access rules and hides it until part 7.

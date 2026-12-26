@@ -16,7 +16,7 @@ Part 1 is the core for any adult. It should be useful to one person on day one, 
 4. Devices (Apple Health, Health Connect), mood and sleep
 5. Labs and health age
 6. Doctor access
-7. Family sharing and children's records
+7. Family tree, family sharing and children's records ([owner's requirements](2026-12-26-family-sharing-requirements.md))
 
 Platform order (owner's decision): **web first, then phone app, then name.**
 
