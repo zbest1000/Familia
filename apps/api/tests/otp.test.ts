@@ -509,6 +509,8 @@ describe("settings", () => {
     REDIS_URL: process.env.REDIS_URL ?? "redis://localhost:6379",
     S3_REGION: "us-east-1",
     S3_BUCKET: "documents",
+    SUPPORT_EMAIL: "support@example.com",
+    TESTERS_ONLY: "1",
   };
 
   // Only "development" and "test" are relaxed. A typing mistake must not be.

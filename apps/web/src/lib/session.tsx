@@ -19,6 +19,7 @@ import { flushSync } from "react-dom";
 import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
 import { LoadFailed } from "@/lib/load-failed";
 import { onOtherTab, tellOtherTabs } from "@/lib/other-tabs";
+import { TestersBanner } from "@/lib/testers";
 
 import type { User } from "@familia/domain";
 
@@ -337,7 +338,10 @@ class KeepsPlace extends Component<{ hidden: boolean; children: ReactNode }> {
   }
 }
 
-/** A dialog, because the page may have one open, which would keep the focus to itself. */
+/**
+ * A dialog, because the page may have one open, which would keep the focus to itself. It
+ * covers the banner for testers too, so it has its own.
+ */
 function Cover({ children }: { children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const open = () => dialog.current?.showModal();
@@ -357,8 +361,9 @@ function Cover({ children }: { children: ReactNode }) {
       aria-label={t("en", "state.loading")}
       onCancel={(e) => e.preventDefault()}
       onClose={open} // By another way than Escape, such as a phone's Back button.
-      className="m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 text-inherit outline-none backdrop:bg-transparent"
+      className="m-0 h-full max-h-none w-full max-w-none bg-surface0 p-0 text-inherit outline-none backdrop:bg-transparent"
     >
+      <TestersBanner />
       {children}
     </dialog>
   );

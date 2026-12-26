@@ -61,7 +61,14 @@ const apiServer = (port: number, controlPort: number, origin: string, env = {}) 
 const webServer = (port: number, api: string, env: Record<string, string>) => ({
   command: START_WEB,
   url: `http://localhost:${port}`,
-  env: { PORT: String(port), API_INTERNAL_URL: api, WEB_PROXY_SECRET: proxySecret, ...env },
+  env: {
+    PORT: String(port),
+    API_INTERNAL_URL: api,
+    WEB_PROXY_SECRET: proxySecret,
+    SUPPORT_EMAIL: "support@example.com",
+    TESTERS_ONLY: "1",
+    ...env,
+  },
 });
 
 export default defineConfig({

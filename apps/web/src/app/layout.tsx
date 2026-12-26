@@ -1,8 +1,10 @@
 import { APP_NAME, t } from "@familia/copy";
+import { testersOnly } from "@familia/domain";
 import { headers } from "next/headers";
 
 import { requirePagePolicy } from "@/lib/page-policy";
 import { RemoveOldTokens } from "@/lib/session";
+import { ForTesters } from "@/lib/testers";
 
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -24,7 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body>
         <RemoveOldTokens />
-        {children}
+        <ForTesters only={testersOnly(process.env.TESTERS_ONLY)}>{children}</ForTesters>
       </body>
     </html>
   );

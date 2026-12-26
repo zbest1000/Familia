@@ -35,6 +35,8 @@ export const ownWebEnv = (api: string) => ({
   PORT: String(PORTS.ownWeb),
   API_INTERNAL_URL: api,
   WEB_PROXY_SECRET: "x".repeat(32),
+  SUPPORT_EMAIL: "support@example.com",
+  TESTERS_ONLY: "1",
 });
 
 /** Resolves when the first page is answered with `status`. */

@@ -3,6 +3,8 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { en } from "@familia/copy";
+
 export const APP = join(__dirname, "../src/app");
 
 const files = readdirSync(APP, { recursive: true, encoding: "utf8" }).filter((file) =>
@@ -18,6 +20,9 @@ const paths = (some: string[]) =>
         .replace(/(.)\/$/, "$1"),
     )
     .sort();
+
+/** What can be read on a page, apart from the banner that every page has. */
+export const withoutBanner = (text: string) => text.replaceAll(en["testers.banner"], "").trim();
 
 /** Paths such as "/health" and "/accept/x". */
 export const PAGES = paths(files);

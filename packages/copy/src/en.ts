@@ -717,6 +717,9 @@ export const en = {
   "record.addConditionFailed": "We couldn't add this condition. Try again.",
   "record.changeMedicationFailed": "We couldn't change this medication. Try again.",
 
+  // Above every page while TESTERS_ONLY is set
+  "testers.banner": "For testers only. Use made-up data.",
+
   // Privacy promise, on the first page and where people sign up. Say only what is
   // true today.
   "promise.title": "What we promise",

@@ -13,7 +13,7 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["FIELD_KEYS"]
+      "passThroughEnv": ["FIELD_KEYS", "OPEN_COUNTRIES", "SUPPORT_EMAIL", "TESTERS_ONLY"]
     },
     "lint": {
       "outputs": [],
