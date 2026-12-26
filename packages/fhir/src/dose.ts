@@ -223,10 +223,9 @@ function toTokens(text: string | undefined): string[] {
     /1\/2(?![\d/])|\d+:\d+|\d+(?:[.,]\d+)*|\p{L}+(?:\.\p{L}+)*(?:\([sS]\))?|[.,]\d|\S/gu,
   );
   return [...tokens].map(([token]) => {
-    const [first = ""] = token;
-    const isWritten = first.toLowerCase() !== first.toUpperCase();
+    const isWord = token.replace(/^\p{L}/u, "") !== token;
     // "P.o." and "tablet(s)".
-    return isWritten ? token.replaceAll(".", "").replace(/\(s\)$/i, "s") : token;
+    return isWord ? token.replaceAll(".", "").replace(/\(s\)$/i, "s") : token;
   });
 }
 
@@ -316,28 +315,30 @@ function readNumber(text: string): number {
   if (HALVES.includes(text)) return 0.5;
   if (ARTICLES.includes(text)) return 1;
   if (NUMBER_WORDS.includes(text)) return NUMBER_WORDS.indexOf(text) + 1;
-  const isGrouped = text.includes(",") && hasGroups(text);
-  const [whole = "", decimals = "0", ...rest] = (
-    isGrouped ? text.replaceAll(",", "") : text.replace(",", ".")
-  ).split(".");
-  const isPlain =
-    rest.length === 0 &&
-    isDigits(whole) &&
-    isDigits(decimals) &&
-    (whole === "0" || (!whole.startsWith("0") && (isGrouped || decimals.length <= 2)));
-  return isPlain ? Number(`${whole}.${decimals}`) : NaN;
+  const [whole = "", decimals = "0", ...rest] = text.split(".");
+  const groups = whole.split(",");
+  if (hasThousands(groups) && isDigits(decimals) && rest.length === 0) {
+    return Number(`${groups.join("")}.${decimals}`);
+  }
+  return readPlainNumber(text.replace(",", "."));
 }
 
 const isDigits = (text: string) => text !== "" && [...text].every((c) => c >= "0" && c <= "9");
 
-/** "1,000" and "1,000,000.5", but not "10,0000" or "0,500". */
-function hasGroups(text: string): boolean {
-  const [whole = ""] = text.split(".");
-  const [first = "", ...groups] = whole.split(",");
+/** "1,000" and "1,000,000", but not "10,0000" or "0,500". */
+function hasThousands([first = "", ...others]: string[]): boolean {
   return (
-    groups.length > 0 &&
+    others.length > 0 &&
+    isDigits(first) &&
     first.length <= 3 &&
     !first.startsWith("0") &&
-    groups.every((group) => group.length === 3)
+    others.every((group) => isDigits(group) && group.length === 3)
   );
+}
+
+function readPlainNumber(text: string): number {
+  const [whole = "", decimals = "0", ...rest] = text.split(".");
+  const isPlain =
+    whole === "0" || (isDigits(whole) && !whole.startsWith("0") && decimals.length <= 2);
+  return isPlain && isDigits(decimals) && rest.length === 0 ? Number(text) : NaN;
 }
