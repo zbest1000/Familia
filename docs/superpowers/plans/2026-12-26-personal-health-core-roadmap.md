@@ -43,3 +43,6 @@ Found while building step 1. Each must be done or consciously accepted before re
 - The production database must not use a Turkish locale, which lower-cases the letter I differently in email addresses.
 - Read-only storage key for the document worker.
 - Test the phone app on real devices after the Expo upgrade.
+- Time limit for background jobs, and an alarm when a document scan or notification worker hangs. A worker that stops is restarted; one that hangs goes unnoticed today.
+- Try one website sign-in in Firefox and Safari.
+- API images built by hand before December 2026 could contain `apps/api/.env`. Replace any secret in that file if such an image was shared.
