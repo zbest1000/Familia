@@ -322,6 +322,62 @@ const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
   FamilyRelationship: ["A's side"],
 };
 
+// And what A can change or remove. "A's side" is missing, because only a function
+// may end a relationship.
+const WRITABLE: Partial<Record<Prisma.ModelName, string[]>> = {
+  Alert: ["from A"],
+  ConsentGrant: ["A gives B"],
+};
+
+const MINE = "A's own";
+const NOT_MINE = "someone else's";
+
+/**
+ * Runs a statement as A, then undoes it. Returns whose rows it changed or
+ * removed. For statements without a WHERE: with one, Postgres also applies the
+ * policies for reading, which would hide an UPDATE or DELETE policy that is too
+ * open.
+ */
+function touches(
+  a: TestUser,
+  model: Prisma.ModelName,
+  key: string,
+  whose: Map<string, string>,
+  statement: string,
+  ...values: unknown[]
+): Promise<string[] | string> {
+  return outcome(() =>
+    owner.$transaction(async (tx) => {
+      // An update always moves a row to another ctid, whatever it sets.
+      const places = async () => {
+        const rows = await tx.$queryRawUnsafe<{ id: string; place: string }[]>(
+          `SELECT "${key}" AS id, ctid::text AS place FROM "${model}"`,
+        );
+        return new Map(rows.map((row) => [row.id, row.place]));
+      };
+      const before = await places();
+      await tx.$executeRaw`SAVEPOINT untouched`;
+      await tx.$executeRaw`SELECT set_config('app.current_user_id', ${a.userId}, true)`;
+      await tx.$executeRaw`SET LOCAL ROLE familia_app`;
+      await tx.$executeRawUnsafe(statement, ...values);
+      await tx.$executeRaw`RESET ROLE`;
+      const after = await places();
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT untouched`;
+
+      const ids = [...before].filter(([id, place]) => after.get(id) !== place).map(([id]) => id);
+      return [...new Set(ids.map((id) => whose.get(id) ?? NOT_MINE))].sort();
+    }),
+  );
+}
+
+/** A column that any date can go in, so that every row can be updated. */
+function dateColumnOf(model: Prisma.ModelName): string {
+  const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
+  const column = fields?.find((field) => field.type === "DateTime")?.name;
+  if (!column) throw new Error(`${model} has no date column`);
+  return column;
+}
+
 /** What user A can do with a row of user B, and with A's own row. */
 async function reachAsAnotherUser(model: Prisma.ModelName, options = { connected: false }) {
   const [a, b] = [await newUser(), await newUser()];
@@ -345,7 +401,23 @@ async function reachAsAnotherUser(model: Prisma.ModelName, options = { connected
   const ownerColumn = OWNER_COLUMN[model];
   const has = (rows: Row[], id: string) => rows.some((row) => Reflect.get(row, key) === id);
 
+  const [rowOfA] = await table(owner, model).findMany({ where: { [key]: idOfA } });
+  if (!rowOfA) throw new Error("user A's row was not created");
+  const whose = new Map([
+    [idOfA, MINE],
+    [a.profileId, MINE],
+    ...shared.map(([k, id]) => [id, k]),
+  ] as [string, string][]);
+  const asAOnAllRows = (statement: string, ...values: unknown[]) =>
+    touches(a, model, key, whose, statement, ...values);
+
   return {
+    updatesAll: await asAOnAllRows(`UPDATE "${model}" SET "${dateColumnOf(model)}" = now()`),
+    takesAll: await asAOnAllRows(
+      `UPDATE "${model}" SET "${ownerColumn}" = $1`,
+      Reflect.get(rowOfA, ownerColumn),
+    ),
+    deletesAll: await asAOnAllRows(`DELETE FROM "${model}"`),
     seesOwn: await asA(async (rows) => has(await rows.findMany(), idOfA)),
     seesOther: await asA(async (rows) => has(await rows.findMany(), idOfB)),
     seesShared: await asA(async (rows) => {
@@ -378,6 +450,9 @@ async function reachAsAnotherUser(model: Prisma.ModelName, options = { connected
 }
 
 const ISOLATED = {
+  updatesAll: [MINE],
+  takesAll: [MINE],
+  deletesAll: [MINE],
   seesOwn: true,
   seesOther: false,
   seesShared: [] as string[],
@@ -392,6 +467,9 @@ const ISOLATED = {
 // Tables where the app's database user has no right at all to do something, to
 // anyone's rows.
 const NOTHING = {
+  updatesAll: BY_GRANT,
+  takesAll: BY_GRANT,
+  deletesAll: BY_GRANT,
   seesOwn: BY_GRANT,
   seesOther: BY_GRANT,
   seesShared: BY_GRANT,
@@ -402,22 +480,37 @@ const NOTHING = {
   creates: BY_GRANT,
 };
 const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
-  AuditEntry: { givesAway: BY_GRANT, updates: BY_GRANT, deletes: BY_GRANT },
+  AuditEntry: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
   AuthChallenge: NOTHING,
   Session: NOTHING,
-  User: { deletes: BY_GRANT },
+  User: { deletesAll: BY_GRANT, deletes: BY_GRANT },
 };
 
 // People cannot change their own rows here either, except through a function.
+const NO_CHANGES = { updatesAll: [], takesAll: [], deletesAll: [], givesAway: 0 };
 const READ_ONLY: Partial<Record<Prisma.ModelName, object>> = {
-  AlertRecipient: { givesAway: 0 },
-  FamilyRelationship: { givesAway: 0 },
-  ProfileCoManager: { givesAway: 0 },
+  AlertRecipient: NO_CHANGES,
+  FamilyRelationship: NO_CHANGES,
+  ProfileCoManager: NO_CHANGES,
 };
 
 /* eslint-disable security/detect-object-injection -- a fixed set of models */
-function expectedReach(model: Prisma.ModelName, seesShared: string[] = []): object {
-  return { ...ISOLATED, seesShared, ...READ_ONLY[model], ...NO_GRANT[model] };
+function expectedReach(model: Prisma.ModelName, options = { connected: false }) {
+  const seesShared = (options.connected && READABLE[model]) || [];
+  const own = [MINE, ...((options.connected && WRITABLE[model]) || [])].sort();
+  const all: Record<"updatesAll" | "takesAll" | "deletesAll", string[] | string> = {
+    updatesAll: own,
+    takesAll: own,
+    deletesAll: own,
+  };
+  return { ...ISOLATED, seesShared, ...all, ...READ_ONLY[model], ...NO_GRANT[model] };
 }
 /* eslint-enable security/detect-object-injection */
 
@@ -436,10 +529,8 @@ describe("tables", () => {
   });
 
   it.each(MODELS)("%s: a relative with every kind of access reaches no more", async (model) => {
-    expect(await reachAsAnotherUser(model, { connected: true })).toEqual(
-      // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
-      expectedReach(model, READABLE[model]),
-    );
+    const connected = { connected: true };
+    expect(await reachAsAnotherUser(model, connected)).toEqual(expectedReach(model, connected));
   });
 
   // Proves that the tests above can fail. Two tables are left out: the app has no
@@ -457,6 +548,14 @@ describe("tables", () => {
           deletes: 1,
           ...NO_GRANT[model],
         });
+        const isolated = expectedReach(model);
+        for (const attempt of ["updatesAll", "takesAll", "deletesAll"] as const) {
+          /* eslint-disable security/detect-object-injection -- a fixed set of names */
+          if (isolated[attempt] !== BY_GRANT) {
+            expect(reach[attempt], attempt).not.toEqual(isolated[attempt]);
+          }
+          /* eslint-enable security/detect-object-injection */
+        }
         expect(reach.creates).not.toBe(BY_POLICY);
         expect([0, BY_POLICY]).not.toContain(reach.givesAway);
         expect(reach.signedOutSees).not.toBe(0);
