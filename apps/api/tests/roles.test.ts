@@ -33,16 +33,9 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 
-// Tables that still have no row-level security, so a role with access sees every
-// user's rows. Take a table off this list when its migration closes the gap.
-// The list must be exact: a table that has gained security fails the test too.
-const WITHOUT_ROW_SECURITY = [
-  "Alert",
-  "AlertRecipient",
-  "AuditEntry",
-  "ConsentGrant",
-  "FamilyInvite",
-];
+// Tables without row-level security, so a role with access sees every user's
+// rows. Nothing belongs here: a new table's migration must add its policies.
+const WITHOUT_ROW_SECURITY: string[] = [];
 
 const ROLES_MIGRATION = join(__dirname, "../prisma/migrations/20261227000000_roles/migration.sql");
 
@@ -137,7 +130,7 @@ it("leaves access unchanged when the roles migration runs again", async () => {
   expect(await readAccess()).toEqual(ACCESS);
 });
 
-it("has row-level security on every table except the listed gaps", async () => {
+it("has row-level security on every table", async () => {
   const rows = await owner.$queryRaw<{ name: string }[]>`
     SELECT relname AS name FROM pg_class
     WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm', 'f')

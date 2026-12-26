@@ -23,7 +23,9 @@ export class AuditController {
    * - scope='mine': entries where the user is the TARGET (privacy view —
    *   "who touched my data"). This is the privacy-promise surface.
    * - scope='by_me': entries where the user is the ACTOR (transparency
-   *   view — "what I did").
+   *   view — "what I did"). Only those about the user themselves: row-level
+   *   security shows a person no entries about anyone else, not even their own
+   *   actions.
    *
    * Cursor-paginated by eventId. See docs/14 §11.
    */

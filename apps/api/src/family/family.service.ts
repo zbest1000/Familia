@@ -13,11 +13,26 @@ import { UserDbService } from "../common/user-db.service";
 import { AcceptInviteDto, CreateInviteDto } from "./dto";
 import { hashInviteToken, issueInviteToken } from "./invite-token";
 
-import type { FamilyInvite, Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 
 // previewByToken runs before sign-in, for whoever holds the link. This is no
 // user's ID, so row-level security shows it no user's data.
 const SIGNED_OUT = "signed-out";
+
+// Someone else used the same link a moment earlier.
+const NO_LONGER_OPEN = "this invite is no longer open";
+
+/** What app.find_family_invite() tells the person who holds the link. */
+type InviteForToken = {
+  id: string;
+  senderUserId: string;
+  proposedRelationship: string;
+  proposedBiologicalLink: boolean;
+  proposedPreset: string;
+  proposedReciprocalPreset: string | null;
+  state: string;
+  expiresAt: Date;
+};
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -114,15 +129,16 @@ export class FamilyService {
   // ─── Relationships + Grants ────────────────────────────────────────────
 
   async listRelationships(meta: ReqMeta) {
-    const rows = await this.db.run(meta.actorUserId, (tx) =>
-      tx.familyRelationship.findMany({
+    const [rows, relatives] = await this.db.run(meta.actorUserId, async (tx) => [
+      await tx.familyRelationship.findMany({
         where: { userId: meta.actorUserId },
         orderBy: { createdAt: "desc" },
-        include: {
-          relatedUser: { select: { id: true, firstName: true, lastName: true, email: true } },
-        },
       }),
-    );
+      await tx.$queryRaw<
+        { id: string; firstName: string; lastName: string | null }[]
+      >`SELECT * FROM app.relatives()`,
+    ]);
+    const byId = new Map(relatives.map((relative) => [relative.id, relative]));
     return rows.map((r) => ({
       id: r.id,
       type: r.type,
@@ -131,7 +147,7 @@ export class FamilyService {
       doNotAlert: r.doNotAlert,
       deceased: r.deceased,
       createdAt: r.createdAt,
-      relatedUser: r.relatedUser,
+      relatedUser: byId.get(r.relatedUserId ?? "") ?? null,
     }));
   }
 
@@ -157,11 +173,9 @@ export class FamilyService {
   }
 
   /**
-   * Removes a family relationship. Cascades:
-   *  - Marks the inverse relationship deleted (if present).
-   *  - Revokes all active consent grants between the two parties (in either
-   *    direction) — see docs/05 §13 + docs/13 §2.
-   *  - Audits relationship.removed + per-grant consent.revoked.
+   * Removes a family relationship for both people, revokes all active consent
+   * grants between them, in either direction, and audits each change. See
+   * docs/05 §13 + docs/13 §2.
    */
   async removeRelationship(relationshipId: string, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
@@ -171,32 +185,12 @@ export class FamilyService {
         throw new ForbiddenException("you can only remove your own relationships");
       }
       const otherId = rel.relatedUserId;
-      const inverse = otherId
-        ? await tx.familyRelationship.findFirst({
-            where: { userId: otherId, relatedUserId: meta.actorUserId },
-          })
-        : null;
-
-      const grants = otherId
-        ? await tx.consentGrant.findMany({
-            where: {
-              state: "active",
-              OR: [
-                { grantorUserId: meta.actorUserId, recipientUserId: otherId },
-                { grantorUserId: otherId, recipientUserId: meta.actorUserId },
-              ],
-            },
-          })
-        : [];
-
-      await tx.familyRelationship.delete({ where: { id: rel.id } });
-      if (inverse) await tx.familyRelationship.delete({ where: { id: inverse.id } });
-      for (const g of grants) {
-        await tx.consentGrant.update({
-          where: { id: g.id },
-          data: { state: "revoked" },
-        });
-      }
+      const [result] = await tx.$queryRaw<{ revoked: string[] | null }[]>`
+        SELECT app.remove_family_relationship(${rel.id}, ${inverseRelationship(rel.type)})
+          AS revoked`;
+      // It was removed since it was read above, for example by a double click.
+      if (!result?.revoked) throw new NotFoundException();
+      const grantIds = result.revoked;
 
       // Audit on the originating side.
       await this.audit.write(
@@ -207,22 +201,21 @@ export class FamilyService {
           targetUserId: otherId ?? meta.actorUserId,
           fromState: "active",
           toState: "removed",
-          metadata: { type: rel.type, cascadedGrants: grants.length },
+          metadata: { type: rel.type, cascadedGrants: grantIds.length },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
           clientIp: meta.clientIp ?? null,
         },
         tx,
       );
-      for (const g of grants) {
+      for (const grantId of grantIds) {
         await this.audit.write(
           {
             eventType: "consent.revoked",
-            subjectId: g.id,
+            subjectId: grantId,
             actorUserId: meta.actorUserId,
-            targetUserId:
-              g.grantorUserId === meta.actorUserId ? g.recipientUserId : g.grantorUserId,
-            fromState: g.state,
+            targetUserId: otherId ?? meta.actorUserId,
+            fromState: "active",
             toState: "revoked",
             metadata: { reason: "relationship_removed" },
             policyVersion: POLICY_VERSION,
@@ -233,7 +226,7 @@ export class FamilyService {
         );
       }
 
-      return { ok: true, revokedGrants: grants.length };
+      return { ok: true, revokedGrants: grantIds.length };
     });
   }
 
@@ -343,74 +336,14 @@ export class FamilyService {
 
       const acceptedRel = dto.acceptedRelationship ?? inv.proposedRelationship;
 
-      const now = new Date();
-      const updated = await tx.familyInvite.update({
-        where: { id: inv.id },
-        data: {
-          state: "accepted",
-          consumedAt: now,
-          acceptedAt: now,
-          recipientUserId: meta.actorUserId,
-        },
-      });
-
-      // Create both sides of the family relationship.
-      await tx.familyRelationship.upsert({
-        where: {
-          // composite unique on (userId, relatedUserId, type) — see schema
-          userId_relatedUserId_type: {
-            userId: inv.senderUserId,
-            relatedUserId: meta.actorUserId,
-            type: acceptedRel,
-          },
-        },
-        update: {},
-        create: {
-          userId: inv.senderUserId,
-          relatedUserId: meta.actorUserId,
-          type: acceptedRel,
-          biologicalLink: inv.proposedBiologicalLink,
-          biologicalConfidence: inv.proposedBiologicalLink ? 1 : 0,
-          visibility: "visible_to_family",
-        },
-      });
-      await tx.familyRelationship.upsert({
-        where: {
-          userId_relatedUserId_type: {
-            userId: meta.actorUserId,
-            relatedUserId: inv.senderUserId,
-            type: inverseRelationship(acceptedRel),
-          },
-        },
-        update: {},
-        create: {
-          userId: meta.actorUserId,
-          relatedUserId: inv.senderUserId,
-          type: inverseRelationship(acceptedRel),
-          biologicalLink: inv.proposedBiologicalLink,
-          biologicalConfidence: inv.proposedBiologicalLink ? 1 : 0,
-          visibility: "visible_to_family",
-        },
-      });
-
-      // Sender→Recipient consent grant per proposed preset.
-      if (inv.proposedPreset !== "none") {
-        const scopes = presetScopes(inv.proposedPreset as never);
-        await tx.consentGrant.create({
-          data: {
-            grantorUserId: inv.senderUserId,
-            recipientUserId: meta.actorUserId,
-            preset: inv.proposedPreset,
-            scopes,
-            purposes: ["read"],
-            disclosureModeDefault: "identified",
-            allowReDisclosure: false,
-            consentTermsVersion: POLICY_VERSION,
-            validFrom: now,
-            state: "active",
-          },
-        });
-      }
+      // Both sides of the relationship, and the sender's consent grant to me.
+      const scopes = presetScopes(inv.proposedPreset as never);
+      const [result] = await tx.$queryRaw<{ accepted: boolean }[]>`
+        SELECT app.accept_family_invite(
+          ${hashInviteToken(token)}, ${acceptedRel}, ${inverseRelationship(acceptedRel)},
+          ${scopes}, ${POLICY_VERSION}
+        ) AS accepted`;
+      if (!result?.accepted) throw new ConflictException(NO_LONGER_OPEN);
 
       await this.audit.write(
         {
@@ -428,7 +361,7 @@ export class FamilyService {
         tx,
       );
 
-      return { state: updated.state, relationship: acceptedRel };
+      return { state: "accepted", relationship: acceptedRel };
     });
   }
 
@@ -439,15 +372,9 @@ export class FamilyService {
       }
       // The state machine routes pending → consumed_pending_acceptance → declined.
       // Collapse to one transition for Sprint-1.
-      const updated = await tx.familyInvite.update({
-        where: { id: inv.id },
-        data: {
-          state: "declined",
-          consumedAt: new Date(),
-          declinedAt: new Date(),
-          recipientUserId: meta.actorUserId,
-        },
-      });
+      const [result] = await tx.$queryRaw<{ declined: boolean }[]>`
+        SELECT app.decline_family_invite(${hashInviteToken(token)}) AS declined`;
+      if (!result?.declined) throw new ConflictException(NO_LONGER_OPEN);
 
       await this.audit.write(
         {
@@ -456,7 +383,7 @@ export class FamilyService {
           actorUserId: meta.actorUserId,
           targetUserId: inv.senderUserId,
           fromState: inv.state,
-          toState: updated.state,
+          toState: "declined",
           metadata: {},
           policyVersion: POLICY_VERSION,
           requestSource: "api",
@@ -465,7 +392,7 @@ export class FamilyService {
         tx,
       );
 
-      return { state: updated.state };
+      return { state: "declined" };
     });
   }
 
@@ -475,20 +402,17 @@ export class FamilyService {
   private async withInvite<T>(
     token: string,
     userId: string,
-    fn: (tx: Prisma.TransactionClient, inv: FamilyInvite) => Promise<T>,
+    fn: (tx: Prisma.TransactionClient, inv: InviteForToken) => Promise<T>,
   ): Promise<T> {
     const hash = hashInviteToken(token);
     const result = await this.db.run(userId, async (tx) => {
-      const inv = await tx.familyInvite.findUnique({ where: { tokenHash: hash } });
+      const [inv] = await tx.$queryRaw<InviteForToken[]>`
+        SELECT * FROM app.find_family_invite(${hash})`;
       if (!inv) throw new NotFoundException("invite not found");
-      if (inv.state === "expired" || inv.expiresAt.getTime() < Date.now()) {
-        // Lazy-mark as expired if past TTL.
-        if (inv.state === "pending" || inv.state === "consumed_pending_acceptance") {
-          await tx.familyInvite.update({ where: { id: inv.id }, data: { state: "expired" } });
-        }
-        // Returned, not thrown: throwing would undo the update.
+      // Returned, not thrown: the lookup may just have marked it as expired, and
+      // throwing would undo that.
+      if (inv.state === "expired" || inv.expiresAt.getTime() < Date.now())
         return "expired" as const;
-      }
       if (inv.state === "revoked" || inv.state === "declined" || inv.state === "accepted") {
         throw new NotFoundException(`invite ${inv.state}`);
       }

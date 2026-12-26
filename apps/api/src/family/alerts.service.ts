@@ -25,6 +25,15 @@ import type {
 import type { Prisma } from "@prisma/client";
 import type { Queue } from "bullmq";
 
+/** What app.received_alerts() tells a recipient about an alert. */
+type ReceivedAlert = {
+  id: string;
+  type: string;
+  topic: string;
+  disclosureMode: string;
+  sentAt: Date | null;
+};
+
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
 @Injectable()
@@ -217,38 +226,35 @@ export class AlertsService {
   }
 
   async inbox(meta: ReqMeta) {
-    const rows = await this.db.run(meta.actorUserId, (tx) =>
-      tx.alertRecipient.findMany({
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const rows = await tx.alertRecipient.findMany({
         where: { recipientUserId: meta.actorUserId },
         orderBy: { id: "desc" },
         take: 50,
-        include: {
-          alert: {
-            select: {
-              id: true,
-              senderUserId: true,
-              type: true,
-              topic: true,
-              disclosureMode: true,
-              sentAt: true,
-            },
-          },
-        },
-      }),
-    );
-    return rows.map((r) => ({
-      alertId: r.alertId,
-      type: r.alert.type,
-      topic: r.alert.topic,
-      disclosureMode: r.alert.disclosureMode,
-      sentAt: r.alert.sentAt,
-      relationshipClass: r.relationshipClass,
-      messageVariantKey: r.messageVariantKey,
-      renderedMessage: r.renderedMessage,
-      state: r.state,
-      openedAt: r.openedAt,
-      acknowledgedAt: r.acknowledgedAt,
-    }));
+      });
+      // Recipients cannot read the sender's alert itself, only this part of it.
+      const alerts = await tx.$queryRaw<ReceivedAlert[]>`
+        SELECT * FROM app.received_alerts(${rows.map((r) => r.alertId)})`;
+      const byId = new Map(alerts.map((alert) => [alert.id, alert]));
+
+      return rows.flatMap((r) => {
+        const alert = byId.get(r.alertId);
+        if (!alert) return []; // deleted between the two queries
+        return {
+          alertId: r.alertId,
+          type: alert.type,
+          topic: alert.topic,
+          disclosureMode: alert.disclosureMode,
+          sentAt: alert.sentAt,
+          relationshipClass: r.relationshipClass,
+          messageVariantKey: r.messageVariantKey,
+          renderedMessage: r.renderedMessage,
+          state: r.state,
+          openedAt: r.openedAt,
+          acknowledgedAt: r.acknowledgedAt,
+        };
+      });
+    });
   }
 
   // Shared planner used by both preview() and send(). Looks up relationships,
@@ -339,25 +345,16 @@ export class AlertsService {
 
   async acknowledge(alertId: string, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
-      const row = await tx.alertRecipient.findFirst({
-        where: { alertId, recipientUserId: meta.actorUserId },
-      });
-      if (!row) throw new NotFoundException();
-      await tx.alertRecipient.update({
-        where: { id: row.id },
-        data: {
-          state: "acknowledged",
-          acknowledgedAt: new Date(),
-          openedAt: row.openedAt ?? new Date(),
-        },
-      });
+      const [result] = await tx.$queryRaw<{ previous: string | null }[]>`
+        SELECT app.acknowledge_alert(${alertId}) AS previous`;
+      if (!result?.previous) throw new NotFoundException();
       await this.audit.write(
         {
           eventType: "alert.acknowledged",
           subjectId: alertId,
           actorUserId: meta.actorUserId,
           targetUserId: meta.actorUserId,
-          fromState: row.state,
+          fromState: result.previous,
           toState: "acknowledged",
           metadata: {},
           policyVersion: POLICY_VERSION,

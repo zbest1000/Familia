@@ -1,4 +1,4 @@
-// The family flows that work before the family tables have their own policies.
+// The family flows over HTTP, with the restricted database users.
 
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -113,4 +113,87 @@ it("reports an alert as sent when the push queue is down", async () => {
       recipientUserIds: [relative.userId],
     })
     .expect(201);
+});
+
+it("links two people who accept an invite, and unlinks both when one of them leaves", async () => {
+  const parent = await createUser(db, "parent@example.com");
+  const child = await createUser(db, "child@example.com");
+  await owner.user.update({ where: { id: parent.userId }, data: { firstName: "Pat" } });
+  await owner.user.update({ where: { id: child.userId }, data: { firstName: "Chris" } });
+  const proposal = {
+    proposedRelationship: "biological_child",
+    proposedBiologicalLink: true,
+    proposedPreset: "emergency",
+  };
+  const { id, token } = (await as(parent, "post", "/family/invites").send(proposal).expect(201))
+    .body;
+
+  const accept = `/family/invites/by-token/${token}/accept`;
+  await as(parent, "post", accept).expect(409);
+  const accepted = await as(child, "post", accept).expect(201);
+  expect(accepted.body).toEqual({ state: "accepted", relationship: "biological_child" });
+  // The link works once.
+  await as(relative, "post", accept).expect(404);
+  expect(await owner.familyInvite.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    state: "accepted",
+    recipientUserId: child.userId,
+    acceptedAt: expect.any(Date),
+    declinedAt: null,
+  });
+
+  const relationshipsOf = async (user: TestUser) =>
+    (await as(user, "get", "/family/relationships").expect(200)).body;
+  const [mine] = await relationshipsOf(parent);
+  // The name only: no email address, and nothing else from the account.
+  expect(mine).toMatchObject({ type: "biological_child", biologicalLink: true });
+  expect(mine.relatedUser).toEqual({ id: child.userId, firstName: "Chris", lastName: null });
+  const [theirs] = await relationshipsOf(child);
+  expect(theirs).toMatchObject({ type: "biological_parent", biologicalLink: true });
+  expect(theirs.relatedUser).toEqual({ id: parent.userId, firstName: "Pat", lastName: null });
+
+  const grants = (await as(parent, "get", "/family/grants").expect(200)).body;
+  expect(grants).toEqual([
+    expect.objectContaining({
+      recipientUserId: child.userId,
+      preset: "emergency",
+      scopes: ["emergency_profile"],
+      purposes: ["read"],
+      state: "active",
+    }),
+  ]);
+  expect(Math.abs(Date.now() - Date.parse(grants[0].validFrom))).toBeLessThan(60_000);
+
+  // The child leaves, which also ends the access that the parent gave.
+  const removed = await as(child, "delete", `/family/relationships/${theirs.id}`).expect(200);
+  expect(removed.body).toEqual({ ok: true, revokedGrants: 1 });
+  expect(await relationshipsOf(parent)).toEqual([]);
+  expect(await relationshipsOf(child)).toEqual([]);
+  const [grant] = (await as(parent, "get", "/family/grants").expect(200)).body;
+  expect(grant.state).toBe("revoked");
+  const audit = await as(parent, "get", "/audit").expect(200);
+  expect(audit.body.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ eventType: "invite.accepted", actorUserId: child.userId }),
+      expect.objectContaining({ eventType: "comanager.removed", actorUserId: child.userId }),
+      expect.objectContaining({ eventType: "consent.revoked", subjectId: grant.id }),
+    ]),
+  );
+});
+
+it("lets only one of two people use the same link", async () => {
+  const people = [
+    await createUser(db, "first@example.com"),
+    await createUser(db, "second@example.com"),
+  ];
+  const { token } = await invite();
+  const accept = `/family/invites/by-token/${token}/accept`;
+  const answers = await Promise.all(people.map(async (p) => (await as(p, "post", accept)).status));
+  expect(answers.filter((status) => status === 201)).toHaveLength(1);
+  // 409 if they were truly at the same time, 404 if one was a moment later.
+  expect([404, 409]).toContain(answers.find((status) => status !== 201));
+  expect(
+    await owner.familyRelationship.count({
+      where: { userId: sender.userId, relatedUserId: { in: people.map((p) => p.userId) } },
+    }),
+  ).toBe(1);
 });

@@ -222,12 +222,7 @@ export class FamiliaClient {
       doNotAlert: boolean;
       deceased: boolean;
       createdAt: string;
-      relatedUser: {
-        id: string;
-        firstName: string;
-        lastName: string | null;
-        email: string | null;
-      } | null;
+      relatedUser: { id: string; firstName: string; lastName: string | null } | null;
     }>
   > {
     return this.http.get("family/relationships").json();
