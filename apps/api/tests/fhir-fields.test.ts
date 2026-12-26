@@ -546,7 +546,7 @@ describe("the sections of the doctor packet", () => {
   });
 
   it.each(Object.keys(LEFT_OUT))("are left out one by one: %s", async (option) => {
-    const user = await createUser(db, `packet-${option}@example.com`);
+    const user = await createUser(db, `packet-${option.toLowerCase()}@example.com`);
     const texts = Object.values(await printed(user, { [option]: false })).flat();
     const place = Object.keys(LEFT_OUT).indexOf(option);
     expect(texts).toEqual(
