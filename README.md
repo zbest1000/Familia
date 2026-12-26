@@ -1,6 +1,6 @@
 # FAMILIA
 
-A private place for your own health records, on the web and on your phone. You keep your conditions, medications, documents and daily check-ins in one place, see every time they are read or changed, and print a summary for your doctor. No ads, no trackers, and nothing is loaded from other sites.
+A private place for your own health records, on the web and on your phone. You keep your conditions, medications, documents and daily check-ins in one place, see every time someone reads or changes them, and print a short summary for your doctor. No ads, no trackers, and nothing is loaded from other sites.
 
 The name is not final. Every place that shows it to a person takes it from `APP_NAME` in `packages/copy/src/app-name.ts`, so changing that line changes it everywhere.
 
@@ -11,18 +11,24 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 | Sign up and sign in with a code sent by email              | yes     | yes       |
 | See your current medications                               | yes     | yes       |
 | See your conditions                                        | yes     | no        |
-| Add and change conditions and medications                  | yes     | no        |
+| Add conditions and medications                             | yes     | no        |
+| Mark a medication as completed                             | yes     | no        |
 | Daily check-in                                             | yes     | no        |
 | Upload documents, and have their text read by a worker     | yes     | no        |
 | Print a summary for a doctor (PDF)                         | yes     | no        |
-| Activity log: every read and change of your data           | yes     | no        |
+| Activity log: every time someone reads or changes them     | yes     | no        |
 | See where you are signed in, and sign out of other devices | yes     | no        |
 
 Family sharing (invites, relatives, alerts) is built but **off**. `FAMILY_ENABLED=1` turns it on, for the API, the web server and the notifier together. While it is off its API routes do not exist, `/family` and `/inbox` lead to the home page, invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again. Old entries about sharing stay in the activity log.
 
 ## What is not built
 
-- Exporting or deleting your account and all your data. The first page and the sign-up page already promise both, so build them before anyone else uses the app.
+- Exporting or deleting your account and all your data. Build both before anyone else uses the app.
+- Correcting or deleting a record on the website. The only change it can make is to mark a medication as completed.
+- Allergies and visits. The database has tables for them, but nothing adds or shows them. The summary for a doctor says that it has no information about allergies.
+- Seeing your check-ins after you save them.
+- Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
+- Staying signed in on the phone. The app does not renew its session, so people have to sign in again after about 15 minutes.
 - Opening an uploaded document again on the website. The API can give a link to it, but only with S3 storage.
 - Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.
 - Importing from hospitals, Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton. `packages/fhir` converts records to and from FHIR and has no screen.
@@ -92,6 +98,16 @@ pnpm dev:web       # http://localhost:3001
 pnpm dev:mobile    # Expo
 ```
 
+Uploaded files go to `apps/api/tmp/uploads`, because the example file names no S3 bucket. Their text is read by the document worker. Without it, uploads are saved and wait. Start it from the top folder, and give it the same folder as the API:
+
+```bash
+WORKER_DATABASE_URL=postgres://familia_worker_dev:familia@localhost:5432/familia_dev \
+  LOCAL_STORAGE_ROOT="$PWD/apps/api/tmp/uploads" \
+  pnpm --filter @familia/service-ocr-pipeline dev
+```
+
+After an upload, the Documents page says "Text read" once the worker is done. Load the page again to see it.
+
 With `DEV_PRINT_OTP=1`, as in the example file, the API prints sign-in codes instead of emailing them. Do not use Safari with a local website: it refuses the secure cookie over plain HTTP.
 
 ## Checks
@@ -102,23 +118,23 @@ pnpm test && pnpm test:invariants         # need Postgres and Redis
 pnpm --filter @familia/web test:e2e       # real browser, API and production build
 ```
 
-CI runs all but the last one.
+CI runs all of them. The scripts in `package.json` turn off Turborepo's reports to its maker. If you run `turbo` directly, set `TURBO_TELEMETRY_DISABLED=1` yourself.
 
 ## Settings
 
 Each server reads its settings when it starts. Outside `NODE_ENV=development` and `test`, the API and the web server refuse to start if a needed one is missing or unsafe. The example files explain each one.
 
-| Where                              | Settings                                                                                                                                                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [API](apps/api/README.md#settings) | see there                                                                                                                                                                                        |
-| [Web server](apps/web/README.md)   | `API_INTERNAL_URL`, `WEB_PROXY_SECRET`, `TRUSTED_PROXY_HOPS`, `API_STALL_SECONDS`, `FAMILY_ENABLED`, `NODE_ENV`, and `PORT` and `HOSTNAME` from Next.js                                          |
-| `services/notifier`                | `REDIS_URL`, `FAMILY_ENABLED`                                                                                                                                                                    |
-| `services/ocr-pipeline`            | `WORKER_DATABASE_URL`, `REDIS_URL`, `OCR_QUEUE_NAME`, `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LOCAL_STORAGE_ROOT`                                |
-| `services/ingest`                  | `REDIS_URL`                                                                                                                                                                                      |
-| API, notifier and document worker  | optional tracing: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_LOG_LEVEL`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_NAMESPACE`, `POD_NAME`, `POD_NAMESPACE`, `NODE_NAME`. Nothing is sent without an endpoint. |
-| `packages/crypto`                  | `FIELD_KEYS`, for encrypting single values. Nothing calls it yet.                                                                                                                                |
-| `tools/seed`                       | `MIGRATION_DATABASE_URL`, `FAMILIA_SEED_OK`                                                                                                                                                      |
-| Phone app                          | `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `apps/mobile/app.json`                                                                                                                 |
+| Where                              | Settings                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [API](apps/api/README.md#settings) | see there                                                                                                                                                                                                                                                                                                                             |
+| [Web server](apps/web/README.md)   | `API_INTERNAL_URL`, `WEB_PROXY_SECRET`, `TRUSTED_PROXY_HOPS`, `API_STALL_SECONDS`, `FAMILY_ENABLED`, `NODE_ENV`, and `PORT` and `HOSTNAME` from Next.js                                                                                                                                                                               |
+| `services/notifier`                | `REDIS_URL`, `FAMILY_ENABLED`                                                                                                                                                                                                                                                                                                         |
+| `services/ocr-pipeline`            | `WORKER_DATABASE_URL`, `REDIS_URL`, `OCR_QUEUE_NAME`, `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LOCAL_STORAGE_ROOT`                                                                                                                                                                     |
+| `services/ingest`                  | `REDIS_URL`                                                                                                                                                                                                                                                                                                                           |
+| API, notifier and document worker  | optional tracing: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, `OTEL_LOG_LEVEL`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_NAMESPACE`, `POD_NAME`, `POD_NAMESPACE`, `NODE_NAME`. `OTEL_RESOURCE_ATTRIBUTES` is made from these, so a value of your own is replaced. Nothing is sent without an endpoint. |
+| `packages/crypto`                  | `FIELD_KEYS`, for encrypting single values. Nothing calls it yet.                                                                                                                                                                                                                                                                     |
+| `tools/seed`                       | `MIGRATION_DATABASE_URL`, `FAMILIA_SEED_OK`                                                                                                                                                                                                                                                                                           |
+| Phone app                          | `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `apps/mobile/app.json`                                                                                                                                                                                                                                                      |
 
 ## Built with
 

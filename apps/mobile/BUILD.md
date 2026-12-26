@@ -7,6 +7,12 @@ Expo Go or a development build; everything past that goes through EAS.
 `app.config.js` takes the app's name from `@familia/copy`, so run
 `pnpm --filter "@familia/mobile^..." build` before any `eas` or `expo` command.
 
+On EAS's own machines the `postinstall` script in `package.json` does this. It
+does nothing anywhere else. Expo's hook `eas-build-post-install` would be too
+late: EAS reads `app.config.js` before it. It works in a clean copy, but
+**has not been tested on EAS yet.** The order comes from the source of
+`@expo/build-tools` 28.5.0.
+
 ## One-time setup
 
 ### 1. Apple Developer account
@@ -89,8 +95,17 @@ so an OTA update only lands on builds with the same `version` — bumping
 
 ```bash
 # Push an OTA to production-channel installs
-eas update --channel production --message "Fix typo in onboarding copy"
+EXPO_PUBLIC_API_BASE_URL=https://api.familia.example.com \
+  eas update --channel production --environment production \
+  --message "Fix typo in onboarding copy"
 ```
+
+`eas update` does not read the `env` values in `eas.json`. Without the address
+in front, the update would send people's apps to `http://localhost:3000`. If the
+EAS environment also has a variable with this name, that one wins.
+
+**Not tested yet.** `expo-updates` is not installed, so no build can receive an
+update until it is.
 
 ## API base URL per environment
 
@@ -120,23 +135,29 @@ Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
 ## CI integration
 
 The recommended pattern: trigger preview builds on every PR to main,
-production builds on tagged releases.
+production builds on tagged releases. This sketch has not been run.
 
 ```yaml
 # .github/workflows/eas-preview.yml — sketch
 on:
   pull_request:
     branches: [main]
-    paths: ["apps/mobile/**", "packages/ui-mobile/**"]
+    paths: ["apps/mobile/**", "packages/**"]
 jobs:
   preview:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.0 }
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # app.config.js needs the built packages.
+      - run: pnpm --filter "@familia/mobile^..." build
       - run: npm install -g eas-cli
       - run: eas build --profile preview --platform ios --non-interactive
+        working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 ```

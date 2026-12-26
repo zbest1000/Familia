@@ -8,6 +8,10 @@ OCR + LLM extraction worker. Processes `ocr-extraction` jobs.
 - Each job names the document and its owner. The worker tells Postgres who the owner is, so row-level security hides every other user's documents (`src/documents.ts`).
 - Set `OCR_QUEUE_NAME` (default `ocr-extraction`) to the same value here and in the API.
 
+## Files
+
+It needs the same storage settings as the API. Without S3 that means the same folder: `LOCAL_STORAGE_ROOT` is relative to where each server starts, so give the full path. The main README has the command for local use.
+
 ## Resilience contract
 
 - **Independent process**. Crashes don't affect the API.
