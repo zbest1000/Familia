@@ -17,6 +17,7 @@ import { createWorker, OEM, type Worker } from "tesseract.js";
 
 import { errorClass, ReadError } from "./errors.js";
 import { readAgainAt } from "./large-letters.js";
+import { whenShort } from "./large-pictures.js";
 import { type Document, MIN_USEFUL_TEXT } from "./pages.js";
 import { pixelsOf, readPictureFile, smaller } from "./picture.js";
 import { readPdf } from "./rasterize.js";
@@ -78,13 +79,22 @@ async function readPages({ pages }: Document): Promise<Reading> {
   let pagesRead = 0;
   let firstFailure: unknown;
   let foundOnPictures = false;
+  let usedTesseract = false;
   // It starts after the first picture is ready, so that the memory for the two does not
   // add up. Most documents have one picture.
   let worker: Worker | undefined;
+  whenShort(async () => {
+    // Its memory only grows. Starting it again takes a second.
+    if (!worker) return false;
+    await worker.terminate();
+    worker = undefined;
+    return true;
+  });
   for await (const { typed, picture, unread } of pages) {
     let text = typed.trim();
     if (picture) {
       worker ??= await startTesseract();
+      usedTesseract = true;
       const read = await readPicture(worker, picture);
       foundOnPictures ||= read !== "";
       // Typed text can be there twice, because it is on the picture too.
@@ -99,7 +109,7 @@ async function readPages({ pages }: Document): Promise<Reading> {
   if (pagesRead === 0 && firstFailure && !foundOnPictures && text.length < MIN_USEFUL_TEXT) {
     throw firstFailure;
   }
-  return { text, pagesRead, usedTesseract: worker !== undefined };
+  return { text, pagesRead, usedTesseract };
 }
 
 export async function extract(args: {

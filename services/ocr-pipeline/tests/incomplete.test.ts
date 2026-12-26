@@ -99,6 +99,34 @@ it("a damaged lossless scan with a predictor is not read", async () => {
   expect(await read(pdfWith(PAGE, broken, HEADER))).toMatchObject({ pages: 0, totalPages: 1 });
 }, 30_000);
 
+it("tells a whole CMYK JPEG from one that is cut off", async () => {
+  const { width, height } = scan("JPEG");
+  const data = await sharp(picture())
+    .flatten({ background: "white" })
+    .toColourspace("cmyk")
+    .jpeg()
+    .toBuffer();
+  const whole = { width, height, filter: "DCTDecode", colours: "DeviceCMYK" as const, data };
+  expect(await read(pdfWith(PAGE, whole, HEADER))).toMatchObject({ pages: 1, totalPages: 1 });
+  const broken = { ...whole, data: cut(data, 0.6) };
+  expect(await read(pdfWith(PAGE, broken, HEADER))).toMatchObject({ pages: 0, totalPages: 1 });
+}, 30_000);
+
+it.each([
+  [1, 1],
+  [2, 1],
+  [40, 0],
+])(
+  "a fax that is %d rows short: %d of 1 pages read",
+  async (rows, pages) => {
+    const fax = scan("fax");
+    const longer = { ...fax, height: fax.height + rows };
+    const result = await read(pdfWith(PAGE, longer, HEADER));
+    expect(result).toMatchObject({ pages, totalPages: 1 });
+  },
+  30_000,
+);
+
 it("a scan of nonsense is not read", async () => {
   for (const name of ["JPEG", "JPEG 2000", "JBIG2", "Flate"]) {
     const broken = { ...scan(name), data: Buffer.from("no picture at all") };

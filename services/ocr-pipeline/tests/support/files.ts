@@ -91,7 +91,7 @@ type PdfPicture = {
   /** What else its dictionary says. */
   more?: string;
   bits?: number;
-  colours?: "DeviceGray" | "DeviceRGB";
+  colours?: "DeviceGray" | "DeviceRGB" | "DeviceCMYK";
 };
 
 /** One page with one picture on it, drawn after `before`. */
