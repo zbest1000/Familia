@@ -292,11 +292,11 @@ Every FHIR status field with a fixed list of allowed values has a tested mapping
 
 **Record import (part 2) direction.** Not a part 1 dependency. The owner supplied the candidates; their claims below are not yet verified.
 
-| Route                             | Candidates                                  | Fit                                                                                                                                         |
-| --------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Aggregator with patient consent   | Fasten Connect, Flexpa                      | **Start here [call].** One connection covers many hospitals. Flexpa also lists health plans, which could later fill in insurance and claims |
-| Network lookup by patient details | Particle Health, GetPatientRecords          | Second choice. Confirm that a consumer app may use them; GetPatientRecords returns CDA, CCD and PDF, not FHIR                               |
-| Direct to each records vendor     | Epic, Oracle Health, athenahealth, Veradigm | Later, for high-volume vendors if aggregator fees justify the extra upkeep                                                                  |
+| Route                             | Candidates                                  | Fit                                                                                                                                                                                                                               |
+| --------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Aggregator with patient consent   | Fasten Connect, Flexpa                      | Second [call]. One connection covers many hospitals. Flexpa also lists health plans, which could later fill in insurance and claims                                                                                               |
+| Network lookup by patient details | Particle Health, GetPatientRecords          | Second choice. Confirm that a consumer app may use them; GetPatientRecords returns CDA, CCD and PDF, not FHIR                                                                                                                     |
+| Direct to each records vendor     | Epic, Oracle Health, athenahealth, Veradigm | **Start here, Epic first [call]** (changed 2026-12-26 after the owner's research): no connection fee for Epic, one connector on the open SMART standard. See the [research](../research/2026-12-26-health-information-sharing.md) |
 
 Import sits behind one internal interface so the provider can change without touching the rest of the app. The part 2 design compares price, coverage, agreements, data use, retention and deletion, using a developer sandbox. Fasten's separate open-source app is GPL-3.0, cannot connect to hospitals itself, and must not be copied into this product without a licence review.
 
