@@ -11,7 +11,7 @@ import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { readablePictures } from "../src/picture";
+import { readPictureFile } from "../src/picture";
 import { MEMORY_LIMIT_MB, readInOwnProcess } from "../src/reader";
 
 import { bmp, KINDS, LINES, lyingPng, pdfWith, picture, sized } from "./support/files";
@@ -117,7 +117,7 @@ it("makes the pages of a TIFF smaller than a single picture", async () => {
     .tiff()
     .toBuffer();
   const sizes: number[] = [];
-  for await (const ready of readablePictures(tiff)) {
+  for await (const { picture: ready } of (await readPictureFile(tiff)).pages) {
     const { width, height } = await sharp(ready).metadata();
     sizes.push(width * height);
   }

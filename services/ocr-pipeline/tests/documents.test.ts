@@ -52,6 +52,7 @@ const resultWith = (rawText: string): ExtractionResult => ({
   rawText,
   rawTextLength: rawText.length,
   pages: 1,
+  totalPages: 1,
   textLayerSource: "tesseract",
   durationMs: 1,
   analytes: [],
@@ -170,7 +171,7 @@ it("gives up on a silent connection, and works again on a new one", async () => 
 
 it("does not keep a document locked when the connection goes silent before the COMMIT", async () => {
   const { store, line, close } = await silentStore();
-  const found = { kind: "lab_report", modelVersion: "test", overallConfidence: 0.7 };
+  const found = { kind: "lab_report", modelVersion: "test", overallConfidence: 0.7, pageCount: 1 };
   try {
     const doc = await waiting();
     line.silentBefore = "COMMIT";
@@ -191,3 +192,48 @@ it("does not keep a document locked when the connection goes silent before the C
     await close();
   }
 }, 90_000);
+
+it.each(["discharge_summary", "imaging_report", "generic_medical", "non_medical"])(
+  "keeps the kind %s that the person chose, also with a lab value in the text",
+  async (kind) => {
+    const doc = await waiting();
+    await owner.vaultDocument.update({ where: { id: doc.documentId }, data: { kind } });
+    const value = {
+      name: "LDL",
+      value: "110",
+      numericValue: 110,
+      unit: null,
+      flag: null,
+      confidence: 0.8,
+      matchedPattern: "LDL",
+    };
+    await processor(async () => ({ ...resultWith("LDL 110"), analytes: [value] }))(jobFor(doc));
+    const { kind: now, stagedExtraction } = await owner.vaultDocument.findUniqueOrThrow({
+      where: { id: doc.documentId },
+      include: { stagedExtraction: true },
+    });
+    expect([now, stagedExtraction?.kind]).toEqual([kind, kind]);
+    expect(stagedExtraction?.data).toMatchObject({ kind });
+  },
+);
+
+it("keeps the kind lab_report when no lab value was found", async () => {
+  const doc = await waiting();
+  await processor(async () => resultWith("nothing known"))(jobFor(doc));
+  const staged = await owner.stagedExtraction.findUniqueOrThrow({
+    where: { documentId: doc.documentId },
+  });
+  expect(staged.kind).toBe("lab_report");
+});
+
+it("saves how many pages there are, and how many of them were read", async () => {
+  const doc = await waiting();
+  const read = async () => ({ ...resultWith("text"), pages: 20, totalPages: 22 });
+  await processor(read)(jobFor(doc));
+  const { pageCount, stagedExtraction } = await owner.vaultDocument.findUniqueOrThrow({
+    where: { id: doc.documentId },
+    include: { stagedExtraction: true },
+  });
+  expect(pageCount).toBe(22);
+  expect(stagedExtraction?.data).toMatchObject({ pages: 20, totalPages: 22 });
+});

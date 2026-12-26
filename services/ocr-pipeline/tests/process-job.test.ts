@@ -19,6 +19,7 @@ const RESULT: ExtractionResult = {
   rawText: DOCUMENT_TEXT,
   rawTextLength: DOCUMENT_TEXT.length,
   pages: 1,
+  totalPages: 1,
   textLayerSource: "tesseract",
   durationMs: 1,
   analytes: [],

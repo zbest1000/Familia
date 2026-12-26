@@ -21,7 +21,9 @@ const extractionResult = z.object({
   rawText: z.string().max(MAX_TEXT),
   /** Before the text was cut. */
   rawTextLength: z.number().int().nonnegative(),
+  /** Read completely. A page can be left out, or be read only in part. */
   pages: z.number().int().nonnegative(),
+  totalPages: z.number().int().nonnegative(),
   textLayerSource: z.enum(["pdf-text-layer", "tesseract", "none"]),
   durationMs: z.number().nonnegative(),
   analytes: z.array(analyte).max(100),

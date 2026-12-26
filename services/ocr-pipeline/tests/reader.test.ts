@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 
 import { readInOwnProcess } from "../src/reader";
 
-import { brokenPicture, LINES, pdfWithText, picture, scannedPdf } from "./support/files";
+import { brokenPicture, LINES, pdfWith, pdfWithText, picture, scannedPdf } from "./support/files";
 
 let folder: string;
 const execArgv = process.execArgv;
@@ -107,6 +107,35 @@ it.each([
   },
   30_000,
 );
+
+it("does not take what Tesseract found without enough memory for a reading", async () => {
+  // As at the memory limit. Tesseract then goes on, and answers with some or none of the text.
+  await sabotage(
+    "no-more-memory",
+    `const { grow } = WebAssembly.Memory.prototype;
+     WebAssembly.Memory.prototype.grow = function (pages) {
+       if (this.buffer.byteLength + pages * 65_536 > 80_000_000) throw new RangeError("no more");
+       return grow.call(this, pages);
+     };`,
+  );
+  expect((await readInOwnProcess(png(picture()))).rawText).toBe(LINES.join("\n"));
+  const large = await sharp(picture()).resize({ width: 8000 }).png().toBuffer();
+  await expect(readInOwnProcess(png(large))).rejects.toMatchObject({ message: "ReaderCrashed" });
+}, 30_000);
+
+it("does not take a page for empty that could not be drawn", async () => {
+  const data = await sharp(picture()).greyscale().jpeg().toBuffer();
+  const page = { width: 350, height: 120 };
+  const scan = { width: 700, height: 240, filter: "DCTDecode", data };
+  const pdf = (before: string) =>
+    readInOwnProcess({ buffer: pdfWith(page, scan, before), contentType: "application/pdf" });
+  expect((await pdf("")).rawText).toBe(LINES.join("\n"));
+  // Drawing on a surface of no width leaves the canvas as it is without enough memory:
+  // nothing that follows is drawn.
+  await expect(pdf("q 1 1 1 1 0 0 cm 0 0 9 9 re f Q ")).rejects.toMatchObject({
+    message: "PageNotDrawn",
+  });
+}, 30_000);
 
 it("stops a process that never answers, even one that is busy", async () => {
   const pidFile = join(folder, "pid");
@@ -207,6 +236,7 @@ const GOOD = {
     rawText: "text",
     rawTextLength: 4,
     pages: 1,
+    totalPages: 1,
     textLayerSource: "tesseract",
     durationMs: 1,
     analytes: [],
@@ -289,8 +319,31 @@ it("reads the first 20 pages of a TIFF", async () => {
     .toBuffer();
   const result = await readInOwnProcess({ buffer: tiff, contentType: "image/tiff" });
   expect(result.pages).toBe(20);
+  expect(result.totalPages).toBe(22);
   expect(result.rawText.match(/Page/g)).toHaveLength(20);
 }, 60_000);
+
+// Tesseract misreads letters that are some hundred pixels high: it left out the line
+// "LDL: 110 mg/dL" of the first picture, and read "LDL: 1710 mg/dL" in the second.
+it.each(["lines-lato.png", "lines-inter.png"])(
+  "reads very large letters as they are, in %s",
+  async (name) => {
+    const lines = await readFile(new URL(`./support/pictures/${name}`, import.meta.url));
+    const data = await sharp(lines).resize({ width: 1400 }).jpeg().toBuffer();
+    // A page of 100 metres, drawn as large as we allow.
+    const page = pdfWith(
+      { width: 283_000, height: 97_000 },
+      { width: 1400, height: 480, filter: "DCTDecode", data },
+    );
+    const photo = await sharp(lines).resize({ width: 8000 }).png().toBuffer();
+    const results = [
+      await readInOwnProcess({ buffer: page, contentType: "application/pdf" }),
+      await readInOwnProcess(png(photo)),
+    ];
+    for (const { rawText } of results) expect(rawText).toBe(LINES.join("\n"));
+  },
+  60_000,
+);
 
 it("guesses nothing from white text on a transparent background", async () => {
   const buffer = picture(LINES, { text: "white", background: "transparent" });

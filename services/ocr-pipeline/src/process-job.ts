@@ -121,16 +121,15 @@ export function createProcessor({
       const analyteBoost = Math.min(0.05 * result.analytes.length, 0.2);
       const overallConfidence = Math.min(baseConfidence + analyteBoost, 0.98);
 
-      // Decide a kind for the staged extraction. We default to lab_report
-      // when we matched any analytes; otherwise discharge_summary (closest
-      // generic in our schema). The user can fix in review.
-      const kind = result.analytes.length > 0 ? "lab_report" : "discharge_summary";
+      // The person chose it when they added the document, and knows better than we do.
+      const kind = doc.kind;
 
       const data = {
         kind,
         rawText: result.rawText,
         rawTextLength: result.rawTextLength,
         pages: result.pages,
+        totalPages: result.totalPages,
         textLayerSource: result.textLayerSource,
         durationMs: result.durationMs,
         analytes: result.analytes,
@@ -141,6 +140,7 @@ export function createProcessor({
         data,
         modelVersion: result.modelVersion,
         overallConfidence,
+        pageCount: result.totalPages,
       });
       if (!saved) return alreadyRead();
 
@@ -148,6 +148,8 @@ export function createProcessor({
         {
           documentId,
           source: result.textLayerSource,
+          pages: result.pages,
+          totalPages: result.totalPages,
           chars: result.rawTextLength,
           analytes: result.analytes.length,
           confidence: overallConfidence,

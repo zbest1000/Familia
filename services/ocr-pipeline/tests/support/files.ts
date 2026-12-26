@@ -83,15 +83,20 @@ export function lyingPng(png: Buffer, width: number, height: number): Buffer {
 
 type PdfPicture = { width: number; height: number; filter: string; data: Buffer };
 
-/** One page with one picture on it. */
-export function pdfWith(page: { width: number; height: number }, picture: PdfPicture): Buffer {
-  const content = `q ${page.width} 0 0 ${page.height} 0 0 cm /P Do Q`;
+/** One page with one picture on it, drawn after `before`. */
+export function pdfWith(
+  page: { width: number; height: number },
+  picture: PdfPicture,
+  before = "",
+): Buffer {
+  const content = `${before}q ${page.width} 0 0 ${page.height} 0 0 cm /P Do Q`;
   const dict = `/Width ${picture.width} /Height ${picture.height} /ColorSpace /DeviceGray`;
   const parts = [
     "%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n",
     "2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj\n",
     `3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] `,
-    "/Resources <</XObject <</P 5 0 R>>>> /Contents 4 0 R>> endobj\n",
+    "/Resources <</XObject <</P 5 0 R>> /Font <</F <</Type /Font /Subtype /Type1 ",
+    "/BaseFont /Helvetica>>>>>> /Contents 4 0 R>> endobj\n",
     `4 0 obj <</Length ${content.length}>> stream\n${content}\nendstream endobj\n`,
     `5 0 obj <</Type /XObject /Subtype /Image ${dict} /BitsPerComponent 8 `,
     `/Filter /${picture.filter} /Length ${picture.data.length}>> stream\n`,
@@ -126,4 +131,40 @@ export function pdfWithText(text: string): Buffer {
     ].join("\n"),
     "latin1",
   );
+}
+
+type MixedPage = { typed?: string[]; photo?: string[]; over?: string[] };
+
+/**
+ * A PDF in which each page has typed lines at the top, a photo of `photo` below them, or
+ * both. The lines in `over` are typed all over the photo, like the text that a scanner
+ * adds to its picture.
+ */
+export async function mixedPdf(pages: MixedPage[]): Promise<Buffer> {
+  const parts: (string | Buffer)[] = [
+    "%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n",
+    `2 0 obj <</Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${i * 3 + 4} 0 R`).join(" ")}]>> endobj\n`,
+    "3 0 obj <</Type /Font /Subtype /Type1 /BaseFont /Helvetica>> endobj\n",
+  ];
+  const type = (lines: string[], top: number) =>
+    lines.map((line, i) => `BT /F 16 Tf 30 ${top - i * 24} Td (${line}) Tj ET\n`).join("");
+  for (const [i, { typed = [], photo, over = [] }] of pages.entries()) {
+    const [page, content, image] = [i * 3 + 4, i * 3 + 5, i * 3 + 6];
+    const drawing = draw(photo ?? []);
+    const { width, height } = drawing;
+    const jpeg = await sharp(drawing.toBuffer("image/png")).greyscale().jpeg().toBuffer();
+    const show = photo ? `q ${width} 0 0 ${height} 0 ${700 - height} cm /P Do Q\n` : "";
+    const stream = show + type(typed, 860) + type(over, 690);
+    parts.push(
+      `${page} 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 700 900] /Contents ${content} 0 R `,
+      `/Resources <</Font <</F 3 0 R>> /XObject <</P ${image} 0 R>>>>>> endobj\n`,
+      `${content} 0 obj <</Length ${stream.length}>> stream\n${stream}\nendstream endobj\n`,
+      `${image} 0 obj <</Type /XObject /Subtype /Image /Width ${width} /Height ${height} `,
+      `/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length}>> stream\n`,
+      jpeg,
+      "\nendstream endobj\n",
+    );
+  }
+  parts.push("trailer <</Root 1 0 R>>\n");
+  return Buffer.concat(parts.map((part) => Buffer.from(part)));
 }
