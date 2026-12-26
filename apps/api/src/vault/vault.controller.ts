@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -10,10 +11,10 @@ import {
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { UploadInterceptor } from "../common/refused-body";
 import { requestMeta } from "../common/request-meta";
 
 import { ALLOWED_KINDS, VaultService } from "./vault.service";
@@ -38,7 +39,7 @@ export class VaultController {
 
   @Post()
   @UseInterceptors(
-    FileInterceptor("file", {
+    UploadInterceptor("file", {
       limits: { fileSize: MAX_BYTES, files: 1 },
     }),
   )
@@ -49,9 +50,7 @@ export class VaultController {
     @Body() body: unknown,
     @Req() req: Request,
   ) {
-    if (!file) {
-      throw new Error("missing file (multipart field 'file' required)");
-    }
+    if (!file) throw new BadRequestException({ error: "missing_file" });
     const dto = UploadDto.parse(body);
     return this.vault.upload(me.userId, file, dto, {
       actorUserId: me.userId,

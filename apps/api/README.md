@@ -32,6 +32,7 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 
 - No log line may contain an email address, code, token, email body or health content. The same goes for audit metadata. `tests/logging.test.ts` checks the main flows.
 - An unexpected error leaves one line, `request failed`, with its class and code, the pattern of the route and an ID, which the answer has in `X-Request-Id`. Never add its message, stack or `meta`: they can quote what a person entered.
+- A request body that cannot be read (too large, broken, of the wrong kind) is the sender's mistake: a 4xx and no log line. `src/common/refused-body.ts` decides that right behind the parser. For a route with a file, use its `UploadInterceptor`.
 - `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
 - `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each. See `.env.example`.
 - Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
