@@ -157,6 +157,19 @@ BEGIN
 END;
 $$;
 
+-- Makes changes to the relationship between two people wait for each other, until
+-- the end of the transaction. Otherwise one of them could end it while the other
+-- accepts an invite, and access that neither statement could see would remain.
+-- Take it before looking at any row that the decision depends on: a statement
+-- sees only what was saved before it started.
+CREATE FUNCTION app.lock_two_people(one text, other text) RETURNS void
+LANGUAGE sql SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT pg_advisory_xact_lock(
+    hashtextextended(least(one, other) || ' ' || greatest(one, other), 0)
+  );
+$$;
+
 -- Closes an open invite in my name. Returns the invite, or no row if the hash
 -- is wrong, the invite is mine, or it is no longer open. The update locks the
 -- row, so of two people with one link only the first succeeds.
@@ -204,8 +217,12 @@ AS $$
 DECLARE
   me text := app.current_user_id();
   utc_now timestamp := timezone('UTC', now());
+  sender text;
   invite public."FamilyInvite";
 BEGIN
+  SELECT "senderUserId" INTO sender FROM public."FamilyInvite" WHERE "tokenHash" = token_hash;
+  PERFORM app.lock_two_people(me, sender);
+
   SELECT * INTO invite FROM app.close_family_invite(token_hash, 'accepted');
   IF NOT FOUND THEN
     RETURN false;
@@ -278,12 +295,7 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  -- Both people may do this at once. Locking in one order keeps each of them
-  -- from holding the row that the other waits for.
-  PERFORM 1 FROM public."FamilyRelationship"
-  WHERE ("userId" = me AND "relatedUserId" = other)
-    OR ("userId" = other AND "relatedUserId" = me)
-  ORDER BY id FOR UPDATE;
+  PERFORM app.lock_two_people(me, other);
 
   DELETE FROM public."FamilyRelationship" WHERE id = relationship_id AND "userId" = me;
   IF NOT FOUND THEN
@@ -385,6 +397,8 @@ AS $$
       AND NOT EXISTS (
         SELECT 1 FROM public."Alert" a
         WHERE a.id = e."subjectId" AND a."disclosureMode" = 'identified'
+          -- Once an alert is deleted, anyone can make a new one with its ID.
+          AND a."senderUserId" = e."actorUserId"
       ) AS sender
   ) hidden
   WHERE e."targetUserId" = app.current_user_id()

@@ -221,6 +221,25 @@ it("does not tell the sender an invite was revoked when it was accepted just bef
   await as(guest, "post", `/family/invites/by-token/${token}/accept`).expect(404);
 });
 
+it("does not tell the sender an invite was answered when it had just expired", async () => {
+  const body = { proposedRelationship: "cousin", proposedPreset: "emergency" };
+  const { id } = (await as(sender, "post", "/family/invites").send(body).expect(201)).body;
+  await owner.familyInvite.update({ where: { id }, data: { expiresAt: new Date(0) } });
+
+  // Someone opens the link, which marks the invite as expired.
+  const { revoke } = await owner.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.current_user_id', 'signed-out', true)`;
+    await tx.$queryRaw`
+      SELECT app.find_family_invite("tokenHash") IS NOT NULL FROM "FamilyInvite" WHERE id = ${id}`;
+    const revoke = as(sender, "delete", `/family/invites/${id}`).then((res) => res);
+    await waitUntilBlocked(owner, 1);
+    return { revoke };
+  });
+  const { status, body: answer } = await revoke;
+  expect(status).toBe(409);
+  expect(answer.message).toBe("this invite is no longer open");
+});
+
 describe("an anonymous alert", () => {
   let spouse: TestUser;
   let alertId: string;

@@ -121,32 +121,46 @@ describe("functions that run as the owner", () => {
   });
 });
 
+/** An open invite. Returns the hash of its token. */
+async function invite(senderUserId: string, proposedPreset = "emergency"): Promise<string> {
+  const tokenHash = randomUUID();
+  await owner.familyInvite.create({
+    data: {
+      senderUserId,
+      tokenHash,
+      proposedPreset,
+      proposedRelationship: "cousin",
+      proposedBiologicalLink: false,
+      state: "pending",
+      expiresAt: new Date(Date.now() + 60_000),
+    },
+  });
+  return tokenHash;
+}
+
+async function accept(tx: Tx, tokenHash: string): Promise<boolean | undefined> {
+  const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
+    SELECT app.accept_family_invite(${tokenHash}, 'cousin', 'cousin', 'test') AS ok`;
+  return row?.ok;
+}
+
+type Revoked = { id: string; state: string }[] | null;
+
+async function remove(tx: Tx, id: string, inverse = "cousin"): Promise<Revoked | undefined> {
+  const [row] = await tx.$queryRaw<{ revoked: Revoked }[]>`
+    SELECT app.remove_family_relationship(${id}, ${inverse}) AS revoked`;
+  return row?.revoked;
+}
+
 describe("invites", () => {
   let hash: string;
 
   beforeEach(async () => {
-    hash = randomUUID();
-    await owner.familyInvite.create({
-      data: {
-        senderUserId: me,
-        proposedRelationship: "cousin",
-        proposedBiologicalLink: false,
-        proposedPreset: "emergency",
-        state: "pending",
-        tokenHash: hash,
-        expiresAt: new Date(Date.now() + 60_000),
-      },
-    });
+    hash = await invite(me);
   });
 
   const find = (tx: Tx, tokenHash: string) =>
     tx.$queryRaw<unknown[]>`SELECT * FROM app.find_family_invite(${tokenHash})`;
-  const accept = async (tx: Tx, tokenHash: string) => {
-    const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
-      SELECT app.accept_family_invite(
-        ${tokenHash}, 'cousin', 'cousin', 'test') AS ok`;
-    return row?.ok;
-  };
   const decline = async (tx: Tx, tokenHash: string) => {
     const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
       SELECT app.decline_family_invite(${tokenHash}) AS ok`;
@@ -255,14 +269,8 @@ describe("relatives", () => {
 });
 
 describe("removing a relationship", () => {
-  const remove = async (userId: string, id: string, inverse = "cousin") => {
-    const [row] = await as(
-      userId,
-      (tx) => tx.$queryRaw<{ revoked: { id: string; state: string }[] | null }[]>`
-        SELECT app.remove_family_relationship(${id}, ${inverse}) AS revoked`,
-    );
-    return row?.revoked;
-  };
+  const removeAs = (userId: string, id: string, inverse?: string) =>
+    as(userId, (tx) => remove(tx, id, inverse));
   const relationshipsBetweenUs = () =>
     owner.familyRelationship.count({ where: { userId: { in: [me, relative] } } });
 
@@ -287,8 +295,8 @@ describe("removing a relationship", () => {
 
   it("is refused to anyone but its owner, even the relative it names", async () => {
     await grant(me, relative);
-    expect(await remove(stranger, myRelationshipId)).toBeNull();
-    expect(await remove(relative, myRelationshipId)).toBeNull();
+    expect(await removeAs(stranger, myRelationshipId)).toBeNull();
+    expect(await removeAs(relative, myRelationshipId)).toBeNull();
     expect(await relationshipsBetweenUs()).toBe(2);
     expect(await owner.consentGrant.count({ where: { state: "active", grantorUserId: me } })).toBe(
       1,
@@ -298,7 +306,7 @@ describe("removing a relationship", () => {
   it("removes both sides and revokes the grants between the two people only", async () => {
     const between = [await grant(me, relative), await grant(relative, me)];
     const other = await grant(me, stranger);
-    const revoked = await remove(me, myRelationshipId);
+    const revoked = await removeAs(me, myRelationshipId);
     expect(revoked?.map((g) => g.id).sort()).toEqual(between.sort());
     expect(await relationshipsBetweenUs()).toBe(0);
     const { state } = await owner.consentGrant.findUniqueOrThrow({ where: { id: other } });
@@ -313,7 +321,7 @@ describe("removing a relationship", () => {
     );
     expect(open.map(([, state]) => state)).toEqual(["proposed", "active", "paused"]);
 
-    const revoked = await remove(me, myRelationshipId);
+    const revoked = await removeAs(me, myRelationshipId);
     expect(new Map(revoked?.map((g) => [g.id, g.state]))).toEqual(new Map(open));
     for (const [id, state] of states) {
       const now = await owner.consentGrant.findUniqueOrThrow({ where: { id } });
@@ -332,7 +340,7 @@ describe("removing a relationship", () => {
     // they locked the rows in that order, each would then wait for the other.
     const releaseMine = await holdRelationship(mine);
     const releaseTheirs = await holdRelationship(theirs);
-    const both = Promise.allSettled([remove(me, mine), remove(relative, theirs)]);
+    const both = Promise.allSettled([removeAs(me, mine), removeAs(relative, theirs)]);
     await waitUntilBlocked(owner, 2);
     await releaseMine();
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -347,10 +355,92 @@ describe("removing a relationship", () => {
     const second = await relate(me, relative, "caregiver");
     // Recorded under another name than expected.
     await relate(relative, me, "custom");
-    await remove(me, myRelationshipId);
+    await removeAs(me, myRelationshipId);
     expect(await relationshipsBetweenUs()).toBe(2);
-    await remove(me, second, "caregiver");
+    await removeAs(me, second, "caregiver");
     expect(await relationshipsBetweenUs()).toBe(0);
+  });
+});
+
+describe("two people changing their relationship at the same moment", () => {
+  /** Runs `first` for one person, and `second` for another before the first is saved. */
+  async function overlap<A, B>(
+    [firstUser, first]: [string, (tx: Tx) => Promise<A>],
+    [secondUser, second]: [string, (tx: Tx) => Promise<B>],
+  ): Promise<[A, B]> {
+    let later: Promise<B> | undefined;
+    const result = await as(firstUser, async (tx) => {
+      const value = await first(tx);
+      later = as(secondUser, second);
+      // It should wait. If it does not, let it finish, to see what goes wrong.
+      await Promise.race([later, waitUntilBlocked(owner, 1)]);
+      return value;
+    });
+    if (!later) throw new Error("the second step did not start");
+    return [result, await later];
+  }
+
+  const relationships = () =>
+    owner.familyRelationship.count({
+      where: { userId: { in: [me, relative] }, relatedUserId: { in: [me, relative] } },
+    });
+  const activeGrants = () =>
+    owner.consentGrant.findMany({
+      where: { recipientUserId: relative, state: "active" },
+      select: { preset: true },
+    });
+
+  it("leaves no access when one removes the other, who is accepting an invite", async () => {
+    await grant(me, relative);
+    const hash = await invite(me, "full_record");
+    const [accepted, revoked] = await overlap(
+      [relative, (tx) => accept(tx, hash)],
+      [me, (tx) => remove(tx, myRelationshipId)],
+    );
+    expect(await activeGrants()).toEqual([]);
+    expect(await relationships()).toBe(0);
+    expect(accepted).toBe(true);
+    expect(revoked).toHaveLength(2); // the person removing is told about both
+  });
+
+  it("starts over when one accepts an invite of the other, who is removing them", async () => {
+    await grant(me, relative);
+    const hash = await invite(me, "full_record");
+    const [revoked, accepted] = await overlap(
+      [me, (tx) => remove(tx, myRelationshipId)],
+      [relative, (tx) => accept(tx, hash)],
+    );
+    expect(revoked).toHaveLength(1);
+    expect(accepted).toBe(true);
+    // Access and relationship go together: only what the invite gives.
+    expect(await activeGrants()).toEqual([{ preset: "full_record" }]);
+    expect(await relationships()).toBe(2);
+  });
+
+  it("lets two people accept each other's invites", async () => {
+    const [mine, theirs] = [await invite(me), await invite(stranger)];
+    // Pause before each new row, so that both people have added one of the two
+    // when they get to the other.
+    await owner.$executeRaw`
+      CREATE FUNCTION pause() RETURNS trigger LANGUAGE plpgsql AS
+      'BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END'`;
+    await owner.$executeRaw`
+      CREATE TRIGGER pause BEFORE INSERT ON "FamilyRelationship"
+      FOR EACH ROW EXECUTE FUNCTION pause()`;
+    try {
+      const both = await Promise.allSettled([
+        as(stranger, (tx) => accept(tx, mine)),
+        as(me, (tx) => accept(tx, theirs)),
+      ]);
+      expect(both).toEqual([
+        { status: "fulfilled", value: true },
+        { status: "fulfilled", value: true },
+      ]);
+    } finally {
+      await owner.$executeRaw`DROP FUNCTION pause CASCADE`;
+    }
+    const where = { userId: { in: [me, stranger] }, relatedUserId: { in: [me, stranger] } };
+    expect(await owner.familyRelationship.count({ where })).toBe(2);
   });
 });
 
@@ -517,6 +607,17 @@ describe("the audit trail", () => {
     // Deleting the alert must not reveal who sent it.
     await owner.alert.delete({ where: { id } });
     expect((await trail(relative))[0]?.actorUserId).toBeNull();
+  });
+
+  it("does not reveal the sender of a deleted alert to someone who reuses its ID", async () => {
+    const id = await sendAlert(me, relative);
+    await as(me, (tx) => tx.auditEntry.createMany({ data: entry(me, relative, id) }));
+    await as(me, (tx) => tx.alert.delete({ where: { id } }));
+    const identified = { ...alertData(relative), id, disclosureMode: "identified" };
+    await as(relative, (tx) => tx.alert.create({ data: identified }));
+    expect(await trail(relative)).toEqual([
+      expect.objectContaining({ subjectId: id, actorUserId: null, metadata: {}, clientIp: null }),
+    ]);
   });
 
   it("records only the real actor", async () => {

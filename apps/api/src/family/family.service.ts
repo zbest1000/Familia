@@ -19,7 +19,7 @@ import type { Prisma } from "@prisma/client";
 // user's ID, so row-level security shows it no user's data.
 const SIGNED_OUT = "signed-out";
 
-// Someone else used the same link a moment earlier.
+// The invite was answered, revoked or marked as expired a moment earlier.
 const NO_LONGER_OPEN = "this invite is no longer open";
 
 /** What app.find_family_invite() tells the person who holds the link. */
@@ -281,7 +281,7 @@ export class FamilyService {
         where: { id: inviteId, state: inv.state },
         data: { state: next, revokedAt: new Date() },
       });
-      if (count === 0) throw new ConflictException("this invite was answered a moment ago");
+      if (count === 0) throw new ConflictException(NO_LONGER_OPEN);
 
       await this.audit.write(
         {
