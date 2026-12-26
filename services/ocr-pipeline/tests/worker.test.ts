@@ -16,7 +16,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createTestDb, createUser, type TestDb } from "../../../apps/api/tests/support/db";
 import { startWorker } from "../../../apps/api/tests/support/worker";
 
-import { brokenPicture, picture, scannedPdf } from "./support/files";
+import { brokenPicture, pdfWithText, picture, scannedPdf } from "./support/files";
 import { noNetwork } from "./support/no-network";
 
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
@@ -64,7 +64,11 @@ afterAll(async () => {
   await rm(folder, { recursive: true, force: true });
 });
 
-async function upload(content: Buffer | null, contentType: string): Promise<string> {
+async function upload(
+  content: Buffer | null,
+  contentType: string,
+  attempts?: number,
+): Promise<string> {
   const id = randomUUID();
   const storageKey = `users/${user.userId}/documents/${id}`;
   if (content) {
@@ -86,7 +90,11 @@ async function upload(content: Buffer | null, contentType: string): Promise<stri
       extractionState: "ocr_pending",
     },
   });
-  await queue.add("extract", { documentId: id, userId: user.userId }, { jobId: `ocr-${id}` });
+  await queue.add(
+    "extract",
+    { documentId: id, userId: user.userId },
+    { jobId: `ocr-${id}`, attempts },
+  );
   return id;
 }
 
@@ -143,10 +151,48 @@ it("says that a broken file could not be read, and reads the next one", async ()
   for (const id of broken) expect(await queue.getJobState(`ocr-${id}`)).toBe("failed");
 }, 60_000);
 
+it.each([
+  // Cut after 50,000 characters, which is in the middle of an emoji.
+  ["an emoji at the cut", `x${"~".repeat(25_100)}`, `x${"\u{1F600}".repeat(24_999)}\uFFFD`],
+  ["NUL characters", `LDL: ^110 mg/dL ${"and more ".repeat(5)}`, "LDL: 110 mg/dL and more"],
+])(
+  "saves a text with %s",
+  async (_, text, saved) => {
+    const id = await upload(pdfWithText(text), "application/pdf");
+    const { stagedExtraction } = await endsAs(id, "review_pending");
+    const { rawText } = stagedExtraction?.data as { rawText: string };
+    expect(rawText.slice(0, saved.length) === saved).toBe(true);
+  },
+  30_000,
+);
+
+it("ends as failed when Postgres refuses the text on every try", async () => {
+  await owner.$executeRawUnsafe(`ALTER TABLE "StagedExtraction" ADD CONSTRAINT refuse
+    CHECK ("data"->>'rawText' NOT LIKE '%REFUSED%')`);
+  const text = `REFUSED ${"and more ".repeat(5)}`;
+  const id = await upload(pdfWithText(text), "application/pdf", 3);
+  await endsAs(id, "extraction_unavailable");
+  await vi.waitFor(async () => expect(await queue.getJobState(`ocr-${id}`)).toBe("failed"));
+  const lines = worker.output().split("\n");
+  const last = lines.find((line) => line.includes(id) && line.includes("marked unavailable"));
+  expect(JSON.parse(last ?? "{}")).toMatchObject({
+    attempt: 3,
+    errorClass: expect.stringContaining("Prisma"),
+  });
+}, 40_000);
+
 it("logs document IDs, never a document's text, title or storage key", () => {
   const output = worker.output();
   expect(output).toContain('"documentId"');
-  for (const secret of ["Cholesterol", "mg/dL", "sentence nobody", TITLE, "users/", " at "]) {
+  for (const secret of [
+    "Cholesterol",
+    "mg/dL",
+    "sentence nobody",
+    "REFUSED",
+    TITLE,
+    "users/",
+    " at ",
+  ]) {
     expect(output).not.toContain(secret);
   }
 });

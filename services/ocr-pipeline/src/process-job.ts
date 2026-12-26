@@ -7,6 +7,7 @@
 import { DelayedError, type Job, UnrecoverableError } from "bullmq";
 
 import { errorClass, ReadError } from "./errors.js";
+import { storable } from "./storable.js";
 
 import type { DocumentStore } from "./documents.js";
 import type { ExtractionResult } from "./extract.js";
@@ -95,8 +96,7 @@ export function createProcessor({
         contentType: doc.contentType || file.contentType || "application/octet-stream",
       });
 
-      const hasUseful =
-        result.rawText.replace(/\s+/g, " ").trim().length > 0 || result.analytes.length > 0;
+      const hasUseful = storable(result.rawText).trim().length > 0 || result.analytes.length > 0;
 
       if (!hasUseful) {
         await documents.markUnavailable(owned);

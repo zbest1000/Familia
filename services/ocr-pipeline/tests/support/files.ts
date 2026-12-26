@@ -97,3 +97,30 @@ export function pdfWith(page: { width: number; height: number }, picture: PdfPic
   ];
   return Buffer.concat(parts.map((part) => Buffer.from(part)));
 }
+
+/**
+ * A PDF with a text layer. Its font says that "~" is an emoji, which JavaScript holds
+ * as two halves, and that "^" is the character U+0000. The page is wide enough for a
+ * long line, because PDF.js leaves out what is beside it.
+ */
+export function pdfWithText(text: string): Buffer {
+  const map = "2 beginbfchar <7E> <D83DDE00> <5E> <0000> endbfchar";
+  const cmap =
+    `/CIDInit /ProcSet findresource begin begincmap 1 begincodespacerange <00> <FF> ` +
+    `endcodespacerange 1 beginbfrange <20> <5D> <0020> endbfrange ` +
+    `1 beginbfrange <5F> <7D> <005F> endbfrange ${map} endcmap end`;
+  const content = `BT /F 1 Tf 10 100 Td (${text}) Tj ET`;
+  return Buffer.from(
+    [
+      "%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj",
+      "2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj",
+      "3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 99999 800] /Contents 4 0 R",
+      "/Resources <</Font <</F 5 0 R>>>>>> endobj",
+      `4 0 obj <</Length ${content.length}>> stream\n${content}\nendstream endobj`,
+      "5 0 obj <</Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R>> endobj",
+      `6 0 obj <</Length ${cmap.length}>> stream\n${cmap}\nendstream endobj`,
+      "trailer <</Root 1 0 R>>\n",
+    ].join("\n"),
+    "latin1",
+  );
+}

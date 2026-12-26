@@ -7,6 +7,8 @@
 import { assertRestrictedDatabaseUser } from "@familia/observability";
 import { type Prisma, PrismaClient, type VaultDocument } from "@prisma/client";
 
+import { storable } from "./storable.js";
+
 export type Extraction = {
   kind: string;
   data: Prisma.InputJsonObject;
@@ -51,10 +53,9 @@ export class DocumentStore {
     );
   }
 
-  async stageForReview(
-    { documentId, userId }: OwnedDocument,
-    extraction: Extraction,
-  ): Promise<void> {
+  async stageForReview({ documentId, userId }: OwnedDocument, found: Extraction): Promise<void> {
+    // Here, so that nothing the worker writes can miss it.
+    const extraction = storable(found);
     await this.runAs(userId, async (tx) => {
       await tx.stagedExtraction.upsert({
         where: { documentId },

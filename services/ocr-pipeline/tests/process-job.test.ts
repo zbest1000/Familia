@@ -122,6 +122,12 @@ it("tries again after an error that may pass, and says nothing of its message", 
   expect(logged + job?.stacktrace.join()).not.toContain(DOCUMENT_TEXT);
 });
 
+it("does not offer a text of nothing but NUL characters for review", async () => {
+  start(createProcessor(dependencies({ read: async () => ({ ...RESULT, rawText: "\0 \0" }) })));
+  await add("a");
+  await endsAs("a", "unavailable");
+});
+
 it("reads it after all when the next try works", async () => {
   const read = vi.fn().mockResolvedValue(RESULT).mockRejectedValueOnce(new Error("once"));
   start(createProcessor(dependencies({ read })));
