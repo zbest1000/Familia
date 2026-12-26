@@ -55,7 +55,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     {
       // Wraps every request handler in an ALS scope carrying the user id
       // → the PrismaService middleware sets `app.current_user_id` GUC
-      // → RLS policies in 20260427013000_rls_per_user enforce per-user
+      // → RLS policies in 20260427030000_rls_per_user enforce per-user
       // visibility at the database layer.
       provide: APP_INTERCEPTOR,
       useClass: UserContextInterceptor,

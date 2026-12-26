@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 // AsyncLocalStorage carries the per-request user id through async call
 // chains so the Prisma client can stamp it onto every query before it
 // executes — driving the RLS policies in the
-// 20260427013000_rls_per_user migration.
+// 20260427030000_rls_per_user migration.
 //
 // AuthGuard sets the user id on each authenticated request; controllers
 // that don't yet pass through the guard fall back to NULL (which the RLS
