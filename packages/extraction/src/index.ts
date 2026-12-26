@@ -3,9 +3,8 @@
 // This package defines the schemas the worker and the API both rely on,
 // so user-review UI can render them without depending on the worker.
 
-import { z } from "zod";
-
 import { Confidence } from "@familia/domain";
+import { z } from "zod";
 
 export const ExtractedAnalyte = z.object({
   name: z.string(),

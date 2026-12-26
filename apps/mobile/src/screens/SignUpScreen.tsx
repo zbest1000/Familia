@@ -1,3 +1,5 @@
+import { color, fontSize, radius, space } from "@familia/tokens";
+import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -10,9 +12,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-
-import { color, fontSize, radius, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
 
 import { api, setSession } from "../lib/api";
 

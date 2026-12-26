@@ -1,9 +1,8 @@
 "use client";
 
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-
-import { Card, Heading, Text } from "@familia/ui-web";
 
 import { api, clearSession, getAccessToken } from "@/lib/api";
 
@@ -85,7 +84,7 @@ export default function InboxPage() {
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        Family health updates sent to you. Take what's useful, leave what isn't.
+        Family health updates sent to you. Take what&apos;s useful, leave what isn&apos;t.
       </Text>
 
       {items.length === 0 ? (

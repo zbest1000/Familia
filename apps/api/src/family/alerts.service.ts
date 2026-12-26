@@ -1,28 +1,27 @@
 import { createHash } from "node:crypto";
 
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import type { Queue } from "bullmq";
-
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { t } from "@familia/copy";
-import type {
-  AlertType,
-  AuditEventType,
-  RelationshipClass,
-  RelationshipType,
-} from "@familia/domain";
 import {
   containsGeneticLanguage,
   type MessageVariantKey,
   selectMessageVariant,
   variantMayContainGeneticLanguage,
 } from "@familia/state-machines";
+import { ForbiddenException, Injectable, NotFoundException, Inject } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../common/prisma.service";
 import { NOTIFIER_QUEUE_TOKEN } from "../notifier/notifier.tokens";
-import { Inject } from "@nestjs/common";
+
 import type { CreateAlertDto } from "./dto";
+import type {
+  AlertType,
+  AuditEventType,
+  RelationshipClass,
+  RelationshipType,
+} from "@familia/domain";
+import type { Queue } from "bullmq";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 

@@ -1,11 +1,12 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
-
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../common/prisma.service";
+
 import { JwtService } from "./jwt.service";
 import { OtpService, type OtpVerifyResult } from "./otp.service";
+
 import type { VerifySigninDto, VerifySignupDto } from "./dto";
 
 type SessionTokens = {

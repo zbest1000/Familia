@@ -1,10 +1,9 @@
 // Singleton FAMILIA SDK client for the mobile app, with secure session
 // storage backed by expo-secure-store (hardware-backed where available).
 
+import { FamiliaClient } from "@familia/sdk";
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
-
-import { FamiliaClient } from "@familia/sdk";
 
 const baseUrl =
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??

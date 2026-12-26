@@ -1,9 +1,8 @@
 "use client";
 
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
-
-import { Card, Heading, Text } from "@familia/ui-web";
 
 import { api, setSession } from "@/lib/api";
 

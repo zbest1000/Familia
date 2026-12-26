@@ -11,8 +11,9 @@
 // signature doesn't surface `canvasFactory` in its public typings even
 // though the runtime accepts it.
 
-import { Logger } from "./logger.js";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+
+import { Logger } from "./logger.js";
 
 const log = new Logger("ocr-rasterize");
 
@@ -25,7 +26,13 @@ export class RasterizationUnavailableError extends Error {
 
 // `any` because the optional dep isn't guaranteed to be installed at compile
 // time. The runtime type matches the documented node-canvas API.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- optional dependency, no types
 type CanvasModule = any;
+
+type CanvasAndContext = {
+  canvas: { width: number; height: number } | null;
+  context: unknown;
+};
 
 let canvasModulePromise: Promise<CanvasModule | null> | null = null;
 async function loadCanvas(): Promise<CanvasModule | null> {
@@ -60,11 +67,11 @@ function makeCanvasFactory(canvasMod: CanvasModule) {
       const c = canvasMod.createCanvas(width, height);
       return { canvas: c, context: c.getContext("2d") };
     }
-    reset(canvasAndContext: any, width: number, height: number) {
-      canvasAndContext.canvas.width = width;
-      canvasAndContext.canvas.height = height;
+    reset(canvasAndContext: CanvasAndContext, width: number, height: number) {
+      canvasAndContext.canvas!.width = width;
+      canvasAndContext.canvas!.height = height;
     }
-    destroy(canvasAndContext: any) {
+    destroy(canvasAndContext: CanvasAndContext) {
       if (canvasAndContext.canvas) {
         canvasAndContext.canvas.width = 0;
         canvasAndContext.canvas.height = 0;
@@ -103,6 +110,7 @@ export async function rasterizePdf(args: {
     useSystemFonts: false,
     disableFontFace: true,
     canvasFactory: factoryInstance,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- canvasFactory is not in the pdfjs typings
   } as any;
   const doc = await getDocument(docOpts).promise;
 
@@ -123,6 +131,7 @@ export async function rasterizePdf(args: {
         canvasContext: canvasAndContext.context,
         viewport,
         canvasFactory: factoryInstance,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- canvasFactory is not in the pdfjs typings
       } as any;
       await page.render(renderOpts).promise;
       const png = canvasAndContext.canvas.toBuffer("image/png") as Buffer;

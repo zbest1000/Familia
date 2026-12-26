@@ -8,9 +8,8 @@
 // default 'neondb'), the user must opt in by setting FAMILIA_SEED_OK=1.
 // Never set this in CI for a production environment.
 
-import { PrismaClient } from "@prisma/client";
-
 import { personaUsers } from "@familia/testing";
+import { PrismaClient } from "@prisma/client";
 
 const DB_URL = process.env.DATABASE_URL ?? "";
 const NAME_OK = /familia_(dev|test)/.test(DB_URL);

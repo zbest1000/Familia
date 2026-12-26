@@ -5,6 +5,7 @@ out/
 .next/
 .expo/
 .turbo/
+.superpowers/
 coverage/
 pnpm-lock.yaml
 **/CHANGELOG.md

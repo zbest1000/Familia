@@ -1,3 +1,5 @@
+import { color, fontSize, radius, space } from "@familia/tokens";
+import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -10,9 +12,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-
-import { color, fontSize, radius, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
 
 import { api, setSession } from "../lib/api";
 
@@ -68,7 +67,7 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text variant="h1">Welcome back</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-          Enter the email you used to sign up. We'll send a one-time code.
+          Enter the email you used to sign up. We&apos;ll send a one-time code.
         </Text>
 
         <Card style={{ marginTop: space.s5 }}>

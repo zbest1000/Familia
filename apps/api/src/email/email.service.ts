@@ -2,9 +2,9 @@
 // are present in the environment; otherwise logs the message and returns ok.
 // Dev environments always have a usable email path without needing SES.
 
+import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 
 type SendInput = {
   to: string;

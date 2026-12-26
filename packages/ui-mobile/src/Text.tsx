@@ -1,6 +1,7 @@
 import { color, fontSize, fontWeight, lineHeight } from "@familia/tokens";
-import type { ReactNode } from "react";
 import { Text as RNText, StyleSheet, type TextStyle } from "react-native";
+
+import type { ReactNode } from "react";
 
 type Variant = "display" | "h1" | "h2" | "h3" | "body" | "bodySmall" | "label" | "legal";
 

@@ -1,10 +1,12 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from "@nestjs/common";
-import type { Request } from "express";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+
 import { AlertsService } from "./alerts.service";
 import { CreateAlertDto } from "./dto";
+
+import type { RequestUser } from "../auth/auth.types";
+import type { Request } from "express";
 
 function clientIp(req: Request): string | null {
   const fwd = req.headers["x-forwarded-for"];

@@ -73,6 +73,11 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Apply database migrations
+        env:
+          DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+        run: pnpm --filter @familia/api exec prisma migrate deploy
+
       - name: Test
         env:
           DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test

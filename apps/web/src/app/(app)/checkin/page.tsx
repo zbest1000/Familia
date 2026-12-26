@@ -1,9 +1,8 @@
 "use client";
 
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-
-import { Card, Heading, Text } from "@familia/ui-web";
 
 import { api, getAccessToken } from "@/lib/api";
 
@@ -99,7 +98,7 @@ export default function CheckInPage() {
         <Heading level={1}>Saved</Heading>
         <Card className="mt-6">
           <Text emphasis="secondary">
-            Logged. We'll surface patterns in your next weekly summary.
+            Logged. We&apos;ll surface patterns in your next weekly summary.
           </Text>
           <a
             href="/home"
@@ -115,7 +114,7 @@ export default function CheckInPage() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       <div className="flex items-baseline justify-between">
-        <Heading level={1}>Today's check-in</Heading>
+        <Heading level={1}>Today&apos;s check-in</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
         </a>

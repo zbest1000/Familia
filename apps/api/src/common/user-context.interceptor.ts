@@ -14,9 +14,10 @@ import {
   type NestInterceptor,
 } from "@nestjs/common";
 import { Observable } from "rxjs";
-import type { Request } from "express";
 
 import { runWithUserContext } from "./prisma.service";
+
+import type { Request } from "express";
 
 @Injectable()
 export class UserContextInterceptor implements NestInterceptor {

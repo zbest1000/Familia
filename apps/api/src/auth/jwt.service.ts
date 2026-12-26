@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
 
+import { sha256 } from "@familia/crypto";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import jwt from "jsonwebtoken";
-
-import { sha256 } from "@familia/crypto";
 
 export type AccessTokenPayload = {
   sub: string; // userId

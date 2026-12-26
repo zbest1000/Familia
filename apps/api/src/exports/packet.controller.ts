@@ -1,10 +1,12 @@
 import { Body, Controller, Post, Req, Res, UseGuards } from "@nestjs/common";
-import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+
 import { PacketService } from "./packet.service";
+
+import type { RequestUser } from "../auth/auth.types";
+import type { Request, Response } from "express";
 
 const PacketDto = z.object({
   reason: z.string().max(200).optional(),

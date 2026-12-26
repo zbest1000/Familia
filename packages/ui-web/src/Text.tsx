@@ -1,4 +1,5 @@
 import clsx from "clsx";
+
 import type { HTMLAttributes, ReactNode } from "react";
 
 type HeadingProps = HTMLAttributes<HTMLHeadingElement> & {

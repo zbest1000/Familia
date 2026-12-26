@@ -7,7 +7,9 @@ import {
 } from "@nestjs/common";
 
 import { PrismaService } from "../common/prisma.service";
+
 import { JwtService } from "./jwt.service";
+
 import type { AuthedRequest, RequestUser } from "./auth.types";
 
 @Injectable()

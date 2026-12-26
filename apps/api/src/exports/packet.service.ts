@@ -2,11 +2,11 @@
 // don't ship any chrome/puppeteer deps. Per docs/03 Flow 11 — outputs a
 // scannable summary the user can hand to a clinician.
 
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
-import PDFDocument from "pdfkit";
 import { Readable } from "node:stream";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import PDFDocument from "pdfkit";
 
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../common/prisma.service";

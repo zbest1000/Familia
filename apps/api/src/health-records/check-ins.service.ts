@@ -1,7 +1,6 @@
+import { POLICY_VERSION } from "@familia/consent-engine";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
-
-import { POLICY_VERSION } from "@familia/consent-engine";
 
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../common/prisma.service";

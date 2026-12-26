@@ -2,8 +2,9 @@ import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
 import { PrismaService } from "../common/prisma.service";
+
+import type { RequestUser } from "../auth/auth.types";
 
 const QueryDto = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),

@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import type { Queue } from "bullmq";
-
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../common/prisma.service";
 import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 import { StorageService } from "../storage/storage.service";
+
+import type { Queue } from "bullmq";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 

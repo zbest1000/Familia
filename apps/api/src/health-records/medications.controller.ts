@@ -11,12 +11,14 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import type { Request } from "express";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+
 import { NewMedicationDto, UpdateMedicationDto } from "./dto";
 import { MedicationsService } from "./medications.service";
+
+import type { RequestUser } from "../auth/auth.types";
+import type { Request } from "express";
 
 function clientIp(req: Request): string | null {
   const fwd = req.headers["x-forwarded-for"];

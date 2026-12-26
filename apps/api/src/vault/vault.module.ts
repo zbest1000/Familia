@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
 import { NotifierModule } from "../notifier/notifier.module";
+
 import { VaultController } from "./vault.controller";
 import { VaultService } from "./vault.service";
 

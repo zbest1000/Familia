@@ -1,12 +1,12 @@
 "use client";
 
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import type { Condition, Medication } from "@familia/domain";
-import { Card, Heading, Text } from "@familia/ui-web";
-
 import { api, clearSession, getAccessToken } from "@/lib/api";
+
+import type { Condition, Medication } from "@familia/domain";
 
 export default function HealthPage() {
   const router = useRouter();
@@ -248,7 +248,7 @@ export default function HealthPage() {
 
         {conditions.length === 0 ? (
           <Text emphasis="secondary" className="mt-2">
-            No conditions yet. Add anything you've been diagnosed with — past or present.
+            No conditions yet. Add anything you&apos;ve been diagnosed with — past or present.
           </Text>
         ) : (
           <ul className="mt-3 space-y-1 text-sm">

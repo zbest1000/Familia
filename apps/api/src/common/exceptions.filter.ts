@@ -1,6 +1,7 @@
 import { Catch, type ArgumentsHost, type ExceptionFilter, HttpException } from "@nestjs/common";
-import type { Response } from "express";
 import { ZodError } from "zod";
+
+import type { Response } from "express";
 
 @Catch()
 export class ZodExceptionFilter implements ExceptionFilter {

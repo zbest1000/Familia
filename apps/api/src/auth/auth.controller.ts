@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import type { Request } from "express";
 
-import { AuthService } from "./auth.service";
 import { AuthGuard, CurrentUser } from "./auth.guard";
+import { AuthService } from "./auth.service";
 import { RefreshDto, StartChallengeDto, VerifySigninDto, VerifySignupDto } from "./dto";
+
 import type { RequestUser } from "./auth.types";
+import type { Request } from "express";
 
 function reqMeta(req: Request) {
   const fwd = req.headers["x-forwarded-for"];

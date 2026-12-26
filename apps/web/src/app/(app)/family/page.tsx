@@ -1,9 +1,8 @@
 "use client";
 
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-
-import { Card, Heading, Text } from "@familia/ui-web";
 
 import { api, clearSession, getAccessToken } from "@/lib/api";
 
@@ -269,8 +268,11 @@ export default function FamilyPage() {
 
         {showInvite && !inviteToken ? (
           <form onSubmit={onCreateInvite} className="mt-3 flex flex-col gap-3">
-            <label className="text-sm font-medium">Relationship</label>
+            <label htmlFor="invite-relationship" className="text-sm font-medium">
+              Relationship
+            </label>
             <select
+              id="invite-relationship"
               value={inviteRel}
               onChange={(e) => setInviteRel(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
@@ -289,8 +291,11 @@ export default function FamilyPage() {
               />
               Biological link (matters for hereditary alerts)
             </label>
-            <label className="text-sm font-medium">What you propose to share</label>
+            <label htmlFor="invite-preset" className="text-sm font-medium">
+              What you propose to share
+            </label>
             <select
+              id="invite-preset"
               value={invitePreset}
               onChange={(e) => setInvitePreset(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"

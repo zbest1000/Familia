@@ -1,11 +1,11 @@
+import { color, space } from "@familia/tokens";
+import { Card, Text } from "@familia/ui-mobile";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
-import type { Medication, User } from "@familia/domain";
-import { color, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
-
 import { api, clearSession } from "../lib/api";
+
+import type { Medication, User } from "@familia/domain";
 
 export function HomeScreen() {
   const [me, setMe] = useState<User | null>(null);

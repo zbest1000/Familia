@@ -11,12 +11,14 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import type { Request } from "express";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+
 import { ALLOWED_KINDS, VaultService } from "./vault.service";
+
+import type { RequestUser } from "../auth/auth.types";
+import type { Request } from "express";
 
 const UploadDto = z.object({
   kind: z.enum(ALLOWED_KINDS).default("generic_medical"),

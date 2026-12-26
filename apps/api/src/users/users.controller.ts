@@ -1,8 +1,10 @@
 import { Controller, Get, NotFoundException, UseGuards } from "@nestjs/common";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+
 import { UsersService } from "./users.service";
+
+import type { RequestUser } from "../auth/auth.types";
 
 @UseGuards(AuthGuard)
 @Controller("users")

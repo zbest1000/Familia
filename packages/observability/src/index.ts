@@ -20,12 +20,12 @@
 //   - OTEL_TRACES_SAMPLER_ARG (default: 1.0; cluster ConfigMap drops to 0.1
 //     in prod so traces don't drown the backend)
 
-import { NodeSDK } from "@opentelemetry/sdk-node";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
-import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
 import { diag, DiagConsoleLogger, DiagLogLevel } from "@opentelemetry/api";
+import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
+import { NodeSDK } from "@opentelemetry/sdk-node";
 
 let sdkInstance: NodeSDK | null = null;
 
@@ -79,6 +79,7 @@ export function startObservability(opts?: {
   // while we import from the top-level deps — TS sees two distinct (but
   // structurally identical) types. Runtime is fine; this is purely a
   // version-drift annoyance in OTel JS's monorepo packaging.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- duplicate OTel types, see above
   const sdkConfig: any = {
     traceExporter: new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
     metricReader: new PeriodicExportingMetricReader({

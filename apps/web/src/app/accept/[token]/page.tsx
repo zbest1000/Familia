@@ -1,9 +1,8 @@
 "use client";
 
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-
-import { Card, Heading, Text } from "@familia/ui-web";
 
 import { api, getAccessToken } from "@/lib/api";
 
@@ -115,18 +114,19 @@ export default function AcceptInvitePage() {
 
   return (
     <main className="mx-auto max-w-lg px-4 py-12">
-      <Heading level={1}>You've been invited</Heading>
+      <Heading level={1}>You&apos;ve been invited</Heading>
       <Text emphasis="secondary" className="mt-2">
         Someone wants to connect with you on FAMILIA.
       </Text>
 
       <Card className="mt-6">
         <Text>
-          They'd like to be your <strong>{preview.proposedRelationship.replace(/_/g, " ")}</strong>
+          They&apos;d like to be your{" "}
+          <strong>{preview.proposedRelationship.replace(/_/g, " ")}</strong>
           {preview.proposedBiologicalLink ? " (biological link)" : ""}.
         </Text>
         <Text emphasis="secondary" className="mt-3 text-sm">
-          They're proposing to share with you:
+          They&apos;re proposing to share with you:
         </Text>
         <Text className="mt-1 text-sm">
           {presetCopy[preview.proposedPreset] ?? preview.proposedPreset}
@@ -134,7 +134,7 @@ export default function AcceptInvitePage() {
         {preview.proposedReciprocalPreset && preview.proposedReciprocalPreset !== "none" ? (
           <>
             <Text emphasis="secondary" className="mt-3 text-sm">
-              They're asking you to share back:
+              They&apos;re asking you to share back:
             </Text>
             <Text className="mt-1 text-sm">
               {presetCopy[preview.proposedReciprocalPreset] ?? preview.proposedReciprocalPreset}
@@ -142,8 +142,8 @@ export default function AcceptInvitePage() {
           </>
         ) : null}
         <Text emphasis="tertiary" className="mt-3 text-xs">
-          You're in control. You can change or revoke any sharing later from Family settings. This
-          link expires {new Date(preview.expiresAt).toLocaleString()}.
+          You&apos;re in control. You can change or revoke any sharing later from Family settings.
+          This link expires {new Date(preview.expiresAt).toLocaleString()}.
         </Text>
 
         <div className="mt-5 flex gap-2">
@@ -166,7 +166,7 @@ export default function AcceptInvitePage() {
 
       {!getAccessToken() ? (
         <Text emphasis="tertiary" className="mt-4 text-center text-xs">
-          You'll need to sign in or sign up first. We'll bring you back here.
+          You&apos;ll need to sign in or sign up first. We&apos;ll bring you back here.
         </Text>
       ) : null}
     </main>

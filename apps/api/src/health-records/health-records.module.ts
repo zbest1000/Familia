@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
 import { ConsentModule } from "../consent/consent.module";
+
 import { CheckInsController } from "./check-ins.controller";
 import { CheckInsService } from "./check-ins.service";
 import { ConditionsController } from "./conditions.controller";

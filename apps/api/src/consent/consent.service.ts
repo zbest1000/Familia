@@ -1,6 +1,8 @@
+import { evaluateAccess, type GrantStore, POLICY_VERSION } from "@familia/consent-engine";
 import { Injectable } from "@nestjs/common";
 
-import { evaluateAccess, type GrantStore, POLICY_VERSION } from "@familia/consent-engine";
+import { PrismaService } from "../common/prisma.service";
+
 import type {
   ConsentGrant,
   ConsentPurpose,
@@ -9,8 +11,6 @@ import type {
   ResourceRef,
   Uuid,
 } from "@familia/domain";
-
-import { PrismaService } from "../common/prisma.service";
 
 @Injectable()
 export class ConsentService implements GrantStore {

@@ -1,6 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { AsyncLocalStorage } from "node:async_hooks";
 
 // AsyncLocalStorage carries the per-request user id through async call
 // chains so the Prisma client can stamp it onto every query before it

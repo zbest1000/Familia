@@ -1,6 +1,5 @@
-import { Injectable } from "@nestjs/common";
-
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { Injectable } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../common/prisma.service";

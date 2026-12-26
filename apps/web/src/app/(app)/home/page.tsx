@@ -1,12 +1,12 @@
 "use client";
 
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import type { Condition, Medication, User } from "@familia/domain";
-import { Card, Heading, Text } from "@familia/ui-web";
-
 import { api, clearSession, getAccessToken } from "@/lib/api";
+
+import type { Condition, Medication, User } from "@familia/domain";
 
 export default function HomePage() {
   const router = useRouter();

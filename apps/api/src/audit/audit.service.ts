@@ -1,10 +1,10 @@
-import { Injectable } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
-
 import { AuditWriter, type AuditSink } from "@familia/audit";
-import type { AuditEntry } from "@familia/domain";
+import { Injectable } from "@nestjs/common";
 
 import { PrismaService } from "../common/prisma.service";
+
+import type { AuditEntry } from "@familia/domain";
+import type { Prisma } from "@prisma/client";
 
 class PostgresAuditSink implements AuditSink {
   constructor(private readonly db: PrismaService) {}

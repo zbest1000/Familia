@@ -16,6 +16,7 @@ export default function HomePage() {
           subsequent sprints — see{" "}
           <a
             className="underline"
+            // eslint-disable-next-line no-secrets/no-secrets -- public documentation URL, not a secret
             href="https://github.com/zbest1000/Familia/blob/main/docs/10_MVP_BUILD_SEQUENCE.md"
           >
             docs/10

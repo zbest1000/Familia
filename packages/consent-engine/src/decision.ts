@@ -1,8 +1,8 @@
-import type { Decision } from "@familia/domain";
-
 import { POLICY_VERSION } from "./policy-version.js";
 import { tierForScope } from "./preset.js";
+
 import type { EvaluateInput, GrantStore } from "./types.js";
+import type { Decision } from "@familia/domain";
 
 /**
  * Evaluate whether the actor can perform `purpose` on `resource` belonging to `targetUserId`.

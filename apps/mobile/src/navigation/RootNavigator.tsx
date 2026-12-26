@@ -1,16 +1,16 @@
+import { color } from "@familia/tokens";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
-import { color } from "@familia/tokens";
-
 import { bootstrapSession, onAuthChange } from "../lib/api";
-import { AuthStack } from "./AuthStack";
 import { FamilyScreen } from "../screens/FamilyScreen";
 import { HealthScreen } from "../screens/HealthScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { InsightsScreen } from "../screens/InsightsScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
+
+import { AuthStack } from "./AuthStack";
 
 // Five tabs per docs/02 §2.
 

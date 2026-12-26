@@ -1,8 +1,7 @@
 import { randomInt } from "node:crypto";
 
-import { Injectable, Logger } from "@nestjs/common";
-
 import { sha256 } from "@familia/crypto";
+import { Injectable, Logger } from "@nestjs/common";
 
 import { PrismaService } from "../common/prisma.service";
 import { EmailService } from "../email/email.service";

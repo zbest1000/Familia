@@ -1,10 +1,12 @@
 import { Body, Controller, Get, Post, Query, Req, UseGuards } from "@nestjs/common";
-import type { Request } from "express";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+
 import { WearablesService } from "./wearables.service";
+
+import type { RequestUser } from "../auth/auth.types";
+import type { Request } from "express";
 
 const Sample = z.object({
   source: z.enum(["apple_health", "google_health_connect", "fitbit", "garmin", "oura", "manual"]),

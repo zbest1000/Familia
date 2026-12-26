@@ -17,10 +17,10 @@
 // LayoutLM) once we add a Python sidecar. For Sprint-1, regex covers the
 // 90/10 case for common lab markers.
 
-import { Logger } from "./logger.js";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createWorker, type Worker } from "tesseract.js";
 
+import { Logger } from "./logger.js";
 import {
   isRasterizationAvailable,
   rasterizePdf,

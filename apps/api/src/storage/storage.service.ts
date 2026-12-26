@@ -9,10 +9,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 
-import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 
 export type StorageBackend = "s3" | "local";
 
@@ -51,6 +51,7 @@ export class StorageService implements OnModuleInit {
       this.localRoot = resolve(this.config.get<string>("LOCAL_STORAGE_ROOT", "./tmp/uploads"));
       this.backend = "local";
       this.log.warn(
+        // eslint-disable-next-line no-secrets/no-secrets -- environment variable names, not values
         `storage backend: local FS at ${this.localRoot}. Set S3_REGION+AWS_ACCESS_KEY_ID+AWS_SECRET_ACCESS_KEY+S3_BUCKET to use S3.`,
       );
     }
