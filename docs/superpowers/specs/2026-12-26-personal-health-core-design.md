@@ -42,7 +42,7 @@ Platform order (owner's decision): **web first, then phone app, then name.**
 - Live insurance eligibility, claims or benefit lookups.
 - Lab trend charts and health age.
 - Video visits, booking, pharmacy ordering, and any AI-generated content.
-- Users under 18. Languages other than English. Guidance for countries other than the US.
+- Users under 18. App text in languages other than English. Checkup recommendations and hospital connections outside the US (see 7.10 for what does work worldwide).
 
 ## 4. Anti-goals
 
@@ -185,7 +185,16 @@ Three ways to reach it:
 2. **On this device without signing in**, if the user turns it on for that device. The app explains that anyone holding the unlocked device can open it.
 3. **A QR code** to print or save as a wallpaper. It opens a read-only web page with no sign-in. It is off by default, uses a random token of at least 128 bits, can be replaced or switched off at any time, is rate limited, is never indexed, and notifies the owner when opened. If the network is unavailable, the printed card still shows name, allergies and contacts, if the user chose to print them.
 
-The page shows when it was last updated and "Entered by the patient, not verified". SOS also offers a button to call 911; it never calls automatically. The app does not promise to alert or locate anyone.
+The page shows when it was last updated and "Entered by the patient, not verified". SOS also offers a button to call the emergency number of the user's chosen country (911 in the US); it never calls automatically. The number can be changed on the spot for travel. If no country is set, the user picks one; the app never guesses. The app does not promise to alert or locate anyone.
+
+**Apple Wallet and Google Wallet card (added after approval, owner's request).** A fourth way to reach the card, without opening our app.
+
+- Off by default. The user chooses its items separately from the QR page and sees a preview first. Sensitive items follow the same rule as above.
+- Before adding it, the app explains that a copy leaves our app, that Apple or Google handles it under their own terms, and that it may be readable by someone holding the phone, depending on phone settings.
+- It shows "Entered by the patient, not verified" and the date it was last updated. It includes the QR code only if the QR page is on.
+- When the emergency card changes, we update the wallet card. Switching it off marks it as no longer valid, but **we cannot guarantee removal from a phone**, and the app says so.
+- It adds to the printed card and the phone's own Medical ID and does not replace them. The app suggests setting up Medical ID too, because emergency crews are more likely to know it.
+- Needs an Apple developer account and a Google Wallet issuer account. Google's documentation says passes with health data need its permission and must use its [private pass type](https://developers.google.com/wallet/generic-private-pass). If one company refuses, the other still ships.
 
 ### 7.7 Results and documents
 
@@ -215,6 +224,26 @@ Part 3 builds the flow calendar and the daily pregnancy check-in (how you feel, 
 - A tap records it in the journal. Water can count glasses against a goal the user sets; the app does not prescribe an amount.
 - No streaks, scores or guilt wording. If a reminder is ignored for 7 days, the app asks once whether to keep it.
 - They use the same reminder system as medication but are always lower priority. They are never sent by email.
+
+### 7.10 Using the app outside the US (added after approval)
+
+People anywhere can keep one record by adding their own documents, even where no hospital connection exists.
+
+| Works worldwide                                                    | US only for now                      |
+| ------------------------------------------------------------------ | ------------------------------------ |
+| Uploading or photographing documents, then reviewing what was read | Direct hospital import (part 2)      |
+| Typing in every record type; timeline, reminders, journal          | Checkup recommendations              |
+| Emergency card, with the right local emergency number              | Insurance fields such as BIN and PCN |
+| Doctor summary, export and deletion                                |                                      |
+
+- **Country** is asked at onboarding and can be changed. It sets the emergency number, date format, usual units and which guidance applies.
+- **Checkups:** outside the US, the app does not show US recommendations as "due". It says guidance for that country is not available yet and offers the user's own checkups and reminders. A country is added only with its own official source and clinician review.
+- **Documents:** the original is always kept, even if it cannot be read. The app lists which document languages it can read and never presents a poor reading as a result. Values keep the units on the report; nothing is converted silently.
+- **Adding a document:** upload or camera on the web. Sharing a file straight from another app comes with the phone app, since iPhone websites cannot receive shared files.
+- **Insurance:** fields that do not apply are optional or hidden. National health numbers are treated as sensitive, like member IDs.
+- **FHIR:** US Core rules apply to US records. Other records use base FHIR R4, and the export adds the International Patient Summary, made for sharing across borders.
+- **Opening a country is a launch decision, not only code.** Each needs a privacy review first. The EU and UK treat health data as specially protected and usually require explicit consent, a formal risk assessment, and often a local representative. The app launches country by country from an allowed list, starting with the US.
+- **Honest wording:** we say "keep records from anywhere by adding your documents". We do not say the app collects all of someone's records automatically.
 
 ## 8. Privacy and security
 
@@ -357,7 +386,7 @@ Import sits behind one internal interface so the provider can change without tou
 2. New layout, onboarding, health profile, allergies, vaccines
 3. Checkups
 4. Care team, appointments, medication schedules, wellness reminders
-5. Emergency card and insurance
+5. Emergency card, wallet cards and insurance
 6. Results review, timeline, final Home, export and deletion
 
 Each step is releasable to testers with synthetic data. No real health data before step 1 is complete and the launch gates in section 8 are met.
