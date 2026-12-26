@@ -107,6 +107,18 @@ it("refuses to list another user's records and tells that user about the attempt
   }
 });
 
+it.each([
+  ["/health/check-ins?limit=", 200],
+  ["/wearables/summary?days=", 90],
+])("refuses a number that makes no sense in %s", async (path, most) => {
+  for (const value of ["abc", "", "0", "-1", "1.5", `${most + 1}`, "1&x[]=1&limit=2&days=2"]) {
+    const { body } = await as(a, "get", `${path}${value}`).expect(400);
+    expect(body.error).toBe("validation_error");
+  }
+  await as(a, "get", `${path}${most}`).expect(200);
+  await as(a, "get", path.replace(/\?.*/, "")).expect(200);
+});
+
 it("saves check-ins, wearable samples and a doctor packet", async () => {
   await as(a, "post", "/health/check-ins").send({ physical: 7 }).expect(201);
   const { body: latest } = await as(a, "get", "/health/check-ins/latest").expect(200);

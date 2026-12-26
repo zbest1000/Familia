@@ -203,6 +203,108 @@ describe("statuses and codes", () => {
   });
 });
 
+describe("changing a part of a record", () => {
+  const year = { value: "2019", precision: "year" };
+  const code = { codeSystem: "http://example.org/codes", code: "1" };
+  const noCode = { codeSystem: null, code: null };
+  const noDose = { doseValue: null, doseUnit: null };
+
+  it.each<[string, string, object, object, object]>([
+    [
+      "clears the coded dose when its text changes",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "20 mg" },
+      { doseText: "20 mg", ...noDose },
+    ],
+    [
+      "takes the coded dose that comes with a new text",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "20 mg", doseValue: 20, doseUnit: "mg" },
+      { doseText: "20 mg", doseValue: 20, doseUnit: "mg" },
+    ],
+    [
+      "clears the text when the coded dose changes",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseValue: 20 },
+      { doseText: null, doseValue: 20, doseUnit: "mg" },
+    ],
+    [
+      "keeps both when nothing about the dose changes",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "10 mg", frequencyText: "daily" },
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg", frequencyText: "daily" },
+    ],
+    [
+      "clears the stop date when it is taken again",
+      MEDICATIONS,
+      { status: "stopped", stopDate: year },
+      { status: "active" },
+      { status: "active", stopDate: null },
+    ],
+    [
+      "takes a stop date that comes with that",
+      MEDICATIONS,
+      { status: "completed", stopDate: year },
+      { status: "paused", stopDate: "2030" },
+      { status: "paused", stopDate: { value: "2030", precision: "year" } },
+    ],
+    [
+      "keeps the planned stop date of a paused medicine",
+      MEDICATIONS,
+      { status: "paused", stopDate: year },
+      { status: "active" },
+      { status: "active", stopDate: year },
+    ],
+    [
+      "clears the end of a condition that is back",
+      CONDITIONS,
+      { status: "in_remission", resolved: year },
+      { status: "active" },
+      { status: "active", resolved: null },
+    ],
+    [
+      "clears the code of another medicine",
+      MEDICATIONS,
+      { name: "Testol", ...code },
+      { name: "Testrin" },
+      { name: "Testrin", ...noCode },
+    ],
+    [
+      "clears the code of another condition",
+      CONDITIONS,
+      { name: "Testitis", ...code },
+      { name: "Testosis" },
+      { name: "Testosis", ...noCode },
+    ],
+    [
+      "keeps the code with the same name",
+      CONDITIONS,
+      { name: "Testitis", ...code },
+      { name: "Testitis", severity: "mild" },
+      { name: "Testitis", severity: "mild", ...code },
+    ],
+  ])("%s", async (_what, path, before, change, after) => {
+    const { body } = await send("post", path, { name: "x", ...before }).expect(201);
+    const changed = await send("patch", `${path}/${body.id}`, change).expect(200);
+    expect(changed.body).toMatchObject(after);
+  });
+
+  it("does not take a name that nobody can see", async () => {
+    for (const path of [CONDITIONS, MEDICATIONS]) {
+      const { body } = await send("post", path, { name: "  Testol " }).expect(201);
+      expect(body.name).toBe("Testol");
+      for (const name of ["", "   ", "\u00a0\t", "\u200b", " \u2060\u00ad "]) {
+        await send("post", path, { name }).expect(400);
+        await send("patch", `${path}/${body.id}`, { name }).expect(400);
+      }
+    }
+  });
+});
+
 describe("removing a record", () => {
   const removed = async (path: string, record: object) => {
     const { body } = await send("post", path, { name: "x", ...record }).expect(201);
@@ -213,23 +315,28 @@ describe("removing a record", () => {
 
   it("ends what was still going on, today", async () => {
     const date = { value: today(), precision: "day" };
-    // A year already entered must not leave its precision behind.
-    expect(await removed(MEDICATIONS, { stopDate: year })).toMatchObject({
-      status: "completed",
-      stopDate: date,
-    });
-    expect(await removed(CONDITIONS, { resolved: year })).toMatchObject({
-      status: "resolved",
-      resolved: date,
-    });
+    for (const status of ["active", "paused", "unknown"]) {
+      expect(await removed(MEDICATIONS, { status })).toMatchObject({
+        status: "completed",
+        stopDate: date,
+      });
+    }
+    for (const status of ["active", "unknown"]) {
+      expect(await removed(CONDITIONS, { status })).toMatchObject({
+        status: "resolved",
+        resolved: date,
+      });
+    }
   });
 
-  it("leaves how and when something ended as it was", async () => {
-    for (const status of ["stopped", "completed"]) {
-      const record = { status, stopDate: year };
-      expect(await removed(MEDICATIONS, record)).toMatchObject(record);
+  it("keeps an end date that somebody gave", async () => {
+    for (const status of ["active", "paused", "unknown", "stopped", "completed"]) {
+      expect(await removed(MEDICATIONS, { status, stopDate: year })).toMatchObject({
+        status: status === "stopped" ? "stopped" : "completed",
+        stopDate: year,
+      });
     }
-    for (const status of ["resolved", "inactive", "in_remission"]) {
+    for (const status of ["active", "unknown", "resolved", "inactive", "in_remission"]) {
       expect(await removed(CONDITIONS, { status, resolved: year })).toMatchObject({
         status: "resolved",
         resolved: year,
