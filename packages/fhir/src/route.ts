@@ -30,7 +30,7 @@ const ROUTES: Array<[code: string, ...names: string[]]> = [
 ];
 /** The last four are injections. */
 const INJECTED = ROUTES.slice(-4).map(([code]) => code);
-const INJECTION = ["injection", "injections", "inject", "injected"];
+const INJECTION = ["injection", "inject", "injected"];
 
 const HARMLESS = ["route", "via", "by", "use", "into", "the"];
 

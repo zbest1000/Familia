@@ -290,6 +290,7 @@ describe("the dose of a medicine", () => {
       ["26643006", "Oral inhalation"],
       ["26643006", "On the tongue"],
       ["47625008", "IV push"],
+      ["34206005", "Subcutaneous injections"],
       ["47625008", "IV/IO"],
       ["47625008", "IV or intraosseous"],
       ["47625008", "IV or intrathecal"],
@@ -414,6 +415,27 @@ describe("the dose of a medicine", () => {
     ["10 mg every 8 hours, twice daily", 10, "mg"],
     ["10 mg as directed", 10, "mg"],
     ["10 mg?", 10, "mg"],
+    // Letter case can change a unit by a factor of 10^9.
+    ["30 MU", 30, "mU"],
+    ["30 mU", 30, "MU"],
+    ["30 MIU", 30, "mIU"],
+    ["30 miu", 30, "mIU"],
+    ["TAKE 30 MIU DAILY", 30, "mIU"],
+    ["30 M.U.", 30, "mU"],
+    ["30 MU", 30, "unit"],
+    ["10 Mg", 10, "mg"],
+    ["10 Ml", 10, "mL"],
+    ["1 G", 1, "g"],
+    ["5 Mmol", 5, "mmol"],
+    ["5 Meq", 5, "mEq"],
+    ["2 Scoops", 2, "scoop"],
+    // Digits that are not grouped as in a number.
+    ["10,0000 units", 10, "unit"],
+    ["5,0000 mg", 5, "mg"],
+    ["5.0000 mg", 5, "mg"],
+    ["1,0000,000 mg", 1000000, "mg"],
+    ["10 mg in the morning, nightly", 10, "mg"],
+    ["10 mg every morning, nightly", 10, "mg"],
     ["10 mg tablets", 10, "mg"],
     ["10 000 mg", 10, "mg"],
     ["10 mg/m2", 10, "mg"],
@@ -463,6 +485,21 @@ describe("the dose of a medicine", () => {
     ["1 tablet(s) three times a day", 1, "tablet"],
     ["1 sachet", 1, "sachet"],
     ["in the morning", 10, "mg"],
+    ["10 MG", 10, "mg"],
+    ["5 ML", 5, "mL"],
+    ["5 ml", 5, "ML"],
+    ["50 MCG", 50, "ug"],
+    ["30 mIU", 30, "mIU"],
+    ["30 MU daily", 30, "MU"],
+    ["10 u", 10, "U"],
+    ["1000 IU", 1000, "iu"],
+    ["20 mEq", 20, "MEQ"],
+    ["5 MMOL", 5, "mmol"],
+    ["TAKE 1 TABLET(S) BY MOUTH DAILY", 1, "Tablet"],
+    ["2 PUFFS", 2, "puff"],
+    ["1 Patch", 1, "patch"],
+    ["0.0625 mg", 0.0625, "mg"],
+    ["10 mg nightly", 10, "mg"],
     ["1 tablet every 4-6 hours", 1, "tablet"],
     ["1 tablet every 4 to 6 hours as needed", 1, "tablet"],
     ["10 mg at bedtime", 10, "mg"],
@@ -479,6 +516,26 @@ describe("the dose of a medicine", () => {
     expect(importWith([quantity(value, unit)], dosage)).toEqual([
       { path: PRESCRIPTION, kind: "dropped" },
     ]);
+  });
+
+  it("reads the letter case of a unit that has only a code, or only words", () => {
+    const coded = (code: string): Dosage => ({
+      doseAndRate: [{ doseQuantity: { value: 30, code } }],
+    });
+    const asks = (ours: Dosage, theirs: Dosage) =>
+      importWith([ours], [theirs]).some((l) => l.kind === "needs_review");
+    const daily = { ...coded("mIU"), text: "30 MIU daily" };
+    expect(reviewsOf(fromFhirMedication({ ...statement, dosage: [daily] }))).toEqual([
+      "MedicationStatement.dosage[0].text",
+    ]);
+    expect(asks(coded("mIU"), daily)).toBe(true);
+    expect(asks(coded("mIU"), { text: "30 MIU daily" })).toBe(true);
+    expect(asks(coded("mIU"), coded("MIU"))).toBe(true);
+    // Two texts, with and without a coded dose.
+    expect(asks({ text: "30 mU daily" }, { text: "30 MU daily" })).toBe(true);
+    expect(asks({ ...coded("mU"), text: "30 mU daily" }, { text: "30 MU daily" })).toBe(true);
+    expect(asks({ text: "30 MU daily" }, { text: "30 MU  Daily" })).toBe(false);
+    expect(asks({ text: "Take one tab PO" }, { text: "TAKE ONE TAB po" })).toBe(false);
   });
 
   it("asks about very long texts without reading them", () => {
@@ -539,6 +596,11 @@ describe("the dose of a medicine", () => {
     ["mg", "mg/mL"],
     ["mg.mL", "mg/mL"],
     ["m²", "m"],
+    ["MU", "mU"],
+    ["MIU", "mIU"],
+    ["mIU", "miu"],
+    ["Mg", "mg"],
+    ["G", "g"],
   ])("asks for a review of a dose with the unit %j and the code %j", (unit, code) => {
     const doseQuantity = { value: 10, unit, system: "http://unitsofmeasure.org", code };
     const dosage = [{ doseAndRate: [{ doseQuantity }] }];
@@ -554,6 +616,9 @@ describe("the dose of a medicine", () => {
     ["tablets", "{tbl}"],
     ["IU", "[iU]"],
     ["tablet(s)", "{tablet}"],
+    ["MG", "mg"],
+    ["mIU", "mIU"],
+    ["iu", "[IU]"],
     ["10*6.[iU]", "10*6.[iU]"],
     ["mg/mL", "mg/mL"],
   ])("does not for a dose with the unit %j and the code %j", (unit, code) => {

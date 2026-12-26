@@ -65,9 +65,9 @@ The rule for these: quiet needs a positive match. The code lists what is allowed
   - the coded route, or "by mouth" if none is coded;
   - "take", "give", "use" or "inject", "with food", "with water" and "as needed".
 
-  So an amount given twice asks, and so do two times ("in the morning and at bedtime"), a rate or total ("per hour", "a day"), "as directed", a number that can be read in two ways ("5.000 mg") and a number of tablets beside milligrams. What a person typed follows the same rule, so our own export of an unusual text, frequency or route asks too. The list is `PHRASES`. Before adding to it, ask whether the phrase can change how much is taken. A text without a coded dose is kept as it is.
+  So an amount given twice asks, and so do two times ("in the morning and at bedtime"), a rate or total ("per hour", "a day"), "as directed", a number that can be read in two ways or is grouped wrongly ("5.000 mg", "10,0000 units") and a number of tablets beside milligrams. What a person typed follows the same rule, so our own export of an unusual text, frequency or route asks too. The list is `PHRASES`. Before adding to it, ask whether the phrase can change how much is taken. A text without a coded dose is kept as it is.
 
-- **Unit.** A unit and a code that differ ask. With a digit, a power or a second unit in either ("10\*3 IU", "mg/mL"), they must be identical.
+- **Unit.** A unit and a code that differ ask, and so does a unit in the text that is not the coded one. Letter case counts: "MU" is a million units and "mU" a thousandth. Only the spellings in `MEASURES` ("mg" and "MG", "mL" and "ML"), full names and counted things ("Tablet") are the same in another case; "Mg", "G" and every unit we do not know ask. With a digit, a power or a second unit in either ("10\*3 IU", "mg/mL"), they must be identical.
 - **Route** (`src/route.ts`). Every word beside a code must name that same route, or be "route", "via", "by", "use", "into" or "the". "PO/NG" beside oral asks. "Injection" is allowed beside a route that is one, but does not name it. Two codes, or a prescription inside with another route, ask.
 
 ## Rules
