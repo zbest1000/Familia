@@ -1,5 +1,7 @@
 // What must never reach the logs or the audit trail.
 
+import { join } from "node:path";
+
 import { ConsoleLogger, Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -181,7 +183,7 @@ it("removes only the name from existing audit entries", async () => {
       "--schema",
       "prisma/schema.prisma",
       "--file",
-      "prisma/migrations/20261227020000_scrub_audit_names/migration.sql",
+      join("prisma/migrations", "20261227020000_scrub_audit_names", "migration.sql"),
     ],
     db.ownerUrl,
   );
