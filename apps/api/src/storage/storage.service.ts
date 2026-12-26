@@ -1,18 +1,25 @@
-// Object storage abstraction: S3 when configured, local FS as the dev
-// default. Lets the rest of the API treat document uploads uniformly.
+// Object storage abstraction: S3 when configured, else a local folder, in development
+// only. Elsewhere the API does not start without S3. Lets the rest of the API treat
+// document uploads uniformly.
 //
 // Resilience: writes are critical — if storage write fails, the API
 // rejects the upload. Reads are cacheable but for now go through to
 // the backing store.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { assertStorageSettings } from "@familia/observability";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export type StorageBackend = "s3" | "local";
 
@@ -31,6 +38,7 @@ export class StorageService implements OnModuleInit {
   constructor(private readonly config: ConfigService) {}
 
   onModuleInit(): void {
+    assertStorageSettings(process.env);
     const region = this.config.get<string>("S3_REGION", "");
     const accessKeyId = this.config.get<string>("AWS_ACCESS_KEY_ID", "");
     const secretAccessKey = this.config.get<string>("AWS_SECRET_ACCESS_KEY", "");
@@ -48,11 +56,10 @@ export class StorageService implements OnModuleInit {
       this.backend = "s3";
       this.log.log(`storage backend: s3 (bucket=${bucket}, region=${region})`);
     } else {
-      this.localRoot = resolve(
-        this.config.get<string>("LOCAL_STORAGE_ROOT", "./tmp/uploads"),
-      );
+      this.localRoot = resolve(this.config.get<string>("LOCAL_STORAGE_ROOT", "./tmp/uploads"));
       this.backend = "local";
       this.log.warn(
+        // eslint-disable-next-line no-secrets/no-secrets -- environment variable names, not values
         `storage backend: local FS at ${this.localRoot}. Set S3_REGION+AWS_ACCESS_KEY_ID+AWS_SECRET_ACCESS_KEY+S3_BUCKET to use S3.`,
       );
     }
@@ -75,15 +82,22 @@ export class StorageService implements OnModuleInit {
       return;
     }
     const path = join(this.localRoot, key);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, body);
+    // Medical files: for the system user the API runs as, and no other.
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    await writeFile(path, body, { mode: 0o600 });
+  }
+
+  async delete(key: string): Promise<void> {
+    if (this.backend === "s3" && this.s3) {
+      await this.s3.send(new DeleteObjectCommand({ Bucket: this.s3Bucket, Key: key }));
+      return;
+    }
+    await rm(join(this.localRoot, key), { force: true });
   }
 
   async get(key: string): Promise<{ stream: Readable; contentType: string | null }> {
     if (this.backend === "s3" && this.s3) {
-      const out = await this.s3.send(
-        new GetObjectCommand({ Bucket: this.s3Bucket, Key: key }),
-      );
+      const out = await this.s3.send(new GetObjectCommand({ Bucket: this.s3Bucket, Key: key }));
       const body = out.Body as Readable;
       return { stream: body, contentType: out.ContentType ?? null };
     }

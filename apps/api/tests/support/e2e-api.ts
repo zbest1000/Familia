@@ -1,0 +1,166 @@
+// The real API for browser tests (apps/web/e2e), with its own test database and
+// a stand-in for the email service. Removes all of it when it is stopped.
+//
+//   node --import tsx tests/support/e2e-api.ts    after `pnpm --filter @familia/api build`
+//
+// Settings: PORT for the API, CONTROL_PORT for what the tests need to know, and
+// the API's own settings, such as WEB_ORIGINS.
+
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { PrismaClient } from "@prisma/client";
+import { Queue } from "bullmq";
+import IORedis from "ioredis";
+
+import { appCode } from "./app-code";
+import { createTestDb } from "./db";
+import { emailedCode, startFakeSes } from "./fake-ses";
+
+async function main(): Promise<void> {
+  const db = await createTestDb();
+  const ses = await startFakeSes();
+  const owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+
+  const uploads = await mkdtemp(join(tmpdir(), "familia-e2e-"));
+  // A queue of its own: other workers on this Redis server must not take the jobs.
+  const queueName = `ocr-e2e-${randomBytes(4).toString("hex")}`;
+
+  const { MIGRATION_DATABASE_URL: _owner, ...inherited } = process.env;
+  const api = spawn(process.execPath, [join(__dirname, "../../dist/main.js")], {
+    env: {
+      ...inherited,
+      ...ses.env,
+      NODE_ENV: "test",
+      DATABASE_URL: db.appUrl,
+      SYSTEM_DATABASE_URL: db.systemUrl,
+      JWT_SECRET: randomBytes(32).toString("hex"),
+      OTP_SECRET: randomBytes(32).toString("hex"),
+      LOCAL_STORAGE_ROOT: uploads,
+      OCR_QUEUE_NAME: queueName,
+    },
+    stdio: "inherit",
+  });
+
+  const control = createServer((req, res) => {
+    void (async () => {
+      const url = new URL(req.url ?? "/", "http://control.invalid");
+      const email = url.searchParams.get("email") ?? "";
+      if (url.pathname === "/code") {
+        // As the person sees it in the email.
+        const texts = ses.requests.filter((r) => r.to === email).map((r) => r.text);
+        return texts.map(emailedCode).filter(Boolean).at(-1) ?? "";
+      }
+      if (url.pathname === "/emails") {
+        return JSON.stringify(ses.requests.filter((r) => r.to === email));
+      }
+      if (url.pathname === "/guessed") {
+        // As after many wrong guesses: the next code is a long one.
+        await owner.authChallenge.create({
+          data: { email, codeHash: "", purpose: "signin", attempts: 30, expiresAt: new Date() },
+        });
+        return "";
+      }
+      if (url.pathname === "/app-code") {
+        // What their authenticator app shows now. Forgets which one was used last,
+        // so that a test does not have to wait for the next.
+        await owner.totpCredential.updateMany({
+          where: { user: { email } },
+          data: { lastUsedStep: null },
+        });
+        const secret = url.searchParams.get("secret") ?? "";
+        return appCode(secret, Number(url.searchParams.get("steps") ?? 0));
+      }
+      if (url.pathname === "/app-guessed") {
+        const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
+        await owner.authChallenge.create({
+          data: { userId, purpose: "second_step", attempts: 10, expiresAt: new Date() },
+        });
+        return "";
+      }
+      if (url.pathname === "/records") {
+        // Everything that this person's pages can save, as the database has it.
+        const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
+        const where = { where: { userId } };
+        const invites = { where: { senderUserId: userId } };
+        return JSON.stringify({
+          checkIns: (await owner.checkIn.findMany(where)).map((c) => c.freeText),
+          medications: (await owner.medication.findMany(where)).map((m) => m.name),
+          conditions: (await owner.condition.findMany(where)).map((c) => c.name),
+          documents: (await owner.vaultDocument.findMany(where)).map((d) => d.title),
+          invites: await owner.familyInvite.count(invites),
+          alerts: await owner.alert.count(invites),
+          packets: await owner.auditEntry.count({
+            where: { actorUserId: userId, eventType: { startsWith: "export" } },
+          }),
+        });
+      }
+      if (url.pathname === "/document-read") {
+        // As the document reader saves it. Without "of", as it did before it counted pages.
+        const { searchParams: sent } = url;
+        const where = { user: { email }, title: sent.get("title") ?? "" };
+        const { id } = await owner.vaultDocument.findFirstOrThrow({ where });
+        const pageCount = sent.has("of") ? Number(sent.get("of")) : null;
+        const counts = pageCount === null ? {} : { pages: Number(sent.get("pages")) };
+        const data = { rawText: "x", rawTextLength: Number(sent.get("length") ?? 1), ...counts };
+        await owner.vaultDocument.update({
+          where: { id },
+          data: {
+            pageCount,
+            extractionState: "review_pending",
+            stagedExtraction: {
+              create: { kind: "lab_report", data, modelVersion: "test", overallConfidence: 0.7 },
+            },
+          },
+        });
+        return "";
+      }
+      if (url.pathname === "/not-fresh") {
+        // As ten minutes after signing in.
+        await owner.session.updateMany({
+          where: { user: { email } },
+          data: { freshAuthAt: new Date(Date.now() - 10 * 60_000) },
+        });
+        return "";
+      }
+      res.statusCode = 404;
+      return "";
+    })().then(
+      (body) => res.end(body),
+      () => res.writeHead(500).end(),
+    );
+  }).listen(Number(process.env.CONTROL_PORT), "127.0.0.1");
+
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    control.close();
+    if (api.exitCode === null && api.signalCode === null) {
+      const exited = new Promise((resolve) => api.once("exit", resolve));
+      api.kill("SIGTERM");
+      await exited;
+    }
+    const redis = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", {
+      maxRetriesPerRequest: null,
+    });
+    const queue = new Queue(queueName, { connection: redis });
+    await queue.obliterate({ force: true });
+    await queue.close();
+    await redis.quit();
+    await rm(uploads, { recursive: true, force: true });
+    await owner.$disconnect();
+    await ses.close();
+    await db.drop();
+    process.exit();
+  };
+  process.on("SIGTERM", () => void stop());
+  process.on("SIGINT", () => void stop());
+  api.once("exit", () => void stop());
+}
+
+void main();

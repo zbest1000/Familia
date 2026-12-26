@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: familia-api
     app.kubernetes.io/component: api
 spec:
-  replicas: 2  # baseline; HPA scales up
+  replicas: 2 # baseline; HPA scales up
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
@@ -35,6 +35,7 @@ spec:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: familia-api
+      automountServiceAccountToken: false # nothing here calls the cluster
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -103,7 +104,7 @@ spec:
               port: http
             initialDelaySeconds: 5
             periodSeconds: 5
-            failureThreshold: 24  # 2 min
+            failureThreshold: 24 # 2 min
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -1,5 +1,8 @@
 // English copy. Patterns are from docs/04_VOICE_AND_TONE.md §5.
-// Keep keys descriptive, kebab-style. Use {var} placeholders.
+// Keep keys descriptive, kebab-style. Use {var} placeholders. Write the app's name
+// only as ${APP_NAME}.
+
+import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
 
 export const en = {
   // Generic
@@ -12,85 +15,711 @@ export const en = {
   "action.back": "Back",
   "action.confirm": "Confirm",
   "action.undo": "Undo",
+  "action.signOut": "Sign out",
   "action.recall": "Recall",
   "action.viewDetails": "View details",
   "action.markAsRead": "Mark as read",
 
+  "state.loading": "Loading…",
   "state.saved": "Saved.",
   "state.upToDate": "Up to date. Last synced {time}.",
   "state.catchingUp": "Catching up…",
   "state.delayed": "Taking a little longer than usual—we'll post it as soon as it's ready.",
 
-  // Sharing — see Voice & Tone §5
-  "share.firstShare":
-    "Sharing means {person} will be able to see what's listed below — and only that — until you change it. Updates you make stay current. You can revoke any time.",
-  "share.emergency":
-    "{person} will be able to see your allergies, current medications, major conditions, blood type, and emergency contacts. They won't see anything else. This stays accurate as you update — you don't need to re-share.",
-  "share.mentalHealth":
-    "Mental health entries are private by default. Sharing them is a separate decision, made one entry at a time. {person} will see the entries you select — nothing more, nothing later. We'll ask again if you choose to share more.",
-  "share.hrt":
-    "Hormone-related entries are private by default. Sharing them is a separate decision. {person} will see only what you select. We won't surface this in shared summaries unless you tell us to.",
+  // The first page
+  "landing.intro": "One place for your health.",
+  "landing.signUp": "Create an account",
+  "landing.signIn": "Sign in",
+
+  // When a page can't be shown
+  "page.notFoundTitle": "Page not found",
+  "page.notFound": "This page doesn't exist, or it has moved.",
+  "page.failedTitle": "Something went wrong",
+  "page.failed": "We couldn't show this page. Try again in a moment.",
+  "page.tryAgain": "Try again",
+  "page.goHome": "Go to the home page",
+  // Adding one always makes it a current one
+  "health.noConditions": "No conditions yet. Add the ones that you have now.",
+  "health.name": "Name",
+  "health.dose": "Dose (optional)",
+  "health.frequency": "How often (optional)",
+  "health.reason": "Why you take it (optional)",
+  "health.severity": "How severe it is (optional)",
+  "health.severity.choose": "Choose one",
+  "health.severity.mild": "Mild",
+  "health.severity.moderate": "Moderate",
+  "health.severity.severe": "Severe",
+  "health.severity.notSure": "Not sure",
+  "health.noName": "Write a name.",
+  "health.added": "{name} is added.",
+  "health.completed": "{name} is marked as completed.",
+  "health.loadFailed": "We couldn't load your records. Try again in a moment.",
+  "vault.loadFailed": "We couldn't load your documents. Try again in a moment.",
+  "family.loadFailed": "We couldn't load your family. Try again in a moment.",
+  "inbox.loadFailed": "We couldn't load your inbox. Try again in a moment.",
+
+  // Home
+  "nav.home": "Home",
+  "nav.health": "Health",
+  "nav.documents": "Documents",
+  "nav.packet": "Doctor packet",
+  "nav.activity": "Activity log",
+  "nav.family": "Family",
+  "nav.inbox": "Inbox",
+  "home.hello": "Hello, {name}",
+  "home.intro": "Here's your health today.",
+  "home.loadFailed": "We couldn't load your data. Try again in a moment.",
+  "home.checkIn": "Today's check-in",
+  "home.checkInIntro": "Take 30 seconds to log how you feel today.",
+  "home.startCheckIn": "Start a check-in",
+  "home.medications": "Current medications ({count})",
+  "home.noMedications": "None yet.",
+  "home.conditions": "Current conditions ({count})",
+  "home.noConditions": "None yet.",
+  "home.add": "Add one",
+  "home.family": "Connect with relatives, and send each other family alerts.",
+  "home.openFamily": "Open Family",
+  "home.alerts": "Family alerts",
+  "home.alertsOnPhone": "You can see your alerts on the website.",
+  "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
+  "home.checkInOnPhone": "You can do your check-in on the website.",
+
+  // Phone app: family
+  "family.onPhone":
+    "You can see your family on the website. You can also invite a relative there. Connecting doesn't share health records.",
+
+  // Phone app: health
+  "health.onPhone": "You can see your health records, and add to them, on the website.",
+
+  // Phone app: insights
+  "insights.notAvailable": "Summaries of your health are not available yet.",
+
+  // Phone app: settings
+  "settings.title": "Settings",
+  "settings.intro": "There is nothing to set here yet.",
+
+  // Phone app: what the system says when it asks for permission
+  "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports.`,
+  "permission.faceId": `${APP_NAME} uses Face ID to unlock the app and protect your health data.`,
+  "permission.photos": `${APP_NAME} uses your photo library to upload medical document images.`,
+  "permission.healthRead": `${APP_NAME} reads health data from Apple Health to give you a complete picture of your health.`,
+  "permission.healthWrite": `${APP_NAME} does not write to Apple Health.`,
+
+  // Signing in
+  "auth.codeSentTo": "Code sent to {email}",
+  "auth.checkEmail": "Check the email address and try again.",
+  "auth.codeNotSent": "We couldn't send your code. Try again.",
+  "auth.signedOut": "You've been signed out. If you typed something and didn't save it, it's gone.",
+  "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
+  "auth.signedOutHereOnly":
+    "You're signed out on this phone, but we couldn't reach our server. This phone stays in \"Signed-in devices\" on our website. You can remove it there from another device.",
+  "auth.signin.title": "Sign-in",
+  "auth.secondStep.label": "Code from your authenticator app",
+  "auth.secondStep.hint":
+    "Enter the six-digit code that your app shows now. If you don't have the app with you, enter one of your recovery codes.",
+  // One for each `error` of the API, and "unknown" if there was no answer.
+  "secondStep.problem.wrong_code":
+    "That code didn't work. Wait for the next one in your app, then try again.",
+  "secondStep.problem.wrong_recovery_code":
+    "That recovery code didn't work. Check it for typing mistakes. Each code works only once.",
+  "secondStep.problem.two_codes_needed":
+    "There have been several wrong codes for this account, so we need two in a row. Enter the code that your app shows now, wait for the next one, and enter that after it. A recovery code works too.",
+  "secondStep.problem.sign_in_again": "This sign-in has ended. Enter your email to start again.",
+  "secondStep.problem.unknown":
+    "We don't know if that code went through. Try again in a moment. If it's refused then, use a new code.",
+  "auth.useAnotherEmail": "Use a different email",
+  "auth.sendNewCode": "Send a new code",
+  "auth.wrongCode": "That code didn't work. Try again, or ask for a new one.",
+  "auth.newCodeSent": "We sent a new code to {email}.",
+  "auth.refused": "We couldn't use what you entered. Check it and try again.",
+  "auth.startFailed": "We couldn't start sign-in. Try again.",
+  "signin.title": "Sign in",
+  "signup.title": "Create your account",
+  "signup.onPhone": "Sign-up",
+  "signup.firstName": "First name",
+  "signup.lastName": "Last name",
+  "signup.optional": "(optional)",
+  "signup.birthDate": "Date of birth",
+  "signup.noName": "Write your first name.",
+  "signup.birthDateWrong":
+    "Check your date of birth. It has to be a real date, from 1900 until today.",
+  "signup.startFailed": "We couldn't start sign-up. Try again.",
+  "signup.change": "Change your details",
+  "signup.accountExists": "There is already an account for {email}.",
+  "signup.signInInstead": "Sign in instead",
+
+  // Confirming that it's you, before something sensitive
+  "fresh.title": "Confirm it's you",
+  "fresh.why": "It's been a while since you signed in, so we check before this step.",
+  "fresh.email.intro": "We'll email a code to {email}.",
+  "fresh.email.send": "Email me a code",
+  "fresh.email.wrongCode": "That code didn't work. Try again, or ask for a new one.",
+  "fresh.email.again": "Send a new code",
+  "fresh.email.unknown":
+    "We don't know if the email was sent. Send a new code, and use the one from the newest email.",
+  "fresh.sending": "Sending…",
+  "fresh.checking": "Checking…",
+
+  // The second sign-in step
+  "secondStep.title": "Second sign-in step",
+  "secondStep.intro":
+    "Signing in takes a code from your email. You can add a second step: a code from an authenticator app on your phone. Then, from a week after you turn it on, someone who gets into your email still can't open your health records.",
+  "secondStep.loadFailed": "We couldn't load this page. Try again in a moment.",
+  "secondStep.failed": "That didn't work. Try again in a moment.",
+  "secondStep.changed":
+    "This has changed in another tab or on another device. Here's how it is now.",
+  "secondStep.unsure": `We can't tell right now if the second step is on. Until you've checked, keep ${APP_NAME} in your authenticator app, and keep your recovery codes.`,
+  "secondStep.unsureSetup": `We can't tell right now if the second step is on. Until you've checked, keep the newest ${APP_NAME} entry in your app and the recovery codes you just got.`,
+  "secondStep.unsureCodes":
+    "We can't tell right now which recovery codes work. Until you've checked, keep both the old ones and the new ones.",
+  "secondStep.setupUnused":
+    "The second step is off. The app entry and the recovery codes from this setup don't work.",
+  "secondStep.off": "The second step is off.",
+  "secondStep.need":
+    "You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password.",
+  "secondStep.lossTitle": "Before you turn it on",
+  "secondStep.loss":
+    "You'll get ten recovery codes, for when you don't have your phone. If you lose both the app and the codes, you won't be able to sign in, and we have no way to let you back in yet. Keep the codes somewhere safe, away from your phone.",
+  "secondStep.othersOut": "Turning it on signs out your other devices.",
+  "secondStep.undoNote":
+    "When it's on, we'll email you a link that turns it off again, in case it wasn't you. The link works for 7 days. During that time, anyone who can read your email can turn the second step off. After that, it takes your app or a recovery code.",
+  "secondStep.setUp": "Set up the second step",
+  "secondStep.nothingYet": "Nothing changes until the last step.",
+  "secondStep.scanTitle": `1. Add ${APP_NAME} to your app`,
+  "secondStep.scan":
+    "In your authenticator app, add an account and scan this code. If the app is on this device, open it from here instead.",
+  "secondStep.qrLabel": "QR code for your authenticator app",
+  "secondStep.openApp": "Open in your authenticator app",
+  "secondStep.typeKey": "Can't do either? Type this key into the app:",
+  "secondStep.copyKey": "Copy the key",
+  "secondStep.keyCopied": "Key copied.",
+  "secondStep.keyNotCopied": "We couldn't copy the key. Select it and copy it yourself.",
+  "secondStep.saveTitle": "2. Save your recovery codes",
+  "secondStep.codeTitle": "3. Enter the code your app shows",
+  "secondStep.saveFirst": "Save your recovery codes and tick the box above first.",
+  "secondStep.codeLabel": "Six-digit code",
+  "secondStep.turnOn": "Turn on",
+  "secondStep.problem.setup_ended": `This setup has ended, and the second step is still off. The recovery codes from it won't work, even if you saved them. Start again, save the new codes, and use the newest ${APP_NAME} entry in your app.`,
+  "secondStep.codesTitle": "Your new recovery codes",
+  "secondStep.oldCodesWork":
+    "The recovery codes that work now go on working until you choose to use these.",
+  "secondStep.nowOn":
+    "The second step is on, and your other devices are signed out. The recovery codes you saved work now.",
+  "secondStep.onElsewhere": `The second step is on, but not with the recovery codes from this page. It was changed in another tab or on another device. Use the recovery codes from there, and the newest ${APP_NAME} entry in your app.`,
+  "secondStep.stillOff":
+    "That didn't go through, and the second step is still off. Try again with the code your app shows now.",
+  "secondStep.noAnswer":
+    "We got no answer, so we don't know yet if that worked. Keep this page open and your codes safe, and try again in a moment.",
+  "secondStep.noAnswerCodes":
+    "We got no answer, so we don't know yet which recovery codes work. Keep both the old ones and the new ones. Leave this page open, and try again in a moment.",
+  "secondStep.codesIntro":
+    "Each code works once, in place of your app. We show them only here. Save them somewhere safe, away from your phone.",
+  "secondStep.download": "Download the codes",
+  "secondStep.savedThese": "I saved these",
+  "secondStep.useCodes": "Use these codes",
+  "secondStep.keepOldCodes": "Keep the old codes",
+  "secondStep.codesChanged": "Your new recovery codes work now. The old ones don't.",
+  "secondStep.oldCodesKept": "Your old recovery codes still work. The new ones don't.",
+  "secondStep.codesElsewhere":
+    "Your recovery codes were replaced in another tab or on another device. Only the newest ones, from there, work now.",
+  "secondStep.codesOff":
+    "The second step was turned off in another tab or on another device. No recovery codes work now.",
+  "secondStep.codesNotChanged":
+    "That didn't go through. Your old codes still work, and the new ones don't yet. Try again.",
+  "secondStep.codesEnded":
+    "These codes can't be used any more. Get new ones. Until then, the codes you had still work.",
+  "secondStep.fileName": `${APP_NAME_IN_FILES}-recovery-codes-{time}.txt`,
+  "secondStep.file": `${APP_NAME} recovery codes, made {date}\n\nIf you have more than one of these files, only the codes that you chose to use last work.\nEach code works once, in place of your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n{codes}\n`,
+  "secondStep.on": "The second step is on, since {date}.",
+  "secondStep.onNoDate": "The second step is on.",
+  "secondStep.codesLeft": "Recovery codes left: {count} of 10",
+  "secondStep.fewCodes": "You're running low. New codes replace the ones you have.",
+  "secondStep.newPhone":
+    "Getting a new phone? Turn the second step off, then set it up again with the new one.",
+  "secondStep.newCodes": "Get new recovery codes",
+  "secondStep.turnOff": "Turn off the second step",
+  "secondStep.turnOffConfirm":
+    "Signing in will take only a code from your email. Your recovery codes will stop working.",
+  "secondStep.turnOffYes": "Turn off",
+  "secondStep.keepOn": "Keep it on",
+  "secondStep.nowOff": `The second step is off. You can remove ${APP_NAME} from your authenticator app.`,
+  "secondStep.stillOn":
+    "That didn't go through, and the second step is still on. Try again in a moment.",
+
+  // The page behind the link in the email that the second step is on
+  "secondStep.stillOnNewCodes":
+    "That didn't go through, and the second step is still on. Your recovery codes were replaced in another tab or on another device. Only the newest ones, from there, work now.",
+  "undo.title": "Turn off the second step",
+  "undo.intro": `Use this if you didn't turn on the second step for signing in to ${APP_NAME}. Someone else may have done it with a code from your email.`,
+  "undo.does":
+    "The button below turns the second step off and signs out every device, yours too. You can then sign in with a code from your email.",
+  "undo.emailFirst":
+    "Before you do this, change your email password if you can. Otherwise the same person could sign in again.",
+  "undo.wasYou": "If you turned it on yourself, close this page. Nothing has changed.",
+  "undo.button": "This wasn't me: turn it off",
+  "undo.done": "The second step is off, and every device is signed out.",
+  "undo.next":
+    "If you haven't changed your email password yet, do that now. Then sign in with a code from your email, and look in your activity log for anything that wasn't you.",
+  "undo.signIn": "Sign in",
+  "undo.ended": "This link doesn't work any more.",
+  "undo.endedCheck":
+    "If you just pressed the button, it may have worked. To be sure, sign in and look at where you're signed in. Sign out any device you don't know, and look in your activity log for anything that wasn't you.",
+  "undo.endedWhy":
+    "A link works once, for 7 days, and only until the second step is turned off or set up again. If you got a newer email from us about the second step, use the link in that one.",
+  "undo.noLink":
+    "Opening or reloading this page changes nothing. To go on, open the link in our email again.",
+  "undo.noLinkWhy":
+    "If you don't know if you already pressed the button, open the link and press it again. That does no harm.",
+  "undo.failed": "We couldn't tell if that worked. Try again in a moment.",
+
+  // Below a field. `label` is what the field is called on the page.
+  "form.tooLong":
+    '"{label}" is too long. It can have up to {limit} characters, and yours has {length}.',
+  // After too many requests in a short time
+  "wait.seconds": "That's too many tries in a short time. Try again in {seconds} seconds.",
+  // In place of a page that was opened for someone who is not signed in any more.
+  "session.otherTitle": "Someone else is signed in on this browser now",
+  "session.other":
+    "So we closed this page. If something was typed here and not saved yet, it's gone. It wasn't saved for anyone else.",
+  "session.formEmptied": "Someone signed in or out in another tab, so we emptied this form.",
+  "session.otherSignIn": "Sign in as yourself",
+  "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
+  "action.stillNoAnswer": "Still no answer. Try again in a moment.",
+  "action.checking": "Checking…",
+  "action.checkAgain": "Check again",
+
+  "vault.intro":
+    "Lab reports, prescriptions, discharge summaries, anything you want to keep. Other people who use the app can't see them.",
+  "vault.tooLarge": "That file is too large. Files can be up to {megabytes} MB.",
+  "vault.empty": "No documents yet. Upload a PDF, or a photo of a document.",
+  "vault.uploaded": "{size} {type} · Uploaded {time} · {state}",
+  "vault.lessThanOneKb": "less than 1 KB",
+  "vault.type.pdf": "PDF",
+  "vault.type.image": "image",
+  "vault.type.file": "file",
+  "vault.state.unread": "Text not read yet",
+  "vault.state.read": "Text read",
+  "vault.state.accepted": "Text read and accepted",
+  "vault.state.rejected": "Text read, not accepted",
+  "vault.state.unreadable": "We couldn't read its text",
+  // Instead of the three above, when a part was not read. What is missing comes after it.
+  "vault.state.partlyRead": "Text partly read",
+  "vault.state.partlyAccepted": "Text partly read, accepted",
+  "vault.state.partlyRejected": "Text partly read, not accepted",
+  "vault.pagesRead": "{read} of {total} pages read",
+  // Some of their text may have been read.
+  "vault.noPageRead": "0 of {total} pages read completely",
+  "vault.onlyPageNotRead": "the only page was not read completely",
+  "vault.tooLong": "too long to read completely",
+  "vault.savedWhole": "The file itself is saved whole.",
+  "vault.titleLabel": "Title (optional)",
+  "vault.fileLabel": "File (a PDF or a photo)",
+  "vault.kindLabel": "Kind of document (optional)",
+  "vault.kindChoose": "Choose one",
+  "vault.kind.lab_report": "Lab report",
+  "vault.kind.imaging_report": "Scan or X-ray report",
+  "vault.kind.discharge_summary": "Hospital discharge summary",
+  "vault.kind.prescription": "Prescription",
+  "vault.kind.insurance": "Insurance",
+  "vault.kind.dental": "Dental",
+  "vault.kind.vision": "Eye care",
+  "vault.kind.mental_health": "Mental health",
+  "vault.kind.generic_medical": "Other, or not sure",
+  "vault.kind.non_medical": "Not medical",
+  "vault.nowUploaded": "Uploaded: {title}",
+  "vault.uploadFailed": "We couldn't upload that file. Try again.",
+
+  // Where someone is signed in
+  "sessions.title": "Signed-in devices",
+  "sessions.intro":
+    "Everywhere you're signed in, on the web and in the app. You can sign out any of them from here.",
+  "sessions.app": `${APP_NAME} app`,
+  "sessions.browser": "Web browser",
+  "sessions.deviceOn": "{what} on {system}",
+  "sessions.current": "This device",
+  "sessions.times": "Last used {lastUsed} · Signed in {signedIn}",
+  // What a screen reader says for the button. Two devices can be of the same kind.
+  "sessions.signOutThis": "Sign out {device}, this device",
+  "sessions.signOutDevice": "Sign out {device}. {times}",
+  "sessions.signedOut": "{device} is signed out.",
+  "sessions.changed": "That sign-in has changed or already ended. This is the current list.",
+  "sessions.signOutFailed": "We couldn't sign out that device. Try again.",
+  "sessions.loadFailed": "We couldn't load your devices. Try again in a moment.",
+
+  // Emails
+  "email.signupCode.subject": `Your ${APP_NAME} sign-up code`,
+  "email.signinCode.subject": `Your ${APP_NAME} sign-in code`,
+  "email.code.body": `Your code is {code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
+  "email.freshCode.subject": `Your ${APP_NAME} confirmation code`,
+  "email.freshCode.body": `Your code is {code}.\n\nIt confirms that it's you. It expires in 10 minutes.\n\nIf you didn't request this, someone may be using your account. Don't share the code. You can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.newDevice.subject": "Sign-in from a new device",
+  "email.newDevice.body": `Your ${APP_NAME} account was signed in to on a device that we don't recognize.\n\nWhen: {time}\nDevice: {device}\n\nIf this was you, there's nothing to do. If it wasn't, you can sign out that device here:\n{link}\n\n— ${APP_NAME}`,
+  "email.secondStepOn.subject": "Your second step is on",
+  "email.secondStepOn.body": `The second step for signing in to ${APP_NAME} is now on, and your other devices are signed out. If you did this, there's nothing to do.\n\nThis wasn't me:\n{undoLink}\n\nThat link opens a page where you can turn the second step off and sign out every device. It works for 7 days.\n\nIf this wasn't you, someone may be able to read your email. Change your email password first. If you're still signed in to ${APP_NAME} anywhere, you can also sign out the other devices here:\n{link}\n\n— ${APP_NAME}`,
+  "email.secondStepOff.subject": "Your second step is off",
+  "email.secondStepOff.body": `The second step for signing in to ${APP_NAME} is now off. An email code is enough to sign in.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.recoveryCodes.subject": "New recovery codes for your second step",
+  "email.recoveryCodes.body": `Your ${APP_NAME} account has new recovery codes. The old ones no longer work.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.secondStepUndone.subject": "Your second step was undone",
+  "email.secondStepUndone.body": `Someone used the link in our email "Your second step is on". The second step for signing in to ${APP_NAME} is now off, its recovery codes no longer work, and every device is signed out. An email code is enough to sign in.\n\nWhoever turned it on may be able to read your email. Change your email password if you haven't yet.\n\nIf you didn't use the link, someone else who can read your email did. Change your email password first, then sign in and set up the second step again.\n\n— ${APP_NAME}`,
+  "email.secondStepGuessed.subject": "Wrong codes for your second step",
+  "email.secondStepGuessed.body": `There have been 10 wrong codes for the second step of signing in to ${APP_NAME}.\n\nIf that was you, there's nothing to do. We'll ask for two codes in a row from your app for a while.\n\nIf it wasn't, someone may be able to read your email, or is using a device where you're signed in. Once the second step has been on for a week, an email code alone is not enough to sign in. Change your email password first. Then you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.noAccount.subject": `Signing in to ${APP_NAME}`,
+  "email.noAccount.body": `There is no account for this email.\n\nIf you use ${APP_NAME} with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
+
+  // Family features are off
+  "share.notAvailable": "Sharing is not available yet.",
+  "share.notAvailableTitle": "Invite",
+
+  // Family
+  "family.intro": "The people you are connected with.",
+  "family.connecting":
+    "When you connect, you see each other's name in Family and can send each other family alerts. Connecting shares no health records.",
+  "family.empty": "No one here yet",
+  "family.emptyIntro": "Make an invite below and send the link to a relative.",
+  "family.notConnected": "Someone who isn't connected to you",
+  "family.notConnectedIntro":
+    "They left, or never confirmed this, so we don't show a name. You can remove this entry.",
+  "family.youSaidByBlood": "You said that you are related by blood. Only you see this.",
+  "family.changeBlood":
+    "To change what you said about being related by blood, remove the person and connect with them again. Only you see your answer.",
+  "family.alertsOff": "Your alerts don't go to this person.",
+  "family.remove": "Remove",
+  "family.removeConfirm":
+    "Remove {name}? You will no longer see each other in Family. Invites between you that are still open stop working.",
+  "family.removeOneConfirm":
+    "Remove this connection with {name}? You are connected in another way too, so you will still see each other in Family. Invites between you that are still open stop working.",
+  "family.removeEntryConfirm": "Remove this entry?",
+  "family.removed": "{name} is removed.",
+  "family.entryRemoved": "The entry is removed.",
+  "family.removeFailed": "We couldn't remove this person. Try again.",
+  "family.cancel": "Cancel",
+
+  "family.invite": "Invite a relative",
+  "family.invite.open": "Make an invite",
+  "family.invite.relationship": "They are my…",
+  "family.invite.choose": "Choose one",
+  "family.invite.relationshipHint": "The other person sees what you choose here.",
+  "family.invite.makeLink": "Make a link",
+  "family.invite.making": "Making a link…",
+  "family.invite.cancel": "Cancel this invite",
+  "family.invite.cancelling": "Cancelling…",
+  "family.invite.cancelled": "The invite is cancelled. The link doesn't work any more.",
+  "family.invite.cancelFailed":
+    "We couldn't cancel the invite, so the link may still work. Try again.",
+  "family.invite.over":
+    "This invite was already answered, or it has ended. The people you are connected with are listed above.",
+  "family.invite.done": "Done",
+  "family.invite.failed": "We couldn't make an invite. Try again.",
+  "family.invite.linkIntro":
+    "Send this link to one person. It works once, for the next 10 minutes. Whoever opens it can connect with you.",
+  "family.invite.copy": "Copy link",
+  "family.invite.copied": "Copied.",
+  "family.invite.copyFailed": "We couldn't copy it. Select the link and copy it.",
+
+  "family.blood": "Are you related by blood? (optional)",
+  "family.blood.yes": "Yes",
+  "family.blood.no": "No",
+  "family.blood.notSaid": "Not sure, or rather not say",
+  "family.blood.hint":
+    "Only you see this answer. If you both say yes, alerts between you about something that can run in families say that it may matter for the other person too.",
+
+  // What one person is to another. After "They are my…", and in lists.
+  "relationship.parent": "Parent",
+  "relationship.child": "Child",
+  "relationship.sibling": "Sibling",
+  "relationship.half_sibling": "Half sibling",
+  "relationship.cousin": "Cousin",
+  "relationship.aunt_uncle": "Aunt or uncle",
+  "relationship.niece_nephew": "Niece or nephew",
+  "relationship.grandparent": "Grandparent",
+  "relationship.grandchild": "Grandchild",
+  "relationship.spouse": "Spouse",
+  "relationship.partner": "Partner",
+  "relationship.adoptive_parent": "Adoptive parent",
+  "relationship.adopted_child": "Adopted child",
+  "relationship.step_parent": "Step-parent",
+  "relationship.step_child": "Stepchild",
+  "relationship.foster_parent": "Foster parent",
+  "relationship.foster_child": "Foster child",
+  "relationship.guardian": "Guardian",
+  "relationship.legal_dependent": "Dependent",
+  "relationship.caregiver": "Caregiver",
+  "relationship.care_recipient": "Person I care for",
+  "relationship.custom": "Other",
+  "relationship.not_said": "Rather not say",
+
+  // An invite, for the person who gets the link
+  "invite.title": "Invite",
+  "invite.invited": "You've been invited",
+  "invite.intro": `{name} wants to connect with you on ${APP_NAME}.`,
+  "invite.someone": "Someone",
+  "invite.youAre": "They say that you are their {relationship}.",
+  "invite.theyCare": "They say that they are your caregiver.",
+  "invite.notSaid": "They didn't say how you are related.",
+  "invite.other": 'For how you are related, they chose "Other".',
+  "invite.endLater": "You can end this connection later, on the Family page.",
+  "invite.expires": "This link works until {time}.",
+  "invite.accept": "Accept and connect",
+  "invite.decline": "Decline",
+  "invite.declineSignedOut":
+    "Don't want to connect? Just close this page. Nothing happens unless you accept.",
+  "invite.working": "Working…",
+  "invite.signInFirst":
+    "To accept, you'll need to sign in or sign up first. We'll bring you back here.",
+  "invite.notValid": "This link isn't valid anymore. Ask the sender for a new one.",
+  "invite.loadFailed": "We couldn't open this invite. Try again in a moment.",
+  "invite.ended": "This invite is no longer open. Ask the sender for a new one.",
+  "invite.own": "This is your own invite. Send the link to the person you want to connect with.",
+  "invite.failed": "We couldn't do that. Try again.",
+  "invite.connected": "Connected",
+  "invite.connectedIntro":
+    "You can now see each other's name in Family. No health records are shared.",
+  "invite.declined": "Declined",
+  "invite.declinedIntro": "You are not connected. The sender can see that the invite was declined.",
+
+  // Writing a family alert
+  "family.alert.open": "Send alert",
+  "family.alert.kind": "What kind of alert?",
+  "family.alert.topic": "What is it about?",
+  "family.alert.whatTheySee":
+    "They will see your name, the topic that you write here, and a short message from us that fits the kind of alert.",
+  // The same for everyone, so that it does not give away what the other person said.
+  "family.alert.hereditary":
+    "Our message only says that it can run in families if you both said you're related by blood. If it matters, tell them yourself.",
+  "family.alert.howItArrives":
+    "It goes to their inbox here. We don't send notifications yet, so call them if it's urgent.",
+  "family.alert.send": "Send",
+  "family.alert.sending": "Sending…",
+  "family.alert.sent": "Sent. It's in their inbox.",
+  "family.alert.noTopic": "Write what it's about.",
+  "family.alert.notConnected": "You and {name} are no longer connected, so we didn't send it.",
+  "family.alert.close": "Close",
+  "family.alert.failed": "We couldn't send the alert. Try again.",
+  "alert.nameInTopic":
+    "The topic has your name in it. Take it out, or send the alert with your name.",
+  "alertKind.general_health_update": "Health update",
+  "alertKind.hereditary_risk": "Something that can run in families",
+  "alertKind.wellness_trend": "How I'm doing lately",
+  "alertKind.emergency": "Emergency",
+
+  // Inbox
+  "inbox.intro": "Family alerts sent to you. Take what's useful, leave what isn't.",
+  "inbox.empty": "No alerts yet",
+  "inbox.emptyIntro":
+    "When someone you're connected with sends you a family alert, you'll find it here.",
+  "inbox.markRead": "Mark as read",
+  "inbox.markedRead": "Marked as read.",
+  "inbox.markReadFailed": "We couldn't mark it as read. Try again.",
+  // Not that it can run in families: only the message says so, to those it is for.
+  "inbox.kind.update": "Health update",
+  "inbox.kind.emergency": "Marked as urgent",
 
   // Hereditary alerts
   "alert.hereditary.biological":
-    "{sender} has shared that they have been confirmed {marker}. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.",
-  "alert.hereditary.nonBiological":
-    "{sender} has shared a health concern they'd like you to know about. They asked us to share this with family for awareness and support — they are not suggesting you may be affected.",
+    "{sender} shared something that can run in families: {marker}. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.",
   "alert.spouse":
-    "{sender} shared a health update that may be useful for care, planning, or follow-up. They've included specifics below.",
+    "{sender} shared a health update that may be useful for care, planning, or follow-up.",
   "alert.caregiver":
     "{sender} shared a health update that may need follow-up, monitoring, or care coordination.",
-  "alert.adultChild":
-    "Your {parentRel} shared a health update they'd like you to know about. Read more if you'd like.",
+  "alert.adultChild": "Your {parentRel} shared a health update they'd like you to know about.",
   "alert.minorChild":
     "Someone in your family shared a health update for you to know about. Talk to a parent or guardian if you have questions.",
   "alert.clinician":
     "{sender} shared a structured summary of recent health updates for clinical review. Source documents are attached.",
-  "alert.generalFamily":
-    "{sender} shared a health update they'd like you to know about.",
-  "alert.emergency":
-    "{sender} marked this as urgent. They asked us to let you know immediately.",
-
-  // Quiet revocation
-  "revocation.recipientNotice": "{user}'s access settings changed.",
+  "alert.generalFamily": "{sender} shared a health update they'd like you to know about.",
+  "alert.emergency": "{sender} marked this as urgent.",
 
   // Push payloads — never include medical content
   "push.alertReceived": "{sender} sent you a family health update.",
-  "push.twoKeyApproval":
-    "{otherGuardian} needs your approval on a change to {profile}.",
+  "push.twoKeyApproval": "{otherGuardian} needs your approval on a change to {profile}.",
   "push.documentReady": "Your scan is ready to review.",
   "push.weeklySummary": "Your week is ready.",
-  "push.consentExpiring": "An access grant to {person} expires in 7 days.",
   "push.securityEvent": "Sign-in from a new device. Review now.",
 
-  // Empty states
-  "empty.home":
-    "Welcome. Here's where today shows up. Start with a check-in or add something to your profile.",
-  "empty.conditions":
-    "No conditions yet. Add anything you've been diagnosed with — past or present.",
-  "empty.medications":
-    "No medications yet. Add what you take — including supplements and over-the-counter.",
-  "empty.vault":
-    "No documents yet. Snap a lab report or upload a PDF to start your record.",
-  "empty.family":
-    "No relatives in your tree yet. You can add anyone — biological, adopted, step, chosen — and decide who sees what.",
-  "empty.insights":
-    "Not enough data yet. After about a week of check-ins, summaries will appear here.",
-  "empty.audit":
-    "No activity yet. We'll log everything — every read, every share, every change.",
-  "empty.wearables":
-    "No connected devices yet. We can pull data from Apple Health, Google Health Connect, and more.",
+  // Activity log. The keys with "family" are for when family features are on.
+  "audit.title": "Activity log",
+  "audit.intro":
+    "Every time someone reads or changes your records or documents, including you. Signing in and out, and changes to how you sign in, are here too.",
+  "audit.introFamily":
+    "Every time someone reads or changes your records or documents, including you. Signing in and out, changes to how you sign in, and family invites, alerts and connections are here too.",
+  "audit.aboutMe": "Everything about my data",
+  "audit.byMe": "What I did",
+  "audit.byMeFamily": "What I did with my own data",
+  "audit.byMeNoteFamily":
+    "Only what you did: with your own data, and with your family invites, alerts and connections.",
 
-  // Privacy promise
-  "promise.title": "Three things we promise.",
-  "promise.line1":
-    "Your data is encrypted and only you decide who sees it.",
-  "promise.line2":
-    "We will never sell or share without your consent.",
-  "promise.line3":
-    "You can export or delete everything, anytime.",
+  "audit.empty": "No activity yet.",
+  "audit.loadFailed": "We couldn't load your activity. Try again in a moment.",
+  "audit.loadMore": "Load more",
+  "audit.when": "When",
+  "audit.what": "What happened",
 
-  // Account deletion
-  "delete.confirm":
-    "We'll remove all your data within 30 days. Audit logs required by law are kept for 7 years and contain only access events, not content. Anything you've shared with family stays with them only as a copy if they saved it — we'll show you exactly what.",
+  // One for each name in packages/domain/src/activity.ts
+  "activity.other": "Something else happened in your account.",
+  "activity.featureOff": "A feature that is now turned off was used.",
+  "activity.signedIn": "There was a sign-in to your account.",
+  "activity.signedInNewDevice": "There was a sign-in from a new device.",
+  "activity.signInFailed": "There was a failed sign-in to your account.",
+  "activity.signInChanged": "The way you sign in was changed.",
+  "activity.identityConfirmed": "A code was used to confirm that it's you.",
+  "activity.secondStepOn": "The second sign-in step was turned on.",
+  "activity.secondStepOff": "The second sign-in step was turned off.",
+  "activity.secondStepUndone":
+    "The second sign-in step was turned off with the link from our email.",
+  "activity.secondStepGuessed": "There were many wrong codes for your second sign-in step.",
+  "activity.recoveryCodeUsed": "A recovery code was used.",
+  "activity.recoveryCodesReplaced": "Your recovery codes were replaced with new ones.",
+  "activity.signedOut": "There was a sign-out from your account.",
+  "activity.deviceSignedOut": "A device was signed out.",
+  "activity.signedOutEverywhere": "All devices were signed out.",
+  "activity.recoveryRequested": "Help with getting into your account was asked for.",
+  "activity.accountCreated": "Your account was created.",
+  "activity.accountDeleted": "Your account was deleted.",
+  "activity.profileChanged": "Your details were changed.",
+  "activity.recordsViewed": "Your records were viewed.",
+  "activity.medicationsViewed": "Your medications were viewed.",
+  "activity.conditionsViewed": "Your conditions were viewed.",
+  "activity.checkInsViewed": "Your check-ins were viewed.",
+  "activity.measurementsViewed": "Your measurements were viewed.",
+  "activity.viewRefused": "Someone tried to view your records, and was not allowed to.",
+  "activity.recordAdded": "A record was added.",
+  "activity.medicationAdded": "A medication was added.",
+  "activity.conditionAdded": "A condition was added.",
+  "activity.checkInAdded": "A check-in was saved.",
+  "activity.measurementsAdded": "Measurements were added.",
+  "activity.recordChanged": "A record was changed.",
+  "activity.medicationChanged": "A medication was changed.",
+  "activity.conditionChanged": "A condition was changed.",
+  "activity.recordEnded": "A record was marked as ended.",
+  "activity.medicationEnded": "A medication was marked as completed.",
+  "activity.conditionEnded": "A condition was marked as resolved.",
+  "activity.recordDeleted": "A record was deleted.",
+  "activity.documentsViewed": "Your list of documents was viewed.",
+  "activity.documentViewed": "The details of a document were viewed.",
+  "activity.documentUploaded": "A document was uploaded.",
+  "activity.documentScanned": "The text of a document was read.",
+  "activity.documentReviewed": "The text read from a document was checked.",
+  "activity.documentDownloaded": "A document was downloaded.",
+  "activity.documentShared": "A document was shared.",
+  "activity.packetMade": "A doctor packet was made.",
+  "activity.packetDownloaded": "A doctor packet was downloaded.",
+  "activity.emergencyViewed": "Your emergency profile was viewed.",
+  "activity.emergencyChanged": "Your emergency profile was changed.",
+  "activity.inviteCreated": "An invite was made.",
+  "activity.inviteSent": "An invite was sent.",
+  "activity.inviteOpened": "An invite was opened.",
+  "activity.inviteAccepted": "An invite was accepted.",
+  "activity.inviteDeclined": "An invite was declined.",
+  "activity.inviteExpired": "An invite expired.",
+  "activity.inviteCancelled": "An invite was cancelled.",
+  "activity.accessGiven": "A choice about sharing was saved.",
+  "activity.accessChanged": "A choice about sharing was changed.",
+  "activity.accessPaused": "A choice about sharing was paused.",
+  "activity.accessResumed": "A choice about sharing was turned on again.",
+  "activity.accessEnded": "An old choice about sharing was ended. It never let anyone see records.",
+  "activity.accessExpired": "A choice about sharing ended on its date.",
+  "activity.alertWritten": "A family alert was written.",
+  "activity.alertPreviewed": "A family alert was checked before sending.",
+  "activity.alertApproved": "A family alert was approved for sending.",
+  "activity.alertQueued": "A family alert was waiting to be sent.",
+  "activity.alertSent": "A family alert was sent.",
+  "activity.alertRecalled": "A family alert was taken back.",
+  "activity.alertDelivered": "A family alert arrived in your inbox.",
+  "activity.alertRead": "A family alert was read.",
+  "activity.relativeChanged": "Something changed about who helps with your account.",
+  "activity.relativeRemoved": "A family connection was removed.",
+
+  // Check-in
+  "checkin.intro": "30 seconds. How are you today? Leave out what you don't want to answer.",
+  "checkin.notAnswered": "Not answered",
+  "checkin.nothing": "Answer at least one question, or write a note.",
+  "checkin.pain.none": "0 – No pain",
+  "checkin.pain.worst": "10 – Worst pain imaginable",
+  "checkin.pain.scale": "0 means no pain. 10 means the worst pain imaginable.",
+  "checkin.title": "Today's check-in",
+  "checkin.note": "Anything else (optional)",
+  "checkin.failed": "We couldn't save it. Try again in a moment.",
+  "checkin.savedTitle": "Saved",
+  "checkin.saved": "Your check-in is saved.",
+
+  // Doctor packet
+  "packet.documentTitle": `${APP_NAME}: health summary`,
+  "packet.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
+  // Printed before the lists
+  "packet.noAllergyInformation":
+    "This summary has no information about allergies. Please ask the patient.",
+  "packet.madeOn": "Made on {time} UTC.",
+  "packet.intro":
+    "A short summary that you can print and give to a doctor, made from your records. It has no information about allergies, so tell your doctor about those yourself.",
+  "packet.reason": "Reason / specialty (optional)",
+  "packet.sections": "Include sections:",
+  "packet.failed": "We couldn't make the packet. Try again.",
+  "packet.logged": "Each one you make is listed in your activity log.",
+  "packet.fileName": "health-summary-{date}.pdf",
+  // What a section says instead of a list
+  "packet.nothingOnFile": "None on file.",
+  "packet.nothingCurrent": "No current entries.",
+  "packet.notIncluded": "Not included in this packet.",
+  // Its lists, which also hold what is paused, in remission or not stated
+  "packet.medications": "Current medications",
+  "packet.conditions": "Current conditions",
+  "packet.doseWithoutUnit": "{value} (unit not stated)",
+  // For a name in letters that the file can't show. Nobody can change their name yet.
+  "packet.nameByHand":
+    "Name: ______________________________ (Please write it here. This file can't show its letters.)",
+  // At the foot of every page, so that a loose one still says whose it is
+  "packet.dateOfBirth": "Date of birth: {date}",
+  "packet.nameByHandShort": "Name: ______________________________",
+  "packet.page": "Page {page} of {pages}",
+  // Instead of a packet, when a record has letters that the file can't show
+  "packet.unprintable":
+    "The packet can't show these characters: {characters}. They are in {field}.",
+  "packet.unprintableReason":
+    "The packet can't show these characters: {characters}. They are in {field}. Write it in Latin, Greek or Cyrillic letters, or leave it empty.",
+  // Nobody can change a saved record on the website yet, so say what does work
+  "packet.unprintableMedication":
+    'The packet can\'t show these characters: {characters}. They are in {field}: "{entry}". To make the packet without it, leave out your medications.',
+  "packet.unprintableCondition":
+    'The packet can\'t show these characters: {characters}. They are in {field}: "{entry}". To make the packet without it, leave out your conditions.',
+  "packet.field.reason": "the reason for this packet",
+  "packet.field.user.bloodType": "your blood type",
+  "packet.field.medication.name": "the name of a medication",
+  "packet.field.medication.doseText": "the dose of a medication",
+  "packet.field.medication.doseUnit": "the unit of a dose",
+  "packet.field.medication.route": "how you take a medication",
+  "packet.field.medication.frequencyText": "how often you take a medication",
+  "packet.field.medication.reason": "what a medication is for",
+  "packet.field.condition.name": "the name of a condition",
+
+  // Marks beside a name in a list of records
+  "record.reportedByPatient": "reported by patient",
+  // The same mark on the person's own screens.
+  "record.reportedByYou": "added by you",
+  "record.notChecked": "read from a document, not checked",
+  "record.provisional": "provisional diagnosis",
+  "record.differential": "one of several possible diagnoses",
+  "record.confirmationNotStated": "confirmation not stated",
+  "record.unconfirmed": "unconfirmed",
+  "record.statusNotStated": "status not stated",
+  "record.refuted": "ruled out",
+  "record.enteredInError": "entered by mistake",
+  "record.status.inactive": "no longer active",
+  "record.status.resolved": "resolved",
+  "record.status.in_remission": "in remission",
+  "record.status.paused": "paused",
+  "record.status.completed": "completed",
+  "record.status.stopped": "stopped",
+  "record.severity.mild": "mild",
+  "record.severity.moderate": "moderate",
+  "record.severity.severe": "severe",
+  "record.addMedicationFailed": "We couldn't add this medication. Try again.",
+  "record.addConditionFailed": "We couldn't add this condition. Try again.",
+  "record.changeMedicationFailed": "We couldn't change this medication. Try again.",
+
+  // Privacy promise, on the first page and where people sign up. Say only what is
+  // true today.
+  "promise.title": "What we promise",
+  "promise.line1": "You decide who sees your records.",
+  "promise.line2": "We will never sell your data, or share it without your consent.",
 } as const;

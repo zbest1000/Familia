@@ -9,12 +9,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import {
-  alert,
-  comanager,
-  consent,
-  invite,
-} from "../src/index.js";
+import { alert, comanager, consent, invite } from "../src/index.js";
 
 // â”€â”€â”€ Generic helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 

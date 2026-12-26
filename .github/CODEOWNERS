@@ -20,6 +20,7 @@
 /initial idea docs/                     @zbest1000
 
 # Infra changes go through eng + ops.
-/infra/                                 @zbest1000
+/deploy/                                @zbest1000
 /.github/workflows/                     @zbest1000
 /docker-compose.yml                     @zbest1000
+/docker-compose.app.yml                 @zbest1000

@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: light dark;
+  /* Light only for now, form fields and scroll bars included. */
+  color-scheme: light;
 }
 
 html,
@@ -14,6 +15,13 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* The default grey is too light to read. */
+input::placeholder,
+textarea::placeholder {
+  color: theme(colors.zinc.500);
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -21,4 +29,14 @@ body {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* A long word, or one in large text, goes on in the next line instead of off the page. */
+body {
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
 }

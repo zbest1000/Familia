@@ -1,11 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { t } from "@familia/copy";
+import { TEXT_LIMITS } from "@familia/domain";
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
-import { Card, Heading, Text } from "@familia/ui-web";
-
-import { api, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
+import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
+import { useRefocus } from "@/lib/refocus";
+import { whyFailed } from "@/lib/why-failed";
 
 const SYMPTOM_CHIPS = [
   "headache",
@@ -20,60 +23,100 @@ const SYMPTOM_CHIPS = [
   "shortness of breath",
 ];
 
-function Slider({
+const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: `${n}/10` }));
+
+const PAIN_SCORES = [
+  { value: 0, label: t("en", "checkin.pain.none") },
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ value: n, label: String(n) })),
+  { value: 10, label: t("en", "checkin.pain.worst") },
+];
+
+/** Undefined until the person answers. A slider would always stand somewhere. */
+type Answer = number | undefined;
+
+function Question({
+  id,
   label,
+  hint,
+  scores = SCORES,
   value,
   onChange,
 }: {
+  id: string;
   label: string;
-  value: number;
-  onChange: (n: number) => void;
+  hint?: string;
+  scores?: typeof SCORES;
+  value: Answer;
+  onChange: (answer: Answer) => void;
 }) {
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <Text className="text-sm">{label}</Text>
-        <Text className="text-sm" emphasis="secondary">
-          {value}/10
-        </Text>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+        <label htmlFor={id}>{label}</label>
+        <select
+          id={id}
+          value={value ?? ""}
+          // 0 is an answer.
+          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          className="w-56 max-w-full rounded-md border border-zinc-300 bg-white px-2 py-2 text-sm"
+        >
+          <option value="">{t("en", "checkin.notAnswered")}</option>
+          {scores.map((score) => (
+            <option key={score.value} value={score.value}>
+              {score.label}
+            </option>
+          ))}
+        </select>
       </div>
-      <input
-        type="range"
-        min={1}
-        max={10}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number.parseInt(e.target.value, 10))}
-        className="w-full"
-      />
+      {hint ? (
+        <p id={`${id}-hint`} className="mt-1 text-xs text-zinc-600">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }
 
 export default function CheckInPage() {
-  const router = useRouter();
-  const [physical, setPhysical] = useState(6);
-  const [mental, setMental] = useState(6);
-  const [energy, setEnergy] = useState(6);
-  const [pain, setPain] = useState(2);
+  const [physical, setPhysical] = useState<Answer>();
+  const [mental, setMental] = useState<Answer>();
+  const [energy, setEnergy] = useState<Answer>();
+  const [pain, setPain] = useState<Answer>();
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [freeText, setFreeText] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<FieldProblem | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
+  /** They tried to save it with nothing in it. */
+  const [tried, setTried] = useState(false);
 
-  if (typeof window !== "undefined" && !getAccessToken()) {
-    router.replace("/signin");
-    return null;
-  }
+  const nothing =
+    [physical, mental, energy, pain].every((answer) => answer === undefined) &&
+    symptoms.length === 0 &&
+    !freeText.trim();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    setTried(nothing);
     setError(null);
+    const found = findProblem([
+      {
+        id: "note",
+        label: t("en", "checkin.note"),
+        value: freeText,
+        limit: TEXT_LIMITS.checkInNote,
+      },
+    ]);
+    setProblem(found);
+    if (found) goToProblem(found);
+    if (nothing || found) return;
+    const opener = document.activeElement;
+    setBusy(true);
     try {
       await api.submitCheckIn({
-        cadence: "daily",
         physical,
         mental,
         energy,
@@ -82,10 +125,11 @@ export default function CheckInPage() {
         freeText: freeText.trim() || undefined,
       });
       setDone(true);
-    } catch {
-      setError("Couldn't save. Try again in a moment.");
+    } catch (err) {
+      setError(whyFailed(err, t("en", "checkin.failed")));
     } finally {
       setBusy(false);
+      refocus(opener);
     }
   }
 
@@ -95,12 +139,12 @@ export default function CheckInPage() {
 
   if (done) {
     return (
-      <main className="mx-auto max-w-md px-4 py-12">
-        <Heading level={1}>Saved</Heading>
-        <Card className="mt-6">
-          <Text emphasis="secondary">
-            Logged. We'll surface patterns in your next weekly summary.
-          </Text>
+      <main ref={area} className="mx-auto max-w-md px-4 py-12">
+        <Heading level={1} data-focus tabIndex={-1} className="outline-none">
+          {t("en", "checkin.savedTitle")}
+        </Heading>
+        <Card role="status" className="mt-6">
+          <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
           <a
             href="/home"
             className="mt-4 inline-block rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
@@ -113,21 +157,30 @@ export default function CheckInPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
-        <Heading level={1}>Today's check-in</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">Home</a>
+    <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <Heading level={1}>{t("en", "checkin.title")}</Heading>
+        <a href="/home" className="text-xs text-zinc-500 underline">
+          Home
+        </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        30 seconds. How are you today?
+        {t("en", "checkin.intro")}
       </Text>
 
       <Card className="mt-6">
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <Slider label="Physical" value={physical} onChange={setPhysical} />
-          <Slider label="Mental" value={mental} onChange={setMental} />
-          <Slider label="Energy" value={energy} onChange={setEnergy} />
-          <Slider label="Pain" value={pain} onChange={setPain} />
+        <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
+          <Question id="physical" label="Physical" value={physical} onChange={setPhysical} />
+          <Question id="mental" label="Mental" value={mental} onChange={setMental} />
+          <Question id="energy" label="Energy" value={energy} onChange={setEnergy} />
+          <Question
+            id="pain"
+            label="Pain"
+            hint={t("en", "checkin.pain.scale")}
+            scores={PAIN_SCORES}
+            value={pain}
+            onChange={setPain}
+          />
 
           <div>
             <Text className="text-sm">Anything in particular?</Text>
@@ -136,6 +189,7 @@ export default function CheckInPage() {
                 <button
                   key={s}
                   type="button"
+                  aria-pressed={symptoms.includes(s)}
                   onClick={() => toggleSymptom(s)}
                   className={`rounded-full px-3 py-1 text-xs ${
                     symptoms.includes(s)
@@ -149,18 +203,22 @@ export default function CheckInPage() {
             </div>
           </div>
 
-          <div>
-            <Text className="text-sm">Anything else (optional)</Text>
-            <textarea
-              value={freeText}
-              onChange={(e) => setFreeText(e.target.value)}
-              rows={3}
-              className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            />
-          </div>
+          <Field
+            id="note"
+            label={t("en", "checkin.note")}
+            rows={3}
+            value={freeText}
+            onChange={setFreeText}
+            problem={problem}
+          />
 
+          {tried && nothing ? (
+            <Text role="alert" emphasis="error" className="text-sm">
+              {t("en", "checkin.nothing")}
+            </Text>
+          ) : null}
           {error ? (
-            <Text emphasis="secondary" className="text-sm text-red-600">
+            <Text role="alert" emphasis="error" className="text-sm">
               {error}
             </Text>
           ) : null}

@@ -1,66 +1,80 @@
 import { createHash } from "node:crypto";
 
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
-import type { Queue } from "bullmq";
-
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { t } from "@familia/copy";
-import type { AlertType, AuditEventType, RelationshipClass, RelationshipType } from "@familia/domain";
 import {
   containsGeneticLanguage,
   type MessageVariantKey,
   selectMessageVariant,
   variantMayContainGeneticLanguage,
 } from "@familia/state-machines";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Inject,
+  Logger,
+} from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
+import { enqueueSaved } from "../notifier/enqueue";
 import { NOTIFIER_QUEUE_TOKEN } from "../notifier/notifier.tokens";
-import { Inject } from "@nestjs/common";
+
+import { inverseRelationship } from "./family.service";
+
 import type { CreateAlertDto } from "./dto";
+import type { AuditEventType, RelationshipClass, RelationshipType } from "@familia/domain";
+import type { Prisma } from "@prisma/client";
+import type { Queue } from "bullmq";
+
+/**
+ * What app.received_alerts() tells a recipient. Never who sent it, how they are
+ * related, or that it was about a risk that can run in families: with other words
+ * than those for that, it would show that someone did not say they are related by blood.
+ */
+type ReceivedAlert = {
+  alertId: string;
+  type: "emergency" | "update";
+  topic: string;
+  disclosureMode: string;
+  sentAt: Date | null;
+  renderedMessage: string;
+  state: string;
+  openedAt: Date | null;
+  acknowledgedAt: Date | null;
+};
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
 @Injectable()
 export class AlertsService {
+  private readonly log = new Logger("AlertsService");
+
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly audit: AuditService,
     @Inject(NOTIFIER_QUEUE_TOKEN) private readonly notifier: Queue,
   ) {}
 
-  async preview(dto: CreateAlertDto, meta: ReqMeta) {
-    const planned = await this.planRecipients(dto, meta);
-    return {
-      type: dto.type,
-      topic: dto.topic,
-      disclosureMode: dto.disclosureMode,
-      recipients: planned.rendered.map((r) => ({
-        recipientUserId: r.rid,
-        relationshipClass: r.relationshipClass,
-        variantKey: r.variantKey,
-        text: r.text,
-      })),
-      skipped: planned.skipped,
-    };
-  }
-
   async send(dto: CreateAlertDto, meta: ReqMeta) {
-    const { rendered, skipped, senderName } = await this.planRecipients(dto, meta);
+    const { created, rendered, skipped } = await this.db.run(meta.actorUserId, async (tx) => {
+      const { rendered, skipped } = await this.planRecipients(tx, dto, meta);
 
-    const contentHash = createHash("sha256")
-      .update(JSON.stringify({ type: dto.type, topic: dto.topic, recipients: rendered.map((r) => ({ rid: r.rid, key: r.variantKey, hash: createHash("sha256").update(r.text).digest("hex") })) }))
-      .digest("hex");
+      // Of what the sender wrote. Not of the words that each one gets: the sender
+      // can read this row, and would learn what the recipient said about blood.
+      const contentHash = createHash("sha256")
+        .update(
+          JSON.stringify({
+            type: dto.type,
+            topic: dto.topic,
+            recipients: rendered.map((r) => r.rid),
+          }),
+        )
+        .digest("hex");
 
-    // Persist alert + per-recipient rows + audit (one tx). All planning was
-    // done above by planRecipients.
-    void senderName; // already baked into rendered[].text
-    const created = await this.db.$transaction(async (tx) => {
-      const alert = await tx.alert.create({
+      const created = await tx.alert.create({
         data: {
           senderUserId: meta.actorUserId,
           type: dto.type,
@@ -76,7 +90,7 @@ export class AlertsService {
       for (const r of rendered) {
         await tx.alertRecipient.create({
           data: {
-            alertId: alert.id,
+            alertId: created.id,
             recipientUserId: r.rid,
             relationshipClass: r.relationshipClass,
             messageVariantKey: r.variantKey,
@@ -87,133 +101,124 @@ export class AlertsService {
           },
         });
       }
-      return alert;
+
+      // Audit transitions (drafting → previewing → queued → sent).
+      const transitions: Array<{
+        from: string | null;
+        to: string;
+        evt: AuditEventType;
+      }> = [
+        { from: null, to: "drafting", evt: "alert.created" },
+        { from: "drafting", to: "previewing", evt: "alert.previewed" },
+        { from: "previewing", to: "queued", evt: "alert.approved" },
+        { from: "queued", to: "sent", evt: "alert.sent" },
+      ];
+      for (const tr of transitions) {
+        await this.audit.write(
+          {
+            eventType: tr.evt,
+            subjectId: created.id,
+            actorUserId: meta.actorUserId,
+            targetUserId: meta.actorUserId,
+            fromState: tr.from,
+            toState: tr.to,
+            metadata: { recipientCount: rendered.length, skipped: skipped.length },
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
+
+      // Per-recipient deliver audits.
+      for (const r of rendered) {
+        await this.audit.write(
+          {
+            eventType: "alert.delivered",
+            subjectId: created.id,
+            actorUserId: meta.actorUserId,
+            targetUserId: r.rid,
+            fromState: "queued",
+            toState: "delivered",
+            metadata: {},
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
+      return { created, rendered, skipped };
     });
 
-    // Audit transitions (drafting → previewing → queued → sent).
-    const transitions: Array<{
-      from: string | null;
-      to: string;
-      evt: AuditEventType;
-    }> = [
-      { from: null, to: "drafting", evt: "alert.created" },
-      { from: "drafting", to: "previewing", evt: "alert.previewed" },
-      { from: "previewing", to: "queued", evt: "alert.approved" },
-      { from: "queued", to: "sent", evt: "alert.sent" },
-    ];
-    for (const tr of transitions) {
-      await this.audit.write({
-        eventType: tr.evt,
-        subjectId: created.id,
-        actorUserId: meta.actorUserId,
-        targetUserId: meta.actorUserId,
-        fromState: tr.from,
-        toState: tr.to,
-        metadata: { type: dto.type, recipientCount: rendered.length, skipped: skipped.length },
-        policyVersion: POLICY_VERSION,
-        requestSource: "api",
-        clientIp: meta.clientIp ?? null,
-      });
-    }
-
-    // Per-recipient deliver audits + enqueue zero-content push notifications.
-    for (const r of rendered) {
-      await this.audit.write({
-        eventType: "alert.delivered",
-        subjectId: created.id,
-        actorUserId: meta.actorUserId,
-        targetUserId: r.rid,
-        fromState: "queued",
-        toState: "delivered",
-        metadata: { variantKey: r.variantKey, relationshipClass: r.relationshipClass },
-        policyVersion: POLICY_VERSION,
-        requestSource: "api",
-        clientIp: meta.clientIp ?? null,
-      });
-      await this.notifier.add(
-        "alert.delivered",
-        {
-          channel: "push",
-          recipientUserId: r.rid,
-          copyKey: "push.alertReceived",
-          copyVars: { sender: senderName ?? "A family member" },
-        },
-        { jobId: `alert:${created.id}:${r.rid}` },
-      );
-    }
+    // Zero-content push notifications. The alert is already in each inbox. Not who sent
+    // it either: Redis is outside of the database and its access rules.
+    await Promise.all(
+      rendered.map((r) =>
+        enqueueSaved(
+          this.notifier,
+          {
+            name: "alert.delivered",
+            data: {
+              channel: "push",
+              recipientUserId: r.rid,
+              copyKey: "push.alertReceived",
+            },
+            jobId: `alert:${created.id}:${r.rid}`,
+          },
+          this.log,
+        ),
+      ),
+    );
 
     return {
       id: created.id,
       state: created.state,
       sentAt: created.sentAt?.toISOString() ?? null,
-      contentHash,
-      recipients: rendered.map((r) => ({
-        recipientUserId: r.rid,
-        relationshipClass: r.relationshipClass,
-        variantKey: r.variantKey,
-        text: r.text,
-      })),
+      // Not the words that each one gets: see variantFor().
+      recipients: rendered.map((r) => ({ recipientUserId: r.rid })),
       skipped,
     };
   }
 
   async listSent(meta: ReqMeta) {
-    return this.db.alert.findMany({
-      where: { senderUserId: meta.actorUserId },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      select: {
-        id: true,
-        type: true,
-        topic: true,
-        state: true,
-        disclosureMode: true,
-        sentAt: true,
-        createdAt: true,
-        recipients: {
-          select: {
-            recipientUserId: true,
-            relationshipClass: true,
-            messageVariantKey: true,
-            state: true,
-            openedAt: true,
-            acknowledgedAt: true,
+    return this.db.run(meta.actorUserId, (tx) =>
+      tx.alert.findMany({
+        where: { senderUserId: meta.actorUserId },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: {
+          id: true,
+          type: true,
+          topic: true,
+          state: true,
+          disclosureMode: true,
+          sentAt: true,
+          createdAt: true,
+          recipients: {
+            select: {
+              recipientUserId: true,
+              state: true,
+              openedAt: true,
+              acknowledgedAt: true,
+            },
           },
         },
-      },
-    });
+      }),
+    );
   }
 
   async inbox(meta: ReqMeta) {
-    const rows = await this.db.alertRecipient.findMany({
-      where: { recipientUserId: meta.actorUserId },
-      orderBy: { id: "desc" },
-      take: 50,
-      include: {
-        alert: {
-          select: { id: true, senderUserId: true, type: true, topic: true, disclosureMode: true, sentAt: true },
-        },
-      },
-    });
-    return rows.map((r) => ({
-      alertId: r.alertId,
-      type: r.alert.type,
-      topic: r.alert.topic,
-      disclosureMode: r.alert.disclosureMode,
-      sentAt: r.alert.sentAt,
-      relationshipClass: r.relationshipClass,
-      messageVariantKey: r.messageVariantKey,
-      renderedMessage: r.renderedMessage,
-      state: r.state,
-      openedAt: r.openedAt,
-      acknowledgedAt: r.acknowledgedAt,
-    }));
+    return this.db.run(
+      meta.actorUserId,
+      (tx) => tx.$queryRaw<ReceivedAlert[]>`SELECT * FROM app.received_alerts(50)`,
+    );
   }
 
-  // Shared planner used by both preview() and send(). Looks up relationships,
-  // chooses message variant per recipient, renders text, runs the genetic-
-  // language guard. Throws if no recipients are deliverable.
-  private async planRecipients(dto: CreateAlertDto, meta: ReqMeta) {
+  // Looks up relationships, chooses message variant per recipient, renders text,
+  // runs the genetic-language guard. Throws if no recipients are deliverable.
+  private async planRecipients(tx: Prisma.TransactionClient, dto: CreateAlertDto, meta: ReqMeta) {
     const filteredRecipientIds = Array.from(
       new Set(dto.recipientUserIds.filter((id) => id !== meta.actorUserId)),
     );
@@ -221,32 +226,59 @@ export class AlertsService {
       throw new ForbiddenException("alert needs at least one recipient that is not yourself");
     }
 
-    const relationships = await this.db.familyRelationship.findMany({
+    const sender = await tx.user.findUnique({
+      where: { id: meta.actorUserId },
+      select: { firstName: true, lastName: true },
+    });
+    const names = [sender?.firstName, sender?.lastName].flatMap((name) => name?.trim() || []);
+    if (dto.disclosureMode !== "identified" && names.some((name) => isIn(dto.topic, name))) {
+      throw new BadRequestException(t("en", "alert.nameInTopic"));
+    }
+    const senderName = dto.disclosureMode === "identified" ? names.join(" ") || SOMEONE : null;
+
+    // Someone may be removing the sender at this moment. Wait for that, and make them wait
+    // for this, or the database would refuse the alert after we said it can be sent.
+    // Everyone takes several locks in the same order, so that no two wait for each other.
+    await tx.$executeRaw`
+      SELECT app.lock_two_people(${meta.actorUserId}, other)
+      FROM (
+        SELECT other FROM unnest(${filteredRecipientIds}::text[]) AS other
+        ORDER BY least(other, ${meta.actorUserId}), greatest(other, ${meta.actorUserId})
+        OFFSET 0
+      ) AS recipients`;
+
+    const relationships = await tx.familyRelationship.findMany({
       where: {
         userId: meta.actorUserId,
         relatedUserId: { in: filteredRecipientIds },
       },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
-    const relMap = new Map(relationships.map((r) => [r.relatedUserId!, r]));
+    // Only where the other person has a connection too: without one they never agreed
+    // to it, and have nothing to remove.
+    const relatives = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM app.relatives()`;
+    const connected = new Set(relatives.map((row) => row.id));
+    const relMap = new Map(
+      relationships
+        .filter((r) => connected.has(r.relatedUserId ?? ""))
+        .map((r) => [r.relatedUserId, r]),
+    );
+    const agreed = await tx.$queryRaw<{ id: string }[]>`
+      SELECT * FROM app.agreed_blood_relatives() AS id`;
+    const byBlood = new Set(agreed.map((row) => row.id));
 
     const recipientPlans = filteredRecipientIds.map((rid) => {
       const rel = relMap.get(rid);
       if (!rel) return { rid, error: "no_relationship" as const };
       if (rel.doNotAlert) return { rid, error: "muted" as const };
-      const cls = relationshipClassFor(rel.type as RelationshipType, rel.biologicalLink);
-      const variant = selectMessageVariant(dto.type as AlertType, cls);
-      const senderLabel =
-        dto.disclosureMode === "anonymous"
-          ? "A family member"
-          : dto.disclosureMode === "relationship_only"
-            ? `Your ${humanizeRelationshipFromRecipient(rel.type as RelationshipType)}`
-            : "";
+      const type = rel.type as RelationshipType;
+      const cls = relationshipClassFor(dto, type, byBlood.has(rid));
       return {
         rid,
         relationshipClass: cls,
-        variantKey: variant,
-        senderLabel,
-        biologicalLink: rel.biologicalLink,
+        variantKey: selectMessageVariant(dto.type, cls),
+        senderLabel:
+          dto.disclosureMode === "relationship_only" ? `Your ${whatIAmTo(type)}` : SOMEONE,
       };
     });
 
@@ -263,113 +295,105 @@ export class AlertsService {
       );
     }
 
-    let senderName: string | null = null;
-    if (dto.disclosureMode === "identified") {
-      const sender = await this.db.user.findUnique({
-        where: { id: meta.actorUserId },
-        select: { firstName: true, lastName: true },
-      });
-      senderName = sender
-        ? [sender.firstName, sender.lastName].filter(Boolean).join(" ").trim()
-        : "A family member";
-    }
-
     const rendered = ok.map((plan) => {
-      const senderForCopy = senderName ?? plan.senderLabel;
-      const text = t("en", plan.variantKey, {
-        sender: senderForCopy,
-        marker: dto.topic,
-        parentRel: "parent",
-      });
+      const textFrom = (from: string) =>
+        t("en", plan.variantKey, { sender: from, marker: dto.topic, parentRel: "parent" });
       if (
         plan.relationshipClass !== "biological_genetic" &&
         !variantMayContainGeneticLanguage(plan.variantKey) &&
-        containsGeneticLanguage(text)
+        // Our words only: people can be called Lynch.
+        containsGeneticLanguage(textFrom(""))
       ) {
         throw new Error(
           `internal: rendered alert variant '${plan.variantKey}' for non-biological recipient contains genetic language`,
         );
       }
-      return { ...plan, text };
+      return { ...plan, text: textFrom(senderName ?? plan.senderLabel) };
     });
 
-    return { rendered, skipped, senderName };
+    return { rendered, skipped };
   }
 
   async acknowledge(alertId: string, meta: ReqMeta) {
-    const row = await this.db.alertRecipient.findFirst({
-      where: { alertId, recipientUserId: meta.actorUserId },
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const [result] = await tx.$queryRaw<{ previous: string | null }[]>`
+        SELECT app.acknowledge_alert(${alertId}) AS previous`;
+      if (!result?.previous) throw new NotFoundException();
+      await this.audit.write(
+        {
+          eventType: "alert.acknowledged",
+          subjectId: alertId,
+          actorUserId: meta.actorUserId,
+          targetUserId: meta.actorUserId,
+          fromState: result.previous,
+          toState: "acknowledged",
+          metadata: {},
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      return { ok: true };
     });
-    if (!row) throw new NotFoundException();
-    await this.db.alertRecipient.update({
-      where: { id: row.id },
-      data: { state: "acknowledged", acknowledgedAt: new Date(), openedAt: row.openedAt ?? new Date() },
-    });
-    await this.audit.write({
-      eventType: "alert.acknowledged",
-      subjectId: alertId,
-      actorUserId: meta.actorUserId,
-      targetUserId: meta.actorUserId,
-      fromState: row.state,
-      toState: "acknowledged",
-      metadata: {},
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-    return { ok: true };
   }
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────────
 
-function relationshipClassFor(type: RelationshipType, biological: boolean): RelationshipClass {
+/** For a sender who has no name, or does not give it. */
+const SOMEONE = "A family member";
+
+/** Whether `name` is a word of `text`, or several. */
+function isIn(text: string, name: string): boolean {
+  const words = (value: string) =>
+    ` ${value
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+      .join(" ")} `;
+  return words(name).trim() !== "" && words(text).includes(words(name));
+}
+
+/**
+ * Decides the words of an alert. `type`: what the recipient is to the sender.
+ * `byBlood`: both people said that they are related by blood.
+ *
+ * The words must not give away what the recipient does not know:
+ *
+ * - who an alert is from, if it does not say. Then everyone gets the same words, as
+ *   some are for a spouse, a carer or someone related by blood.
+ * - what the sender said about being related by blood. So `byBlood` counts only for a
+ *   risk that can run in families, and there before everything else. Without it, such
+ *   an alert gets the words of any other update.
+ *
+ * For the same reason the sender is not told which words were used: they would show
+ * what the recipient said.
+ */
+function relationshipClassFor(
+  { type: kind, disclosureMode }: CreateAlertDto,
+  type: RelationshipType,
+  byBlood: boolean,
+): RelationshipClass {
+  if (disclosureMode === "anonymous" || disclosureMode === "partial") return "general_family";
+  if (kind === "hereditary_risk" && byBlood) return "biological_genetic";
   if (type === "spouse" || type === "partner") return "spouse_partner";
   if (type === "caregiver" || type === "guardian") return "caregiver";
-  if (
-    biological &&
-    [
-      "biological_parent",
-      "biological_child",
-      "biological_sibling",
-      "biological_half_sibling",
-      "cousin",
-      "aunt_uncle",
-      "niece_nephew",
-      "grandparent",
-      "grandchild",
-    ].includes(type)
-  ) {
-    return "biological_genetic";
-  }
-  if (
-    [
-      "adoptive_parent",
-      "adopted_child",
-      "step_parent",
-      "step_child",
-      "foster_parent",
-      "foster_child",
-    ].includes(type)
-  ) {
-    return "non_biological_support";
-  }
-  if (type === "biological_child" || type === "adopted_child") return "adult_child"; // (defaulting; minor handling later)
   return "general_family";
 }
 
-function humanizeRelationshipFromRecipient(t: RelationshipType): string {
-  // Used only for "Your sister/brother/etc." in relationship_only disclosure.
-  switch (t) {
-    case "biological_sibling":
-    case "biological_half_sibling":
+/** For "Your child": what the sender is to someone who is `type` to them. */
+function whatIAmTo(type: RelationshipType): string {
+  switch (inverseRelationship(type)) {
+    case "sibling":
+    case "half_sibling":
       return "sibling";
-    case "biological_parent":
+    case "parent":
     case "adoptive_parent":
     case "step_parent":
     case "foster_parent":
       return "parent";
-    case "biological_child":
+    case "child":
     case "adopted_child":
     case "step_child":
     case "foster_child":
@@ -382,4 +406,3 @@ function humanizeRelationshipFromRecipient(t: RelationshipType): string {
       return "family member";
   }
 }
-

@@ -10,7 +10,7 @@
     "clean": "rm -rf dist"
   },
   "peerDependencies": {
-    "react": "^18.3.1"
+    "react": "^19.2.0"
   },
   "dependencies": {
     "@familia/tokens": "workspace:*",
@@ -19,9 +19,9 @@
   "devDependencies": {
     "@familia/eslint-config": "workspace:*",
     "@familia/tsconfig": "workspace:*",
-    "@types/react": "^18.3.3",
+    "@types/react": "^19.2.0",
     "eslint": "^8.57.0",
-    "react": "^18.3.1",
+    "react": "^19.2.0",
     "typescript": "^5.5.4"
   }
 }

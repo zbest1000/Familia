@@ -20,12 +20,21 @@
 //   - OTEL_TRACES_SAMPLER_ARG (default: 1.0; cluster ConfigMap drops to 0.1
 //     in prod so traces don't drown the backend)
 
-import { NodeSDK } from "@opentelemetry/sdk-node";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
-import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+//
+// What may be sent is listed in ./harmless.ts. Everything else is dropped.
+
+export { assertRestrictedDatabaseUser } from "./database-user.js";
+export { assertStorageSettings, mustBeSafe, redisUrl } from "./server-settings.js";
+
 import { diag, DiagConsoleLogger, DiagLogLevel } from "@opentelemetry/api";
+import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { envDetector } from "@opentelemetry/resources";
+import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+
+import { exportOnlyHarmless, onlyHarmlessAttributes } from "./harmless.js";
 
 let sdkInstance: NodeSDK | null = null;
 
@@ -53,10 +62,8 @@ export function startObservability(opts?: {
     diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
   }
 
-  const serviceName =
-    opts?.serviceName ?? process.env.OTEL_SERVICE_NAME ?? "familia-unknown";
-  const namespace =
-    opts?.namespace ?? process.env.OTEL_SERVICE_NAMESPACE ?? "familia";
+  const serviceName = opts?.serviceName ?? process.env.OTEL_SERVICE_NAME ?? "familia-unknown";
+  const namespace = opts?.namespace ?? process.env.OTEL_SERVICE_NAMESPACE ?? "familia";
   const version = opts?.version ?? process.env.npm_package_version ?? "0.0.0";
 
   // Resource attributes are populated via env (OTEL_RESOURCE_ATTRIBUTES)
@@ -76,17 +83,23 @@ export function startObservability(opts?: {
     .filter(Boolean)
     .join(",");
 
-  // sdk options cast through `any`: NodeSDK's typing references the copy
-  // of @opentelemetry/sdk-metrics + auto-instrumentations it bundles,
-  // while we import from the top-level deps — TS sees two distinct (but
-  // structurally identical) types. Runtime is fine; this is purely a
-  // version-drift annoyance in OTel JS's monorepo packaging.
-  const sdkConfig: any = {
-    traceExporter: new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
-    metricReader: new PeriodicExportingMetricReader({
-      exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` }),
-      exportIntervalMillis: 60_000,
-    }),
+  const sdk = new NodeSDK({
+    // Only the attributes set above. The other detectors add the command line and
+    // the name of the machine and of the user who runs it.
+    resourceDetectors: [envDetector],
+    traceExporter: exportOnlyHarmless(new OTLPTraceExporter({ url: `${endpoint}/v1/traces` })),
+    views: [{ instrumentName: "*", attributesProcessors: [onlyHarmlessAttributes] }],
+    // Without this, the SDK sends every log line to the same endpoint.
+    logRecordProcessors: [],
+    // Trace headers of a request are ignored, and none are sent on: a visitor can
+    // write anything into them.
+    textMapPropagator: null,
+    metricReaders: [
+      new PeriodicExportingMetricReader({
+        exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` }),
+        exportIntervalMillis: 60_000,
+      }),
+    ],
     instrumentations: [
       getNodeAutoInstrumentations({
         // fs is noisy and rarely useful for app-level traces
@@ -94,14 +107,14 @@ export function startObservability(opts?: {
         // pino auto-injects trace_id + span_id into every log record →
         // logs in the backend correlate with the spans they were emitted under
         "@opentelemetry/instrumentation-pino": {
+          disableLogSending: true,
           logHook: (_span: unknown, record: Record<string, unknown>) => {
             record["service.name"] = serviceName;
           },
         },
       }),
     ],
-  };
-  const sdk = new NodeSDK(sdkConfig);
+  });
 
   sdk.start();
   sdkInstance = sdk;

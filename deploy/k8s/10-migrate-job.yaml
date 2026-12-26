@@ -10,8 +10,9 @@ metadata:
   name: familia-migrate
   namespace: familia
   annotations:
-    # Argo CD / Flux: run as a pre-sync hook so it completes before the
-    # Deployment rollout. Bare-kubectl users apply this Job first.
+    # Argo CD only: runs before the rest of a sync, and so before the settings,
+    # Secrets and network policies of the same release. Flux ignores it. See "Argo
+    # CD and Flux" in README.md. With kubectl, apply this Job first.
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
@@ -23,6 +24,13 @@ spec:
         app.kubernetes.io/name: familia-migrate
     spec:
       restartPolicy: Never
+      automountServiceAccountToken: false # nothing here calls the cluster
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: migrate
           image: ghcr.io/zbest1000/familia-api:latest
@@ -32,12 +40,19 @@ spec:
             - -c
             - |
               set -eux
-              # The schema + migrations were copied to /app/prisma in the
-              # API Dockerfile. Use the prisma binary that pnpm deploy
-              # placed in node_modules.
+              # The API image holds the schema, the migrations and the Prisma
+              # CLI. deploy/check-images.sh runs this command in CI.
               cd /app
               ./node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma
+          # Migrations connect as the database owner through
+          # MIGRATION_DATABASE_URL. Prisma refuses to start unless DATABASE_URL
+          # is set too, but does not migrate through it.
           env:
+            - name: MIGRATION_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: familia-migration-secrets
+                  key: MIGRATION_DATABASE_URL
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -50,3 +65,16 @@ spec:
             limits:
               cpu: "500m"
               memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 50Mi

@@ -9,10 +9,12 @@ Security must be foundational, not added later.
 ## 2. Data Sensitivity Categories
 
 ### Standard
+
 - Basic profile
 - Preferences
 
 ### Medical
+
 - Conditions
 - Medications
 - Labs
@@ -20,6 +22,7 @@ Security must be foundational, not added later.
 - Documents
 
 ### Highly Sensitive
+
 - Mental health
 - Psychiatric notes
 - Reproductive health
@@ -29,6 +32,7 @@ Security must be foundational, not added later.
 - Adoption/biological relationship information
 
 ### Emergency
+
 - Allergies
 - Medications
 - Major conditions
@@ -37,6 +41,7 @@ Security must be foundational, not added later.
 ## 3. Authentication
 
 Requirements:
+
 - MFA
 - Device trust
 - Session expiration
@@ -48,6 +53,7 @@ Requirements:
 ## 4. Authorization
 
 Use:
+
 - Attribute-Based Access Control
 - Relationship context
 - Consent grants
@@ -59,16 +65,20 @@ Never rely only on simple roles.
 ## 5. Encryption
 
 ### In Transit
+
 - TLS 1.2 minimum
 - TLS 1.3 preferred
 
 ### At Rest
+
 - AES-256
 - Database encryption
 - Object storage encryption
 
 ### Field-Level Encryption
+
 Required for:
+
 - DNA/genomic data
 - Mental health notes
 - Reproductive health
@@ -78,6 +88,7 @@ Required for:
 ## 6. Key Management
 
 Use:
+
 - Cloud KMS
 - Separate keys by environment
 - Key rotation
@@ -87,6 +98,7 @@ Use:
 ## 7. Audit Logging
 
 Must log:
+
 - Login
 - Failed login
 - Data viewed
@@ -100,6 +112,7 @@ Must log:
 - Document downloaded
 
 Audit logs should be:
+
 - Append-only
 - Tamper-evident
 - Searchable by user
@@ -110,6 +123,7 @@ Audit logs should be:
 FAMILIA may begin as a consumer-controlled PHR. However, once it integrates with healthcare providers, health plans, or covered entities, HIPAA obligations may apply.
 
 Prepare for:
+
 - Business Associate Agreements
 - HIPAA Security Rule controls
 - Breach notification process
@@ -122,6 +136,7 @@ Prepare for:
 ## 9. Consent and Privacy
 
 Consent must be:
+
 - Explicit
 - Granular
 - Revocable
@@ -130,6 +145,7 @@ Consent must be:
 - Purpose-limited
 
 The user must be able to see:
+
 - Who has access
 - What they can access
 - When they accessed it
@@ -138,6 +154,7 @@ The user must be able to see:
 ## 10. DNA and Family Privacy
 
 High-risk areas:
+
 - Unexpected parentage
 - Adoption disclosure
 - Unknown siblings
@@ -146,6 +163,7 @@ High-risk areas:
 - Genetic discrimination concerns
 
 Rules:
+
 - DNA discovery is opt-in.
 - No automatic relationship disclosure.
 - Adoption/biological status is private by default.
@@ -156,6 +174,7 @@ Rules:
 ## 11. AI Safety
 
 AI must:
+
 - Use only permitted data
 - Respect consent
 - Avoid diagnosis
@@ -168,6 +187,7 @@ AI must:
 ## 12. Data Deletion
 
 Users should be able to:
+
 - Delete documents
 - Remove records
 - Revoke consent
@@ -175,6 +195,7 @@ Users should be able to:
 - Close account
 
 System should:
+
 - Soft-delete first
 - Retain required audit logs
 - Clearly explain what cannot be deleted immediately due to compliance or security logging
@@ -182,6 +203,7 @@ System should:
 ## 13. Data Portability
 
 Export formats:
+
 - PDF summary
 - JSON
 - CSV for selected data
@@ -190,6 +212,7 @@ Export formats:
 ## 14. Breach Response
 
 Required process:
+
 1. Detect
 2. Contain
 3. Assess scope
@@ -202,6 +225,7 @@ Required process:
 ## 15. Security Testing
 
 Required:
+
 - Penetration testing
 - Static application security testing
 - Dependency scanning
@@ -215,6 +239,7 @@ Required:
 ## 16. Compliance Roadmap
 
 ### Phase 1
+
 - Privacy-first architecture
 - Secure auth
 - Encryption
@@ -222,16 +247,19 @@ Required:
 - User consent controls
 
 ### Phase 2
+
 - HIPAA readiness review
 - Vendor BAA review
 - Formal security policies
 
 ### Phase 3
+
 - SOC 2 readiness
 - HIPAA-aligned operations
 - Formal incident response
 
 ### Phase 4
+
 - Clinical and enterprise compliance
 - Research data governance
 - Advanced privacy-preserving analytics

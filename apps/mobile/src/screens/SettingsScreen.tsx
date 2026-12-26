@@ -1,7 +1,7 @@
-import { ScrollView, StyleSheet } from "react-native";
-
+import { t } from "@familia/copy";
 import { color, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
+import { Text } from "@familia/ui-mobile";
+import { ScrollView, StyleSheet } from "react-native";
 
 export function SettingsScreen() {
   return (
@@ -9,18 +9,10 @@ export function SettingsScreen() {
       style={{ flex: 1, backgroundColor: color.light.surface0 }}
       contentContainerStyle={styles.container}
     >
-      <Text variant="h1">Settings</Text>
+      <Text variant="h1">{t("en", "settings.title")}</Text>
       <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        Account, security, privacy, sharing, devices, AI, exports.
+        {t("en", "settings.intro")}
       </Text>
-
-      <Card style={{ marginTop: space.s5 }}>
-        <Text variant="h3">Sprint-0 shell</Text>
-        <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          Sections wired up in subsequent sprints. See docs/10 for the build
-          sequence.
-        </Text>
-      </Card>
     </ScrollView>
   );
 }

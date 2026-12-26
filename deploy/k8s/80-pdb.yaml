@@ -1,6 +1,7 @@
-# PodDisruptionBudgets keep at least one replica available during voluntary
-# disruptions (node drains, cluster upgrades). Critical for the API and
-# workers; web has the same need but its HPA already keeps minReplicas=2.
+# PodDisruptionBudgets for voluntary disruptions (node drains, cluster upgrades).
+# The API and the web server run at least two replicas, and one must stay. The
+# workers may have only one: with minAvailable 1 that would block the drain of its
+# node for ever, and the jobs wait in the queue meanwhile. So one at a time may go.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -29,7 +30,7 @@ metadata:
   name: familia-ocr-worker
   namespace: familia
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: familia-ocr-worker
@@ -40,7 +41,7 @@ metadata:
   name: familia-notifier
   namespace: familia
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: familia-notifier

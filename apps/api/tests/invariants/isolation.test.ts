@@ -1,0 +1,802 @@
+// One person cannot reach another's data: checked table by table as the app's
+// own restricted database user, then route by route over HTTP.
+
+import { randomUUID } from "node:crypto";
+
+import { ConsentScope } from "@familia/domain";
+import { RequestMethod } from "@nestjs/common";
+import { METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from "@nestjs/common/constants";
+import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
+import { ModulesContainer } from "@nestjs/core";
+import { Prisma, PrismaClient } from "@prisma/client";
+import request, { type Response } from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { UserDbService } from "../../src/common/user-db.service";
+import { createTestApp } from "../support/app";
+import { createTestDb, createUser, type TestDb } from "../support/db";
+
+import type { INestApplication } from "@nestjs/common";
+
+type TestUser = Awaited<ReturnType<typeof createUser>> & { email: string };
+type Row = Record<string, unknown>;
+
+let db: TestDb;
+let app: INestApplication;
+/** Owns the tables, so row-level security does not apply to it. */
+let owner: PrismaClient;
+/** The app's restricted user, with no signed-in person. */
+let signedOut: PrismaClient;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await createTestApp(db);
+  owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+  signedOut = new PrismaClient({ datasourceUrl: db.appUrl });
+});
+
+afterAll(async () => {
+  await signedOut?.$disconnect();
+  await owner?.$disconnect();
+  await app?.close();
+  await db?.drop();
+});
+
+async function newUser(): Promise<TestUser> {
+  const email = `${randomUUID()}@example.com`;
+  return { ...(await createUser(db, email)), email };
+}
+
+/** Text that appears in the person's records and nowhere else. */
+const secretOf = (user: TestUser) => `private-to-${user.userId}`;
+
+const inOneHour = () => new Date(Date.now() + 3_600_000);
+
+/**
+ * Creates one row that belongs to `owner` and returns its ID. Keyed by every
+ * model, so a new table without a fixture does not compile.
+ */
+export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => Promise<string>> = {
+  Alert: (u) => createAlert(u.userId, secretOf(u)),
+  AlertRecipient: async (u) => {
+    const recipient = await newUser();
+    return (await addRecipient(await createAlert(u.userId, "Topic"), recipient, secretOf(u))).id;
+  },
+  Allergy: async (u) => {
+    const data = { ...ownedBy(u), allergen: secretOf(u), allergyType: "food", severity: "mild" };
+    return (await owner.allergy.create({ data })).id;
+  },
+  AuditEntry: async (u) => {
+    const entry = await owner.auditEntry.create({
+      data: {
+        eventType: "record.created",
+        subjectId: secretOf(u),
+        actorUserId: u.userId,
+        targetUserId: u.userId,
+        metadata: {},
+        policyVersion: "test",
+        requestSource: "test",
+      },
+    });
+    return entry.eventId;
+  },
+  AuthChallenge: async (u) => {
+    const data = { email: secretOf(u), codeHash: "x", purpose: "signin", expiresAt: inOneHour() };
+    return (await owner.authChallenge.create({ data })).id;
+  },
+  CheckIn: async (u) => {
+    const { userId, profileId } = u;
+    const data = { userId, profileId, cadence: "daily", scoredAt: new Date() };
+    return (await owner.checkIn.create({ data: { ...data, freeText: secretOf(u) } })).id;
+  },
+  Condition: async (u) => {
+    const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
+    return (await owner.condition.create({ data })).id;
+  },
+  ConsentGrant: async (u) => {
+    const grant = await owner.consentGrant.create({
+      data: {
+        grantorUserId: u.userId,
+        recipientUserId: (await newUser()).userId,
+        preset: secretOf(u),
+        consentTermsVersion: "test",
+        state: "active",
+      },
+    });
+    return grant.id;
+  },
+  Encounter: async (u) => {
+    const data = { ...ownedBy(u), type: "visit", reason: secretOf(u) };
+    return (await owner.encounter.create({ data })).id;
+  },
+  FamilyInvite: async (u) => {
+    const invite = await owner.familyInvite.create({
+      data: {
+        senderUserId: u.userId,
+        proposedRelationship: secretOf(u),
+        proposedBiologicalLink: false,
+        proposedPreset: "none",
+        state: "pending",
+        tokenHash: randomUUID(),
+        expiresAt: inOneHour(),
+      },
+    });
+    return invite.id;
+  },
+  FamilyRelationship: async (u) => {
+    const relatedUserId = (await newUser()).userId;
+    const data = { userId: u.userId, relatedUserId, type: "cousin", notes: secretOf(u) };
+    return (await owner.familyRelationship.create({ data })).id;
+  },
+  Immunization: async (u) =>
+    (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
+  Medication: async (u) => {
+    const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
+    return (await owner.medication.create({ data })).id;
+  },
+  PendingUpload: async (u) => {
+    const data = { storageKey: `users/${u.userId}/documents/${secretOf(u)}`, userId: u.userId };
+    return (await owner.pendingUpload.create({ data })).storageKey;
+  },
+  Profile: async (u) => {
+    const data = { ownerUserId: u.userId, kind: "minor", displayName: secretOf(u) };
+    return (await owner.profile.create({ data })).id;
+  },
+  ProfileCoManager: async (u) => {
+    const { profileId } = await newUser();
+    const data = { userId: u.userId, profileId, role: secretOf(u), status: "active" };
+    return (await owner.profileCoManager.create({ data })).id;
+  },
+  RecoveryCode: async (u) =>
+    (
+      await owner.recoveryCode.create({
+        data: { userId: u.userId, setId: randomUUID(), codeHash: secretOf(u) },
+      })
+    ).id,
+  Session: async (u) => {
+    const data = { userId: u.userId, refreshTokenHash: secretOf(u), expiresAt: inOneHour() };
+    return (await owner.session.create({ data })).id;
+  },
+  StagedExtraction: async (u) => {
+    const extraction = await owner.stagedExtraction.create({
+      data: {
+        documentId: await createDocument(u),
+        kind: "lab_report",
+        data: { text: secretOf(u) },
+        modelVersion: "test",
+        overallConfidence: 1,
+      },
+    });
+    return extraction.id;
+  },
+  TotpCredential: async (u) => {
+    const data = { userId: u.userId, secretEnc: secretOf(u), confirmedAt: new Date() };
+    return (await owner.totpCredential.create({ data })).id;
+  },
+  User: async (u) => u.userId,
+  VaultDocument: (u) => createDocument(u),
+  WearableSample: async (u) => {
+    const data = { userId: u.userId, source: "manual", metric: secretOf(u), value: 1 };
+    return (await owner.wearableSample.create({ data: { ...data, capturedAt: new Date() } })).id;
+  },
+};
+
+const MODELS = Object.values(Prisma.ModelName);
+
+function ownedBy({ userId, profileId }: TestUser) {
+  return { userId, profileId, source: "manual" };
+}
+
+async function createAlert(senderUserId: string, topic: string): Promise<string> {
+  const alert = await owner.alert.create({
+    data: {
+      senderUserId,
+      topic,
+      type: "general_health_update",
+      disclosureMode: "identified",
+      state: "sent",
+      contentHash: "test",
+    },
+  });
+  return alert.id;
+}
+
+function addRecipient(alertId: string, recipient: TestUser, renderedMessage: string) {
+  return owner.alertRecipient.create({
+    data: {
+      alertId,
+      renderedMessage,
+      recipientUserId: recipient.userId,
+      relationshipClass: "general_family",
+      messageVariantKey: "test",
+      renderedMessageHash: "test",
+      state: "delivered",
+    },
+  });
+}
+
+async function createDocument(u: TestUser): Promise<string> {
+  const document = await owner.vaultDocument.create({
+    data: {
+      ...ownedBy(u),
+      kind: "lab_report",
+      title: secretOf(u),
+      storageKey: "test",
+      contentType: "text/plain",
+      sizeBytes: 1,
+      contentHash: "test",
+    },
+  });
+  return document.id;
+}
+
+// ─── Table by table ──────────────────────────────────────────────────────
+
+/** The part of a Prisma model that every model shares. */
+type Table = {
+  findMany(args?: { where: Row }): Promise<Row[]>;
+  updateMany(args: { where: Row; data: Row }): Promise<{ count: number }>;
+  deleteMany(args: { where: Row }): Promise<{ count: number }>;
+  create(args: { data: Row }): Promise<Row>;
+};
+
+function table(client: Prisma.TransactionClient, model: Prisma.ModelName): Table {
+  return Reflect.get(client, model.charAt(0).toLowerCase() + model.slice(1)) as Table;
+}
+
+const BY_POLICY = "refused by row-level security";
+const BY_GRANT = "refused: no access to the table";
+
+/** The result of `fn`, or which of the two protections stopped it. */
+async function outcome<T>(fn: () => Promise<T>): Promise<T | string> {
+  try {
+    return await fn();
+  } catch (err) {
+    const { message } = err as Error;
+    if (message.includes("violates row-level security policy")) return BY_POLICY;
+    if (message.includes("permission denied for table")) return BY_GRANT;
+    return `other error: ${message}`;
+  }
+}
+
+/** The column that says whose row it is. Keyed by every model, like the fixtures. */
+const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
+  Alert: "senderUserId",
+  AlertRecipient: "alertId",
+  Allergy: "userId",
+  AuditEntry: "targetUserId",
+  AuthChallenge: "email",
+  CheckIn: "userId",
+  Condition: "userId",
+  ConsentGrant: "grantorUserId",
+  Encounter: "userId",
+  FamilyInvite: "senderUserId",
+  FamilyRelationship: "userId",
+  Immunization: "userId",
+  Medication: "userId",
+  PendingUpload: "userId",
+  Profile: "ownerUserId",
+  ProfileCoManager: "userId",
+  RecoveryCode: "userId",
+  Session: "userId",
+  StagedExtraction: "documentId",
+  TotpCredential: "userId",
+  User: "id",
+  VaultDocument: "userId",
+  WearableSample: "userId",
+};
+
+type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
+
+/**
+ * Makes A and B relatives who share everything, both ways. Returns the IDs of
+ * the rows that involve both of them.
+ */
+async function connect(a: TestUser, b: TestUser): Promise<Shared> {
+  const relate = async (from: TestUser, to: TestUser) => {
+    const data = { userId: from.userId, relatedUserId: to.userId, type: "cousin" };
+    return (await owner.familyRelationship.create({ data })).id;
+  };
+  const grant = async (from: TestUser, to: TestUser) => {
+    const people = { grantorUserId: from.userId, recipientUserId: to.userId };
+    const scopes = ConsentScope.options;
+    const terms = { preset: "full_record", scopes, consentTermsVersion: "test", state: "active" };
+    return (await owner.consentGrant.create({ data: { ...people, ...terms } })).id;
+  };
+  const audit = async (actor: TestUser, target: TestUser) => {
+    const entry = await owner.auditEntry.create({
+      data: {
+        eventType: "consent.access_evaluated",
+        subjectId: "test",
+        actorUserId: actor.userId,
+        targetUserId: target.userId,
+        metadata: {},
+        policyVersion: "test",
+        requestSource: "test",
+      },
+    });
+    return entry.eventId;
+  };
+  const alertFromA = await createAlert(a.userId, "Topic");
+  const alertFromB = await createAlert(b.userId, "Topic");
+  return {
+    Alert: { "from A": alertFromA, "from B": alertFromB },
+    AlertRecipient: {
+      "from A": (await addRecipient(alertFromA, b, "Message")).id,
+      "from B": (await addRecipient(alertFromB, a, "Message")).id,
+    },
+    AuditEntry: { "A did to B": await audit(a, b), "B did to A": await audit(b, a) },
+    ConsentGrant: { "A gives B": await grant(a, b), "B gives A": await grant(b, a) },
+    FamilyRelationship: { "A's side": await relate(a, b), "B's side": await relate(b, a) },
+  };
+}
+
+// Of those rows, what A can read. "B gives A" is the only one that is B's.
+const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
+  Alert: ["from A"],
+  AlertRecipient: ["from A"],
+  ConsentGrant: ["A gives B", "B gives A"],
+  FamilyRelationship: ["A's side"],
+};
+
+// And what A can change or remove. "A's side" is missing, because only a function
+// may end a relationship.
+const WRITABLE: Partial<Record<Prisma.ModelName, string[]>> = {
+  Alert: ["from A"],
+  ConsentGrant: ["A gives B"],
+};
+
+const MINE = "A's own";
+const NOT_MINE = "someone else's";
+
+/**
+ * Runs a statement as A, then undoes it. Returns whose rows it changed or
+ * removed. For statements without a WHERE: with one, Postgres also applies the
+ * policies for reading, which would hide an UPDATE or DELETE policy that is too
+ * open.
+ */
+function touches(
+  a: TestUser,
+  model: Prisma.ModelName,
+  key: string,
+  whose: Map<string, string>,
+  statement: string,
+  ...values: unknown[]
+): Promise<string[] | string> {
+  return outcome(() =>
+    owner.$transaction(async (tx) => {
+      // An update always moves a row to another ctid, whatever it sets.
+      const places = async () => {
+        const rows = await tx.$queryRawUnsafe<{ id: string; place: string }[]>(
+          `SELECT "${key}" AS id, ctid::text AS place FROM "${model}"`,
+        );
+        return new Map(rows.map((row) => [row.id, row.place]));
+      };
+      const before = await places();
+      await tx.$executeRaw`SAVEPOINT untouched`;
+      await tx.$executeRaw`SELECT set_config('app.current_user_id', ${a.userId}, true)`;
+      await tx.$executeRaw`SET LOCAL ROLE familia_app`;
+      await tx.$executeRawUnsafe(statement, ...values);
+      await tx.$executeRaw`RESET ROLE`;
+      const after = await places();
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT untouched`;
+
+      const ids = [...before].filter(([id, place]) => after.get(id) !== place).map(([id]) => id);
+      return [...new Set(ids.map((id) => whose.get(id) ?? NOT_MINE))].sort();
+    }),
+  );
+}
+
+function idColumnOf(model: Prisma.ModelName): string {
+  const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
+  const column = fields?.find((field) => field.isId)?.name;
+  if (!column) throw new Error(`${model} has no ID column`);
+  return column;
+}
+
+/** A column that any date can go in, so that every row can be updated. */
+function dateColumnOf(model: Prisma.ModelName): string {
+  const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
+  const column = fields?.find((field) => field.type === "DateTime")?.name;
+  if (!column) throw new Error(`${model} has no date column`);
+  return column;
+}
+
+/** What user A can do with a row of user B, and with A's own row. */
+async function reachAsAnotherUser(model: Prisma.ModelName, options = { connected: false }) {
+  const [a, b] = [await newUser(), await newUser()];
+  const connection = options.connected ? await connect(a, b) : {};
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
+  const shared = Object.entries(connection[model] ?? {});
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
+  const fixture = ISOLATION_FIXTURES[model];
+  const [idOfA, idOfB] = [await fixture(a), await fixture(b)];
+  const key = idColumnOf(model);
+  const where = { [key]: idOfB };
+  const readAsOwner = () => table(owner, model).findMany({ where });
+
+  const [rowOfB] = await readAsOwner();
+  if (!rowOfB) throw new Error("user B's row was not created");
+
+  // A new transaction for each attempt, because an error ends it.
+  const asA = <T>(fn: (rows: Table) => Promise<T>) =>
+    outcome(() => app.get(UserDbService).run(a.userId, (tx) => fn(table(tx, model))));
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
+  const ownerColumn = OWNER_COLUMN[model];
+  const has = (rows: Row[], id: string) => rows.some((row) => Reflect.get(row, key) === id);
+
+  const [rowOfA] = await table(owner, model).findMany({ where: { [key]: idOfA } });
+  if (!rowOfA) throw new Error("user A's row was not created");
+  const whose = new Map([
+    [idOfA, MINE],
+    [a.profileId, MINE],
+    ...shared.map(([k, id]) => [id, k]),
+  ] as [string, string][]);
+  const asAOnAllRows = (statement: string, ...values: unknown[]) =>
+    touches(a, model, key, whose, statement, ...values);
+
+  return {
+    updatesAll: await asAOnAllRows(`UPDATE "${model}" SET "${dateColumnOf(model)}" = now()`),
+    takesAll: await asAOnAllRows(
+      `UPDATE "${model}" SET "${ownerColumn}" = $1`,
+      Reflect.get(rowOfA, ownerColumn),
+    ),
+    deletesAll: await asAOnAllRows(`DELETE FROM "${model}"`),
+    seesOwn: await asA(async (rows) => has(await rows.findMany(), idOfA)),
+    seesOther: await asA(async (rows) => has(await rows.findMany(), idOfB)),
+    seesShared: await asA(async (rows) => {
+      const seen = await rows.findMany();
+      return shared.filter(([, id]) => has(seen, id)).map(([name]) => name);
+    }),
+    signedOutSees: await outcome(async () => (await table(signedOut, model).findMany()).length),
+    updates: await asA(async (rows) => (await rows.updateMany({ where, data: where })).count),
+    deletes: await asA(async (rows) => (await rows.deleteMany({ where })).count),
+    // A copy of B's row, so it names B wherever this table names its owner.
+    creates: await asA(async (rows) => {
+      await rows.create({ data: { ...rowOfB, [key]: randomUUID() } });
+      return "created";
+    }),
+    otherUnchanged: JSON.stringify(await readAsOwner()) === JSON.stringify([rowOfB]),
+    // Without a WHERE. With one, Postgres also applies the policies for reading,
+    // which would hide a policy that lets people give rows away. Last, because it
+    // moves every row if row-level security is off.
+    givesAway: await outcome(() =>
+      app
+        .get(UserDbService)
+        .run(a.userId, (tx) =>
+          tx.$executeRawUnsafe(
+            `UPDATE "${model}" SET "${ownerColumn}" = $1`,
+            Reflect.get(rowOfB, ownerColumn),
+          ),
+        ),
+    ),
+  };
+}
+
+const ISOLATED = {
+  updatesAll: [MINE],
+  takesAll: [MINE],
+  deletesAll: [MINE],
+  seesOwn: true,
+  seesOther: false,
+  seesShared: [] as string[],
+  signedOutSees: 0,
+  givesAway: BY_POLICY,
+  updates: 0,
+  deletes: 0,
+  creates: BY_POLICY,
+  otherUnchanged: true,
+} as const;
+
+// Tables where the app's database user has no right at all to do something, to
+// anyone's rows.
+const NOTHING = {
+  updatesAll: BY_GRANT,
+  takesAll: BY_GRANT,
+  deletesAll: BY_GRANT,
+  seesOwn: BY_GRANT,
+  seesOther: BY_GRANT,
+  seesShared: BY_GRANT,
+  signedOutSees: BY_GRANT,
+  givesAway: BY_GRANT,
+  updates: BY_GRANT,
+  deletes: BY_GRANT,
+  creates: BY_GRANT,
+};
+const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
+  AuditEntry: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
+  AuthChallenge: NOTHING,
+  // An upload is never changed by the app: saved or not, its row goes away.
+  PendingUpload: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  RecoveryCode: NOTHING,
+  Session: NOTHING,
+  TotpCredential: NOTHING,
+  User: { deletesAll: BY_GRANT, deletes: BY_GRANT },
+};
+
+// People cannot change their own rows here either, except through a function.
+const NO_CHANGES = { updatesAll: [], takesAll: [], deletesAll: [], givesAway: 0 };
+const READ_ONLY: Partial<Record<Prisma.ModelName, object>> = {
+  AlertRecipient: NO_CHANGES,
+  FamilyRelationship: NO_CHANGES,
+  ProfileCoManager: NO_CHANGES,
+};
+
+/* eslint-disable security/detect-object-injection -- a fixed set of models */
+function expectedReach(model: Prisma.ModelName, options = { connected: false }) {
+  const seesShared = (options.connected && READABLE[model]) || [];
+  const own = [MINE, ...((options.connected && WRITABLE[model]) || [])].sort();
+  const all: Record<"updatesAll" | "takesAll" | "deletesAll", string[] | string> = {
+    updatesAll: own,
+    takesAll: own,
+    deletesAll: own,
+  };
+  return { ...ISOLATED, seesShared, ...all, ...READ_ONLY[model], ...NO_GRANT[model] };
+}
+/* eslint-enable security/detect-object-injection */
+
+describe("tables", () => {
+  it("covers every table, and each has row-level security", async () => {
+    const tables = await owner.$queryRaw<{ name: string; secured: boolean }[]>`
+      SELECT relname AS name, relrowsecurity AS secured FROM pg_class
+      WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND relname <> '_prisma_migrations'`;
+    expect(tables.map((t) => t.name).sort()).toEqual([...MODELS].sort());
+    expect(tables.filter((t) => !t.secured)).toEqual([]);
+  });
+
+  it.each(MODELS)("%s: a stranger cannot reach another's rows", async (model) => {
+    expect(await reachAsAnotherUser(model)).toEqual(expectedReach(model));
+  });
+
+  it.each(MODELS)("%s: a relative with every kind of access reaches no more", async (model) => {
+    const connected = { connected: true };
+    expect(await reachAsAnotherUser(model, connected)).toEqual(expectedReach(model, connected));
+  });
+
+  // Proves that the tests above can fail. Tables that the app has no access to,
+  // with or without row-level security, are left out.
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
+  it.each(MODELS.filter((m) => NO_GRANT[m] !== NOTHING))(
+    "%s: the check notices when row-level security is off",
+    async (model) => {
+      await owner.$executeRawUnsafe(`ALTER TABLE "${model}" DISABLE ROW LEVEL SECURITY`);
+      try {
+        const reach = await reachAsAnotherUser(model);
+        // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
+        expect(reach).toMatchObject({
+          seesOther: true,
+          updates: 1,
+          deletes: 1,
+          ...NO_GRANT[model],
+        });
+        const isolated = expectedReach(model);
+        for (const attempt of ["updatesAll", "takesAll", "deletesAll"] as const) {
+          /* eslint-disable security/detect-object-injection -- a fixed set of names */
+          if (isolated[attempt] !== BY_GRANT) {
+            expect(reach[attempt], attempt).not.toEqual(isolated[attempt]);
+          }
+          /* eslint-enable security/detect-object-injection */
+        }
+        expect(reach.creates).not.toBe(BY_POLICY);
+        expect([0, BY_POLICY]).not.toContain(reach.givesAway);
+        expect(reach.signedOutSees).not.toBe(0);
+      } finally {
+        await owner.$executeRawUnsafe(`ALTER TABLE "${model}" ENABLE ROW LEVEL SECURITY`);
+      }
+    },
+  );
+});
+
+// ─── Route by route ──────────────────────────────────────────────────────
+
+const F = ISOLATION_FIXTURES;
+
+/** For every route that takes a record's ID: creates such a record for `owner`. */
+const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
+  "DELETE /auth/sessions/:id": F.Session,
+  "GET /health/conditions/:id": F.Condition,
+  "PATCH /health/conditions/:id": F.Condition,
+  "DELETE /health/conditions/:id": F.Condition,
+  "GET /health/medications/:id": F.Medication,
+  "PATCH /health/medications/:id": F.Medication,
+  "DELETE /health/medications/:id": F.Medication,
+  "DELETE /family/invites/:id": F.FamilyInvite,
+  "DELETE /family/relationships/:id": F.FamilyRelationship,
+  "DELETE /family/grants/:id": F.ConsentGrant,
+  "POST /family/alerts/:id/ack": async (u) => {
+    const alertId = await createAlert((await newUser()).userId, "Topic");
+    await addRecipient(alertId, u, secretOf(u));
+    return alertId;
+  },
+  "GET /vault/documents/:id": F.VaultDocument,
+  "GET /vault/documents/:id/download": F.VaultDocument,
+  "POST /vault/documents/:id/extraction/accept": async (u) => {
+    const where = { id: await F.StagedExtraction(u) };
+    return (await owner.stagedExtraction.findUniqueOrThrow({ where })).documentId;
+  },
+};
+
+// Open to whoever holds the secret link. See family.test.ts.
+const TOKEN_ROUTES = [
+  "GET /family/invites/by-token/:token",
+  "POST /family/invites/by-token/:token/accept",
+  "POST /family/invites/by-token/:token/decline",
+];
+
+const NO_ID = "takes no ID of a record or a person";
+
+/**
+ * Every route that reads the query or the body. Where that can hold an ID, sends
+ * one of B's as A. A new route must be added here; a new field in an existing
+ * query or body is not noticed, so look here when you add one.
+ */
+const QUERY_AND_BODY_ROUTES: Record<
+  string,
+  typeof NO_ID | ((a: TestUser, b: TestUser) => Promise<Response>)
+> = {
+  // The ID of a sign-in, a check or a setup, useless without its code. See
+  // sign-in.test.ts, totp.test.ts and fresh-auth.test.ts.
+  "POST /auth/signin/second-step": NO_ID,
+  "POST /web/auth/signin/second-step": NO_ID,
+  "POST /auth/totp/confirm": NO_ID,
+  "POST /auth/totp/recovery-codes/use": NO_ID,
+  "POST /auth/totp/undo": NO_ID,
+  "POST /auth/fresh": NO_ID,
+  "POST /auth/signup/verify": NO_ID,
+  "POST /auth/signin/verify": NO_ID,
+  "POST /web/auth/signup/verify": NO_ID,
+  "POST /web/auth/signin/verify": NO_ID,
+  "POST /auth/signup/start": NO_ID,
+  "POST /auth/signin/start": NO_ID,
+  "POST /auth/refresh": NO_ID,
+  "GET /audit": async (a, b) => {
+    await F.AuditEntry(a); // older than the cursor, so a cursor that works would show it
+    expect((await as(a, "get", "/audit").expect(200)).body.items).toHaveLength(1);
+    const cursor = await F.AuditEntry(b);
+    const res = await as(a, "get", `/audit?cursor=${cursor}`).expect(200);
+    expect(res.body.items).toEqual([]);
+    return res;
+  },
+  "GET /health/conditions": async (a, b) => {
+    await F.Condition(b);
+    return as(a, "get", `/health/conditions?userId=${b.userId}`).expect(403);
+  },
+  "GET /health/medications": async (a, b) => {
+    await F.Medication(b);
+    return as(a, "get", `/health/medications?userId=${b.userId}`).expect(403);
+  },
+  "POST /family/alerts": async (a, b) => {
+    const alert = { type: "emergency", topic: "Topic", recipientUserIds: [b.userId] };
+    const res = await as(a, "post", "/family/alerts").send(alert).expect(403);
+    expect(await owner.alertRecipient.count({ where: { recipientUserId: b.userId } })).toBe(0);
+    return res;
+  },
+  "GET /health/check-ins": NO_ID,
+  "POST /health/check-ins": NO_ID,
+  "POST /health/conditions": NO_ID,
+  "PATCH /health/conditions/:id": NO_ID, // in the body; the path is tested above
+  "POST /health/medications": NO_ID,
+  "PATCH /health/medications/:id": NO_ID, // likewise
+  "POST /family/invites": NO_ID,
+  "POST /family/invites/by-token/:token/accept": NO_ID,
+  "POST /exports/doctor-packet": NO_ID,
+  "POST /vault/documents": NO_ID,
+  "GET /wearables/summary": NO_ID,
+  "POST /wearables/samples": NO_ID,
+};
+
+/** Every route whose handler takes the query or the body, from Nest's own metadata. */
+function routesWithQueryOrBody(): string[] {
+  const routes: string[] = [];
+  const modules = [...app.get(ModulesContainer).values()];
+  for (const { metatype } of modules.flatMap((module) => [...module.controllers.values()])) {
+    if (typeof metatype !== "function") continue;
+    const base = String(Reflect.getMetadata(PATH_METADATA, metatype));
+    for (const name of Object.getOwnPropertyNames(metatype.prototype)) {
+      const handler = Reflect.get(metatype.prototype as object, name) as object;
+      const path = Reflect.getMetadata(PATH_METADATA, handler) as string | undefined;
+      if (path === undefined) continue;
+      // Keys are "<kind>:<position>".
+      const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, metatype, name) as object | undefined;
+      const kinds = Object.keys(args ?? {}).map((key) => Number(key.split(":")[0]));
+      if (kinds.includes(RouteParamtypes.QUERY) || kinds.includes(RouteParamtypes.BODY)) {
+        const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as number];
+        routes.push(`${method} /${[base, path].filter((p) => p !== "/").join("/")}`);
+      }
+    }
+  }
+  return routes;
+}
+
+type Method = "get" | "post" | "patch" | "delete";
+
+function as(user: TestUser, method: Method, path: string) {
+  const http = request(app.getHttpServer());
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of methods
+  return http[method](path).set("Authorization", `Bearer ${user.bearer}`);
+}
+
+type ExpressLayer = { route?: { path: string; methods: Record<string, boolean> } };
+
+/** Every route the running app serves, such as "GET /users/me". */
+function servedRoutes(): string[] {
+  const express = app.getHttpAdapter().getInstance() as { router: { stack: ExpressLayer[] } };
+  return express.router.stack.flatMap(({ route }) =>
+    route ? Object.keys(route.methods).map((m) => `${m.toUpperCase()} ${route.path}`) : [],
+  );
+}
+
+/** The contents of every table, to show that a request changed nothing. */
+async function wholeDatabase(): Promise<string> {
+  const contents = [];
+  for (const model of MODELS) {
+    const rows = await table(owner, model).findMany();
+    // Each request updates its session's "last seen" time.
+    contents.push(rows.map((row) => JSON.stringify({ ...row, lastSeenAt: null })).sort());
+  }
+  return JSON.stringify(contents);
+}
+
+describe("routes", () => {
+  it("has a check for every route with a parameter", () => {
+    const served = servedRoutes();
+    expect(served).toContain("GET /users/me");
+    expect(served.filter((r) => /[:*]/.test(r)).sort()).toEqual(
+      [...Object.keys(RECORD_ROUTES), ...TOKEN_ROUTES].sort(),
+    );
+  });
+
+  it.each(Object.entries(RECORD_ROUTES))("%s refuses another user's ID", async (route, create) => {
+    const [a, b] = [await newUser(), await newUser()];
+    const id = await create(b);
+    const [method = "", path = ""] = route.split(" ");
+    const send = (user: TestUser) =>
+      as(user, method.toLowerCase() as Method, path.replace(":id", id)).send(
+        method === "PATCH" ? { notes: "changed" } : undefined,
+      );
+
+    const before = await wholeDatabase();
+    const refused = await send(a);
+    expect([403, 404]).toContain(refused.status);
+    // The user ID is also part of secretOf(b).
+    for (const secret of [b.userId, b.email, b.profileId]) {
+      expect(refused.text).not.toContain(secret);
+    }
+    expect(await wholeDatabase()).toBe(before);
+
+    // The same request works for B, so A was refused for being A.
+    const allowed = await send(b);
+    expect([200, 201, 204]).toContain(allowed.status);
+  });
+
+  it("has an entry for every route that reads the query or the body", () => {
+    const routes = routesWithQueryOrBody();
+    expect(routes.sort()).toEqual(Object.keys(QUERY_AND_BODY_ROUTES).sort());
+    // The two ways of listing routes agree on how to write them.
+    expect(servedRoutes()).toEqual(expect.arrayContaining(routes));
+  });
+
+  it.each(Object.entries(QUERY_AND_BODY_ROUTES).filter(([, check]) => check !== NO_ID))(
+    "%s refuses another user's ID in the query or body",
+    async (_route, check) => {
+      if (check === NO_ID || typeof check === "string") return;
+      const b = await newUser();
+      const { text } = await check(await newUser(), b);
+      // Not the user ID, which A sent.
+      for (const secret of [secretOf(b), b.email, b.profileId]) expect(text).not.toContain(secret);
+    },
+  );
+});

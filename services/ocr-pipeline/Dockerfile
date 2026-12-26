@@ -1,15 +1,26 @@
+# syntax=docker/dockerfile:1.7
 # OCR pipeline worker — multi-stage build.
 #
-# Stage 1 (builder): full Debian + cairo/pango/jpeg/gif/rsvg native deps so
-# node-canvas builds. We copy the entire monorepo workspace to honour
-# pnpm workspace links, build, then prune to a deployable subtree via
-# `pnpm deploy`.
+# Stage 1 (builder): cairo/pango/jpeg/gif/rsvg headers and a compiler, so
+# node-canvas can build where it has no prebuilt binary. We copy the entire
+# monorepo workspace to honour pnpm workspace links, build, then prune to a
+# deployable subtree via `pnpm deploy`.
 #
-# Stage 2 (runtime): slim Debian with only the runtime native libs (no
-# headers, no compiler) and the deployed subtree. Node 20 LTS.
+# Stage 2 (runtime): only the runtime native libs (no headers, no compiler)
+# and the deployed subtree.
+
+FROM node:22.24.0-bookworm-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
+# Prisma picks its engine by the OpenSSL version, so build and runtime share this
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    openssl \
+    ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 
 # ───────────────────────── builder ─────────────────────────
-FROM node:20-bookworm AS builder
+FROM base AS build
 
 # canvas (and sharp, if we add it later) need these native libs
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -24,32 +35,47 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
   && rm -rf /var/lib/apt/lists/*
 
-ENV PNPM_HOME="/root/.local/share/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
-
-WORKDIR /app
+WORKDIR /repo
 
 # Copy lockfile + workspace manifest first for better layer caching
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml .npmrc tsconfig.base.json turbo.json ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc turbo.json tsconfig.base.json ./
 COPY apps/api/package.json ./apps/api/
-COPY apps/mobile/package.json ./apps/mobile/
 COPY apps/web/package.json ./apps/web/
+COPY apps/mobile/package.json ./apps/mobile/
 COPY packages ./packages
 COPY services ./services
 COPY tools ./tools
 
 # Install all workspace deps (we need workspace:* links resolved before build)
-RUN pnpm install --frozen-lockfile
+# The pnpm store also keeps the engine that Prisma's install script picked. Images
+# without OpenSSL get another engine, so they must not share this cache.
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store pnpm install --frozen-lockfile
+
+# The worker uses the API's database schema. The build needs the generated
+# client's types.
+COPY apps/api/prisma ./apps/api/prisma
+RUN pnpm --filter @familia/api prisma:generate
 
 # Build the OCR worker + its workspace deps
 RUN pnpm --filter @familia/service-ocr-pipeline... build
 
-# Produce a self-contained deploy directory with only what the worker needs
-RUN pnpm --filter @familia/service-ocr-pipeline deploy --prod --legacy /deploy
+# Produce a self-contained deploy directory with only what the worker needs.
+# This is a fresh install, so its Prisma client is not generated yet.
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store \
+  pnpm --filter @familia/service-ocr-pipeline deploy --prod /deploy
+
+# Generate the client that ships. Prisma writes it to the node_modules nearest
+# to the schema, so the schema must sit inside /deploy.
+RUN mkdir -p /deploy/prisma \
+  && cp apps/api/prisma/schema.prisma /deploy/prisma/ \
+  && pnpm --filter @familia/api prisma generate --schema=/deploy/prisma/schema.prisma
+
+# Fail here, not in production, if either engine is for another OpenSSL version
+RUN ls /deploy/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*-openssl-3.0.x \
+  /deploy/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/libquery_engine-*-openssl-3.0.x.so.node
 
 # ───────────────────────── runtime ─────────────────────────
-FROM node:20-bookworm-slim AS runtime
+FROM base AS runtime
 
 # Runtime native libs only (no -dev packages, no compiler)
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -60,19 +86,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgif7 \
     librsvg2-2 \
     libpixman-1-0 \
-    ca-certificates \
     tini \
   && rm -rf /var/lib/apt/lists/*
 
+# Pull only the deploy bundle from the builder
+COPY --from=build /deploy /app
+
 WORKDIR /app
 
-# Pull only the deploy bundle from the builder
-COPY --from=builder /deploy /app
-
 # Run as non-root
-RUN groupadd -r familia && useradd -r -g familia -s /bin/false familia \
-  && chown -R familia:familia /app
-USER familia
+USER node
 
 ENV NODE_ENV=production \
     NODE_OPTIONS="--enable-source-maps"

@@ -9,20 +9,29 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Migrations run as the owner; the running app uses restricted roles.
+  directUrl = env("MIGRATION_DATABASE_URL")
 }
 
 // ─── Identity ──────────────────────────────────────────────────────────────
 
-// One-time challenge for passwordless OTP (signup or signin). Code is hashed.
-// Sprint 1: SMS/email delivery is logged in dev; SES/Twilio integration TBD.
+// Emails here and in User are stored normalised (EmailAddress in @familia/domain).
+// The database refuses others, so @unique holds regardless of case.
+//
+// One attempt to prove who someone is. Has exactly one of two things: the hash of
+// an emailed code, or the person whose authenticator app must give one.
 model AuthChallenge {
   id          String    @id @default(uuid())
   email       String?
   phone       String?
-  codeHash    String
-  purpose     String // 'signup' | 'signin'
+  codeHash    String?
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Emailed: 'signup' | 'signin' | 'fresh'.
+  // Authenticator app: 'second_step' | 'fresh_totp' | 'totp_setup'.
+  purpose     String
   attempts    Int       @default(0)
   maxAttempts Int       @default(5)
   expiresAt   DateTime
@@ -32,17 +41,51 @@ model AuthChallenge {
 
   @@index([email, purpose, expiresAt])
   @@index([phone, purpose, expiresAt])
+  @@index([email, createdAt])
+  @@index([userId, createdAt])
 }
 
-// One row per active sign-in. Refresh token is stored hashed (sha256).
+// The authenticator app of someone who uses the second sign-in step, which is on
+// once this is confirmed. The secret is encrypted.
+model TotpCredential {
+  id            String    @id @default(uuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretEnc     String
+  confirmedAt   DateTime?
+  lastUsedStep  Int? // no code for this 30-second window or an earlier one works again
+  codeSetId     String? // the recovery codes that work, by their setId
+  undoTokenHash String?   @unique // for the link in the email that it was turned on
+  undoExpiresAt DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+// Each works once in place of the app. Stored hashed.
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  setId     String // codes that were made together
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// One row per sign-in. Has exactly one of two tokens, stored hashed (sha256):
+// a phone's refresh token, or a browser's session cookie.
 model Session {
   id               String    @id @default(uuid())
   userId           String
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshTokenHash String    @unique
+  refreshTokenHash String?   @unique
+  webTokenHash     String?   @unique
   deviceLabel      String?
   ipAddress        String?
   userAgent        String?
+  deviceIdHash     String? // which browser or phone, to notice a new one
+  freshAuthAt      DateTime? // when the person last proved who they are
   lastSeenAt       DateTime  @default(now())
   expiresAt        DateTime
   revokedAt        DateTime?
@@ -72,6 +115,9 @@ model User {
   deletedAt DateTime?
 
   sessions            Session[]
+  authChallenges      AuthChallenge[]
+  totpCredential      TotpCredential?
+  recoveryCodes       RecoveryCode[]
   wearableSamples     WearableSample[]
   // Profiles owned by this user.
   ownedProfiles       Profile[]            @relation("ProfileOwner")
@@ -151,7 +197,8 @@ model FamilyRelationship {
   relatedUser            User?     @relation("RelatedUser", fields: [relatedUserId], references: [id], onDelete: SetNull)
   relatedProfileGhostId  String?
   type                   String
-  biologicalLink         Boolean   @default(false)
+  /// What `user` said. Null if they did not. Not for the related user.
+  biologicalLink         Boolean?
   biologicalConfidence   Float     @default(0)
   visibility             String    @default("private")
   doNotAlert             Boolean   @default(false)
@@ -173,7 +220,8 @@ model FamilyInvite {
   recipientUserId             String?
   recipient                   User?    @relation("InviteRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
   proposedRelationship        String
-  proposedBiologicalLink      Boolean
+  /// Null if the sender did not say. Not for the recipient.
+  proposedBiologicalLink      Boolean?
   proposedPreset              String
   proposedReciprocalPreset    String?
   state                       String
@@ -185,6 +233,8 @@ model FamilyInvite {
   acceptedAt                  DateTime?
   declinedAt                  DateTime?
   revokedAt                   DateTime?
+  /// People who can no longer use it, because one of the two removed the other.
+  endedForUserIds             String[]  @default([])
 
   @@index([senderUserId])
   @@index([state, expiresAt])
@@ -258,118 +308,190 @@ model AlertRecipient {
 }
 
 // ─── Health records ────────────────────────────────────────────────────────
+//
+// A date may be known only to the month or year. It is stored as midnight UTC on
+// the first day of that period, and its Precision column says how much of it the
+// user gave. Never show or export the rest. Without a date, precision means nothing.
 
 model Condition {
-  id           String    @id @default(uuid())
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId    String
-  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  name         String
-  codeSystem   String?
-  code         String?
-  status       String
-  onsetDate    DateTime?
-  resolvedDate DateTime?
-  severity     String?
-  source       String
-  sensitivity  String    @default("standard")
-  notes        String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                    String    @id @default(uuid())
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId             String
+  profile               Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name                  String
+  codeSystem            String? // a URI, for example "http://snomed.info/sct"
+  code                  String?
+  status                String // active | inactive | resolved | in_remission | unknown
+  verificationStatus    String    @default("unconfirmed") // see Condition in @familia/domain
+  onsetDate             DateTime?
+  onsetDatePrecision    String    @default("day") // day | month | year
+  resolvedDate          DateTime?
+  resolvedDatePrecision String    @default("day") // day | month | year
+  severity              String?
+  source                String
+  sensitivity           String    @default("standard")
+  notes                 String?
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem          String?
+  sourceRecordId        String?
+  sourceUpdatedAt       DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal          Json?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Medication {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  name          String
-  genericName   String?
-  doseValue     Float?
-  doseUnit      String?
-  doseText      String?
-  route         String?
-  frequencyText String?
-  status        String
-  startDate     DateTime?
-  stopDate      DateTime?
-  prescriber    String?
-  pharmacy      String?
-  reason        String?
-  source        String
-  sensitivity   String    @default("standard")
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                 String    @id @default(uuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId          String
+  profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name               String
+  genericName        String?
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem         String?
+  code               String?
+  doseValue          Float?
+  doseUnit           String?
+  doseText           String?
+  route              String?
+  frequencyText      String?
+  status             String // active | paused | completed | stopped | unknown
+  startDate          DateTime?
+  startDatePrecision String    @default("day") // day | month | year
+  stopDate           DateTime?
+  stopDatePrecision  String    @default("day") // day | month | year
+  prescriber         String?
+  pharmacy           String?
+  reason             String?
+  source             String
+  sensitivity        String    @default("standard")
+  notes              String?
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem       String?
+  sourceRecordId     String?
+  sourceUpdatedAt    DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal       Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Allergy {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  allergen      String
-  allergyType   String
-  reaction      String?
-  severity      String
-  firstObserved DateTime?
-  source        String
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                     String    @id @default(uuid())
+  userId                 String
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId              String
+  profile                Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  allergen               String
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem             String?
+  code                   String?
+  allergyType            String
+  status                 String    @default("active") // active | inactive | resolved | unknown
+  verificationStatus     String    @default("unconfirmed") // see Allergy in @familia/domain
+  reaction               String?
+  severity               String
+  firstObserved          DateTime?
+  firstObservedPrecision String    @default("day") // day | month | year
+  source                 String
+  sensitivity            String    @default("standard")
+  notes                  String?
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem           String?
+  sourceRecordId         String?
+  sourceUpdatedAt        DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal           Json?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Immunization {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  name          String
-  administeredAt DateTime?
-  lotNumber     String?
-  notes         String?
-  source        String
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                      String    @id @default(uuid())
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId               String
+  profile                 Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name                    String
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem              String?
+  code                    String?
+  status                  String    @default("completed") // completed | not_done | entered_in_error | unknown
+  administeredAt          DateTime?
+  administeredAtPrecision String    @default("day") // day | month | year
+  lotNumber               String?
+  notes                   String?
+  source                  String
+  sensitivity             String    @default("standard")
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem            String?
+  sourceRecordId          String?
+  sourceUpdatedAt         DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal            Json?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Encounter {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  type          String
-  providerName  String?
-  facilityName  String?
-  location      String?
-  startTime     DateTime?
-  endTime       DateTime?
-  reason        String?
-  notes         String?
-  source        String
-  sensitivity   String    @default("standard")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                 String    @id @default(uuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId          String
+  profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  type               String
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem         String?
+  code               String?
+  status             String    @default("finished") // see Encounter in @familia/domain
+  setting            String    @default("unknown") // clinic | emergency | hospital | virtual | unknown
+  providerName       String?
+  facilityName       String?
+  location           String?
+  startTime          DateTime?
+  startTimePrecision String    @default("time") // time | day | month | year
+  endTime            DateTime?
+  endTimePrecision   String    @default("time") // time | day | month | year
+  reason             String?
+  notes              String?
+  source             String
+  sensitivity        String    @default("standard")
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem       String?
+  sourceRecordId     String?
+  sourceUpdatedAt    DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal       Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   vaultDocuments VaultDocument[]
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
@@ -380,7 +502,8 @@ model CheckIn {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   profileId String
   profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  cadence   String
+  /// Null unless the person said how often they do it.
+  cadence   String?
   scoredAt  DateTime
   physical  Int?
   mental    Int?
@@ -435,6 +558,9 @@ model VaultDocument {
   sensitivity        String     @default("standard")
   extractionState    String     @default("uploaded")
   extractionConfidence Float?
+  /// How often the sweep gave it another turn, and when it last did.
+  requeueCount       Int        @default(0)
+  requeuedAt         DateTime?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 
@@ -443,6 +569,18 @@ model VaultDocument {
   @@index([userId])
   @@index([profileId])
   @@index([extractionState])
+}
+
+/// A file that is being stored, until its document is saved. One that is left has none,
+/// and the sweep deletes it after a day.
+model PendingUpload {
+  storageKey  String    @id
+  /// No relation: the row must outlive the person, or nobody would delete the file.
+  userId      String
+  createdAt   DateTime  @default(now())
+  abandonedAt DateTime?
+
+  @@index([createdAt])
 }
 
 model StagedExtraction {

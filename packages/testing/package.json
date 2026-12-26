@@ -12,12 +12,14 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "lint": "eslint 'src/**/*.{ts,tsx}'",
     "clean": "rm -rf dist"
   },
@@ -27,7 +29,7 @@
   "devDependencies": {
     "@familia/eslint-config": "workspace:*",
     "@familia/tsconfig": "workspace:*",
-    "@types/node": "^20.14.0",
+    "@types/node": "^22.15.0",
     "eslint": "^8.57.0",
     "typescript": "^5.5.4",
     "vitest": "^2.1.1"

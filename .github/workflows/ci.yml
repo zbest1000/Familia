@@ -11,8 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: 20.10.0
+  NODE_VERSION: 22.24.0
   PNPM_VERSION: 9.12.0
+  # No reports to the makers of the build tools.
+  NEXT_TELEMETRY_DISABLED: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+permissions:
+  contents: read
 
 jobs:
   lint-test-build:
@@ -45,21 +51,26 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Use Node ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Release files and test suites
+        # deploy/k8s is valid, agrees with itself and is all in its README's steps,
+        # and no test suite is gone. Needs no cluster. See tools/checks.
+        run: pnpm check:repo
 
       - name: Format check
         run: pnpm format:check
@@ -73,14 +84,177 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Apply database migrations
+        env:
+          # Migrations run as the owner. Prisma needs both variables to be set.
+          DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+        run: pnpm --filter @familia/api prisma migrate deploy
+
       - name: Test
         env:
-          DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          # Tests create their own databases and restricted users on this server.
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
         run: pnpm test
 
       - name: Privacy & consent invariants
         env:
-          DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          # Tests create their own databases and restricted users on this server.
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
         run: pnpm test:invariants
+
+  images:
+    name: Build and start container images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      # Builds the services in the compose file. Nothing is pushed.
+      - name: Build images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
+        with:
+          source: .
+          files: docker-compose.app.yml
+          load: true
+          set: |
+            api.cache-from=type=gha,scope=image-api
+            api.cache-to=type=gha,scope=image-api,ignore-error=true
+            web.cache-from=type=gha,scope=image-web
+            web.cache-to=type=gha,scope=image-web,ignore-error=true
+            ocr-worker.cache-from=type=gha,scope=image-ocr-worker
+            ocr-worker.cache-to=type=gha,scope=image-ocr-worker,ignore-error=true
+            notifier.cache-from=type=gha,scope=image-notifier
+            notifier.cache-to=type=gha,scope=image-notifier,ignore-error=true
+
+      - name: Start images
+        run: deploy/check-images.sh
+
+  fhir-validator:
+    name: FHIR validator
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      VALIDATOR_VERSION: 7.0.11
+      VALIDATOR_SHA256: db028266d7aab261abd72b586aa24e9846600e67f5337439d04a1e2d312ba4ec
+      US_CORE_VERSION: 6.1.0
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Use Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Use Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Write sample bundles
+        # Synthetic records only: one bundle for the US and one for elsewhere,
+        # with every type of record. Allergies and vaccines with an unknown
+        # status are known to be invalid and left out; tests/sample-bundles.ts
+        # in the package says why.
+        run: |
+          pnpm --filter "@familia/fhir..." build
+          pnpm --filter @familia/fhir sample-bundles "$RUNNER_TEMP/bundles"
+
+      - name: Download the HL7 validator
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/validator_cli.jar" \
+            "https://github.com/hapifhir/org.hl7.fhir.core/releases/download/$VALIDATOR_VERSION/validator_cli.jar"
+          echo "$VALIDATOR_SHA256  $RUNNER_TEMP/validator_cli.jar" | sha256sum --check
+
+      - name: Cache FHIR packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.fhir/packages
+          key: fhir-packages-${{ env.VALIDATOR_VERSION }}-us-core-${{ env.US_CORE_VERSION }}
+
+      - name: Validate
+        # Errors fail the job; warnings are only printed. "-tx n/a": no
+        # terminology server, so SNOMED CT, LOINC and similar codes are not
+        # looked up, and the result does not depend on another service.
+        run: |
+          java -jar "$RUNNER_TEMP/validator_cli.jar" \
+            "$RUNNER_TEMP/bundles/us.json" "$RUNNER_TEMP/bundles/international.json" \
+            -version 4.0.1 -ig "hl7.fhir.us.core#$US_CORE_VERSION" -tx n/a
+
+  browser-tests:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: familia
+          POSTGRES_PASSWORD: familia
+          POSTGRES_DB: familia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Use Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter @familia/web exec playwright install --with-deps chromium
+
+      - name: Build the API and the web app
+        run: pnpm turbo run build --filter=@familia/api --filter=@familia/web
+
+      - name: Browser tests
+        env:
+          # They make and remove their own database, users and secrets.
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          REDIS_URL: redis://localhost:6379
+        run: pnpm --filter @familia/web test:e2e

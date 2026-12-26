@@ -1,21 +1,4 @@
-// Metro config tuned for the pnpm monorepo: include workspace roots so Metro
-// can resolve `@familia/*` packages from sibling folders.
-
+// Expo finds the pnpm workspace and sets Metro's folders for it.
 const { getDefaultConfig } = require("expo/metro-config");
-const path = require("node:path");
 
-const projectRoot = __dirname;
-const monorepoRoot = path.resolve(projectRoot, "../..");
-
-const config = getDefaultConfig(projectRoot);
-
-config.watchFolders = [monorepoRoot];
-
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, "node_modules"),
-  path.resolve(monorepoRoot, "node_modules"),
-];
-
-config.resolver.disableHierarchicalLookup = true;
-
-module.exports = config;
+module.exports = getDefaultConfig(__dirname);

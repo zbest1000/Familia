@@ -177,30 +177,27 @@ describe("Universal access invariants", () => {
   // P3: highly-sensitive scopes are non-transitive â€” share_onward always denied.
   it("highly-sensitive scopes are non-transitive (share_onward always denied)", async () => {
     await fc.assert(
-      fc.asyncProperty(
-        fc.constantFrom(...HIGHLY_SENSITIVE_SCOPES),
-        async (scope) => {
-          const grant = makeGrant({
-            preset: "custom",
-            scopes: [scope],
-            purposes: ["share_onward"],
-            allowReDisclosure: true, // even with re-disclosure allowed
-          });
-          const out = await evaluateAccess(
-            {
-              actorUserId: BOB,
-              targetUserId: ALICE,
-              resource: makeResource(scope),
-              purpose: "share_onward",
-              evaluatedAt: NOW,
-            },
-            storeWithGrant(grant),
-          );
-          expect(out.decision).toBe<Decision["decision"]>("deny");
-          expect(out.reason).toBe("highly_sensitive_non_transitive");
-          return true;
-        },
-      ),
+      fc.asyncProperty(fc.constantFrom(...HIGHLY_SENSITIVE_SCOPES), async (scope) => {
+        const grant = makeGrant({
+          preset: "custom",
+          scopes: [scope],
+          purposes: ["share_onward"],
+          allowReDisclosure: true, // even with re-disclosure allowed
+        });
+        const out = await evaluateAccess(
+          {
+            actorUserId: BOB,
+            targetUserId: ALICE,
+            resource: makeResource(scope),
+            purpose: "share_onward",
+            evaluatedAt: NOW,
+          },
+          storeWithGrant(grant),
+        );
+        expect(out.decision).toBe<Decision["decision"]>("deny");
+        expect(out.reason).toBe("highly_sensitive_non_transitive");
+        return true;
+      }),
     );
   });
 
@@ -274,11 +271,13 @@ describe("Universal access invariants", () => {
               purpose,
               evaluatedAt: NOW,
             },
-            storeWithGrant(makeGrant({
-              preset: "full_record",
-              scopes: [scope],
-              purposes: [purpose],
-            })),
+            storeWithGrant(
+              makeGrant({
+                preset: "full_record",
+                scopes: [scope],
+                purposes: [purpose],
+              }),
+            ),
           );
           expect(out.decision).toBe<Decision["decision"]>("deny");
           expect(out.reason).toBe("resource_owner_mismatch");

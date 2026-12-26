@@ -1,22 +1,19 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": [
-    "tsconfig.base.json",
-    ".env",
-    ".env.local"
-  ],
-  "globalEnv": [
-    "NODE_ENV",
-    "CI"
-  ],
+  "globalDependencies": ["tsconfig.base.json", ".env", ".env.local"],
+  "globalEnv": ["NODE_ENV", "CI"],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "@familia/api#prisma:generate"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "prisma:generate": {
+      "cache": false
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["FIELD_KEYS"]
     },
     "lint": {
       "outputs": [],
@@ -24,15 +21,46 @@
     },
     "typecheck": {
       "outputs": [],
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "@familia/api#prisma:generate"]
     },
     "test": {
       "outputs": ["coverage/**"],
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "@familia/api#prisma:generate"],
+      "env": [
+        "DATABASE_URL",
+        "SYSTEM_DATABASE_URL",
+        "WORKER_DATABASE_URL",
+        "MIGRATION_DATABASE_URL",
+        "REDIS_URL"
+      ]
+    },
+    "@familia/api#test": {
+      "outputs": ["coverage/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../services/ocr-pipeline/src/**",
+        "../../services/notifier/src/**",
+        "../../tools/seed/src/**"
+      ],
+      "dependsOn": ["^build", "@familia/api#prisma:generate"],
+      "env": [
+        "DATABASE_URL",
+        "SYSTEM_DATABASE_URL",
+        "WORKER_DATABASE_URL",
+        "MIGRATION_DATABASE_URL",
+        "REDIS_URL"
+      ]
     },
     "test:invariants": {
       "outputs": [],
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "@familia/api#prisma:generate"],
+      "env": [
+        "DATABASE_URL",
+        "SYSTEM_DATABASE_URL",
+        "WORKER_DATABASE_URL",
+        "MIGRATION_DATABASE_URL",
+        "REDIS_URL"
+      ]
     },
     "clean": {
       "cache": false

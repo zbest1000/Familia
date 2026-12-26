@@ -1,7 +1,7 @@
-import { ScrollView, StyleSheet } from "react-native";
-
+import { t } from "@familia/copy";
 import { color, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
+import { ScrollView, StyleSheet } from "react-native";
 
 export function InsightsScreen() {
   return (
@@ -10,15 +10,9 @@ export function InsightsScreen() {
       contentContainerStyle={styles.container}
     >
       <Text variant="h1">Insights</Text>
-      <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        Summaries from your check-ins, wearables, and records.
-      </Text>
 
       <Card style={{ marginTop: space.s5 }}>
-        <Text variant="h3">Not enough data yet</Text>
-        <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          After about a week of check-ins, summaries will appear here.
-        </Text>
+        <Text emphasis="secondary">{t("en", "insights.notAvailable")}</Text>
       </Card>
     </ScrollView>
   );

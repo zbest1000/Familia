@@ -21,6 +21,7 @@ The architecture must support:
 ## 2. High-Level Components
 
 ### 2.1 Client Applications
+
 - iOS app
 - Android app
 - Web app
@@ -28,9 +29,11 @@ The architecture must support:
 - Future admin/compliance portal
 
 ### 2.2 API Gateway
+
 Central entry point for all client requests.
 
 Responsibilities:
+
 - Request routing
 - Rate limiting
 - Authentication verification
@@ -40,7 +43,9 @@ Responsibilities:
 - Payload validation
 
 ### 2.3 Identity Service
+
 Handles:
+
 - User registration
 - Login
 - MFA
@@ -51,9 +56,11 @@ Handles:
 - Account recovery
 
 ### 2.4 Consent and Policy Engine
+
 The most critical backend service.
 
 Responsibilities:
+
 - Evaluate access requests
 - Store grants and revocations
 - Apply relationship-based rules
@@ -63,9 +70,11 @@ Responsibilities:
 - Provide consent previews in UI
 
 ### 2.5 Family Graph Service
+
 Stores and manages relationship structure.
 
 Responsibilities:
+
 - Family tree modeling
 - Biological and social relationship separation
 - Invite links
@@ -75,15 +84,18 @@ Responsibilities:
 - Graph traversal for alert targeting
 
 Recommended database:
+
 - Neo4j
 - Amazon Neptune
 - ArangoDB
 - PostgreSQL with graph extension for early MVP
 
 ### 2.6 Health Data Service
+
 Stores structured health records.
 
 Responsibilities:
+
 - Conditions
 - Medications
 - Allergies
@@ -98,12 +110,15 @@ Responsibilities:
 - User-entered data
 
 Recommended database:
+
 - PostgreSQL
 
 ### 2.7 Time-Series Health Signal Service
+
 Stores high-volume wearable/IoT signals.
 
 Responsibilities:
+
 - Heart rate
 - HRV
 - Steps
@@ -116,14 +131,17 @@ Responsibilities:
 - Future IoT feeds
 
 Recommended database:
+
 - TimescaleDB
 - InfluxDB
 - ClickHouse for analytical scale
 
 ### 2.8 Document Vault Service
+
 Stores encrypted files.
 
 Responsibilities:
+
 - Uploads
 - Metadata
 - OCR pipeline
@@ -134,14 +152,17 @@ Responsibilities:
 - Provenance tracking
 
 Recommended storage:
+
 - S3-compatible object storage
 - MinIO for self-hosted/dev
 - AWS S3/GCP/Azure Blob for cloud
 
 ### 2.9 Ingestion Service
+
 Handles all external data sources.
 
 Input types:
+
 - Apple Health exports
 - Google Fit / Health Connect
 - FHIR APIs
@@ -152,6 +173,7 @@ Input types:
 - Future DNA files
 
 Responsibilities:
+
 - Source connection
 - Data validation
 - Deduplication
@@ -160,9 +182,11 @@ Responsibilities:
 - Queue-based processing
 
 ### 2.10 Normalization Engine
+
 Transforms source data into FAMILIA canonical health model.
 
 Responsibilities:
+
 - Unit conversion
 - Date normalization
 - Terminology mapping
@@ -172,6 +196,7 @@ Responsibilities:
 - Source reliability scoring
 
 Examples:
+
 - mg/dL to mmol/L where appropriate
 - LOINC mapping for labs
 - RxNorm mapping for medications
@@ -179,9 +204,11 @@ Examples:
 - FHIR resource normalization
 
 ### 2.11 Notification and Alert Service
+
 Handles alerts, invites, reminders, and check-in prompts.
 
 Channels:
+
 - In-app
 - Push notification
 - Email
@@ -189,6 +216,7 @@ Channels:
 - Emergency workflows later
 
 Responsibilities:
+
 - Context-aware message generation
 - Recipient-specific templates
 - User approval workflow
@@ -197,9 +225,11 @@ Responsibilities:
 - Audit logging
 
 ### 2.12 AI Digital Twin Service
+
 Generates summaries and insights.
 
 Responsibilities:
+
 - Daily/weekly/monthly summaries
 - Visit summaries
 - Timeline extraction
@@ -210,9 +240,11 @@ Responsibilities:
 - Record organization assistance
 
 ### 2.13 Audit Logging Service
+
 Central immutable event log.
 
 Captures:
+
 - Login attempts
 - Data access
 - Data updates
@@ -225,6 +257,7 @@ Captures:
 - Emergency access events
 
 Recommended:
+
 - Append-only event store
 - Write-once retention option
 - Tamper-evident hashing
@@ -232,6 +265,7 @@ Recommended:
 ## 3. Data Flow
 
 ### 3.1 Wearable Data Flow
+
 1. Mobile app receives data from device ecosystem.
 2. App sends authorized payload to ingestion service.
 3. Ingestion service validates payload.
@@ -241,6 +275,7 @@ Recommended:
 7. Consent engine controls who can view.
 
 ### 3.2 Medical Record Import Flow
+
 1. User uploads PDF or connects provider.
 2. File enters document vault.
 3. OCR/extraction pipeline reads document.
@@ -250,6 +285,7 @@ Recommended:
 7. File remains linked as source/provenance.
 
 ### 3.3 Family Invite Flow
+
 1. User generates 10-minute invite link.
 2. Invite token is stored with expiry and intended relationship.
 3. Recipient opens link.
@@ -260,6 +296,7 @@ Recommended:
 8. Consent rules are applied.
 
 ### 3.4 Alert Flow
+
 1. Health event occurs or user creates alert.
 2. User selects recipients or group.
 3. Consent engine validates allowed recipients.
@@ -285,6 +322,7 @@ FAMILIA should use asynchronous events for:
 - Wearable batch ingested
 
 Recommended event broker:
+
 - Kafka for large scale
 - RabbitMQ for MVP
 - NATS for lightweight eventing
@@ -297,6 +335,7 @@ Do not allow direct database access across services.
 Each service owns its data.
 
 Example:
+
 - Consent Service owns consent records.
 - Graph Service owns relationships.
 - Health Data Service owns health records.
@@ -305,6 +344,7 @@ Example:
 ## 6. Deployment Tiers
 
 ### MVP
+
 - Monorepo
 - Modular backend
 - PostgreSQL
@@ -313,6 +353,7 @@ Example:
 - Docker Compose
 
 ### Growth Stage
+
 - Microservices
 - Separate databases
 - Event broker
@@ -321,6 +362,7 @@ Example:
 - Observability stack
 
 ### Regulated/Enterprise Stage
+
 - HIPAA-aligned cloud environment
 - BAA-supported vendors
 - Security monitoring
@@ -331,11 +373,13 @@ Example:
 ## 7. Recommended Initial Tech Stack
 
 ### Frontend
+
 - React Native for mobile
 - React / Next.js for web
 - TypeScript
 
 ### Backend
+
 - Node.js / NestJS or Python FastAPI
 - PostgreSQL
 - Redis
@@ -344,12 +388,14 @@ Example:
 - TimescaleDB for time-series
 
 ### AI
+
 - Separate AI service
 - Retrieval-augmented generation over user-approved records
 - Strict safety filters
 - No autonomous diagnosis
 
 ### DevOps
+
 - Docker
 - Docker Compose for MVP
 - GitHub Actions

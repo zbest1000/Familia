@@ -9,52 +9,42 @@ export type HostileFamilyCheck = {
 export const HOSTILE_FAMILY_CHECKLIST: ReadonlyArray<HostileFamilyCheck> = [
   {
     id: "coercive_partner_monitoring",
-    question:
-      "Could a coercive partner use this flow to monitor the user?",
+    question: "Could a coercive partner use this flow to monitor the user?",
   },
   {
     id: "leak_sensitive_to_family",
-    question:
-      "Could this flow leak sensitive entries to family the user did not intend?",
+    question: "Could this flow leak sensitive entries to family the user did not intend?",
   },
   {
     id: "revocation_notifies_third_party",
-    question:
-      "Does revocation in this flow notify a third party in a damaging way?",
+    question: "Does revocation in this flow notify a third party in a damaging way?",
   },
   {
     id: "single_user_per_device",
-    question:
-      "Does this flow assume only one user per device?",
+    question: "Does this flow assume only one user per device?",
   },
   {
     id: "safest_exit_three_taps",
-    question:
-      "Is the safest exit accessible in 3 taps from the home screen?",
+    question: "Is the safest exit accessible in 3 taps from the home screen?",
   },
   {
     id: "viral_screenshot_test",
-    question:
-      "If a screenshot of this flow ended up on Twitter, would we be embarrassed?",
+    question: "If a screenshot of this flow ended up on Twitter, would we be embarrassed?",
   },
   {
     id: "ai_no_diagnosis",
-    question:
-      "Does the AI-generated content in this flow include anything diagnostic?",
+    question: "Does the AI-generated content in this flow include anything diagnostic?",
   },
   {
     id: "preview_matches_delivered",
-    question:
-      "Does the message preview match the actual delivered message exactly?",
+    question: "Does the message preview match the actual delivered message exactly?",
   },
   {
     id: "audit_log_captures",
-    question:
-      "Does the audit log capture this flow's actions?",
+    question: "Does the audit log capture this flow's actions?",
   },
   {
     id: "recipient_designed_too",
-    question:
-      "Is the recipient's experience as carefully designed as the sender's?",
+    question: "Is the recipient's experience as carefully designed as the sender's?",
   },
 ];

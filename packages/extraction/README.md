@@ -9,4 +9,5 @@ See [docs/06_DATA_INGESTION_PLAYBOOK.md](../../docs/06_DATA_INGESTION_PLAYBOOK.m
 ## Resilience contract
 
 - Pure schemas — no runtime deps beyond zod.
-- The worker that produces these is async and fault-tolerant: failures retry per [docs/16](../../docs/16_RESILIENCE_AND_DISTRIBUTED_ARCHITECTURE.md) §5.
+- Nothing in the repository uses them yet, the one for lab values included: the worker writes a simpler shape (`services/ocr-pipeline/src/answer.ts`), without lab values.
+- The worker is async and fault-tolerant: failures retry per [docs/16](../../docs/16_RESILIENCE_AND_DISTRIBUTED_ARCHITECTURE.md) §5.

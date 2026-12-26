@@ -2,19 +2,24 @@
 # API service — multi-stage build.
 #
 # Stage 1 (builder): Node + pnpm, install all workspace deps so workspace:*
-# links resolve, run prisma generate (which downloads native query engines),
+# links resolve, run prisma generate (which downloads the native query engine
+# that matches the OpenSSL it finds, so both stages share one base with it),
 # build the API and its workspace dependencies. Then `pnpm deploy` produces
 # a self-contained subtree with only what the API needs at runtime.
 #
-# Stage 2 (runtime): node:20-bookworm-slim with the deploy bundle plus
-# OpenSSL for prisma's runtime engines. Migrations run as a separate
-# K8s Job (deploy/k8s/migrate-job.yaml), not at boot — the container
-# boots straight into the Nest server.
+# Stage 2 (runtime): the same base with the deploy bundle. Migrations run as
+# a separate K8s Job (deploy/k8s/10-migrate-job.yaml), not at boot — the
+# container boots straight into the Nest server.
 
-FROM node:20-bookworm-slim AS base
+FROM node:22.24.0-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
+# Prisma picks its engine by the OpenSSL version, so build and runtime share this
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    openssl \
+    ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 
 # ───────────────────────── builder ─────────────────────────
 FROM base AS build
@@ -30,43 +35,48 @@ COPY services ./services
 COPY tools ./tools
 
 # Install with frozen lockfile so the build is reproducible
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+# The pnpm store also keeps the engine that Prisma's install script picked. Images
+# without OpenSSL get another engine, so they must not share this cache.
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store pnpm install --frozen-lockfile
 
 # Copy API source after deps so changes here don't bust the install layer
 COPY apps/api ./apps/api
 
-# Generate prisma client + native engines for the build platform
+# The build needs the generated client's types
 RUN pnpm --filter @familia/api prisma:generate
 
 # Build API and its workspace deps
 RUN pnpm --filter @familia/api... build
 
-# Produce a self-contained subtree with only prod deps
-RUN pnpm --filter @familia/api deploy --prod /deploy
+# Produce a self-contained subtree with only prod deps. This is a fresh install,
+# so its Prisma client is not generated yet.
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store \
+  pnpm --filter @familia/api deploy --prod /deploy
 
-# Re-run prisma generate inside the deploy folder so the engines end up
-# at /deploy/node_modules/.prisma/client/. The post-deploy generate is
-# best-effort: if the workspace already has the client built it's a no-op.
-RUN cd /deploy && npx --yes prisma@5.22.0 generate --schema=prisma/schema.prisma 2>/dev/null || true
+# Generate the client that ships. Prisma writes it to the node_modules nearest
+# to the schema, so this must use the copy inside /deploy.
+RUN pnpm --filter @familia/api prisma generate --schema=/deploy/prisma/schema.prisma
+
+# Fail here, not in production, if either engine is for another OpenSSL version
+RUN ls /deploy/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*-openssl-3.0.x \
+  /deploy/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/libquery_engine-*-openssl-3.0.x.so.node
 
 # ───────────────────────── runtime ─────────────────────────
 FROM base AS runtime
 WORKDIR /app
 
-# OpenSSL for prisma engines, curl for healthcheck, tini for clean signal
-# handling on pod eviction
+# curl for healthcheck, tini for clean signal handling on pod eviction
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    openssl \
-    ca-certificates \
     curl \
     tini \
   && rm -rf /var/lib/apt/lists/*
 
+# Includes prisma/ (schema + migrations) and the Prisma CLI for the migration Job
 COPY --from=build /deploy ./
-# Prisma schema + migrations ship so the migration Job can apply them
-COPY --from=build /repo/apps/api/prisma ./prisma
 
+# CHECKPOINT_DISABLE: the migration Job starts Prisma, which would report to its maker
 ENV NODE_ENV=production \
+    CHECKPOINT_DISABLE=1 \
     PORT=3000 \
     NODE_OPTIONS="--enable-source-maps"
 

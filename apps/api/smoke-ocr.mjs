@@ -40,15 +40,15 @@ async function signinMaya() {
     body: JSON.stringify({ email: "maya@familia-dev.example.com" }),
   });
   const start = await startRes.json();
-  // Read OTP from API stderr file written by the run script.
+  // Read the code from the API's output, which needs DEV_PRINT_OTP=1.
   const log = readFileSync(
     "C:/Users/Baguocha/AppData/Local/Temp/familia-api.out",
     "utf8",
   );
-  const m = /purpose=signin email=maya@familia-dev.example.com code=(\d{6})/g.exec(log);
+  const m = /purpose=signin code=(\d{8})/g.exec(log);
   // grep all matches and use the LAST one (most recent challenge)
   let lastCode = null;
-  const re = /purpose=signin email=maya@familia-dev.example.com code=(\d{6})/g;
+  const re = /purpose=signin code=(\d{8})/g;
   let mm;
   while ((mm = re.exec(log)) !== null) lastCode = mm[1];
   if (!lastCode) throw new Error("no OTP in API log");
@@ -105,12 +105,6 @@ if (detail.extraction) {
   console.log(`  textLayerSource: ${e.data?.textLayerSource}`);
   console.log(`  rawTextLength: ${e.data?.rawTextLength}`);
   console.log(`  durationMs: ${e.data?.durationMs}`);
-  console.log("  analytes:");
-  for (const a of e.data?.analytes ?? []) {
-    console.log(
-      `    - ${a.name}: ${a.value}${a.unit ? " " + a.unit : ""} [flag=${a.flag}, conf=${a.confidence}]`,
-    );
-  }
 } else {
   console.log("(no staged extraction)");
 }

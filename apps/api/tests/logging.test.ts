@@ -1,0 +1,482 @@
+// What must never reach the logs or the audit trail.
+
+import { join } from "node:path";
+
+import { ConsoleLogger, Logger } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { TotpService } from "../src/auth/totp.service";
+import { SystemDbService } from "../src/common/system-db.service";
+import { ConditionsService } from "../src/health-records/conditions.service";
+
+import { createTestApp } from "./support/app";
+import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
+import { startFakeSes, type FakeSes } from "./support/fake-ses";
+import { appCode } from "./support/sign-in";
+
+import type { INestApplication } from "@nestjs/common";
+
+const EMAIL = "zebra-person@example.com";
+const originalEnv = { ...process.env };
+
+// Eight digits, as typed or as shown in the email: 12345678 or 1234-5678. The
+// second must stand alone, because an ID can contain digits like that.
+const PLAIN_CODE = /\b\d{8}\b/;
+const GROUPED_CODE = /(?<![\w-])\d{4}-\d{4}(?![\w-])/;
+
+let db: TestDb;
+let ses: FakeSes;
+let owner: PrismaClient;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  ses = await startFakeSes();
+  owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+});
+
+afterAll(async () => {
+  await owner?.$disconnect();
+  await ses?.close();
+  await db?.drop();
+});
+
+/** Everything written while a new app starts, runs `fn` and stops, at any level. */
+async function captureLogs(
+  env: Record<string, string>,
+  fn: (app: INestApplication) => Promise<void>,
+): Promise<string> {
+  const lines: string[] = [];
+  const record = (...args: unknown[]) => {
+    lines.push(args.map((a) => (a instanceof Error ? a.stack : JSON.stringify(a))).join(" "));
+    return true;
+  };
+  const spies = [
+    ...(["log", "info", "warn", "error", "debug"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(record),
+    ),
+    vi.spyOn(process.stdout, "write").mockImplementation(record),
+    vi.spyOn(process.stderr, "write").mockImplementation(record),
+  ];
+  Object.assign(process.env, ses.env, env);
+  const logger = {
+    verbose: record,
+    debug: record,
+    log: record,
+    warn: record,
+    error: record,
+    fatal: record,
+  };
+  let app: INestApplication | undefined;
+  try {
+    app = await createTestApp(db, logger);
+    await fn(app);
+  } finally {
+    await app?.close();
+    process.env = { ...originalEnv };
+    for (const spy of spies) spy.mockRestore();
+    Logger.overrideLogger(new ConsoleLogger());
+  }
+  return lines.join("\n");
+}
+
+it("never logs the code, email body or a condition name", async () => {
+  const secrets: string[] = [];
+  const logs = await captureLogs({}, async (app) => {
+    const post = (path: string, body: object, bearer = "") =>
+      request(app.getHttpServer()).post(path).set("Authorization", `Bearer ${bearer}`).send(body);
+
+    const signup = await post("/auth/signup/start", { email: EMAIL }).expect(200);
+    const { challengeId } = signup.body;
+    // Emails show it in two groups.
+    const code = ses.lastCode().replace("-", "");
+    const wrong = code === "00000000" ? "00000001" : "00000000";
+    await post("/auth/signup/verify", { challengeId, code: wrong, firstName: "Zed" }).expect(401);
+    const { body: session } = await post("/auth/signup/verify", {
+      challengeId,
+      code,
+      firstName: "Zed",
+    }).expect(200);
+    secrets.push(code, ses.lastCode(), session.accessToken, session.refreshToken);
+
+    const bearer = session.accessToken;
+    const created = await post(
+      "/health/conditions",
+      { name: "Zebra-condition", notes: "Zebra-notes" },
+      bearer,
+    ).expect(201);
+    await post("/health/medications", { name: "Zebra-medication" }, bearer).expect(201);
+    await request(app.getHttpServer())
+      .patch(`/health/conditions/${created.body.id}`)
+      .set("Authorization", `Bearer ${bearer}`)
+      .send({ name: "Zebra-condition-2" })
+      .expect(200);
+
+    // The second step: its secret, its codes and the new-device email.
+    const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);
+    await post(
+      "/auth/totp/confirm",
+      { setupId: setup.setupId, code: appCode(setup.secret) },
+      bearer,
+    ).expect(204);
+    const signin = await post("/auth/signin/start", { email: EMAIL }).expect(200);
+    const first = await post("/auth/signin/verify", {
+      challengeId: signin.body.challengeId,
+      code: ses.lastCode(),
+    }).expect(200);
+    const [recovery = ""] = setup.recoveryCodes as string[];
+    await post("/auth/signin/second-step", {
+      challengeId: first.body.challengeId,
+      code: recovery,
+    }).expect(200);
+    await vi.waitFor(() =>
+      expect(ses.requests.filter((r) => r.subject.includes("new device"))).toHaveLength(1),
+    );
+    secrets.push(setup.secret, setup.uri, ...(setup.recoveryCodes as string[]));
+    secrets.push(...(setup.recoveryCodes as string[]).map((c) => c.replaceAll("-", "")));
+
+    // The link that undoes it: used, and then refused.
+    const link = ses.requests.map((r) => /undo-second-step#([\w-]+)/.exec(r.text)?.[1]);
+    const token = link.find(Boolean) ?? "";
+    expect(token).toHaveLength(43);
+    secrets.push(token);
+    await post("/auth/totp/undo", { token }).expect(204);
+    await post("/auth/totp/undo", { token }).expect(400);
+
+    await post("/auth/signin/start", { email: "zebra-nobody@example.com" }).expect(200);
+    // The email service's error names the address.
+    ses.reply = "reject";
+    await post("/auth/signin/start", { email: EMAIL }).expect(503);
+    ses.reply = "ok";
+  });
+
+  // Proof that the capture works, at startup and later.
+  expect(logs).toContain("email: sending through SES");
+  expect(logs).toContain("email not sent: MessageRejected");
+
+  expect(logs).not.toMatch(PLAIN_CODE);
+  expect(logs).not.toMatch(GROUPED_CODE);
+  expect(logs).not.toMatch(/zebra/i);
+  expect(logs).not.toContain("@");
+  for (const { text } of ses.requests) expect(logs).not.toContain(text.split("\n")[0]);
+  for (const secret of secrets) expect(logs).not.toContain(secret);
+
+  const audit = await owner.auditEntry.findMany();
+  for (const secret of secrets) expect(JSON.stringify(audit)).not.toContain(secret);
+  expect(audit.length).toBeGreaterThan(3);
+  expect(JSON.stringify(audit)).not.toMatch(/zebra/i);
+  expect(audit.find((e) => e.eventType === "record.updated")?.metadata).toEqual({
+    kind: "condition",
+    changedKeys: ["name"],
+  });
+});
+
+describe("an unexpected error", () => {
+  const CODE = "73914682";
+  const PLANTED = `Zebra ${EMAIL} ${CODE}`;
+  const ID = "7b7b7b7b-1111-4222-8333-444455556666"; // of a record, in the address
+  const meta = { target: [PLANTED], modelName: PLANTED, error: PLANTED, cause: PLANTED };
+  const known = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError(PLANTED, { code, clientVersion: PLANTED, meta });
+  /** Planted wherever an error can carry a value. */
+  const plant = (err: Error, more: object = {}) =>
+    Object.assign(err, { stack: `Error: ${PLANTED}\n    at ${PLANTED}`, meta }, more);
+
+  /** What the API answers and logs when `fail` happens in a request. */
+  async function failing(fail: (app: INestApplication) => Promise<never>) {
+    let res: request.Response | undefined;
+    const logs = await captureLogs({}, async (app) => {
+      vi.spyOn(app.get(TotpService), "undo").mockImplementation(() => fail(app));
+      res = await request(app.getHttpServer())
+        .post(`/auth/totp/undo?name=${encodeURIComponent(PLANTED)}`)
+        .set("X-Request-Id", PLANTED)
+        .set("User-Agent", PLANTED)
+        .send({ token: "Z".repeat(43) });
+    });
+    const lines = logs.split("\n").filter((line) => line.includes("request failed"));
+    return { logs, lines, status: res?.status, body: res?.body, id: res?.get("X-Request-Id") };
+  }
+
+  it.each([
+    ["a Prisma error", plant(known("P2002")), "PrismaClientKnownRequestError", "P2002"],
+    [
+      "a Prisma validation error",
+      plant(new Prisma.PrismaClientValidationError(PLANTED, { clientVersion: PLANTED })),
+      "PrismaClientValidationError",
+      "none",
+    ],
+    ["a plain Error", plant(new Error(PLANTED)), "Error", "none"],
+    [
+      "an Error with other names and codes",
+      plant(new Error(PLANTED), { name: PLANTED, code: CODE, constructor: { name: PLANTED } }),
+      "Error",
+      "none",
+    ],
+    [
+      "a system error",
+      plant(new Error(PLANTED), { code: "ECONNREFUSED" }),
+      "Error",
+      "ECONNREFUSED",
+    ],
+    ["something that is no Error", PLANTED, "none", "none"],
+  ])("leaves one line with no personal data: %s", async (_name, err, kind, code) => {
+    const { logs, lines, status, body, id } = await failing(() => Promise.reject(err as Error));
+    expect([status, body]).toEqual([500, { error: "internal_error" }]);
+    expect(id).toMatch(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(
+      `request failed: status=500 class=${kind} code=${code} request=${id} route=POST /auth/totp/undo`,
+    );
+    expect(logs).not.toMatch(/zebra/i);
+    expect(logs).not.toContain("@");
+    expect(logs).not.toContain(CODE);
+    expect(logs).not.toContain("ZZZZ");
+  });
+
+  it("names the pattern of the route, and not the address", async () => {
+    const logs = await captureLogs({}, async (app) => {
+      const http = request(app.getHttpServer());
+      const email = "zebra-pattern@example.com";
+      const { body: start } = await http.post("/auth/signup/start").send({ email }).expect(200);
+      const { body: session } = await http
+        .post("/auth/signup/verify")
+        .send({ challengeId: start.challengeId, code: ses.lastCode(), firstName: "Zed" })
+        .expect(200);
+      vi.spyOn(app.get(ConditionsService), "update").mockRejectedValue(plant(new Error(PLANTED)));
+      await http
+        .patch(`/health/conditions/${ID}?name=Zebra`)
+        .set("Authorization", `Bearer ${session.accessToken}`)
+        .send({ name: "Zebra-condition" })
+        .expect(500);
+    });
+    expect(logs).toContain("route=PATCH /health/conditions/:id");
+    expect(logs).not.toContain(ID);
+    expect(logs).not.toMatch(/zebra/i);
+  });
+
+  it("answers 503 only when nothing can have been changed", async () => {
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const busy = "Unable to start a transaction in the given time.";
+    const noStart = new Prisma.PrismaClientKnownRequestError(PLANTED, {
+      code: "P2028",
+      clientVersion: "",
+      meta: { error: busy },
+    });
+    for (const err of [noStart, known("P2024")]) {
+      const { lines, logs, status, body } = await failing(() => Promise.reject(err));
+      expect([status, body]).toEqual([503, { error: "try_again" }]);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(`status=503 class=PrismaClientKnownRequestError code=${err.code}`);
+      expect(logs).not.toMatch(/zebra/i);
+    }
+
+    // Prisma's own errors, with the same code, for a query after the end and for
+    // a commit that took too long, which Postgres can still have saved.
+    const lateQuery = async (app: INestApplication) => {
+      const client = app.get(SystemDbService);
+      const ended = await client.$transaction((tx) => Promise.resolve([tx] as const));
+      await ended[0].user.count();
+      throw new Error("not reached");
+    };
+    const slow = async (app: INestApplication) => {
+      await app.get(SystemDbService).$transaction(() => sleep(300), { timeout: 50 });
+      throw new Error("not reached");
+    };
+    for (const fail of [lateQuery, slow]) {
+      const { lines, status, body } = await failing(fail);
+      expect([status, body]).toEqual([500, { error: "internal_error" }]);
+      expect(lines[0]).toContain("status=500 class=PrismaClientKnownRequestError code=P2028");
+    }
+  });
+});
+
+it("prints the code, but no address, and sends no email with DEV_PRINT_OTP=1", async () => {
+  const emailsBefore = ses.requests.length;
+  const logs = await captureLogs({ SES_REGION: "", DEV_PRINT_OTP: "1" }, async (app) => {
+    for (const email of [EMAIL, "zebra-other@example.com"]) {
+      await request(app.getHttpServer()).post("/auth/signin/start").send({ email }).expect(200);
+    }
+  });
+  expect(logs.match(/purpose=signin code=\d{8}\b/g)).toHaveLength(1);
+  expect(logs).toContain("no account");
+  expect(logs).not.toMatch(/zebra/i);
+  expect(ses.requests).toHaveLength(emailsBefore);
+});
+
+it("does not pretend to send when email is not configured", async () => {
+  const logs = await captureLogs({ SES_REGION: "" }, async (app) => {
+    await request(app.getHttpServer())
+      .post("/auth/signin/start")
+      .send({ email: EMAIL })
+      .expect(503, { error: "email_unavailable" });
+  });
+  expect(logs).not.toMatch(PLAIN_CODE);
+  expect(logs).not.toMatch(GROUPED_CODE);
+  expect(logs).not.toMatch(/zebra/i);
+});
+
+it("leaves nothing about someone's health in existing audit entries", async () => {
+  const user = await owner.user.findFirstOrThrow({ where: { email: EMAIL } });
+  type Old = {
+    eventType: string;
+    fromState?: string | null;
+    toState?: string | null;
+    metadata: object | string;
+  };
+  const add = (old: Old) =>
+    owner.auditEntry.create({
+      data: {
+        subjectId: "old",
+        targetUserId: user.id,
+        policyVersion: "old",
+        requestSource: "api",
+        clientIp: "192.0.2.1",
+        ...old,
+      },
+    });
+  const scrub = () =>
+    runPrismaCli(
+      [
+        "db",
+        "execute",
+        "--schema",
+        "prisma/schema.prisma",
+        "--file",
+        join("prisma/migrations", "20261227020000_scrub_audit_names", "migration.sql"),
+      ],
+      db.ownerUrl,
+    );
+
+  // What each one was, as the code before wrote it, and all that may change.
+  const entries: [Old, Partial<Old>][] = [
+    [
+      {
+        eventType: "record.created",
+        toState: "in_remission",
+        metadata: { kind: "condition", name: "Zebra-condition" },
+      },
+      { toState: "saved", metadata: { kind: "condition" } },
+    ],
+    [
+      {
+        eventType: "record.updated",
+        fromState: "active",
+        toState: "in_remission",
+        metadata: { kind: "condition", changedKeys: ["name"] },
+      },
+      { fromState: "saved", toState: "saved" },
+    ],
+    [
+      {
+        eventType: "record.soft_deleted",
+        fromState: "paused",
+        toState: "stopped",
+        metadata: { kind: "medication", name: "Zebracillin" },
+      },
+      { fromState: "saved", toState: "removed", metadata: { kind: "medication" } },
+    ],
+    [
+      {
+        eventType: "document.uploaded",
+        toState: "uploaded",
+        metadata: { kind: "genetic_report", sizeBytes: 1 },
+      },
+      { metadata: { sizeBytes: 1 } },
+    ],
+    [
+      { eventType: "document.downloaded", metadata: { kind: "imaging", backend: "s3" } },
+      { metadata: { backend: "s3" } },
+    ],
+    [
+      {
+        eventType: "document.reviewed",
+        fromState: "ready_for_review",
+        toState: "accepted",
+        metadata: { kind: "lab_result", decision: "accepted" },
+      },
+      { metadata: { decision: "accepted" } },
+    ],
+    [
+      {
+        eventType: "export.generated",
+        toState: "generated",
+        metadata: { format: "pdf", reason: "zebra pain", counts: { conditions: 2 } },
+      },
+      { metadata: { format: "pdf" } },
+    ],
+    [
+      {
+        eventType: "record.created",
+        toState: "ingested",
+        metadata: { kind: "wearable_sample_batch", count: 3, metrics: ["blood_glucose"] },
+      },
+      { metadata: { kind: "wearable_sample_batch", count: 3 } },
+    ],
+    [
+      {
+        eventType: "alert.sent",
+        fromState: "queued",
+        toState: "sent",
+        metadata: { type: "hereditary_risk", recipientCount: 1, skipped: 0 },
+      },
+      { metadata: { recipientCount: 1, skipped: 0 } },
+    ],
+    [
+      {
+        eventType: "alert.delivered",
+        fromState: "queued",
+        toState: "delivered",
+        metadata: {
+          variantKey: "alert.hereditary.nonBiological",
+          relationshipClass: "non_biological",
+        },
+      },
+      { metadata: {} },
+    ],
+    // Nothing about health.
+    [{ eventType: "record.created", metadata: { kind: "medication", genericName: "kept" } }, {}],
+    [{ eventType: "record.created", toState: "saved", metadata: { kind: "check_in" } }, {}],
+    [
+      {
+        eventType: "comanager.removed",
+        fromState: "active",
+        toState: "removed",
+        metadata: { type: "cousin", cascadedGrants: 0 },
+      },
+      {},
+    ],
+    [
+      {
+        eventType: "consent.access_evaluated",
+        toState: "allow",
+        metadata: { reason: "self", scope: "conditions" },
+      },
+      {},
+    ],
+    [
+      {
+        eventType: "consent.revoked",
+        fromState: "active",
+        toState: "revoked",
+        metadata: { reason: "relationship_removed" },
+      },
+      {},
+    ],
+    // Not objects, so there is no "name" key to remove.
+    [{ eventType: "record.created", metadata: ["name"] }, {}],
+    [{ eventType: "record.created", metadata: "name" }, {}],
+  ];
+  const before = [];
+  for (const [old] of entries) before.push(await add(old));
+
+  // A second time changes nothing more.
+  for (let run = 0; run < 2; run++) {
+    await scrub();
+    for (const [i, row] of before.entries()) {
+      expect(await owner.auditEntry.findUniqueOrThrow({ where: { eventId: row.eventId } })).toEqual(
+        { ...row, ...entries.at(i)?.[1] },
+      );
+    }
+  }
+});

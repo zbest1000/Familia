@@ -1,4 +1,6 @@
+import { TEXT_LIMITS } from "@familia/domain";
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -10,25 +12,26 @@ import {
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
-import type { Request } from "express";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+import { UploadInterceptor } from "../common/refused-body";
+import { requestMeta } from "../common/request-meta";
+
 import { ALLOWED_KINDS, VaultService } from "./vault.service";
+
+import type { RequestUser } from "../auth/auth.types";
+import type { Request } from "express";
 
 const UploadDto = z.object({
   kind: z.enum(ALLOWED_KINDS).default("generic_medical"),
-  title: z.string().max(200).optional(),
+  title: z.string().max(TEXT_LIMITS.documentTitle).optional(),
 });
 
-const MAX_BYTES = 25 * 1024 * 1024; // 25 MB; tight enough for sane OCR
-
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? fwd[0] ?? null : fwd?.split(",")[0]?.trim() ?? req.ip ?? null;
-}
+// 25 MB; tight enough for sane OCR. The same as MAX_DOCUMENT_BYTES in the SDK,
+// which the web app checks. Both Ingresses and the web server allow 1 MB more, for
+// the form around the file.
+const MAX_BYTES = 25 * 1024 * 1024;
 
 @UseGuards(AuthGuard)
 @Controller("vault/documents")
@@ -37,7 +40,7 @@ export class VaultController {
 
   @Post()
   @UseInterceptors(
-    FileInterceptor("file", {
+    UploadInterceptor("file", {
       limits: { fileSize: MAX_BYTES, files: 1 },
     }),
   )
@@ -48,24 +51,26 @@ export class VaultController {
     @Body() body: unknown,
     @Req() req: Request,
   ) {
-    if (!file) {
-      throw new Error("missing file (multipart field 'file' required)");
-    }
+    if (!file) throw new BadRequestException({ error: "missing_file" });
     const dto = UploadDto.parse(body);
     return this.vault.upload(me.userId, file, dto, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 
   @Get()
-  async list(@CurrentUser() me: RequestUser) {
-    return this.vault.list(me.userId);
+  async list(@CurrentUser() me: RequestUser, @Req() req: Request) {
+    return this.vault.list(me.userId, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Get(":id")
-  async detail(@CurrentUser() me: RequestUser, @Param("id", new ParseUUIDPipe()) id: string) {
-    return this.vault.getDetail(me.userId, id);
+  async detail(
+    @CurrentUser() me: RequestUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.vault.getDetail(me.userId, id, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Post(":id/extraction/accept")
@@ -76,7 +81,7 @@ export class VaultController {
   ) {
     return this.vault.acceptExtraction(me.userId, id, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 
@@ -92,7 +97,7 @@ export class VaultController {
   ) {
     return this.vault.getSignedDownload(me.userId, id, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 }

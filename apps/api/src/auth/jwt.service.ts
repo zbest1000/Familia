@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 
+import { sha256 } from "@familia/crypto";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import jwt from "jsonwebtoken";
 
-import { sha256 } from "@familia/crypto";
+import { secretSetting, wholeNumberSetting } from "../common/environment";
 
 export type AccessTokenPayload = {
   sub: string; // userId
@@ -21,19 +22,16 @@ export class JwtService implements OnModuleInit {
   constructor(private readonly config: ConfigService) {}
 
   onModuleInit(): void {
-    const secret = this.config.get<string>("JWT_SECRET", "dev-only-change-me");
-    if (this.config.get<string>("NODE_ENV") === "production" && secret === "dev-only-change-me") {
-      throw new Error("Refusing to start: JWT_SECRET is the dev placeholder in production");
-    }
-    this.secret = secret;
-    this.accessTtlSeconds = Number.parseInt(
-      this.config.get<string>("JWT_ACCESS_TTL_SECONDS", "900"),
-      10,
-    );
-    this.refreshTtlSeconds = Number.parseInt(
-      this.config.get<string>("JWT_REFRESH_TTL_SECONDS", String(60 * 60 * 24 * 30)),
-      10,
-    );
+    // In development without one, everyone is signed out when this restarts.
+    this.secret = secretSetting(this.config, "JWT_SECRET");
+    this.accessTtlSeconds = this.seconds("JWT_ACCESS_TTL_SECONDS", this.accessTtlSeconds);
+    this.refreshTtlSeconds = this.seconds("JWT_REFRESH_TTL_SECONDS", this.refreshTtlSeconds);
+  }
+
+  /** At most a year. */
+  private seconds(name: string, otherwise: number): number {
+    const value = this.config.get<string>(name);
+    return wholeNumberSetting(value, name, { otherwise, min: 1, max: 60 * 60 * 24 * 365 });
   }
 
   signAccessToken(payload: AccessTokenPayload): string {

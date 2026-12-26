@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Iso8601, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 // Audit log â€” append-only. See docs/05_PERMISSION_MATRIX.md Â§8 and docs/13_API_STATE_MACHINES.md Â§5.
 
@@ -11,6 +10,7 @@ export const AuditEventType = z.enum([
   "auth.mfa_enrolled",
   "auth.session_revoked",
   "auth.recovery_requested",
+  "auth.identity_confirmed",
 
   "user.created",
   "user.updated",
@@ -74,6 +74,9 @@ export const AuditEventType = z.enum([
   "security.new_device_signin",
   "security.password_changed",
   "security.mfa_changed",
+  "security.recovery_code_used",
+  "security.recovery_codes_replaced",
+  "security.second_step_guessed",
   "security.signout_everywhere",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventType>;

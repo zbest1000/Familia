@@ -1,0 +1,20 @@
+{
+  "name": "@familia/repo-checks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint '{src,tests}/**/*.ts'",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@familia/eslint-config": "workspace:*",
+    "@familia/tsconfig": "workspace:*",
+    "@types/node": "^22.15.0",
+    "eslint": "^8.57.0",
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.1",
+    "yaml": "^2.8.3"
+  }
+}

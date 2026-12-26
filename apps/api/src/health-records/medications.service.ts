@@ -1,77 +1,80 @@
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
-
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
 import { ConsentService } from "../consent/consent.service";
-import { NewMedicationDto, UpdateMedicationDto, parseApproxDate } from "./dto";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { auditedRead } from "./audited-read";
+import { doseToSave } from "./dose";
+import { NewMedicationDto, UpdateMedicationDto } from "./dto";
+import { endWhenBack, endWhenOver, endWhenRemoved, NO_CODE, stripUndef } from "./partial-change";
+import { MEDICATION_SELECT, toMedication } from "./record-rows";
+import { toStoredDate } from "./stored-date";
+
+import type { Prisma } from "@prisma/client";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
 @Injectable()
 export class MedicationsService {
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly consent: ConsentService,
     private readonly audit: AuditService,
   ) {}
 
   async list(targetUserId: string, meta: ReqMeta) {
-    await this.evaluateRead({
-      actor: meta.actorUserId,
-      target: targetUserId,
-      ip: meta.clientIp,
+    return this.readAs(meta, targetUserId, async (tx) => {
+      const rows = await tx.medication.findMany({
+        where: { userId: targetUserId },
+        orderBy: [{ status: "asc" }, { name: "asc" }],
+        select: MEDICATION_SELECT,
+      });
+      return rows.map(toMedication);
     });
-    const rows = await this.db.medication.findMany({
-      where: { userId: targetUserId },
-      orderBy: [{ status: "asc" }, { name: "asc" }],
-    });
-    return rows;
   }
 
   async getById(id: string, meta: ReqMeta) {
-    const row = await this.db.medication.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException();
-    await this.evaluateRead({
-      actor: meta.actorUserId,
-      target: row.userId,
-      ip: meta.clientIp,
+    return this.readAs(meta, meta.actorUserId, async (tx) => {
+      const row = await tx.medication.findFirst({
+        where: { id, userId: meta.actorUserId },
+        select: MEDICATION_SELECT,
+      });
+      if (!row) throw new NotFoundException();
+      return toMedication(row);
     });
-    return row;
   }
 
   async create(targetUserId: string, dto: NewMedicationDto, meta: ReqMeta) {
     if (meta.actorUserId !== targetUserId) {
       throw new ForbiddenException("you can only add records to your own profile");
     }
-    const profile = await this.db.profile.findFirst({
-      where: { ownerUserId: targetUserId, kind: "self" },
-    });
-    if (!profile) throw new NotFoundException("self-profile missing");
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const profile = await tx.profile.findFirst({
+        where: { ownerUserId: targetUserId, kind: "self" },
+      });
+      if (!profile) throw new NotFoundException("self-profile missing");
 
-    const created = await this.db.$transaction(async (tx) => {
-      const med = await tx.medication.create({
+      const startDate = toStoredDate(dto.startDate ?? null);
+      const stopDate = toStoredDate(dto.stopDate ?? null);
+      const created = await tx.medication.create({
+        select: MEDICATION_SELECT,
         data: {
           userId: targetUserId,
           profileId: profile.id,
           name: dto.name,
           genericName: dto.genericName ?? null,
-          doseValue: dto.doseValue ?? null,
-          doseUnit: dto.doseUnit ?? null,
-          doseText: dto.doseText ?? null,
+          codeSystem: dto.codeSystem ?? null,
+          code: dto.code ?? null,
+          ...doseToSave(dto),
           route: dto.route ?? null,
           frequencyText: dto.frequencyText ?? null,
           status: dto.status,
-          startDate: parseApproxDate(dto.startDate),
-          stopDate: parseApproxDate(dto.stopDate),
+          startDate: startDate.date,
+          startDatePrecision: startDate.precision,
+          stopDate: stopDate.date,
+          stopDatePrecision: stopDate.precision,
           prescriber: dto.prescriber ?? null,
           pharmacy: dto.pharmacy ?? null,
           reason: dto.reason ?? null,
@@ -80,146 +83,181 @@ export class MedicationsService {
           sensitivity: "standard",
         },
       });
-      return med;
-    });
 
-    await this.audit.write({
-      eventType: "record.created",
-      subjectId: created.id,
-      actorUserId: meta.actorUserId,
-      targetUserId,
-      fromState: null,
-      toState: created.status,
-      metadata: { kind: "medication", name: created.name },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
+      await this.audit.write(
+        {
+          eventType: "record.created",
+          subjectId: created.id,
+          actorUserId: meta.actorUserId,
+          targetUserId,
+          // Never the clinical status: the audit trail is permanent.
+          fromState: null,
+          toState: "saved",
+          metadata: { kind: "medication" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
 
-    return created;
+      return toMedication(created);
+    });
   }
 
   async update(id: string, dto: UpdateMedicationDto, meta: ReqMeta) {
-    const existing = await this.db.medication.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException();
-    if (existing.userId !== meta.actorUserId) {
-      throw new ForbiddenException("you can only edit your own records");
-    }
+    return this.db.run(meta.actorUserId, async (tx) => {
+      // Another change at the same time waits, so that each knows what the other saved.
+      await tx.$queryRaw`SELECT 1 FROM "Medication" WHERE id = ${id} FOR UPDATE`;
+      const existing = await tx.medication.findUnique({
+        where: { id },
+        select: {
+          userId: true,
+          name: true,
+          status: true,
+          stopDate: true,
+          doseText: true,
+          doseValue: true,
+          doseUnit: true,
+        },
+      });
+      if (!existing) throw new NotFoundException();
+      if (existing.userId !== meta.actorUserId) {
+        throw new ForbiddenException("you can only edit your own records");
+      }
 
-    const updated = await this.db.medication.update({
-      where: { id },
-      data: stripUndef({
-        name: dto.name,
-        genericName: dto.genericName,
-        doseValue: dto.doseValue,
-        doseUnit: dto.doseUnit,
-        doseText: dto.doseText,
-        route: dto.route,
-        frequencyText: dto.frequencyText,
-        status: dto.status,
-        startDate: dto.startDate !== undefined ? parseApproxDate(dto.startDate) : undefined,
-        stopDate: dto.stopDate !== undefined ? parseApproxDate(dto.stopDate) : undefined,
-        prescriber: dto.prescriber,
-        pharmacy: dto.pharmacy,
-        reason: dto.reason,
-        notes: dto.notes,
-      }),
+      const startDate = toStoredDate(dto.startDate);
+      const stopDate = toStoredDate(dto.stopDate);
+      const updated = await tx.medication.update({
+        where: { id },
+        select: MEDICATION_SELECT,
+        data: {
+          ...outdatedBy(dto, existing),
+          ...stripUndef({
+            name: dto.name,
+            genericName: dto.genericName,
+            codeSystem: dto.codeSystem,
+            code: dto.code,
+            ...doseToSave(dto, existing),
+            route: dto.route,
+            frequencyText: dto.frequencyText,
+            status: dto.status,
+            startDate: startDate.date,
+            startDatePrecision: startDate.precision,
+            stopDate: stopDate.date,
+            stopDatePrecision: stopDate.precision,
+            prescriber: dto.prescriber,
+            pharmacy: dto.pharmacy,
+            reason: dto.reason,
+            notes: dto.notes,
+          }),
+        },
+      });
+
+      await this.audit.write(
+        {
+          eventType: "record.updated",
+          subjectId: id,
+          actorUserId: meta.actorUserId,
+          targetUserId: existing.userId,
+          fromState: "saved",
+          toState: "saved",
+          metadata: { kind: "medication", changedKeys: Object.keys(dto) },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+
+      return toMedication(updated);
     });
-
-    await this.audit.write({
-      eventType: "record.updated",
-      subjectId: id,
-      actorUserId: meta.actorUserId,
-      targetUserId: existing.userId,
-      fromState: existing.status,
-      toState: updated.status,
-      metadata: { kind: "medication", changedKeys: Object.keys(dto) },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-
-    return updated;
   }
 
   async softDelete(id: string, meta: ReqMeta): Promise<{ ok: true }> {
-    const existing = await this.db.medication.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException();
-    if (existing.userId !== meta.actorUserId) {
-      throw new ForbiddenException("you can only delete your own records");
-    }
-    // No deletedAt column on Medication yet — for now mark status=completed,
-    // a future schema addition will introduce a real soft-delete column.
-    const updated = await this.db.medication.update({
-      where: { id },
-      data: { status: "completed", stopDate: new Date() },
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const existing = await tx.medication.findUnique({
+        where: { id },
+        select: { userId: true, status: true, stopDate: true },
+      });
+      if (!existing) throw new NotFoundException();
+      if (existing.userId !== meta.actorUserId) {
+        throw new ForbiddenException("you can only delete your own records");
+      }
+      // No deletedAt column on Medication yet — for now mark status=completed,
+      // a future schema addition will introduce a real soft-delete column.
+      // A medicine that has already ended keeps how it did.
+      if (existing.status !== "completed" && existing.status !== "stopped") {
+        const stopDate = endWhenRemoved(existing.stopDate);
+        await tx.medication.update({
+          where: { id },
+          select: { id: true },
+          data: {
+            status: "completed",
+            stopDate: stopDate.date,
+            stopDatePrecision: stopDate.precision,
+          },
+        });
+      }
+      await this.audit.write(
+        {
+          eventType: "record.soft_deleted",
+          subjectId: id,
+          actorUserId: meta.actorUserId,
+          targetUserId: existing.userId,
+          fromState: "saved",
+          toState: "removed",
+          metadata: { kind: "medication" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      return { ok: true };
     });
-    await this.audit.write({
-      eventType: "record.soft_deleted",
-      subjectId: id,
-      actorUserId: meta.actorUserId,
-      targetUserId: existing.userId,
-      fromState: existing.status,
-      toState: updated.status,
-      metadata: { kind: "medication", name: existing.name },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
-    });
-    return { ok: true };
   }
 
-  // ─── helpers ────────────────────────────────────────────────────────────
-
-  private async evaluateRead(args: {
-    actor: string;
-    target: string;
-    ip: string | null | undefined;
-  }) {
-    if (!UUID_RE.test(args.target)) {
-      throw new NotFoundException();
-    }
-    // Audit FK constraint requires target user to exist. We surface a clean
-    // 404 rather than letting the audit insert blow up with a 500.
-    if (args.actor !== args.target) {
-      const exists = await this.db.user.findUnique({
-        where: { id: args.target },
-        select: { id: true },
-      });
-      if (!exists) throw new NotFoundException();
-    }
-
-    const decision = await this.consent.evaluate({
-      actorUserId: args.actor,
-      targetUserId: args.target,
-      resource: {
-        id: "list",
-        category: "medications",
-        sensitivity: "standard",
-        ownerUserId: args.target,
-      },
-      purpose: "read",
-    });
-    await this.audit.write({
-      eventType: "consent.access_evaluated",
-      subjectId: `medications:${args.target}`,
-      actorUserId: args.actor,
-      targetUserId: args.target,
-      fromState: null,
-      toState: decision.decision,
-      metadata: { reason: decision.reason, scope: "medications" },
-      policyVersion: decision.policyVersion,
-      requestSource: "api",
-      clientIp: args.ip ?? null,
-    });
-    if (decision.decision === "deny") {
-      throw new ForbiddenException(`access denied: ${decision.reason}`);
-    }
+  private readAs<T>(
+    meta: ReqMeta,
+    target: string,
+    read: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const args = {
+      scope: "medications" as const,
+      actor: meta.actorUserId,
+      target,
+      ip: meta.clientIp,
+    };
+    return auditedRead({ db: this.db, consent: this.consent, audit: this.audit }, args, read);
   }
 }
 
-function stripUndef<T extends Record<string, unknown>>(obj: T): Prisma.JsonObject {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[k] = v;
-  return out as Prisma.JsonObject;
+type Existing = {
+  name: string;
+  status: string;
+  stopDate: Date | null;
+  doseText: string | null;
+  doseValue: number | null;
+  doseUnit: string | null;
+};
+
+/**
+ * What no longer fits once `dto` is saved, set to nothing. The rest of a record may not
+ * say something else than what was changed: an export would send both.
+ */
+function outdatedBy(dto: UpdateMedicationDto, existing: Existing) {
+  const newStatus = dto.status !== existing.status && dto.status;
+  const wasOver = existing.status !== "active" && existing.status !== "paused";
+  const outdatedEnd =
+    ((newStatus === "active" || (newStatus === "paused" && wasOver)) &&
+      endWhenBack(existing.stopDate)) ||
+    ((newStatus === "completed" || newStatus === "stopped") && endWhenOver(existing.stopDate));
+  return {
+    ...(dto.name !== undefined && dto.name !== existing.name && { ...NO_CODE, genericName: null }),
+    ...(outdatedEnd && {
+      stopDate: outdatedEnd.date,
+      stopDatePrecision: outdatedEnd.precision,
+    }),
+  };
 }

@@ -1,3 +1,7 @@
+import { t } from "@familia/copy";
+import { canBeSeen, SignInCode } from "@familia/domain";
+import { color, fontSize, radius, space } from "@familia/tokens";
+import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -11,10 +15,8 @@ import {
   View,
 } from "react-native";
 
-import { color, fontSize, radius, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
-
 import { api, setSession } from "../lib/api";
+import { whyNotSent, whyRefused, whyTooLong } from "../lib/why-failed";
 
 type Mode = "details" | "code";
 
@@ -30,41 +32,59 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
   const [code, setCode] = useState("");
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const lastNameLabel = `${t("en", "signup.lastName")} ${t("en", "signup.optional")}`;
+  const codeComplete = SignInCode.safeParse(code).success;
 
-  async function onStart() {
+  /** Before a code is sent, because the API would refuse these only together with it. */
+  function problem(): string | null {
+    if (!canBeSeen(firstName)) return t("en", "signup.noName");
+    return (
+      whyTooLong(t("en", "signup.firstName"), firstName, "personName") ??
+      whyTooLong(t("en", "signup.lastName"), lastName, "personName")
+    );
+  }
+
+  async function onStart(again = false) {
     if (!firstName || !email) return;
+    const wrong = problem();
+    if (wrong) {
+      Alert.alert(t("en", "signup.onPhone"), wrong);
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.startSignup(email);
       setChallengeId(res.challengeId);
+      setCode("");
       setMode("code");
-    } catch {
-      Alert.alert("Sign-up", "Couldn't start sign-up. Check the email and try again.");
+      if (again) Alert.alert(t("en", "signup.onPhone"), t("en", "auth.newCodeSent", { email }));
+    } catch (err) {
+      Alert.alert(
+        t("en", "signup.onPhone"),
+        await whyNotSent(err, { again, otherwise: t("en", "signup.startFailed") }),
+      );
     } finally {
       setBusy(false);
     }
   }
 
   async function onVerify() {
-    if (!challengeId || code.length !== 6) return;
+    if (!challengeId || !codeComplete) return;
     setBusy(true);
     try {
       const res = await api.verifySignup({
         challengeId,
         code,
-        firstName,
-        lastName: lastName || undefined,
+        firstName: firstName.trim(),
+        lastName: lastName.trim() || undefined,
       });
       await setSession({
         userId: res.userId,
         accessToken: res.accessToken,
         refreshToken: res.refreshToken,
       });
-    } catch {
-      Alert.alert(
-        "Sign-up",
-        "That code didn't work, or an account with that email already exists.",
-      );
+    } catch (err) {
+      Alert.alert(t("en", "signup.onPhone"), whyRefused(err, email));
     } finally {
       setBusy(false);
     }
@@ -76,16 +96,17 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text variant="h1">Create your account</Text>
+        <Text variant="h1">{t("en", "signup.title")}</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-          Three things we promise: encrypted, never sold, exportable any time.
+          {t("en", "promise.line1")} {t("en", "promise.line2")}
         </Text>
 
         <Card style={{ marginTop: space.s5 }}>
           {mode === "details" ? (
             <>
-              <Text variant="label">First name</Text>
+              <Text variant="label">{t("en", "signup.firstName")}</Text>
               <TextInput
+                accessibilityLabel={t("en", "signup.firstName")}
                 value={firstName}
                 onChangeText={setFirstName}
                 autoComplete="given-name"
@@ -93,9 +114,10 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
                 style={styles.input}
               />
               <Text variant="label" style={{ marginTop: space.s3 }}>
-                Last name (optional)
+                {lastNameLabel}
               </Text>
               <TextInput
+                accessibilityLabel={lastNameLabel}
                 value={lastName}
                 onChangeText={setLastName}
                 autoComplete="family-name"
@@ -106,6 +128,7 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
                 Email
               </Text>
               <TextInput
+                accessibilityLabel="Email"
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
@@ -119,31 +142,57 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
                 onPress={() => void onStart()}
                 style={[styles.primary, (busy || !firstName || !email) && styles.primaryDisabled]}
               >
-                {busy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Send code</Text>}
+                {busy ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.primaryText}>Send code</Text>
+                )}
               </Pressable>
             </>
           ) : (
             <>
-              <Text variant="label">6-digit code sent to {email}</Text>
+              <Text variant="label">{t("en", "auth.codeSentTo", { email })}</Text>
               <TextInput
+                accessibilityLabel={t("en", "auth.codeSentTo", { email })}
                 value={code}
-                onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))}
+                onChangeText={setCode}
                 autoComplete="one-time-code"
-                keyboardType="number-pad"
+                autoCapitalize="characters"
+                autoCorrect={false}
                 editable={!busy}
                 style={[styles.input, styles.codeInput]}
-                maxLength={6}
+                maxLength={40}
               />
               <Pressable
-                disabled={busy || code.length !== 6}
+                disabled={busy || !codeComplete}
                 onPress={() => void onVerify()}
-                style={[styles.primary, (busy || code.length !== 6) && styles.primaryDisabled]}
+                style={[styles.primary, (busy || !codeComplete) && styles.primaryDisabled]}
               >
                 {busy ? (
                   <ActivityIndicator color="white" />
                 ) : (
                   <Text style={styles.primaryText}>Verify and create account</Text>
                 )}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void onStart(true)}
+                style={{ marginTop: space.s2 }}
+              >
+                <Text emphasis="secondary" style={styles.linkText}>
+                  {t("en", "auth.sendNewCode")}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => setMode("details")}
+                style={{ marginTop: space.s2 }}
+              >
+                <Text emphasis="secondary" style={styles.linkText}>
+                  {t("en", "signup.change")}
+                </Text>
               </Pressable>
             </>
           )}

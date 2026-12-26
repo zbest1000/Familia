@@ -1,15 +1,35 @@
 // Doctor packet PDF generator. Pure server-side render via pdfkit so we
 // don't ship any chrome/puppeteer deps. Per docs/03 Flow 11 — outputs a
-// scannable summary the user can hand to a clinician.
+// scannable summary the user can hand to a doctor.
+//
+// It has no allergies and no visits: the app can't record either yet, and a doctor
+// could read an empty list as "no allergies". It says so instead.
 
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
-import PDFDocument from "pdfkit";
 import { Readable } from "node:stream";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { APP_NAME, t } from "@familia/copy";
+import { recordMarks } from "@familia/domain";
+import { Injectable, NotFoundException } from "@nestjs/common";
+import PDFDocument from "pdfkit";
 
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
+import { knownPart } from "../health-records/stored-date";
+
+import { BOLD, printable, REGULAR, toPrintable } from "./printable";
+
+// A doctor must not read something ruled out or withdrawn as something the patient has.
+const NOT_DENIED = { notIn: ["refuted", "entered_in_error"] };
+
+// "Unknown" is listed and marked, because the record may well be current. So is what is
+// paused or in remission: a doctor who doesn't read it would not know to ask.
+const LISTED_MEDICATIONS = { in: ["active", "paused", "unknown"] };
+const LISTED_CONDITIONS = { in: ["active", "in_remission", "unknown"] };
+
+const MARGIN = 56;
+/** For the page number, beside the name at the foot of a page. */
+const PAGE_NUMBER_WIDTH = 90;
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -17,189 +37,339 @@ export type PacketOptions = {
   reason?: string;
   includeMedications?: boolean;
   includeConditions?: boolean;
-  includeAllergies?: boolean;
-  includeRecentEncounters?: boolean;
 };
 
 @Injectable()
 export class PacketService {
-  private readonly log = new Logger("PacketService");
-
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly audit: AuditService,
   ) {}
 
   async generate(opts: PacketOptions, meta: ReqMeta): Promise<NodeJS.ReadableStream> {
-    const user = await this.db.user.findUnique({ where: { id: meta.actorUserId } });
-    if (!user) throw new NotFoundException("user");
+    // The audit entry is written before the packet leaves: no entry, no packet.
+    const records = await this.db.run(meta.actorUserId, async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: meta.actorUserId } });
+      if (!user) throw new NotFoundException("user");
 
-    const [meds, conditions, allergies, encounters] = await Promise.all([
-      opts.includeMedications !== false
-        ? this.db.medication.findMany({
-            where: { userId: meta.actorUserId, status: "active" },
-            orderBy: { name: "asc" },
-          })
-        : Promise.resolve([]),
-      opts.includeConditions !== false
-        ? this.db.condition.findMany({
-            where: { userId: meta.actorUserId, status: "active" },
-            orderBy: { name: "asc" },
-          })
-        : Promise.resolve([]),
-      opts.includeAllergies !== false
-        ? this.db.allergy.findMany({
-            where: { userId: meta.actorUserId },
-            orderBy: { allergen: "asc" },
-          })
-        : Promise.resolve([]),
-      opts.includeRecentEncounters !== false
-        ? this.db.encounter.findMany({
-            where: { userId: meta.actorUserId },
-            orderBy: { startTime: "desc" },
-            take: 8,
-          })
-        : Promise.resolve([]),
-    ]);
+      const userId = meta.actorUserId;
+      const [meds, conditions] = await Promise.all([
+        opts.includeMedications !== false
+          ? tx.medication.findMany({
+              where: { userId, status: LISTED_MEDICATIONS },
+              orderBy: [{ status: "asc" }, { name: "asc" }],
+              select: {
+                name: true,
+                source: true,
+                status: true,
+                doseText: true,
+                doseValue: true,
+                doseUnit: true,
+                route: true,
+                frequencyText: true,
+                reason: true,
+              },
+            })
+          : Promise.resolve([]),
+        opts.includeConditions !== false
+          ? tx.condition.findMany({
+              where: {
+                userId: meta.actorUserId,
+                status: LISTED_CONDITIONS,
+                verificationStatus: NOT_DENIED,
+              },
+              orderBy: [{ status: "asc" }, { name: "asc" }],
+              select: {
+                name: true,
+                status: true,
+                source: true,
+                verificationStatus: true,
+                severity: true,
+                onsetDate: true,
+                onsetDatePrecision: true,
+              },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const emptyLines = {
+        meds: await emptyLine(opts.includeMedications, meds, () =>
+          tx.medication.count({ where: { userId } }),
+        ),
+        conditions: await emptyLine(opts.includeConditions, conditions, () =>
+          tx.condition.count({ where: { userId } }),
+        ),
+      };
+
+      // Before the entry: a packet that can't be printed is not made.
+      const content = printed({ user, meds, conditions, reason: opts.reason });
+
+      await this.audit.write(
+        {
+          eventType: "export.generated",
+          subjectId: meta.actorUserId,
+          actorUserId: meta.actorUserId,
+          targetUserId: meta.actorUserId,
+          fromState: null,
+          toState: "generated",
+          metadata: { format: "pdf" },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      return { ...content, emptyLines };
+    });
 
     const doc = new PDFDocument({
       size: "LETTER",
-      margins: { top: 56, bottom: 56, left: 56, right: 56 },
+      margins: { top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN },
+      // The foot of a page says how many there are.
+      bufferPages: true,
+      font: REGULAR,
       info: {
-        Title: "FAMILIA — Patient packet",
-        Author: "FAMILIA",
-        Subject: opts.reason ?? "Health summary",
+        Title: t("en", "packet.documentTitle"),
+        Author: APP_NAME,
+        Subject: records.reason || "Health summary",
       },
     });
     const stream = Readable.from(toAsyncIterable(doc));
     // Render then end. doc.end() must come after content is queued.
-    void this.render(doc, {
-      user,
-      meds,
-      conditions,
-      allergies,
-      encounters,
-      reason: opts.reason,
-    });
-
-    // Audit (fire-and-forget, but record).
-    void this.audit
-      .write({
-        eventType: "export.generated",
-        subjectId: meta.actorUserId,
-        actorUserId: meta.actorUserId,
-        targetUserId: meta.actorUserId,
-        fromState: null,
-        toState: "generated",
-        metadata: {
-          format: "pdf",
-          reason: opts.reason ?? null,
-          counts: {
-            medications: meds.length,
-            conditions: conditions.length,
-            allergies: allergies.length,
-            encounters: encounters.length,
-          },
-        },
-        policyVersion: POLICY_VERSION,
-        requestSource: "api",
-        clientIp: meta.clientIp ?? null,
-      })
-      .catch((err) => this.log.warn(`audit write failed: ${(err as Error).message}`));
+    render(doc, records);
 
     return stream;
   }
+}
 
-  private async render(
-    doc: PDFKit.PDFDocument,
-    args: {
-      user: { firstName: string; lastName: string | null; dateOfBirth: Date | null; bloodType: string | null };
-      meds: Array<{ name: string; doseText: string | null; frequencyText: string | null; reason: string | null }>;
-      conditions: Array<{ name: string; severity: string | null; onsetDate: Date | null }>;
-      allergies: Array<{ allergen: string; reaction: string | null; severity: string }>;
-      encounters: Array<{ type: string; providerName: string | null; facilityName: string | null; startTime: Date | null; reason: string | null }>;
-      reason?: string;
-    },
-  ) {
-    const fullName = [args.user.firstName, args.user.lastName].filter(Boolean).join(" ");
+type StoredContent = {
+  user: {
+    firstName: string;
+    lastName: string | null;
+    dateOfBirth: Date | null;
+    bloodType: string | null;
+  };
+  meds: Array<{
+    name: string;
+    source: string;
+    status: string;
+    doseText: string | null;
+    doseValue: number | null;
+    doseUnit: string | null;
+    route: string | null;
+    frequencyText: string | null;
+    reason: string | null;
+  }>;
+  conditions: Array<{
+    name: string;
+    source: string;
+    status: string;
+    verificationStatus: string;
+    severity: string | null;
+    onsetDate: Date | null;
+    onsetDatePrecision: string;
+  }>;
+  reason: string | undefined;
+};
 
-    // Header.
-    doc.fontSize(20).text("Patient health summary", { align: "left" });
-    doc.moveDown(0.2);
-    doc.fontSize(10).fillColor("#666").text("Generated by FAMILIA — patient-controlled record. Not a clinical document.");
+type Content = {
+  /** Null if it has letters that the file can't show. */
+  name: string | null;
+  dateOfBirth: string | undefined;
+  bloodType: string;
+  reason: string;
+  meds: Array<{ line: string; reason: string }>;
+  conditions: string[];
+};
+
+/**
+ * The words of the packet. Everything that a person or another system wrote goes
+ * through `printable`, which refuses what the font can't show.
+ */
+function printed({ user, meds, conditions, reason }: StoredContent): Content {
+  return {
+    name: nameOf(user),
+    dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10),
+    bloodType: printable("user.bloodType", user.bloodType),
+    reason: printable("reason", reason),
+    meds: meds.map((m) => ({
+      line: joined([
+        `• ${printable("medication.name", m.name, m.name)}`,
+        m.status === "paused" && t("en", "record.status.paused"),
+        doseOf(m),
+        printable("medication.route", m.route, m.name),
+        printable("medication.frequencyText", m.frequencyText, m.name),
+        ...marksOf(m),
+      ]),
+      reason: printable("medication.reason", m.reason, m.name),
+    })),
+    conditions: conditions.map((c) =>
+      joined([
+        `• ${printable("condition.name", c.name, c.name)}`,
+        c.status === "in_remission" && t("en", "record.status.in_remission"),
+        // Left out if it is not known, as on the website.
+        c.severity !== "unknown" && c.severity,
+        c.onsetDate && `onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`,
+        ...marksOf(c),
+      ]),
+    ),
+  };
+}
+
+const joined = (parts: Array<string | false | null>) => parts.filter(Boolean).join("  ·  ");
+
+/** Refusing would leave the person without any packet: the app can't change a name. */
+function nameOf(user: StoredContent["user"]): string | null {
+  const names = [user.firstName, user.lastName].map(toPrintable);
+  if (names.some(({ missing }) => missing.length > 0)) return null;
+  return names.flatMap(({ text }) => text || []).join(" ") || "—";
+}
+
+/** What the person wrote, or else the number and unit that came from another system. */
+function doseOf(m: StoredContent["meds"][number]): string {
+  const text = printable("medication.doseText", m.doseText, m.name);
+  if (text || m.doseValue === null) return text;
+  // All digits, and never "1e-7".
+  const value = new Intl.NumberFormat("en-US", {
+    useGrouping: false,
+    maximumSignificantDigits: 15,
+  }).format(m.doseValue);
+  const unit = printable("medication.doseUnit", m.doseUnit, m.name);
+  return unit ? `${value} ${unit}` : t("en", "packet.doseWithoutUnit", { value });
+}
+
+function render(
+  doc: PDFKit.PDFDocument,
+  args: Content & { emptyLines: Record<"meds" | "conditions", string | undefined> },
+): void {
+  // Room for the foot, however long the name is. Before any text, which stops above it.
+  const foot = [
+    args.name ?? t("en", "packet.nameByHandShort"),
+    args.dateOfBirth && t("en", "packet.dateOfBirth", { date: args.dateOfBirth }),
+  ];
+  const footText = foot.filter(Boolean).join("  ·  ");
+  const width = doc.page.width - 2 * MARGIN;
+  const footHeight = doc.fontSize(8).heightOfString(footText, { width: width - PAGE_NUMBER_WIDTH });
+  const roomForFoot = () => (doc.page.margins.bottom = MARGIN + footHeight);
+  roomForFoot();
+  doc.on("pageAdded", roomForFoot);
+
+  // Header.
+  doc.fontSize(20).text("Patient health summary", { align: "left" });
+  doc.moveDown(0.2);
+  doc.fontSize(10).fillColor("#666").text(t("en", "packet.madeWith"));
+  doc.fillColor("#000");
+  doc.moveDown(1);
+
+  // Patient block.
+  doc.fontSize(12).text(args.name === null ? t("en", "packet.nameByHand") : `Name: ${args.name}`);
+  if (args.dateOfBirth) doc.text(t("en", "packet.dateOfBirth", { date: args.dateOfBirth }));
+  if (args.bloodType) doc.text(`Blood type: ${args.bloodType}`);
+  if (args.reason) {
+    doc.moveDown(0.5);
+    doc.fontSize(10).fillColor("#444").text(`For: ${args.reason}`);
     doc.fillColor("#000");
-    doc.moveDown(1);
+  }
+  doc.moveDown(1);
 
-    // Patient block.
-    doc.fontSize(12).text(`Name: ${fullName || "—"}`);
-    if (args.user.dateOfBirth)
-      doc.text(`Date of birth: ${args.user.dateOfBirth.toISOString().slice(0, 10)}`);
-    if (args.user.bloodType) doc.text(`Blood type: ${args.user.bloodType}`);
-    if (args.reason) {
-      doc.moveDown(0.5);
-      doc.fontSize(10).fillColor("#444").text(`For: ${args.reason}`);
-      doc.fillColor("#000");
-    }
-    doc.moveDown(1);
+  // Before any list, where a doctor who only looks at the top sees it.
+  doc.fontSize(12).font(BOLD).text(t("en", "packet.noAllergyInformation"));
+  doc.font(REGULAR);
+  doc.moveDown(0.5);
 
-    // Allergies (top of page — clinically critical).
-    section(doc, "Allergies", args.allergies.length === 0 ? "None on file." : undefined);
-    for (const a of args.allergies) {
-      doc.fontSize(11).text(`• ${a.allergen}` + (a.severity ? `  (${a.severity})` : ""));
-      if (a.reaction) doc.fontSize(10).fillColor("#444").text(`     ${a.reaction}`).fillColor("#000");
-    }
-    doc.moveDown(0.5);
+  const meds = args.meds.map(({ line, reason }) => ({
+    line,
+    reason: reason && `     for ${reason}`,
+  }));
+  section(doc, t("en", "packet.medications"), args.emptyLines.meds, meds);
+  doc.moveDown(0.5);
 
-    // Active medications.
-    section(doc, "Active medications", args.meds.length === 0 ? "None on file." : undefined);
-    for (const m of args.meds) {
-      let line = `• ${m.name}`;
-      if (m.doseText) line += `  ·  ${m.doseText}`;
-      if (m.frequencyText) line += `  ·  ${m.frequencyText}`;
-      doc.fontSize(11).text(line);
-      if (m.reason) doc.fontSize(10).fillColor("#444").text(`     for ${m.reason}`).fillColor("#000");
-    }
-    doc.moveDown(0.5);
+  const conditions = args.conditions.map((line) => ({ line, reason: "" }));
+  section(doc, t("en", "packet.conditions"), args.emptyLines.conditions, conditions);
 
-    // Active conditions.
-    section(doc, "Active conditions", args.conditions.length === 0 ? "None on file." : undefined);
-    for (const c of args.conditions) {
-      let line = `• ${c.name}`;
-      if (c.severity) line += `  ·  ${c.severity}`;
-      if (c.onsetDate) line += `  ·  onset ${c.onsetDate.toISOString().slice(0, 10)}`;
-      doc.fontSize(11).text(line);
-    }
-    doc.moveDown(0.5);
+  doc.moveDown(2);
+  doc
+    .fontSize(8)
+    .fillColor("#666")
+    .text(
+      t("en", "packet.madeOn", { time: new Date().toISOString().slice(0, 16).replace("T", " ") }),
+      { align: "center" },
+    )
+    .fillColor("#000");
 
-    // Recent encounters.
-    section(doc, "Recent visits", args.encounters.length === 0 ? "None on file." : undefined);
-    for (const e of args.encounters) {
-      const when = e.startTime ? e.startTime.toISOString().slice(0, 10) : "—";
-      const place = [e.providerName, e.facilityName].filter(Boolean).join(", ");
-      doc.fontSize(11).text(`• ${when}  ·  ${e.type}${place ? `  ·  ${place}` : ""}`);
-      if (e.reason) doc.fontSize(10).fillColor("#444").text(`     ${e.reason}`).fillColor("#000");
-    }
+  const { count } = doc.bufferedPageRange();
+  for (let i = 0; i < count; i++) {
+    doc.switchToPage(i);
+    // Below the margin, where any text would otherwise start another page.
+    doc.page.margins.bottom = 0;
+    const y = doc.page.height - MARGIN - footHeight + 14;
+    doc.fontSize(8).fillColor("#444");
+    doc.text(footText, MARGIN, y, { width: width - PAGE_NUMBER_WIDTH });
+    doc.text(
+      t("en", "packet.page", { page: String(i + 1), pages: String(count) }),
+      MARGIN + width - PAGE_NUMBER_WIDTH,
+      y,
+      { width: PAGE_NUMBER_WIDTH, align: "right" },
+    );
+  }
+  doc.end();
+}
 
-    doc.moveDown(2);
-    doc
-      .fontSize(8)
-      .fillColor("#666")
-      .text(
-        `Generated ${new Date().toISOString()} · policy ${POLICY_VERSION} · this is a patient-prepared summary, not a clinical record.`,
-        { align: "center" },
-      )
-      .fillColor("#000");
+/**
+ * What a section without entries says. "None on file" can be read as "takes
+ * no medicines", so it is used only when the person has no such record at all.
+ */
+async function emptyLine(
+  isIncluded: boolean | undefined,
+  shown: unknown[],
+  countAll: () => Promise<number>,
+): Promise<string | undefined> {
+  if (isIncluded === false) return t("en", "packet.notIncluded");
+  if (shown.length > 0) return undefined;
+  return t("en", (await countAll()) > 0 ? "packet.nothingCurrent" : "packet.nothingOnFile");
+}
 
-    doc.end();
+function marksOf(record: Parameters<typeof recordMarks>[0]): string[] {
+  return recordMarks(record).map((mark) => t("en", `record.${mark}`));
+}
+
+type Entry = { line: string; reason: string };
+
+function section(
+  doc: PDFKit.PDFDocument,
+  title: string,
+  empty: string | undefined,
+  entries: Entry[],
+) {
+  doc.moveDown(0.5);
+  // The title goes to the next page with the first entry.
+  const titleHeight = 1.5 * doc.fontSize(13).heightOfString(title);
+  startPageUnlessFits(doc, titleHeight + (entries[0] ? heightOf(doc, entries[0]) : titleHeight));
+  doc.fontSize(13).fillColor("#000").text(title);
+  doc
+    .moveTo(doc.x, doc.y)
+    .lineTo(doc.page.width - doc.page.margins.right, doc.y)
+    .strokeColor("#ccc")
+    .stroke();
+  doc.moveDown(0.3);
+  if (empty) doc.fontSize(11).fillColor("#666").text(empty).fillColor("#000");
+  for (const entry of entries) {
+    startPageUnlessFits(doc, heightOf(doc, entry));
+    doc.fontSize(11).text(entry.line);
+    if (entry.reason) doc.fontSize(10).fillColor("#444").text(entry.reason).fillColor("#000");
   }
 }
 
-function section(doc: PDFKit.PDFDocument, title: string, empty?: string) {
-  doc.moveDown(0.5);
-  doc.fontSize(13).fillColor("#000").text(title);
-  doc.moveTo(doc.x, doc.y).lineTo(doc.page.width - doc.page.margins.right, doc.y).strokeColor("#ccc").stroke();
-  doc.moveDown(0.3);
-  if (empty) doc.fontSize(11).fillColor("#666").text(empty).fillColor("#000");
+function heightOf(doc: PDFKit.PDFDocument, { line, reason }: Entry): number {
+  const height = doc.fontSize(11).heightOfString(line);
+  return reason ? height + doc.fontSize(10).heightOfString(reason) : height;
+}
+
+/** Nobody should read half an entry. One that is longer than a page starts where it is. */
+function startPageUnlessFits(doc: PDFKit.PDFDocument, height: number): void {
+  const { top, bottom } = doc.page.margins;
+  const end = doc.page.height - bottom;
+  if (doc.y + height > end && height <= end - top) doc.addPage();
 }
 
 // pdfkit emits Node 'data' events synchronously after .end(). Wrap as async iterable.

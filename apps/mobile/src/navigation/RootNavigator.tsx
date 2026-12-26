@@ -1,35 +1,40 @@
+import { color } from "@familia/tokens";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
-import { color } from "@familia/tokens";
-
 import { bootstrapSession, onAuthChange } from "../lib/api";
-import { AuthStack } from "./AuthStack";
+import { useFamilyEnabled } from "../lib/family-enabled";
 import { FamilyScreen } from "../screens/FamilyScreen";
 import { HealthScreen } from "../screens/HealthScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { InsightsScreen } from "../screens/InsightsScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 
-// Five tabs per docs/02 §2.
+import { AuthStack } from "./AuthStack";
+
+// The tabs of docs/02 §2. Family is there unless the server has no family features.
 
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
+  const family = useFamilyEnabled();
+
   return (
     <Tab.Navigator
+      // Also when the app opens, on the first tab.
+      screenListeners={{ focus: () => void family.ask() }}
       screenOptions={{
         headerStyle: { backgroundColor: color.light.surface0 },
         headerTitleStyle: { color: color.light.textPrimary },
         tabBarActiveTintColor: color.light.textPrimary,
-        tabBarInactiveTintColor: color.light.textTertiary,
+        tabBarInactiveTintColor: color.light.textSecondary,
         tabBarStyle: { backgroundColor: color.light.surface0 },
       }}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Health" component={HealthScreen} />
-      <Tab.Screen name="Family" component={FamilyScreen} />
+      {family.shown ? <Tab.Screen name="Family" component={FamilyScreen} /> : null}
       <Tab.Screen name="Insights" component={InsightsScreen} />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
@@ -52,7 +57,14 @@ export function RootNavigator() {
 
   if (!hydrated) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: color.light.surface0 }}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: color.light.surface0,
+        }}
+      >
         <ActivityIndicator />
       </View>
     );

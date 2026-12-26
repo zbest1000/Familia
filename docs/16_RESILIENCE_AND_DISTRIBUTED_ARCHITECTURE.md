@@ -1,5 +1,7 @@
 # FAMILIA — Resilience & Distributed Architecture
 
+> **The principles hold, the parts have changed.** Textract, Claude, SMS and a cache for reads are not in the app. The "When something fails" part of the [API README](../apps/api/README.md) and the [release README](../deploy/k8s/README.md) say how it works now.
+
 A first-class requirement: **no single service failure takes the entire application down.** Users must be able to keep using FAMILIA — even if degraded — when any one component (AI, OCR, wearable API, email provider, push provider, family graph service, even one API node) is unavailable.
 
 This doc specifies the resilience contract: which components are critical, which can degrade, what graceful degradation looks like to the user, the patterns we use, and the test strategy that proves it works.
@@ -20,25 +22,25 @@ This doc specifies the resilience contract: which components are critical, which
 
 Each component is classified by **criticality** (does the app work without it?) and **synchronicity** (does the user wait for it?).
 
-| Component | Criticality | Sync? | If it fails… |
-|---|---|---|---|
-| Identity / auth | **Critical** | Sync | New sign-ins blocked; existing sessions continue (token-based) until expiry |
-| Consent engine | **Critical** | Sync (embedded as library) | Reads/writes denied; user sees "we couldn't verify access" — never silently allow |
-| Postgres primary | **Critical** | Sync | Writes fail; reads fall back to replica (eventual consistency); user sees "saving paused, your work is held locally" |
-| Postgres replica | Important | Sync | Reads fall back to primary; latency increases |
-| Redis cache | Important | Sync | Reads fall back to Postgres; latency increases; consent invalidation slower |
-| S3 / object storage | Important | Sync (uploads), Async (reads cached) | Uploads queued and retried; existing documents still readable from CDN cache |
-| Job queue (BullMQ over Redis) | Important | Async | New jobs accepted, processing delayed; if Redis fully down, see Redis row |
-| Family graph service | Important | Sync | Tree views show last-good cache; new relationship changes deferred |
-| Health data service | Important | Sync | Same as Postgres — record reads/writes |
-| Time-series store (Timescale) | Non-critical | Async | Today's wearable data gap; historical trends still visible |
-| Wearable ingestion worker | Non-critical | Async | Wearable data sync delayed; manually-entered data unaffected |
-| OCR pipeline worker | Non-critical | Async | Documents still upload + save; extraction queued |
-| AI digital twin (LLM) | Non-critical | Async | Summaries don't generate; user sees "Your weekly summary is delayed" |
-| Notification service | Important | Async | Pushes/emails delayed; in-app inbox still receives messages immediately |
-| Audit logging | **Critical** | Sync (fast path) | Synchronous write to `audit_pending` table; async drainage to long-term store. If sync fails: writes that triggered the audit are also rejected. |
-| Email provider (SES) | Non-critical for app, important for some flows | Async | Notifications queued; user-facing flows use push as primary |
-| Push provider (APNs/FCM) | Non-critical for the app's correctness | Async | In-app inbox + email still deliver alerts; push catches up |
+| Component                     | Criticality                                    | Sync?                                | If it fails…                                                                                                                                     |
+| ----------------------------- | ---------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identity / auth               | **Critical**                                   | Sync                                 | New sign-ins blocked; existing sessions continue (token-based) until expiry                                                                      |
+| Consent engine                | **Critical**                                   | Sync (embedded as library)           | Reads/writes denied; user sees "we couldn't verify access" — never silently allow                                                                |
+| Postgres primary              | **Critical**                                   | Sync                                 | Writes fail; reads fall back to replica (eventual consistency); user sees "saving paused, your work is held locally"                             |
+| Postgres replica              | Important                                      | Sync                                 | Reads fall back to primary; latency increases                                                                                                    |
+| Redis cache                   | Important                                      | Sync                                 | Reads fall back to Postgres; latency increases; consent invalidation slower                                                                      |
+| S3 / object storage           | Important                                      | Sync (uploads), Async (reads cached) | Uploads queued and retried; existing documents still readable from CDN cache                                                                     |
+| Job queue (BullMQ over Redis) | Important                                      | Async                                | New jobs accepted, processing delayed; if Redis fully down, see Redis row                                                                        |
+| Family graph service          | Important                                      | Sync                                 | Tree views show last-good cache; new relationship changes deferred                                                                               |
+| Health data service           | Important                                      | Sync                                 | Same as Postgres — record reads/writes                                                                                                           |
+| Time-series store (Timescale) | Non-critical                                   | Async                                | Today's wearable data gap; historical trends still visible                                                                                       |
+| Wearable ingestion worker     | Non-critical                                   | Async                                | Wearable data sync delayed; manually-entered data unaffected                                                                                     |
+| OCR pipeline worker           | Non-critical                                   | Async                                | Documents still upload + save; extraction queued                                                                                                 |
+| AI digital twin (LLM)         | Non-critical                                   | Async                                | Summaries don't generate; user sees "Your weekly summary is delayed"                                                                             |
+| Notification service          | Important                                      | Async                                | Pushes/emails delayed; in-app inbox still receives messages immediately                                                                          |
+| Audit logging                 | **Critical**                                   | Sync (fast path)                     | Synchronous write to `audit_pending` table; async drainage to long-term store. If sync fails: writes that triggered the audit are also rejected. |
+| Email provider (SES)          | Non-critical for app, important for some flows | Async                                | Notifications queued; user-facing flows use push as primary                                                                                      |
+| Push provider (APNs/FCM)      | Non-critical for the app's correctness         | Async                                | In-app inbox + email still deliver alerts; push catches up                                                                                       |
 
 The user can keep using the app — read records, do a check-in, view family tree, send an alert (delivery is async anyway) — when any **non-critical** component is down, and most **important** components.
 
@@ -75,6 +77,7 @@ If audit write fails synchronously, the record write is rolled back. We never ha
 ## 5. Async patterns
 
 ### 5.1 Job queue
+
 - BullMQ over Redis for the MVP. Production-grade, simple, well-supported in Node.
 - Distinct queues per job class:
   - `notifications` (email, push)
@@ -86,20 +89,24 @@ If audit write fails synchronously, the record write is rolled back. We never ha
 - Each queue has its own concurrency, priority, and retry policy.
 
 ### 5.2 Retries with backoff
+
 - Exponential: 1m, 5m, 15m, 1h, 4h, 24h.
 - Permanent failure after 24h surfaces in user UI: "Your scan couldn't be processed. Try again or contact support."
 - Dead letter queue for forensic review.
 
 ### 5.3 Idempotency
+
 - Every job carries an `idempotency_key`. Re-enqueuing the same key is a no-op while the job is in-flight or recently completed.
 - Every API endpoint accepts `Idempotency-Key` (per [13_API_STATE_MACHINES](13_API_STATE_MACHINES.md) §6).
 
 ### 5.4 Outbox pattern
+
 - For events that must reliably trigger downstream work (alert delivery, audit fan-out), the API writes to an `outbox` table in the same transaction as the business write. A worker drains the outbox into the queue. This survives Redis being temporarily down.
 
 ## 6. Circuit breakers
 
 For every outbound third-party call (LLM, OCR, wearable API, email, push):
+
 - Use `opossum` (or equivalent) library.
 - Open after 5 failures in 30 seconds.
 - Half-open after 60 seconds.
@@ -108,13 +115,13 @@ For every outbound third-party call (LLM, OCR, wearable API, email, push):
 
 ### Fallback behavior per service
 
-| Service | Fallback when circuit is open |
-|---|---|
-| Claude (LLM) | Skip summary; mark "delayed". Skip OCR LLM extraction; document is saved without structured fields. |
-| Textract (OCR) | Document saved as a file only; extraction queued for later retry once circuit closes. |
-| Apple Health / Google Health Connect | Sync paused; user sees "syncing paused, last synced X minutes ago." |
-| Email provider | Email retried; in-app notification still delivered. |
-| Push provider | Push not delivered; in-app inbox + email cover the gap. |
+| Service                              | Fallback when circuit is open                                                                       |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Claude (LLM)                         | Skip summary; mark "delayed". Skip OCR LLM extraction; document is saved without structured fields. |
+| Textract (OCR)                       | Document saved as a file only; extraction queued for later retry once circuit closes.               |
+| Apple Health / Google Health Connect | Sync paused; user sees "syncing paused, last synced X minutes ago."                                 |
+| Email provider                       | Email retried; in-app notification still delivered.                                                 |
+| Push provider                        | Push not delivered; in-app inbox + email cover the gap.                                             |
 
 ## 7. Bulkheads (resource isolation)
 
@@ -129,14 +136,14 @@ For every outbound third-party call (LLM, OCR, wearable API, email, push):
 
 The user always sees what's wrong. Examples:
 
-| Situation | Copy |
-|---|---|
-| AI summary delayed | "Your weekly summary is taking a little longer than usual. We'll post it as soon as it's ready." |
-| OCR delayed | "Your document is saved. Reading it for details — we'll let you know when it's ready." |
-| Wearable sync paused | "Apple Health hasn't synced in 12 minutes. Pull to retry, or check Settings." |
-| Push couldn't deliver | (No copy — silent. The in-app inbox works.) |
-| Postgres in read-only | "Saving is paused for a moment. Your changes are held safely on this device." |
-| Whole region down | "We're having a brief outage. Your data is safe. Try again in a few minutes." |
+| Situation                  | Copy                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| AI summary delayed         | "Your weekly summary is taking a little longer than usual. We'll post it as soon as it's ready."        |
+| OCR delayed                | "Your document is saved. Reading it for details — we'll let you know when it's ready."                  |
+| Wearable sync paused       | "Apple Health hasn't synced in 12 minutes. Pull to retry, or check Settings."                           |
+| Push couldn't deliver      | (No copy — silent. The in-app inbox works.)                                                             |
+| Postgres in read-only      | "Saving is paused for a moment. Your changes are held safely on this device."                           |
+| Whole region down          | "We're having a brief outage. Your data is safe. Try again in a few minutes."                           |
 | Consent engine down (rare) | "We can't verify access right now. For your safety, we're holding off until we can." (No silent allow.) |
 
 Every status appears as a small, calm banner — never a modal. Never alarmist.
@@ -144,14 +151,17 @@ Every status appears as a small, calm banner — never a modal. Never alarmist.
 ## 9. Multi-AZ and multi-region
 
 ### MVP — single region, multi-AZ
+
 - US-East: Postgres Multi-AZ, Redis with replica, API across 2+ AZs, S3 (multi-AZ by default).
 - EU-West infra ready (per [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md) D2) but no users routed there at MVP.
 
 ### Phase 3 — active-passive across regions
+
 - Postgres logical replication to standby region.
 - Manual failover, ≤30 minute RTO, ≤5 minute RPO.
 
 ### Phase 5 — active-active (long-term)
+
 - Per-region writes for users in that region.
 - Cross-region sync only for explicit cross-border family relationships.
 - Avoid until necessary — adds significant complexity.
@@ -159,6 +169,7 @@ Every status appears as a small, calm banner — never a modal. Never alarmist.
 ## 10. Health checks and observability
 
 Every service exposes:
+
 - `GET /health/live` — process is up
 - `GET /health/ready` — process is ready to receive traffic (db connection ok, cache ok)
 - `GET /health/startup` — process is past startup (warmed up)
@@ -166,6 +177,7 @@ Every service exposes:
 ALB / k8s uses these for routing.
 
 Metrics (per service):
+
 - Request rate, error rate, p50/p95/p99 latency
 - Queue depth per queue
 - Circuit breaker state per circuit
@@ -175,6 +187,7 @@ Metrics (per service):
 - AI/OCR per-call latency and cost
 
 Alerting (with anti-page-fatigue tuning):
+
 - Error rate >1% sustained 5 minutes → on-call page
 - p95 latency >2x baseline sustained 10 minutes → on-call page
 - Queue depth backlog over threshold for 30 minutes → on-call page
@@ -184,6 +197,7 @@ Alerting (with anti-page-fatigue tuning):
 ## 11. Synthetic user journey monitoring
 
 Continuous synthetic traffic against staging and prod:
+
 - Every 60s: log in, read a record, sign out — verifies critical-path read.
 - Every 5m: write a record, read it back — verifies critical-path write.
 - Every 15m: send a synthetic alert end-to-end (test recipient) — verifies alert delivery pipeline.
@@ -194,6 +208,7 @@ If any synthetic fails repeatedly, on-call gets paged before users notice.
 ## 12. Chaos engineering
 
 Post-MVP (around Sprint 14+), introduce chaos in staging:
+
 - Kill random API nodes; assert no user-visible failure.
 - Kill the AI worker; assert summaries delay gracefully and recover.
 - Kill the OCR worker; assert documents still upload.
@@ -215,6 +230,7 @@ Each chaos exercise is scripted and run monthly.
 ## 14. Failure-domain ownership in the codebase
 
 Each service / package documents:
+
 - Its critical dependencies
 - Its degraded mode
 - Its fallback behavior

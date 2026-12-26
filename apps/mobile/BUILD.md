@@ -4,9 +4,19 @@ The Expo app builds to iOS (TestFlight + App Store) and Android (Play Console)
 via [EAS Build](https://docs.expo.dev/build/introduction/). Local dev uses
 Expo Go or a development build; everything past that goes through EAS.
 
+`app.config.js` takes the app's name from `@familia/copy`, so run
+`pnpm --filter "@familia/mobile^..." build` before any `eas` or `expo` command.
+
+On EAS's own machines the `postinstall` script in `package.json` does this. It
+does nothing anywhere else. Expo's hook `eas-build-post-install` would be too
+late: EAS reads `app.config.js` before it. It works in a clean copy, but
+**has not been tested on EAS yet.** The order comes from the source of
+`@expo/build-tools` 28.5.0.
+
 ## One-time setup
 
 ### 1. Apple Developer account
+
 - Enroll in the **Apple Developer Program** ($99/year).
 - In [App Store Connect](https://appstoreconnect.apple.com/), create a new
   app with bundle id `com.familia.app` (matches `app.json:ios.bundleIdentifier`).
@@ -14,15 +24,20 @@ Expo Go or a development build; everything past that goes through EAS.
   **App Store Connect App ID** (the numeric `ascAppId` from the app's URL).
 
 ### 2. Google Play account (deferred — iOS first)
+
 - Enroll in the **Play Console** ($25 one-time).
 - Create a service account in Google Cloud → grant it the "Release manager"
   role in Play Console → download the JSON key as `apps/mobile/pc-api-key.json`
   (gitignored).
 
 ### 3. EAS / Expo
+
 ```bash
 # Install once
 npm install -g eas-cli@latest
+
+# Once in each terminal: no reports to Expo from the commands on this page
+export DISABLE_EAS_ANALYTICS=1 EXPO_NO_TELEMETRY=1
 
 # Sign in to your Expo account (or create one)
 eas login
@@ -34,6 +49,7 @@ eas init
 ```
 
 ### 4. Replace placeholders
+
 Edit `apps/mobile/app.json` and `apps/mobile/eas.json`, replacing every
 `REPLACE_WITH_*` with the real values from the steps above. **Do not commit
 real Apple credentials** — `eas.json` only references IDs, not secrets;
@@ -43,11 +59,11 @@ secrets live in EAS's secret store.
 
 Three profiles, each pinned to a different update channel:
 
-| Profile | Distribution | Use for | Channel |
-|---|---|---|---|
+| Profile       | Distribution                       | Use for                                     | Channel       |
+| ------------- | ---------------------------------- | ------------------------------------------- | ------------- |
 | `development` | internal (TestFlight not required) | dev clients on simulator + your test device | `development` |
-| `preview` | internal (TestFlight) | beta testers, QA, stakeholder reviews | `preview` |
-| `production` | App Store / Play Store | public release | `production` |
+| `preview`     | internal (TestFlight)              | beta testers, QA, stakeholder reviews       | `preview`     |
+| `production`  | App Store / Play Store             | public release                              | `production`  |
 
 ```bash
 # Development build (simulator)
@@ -82,8 +98,17 @@ so an OTA update only lands on builds with the same `version` — bumping
 
 ```bash
 # Push an OTA to production-channel installs
-eas update --channel production --message "Fix typo in onboarding copy"
+EXPO_PUBLIC_API_BASE_URL=https://api.familia.example.com \
+  eas update --channel production --environment production \
+  --message "Fix typo in onboarding copy"
 ```
+
+`eas update` does not read the `env` values in `eas.json`. Without the address
+in front, the update would send people's apps to `http://localhost:3000`. If the
+EAS environment also has a variable with this name, that one wins.
+
+**Not tested yet.** `expo-updates` is not installed, so no build can receive an
+update until it is.
 
 ## API base URL per environment
 
@@ -113,23 +138,31 @@ Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
 ## CI integration
 
 The recommended pattern: trigger preview builds on every PR to main,
-production builds on tagged releases.
+production builds on tagged releases. This sketch has not been run.
 
 ```yaml
 # .github/workflows/eas-preview.yml — sketch
 on:
   pull_request:
     branches: [main]
-    paths: ["apps/mobile/**", "packages/ui-mobile/**"]
+    paths: ["apps/mobile/**", "packages/**"]
 jobs:
   preview:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.0 }
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # app.config.js needs the built packages.
+      - run: pnpm --filter "@familia/mobile^..." build
       - run: npm install -g eas-cli
       - run: eas build --profile preview --platform ios --non-interactive
+        working-directory: apps/mobile
         env:
+          DISABLE_EAS_ANALYTICS: "1"
+          EXPO_NO_TELEMETRY: "1"
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 ```

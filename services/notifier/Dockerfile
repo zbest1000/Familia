@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Notifier worker — multi-stage. Pure JS, no native deps.
 
-FROM node:20-bookworm-slim AS base
+FROM node:22.24.0-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
@@ -22,7 +22,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 RUN pnpm --filter @familia/service-notifier... build
 
-RUN pnpm --filter @familia/service-notifier deploy --prod /deploy
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm --filter @familia/service-notifier deploy --prod /deploy
 
 # ───────────────────────── runtime ─────────────────────────
 FROM base AS runtime

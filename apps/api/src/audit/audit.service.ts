@@ -1,16 +1,17 @@
+import { AuditWriter, type AuditSink, type AuditWriteInput } from "@familia/audit";
+import { POLICY_VERSION } from "@familia/consent-engine";
 import { Injectable } from "@nestjs/common";
+
+import type { AuditEntry } from "@familia/domain";
 import type { Prisma } from "@prisma/client";
 
-import { AuditWriter, type AuditSink } from "@familia/audit";
-import type { AuditEntry } from "@familia/domain";
-
-import { PrismaService } from "../common/prisma.service";
-
 class PostgresAuditSink implements AuditSink {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly tx: Prisma.TransactionClient) {}
 
   async writeSync(entry: AuditEntry): Promise<void> {
-    await this.db.auditEntry.create({
+    // createMany because create also reads the new row back, which needs the
+    // right to see it. Writing an entry must not depend on that.
+    await this.tx.auditEntry.createMany({
       data: {
         eventId: entry.eventId,
         eventType: entry.eventType,
@@ -31,14 +32,45 @@ class PostgresAuditSink implements AuditSink {
 
 @Injectable()
 export class AuditService {
-  private readonly writer: AuditWriter;
-
-  // db is captured by the sink; we don't keep a class-level reference.
-  constructor(db: PrismaService) {
-    this.writer = new AuditWriter(new PostgresAuditSink(db));
+  /**
+   * Writes an entry in the transaction of the change it describes, so that both
+   * succeed or both fail.
+   *
+   * `metadata` must not contain health content: no names of conditions or
+   * medications, no document types or titles, and no text that a user typed.
+   */
+  async write(entry: AuditWriteInput, tx: Prisma.TransactionClient): Promise<void> {
+    await new AuditWriter(new PostgresAuditSink(tx)).write(entry);
   }
 
-  async write(entry: Omit<AuditEntry, "eventId" | "createdAt"> & { eventId?: string }) {
-    await this.writer.write(entry);
+  /**
+   * Someone looked at their own records or documents. Write it in the transaction
+   * that reads them: no entry, nothing shown. The activity log has a sentence for
+   * each kind (activityOf in @familia/domain).
+   */
+  async writeOwnRead(
+    userId: string,
+    what: {
+      kind: "check_in" | "wearable_samples" | "document" | "document_list";
+      subjectId?: string;
+    },
+    clientIp: string | null | undefined,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.write(
+      {
+        eventType: "record.read",
+        subjectId: what.subjectId ?? userId,
+        actorUserId: userId,
+        targetUserId: userId,
+        fromState: null,
+        toState: null,
+        metadata: { kind: what.kind },
+        policyVersion: POLICY_VERSION,
+        requestSource: "api",
+        clientIp: clientIp ?? null,
+      },
+      tx,
+    );
   }
 }

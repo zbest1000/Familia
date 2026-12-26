@@ -1,105 +1,193 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { doseOf, t } from "@familia/copy";
+import { isCurrent, isDenied, TEXT_LIMITS } from "@familia/domain";
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState, type FormEvent } from "react";
 
-import type { Condition, Medication } from "@familia/domain";
-import { Card, Heading, Text } from "@familia/ui-web";
+import { api } from "@/lib/api";
+import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
+import { LoadFailed } from "@/lib/load-failed";
+import { RecordMarks } from "@/lib/record-marks";
+import { useRefocus } from "@/lib/refocus";
+import { Said } from "@/lib/said";
+import { whyFailed } from "@/lib/why-failed";
 
-import { api, clearSession, getAccessToken } from "@/lib/api";
+import type { Condition, Medication } from "@familia/domain";
+
+const SEVERITIES = ["mild", "moderate", "severe"] as const;
 
 export default function HealthPage() {
-  const router = useRouter();
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  /** A change that couldn't be saved. The records stay on the page. */
   const [error, setError] = useState<string | null>(null);
+  /** The change that was just saved. */
+  const [said, setSaid] = useState<string | null>(null);
+  const [problem, setProblem] = useState<FieldProblem | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   const [showAddMed, setShowAddMed] = useState(false);
   const [medName, setMedName] = useState("");
   const [medDoseText, setMedDoseText] = useState("");
-  const [medFrequency, setMedFrequency] = useState("once daily");
+  const [medFrequency, setMedFrequency] = useState("");
   const [medReason, setMedReason] = useState("");
 
   const [showAddCondition, setShowAddCondition] = useState(false);
   const [condName, setCondName] = useState("");
-  const [condSeverity, setCondSeverity] = useState<"mild" | "moderate" | "severe">("mild");
+  const [condSeverity, setCondSeverity] = useState("");
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace("/signin");
-      return;
-    }
     void refresh();
-  }, [router]);
+  }, []);
 
   async function refresh() {
+    setFailed(false);
     try {
       const [m, c] = await Promise.all([api.listMedications(), api.listConditions()]);
       setMeds(m);
       setConditions(c);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  /** False if a field can't be saved as it is. Then the person is taken there. */
+  function allRight(fields: Parameters<typeof findProblem>[0]): boolean {
+    const found = findProblem(fields);
+    setError(null);
+    setSaid(null);
+    setProblem(found);
+    if (found) goToProblem(found);
+    return !found;
+  }
+
+  /** Runs a change, and says how it went. */
+  async function save(change: () => Promise<unknown>, done: string, failed: string) {
+    const opener = document.activeElement;
+    setError(null);
+    setSaid(null);
+    try {
+      await change();
     } catch (err) {
-      if ((err as { response?: { status?: number } } | undefined)?.response?.status === 401) {
-        clearSession();
-        router.replace("/signin");
-      } else setError("Couldn't load your records.");
+      setError(whyFailed(err, failed));
+      refocus(opener);
+      return;
     }
+    setSaid(done);
+    refocus();
+    await refresh();
   }
 
-  async function onAddMed(e: FormEvent) {
+  /** Empty each time: what was cancelled is not an answer. */
+  function showMedForm(show: boolean) {
+    setMedName("");
+    setMedDoseText("");
+    setMedFrequency("");
+    setMedReason("");
+    setProblem(null);
+    setShowAddMed(show);
+  }
+
+  function showConditionForm(show: boolean) {
+    setCondName("");
+    setCondSeverity("");
+    setProblem(null);
+    setShowAddCondition(show);
+  }
+
+  function onAddMed(e: FormEvent) {
     e.preventDefault();
-    if (!medName.trim()) return;
-    try {
-      await api.addMedication({
-        name: medName.trim(),
-        doseText: medDoseText.trim() || undefined,
-        frequencyText: medFrequency.trim() || undefined,
-        reason: medReason.trim() || undefined,
-        status: "active",
-      } as Partial<Medication>);
-      setMedName("");
-      setMedDoseText("");
-      setMedReason("");
-      setShowAddMed(false);
-      await refresh();
-    } catch {
-      setError("Couldn't add medication.");
-    }
+    const fields = [
+      {
+        id: "medication-name",
+        label: t("en", "health.name"),
+        value: medName,
+        limit: TEXT_LIMITS.medicationName,
+        needed: t("en", "health.noName"),
+      },
+      {
+        id: "medication-dose",
+        label: t("en", "health.dose"),
+        value: medDoseText,
+        limit: TEXT_LIMITS.dose,
+      },
+      {
+        id: "medication-frequency",
+        label: t("en", "health.frequency"),
+        value: medFrequency,
+        limit: TEXT_LIMITS.frequency,
+      },
+      {
+        id: "medication-reason",
+        label: t("en", "health.reason"),
+        value: medReason,
+        limit: TEXT_LIMITS.medicationReason,
+      },
+    ];
+    if (!allRight(fields)) return;
+    const name = medName.trim();
+    void save(
+      async () => {
+        await api.addMedication({
+          name,
+          doseText: medDoseText.trim() || undefined,
+          frequencyText: medFrequency.trim() || undefined,
+          reason: medReason.trim() || undefined,
+          status: "active",
+        } as Partial<Medication>);
+        showMedForm(false);
+      },
+      t("en", "health.added", { name }),
+      t("en", "record.addMedicationFailed"),
+    );
   }
 
-  async function onAddCondition(e: FormEvent) {
+  function onAddCondition(e: FormEvent) {
     e.preventDefault();
-    if (!condName.trim()) return;
-    try {
-      await api.addCondition({
-        name: condName.trim(),
-        severity: condSeverity,
-        status: "active",
-      } as Partial<Condition>);
-      setCondName("");
-      setShowAddCondition(false);
-      await refresh();
-    } catch {
-      setError("Couldn't add condition.");
-    }
+    const field = {
+      id: "condition-name",
+      label: t("en", "health.name"),
+      value: condName,
+      limit: TEXT_LIMITS.conditionName,
+      needed: t("en", "health.noName"),
+    };
+    if (!allRight([field])) return;
+    const name = condName.trim();
+    void save(
+      async () => {
+        await api.addCondition({
+          name,
+          // Undefined for "Not sure" too: neither says anything about the condition.
+          severity: SEVERITIES.find((severity) => severity === condSeverity),
+          status: "active",
+        } as Partial<Condition>);
+        showConditionForm(false);
+      },
+      t("en", "health.added", { name }),
+      t("en", "record.addConditionFailed"),
+    );
   }
 
-  async function onDeleteMed(id: string) {
+  function onComplete({ id, name }: Medication) {
     if (!confirm("Mark this medication as completed?")) return;
-    try {
-      await api.deleteMedication(id);
-      await refresh();
-    } catch {
-      setError("Couldn't update medication.");
-    }
+    void save(
+      () => api.deleteMedication(id),
+      t("en", "health.completed", { name }),
+      t("en", "record.changeMedicationFailed"),
+    );
   }
 
-  if (error) {
+  if (failed) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Heading level={1}>Health</Heading>
-        <Card className="mt-6">
-          <Text emphasis="secondary">{error}</Text>
-        </Card>
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "health.loadFailed")}
+          onRetry={() => void refresh()}
+        />
       </main>
     );
   }
@@ -115,23 +203,29 @@ export default function HealthPage() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+    <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>Health</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        Your conditions, medications, and records.
+        Your medications and conditions.
       </Text>
+      {error ? (
+        <Text role="alert" emphasis="error" className="mt-4 text-sm">
+          {error}
+        </Text>
+      ) : null}
+      <Said>{said}</Said>
 
       {/* Medications */}
       <Card className="mt-6">
-        <div className="flex items-center justify-between">
-          <Heading level={3}>Medications ({meds.filter((m) => m.status === "active").length} active)</Heading>
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <Heading level={3}>Medications ({meds.filter(isCurrent).length} active)</Heading>
           <button
-            onClick={() => setShowAddMed(!showAddMed)}
+            onClick={() => showMedForm(!showAddMed)}
             className="text-xs text-zinc-500 underline"
           >
             {showAddMed ? "Cancel" : "Add"}
@@ -139,31 +233,39 @@ export default function HealthPage() {
         </div>
 
         {showAddMed ? (
-          <form onSubmit={onAddMed} className="mt-3 flex flex-col gap-2">
-            <input
-              placeholder="Name (e.g. Levothyroxine)"
+          <form onSubmit={onAddMed} className="mt-3 flex flex-col gap-3">
+            <Field
+              id="medication-name"
+              label={t("en", "health.name")}
+              placeholder="e.g. Levothyroxine"
               value={medName}
-              onChange={(e) => setMedName(e.target.value)}
+              onChange={setMedName}
               required
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              problem={problem}
             />
-            <input
-              placeholder="Dose (e.g. 50 mcg)"
+            <Field
+              id="medication-dose"
+              label={t("en", "health.dose")}
+              placeholder="e.g. 50 mcg"
               value={medDoseText}
-              onChange={(e) => setMedDoseText(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              onChange={setMedDoseText}
+              problem={problem}
             />
-            <input
-              placeholder="Frequency (e.g. once daily)"
+            <Field
+              id="medication-frequency"
+              label={t("en", "health.frequency")}
+              placeholder="e.g. once daily"
               value={medFrequency}
-              onChange={(e) => setMedFrequency(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              onChange={setMedFrequency}
+              problem={problem}
             />
-            <input
-              placeholder="Why (e.g. Hashimoto's)"
+            <Field
+              id="medication-reason"
+              label={t("en", "health.reason")}
+              placeholder="e.g. Hashimoto's"
               value={medReason}
-              onChange={(e) => setMedReason(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              onChange={setMedReason}
+              problem={problem}
             />
             <button
               type="submit"
@@ -181,20 +283,23 @@ export default function HealthPage() {
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
             {meds.map((m) => (
-              <li key={m.id} className="flex items-center justify-between">
-                <span>
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                <span className="min-w-0 break-words">
                   {m.name}
-                  {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
-                  {m.status !== "active" ? (
-                    <span className="ml-2 text-xs text-zinc-500">[{m.status}]</span>
+                  {doseOf(m) ? <span className="text-zinc-500"> · {doseOf(m)}</span> : null}
+                  {m.frequencyText ? (
+                    <span className="text-zinc-500"> · {m.frequencyText}</span>
+                  ) : null}
+                  <RecordMarks record={m} />
+                  {m.status !== "active" && m.status !== "unknown" ? (
+                    <span className="ml-2 text-xs text-zinc-500">
+                      [{t("en", `record.status.${m.status}`)}]
+                    </span>
                   ) : null}
                 </span>
                 {m.status === "active" ? (
-                  <button
-                    onClick={() => void onDeleteMed(m.id)}
-                    className="text-xs text-zinc-500 underline"
-                  >
-                    Mark completed
+                  <button onClick={() => onComplete(m)} className="text-xs text-zinc-500 underline">
+                    Mark as completed
                   </button>
                 ) : null}
               </li>
@@ -205,10 +310,10 @@ export default function HealthPage() {
 
       {/* Conditions */}
       <Card className="mt-4">
-        <div className="flex items-center justify-between">
-          <Heading level={3}>Conditions ({conditions.filter((c) => c.status === "active").length} active)</Heading>
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <Heading level={3}>Conditions ({conditions.filter(isCurrent).length} active)</Heading>
           <button
-            onClick={() => setShowAddCondition(!showAddCondition)}
+            onClick={() => showConditionForm(!showAddCondition)}
             className="text-xs text-zinc-500 underline"
           >
             {showAddCondition ? "Cancel" : "Add"}
@@ -216,22 +321,32 @@ export default function HealthPage() {
         </div>
 
         {showAddCondition ? (
-          <form onSubmit={onAddCondition} className="mt-3 flex flex-col gap-2">
-            <input
-              placeholder="Name (e.g. Hashimoto's thyroiditis)"
+          <form onSubmit={onAddCondition} className="mt-3 flex flex-col gap-3">
+            <Field
+              id="condition-name"
+              label={t("en", "health.name")}
+              placeholder="e.g. Hashimoto's thyroiditis"
               value={condName}
-              onChange={(e) => setCondName(e.target.value)}
+              onChange={setCondName}
               required
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              problem={problem}
             />
+            <label htmlFor="condition-severity" className="text-sm font-medium">
+              {t("en", "health.severity")}
+            </label>
             <select
+              id="condition-severity"
               value={condSeverity}
-              onChange={(e) => setCondSeverity(e.target.value as "mild" | "moderate" | "severe")}
+              onChange={(e) => setCondSeverity(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             >
-              <option value="mild">Mild</option>
-              <option value="moderate">Moderate</option>
-              <option value="severe">Severe</option>
+              <option value="">{t("en", "health.severity.choose")}</option>
+              {SEVERITIES.map((severity) => (
+                <option key={severity} value={severity}>
+                  {t("en", `health.severity.${severity}`)}
+                </option>
+              ))}
+              <option value="notSure">{t("en", "health.severity.notSure")}</option>
             </select>
             <button
               type="submit"
@@ -244,16 +359,35 @@ export default function HealthPage() {
 
         {conditions.length === 0 ? (
           <Text emphasis="secondary" className="mt-2">
-            No conditions yet. Add anything you've been diagnosed with — past or present.
+            {t("en", "health.noConditions")}
           </Text>
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
             {conditions.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="break-words">
                 {c.name}
-                {c.severity ? <span className="text-zinc-500"> · {c.severity}</span> : null}
-                {c.status !== "active" ? (
-                  <span className="ml-2 text-xs text-zinc-500">[{c.status}]</span>
+                {c.severity && c.severity !== "unknown" ? (
+                  <span className="text-zinc-500">
+                    {" · "}
+                    {t("en", `record.severity.${c.severity}`)}
+                  </span>
+                ) : null}
+                {isDenied(c) ? null : <RecordMarks record={c} />}
+                {isDenied(c) ? (
+                  <span className="ml-2 text-xs text-zinc-500">
+                    [
+                    {t(
+                      "en",
+                      c.verificationStatus === "refuted"
+                        ? "record.refuted"
+                        : "record.enteredInError",
+                    )}
+                    ]
+                  </span>
+                ) : c.status !== "active" && c.status !== "unknown" ? (
+                  <span className="ml-2 text-xs text-zinc-500">
+                    [{t("en", `record.status.${c.status}`)}]
+                  </span>
                 ) : null}
               </li>
             ))}

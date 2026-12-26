@@ -52,22 +52,26 @@ familia/
 ## 3. Services
 
 ### identity-service
+
 - Auth
 - MFA
 - Sessions
 - User account lifecycle
 
 ### consent-service
+
 - Consent records
 - ABAC policy evaluation
 - Access decisions
 
 ### graph-service
+
 - Family relationships
 - Invite links
 - Biological/social graph
 
 ### health-data-service
+
 - Medical records
 - Labs
 - medications
@@ -75,29 +79,34 @@ familia/
 - Conditions
 
 ### document-service
+
 - Uploads
 - Secure file storage
 - OCR pipeline
 - Metadata
 
 ### wearable-service
+
 - Apple/Google health ingestion
 - Time-series metrics
 - Device source tracking
 
 ### alert-service
+
 - Alert preview
 - Message variants
 - Delivery
 - Approval workflow
 
 ### ai-service
+
 - Summaries
 - RAG
 - Timeline generation
 - Check-in analysis
 
 ### audit-service
+
 - Immutable event logging
 - Access logs
 - User-visible audit dashboard
@@ -206,11 +215,13 @@ services:
 ## 6. Internal Service Communication
 
 Use:
+
 - REST for simple MVP
 - gRPC later for internal typed service calls
 - Event broker for async workflows
 
 Example events:
+
 - user.created
 - relationship.accepted
 - consent.granted
@@ -226,6 +237,7 @@ Example events:
 ## 7. CI/CD
 
 Pipeline:
+
 1. Lint
 2. Type check
 3. Unit tests
@@ -243,6 +255,7 @@ Pipeline:
 - production
 
 Each environment must have separate:
+
 - Database
 - Object storage
 - Secrets
@@ -252,6 +265,7 @@ Each environment must have separate:
 ## 9. Observability
 
 Use:
+
 - Structured logs
 - Metrics
 - Distributed tracing
@@ -259,6 +273,7 @@ Use:
 - Audit logging
 
 Recommended:
+
 - OpenTelemetry
 - Prometheus
 - Grafana
@@ -270,6 +285,7 @@ Recommended:
 Never store secrets in repo.
 
 Use:
+
 - Doppler
 - Vault
 - AWS Secrets Manager
@@ -279,15 +295,19 @@ Use:
 ## 11. Deployment Evolution
 
 ### MVP
+
 Docker Compose on cloud VM or managed containers.
 
 ### Growth
+
 Managed Postgres, managed Redis, object storage, container service.
 
 ### Scale
+
 Kubernetes, service mesh, event broker, autoscaling, data warehouse.
 
 ### Regulated
+
 HIPAA-eligible cloud architecture, BAA vendors, hardened network segmentation, SIEM.
 
 ## 12. Local Development Priorities
@@ -299,6 +319,7 @@ docker compose up
 ```
 
 And get:
+
 - API gateway
 - Backend services
 - PostgreSQL
@@ -310,6 +331,7 @@ And get:
 ## 13. Production Hardening
 
 Required before public launch:
+
 - HTTPS everywhere
 - Strict CORS
 - Rate limiting

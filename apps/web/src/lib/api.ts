@@ -1,57 +1,92 @@
-// Singleton FAMILIA API client for the web app.
+// The API client for the website's pages. Every request of the site goes through it.
 //
-// Token storage: sessionStorage in the browser (per-tab, cleared on tab close).
-// This is intentional — refresh tokens stored in sessionStorage have a smaller
-// blast radius than localStorage. A future iteration moves to httpOnly cookies
-// once we add a same-origin BFF or set up cross-origin cookie support.
+// Requests go to this site's own /api, and the browser adds the session cookie.
+// The cookie is HttpOnly: no script can read it, and nothing about the session
+// is kept in browser storage.
+//
+// All tabs share that cookie, so it may be someone else's by the time a page sends
+// something. Each request therefore names the person that the page was opened for, and
+// the API refuses it if the cookie is not theirs (its page-person.ts).
 
 import { FamiliaClient } from "@familia/sdk";
 
-const baseUrl =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+import type { User } from "@familia/domain";
 
-const ACCESS_KEY = "familia.accessToken";
-const REFRESH_KEY = "familia.refreshToken";
-const USER_KEY = "familia.userId";
+type Listener = {
+  /** Nobody is signed in, or not any more. */
+  onSignedOut: () => void;
+  /** Someone else is signed in than the person that this page was opened for. */
+  onOtherPerson: () => void;
+};
+let listener: Listener | null = null;
 
-function isBrowser(): boolean {
-  return typeof window !== "undefined" && typeof window.sessionStorage !== "undefined";
+/**
+ * Who this page was opened for. Only in memory, and gone with the page. Set once: it must
+ * never name anyone else while a request of this page could still be sent. Another person
+ * gets a new page, which the browser loads from the start.
+ */
+let person: string | null = null;
+
+export const pagePerson = () => person;
+
+/** False if the page was opened for someone else. The first person that it hears of has it. */
+export function isPageOf(id: string): boolean {
+  person ??= id;
+  return person === id;
 }
 
-export function getAccessToken(): string | null {
-  if (!isBrowser()) return null;
-  return window.sessionStorage.getItem(ACCESS_KEY);
+/** Tells `it` when a request was refused because of who is signed in. One at a time. */
+export function onRefused(it: Listener): () => void {
+  listener = it;
+  return () => {
+    if (listener === it) listener = null;
+  };
 }
 
-export function getRefreshToken(): string | null {
-  if (!isBrowser()) return null;
-  return window.sessionStorage.getItem(REFRESH_KEY);
-}
+/** Until when the API asked to wait, after too many requests. In milliseconds. */
+let waitUntil = 0;
 
-export function getUserId(): string | null {
-  if (!isBrowser()) return null;
-  return window.sessionStorage.getItem(USER_KEY);
-}
+/** The seconds until another try makes sense, or 0. */
+export const secondsToWait = () => Math.max(0, Math.ceil((waitUntil - Date.now()) / 1000));
 
-export function setSession(args: {
-  userId?: string;
-  accessToken: string;
-  refreshToken: string;
-}): void {
-  if (!isBrowser()) return;
-  window.sessionStorage.setItem(ACCESS_KEY, args.accessToken);
-  window.sessionStorage.setItem(REFRESH_KEY, args.refreshToken);
-  if (args.userId) window.sessionStorage.setItem(USER_KEY, args.userId);
-}
-
-export function clearSession(): void {
-  if (!isBrowser()) return;
-  window.sessionStorage.removeItem(ACCESS_KEY);
-  window.sessionStorage.removeItem(REFRESH_KEY);
-  window.sessionStorage.removeItem(USER_KEY);
-}
+const settings = {
+  baseUrl: "/api",
+  // Shows the API that a request comes from our own pages (its CsrfGuard).
+  headers: { "X-Requested-With": "familia" },
+  getPerson: pagePerson,
+  onTooMany: (seconds: number) => {
+    waitUntil = Date.now() + seconds * 1000;
+  },
+};
 
 export const api = new FamiliaClient({
-  baseUrl,
-  getAuthToken: () => getAccessToken(),
+  ...settings,
+  onUnauthorized: () => listener?.onSignedOut(),
+  onOtherPerson: () => listener?.onOtherPerson(),
 });
+
+export type SignedIn =
+  | { is: "person"; user: User }
+  | { is: "nobody"; sessionEnded: boolean }
+  /** Not the person that this page was opened for. */
+  | { is: "other" }
+  /** No answer, or none that tells. */
+  | { is: "unknown" };
+
+/**
+ * Asks who is signed in. Without the listener above: whoever asks must first see whether
+ * a newer question was answered already.
+ */
+export async function whoIsSignedIn(): Promise<SignedIn> {
+  let refused: SignedIn = { is: "unknown" };
+  const asking = new FamiliaClient({
+    ...settings,
+    onUnauthorized: ({ sessionEnded }) => (refused = { is: "nobody", sessionEnded }),
+    onOtherPerson: () => (refused = { is: "other" }),
+  });
+  try {
+    return { is: "person", user: await asking.me() };
+  } catch {
+    return refused;
+  }
+}

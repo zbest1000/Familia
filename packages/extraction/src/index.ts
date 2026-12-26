@@ -3,9 +3,8 @@
 // This package defines the schemas the worker and the API both rely on,
 // so user-review UI can render them without depending on the worker.
 
-import { z } from "zod";
-
 import { Confidence } from "@familia/domain";
+import { z } from "zod";
 
 export const ExtractedAnalyte = z.object({
   name: z.string(),
@@ -17,10 +16,12 @@ export const ExtractedAnalyte = z.object({
   referenceRangeHigh: z.number().nullable(),
   flag: z.enum(["high", "low", "critical_high", "critical_low", "normal", "unknown"]).nullable(),
   confidence: Confidence,
-  sourceSpan: z.object({
-    page: z.number().int().min(1),
-    bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
-  }).nullable(),
+  sourceSpan: z
+    .object({
+      page: z.int().min(1),
+      bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
+    })
+    .nullable(),
 });
 export type ExtractedAnalyte = z.infer<typeof ExtractedAnalyte>;
 

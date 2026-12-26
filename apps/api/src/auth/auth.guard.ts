@@ -5,48 +5,79 @@ import {
   UnauthorizedException,
   createParamDecorator,
 } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 
-import { PrismaService } from "../common/prisma.service";
+import { CsrfGuard } from "./csrf.guard";
 import { JwtService } from "./jwt.service";
-import type { AuthedRequest, RequestUser } from "./auth.types";
+import { checkPagePerson, PERSON_MAY_BE_UNKNOWN } from "./page-person";
+import { clearSessionCookie, sessionCookies, setSessionCookie } from "./session-cookie";
+import { SessionService } from "./session.service";
 
+import type { AuthedRequest, RequestUser } from "./auth.types";
+import type { Session } from "@prisma/client";
+import type { Response } from "express";
+
+/** Accepts a phone's bearer token or a browser's session cookie, never both. */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
-    private readonly db: PrismaService,
+    private readonly sessions: SessionService,
+    private readonly csrf: CsrfGuard,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
-    const auth = req.headers.authorization ?? "";
-    const m = /^Bearer\s+(.+)$/i.exec(auth);
+    const cookies = sessionCookies(req);
+    const { user, session } =
+      cookies.length > 0 ? await this.fromCookie(ctx, cookies) : await this.fromBearer(req);
+    req.user = user;
+
+    // Not awaited: the request must not wait for this, or fail because of it.
+    void this.sessions.touch(session);
+
+    return true;
+  }
+
+  private async fromBearer(req: AuthedRequest): Promise<{ user: RequestUser; session: Session }> {
+    const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? "");
     if (!m) throw new UnauthorizedException("missing bearer token");
-    const token = m[1] ?? "";
-    const payload = this.jwt.verifyAccessToken(token);
+    const payload = this.jwt.verifyAccessToken(m[1] ?? "");
     if (!payload) throw new UnauthorizedException("invalid token");
 
     // Confirm session is still active. A revoked session must reject the
     // access token even if its JWT exp is still in the future.
-    const session = await this.db.session.findUnique({ where: { id: payload.sid } });
-    if (!session || session.revokedAt || session.userId !== payload.sub) {
-      throw new UnauthorizedException("session revoked");
-    }
-
-    const reqUser: RequestUser = {
-      userId: payload.sub,
-      sessionId: payload.sid,
-      email: payload.email,
+    const session = await this.sessions.findApp(payload.sid, payload.sub);
+    if (!session) throw new UnauthorizedException("session revoked");
+    return {
+      user: { userId: payload.sub, sessionId: payload.sid, email: payload.email },
+      session,
     };
-    req.user = reqUser;
+  }
 
-    // Best-effort touch of last-seen — don't await (fire and forget).
-    void this.db.session.update({
-      where: { id: session.id },
-      data: { lastSeenAt: new Date() },
-    });
-
-    return true;
+  private async fromCookie(
+    ctx: ExecutionContext,
+    cookies: string[],
+  ): Promise<{ user: RequestUser; session: Session }> {
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    const res = ctx.switchToHttp().getResponse<Response>();
+    this.csrf.check(req);
+    const [token = ""] = cookies;
+    const session = cookies.length === 1 ? await this.sessions.findWeb(token) : null;
+    if (!session) {
+      clearSessionCookie(res);
+      // The web app uses this to say "You've been signed out."
+      throw new UnauthorizedException({ error: "session_ended" });
+    }
+    // Before anything else happens, such as renewing the session.
+    const mayBeUnknown = this.reflector.get<boolean>(PERSON_MAY_BE_UNKNOWN, ctx.getHandler());
+    checkPagePerson(req, session.userId, mayBeUnknown);
+    if (this.sessions.isDue(session)) setSessionCookie(res, token);
+    return {
+      user: { userId: session.userId, sessionId: session.id, email: session.user.email },
+      session,
+    };
   }
 }
 

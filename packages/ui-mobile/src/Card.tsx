@@ -1,6 +1,7 @@
 import { color, radius, space } from "@familia/tokens";
-import type { ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
+
+import type { ReactNode } from "react";
 
 type Props = {
   children: ReactNode;

@@ -1,14 +1,17 @@
 import { Body, Controller, Get, Post, Query, Req, UseGuards } from "@nestjs/common";
-import type { Request } from "express";
+import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
-import type { RequestUser } from "../auth/auth.types";
+import { requestMeta } from "../common/request-meta";
+
 import { CheckInsService, NewCheckInDto } from "./check-ins.service";
 
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? fwd[0] ?? null : fwd?.split(",")[0]?.trim() ?? req.ip ?? null;
-}
+import type { RequestUser } from "../auth/auth.types";
+import type { Request } from "express";
+
+const ListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(30),
+});
 
 @UseGuards(AuthGuard)
 @Controller("health/check-ins")
@@ -18,17 +21,17 @@ export class CheckInsController {
   @Post()
   async create(@CurrentUser() me: RequestUser, @Body() body: unknown, @Req() req: Request) {
     const dto = NewCheckInDto.parse(body);
-    return this.checkIns.create(me.userId, dto, { clientIp: clientIp(req) });
+    return this.checkIns.create(me.userId, dto, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Get()
-  async list(@CurrentUser() me: RequestUser, @Query("limit") limit?: string) {
-    const n = limit ? Math.min(Math.max(Number.parseInt(limit, 10), 1), 200) : 30;
-    return this.checkIns.list(me.userId, n);
+  async list(@CurrentUser() me: RequestUser, @Req() req: Request, @Query() query: unknown) {
+    const { limit } = ListQuery.parse(query);
+    return this.checkIns.list(me.userId, limit, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Get("latest")
-  async latest(@CurrentUser() me: RequestUser) {
-    return this.checkIns.latest(me.userId);
+  async latest(@CurrentUser() me: RequestUser, @Req() req: Request) {
+    return this.checkIns.latest(me.userId, { clientIp: requestMeta(req).ipAddress });
   }
 }

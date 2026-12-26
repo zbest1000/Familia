@@ -1,18 +1,11 @@
 {
   "expo": {
-    "name": "FAMILIA",
     "slug": "familia",
     "version": "0.1.0",
     "orientation": "portrait",
     "scheme": "familia",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": false,
     "icon": "./src/assets/icon.png",
-    "splash": {
-      "image": "./src/assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
@@ -22,11 +15,6 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "FAMILIA uses your camera to scan medical documents like lab reports.",
-        "NSFaceIDUsageDescription": "FAMILIA uses Face ID to unlock the app and protect your health data.",
-        "NSPhotoLibraryUsageDescription": "FAMILIA uses your photo library to upload medical document images.",
-        "NSHealthShareUsageDescription": "FAMILIA reads health data from Apple Health to give you a complete picture of your health.",
-        "NSHealthUpdateUsageDescription": "FAMILIA does not write to Apple Health.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -50,9 +38,14 @@
     },
     "plugins": [
       ["expo-secure-store"],
-      ["expo-local-authentication", {
-        "faceIDPermission": "FAMILIA uses Face ID to unlock the app and protect your health data."
-      }]
+      [
+        "expo-splash-screen",
+        {
+          "image": "./src/assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ]
     ],
     "extra": {
       "apiBaseUrl": "http://localhost:3000",

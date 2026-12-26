@@ -1,3 +1,7 @@
+// No reports to the makers of Next.js about builds or development. Set here because
+// turbo does not pass the variable on to `next build`.
+process.env.NEXT_TELEMETRY_DISABLED = "1";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -6,9 +10,9 @@ const nextConfig = {
   // with only the runtime deps it actually uses. The Dockerfile copies
   // that subtree (instead of node_modules) for a much smaller runtime image.
   output: "standalone",
-  experimental: {
-    typedRoutes: true,
-  },
+  // Node.js runs it before the server, so nothing imports it.
+  outputFileTracingIncludes: { "/*": ["./preload.mjs"] },
+  typedRoutes: true,
   // ESLint runs separately via `pnpm lint` (with the workspace import resolver
   // properly configured). Skipping during `next build` keeps Next from
   // re-running ESLint with its own resolver, which can't see workspace links.
@@ -30,7 +34,9 @@ const nextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "no-referrer" },
+          // Other sites learn nothing. Not "no-referrer": with it, some browsers
+          // send "Origin: null" from our own pages, and the API refuses that.
+          { key: "Referrer-Policy", value: "same-origin" },
           {
             key: "Strict-Transport-Security",
             value: "max-age=63072000; includeSubDomains; preload",
@@ -40,6 +46,12 @@ const nextConfig = {
             value: "camera=(self), microphone=(), geolocation=()",
           },
         ],
+      },
+      {
+        // Its address holds a secret at first. The page's own requests still say
+        // where they come from, because scripts send Origin in every case.
+        source: "/undo-second-step",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
     ];
   },

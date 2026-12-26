@@ -1,11 +1,8 @@
 # FAMILIA — MASTER EXPANDED SPECIFICATION
 
-
-
 ---
 
 # Source File: 00_README.md
-
 
 # FAMILIA Documentation Pack
 
@@ -34,12 +31,9 @@ FAMILIA does not simply store health data.
 
 It creates a controlled, contextual, auditable, family-aware health intelligence layer around the user’s complete health life.
 
-
-
 ---
 
 # Source File: 01_PRODUCT_SPEC.md
-
 
 # FAMILIA — Full Product Specification
 
@@ -94,21 +88,27 @@ FAMILIA combines several product categories:
 ## 4. Primary Users
 
 ### 4.1 Individual Owner
+
 The main account holder. They own their data, control consent, add records, invite relatives, connect devices, and approve alerts.
 
 ### 4.2 Family Member
+
 A connected person in the user’s family graph. They may receive limited access, contextual alerts, emergency updates, or shared summaries based on consent.
 
 ### 4.3 Caregiver / Proxy
+
 A trusted person with broader access, such as a spouse, adult child, parent, guardian, or care coordinator.
 
 ### 4.4 Dependent / Minor
+
 A child or dependent whose profile may be managed by a parent or guardian.
 
 ### 4.5 Clinician / Provider
+
 A future user type that may receive structured summaries, exported records, or direct access through secure clinical workflows.
 
 ### 4.6 Research Participant
+
 A future user mode where the user can explicitly opt into de-identified research contribution.
 
 ## 5. Complete Health Coverage
@@ -116,6 +116,7 @@ A future user mode where the user can explicitly opt into de-identified research
 FAMILIA must cover every major aspect of a person’s health profile, status, and history.
 
 ### 5.1 Core Medical Care
+
 - Primary care visits
 - Specialist visits
 - Urgent care
@@ -132,6 +133,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Care plans
 
 ### 5.2 Dental Health
+
 - Dental exams
 - Cleanings
 - X-rays
@@ -146,6 +148,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Dental treatment plans
 
 ### 5.3 Vision and Eye Health
+
 - Vision exams
 - Glasses prescriptions
 - Contact lens prescriptions
@@ -157,6 +160,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Vision correction procedures
 
 ### 5.4 Mental and Behavioral Health
+
 - Psychiatric visits
 - Therapy sessions
 - Counseling notes
@@ -170,6 +174,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Sleep and mental health correlation
 
 ### 5.5 Medication and Pharmacy
+
 - Active medications
 - Historical medications
 - Dosage
@@ -184,6 +189,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Supplement use
 
 ### 5.6 Allergies and Sensitivities
+
 - Drug allergies
 - Food allergies
 - Environmental allergies
@@ -194,6 +200,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Emergency treatment instructions
 
 ### 5.7 Labs and Biomarkers
+
 - Blood work
 - Urine tests
 - Hormone panels
@@ -209,6 +216,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Unit normalization
 
 ### 5.8 Imaging and Diagnostics
+
 - X-rays
 - MRI
 - CT scans
@@ -222,6 +230,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Uploaded images and documents
 
 ### 5.9 Immunizations
+
 - Childhood vaccines
 - Adult vaccines
 - Travel vaccines
@@ -231,6 +240,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Booster reminders
 
 ### 5.10 Reproductive and Family Health
+
 - Pregnancy history
 - Fertility history
 - Menstrual health
@@ -241,6 +251,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Family planning notes
 
 ### 5.11 Lifestyle and Wellness
+
 - Activity
 - Nutrition
 - Sleep
@@ -255,6 +266,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Pain scores
 
 ### 5.12 Wearable and IoT Data
+
 - Heart rate
 - Heart rate variability
 - Steps
@@ -269,6 +281,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Future environmental sensor data
 
 ### 5.13 Documents and Files
+
 - PDF reports
 - Lab result PDFs
 - Discharge summaries
@@ -282,6 +295,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Export bundles
 
 ### 5.14 Optional DNA and Genomics
+
 - Imported DNA raw data
 - Variant-level records
 - Hereditary risk flags
@@ -294,6 +308,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 FAMILIA must support complex family structures. The family model cannot assume that all family relationships are biological.
 
 ### 6.1 Relationship Categories
+
 - Biological parent
 - Biological child
 - Biological sibling
@@ -317,15 +332,19 @@ FAMILIA must support complex family structures. The family model cannot assume t
 - Custom relationship
 
 ### 6.2 Dual Graph Model
+
 FAMILIA uses two separate but connected graphs.
 
 #### Social / Legal Graph
+
 Controls access, caregiving, family management, support alerts, and user-defined family structure.
 
 #### Biological / Genetic Graph
+
 Controls hereditary relevance, genetic alert routing, and DNA relationship inference.
 
 ### 6.3 Core Rule
+
 Social relationships drive access.
 
 Biological relationships drive genetic logic.
@@ -379,6 +398,7 @@ Child receives age-appropriate family awareness language.
 FAMILIA should initially avoid regulated diagnostic claims.
 
 The platform can:
+
 - Aggregate data
 - Summarize data
 - Explain trends
@@ -388,6 +408,7 @@ The platform can:
 - Recommend professional follow-up language
 
 The platform should not initially:
+
 - Diagnose disease
 - Claim to replace clinicians
 - Automatically make treatment decisions
@@ -407,12 +428,9 @@ FAMILIA can evolve into a complete family health intelligence infrastructure:
 - Interoperability hub for health data
 - Privacy-first genetic communication layer
 
-
-
 ---
 
 # Source File: 02_SYSTEM_ARCHITECTURE.md
-
 
 # FAMILIA — System Architecture
 
@@ -437,6 +455,7 @@ The architecture must support:
 ## 2. High-Level Components
 
 ### 2.1 Client Applications
+
 - iOS app
 - Android app
 - Web app
@@ -444,9 +463,11 @@ The architecture must support:
 - Future admin/compliance portal
 
 ### 2.2 API Gateway
+
 Central entry point for all client requests.
 
 Responsibilities:
+
 - Request routing
 - Rate limiting
 - Authentication verification
@@ -456,7 +477,9 @@ Responsibilities:
 - Payload validation
 
 ### 2.3 Identity Service
+
 Handles:
+
 - User registration
 - Login
 - MFA
@@ -467,9 +490,11 @@ Handles:
 - Account recovery
 
 ### 2.4 Consent and Policy Engine
+
 The most critical backend service.
 
 Responsibilities:
+
 - Evaluate access requests
 - Store grants and revocations
 - Apply relationship-based rules
@@ -479,9 +504,11 @@ Responsibilities:
 - Provide consent previews in UI
 
 ### 2.5 Family Graph Service
+
 Stores and manages relationship structure.
 
 Responsibilities:
+
 - Family tree modeling
 - Biological and social relationship separation
 - Invite links
@@ -491,15 +518,18 @@ Responsibilities:
 - Graph traversal for alert targeting
 
 Recommended database:
+
 - Neo4j
 - Amazon Neptune
 - ArangoDB
 - PostgreSQL with graph extension for early MVP
 
 ### 2.6 Health Data Service
+
 Stores structured health records.
 
 Responsibilities:
+
 - Conditions
 - Medications
 - Allergies
@@ -514,12 +544,15 @@ Responsibilities:
 - User-entered data
 
 Recommended database:
+
 - PostgreSQL
 
 ### 2.7 Time-Series Health Signal Service
+
 Stores high-volume wearable/IoT signals.
 
 Responsibilities:
+
 - Heart rate
 - HRV
 - Steps
@@ -532,14 +565,17 @@ Responsibilities:
 - Future IoT feeds
 
 Recommended database:
+
 - TimescaleDB
 - InfluxDB
 - ClickHouse for analytical scale
 
 ### 2.8 Document Vault Service
+
 Stores encrypted files.
 
 Responsibilities:
+
 - Uploads
 - Metadata
 - OCR pipeline
@@ -550,14 +586,17 @@ Responsibilities:
 - Provenance tracking
 
 Recommended storage:
+
 - S3-compatible object storage
 - MinIO for self-hosted/dev
 - AWS S3/GCP/Azure Blob for cloud
 
 ### 2.9 Ingestion Service
+
 Handles all external data sources.
 
 Input types:
+
 - Apple Health exports
 - Google Fit / Health Connect
 - FHIR APIs
@@ -568,6 +607,7 @@ Input types:
 - Future DNA files
 
 Responsibilities:
+
 - Source connection
 - Data validation
 - Deduplication
@@ -576,9 +616,11 @@ Responsibilities:
 - Queue-based processing
 
 ### 2.10 Normalization Engine
+
 Transforms source data into FAMILIA canonical health model.
 
 Responsibilities:
+
 - Unit conversion
 - Date normalization
 - Terminology mapping
@@ -588,6 +630,7 @@ Responsibilities:
 - Source reliability scoring
 
 Examples:
+
 - mg/dL to mmol/L where appropriate
 - LOINC mapping for labs
 - RxNorm mapping for medications
@@ -595,9 +638,11 @@ Examples:
 - FHIR resource normalization
 
 ### 2.11 Notification and Alert Service
+
 Handles alerts, invites, reminders, and check-in prompts.
 
 Channels:
+
 - In-app
 - Push notification
 - Email
@@ -605,6 +650,7 @@ Channels:
 - Emergency workflows later
 
 Responsibilities:
+
 - Context-aware message generation
 - Recipient-specific templates
 - User approval workflow
@@ -613,9 +659,11 @@ Responsibilities:
 - Audit logging
 
 ### 2.12 AI Digital Twin Service
+
 Generates summaries and insights.
 
 Responsibilities:
+
 - Daily/weekly/monthly summaries
 - Visit summaries
 - Timeline extraction
@@ -626,9 +674,11 @@ Responsibilities:
 - Record organization assistance
 
 ### 2.13 Audit Logging Service
+
 Central immutable event log.
 
 Captures:
+
 - Login attempts
 - Data access
 - Data updates
@@ -641,6 +691,7 @@ Captures:
 - Emergency access events
 
 Recommended:
+
 - Append-only event store
 - Write-once retention option
 - Tamper-evident hashing
@@ -648,6 +699,7 @@ Recommended:
 ## 3. Data Flow
 
 ### 3.1 Wearable Data Flow
+
 1. Mobile app receives data from device ecosystem.
 2. App sends authorized payload to ingestion service.
 3. Ingestion service validates payload.
@@ -657,6 +709,7 @@ Recommended:
 7. Consent engine controls who can view.
 
 ### 3.2 Medical Record Import Flow
+
 1. User uploads PDF or connects provider.
 2. File enters document vault.
 3. OCR/extraction pipeline reads document.
@@ -666,6 +719,7 @@ Recommended:
 7. File remains linked as source/provenance.
 
 ### 3.3 Family Invite Flow
+
 1. User generates 10-minute invite link.
 2. Invite token is stored with expiry and intended relationship.
 3. Recipient opens link.
@@ -676,6 +730,7 @@ Recommended:
 8. Consent rules are applied.
 
 ### 3.4 Alert Flow
+
 1. Health event occurs or user creates alert.
 2. User selects recipients or group.
 3. Consent engine validates allowed recipients.
@@ -701,6 +756,7 @@ FAMILIA should use asynchronous events for:
 - Wearable batch ingested
 
 Recommended event broker:
+
 - Kafka for large scale
 - RabbitMQ for MVP
 - NATS for lightweight eventing
@@ -713,6 +769,7 @@ Do not allow direct database access across services.
 Each service owns its data.
 
 Example:
+
 - Consent Service owns consent records.
 - Graph Service owns relationships.
 - Health Data Service owns health records.
@@ -721,6 +778,7 @@ Example:
 ## 6. Deployment Tiers
 
 ### MVP
+
 - Monorepo
 - Modular backend
 - PostgreSQL
@@ -729,6 +787,7 @@ Example:
 - Docker Compose
 
 ### Growth Stage
+
 - Microservices
 - Separate databases
 - Event broker
@@ -737,6 +796,7 @@ Example:
 - Observability stack
 
 ### Regulated/Enterprise Stage
+
 - HIPAA-aligned cloud environment
 - BAA-supported vendors
 - Security monitoring
@@ -747,11 +807,13 @@ Example:
 ## 7. Recommended Initial Tech Stack
 
 ### Frontend
+
 - React Native for mobile
 - React / Next.js for web
 - TypeScript
 
 ### Backend
+
 - Node.js / NestJS or Python FastAPI
 - PostgreSQL
 - Redis
@@ -760,24 +822,23 @@ Example:
 - TimescaleDB for time-series
 
 ### AI
+
 - Separate AI service
 - Retrieval-augmented generation over user-approved records
 - Strict safety filters
 - No autonomous diagnosis
 
 ### DevOps
+
 - Docker
 - Docker Compose for MVP
 - GitHub Actions
 - Terraform later
 - Kubernetes later
 
-
-
 ---
 
 # Source File: 03_API_SPEC.md
-
 
 # FAMILIA — API Specification
 
@@ -800,9 +861,11 @@ Base path:
 ## 2. Authentication
 
 ### POST /auth/register
+
 Creates a new user account.
 
 Request:
+
 ```json
 {
   "email": "user@example.com",
@@ -814,6 +877,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "user_id": "uuid",
@@ -823,9 +887,11 @@ Response:
 ```
 
 ### POST /auth/login
+
 Authenticates user.
 
 Request:
+
 ```json
 {
   "email": "user@example.com",
@@ -834,6 +900,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "access_token": "jwt",
@@ -843,20 +910,25 @@ Response:
 ```
 
 ### POST /auth/mfa/verify
+
 Verifies MFA challenge.
 
 ### POST /auth/logout
+
 Invalidates session.
 
 ## 3. User Profile
 
 ### GET /users/me
+
 Returns current user profile.
 
 ### PATCH /users/me
+
 Updates user profile.
 
 Request:
+
 ```json
 {
   "blood_type": "O+",
@@ -868,9 +940,11 @@ Request:
 ## 4. Family Graph
 
 ### POST /family/invites
+
 Creates a temporary invite link.
 
 Request:
+
 ```json
 {
   "relationship_type": "spouse",
@@ -881,6 +955,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "invite_id": "uuid",
@@ -890,9 +965,11 @@ Response:
 ```
 
 ### POST /family/invites/{invite_id}/accept
+
 Accepts invite.
 
 Request:
+
 ```json
 {
   "accepted": true,
@@ -901,9 +978,11 @@ Request:
 ```
 
 ### GET /family/tree
+
 Returns user family graph.
 
 Response:
+
 ```json
 {
   "nodes": [],
@@ -912,9 +991,11 @@ Response:
 ```
 
 ### POST /family/relationships
+
 Manually creates relationship.
 
 Request:
+
 ```json
 {
   "related_user_id": "uuid",
@@ -925,17 +1006,21 @@ Request:
 ```
 
 ### PATCH /family/relationships/{relationship_id}
+
 Updates relationship metadata.
 
 ### DELETE /family/relationships/{relationship_id}
+
 Removes relationship edge.
 
 ## 5. Consent
 
 ### POST /consents
+
 Creates consent grant.
 
 Request:
+
 ```json
 {
   "recipient_user_id": "uuid",
@@ -950,18 +1035,23 @@ Request:
 ```
 
 ### GET /consents
+
 Lists active consents.
 
 ### GET /consents/{consent_id}
+
 Gets consent details.
 
 ### POST /consents/{consent_id}/revoke
+
 Revokes consent.
 
 ### POST /consents/evaluate
+
 Evaluates whether access is allowed.
 
 Request:
+
 ```json
 {
   "requesting_user_id": "uuid",
@@ -973,6 +1063,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "allowed": true,
@@ -984,17 +1075,21 @@ Response:
 ## 6. Health Profile
 
 ### GET /health/profile
+
 Returns high-level health profile.
 
 ### PATCH /health/profile
+
 Updates baseline health profile.
 
 ## 7. Encounters
 
 ### POST /health/encounters
+
 Creates encounter.
 
 Request:
+
 ```json
 {
   "encounter_type": "psychiatry",
@@ -1007,9 +1102,11 @@ Request:
 ```
 
 ### GET /health/encounters
+
 Lists encounters.
 
 Query parameters:
+
 - type
 - start_date
 - end_date
@@ -1017,31 +1114,39 @@ Query parameters:
 - source
 
 ### GET /health/encounters/{encounter_id}
+
 Gets encounter.
 
 ### PATCH /health/encounters/{encounter_id}
+
 Updates encounter.
 
 ### DELETE /health/encounters/{encounter_id}
+
 Soft-deletes encounter.
 
 ## 8. Conditions
 
 ### POST /health/conditions
+
 Creates condition.
 
 ### GET /health/conditions
+
 Lists conditions.
 
 ### PATCH /health/conditions/{condition_id}
+
 Updates condition.
 
 ## 9. Medications
 
 ### POST /health/medications
+
 Creates medication entry.
 
 Request:
+
 ```json
 {
   "name": "Metformin",
@@ -1054,45 +1159,55 @@ Request:
 ```
 
 ### GET /health/medications
+
 Lists medications.
 
 ### PATCH /health/medications/{medication_id}
+
 Updates medication.
 
 ## 10. Allergies
 
 ### POST /health/allergies
+
 Creates allergy.
 
 ### GET /health/allergies
+
 Lists allergies.
 
 ## 11. Labs
 
 ### POST /health/labs
+
 Creates lab panel/result.
 
 ### GET /health/labs
+
 Lists lab results.
 
 Query parameters:
+
 - marker
 - start_date
 - end_date
 - abnormal_only
 
 ### GET /health/labs/trends/{marker}
+
 Returns trend for marker.
 
 ## 12. Documents
 
 ### POST /documents/upload
+
 Uploads document.
 
 Content type:
 `multipart/form-data`
 
 Metadata:
+
 ```json
 {
   "document_type": "lab_report",
@@ -1102,26 +1217,33 @@ Metadata:
 ```
 
 ### GET /documents
+
 Lists documents.
 
 ### GET /documents/{document_id}
+
 Gets document metadata.
 
 ### GET /documents/{document_id}/download
+
 Secure download.
 
 ### POST /documents/{document_id}/extract
+
 Starts OCR/extraction.
 
 ### GET /documents/{document_id}/extractions
+
 Gets extracted structured data.
 
 ## 13. Wearables / IoT
 
 ### POST /wearables/connect
+
 Connect source.
 
 Request:
+
 ```json
 {
   "source": "apple_health",
@@ -1130,9 +1252,11 @@ Request:
 ```
 
 ### POST /wearables/batch
+
 Uploads wearable batch.
 
 Request:
+
 ```json
 {
   "source": "apple_health",
@@ -1148,9 +1272,11 @@ Request:
 ```
 
 ### GET /wearables/metrics
+
 Reads metrics.
 
 Query parameters:
+
 - type
 - start_date
 - end_date
@@ -1159,9 +1285,11 @@ Query parameters:
 ## 14. Check-ins
 
 ### POST /checkins
+
 Creates check-in.
 
 Request:
+
 ```json
 {
   "physical_score": 7,
@@ -1173,17 +1301,21 @@ Request:
 ```
 
 ### GET /checkins
+
 Lists check-ins.
 
 ### GET /checkins/summary
+
 Returns summary by date range.
 
 ## 15. AI Digital Twin
 
 ### POST /ai/summaries/generate
+
 Generates summary.
 
 Request:
+
 ```json
 {
   "summary_type": "weekly",
@@ -1196,12 +1328,15 @@ Request:
 ```
 
 ### GET /ai/summaries
+
 Lists summaries.
 
 ### POST /ai/question
+
 Ask question against user’s health record.
 
 Request:
+
 ```json
 {
   "question": "What changed in my sleep and mood this month?",
@@ -1212,9 +1347,11 @@ Request:
 ## 16. Alerts
 
 ### POST /alerts/preview
+
 Generates contextual alert preview.
 
 Request:
+
 ```json
 {
   "event_type": "hereditary_risk",
@@ -1225,6 +1362,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "previews": [
@@ -1245,9 +1383,11 @@ Response:
 ```
 
 ### POST /alerts/send
+
 Sends approved alert.
 
 Request:
+
 ```json
 {
   "preview_id": "uuid",
@@ -1258,9 +1398,11 @@ Request:
 ## 17. Export
 
 ### POST /exports
+
 Creates export bundle.
 
 Request:
+
 ```json
 {
   "format": "pdf",
@@ -1270,25 +1412,25 @@ Request:
 ```
 
 ### GET /exports/{export_id}
+
 Gets export status.
 
 ## 18. Audit
 
 ### GET /audit/logs
+
 Returns audit log entries for current user.
 
 Query:
+
 - event_type
 - start_date
 - end_date
 - actor
 
-
-
 ---
 
 # Source File: 04_DATABASE_SCHEMA.md
-
 
 # FAMILIA — Database Schema
 
@@ -1308,6 +1450,7 @@ Recommended storage:
 ## 2. PostgreSQL Core Tables
 
 ### users
+
 ```sql
 CREATE TABLE users (
     id UUID PRIMARY KEY,
@@ -1327,6 +1470,7 @@ CREATE TABLE users (
 ```
 
 ### user_profiles
+
 ```sql
 CREATE TABLE user_profiles (
     id UUID PRIMARY KEY,
@@ -1342,6 +1486,7 @@ CREATE TABLE user_profiles (
 ```
 
 ### health_conditions
+
 ```sql
 CREATE TABLE health_conditions (
     id UUID PRIMARY KEY,
@@ -1361,6 +1506,7 @@ CREATE TABLE health_conditions (
 ```
 
 ### medications
+
 ```sql
 CREATE TABLE medications (
     id UUID PRIMARY KEY,
@@ -1384,6 +1530,7 @@ CREATE TABLE medications (
 ```
 
 ### allergies
+
 ```sql
 CREATE TABLE allergies (
     id UUID PRIMARY KEY,
@@ -1400,6 +1547,7 @@ CREATE TABLE allergies (
 ```
 
 ### encounters
+
 ```sql
 CREATE TABLE encounters (
     id UUID PRIMARY KEY,
@@ -1423,6 +1571,7 @@ CREATE TABLE encounters (
 ```
 
 Encounter types should include:
+
 - primary_care
 - specialist
 - dental
@@ -1437,6 +1586,7 @@ Encounter types should include:
 - other
 
 ### labs
+
 ```sql
 CREATE TABLE lab_results (
     id UUID PRIMARY KEY,
@@ -1461,6 +1611,7 @@ CREATE TABLE lab_results (
 ```
 
 ### procedures
+
 ```sql
 CREATE TABLE procedures (
     id UUID PRIMARY KEY,
@@ -1481,6 +1632,7 @@ CREATE TABLE procedures (
 ```
 
 ### immunizations
+
 ```sql
 CREATE TABLE immunizations (
     id UUID PRIMARY KEY,
@@ -1499,6 +1651,7 @@ CREATE TABLE immunizations (
 ```
 
 ### documents
+
 ```sql
 CREATE TABLE documents (
     id UUID PRIMARY KEY,
@@ -1519,6 +1672,7 @@ CREATE TABLE documents (
 ```
 
 ### checkins
+
 ```sql
 CREATE TABLE checkins (
     id UUID PRIMARY KEY,
@@ -1538,6 +1692,7 @@ CREATE TABLE checkins (
 ```
 
 ### consents
+
 ```sql
 CREATE TABLE consents (
     id UUID PRIMARY KEY,
@@ -1556,6 +1711,7 @@ CREATE TABLE consents (
 ```
 
 ### alerts
+
 ```sql
 CREATE TABLE alerts (
     id UUID PRIMARY KEY,
@@ -1570,6 +1726,7 @@ CREATE TABLE alerts (
 ```
 
 ### alert_recipients
+
 ```sql
 CREATE TABLE alert_recipients (
     id UUID PRIMARY KEY,
@@ -1585,6 +1742,7 @@ CREATE TABLE alert_recipients (
 ```
 
 ### audit_logs
+
 ```sql
 CREATE TABLE audit_logs (
     id UUID PRIMARY KEY,
@@ -1605,12 +1763,14 @@ CREATE TABLE audit_logs (
 ## 3. Graph Database Model
 
 ### Nodes
+
 - User
 - FamilyUnit
 - DNAProfile
 - RelationshipGroup
 
 ### Edges
+
 - BIOLOGICAL_PARENT_OF
 - BIOLOGICAL_CHILD_OF
 - BIOLOGICAL_SIBLING_OF
@@ -1625,6 +1785,7 @@ CREATE TABLE audit_logs (
 - DNA_MATCHED_WITH
 
 ### Edge Properties
+
 ```json
 {
   "relationship_type": "adopted_child",
@@ -1640,6 +1801,7 @@ CREATE TABLE audit_logs (
 ## 4. Time-Series Schema
 
 Metric fields:
+
 - user_id
 - metric_type
 - value
@@ -1651,6 +1813,7 @@ Metric fields:
 - metadata
 
 Example metrics:
+
 - heart_rate
 - hrv
 - steps
@@ -1694,6 +1857,7 @@ CREATE INDEX idx_audit_actor_date ON audit_logs(actor_user_id, created_at);
 Medical data should generally not be hard-deleted immediately.
 
 Use:
+
 - deleted_at
 - retention policy
 - user-visible removal
@@ -1703,6 +1867,7 @@ Use:
 ## 8. Provenance Requirement
 
 Every health record should include:
+
 - source
 - source_system
 - created_by
@@ -1713,12 +1878,9 @@ Every health record should include:
 
 This is important because AI-extracted data must not be treated the same as clinician-verified data unless reviewed.
 
-
-
 ---
 
 # Source File: 05_CONSENT_AND_ALERT_ENGINE.md
-
 
 # FAMILIA — Consent and Context-Aware Alert Engine
 
@@ -1761,7 +1923,9 @@ Access decision inputs:
 ## 3. Consent Scope Examples
 
 ### Emergency Profile
+
 Includes:
+
 - Name
 - Age
 - Emergency contacts
@@ -1772,7 +1936,9 @@ Includes:
 - Care instructions
 
 ### Spouse Care Bundle
+
 Includes:
+
 - Medications
 - Allergies
 - Conditions
@@ -1781,7 +1947,9 @@ Includes:
 - Emergency notes
 
 ### Child / Dependent Management
+
 Includes:
+
 - Full record access
 - Appointment tracking
 - Medication tracking
@@ -1789,13 +1957,17 @@ Includes:
 - Documents
 
 ### Hereditary Awareness
+
 Includes:
+
 - Condition/topic alert only
 - No full medical record unless separately granted
 - Optional anonymous mode
 
 ### Mental Health Restricted
+
 Default:
+
 - Private
 - Explicit sharing only
 - Separate consent category
@@ -1804,7 +1976,9 @@ Default:
 ## 4. Consent Lifecycle
 
 ### 4.1 Create Consent
+
 User selects:
+
 - Recipient
 - Data categories
 - Purpose
@@ -1813,15 +1987,19 @@ User selects:
 - Revocation options
 
 ### 4.2 Active Consent
+
 Recipient can access only allowed data.
 
 ### 4.3 Revocation
+
 User can revoke at any time.
 
 ### 4.4 Expiration
+
 Time-limited consent automatically expires.
 
 ### 4.5 Audit
+
 Every grant, access, change, and revocation is logged.
 
 ## 5. Relationship-Aware Alerting
@@ -1843,9 +2021,11 @@ The same event produces different messages for:
 ## 6. Alert Event Types
 
 ### 6.1 Hereditary Risk Alert
+
 Used for potential family-relevant inherited conditions.
 
 Examples:
+
 - BRCA-related cancer risk
 - Lynch syndrome
 - Familial hypercholesterolemia
@@ -1856,26 +2036,32 @@ Important:
 This should be informational and should encourage professional follow-up.
 
 ### 6.2 General Health Update
+
 Used for user-approved health updates.
 
 Examples:
+
 - New diagnosis
 - Hospital admission
 - Surgery completed
 - Medication change
 
 ### 6.3 Wellness Trend Alert
+
 Used for pattern-based notifications.
 
 Examples:
+
 - Sleep quality dropped
 - Check-ins show worsening stress
 - Activity fell sharply
 
 ### 6.4 Emergency Alert
+
 Used for urgent user-approved or emergency-configured notifications.
 
 Examples:
+
 - Fall detected
 - Emergency profile opened
 - User pressed emergency notify
@@ -1884,26 +2070,32 @@ Examples:
 ## 7. Message Variants
 
 ### 7.1 Biological Relative — Genetic Relevance
+
 Example:
 “A genetically related family member has approved sharing a hereditary health concern that may be relevant to your own screening decisions. This is not a diagnosis. Consider discussing this information with a qualified medical professional.”
 
 ### 7.2 Adopted / Non-Biological Relative — Support Awareness
+
 Example:
 “A family member in your network has approved sharing a health-related concern with you for awareness and support. This message does not imply inherited genetic risk.”
 
 ### 7.3 Spouse / Partner — Care Coordination
+
 Example:
 “Your spouse/partner has approved sharing a health update that may be relevant for care support, planning, or follow-up.”
 
 ### 7.4 Adult Child — Family Awareness
+
 Example:
 “A parent in your family network has approved sharing a health update that may be relevant for family awareness and care planning.”
 
 ### 7.5 Caregiver — Action-Oriented
+
 Example:
 “A person you support has approved sharing a health update that may require follow-up, monitoring, or care coordination.”
 
 ### 7.6 Clinician — Clinical Summary Mode
+
 Example:
 “The patient has shared a structured summary of recent health updates. Review the attached record bundle and source documents.”
 
@@ -1929,6 +2121,7 @@ No sensitive alert should be sent without approval unless:
 - The system is operating under a legally valid caregiver/dependent workflow
 
 For normal hereditary or medical alerts:
+
 - Approval must be explicit
 - Approval must be timestamped
 - Message preview must be stored or hashed
@@ -1936,24 +2129,29 @@ For normal hereditary or medical alerts:
 ## 10. Disclosure Modes
 
 ### Anonymous
+
 Recipient sees:
 “A family member...”
 
 ### Relationship-Only
+
 Recipient sees:
 “A biological sibling...”
 or
 “A parent...”
 
 ### Identified
+
 Recipient sees:
 “[Name] has shared...”
 
 ### Partial
+
 Recipient sees:
 “A close family member...”
 
 Identity reveal should require:
+
 - Sender approval
 - Recipient acceptance if two-way reveal is involved
 
@@ -1962,6 +2160,7 @@ Identity reveal should require:
 Adopted relatives can receive alerts.
 
 However:
+
 - They should not receive genetic-risk wording unless there is a confirmed biological link.
 - They may receive support, awareness, care, or family coordination messages.
 - User can manually include them in any alert group.
@@ -1972,6 +2171,7 @@ However:
 DNA discovery should be opt-in.
 
 Rules:
+
 - Only users who enabled discovery can be matched.
 - Matches are suggestions, not forced relationships.
 - DNA discovery cannot overwrite adopted/legal relationships.
@@ -2025,6 +2225,7 @@ def select_message_variant(event, recipient_context):
 ## 15. Audit Requirements
 
 Each alert must log:
+
 - Sender
 - Recipient
 - Alert type
@@ -2042,12 +2243,9 @@ The system does not send generic alerts.
 
 It sends context-aware, consent-approved, relationship-specific communication.
 
-
-
 ---
 
 # Source File: 06_AI_DIGITAL_TWIN.md
-
 
 # FAMILIA — AI Digital Twin Specification
 
@@ -2074,6 +2272,7 @@ It should not diagnose, prescribe, or replace a clinician.
 ## 3. Inputs
 
 ### 3.1 Structured Medical Data
+
 - Conditions
 - Medications
 - Allergies
@@ -2084,6 +2283,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Care plans
 
 ### 3.2 Documents
+
 - PDFs
 - Medical reports
 - Lab PDFs
@@ -2094,6 +2294,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Imaging reports
 
 ### 3.3 Wearable/IoT Data
+
 - Heart rate
 - HRV
 - Sleep
@@ -2105,6 +2306,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Glucose
 
 ### 3.4 User Check-ins
+
 - Physical status
 - Mental status
 - Medical concerns
@@ -2116,6 +2318,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Free-text notes
 
 ### 3.5 Family Context
+
 - Biological relationships
 - Social/caregiver relationships
 - Shared alerts
@@ -2124,7 +2327,9 @@ It should not diagnose, prescribe, or replace a clinician.
 ## 4. Outputs
 
 ### 4.1 Daily Summary
+
 A short summary of:
+
 - Sleep
 - Activity
 - Mood
@@ -2133,7 +2338,9 @@ A short summary of:
 - Notable changes
 
 ### 4.2 Weekly Summary
+
 A broader trend summary:
+
 - Improvements
 - Declines
 - Stable areas
@@ -2142,7 +2349,9 @@ A broader trend summary:
 - Wearable trends
 
 ### 4.3 Monthly Summary
+
 A longitudinal review:
+
 - Lab changes
 - New encounters
 - Medication changes
@@ -2151,7 +2360,9 @@ A longitudinal review:
 - Fitness and sleep changes
 
 ### 4.4 Medical Timeline
+
 AI-generated timeline of:
+
 - Diagnoses
 - Surgeries
 - Hospitalizations
@@ -2160,7 +2371,9 @@ AI-generated timeline of:
 - care events
 
 ### 4.5 Visit Preparation Summary
+
 Before a doctor visit:
+
 - Recent symptoms
 - Current medications
 - Relevant labs
@@ -2169,7 +2382,9 @@ Before a doctor visit:
 - Documents to bring
 
 ### 4.6 Caregiver Summary
+
 When approved:
+
 - Care-relevant updates
 - Medication changes
 - Appointments
@@ -2177,7 +2392,9 @@ When approved:
 - Support needs
 
 ### 4.7 Family Alert Explanation
+
 For approved alerts:
+
 - Why recipient received it
 - Whether it has genetic relevance
 - Whether it is support-only
@@ -2203,6 +2420,7 @@ The AI must:
 Use retrieval-augmented generation.
 
 Flow:
+
 1. User asks question or summary is requested.
 2. Consent engine determines allowed data.
 3. Retrieval service fetches only permitted records.
@@ -2231,6 +2449,7 @@ Example:
 The system should maintain a multidimensional health state:
 
 ### Physical
+
 - Pain
 - Energy
 - Mobility
@@ -2239,6 +2458,7 @@ The system should maintain a multidimensional health state:
 - Sleep
 
 ### Medical
+
 - Conditions
 - Medications
 - Labs
@@ -2247,6 +2467,7 @@ The system should maintain a multidimensional health state:
 - Follow-ups
 
 ### Mental
+
 - Mood
 - Anxiety/stress
 - Depression indicators
@@ -2254,6 +2475,7 @@ The system should maintain a multidimensional health state:
 - Sleep correlation
 
 ### Lifestyle
+
 - Activity
 - Nutrition
 - Hydration
@@ -2261,6 +2483,7 @@ The system should maintain a multidimensional health state:
 - Recovery
 
 ### Family Context
+
 - Relevant family health patterns
 - Caregiver relationships
 - Approved family alerts
@@ -2270,6 +2493,7 @@ The system should maintain a multidimensional health state:
 The system may use non-diagnostic status indicators.
 
 Examples:
+
 - Stability score
 - Sleep consistency score
 - Activity consistency score
@@ -2278,12 +2502,14 @@ Examples:
 - Care follow-up readiness
 
 Avoid:
+
 - “Cancer risk score” unless clinically validated and regulated
 - Diagnosis prediction in early versions
 
 ## 10. Check-In Questions
 
 ### Daily
+
 - How do you feel physically today?
 - How do you feel mentally today?
 - Any new symptoms?
@@ -2293,6 +2519,7 @@ Avoid:
 - Did you take your medications?
 
 ### Weekly
+
 - What changed this week?
 - Any doctor visits?
 - Any new medications?
@@ -2301,6 +2528,7 @@ Avoid:
 - Any health goals?
 
 ### Monthly
+
 - Any new diagnoses?
 - Any labs or medical reports?
 - Any hospital/urgent care visits?
@@ -2318,6 +2546,7 @@ Weekly Summary:
 The AI should maintain structured long-term memory inside the user’s health model, not arbitrary conversational memory.
 
 Examples:
+
 - User has asthma
 - User takes medication X
 - User reports migraines monthly
@@ -2327,6 +2556,7 @@ Examples:
 ## 13. Guardrails for Family Summaries
 
 If sharing with family:
+
 - Use only approved data scopes
 - Remove restricted notes
 - Avoid identity reveal unless approved
@@ -2345,12 +2575,9 @@ If sharing with family:
 - Pattern detection
 - Clinical handoff packet generation
 
-
-
 ---
 
 # Source File: 07_UI_UX_SPEC.md
-
 
 # FAMILIA — UI/UX Specification
 
@@ -2366,6 +2593,7 @@ FAMILIA handles sensitive data. The design must feel:
 - Not overwhelming
 
 The user should always understand:
+
 - What data exists
 - Who can see it
 - Why they can see it
@@ -2375,7 +2603,9 @@ The user should always understand:
 ## 2. Primary Applications
 
 ### Mobile App
+
 Primary daily use:
+
 - Check-ins
 - Wearable sync
 - Notifications
@@ -2385,7 +2615,9 @@ Primary daily use:
 - Document uploads via camera
 
 ### Web App
+
 Management use:
+
 - Full health profile
 - Family tree
 - Consent settings
@@ -2409,6 +2641,7 @@ Recommended tabs:
 ## 4. Home Dashboard
 
 Should display:
+
 - Current health snapshot
 - Today’s check-in prompt
 - Recent alerts
@@ -2419,6 +2652,7 @@ Should display:
 - AI summary card
 
 Example cards:
+
 - “Sleep dropped 18% this week”
 - “2 medications active”
 - “1 document needs review”
@@ -2427,6 +2661,7 @@ Example cards:
 ## 5. Health Profile Screen
 
 Sections:
+
 - Overview
 - Conditions
 - Medications
@@ -2443,6 +2678,7 @@ Sections:
 - DNA
 
 Each section should show:
+
 - Latest status
 - Timeline
 - Source
@@ -2452,6 +2688,7 @@ Each section should show:
 ## 6. Complete Medical Timeline
 
 Timeline filters:
+
 - All events
 - Doctor visits
 - Labs
@@ -2465,6 +2702,7 @@ Timeline filters:
 - Family alerts
 
 Each event card:
+
 - Date
 - Type
 - Title
@@ -2476,6 +2714,7 @@ Each event card:
 ## 7. Family Tree UI
 
 The family tree must support:
+
 - Biological relationships
 - Adopted relationships
 - Step relationships
@@ -2484,6 +2723,7 @@ The family tree must support:
 - Extended family
 
 Visual conventions:
+
 - Solid line = biological
 - Dashed line = adopted/legal
 - Dotted line = inferred/unconfirmed DNA
@@ -2492,6 +2732,7 @@ Visual conventions:
 - Lock icon = restricted data
 
 User must be able to:
+
 - Add relative manually
 - Generate invite link
 - Accept/decline links
@@ -2503,6 +2744,7 @@ User must be able to:
 ## 8. Add Relative Flow
 
 Steps:
+
 1. Select method:
    - Manual
    - Invite link
@@ -2530,11 +2772,13 @@ Steps:
 ## 9. Expiring Link ID Flow
 
 User action:
+
 - Generate link
 - Link expires in 10 minutes
 - Link is single-use
 
 Recipient:
+
 - Opens link
 - Reviews request
 - Creates account or signs in
@@ -2547,6 +2791,7 @@ Recipient:
 Consent should be visual and understandable.
 
 For each person, show:
+
 - What they can see
 - What they cannot see
 - Why they have access
@@ -2562,6 +2807,7 @@ Example:
 ## 11. Alert Preview UX
 
 Before sending alerts:
+
 - Show recipients grouped by message type
 - Show exact message preview
 - Show disclosure mode
@@ -2570,6 +2816,7 @@ Before sending alerts:
 - Require explicit approval
 
 Example groups:
+
 - Biological relatives: genetic relevance message
 - Adopted relatives: awareness/support message
 - Spouse/caregiver: care coordination message
@@ -2579,6 +2826,7 @@ Example groups:
 Daily check-in should be fast.
 
 Example:
+
 - Physical: 1–10
 - Mental: 1–10
 - Medical: 1–10
@@ -2588,12 +2836,14 @@ Example:
 - Free text: optional
 
 Weekly check-in:
+
 - Longer reflection
 - New visits
 - Medication changes
 - New documents
 
 Monthly check-in:
+
 - Full health review
 - Major changes
 - Summary generation
@@ -2601,6 +2851,7 @@ Monthly check-in:
 ## 13. Vault UX
 
 Document vault sections:
+
 - All documents
 - Labs
 - Medical records
@@ -2613,12 +2864,14 @@ Document vault sections:
 - Exports
 
 Upload options:
+
 - Camera scan
 - File upload
 - Email-to-vault later
 - Provider import later
 
 Document card:
+
 - Title
 - Type
 - Date
@@ -2630,6 +2883,7 @@ Document card:
 ## 14. Insights UX
 
 Insight categories:
+
 - Daily
 - Weekly
 - Monthly
@@ -2642,6 +2896,7 @@ Insight categories:
 - Family context
 
 Each insight should show:
+
 - Summary
 - Data source
 - Confidence/provenance
@@ -2651,6 +2906,7 @@ Each insight should show:
 ## 15. Emergency Mode UX
 
 Emergency profile:
+
 - Allergies
 - Medications
 - Conditions
@@ -2665,6 +2921,7 @@ Emergency access must be logged.
 ## 16. Settings UX
 
 Sections:
+
 - Account
 - Security
 - Privacy
@@ -2684,12 +2941,9 @@ Sections:
 - Clearly distinguish biological and social relationships
 - Never reveal adoption/genetic status automatically
 
-
-
 ---
 
 # Source File: 08_SECURITY_COMPLIANCE.md
-
 
 # FAMILIA — Security, Privacy, and Compliance Specification
 
@@ -2702,10 +2956,12 @@ Security must be foundational, not added later.
 ## 2. Data Sensitivity Categories
 
 ### Standard
+
 - Basic profile
 - Preferences
 
 ### Medical
+
 - Conditions
 - Medications
 - Labs
@@ -2713,6 +2969,7 @@ Security must be foundational, not added later.
 - Documents
 
 ### Highly Sensitive
+
 - Mental health
 - Psychiatric notes
 - Reproductive health
@@ -2722,6 +2979,7 @@ Security must be foundational, not added later.
 - Adoption/biological relationship information
 
 ### Emergency
+
 - Allergies
 - Medications
 - Major conditions
@@ -2730,6 +2988,7 @@ Security must be foundational, not added later.
 ## 3. Authentication
 
 Requirements:
+
 - MFA
 - Device trust
 - Session expiration
@@ -2741,6 +3000,7 @@ Requirements:
 ## 4. Authorization
 
 Use:
+
 - Attribute-Based Access Control
 - Relationship context
 - Consent grants
@@ -2752,16 +3012,20 @@ Never rely only on simple roles.
 ## 5. Encryption
 
 ### In Transit
+
 - TLS 1.2 minimum
 - TLS 1.3 preferred
 
 ### At Rest
+
 - AES-256
 - Database encryption
 - Object storage encryption
 
 ### Field-Level Encryption
+
 Required for:
+
 - DNA/genomic data
 - Mental health notes
 - Reproductive health
@@ -2771,6 +3035,7 @@ Required for:
 ## 6. Key Management
 
 Use:
+
 - Cloud KMS
 - Separate keys by environment
 - Key rotation
@@ -2780,6 +3045,7 @@ Use:
 ## 7. Audit Logging
 
 Must log:
+
 - Login
 - Failed login
 - Data viewed
@@ -2793,6 +3059,7 @@ Must log:
 - Document downloaded
 
 Audit logs should be:
+
 - Append-only
 - Tamper-evident
 - Searchable by user
@@ -2803,6 +3070,7 @@ Audit logs should be:
 FAMILIA may begin as a consumer-controlled PHR. However, once it integrates with healthcare providers, health plans, or covered entities, HIPAA obligations may apply.
 
 Prepare for:
+
 - Business Associate Agreements
 - HIPAA Security Rule controls
 - Breach notification process
@@ -2815,6 +3083,7 @@ Prepare for:
 ## 9. Consent and Privacy
 
 Consent must be:
+
 - Explicit
 - Granular
 - Revocable
@@ -2823,6 +3092,7 @@ Consent must be:
 - Purpose-limited
 
 The user must be able to see:
+
 - Who has access
 - What they can access
 - When they accessed it
@@ -2831,6 +3101,7 @@ The user must be able to see:
 ## 10. DNA and Family Privacy
 
 High-risk areas:
+
 - Unexpected parentage
 - Adoption disclosure
 - Unknown siblings
@@ -2839,6 +3110,7 @@ High-risk areas:
 - Genetic discrimination concerns
 
 Rules:
+
 - DNA discovery is opt-in.
 - No automatic relationship disclosure.
 - Adoption/biological status is private by default.
@@ -2849,6 +3121,7 @@ Rules:
 ## 11. AI Safety
 
 AI must:
+
 - Use only permitted data
 - Respect consent
 - Avoid diagnosis
@@ -2861,6 +3134,7 @@ AI must:
 ## 12. Data Deletion
 
 Users should be able to:
+
 - Delete documents
 - Remove records
 - Revoke consent
@@ -2868,6 +3142,7 @@ Users should be able to:
 - Close account
 
 System should:
+
 - Soft-delete first
 - Retain required audit logs
 - Clearly explain what cannot be deleted immediately due to compliance or security logging
@@ -2875,6 +3150,7 @@ System should:
 ## 13. Data Portability
 
 Export formats:
+
 - PDF summary
 - JSON
 - CSV for selected data
@@ -2883,6 +3159,7 @@ Export formats:
 ## 14. Breach Response
 
 Required process:
+
 1. Detect
 2. Contain
 3. Assess scope
@@ -2895,6 +3172,7 @@ Required process:
 ## 15. Security Testing
 
 Required:
+
 - Penetration testing
 - Static application security testing
 - Dependency scanning
@@ -2908,6 +3186,7 @@ Required:
 ## 16. Compliance Roadmap
 
 ### Phase 1
+
 - Privacy-first architecture
 - Secure auth
 - Encryption
@@ -2915,26 +3194,26 @@ Required:
 - User consent controls
 
 ### Phase 2
+
 - HIPAA readiness review
 - Vendor BAA review
 - Formal security policies
 
 ### Phase 3
+
 - SOC 2 readiness
 - HIPAA-aligned operations
 - Formal incident response
 
 ### Phase 4
+
 - Clinical and enterprise compliance
 - Research data governance
 - Advanced privacy-preserving analytics
 
-
-
 ---
 
 # Source File: 09_MVP_ROADMAP.md
-
 
 # FAMILIA — MVP and Roadmap
 
@@ -2945,12 +3224,14 @@ The MVP should prove the core product thesis:
 > People need one place to organize their health data and selectively share contextual health information with family.
 
 The MVP should avoid:
+
 - Full DNA processing
 - Heavy clinical claims
 - Complex provider integrations
 - Regulated diagnosis features
 
 The MVP should include:
+
 - Account creation
 - Family graph
 - Manual health profile
@@ -2964,12 +3245,14 @@ The MVP should include:
 ## 2. MVP Core Features
 
 ### 2.1 Identity
+
 - Register/login
 - MFA
 - Profile setup
 - Security settings
 
 ### 2.2 Health Profile
+
 - Conditions
 - Medications
 - Allergies
@@ -2982,6 +3265,7 @@ The MVP should include:
 - Emergency profile
 
 ### 2.3 Family Graph
+
 - Add family manually
 - Invite by 10-minute link
 - Relationship type/category
@@ -2989,6 +3273,7 @@ The MVP should include:
 - Visibility settings
 
 ### 2.4 Consent
+
 - Emergency access preset
 - Spouse/caregiver preset
 - Custom data sharing
@@ -2996,18 +3281,21 @@ The MVP should include:
 - Access audit
 
 ### 2.5 Document Vault
+
 - Upload documents
 - Tag document type
 - Attach to encounter
 - Basic OCR later in MVP
 
 ### 2.6 Check-ins
+
 - Daily/weekly/monthly
 - Physical/mental/medical score
 - Symptoms
 - Notes
 
 ### 2.7 Alerts
+
 - Create alert
 - Select recipients
 - Preview contextual messages
@@ -3015,6 +3303,7 @@ The MVP should include:
 - Audit log
 
 ### 2.8 AI
+
 - Weekly summary
 - Visit summary
 - Health timeline summary
@@ -3025,6 +3314,7 @@ The MVP should include:
 Timeline: 8–12 weeks
 
 Goals:
+
 - Clickable product
 - Core database
 - Auth
@@ -3034,6 +3324,7 @@ Goals:
 - Alert preview
 
 Deliverables:
+
 - React Native app shell
 - Web dashboard
 - Backend API
@@ -3047,6 +3338,7 @@ Deliverables:
 Timeline: 3–6 months
 
 Goals:
+
 - Usable beta product
 - Family invite links
 - Consent engine
@@ -3056,6 +3348,7 @@ Goals:
 - Export PDF
 
 Deliverables:
+
 - Mobile app beta
 - Web app beta
 - Consent engine v1
@@ -3069,6 +3362,7 @@ Deliverables:
 Timeline: 6–12 months
 
 Goals:
+
 - Provider data ingestion
 - FHIR support
 - Better wearable support
@@ -3076,6 +3370,7 @@ Goals:
 - Structured data review
 
 Deliverables:
+
 - FHIR connector v1
 - Apple Health/Google Fit/Health Connect pipeline
 - Document OCR
@@ -3087,12 +3382,14 @@ Deliverables:
 Timeline: 12–18 months
 
 Goals:
+
 - DNA import
 - DNA matching for opted-in users
 - Biological graph support
 - Hereditary alert logic
 
 Deliverables:
+
 - DNA import parser
 - Variant storage
 - DNA discovery opt-in
@@ -3104,6 +3401,7 @@ Deliverables:
 Timeline: 18+ months
 
 Goals:
+
 - Provider portal
 - Caregiver workflows
 - Clinical handoff
@@ -3111,6 +3409,7 @@ Goals:
 - Research consent platform
 
 Deliverables:
+
 - Clinician portal
 - FHIR export
 - Care plans
@@ -3120,6 +3419,7 @@ Deliverables:
 ## 8. Team Needed
 
 ### MVP Small Team
+
 - Full-stack engineer
 - Mobile engineer
 - Backend/data engineer
@@ -3129,6 +3429,7 @@ Deliverables:
 - Legal/compliance advisor
 
 ### Later Team
+
 - Health informatics specialist
 - Genetic counselor advisor
 - ML engineer
@@ -3154,23 +3455,27 @@ Priority order:
 ## 10. Success Metrics
 
 ### Activation
+
 - User completes health profile
 - User adds at least one family member
 - User uploads at least one document
 - User completes first check-in
 
 ### Engagement
+
 - Weekly check-ins
 - Document uploads
 - Wearable sync
 - AI summary views
 
 ### Network Effect
+
 - Average relatives invited per user
 - Consent grants per family group
 - Alert usage
 
 ### Trust
+
 - Low consent revocation due to confusion
 - Low privacy complaints
 - Clear user understanding of sharing settings
@@ -3178,6 +3483,7 @@ Priority order:
 ## 11. MVP Non-Goals
 
 Do not build first:
+
 - In-house DNA testing
 - Diagnosis engine
 - Insurance billing
@@ -3185,12 +3491,9 @@ Do not build first:
 - Medical advice chatbot
 - Broad B2B enterprise sales
 
-
-
 ---
 
 # Source File: 10_DOCKER_MICROSERVICES_PLAN.md
-
 
 # FAMILIA — Docker and Microservices Plan
 
@@ -3246,22 +3549,26 @@ familia/
 ## 3. Services
 
 ### identity-service
+
 - Auth
 - MFA
 - Sessions
 - User account lifecycle
 
 ### consent-service
+
 - Consent records
 - ABAC policy evaluation
 - Access decisions
 
 ### graph-service
+
 - Family relationships
 - Invite links
 - Biological/social graph
 
 ### health-data-service
+
 - Medical records
 - Labs
 - medications
@@ -3269,29 +3576,34 @@ familia/
 - Conditions
 
 ### document-service
+
 - Uploads
 - Secure file storage
 - OCR pipeline
 - Metadata
 
 ### wearable-service
+
 - Apple/Google health ingestion
 - Time-series metrics
 - Device source tracking
 
 ### alert-service
+
 - Alert preview
 - Message variants
 - Delivery
 - Approval workflow
 
 ### ai-service
+
 - Summaries
 - RAG
 - Timeline generation
 - Check-in analysis
 
 ### audit-service
+
 - Immutable event logging
 - Access logs
 - User-visible audit dashboard
@@ -3400,11 +3712,13 @@ services:
 ## 6. Internal Service Communication
 
 Use:
+
 - REST for simple MVP
 - gRPC later for internal typed service calls
 - Event broker for async workflows
 
 Example events:
+
 - user.created
 - relationship.accepted
 - consent.granted
@@ -3420,6 +3734,7 @@ Example events:
 ## 7. CI/CD
 
 Pipeline:
+
 1. Lint
 2. Type check
 3. Unit tests
@@ -3437,6 +3752,7 @@ Pipeline:
 - production
 
 Each environment must have separate:
+
 - Database
 - Object storage
 - Secrets
@@ -3446,6 +3762,7 @@ Each environment must have separate:
 ## 9. Observability
 
 Use:
+
 - Structured logs
 - Metrics
 - Distributed tracing
@@ -3453,6 +3770,7 @@ Use:
 - Audit logging
 
 Recommended:
+
 - OpenTelemetry
 - Prometheus
 - Grafana
@@ -3464,6 +3782,7 @@ Recommended:
 Never store secrets in repo.
 
 Use:
+
 - Doppler
 - Vault
 - AWS Secrets Manager
@@ -3473,15 +3792,19 @@ Use:
 ## 11. Deployment Evolution
 
 ### MVP
+
 Docker Compose on cloud VM or managed containers.
 
 ### Growth
+
 Managed Postgres, managed Redis, object storage, container service.
 
 ### Scale
+
 Kubernetes, service mesh, event broker, autoscaling, data warehouse.
 
 ### Regulated
+
 HIPAA-eligible cloud architecture, BAA vendors, hardened network segmentation, SIEM.
 
 ## 12. Local Development Priorities
@@ -3493,6 +3816,7 @@ docker compose up
 ```
 
 And get:
+
 - API gateway
 - Backend services
 - PostgreSQL
@@ -3504,6 +3828,7 @@ And get:
 ## 13. Production Hardening
 
 Required before public launch:
+
 - HTTPS everywhere
 - Strict CORS
 - Rate limiting
@@ -3515,12 +3840,9 @@ Required before public launch:
 - Audit monitoring
 - Disaster recovery
 
-
-
 ---
 
 # Source File: 11_BUSINESS_AND_MONETIZATION.md
-
 
 # FAMILIA — Business and Monetization Strategy
 
@@ -3529,6 +3851,7 @@ Required before public launch:
 Health data is fragmented and family health communication is poorly structured.
 
 Consumers already use:
+
 - Doctor portals
 - Lab portals
 - Pharmacy apps
@@ -3551,47 +3874,60 @@ FAMILIA is positioned as:
 ## 3. Differentiation
 
 ### Existing Health Apps
+
 Usually individual-focused.
 
 ### EHR Portals
+
 Provider-focused, fragmented by provider.
 
 ### Wearable Apps
+
 Signal-focused, not full medical history.
 
 ### DNA Platforms
+
 Genetics-focused, not complete health profile.
 
 ### FAMILIA
+
 Family-centered, consent-aware, context-aware, full-profile health intelligence.
 
 ## 4. Core Moats
 
 ### 4.1 Family Graph
+
 As users invite family, the platform gains network effect.
 
 ### 4.2 Consent Engine
+
 Fine-grained, auditable sharing is hard to replicate.
 
 ### 4.3 Longitudinal Health Profile
+
 The longer a user stays, the more valuable the health timeline becomes.
 
 ### 4.4 Trust Layer
+
 Privacy-first architecture becomes a brand moat.
 
 ### 4.5 Context-Aware Communication
+
 Relationship-specific health messaging is a strong differentiator.
 
 ## 5. Revenue Models
 
 ### 5.1 Freemium
+
 Free:
+
 - Basic profile
 - Limited records
 - Limited family members
 - Basic check-ins
 
 Paid:
+
 - Unlimited records
 - Advanced sharing
 - AI summaries
@@ -3600,17 +3936,21 @@ Paid:
 - Advanced alerts
 
 ### 5.2 Family Plan
+
 Monthly subscription for family groups.
 
 Example:
+
 - Individual: $9/month
 - Family: $19–29/month
 - Premium family: $49/month
 
 ### 5.3 Caregiver Plan
+
 For adult children managing aging parents.
 
 Features:
+
 - Medication tracking
 - Appointment summaries
 - Emergency profile
@@ -3618,13 +3958,16 @@ Features:
 - Shared calendar
 
 ### 5.4 Clinical Export / Concierge
+
 Paid one-time or subscription:
+
 - Doctor visit packets
 - Medical history summaries
 - PDF export
 - Timeline generation
 
 ### 5.5 B2B Later
+
 - Care coordination companies
 - Concierge medicine
 - Functional medicine
@@ -3635,7 +3978,9 @@ Paid one-time or subscription:
 ## 6. Go-To-Market Strategy
 
 ### Phase 1: Family Health Organizer
+
 Target:
+
 - Parents
 - Caregivers
 - People managing chronic conditions
@@ -3646,7 +3991,9 @@ Message:
 “Organize your health and safely share what matters with family.”
 
 ### Phase 2: Health Data + Wearables
+
 Target:
+
 - Fitness/wellness users
 - Biohackers
 - Smartwatch users
@@ -3656,7 +4003,9 @@ Message:
 “Connect your daily health signals to your full medical story.”
 
 ### Phase 3: Family Alerts and Hereditary Awareness
+
 Target:
+
 - Families with cancer history
 - Families with inherited conditions
 - DNA data users
@@ -3665,7 +4014,9 @@ Message:
 “Share hereditary health awareness without losing privacy.”
 
 ### Phase 4: Provider/Care Partnerships
+
 Target:
+
 - Clinics
 - Senior care groups
 - Care coordinators
@@ -3705,6 +4056,7 @@ Tagline:
 Your Health. Your Family. Your Control.
 
 Brand attributes:
+
 - Secure
 - Human
 - Intelligent
@@ -3715,34 +4067,42 @@ Brand attributes:
 ## 10. Risks
 
 ### Trust Risk
+
 Users may fear health data misuse.
 
 Mitigation:
+
 - Clear privacy policy
 - No data sale by default
 - Explicit consent
 - Audit dashboard
 
 ### Regulatory Risk
+
 Clinical claims may trigger oversight.
 
 Mitigation:
+
 - Informational framing
 - Medical professional review
 - No diagnosis in MVP
 
 ### Adoption Risk
+
 Family graph requires multiple users.
 
 Mitigation:
+
 - Useful even as solo health vault
 - Invite flows
 - Caregiver use cases
 
 ### Integration Risk
+
 FHIR and wearable APIs vary.
 
 Mitigation:
+
 - Start manual + file upload
 - Add integrations gradually
 
@@ -3753,6 +4113,7 @@ FAMILIA has billion-dollar potential if it becomes the trusted family health gra
 The value is not just health records.
 
 The value is:
+
 - Identity
 - Consent
 - Relationships

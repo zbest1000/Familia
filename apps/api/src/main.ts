@@ -6,39 +6,30 @@ import "@familia/observability/init";
 import "reflect-metadata";
 
 import { NestFactory } from "@nestjs/core";
-import helmet from "helmet";
 import pino from "pino";
 
 import { AppModule } from "./app.module";
-import { ZodExceptionFilter } from "./common/exceptions.filter";
+import { logLevelSetting, wholeNumberSetting } from "./common/environment";
+import { configureApp } from "./configure-app";
 
-const log = pino({ name: "api", level: process.env.LOG_LEVEL ?? "info" });
+const log = pino({ name: "api" });
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
-  const port = Number.parseInt(process.env.PORT ?? "3000", 10);
-
-  app.use(helmet());
-  app.useGlobalFilters(new ZodExceptionFilter());
-
-  // CORS — explicit allowlist driven by env. Defaults are local dev origins.
-  const origins = (process.env.WEB_ORIGINS ?? "http://localhost:3001,http://127.0.0.1:3001")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  app.enableCors({
-    origin: origins,
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
-    credentials: false,
-    maxAge: 600,
+  log.level = logLevelSetting(process.env.LOG_LEVEL);
+  const port = wholeNumberSetting(process.env.PORT, "PORT", {
+    otherwise: 3000,
+    min: 1,
+    max: 65535,
   });
+  const app = await NestFactory.create(AppModule.forEnvironment(), { bufferLogs: true });
+
+  configureApp(app);
 
   // Graceful shutdown — see docs/16 §1.
   app.enableShutdownHooks();
 
   await app.listen(port, "0.0.0.0");
-  log.info({ port, corsOrigins: origins }, "FAMILIA API listening");
+  log.info({ port }, "API listening");
 }
 
 bootstrap().catch((err) => {

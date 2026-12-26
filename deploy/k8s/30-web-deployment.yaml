@@ -30,6 +30,7 @@ spec:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: familia-web
+      automountServiceAccountToken: false # nothing here calls the cluster
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -46,6 +47,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: familia-config
+            - secretRef:
+                name: familia-web-secrets
           env:
             - name: PORT
               value: "3001"

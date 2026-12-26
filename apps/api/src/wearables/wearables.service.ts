@@ -1,9 +1,8 @@
+import { POLICY_VERSION } from "@familia/consent-engine";
 import { Injectable } from "@nestjs/common";
 
-import { POLICY_VERSION } from "@familia/consent-engine";
-
 import { AuditService } from "../audit/audit.service";
-import { PrismaService } from "../common/prisma.service";
+import { UserDbService } from "../common/user-db.service";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -18,50 +17,60 @@ export type IngestSample = {
 @Injectable()
 export class WearablesService {
   constructor(
-    private readonly db: PrismaService,
+    private readonly db: UserDbService,
     private readonly audit: AuditService,
   ) {}
 
   async ingest(userId: string, samples: IngestSample[], meta: ReqMeta) {
     if (samples.length === 0) return { count: 0 };
-    await this.db.wearableSample.createMany({
-      data: samples.map((s) => ({
-        userId,
-        source: s.source,
-        metric: s.metric,
-        value: s.value,
-        unit: s.unit ?? null,
-        capturedAt: new Date(s.capturedAt),
-      })),
-    });
-    await this.audit.write({
-      eventType: "record.created",
-      subjectId: userId,
-      actorUserId: userId,
-      targetUserId: userId,
-      fromState: null,
-      toState: "ingested",
-      metadata: {
-        kind: "wearable_sample_batch",
-        count: samples.length,
-        sources: Array.from(new Set(samples.map((s) => s.source))),
-        metrics: Array.from(new Set(samples.map((s) => s.metric))),
-      },
-      policyVersion: POLICY_VERSION,
-      requestSource: "api",
-      clientIp: meta.clientIp ?? null,
+    await this.db.run(userId, async (tx) => {
+      await tx.wearableSample.createMany({
+        data: samples.map((s) => ({
+          userId,
+          source: s.source,
+          metric: s.metric,
+          value: s.value,
+          unit: s.unit ?? null,
+          capturedAt: new Date(s.capturedAt),
+        })),
+      });
+      await this.audit.write(
+        {
+          eventType: "record.created",
+          subjectId: userId,
+          actorUserId: userId,
+          targetUserId: userId,
+          fromState: null,
+          toState: "ingested",
+          metadata: {
+            kind: "wearable_sample_batch",
+            count: samples.length,
+            sources: Array.from(new Set(samples.map((s) => s.source))),
+          },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
     });
     return { count: samples.length };
   }
 
-  async summary(userId: string, daysBack = 7) {
+  async summary(userId: string, daysBack: number, meta: { clientIp?: string | null }) {
     const since = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
-    const rows = await this.db.wearableSample.findMany({
-      where: { userId, capturedAt: { gte: since } },
-      orderBy: { capturedAt: "asc" },
+    const rows = await this.db.run(userId, async (tx) => {
+      await this.audit.writeOwnRead(userId, { kind: "wearable_samples" }, meta.clientIp, tx);
+      return tx.wearableSample.findMany({
+        where: { userId, capturedAt: { gte: since } },
+        orderBy: { capturedAt: "asc" },
+      });
     });
 
-    const byMetric = new Map<string, { values: number[]; min: number; max: number; sum: number; lastValue: number; lastAt: Date }>();
+    const byMetric = new Map<
+      string,
+      { values: number[]; min: number; max: number; sum: number; lastValue: number; lastAt: Date }
+    >();
     for (const r of rows) {
       const m = byMetric.get(r.metric);
       if (!m) {

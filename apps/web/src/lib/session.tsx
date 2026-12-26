@@ -1,0 +1,468 @@
+"use client";
+
+import { t } from "@familia/copy";
+import { Card, Heading, Text } from "@familia/ui-web";
+import {
+  Component,
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+
+import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
+import { onOtherTab, tellOtherTabs } from "@/lib/other-tabs";
+
+import type { User } from "@familia/domain";
+
+type Session = {
+  user: User;
+  /** Whether this site has family features. */
+  familyEnabled: boolean;
+  /** Signs out and leaves. False if it failed, and the person is still signed in. */
+  signOut: () => Promise<boolean>;
+  /**
+   * Resolves when the page may be seen: at once, unless it is hidden. Never if it closes.
+   * For what a page does outside of itself, such as saving a file.
+   */
+  shown: () => Promise<void>;
+};
+
+const SessionContext = createContext<Session | null>(null);
+
+/** Only inside RequireSession, so in every page under (app) and (gated). */
+export function useSession(): Session {
+  const session = useContext(SessionContext);
+  if (!session) throw new Error("useSession needs RequireSession around it");
+  return session;
+}
+
+/** Everything but a person shows nothing about anyone. */
+type View =
+  | { is: "loading" | "failed" }
+  /** `was`: this page was open for someone who is signed out now. */
+  | { is: "signedOut"; was: boolean }
+  /** To a new page, so that nothing of this one is left in memory. */
+  | { is: "leaving"; to: string }
+  /** The page was opened for one person, and another one is signed in. */
+  | { is: "other" }
+  /** `hidden`: it may be someone else's turn, so the page waits behind this for an answer. */
+  | { is: "person"; user: User; hidden: "loading" | "failed" | null };
+
+/**
+ * Who a page is for. A page belongs to the person who was signed in when it was opened,
+ * and to nobody else for as long as anything of it is there (`isPageOf`).
+ *
+ * It hides itself at once, and asks who is signed in, when that may have changed:
+ *
+ * - The API refuses a request because nobody is signed in.
+ * - Another tab says that someone signed in, up or out.
+ *
+ * For the same person it is then there again as it was, with what they typed. For anyone
+ * else, or when nobody is signed in, nothing of it is left: what was typed must neither
+ * be saved for the next person nor be shown to them. The pages that they get say so.
+ *
+ * It empties itself without asking when
+ *
+ * - the API refuses a request because someone else is signed in, and
+ * - it is left. Browsers keep pages for the Back button as they were, with all their
+ *   data, so coming back starts from nothing.
+ *
+ * It also asks when it is looked at again, without hiding.
+ *
+ * `onSignedOut` decides what happens when nobody is signed in.
+ */
+function usePagePerson(onSignedOut: (was: { signedIn: boolean }) => View) {
+  const [view, setView] = useState<View>({ is: "loading" });
+  const now = useRef<View>(view);
+
+  // The questions who is signed in, by number. Answers can overtake each other: one that
+  // is older than what is known already changes nothing.
+  const asked = useRef(0);
+  const known = useRef(0);
+
+  // Several requests can be refused together, but only the first may leave.
+  const leaving = useRef(false);
+  const waiting = useRef<(() => void)[]>([]);
+
+  /** At once: until the page is drawn again, someone could read or send what is there. */
+  const become = useCallback((next: View) => {
+    if (leaving.current) return;
+    now.current = next;
+    flushSync(() => setView(next));
+    if (next.is === "person" && !next.hidden) {
+      for (const go of waiting.current.splice(0)) go();
+    }
+    if (next.is !== "leaving") return;
+    leaving.current = true;
+    window.location.replace(next.to);
+  }, []);
+
+  /** The answers to what was asked until now do not count any more. */
+  const forgetQuestions = useCallback(() => {
+    known.current = asked.current;
+  }, []);
+
+  /** For what the page learned in another way than by asking. */
+  const becomeNow = useCallback(
+    (next: View) => {
+      forgetQuestions();
+      become(next);
+    },
+    [become, forgetQuestions],
+  );
+
+  const check = useCallback(async () => {
+    if (leaving.current) return;
+    const mine = ++asked.current;
+    const answer = await whoIsSignedIn();
+    if (leaving.current || mine <= known.current) return;
+    const page = now.current;
+    if (answer.is === "unknown") {
+      // A page that is not hidden goes on as it is, and a newer question may tell yet.
+      if (mine !== asked.current) return;
+      if (page.is === "loading") become({ is: "failed" });
+      if (page.is === "person" && page.hidden) become({ ...page, hidden: "failed" });
+      return;
+    }
+    known.current = mine;
+    if (answer.is === "nobody") {
+      become(onSignedOut({ signedIn: answer.sessionEnded || pagePerson() !== null }));
+    } else if (answer.is === "other" || !isPageOf(answer.user.id)) {
+      become({ is: "other" });
+    } else if (page.is !== "person") {
+      become({ is: "person", user: answer.user, hidden: null });
+    } else if (page.hidden) {
+      become({ ...page, hidden: null });
+    }
+  }, [become, onSignedOut]);
+
+  const hideAndCheck = useCallback(() => {
+    const page = now.current;
+    becomeNow(page.is === "person" ? { ...page, hidden: "loading" } : { is: "loading" });
+    void check();
+  }, [becomeNow, check]);
+
+  useEffect(() => {
+    const stops = [
+      onRefused({
+        // Several requests can be refused together. One question is enough.
+        onSignedOut: () => {
+          if (now.current.is !== "person" || now.current.hidden !== "loading") hideAndCheck();
+        },
+        onOtherPerson: () => becomeNow({ is: "other" }),
+      }),
+      onOtherTab(hideAndCheck),
+    ];
+    const onHide = (e: PageTransitionEvent) => {
+      if (e.persisted) becomeNow({ is: "loading" });
+    };
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      leaving.current = false;
+      hideAndCheck();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    document.addEventListener("visibilitychange", onVisible);
+    void check();
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
+      document.removeEventListener("visibilitychange", onVisible);
+      for (const stop of stops) stop();
+      forgetQuestions();
+    };
+  }, [becomeNow, check, forgetQuestions, hideAndCheck]);
+
+  const shown = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        if (now.current.is === "person" && !now.current.hidden) resolve();
+        else waiting.current.push(resolve);
+      }),
+    [],
+  );
+
+  return { view, become: becomeNow, hideAndCheck, shown };
+}
+
+function toSignIn({ signedIn }: { signedIn: boolean }): View {
+  const query = new URLSearchParams({
+    next: window.location.pathname + window.location.search,
+  });
+  if (signedIn) query.set("reason", "signed-out");
+  return { is: "leaving", to: `/signin?${query}` };
+}
+
+/**
+ * Shows a page only to someone who is signed in. Anyone else goes to the sign-in
+ * page once, now or as soon as any later request finds that the session ended,
+ * and comes back here afterwards. Pages need no check of their own.
+ */
+export function RequireSession({
+  familyEnabled,
+  children,
+}: {
+  familyEnabled: boolean;
+  children: ReactNode;
+}) {
+  const { view, become, hideAndCheck, shown } = usePagePerson(toSignIn);
+
+  const signOut = useCallback(async () => {
+    try {
+      await api.webSignout();
+    } catch {
+      return false;
+    }
+    tellOtherTabs();
+    become({ is: "leaving", to: "/signin" });
+    return true;
+  }, [become]);
+
+  if (view.is === "person") {
+    const { user, hidden } = view;
+    return (
+      <Hideable hidden={hidden} onRetry={hideAndCheck}>
+        <SessionContext value={{ user, familyEnabled, signOut, shown }}>{children}</SessionContext>
+      </Hideable>
+    );
+  }
+  return <NoPerson view={view} onRetry={hideAndCheck} />;
+}
+
+/**
+ * For a page that is also there for someone who is not signed in. `children` gets
+ * whether someone is, and starts afresh when that changes.
+ */
+export function WithOrWithoutSession({ children }: { children: (signedIn: boolean) => ReactNode }) {
+  const { view, hideAndCheck } = usePagePerson(stay);
+  if (view.is === "person") {
+    return (
+      <Hideable hidden={view.hidden} onRetry={hideAndCheck}>
+        {children(true)}
+      </Hideable>
+    );
+  }
+  if (view.is === "signedOut") {
+    return (
+      <>
+        {view.was ? <Notice>{t("en", "auth.signedOut")}</Notice> : null}
+        <Fragment key="out">{children(false)}</Fragment>
+      </>
+    );
+  }
+  return <NoPerson view={view} onRetry={hideAndCheck} />;
+}
+
+const stay = ({ signedIn }: { signedIn: boolean }): View => ({ is: "signedOut", was: signedIn });
+
+/** Why what was typed is gone, above the page that starts afresh. */
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-md px-4 pt-6">
+      <Card role="alert">
+        <Text>{children}</Text>
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * A page that can be hidden without losing anything. While it is, nothing of it can be
+ * seen, focused, read by a screen reader or sent. Then it is there again as it was, with
+ * the focus and the scrolling.
+ */
+function Hideable({
+  hidden,
+  onRetry,
+  children,
+}: {
+  hidden: "loading" | "failed" | null;
+  onRetry: () => void;
+  children: ReactNode;
+}) {
+  const isHidden = hidden !== null;
+  return (
+    <>
+      <KeepsPlace hidden={isHidden}>{children}</KeepsPlace>
+      {isHidden ? (
+        <Cover>
+          <NoPerson view={{ is: hidden }} onRetry={onRetry} />
+        </Cover>
+      ) : null}
+    </>
+  );
+}
+
+type Place = { focused: Element | null; scrolled: number };
+
+/** A class, because only one can look at the page right before React changes it. */
+class KeepsPlace extends Component<{ hidden: boolean; children: ReactNode }> {
+  private place: Place | null = null;
+
+  override getSnapshotBeforeUpdate(before: { hidden: boolean }): null {
+    if (this.props.hidden && !before.hidden) {
+      this.place = { focused: document.activeElement, scrolled: window.scrollY };
+    }
+    return null;
+  }
+
+  override componentDidUpdate(before: { hidden: boolean }): void {
+    if (this.props.hidden || !before.hidden || !this.place) return;
+    const { focused, scrolled } = this.place;
+    this.place = null;
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    window.scrollTo(0, scrolled);
+  }
+
+  override render(): ReactNode {
+    const { hidden, children } = this.props;
+    // `contents`: the element itself changes nothing about how the page looks.
+    return (
+      <div hidden={hidden} inert={hidden} className={hidden ? undefined : "contents"}>
+        {children}
+      </div>
+    );
+  }
+}
+
+/** A dialog, because the page may have one open, which would keep the focus to itself. */
+function Cover({ children }: { children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const open = () => dialog.current?.showModal();
+  useLayoutEffect(() => {
+    open();
+    // A second Escape would close it whatever onCancel says, and a third one the dialog
+    // of the page.
+    const stay = (e: KeyboardEvent) => {
+      if (e.key === "Escape") e.preventDefault();
+    };
+    window.addEventListener("keydown", stay, true);
+    return () => window.removeEventListener("keydown", stay, true);
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={t("en", "state.loading")}
+      onCancel={(e) => e.preventDefault()}
+      onClose={open} // By another way than Escape, such as a phone's Back button.
+      className="m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 text-inherit outline-none backdrop:bg-transparent"
+    >
+      {children}
+    </dialog>
+  );
+}
+
+function NoPerson({ view, onRetry }: { view: View; onRetry: () => void }) {
+  if (view.is === "leaving") return null;
+  if (view.is === "other") return <OtherPerson />;
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8">
+      {view.is === "failed" ? (
+        <LoadFailed message={t("en", "session.loadFailed")} onRetry={onRetry} />
+      ) : (
+        <Text emphasis="secondary">{t("en", "state.loading")}</Text>
+      )}
+    </main>
+  );
+}
+
+function OtherPerson() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <main className="mx-auto max-w-md px-4 py-16">
+      <div role="alert">
+        <Heading level={1} ref={heading} tabIndex={-1} className="outline-none">
+          {t("en", "session.otherTitle")}
+        </Heading>
+        <Text emphasis="secondary" className="mt-4">
+          {t("en", "session.other")}
+        </Text>
+      </div>
+      <Card className="mt-6 flex flex-col items-start gap-4">
+        {/* New pages, for whoever is signed in then. */}
+        <a
+          href="/home"
+          className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white"
+        >
+          {t("en", "page.goHome")}
+        </a>
+        <a href="/signin" className="text-sm underline">
+          {t("en", "session.otherSignIn")}
+        </a>
+      </Card>
+    </main>
+  );
+}
+
+/**
+ * Around the forms for signing in and up. What was typed there is about a person too,
+ * so it goes when someone signs in, up or out in another tab, and when the page is left.
+ */
+export function EmptiedForm({ children }: { children: ReactNode }) {
+  const [turn, setTurn] = useState(0);
+  /** Whether the other tab cost them something. */
+  const [lost, setLost] = useState(false);
+  const typed = useRef(false);
+  useEffect(() => {
+    const empty = (byOtherTab: boolean) => {
+      const something = typed.current;
+      typed.current = false;
+      flushSync(() => {
+        setTurn((n) => n + 1);
+        if (something) setLost(byOtherTab);
+      });
+    };
+    const onHide = (e: PageTransitionEvent) => {
+      if (e.persisted) empty(false);
+    };
+    const stop = onOtherTab(() => empty(true));
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      stop();
+    };
+  }, []);
+  return (
+    <div className="contents" onInput={() => (typed.current = true)}>
+      {lost ? <Notice>{t("en", "session.formEmptied")}</Notice> : null}
+      <Fragment key={turn}>{children}</Fragment>
+    </div>
+  );
+}
+
+/** After signing in or up here: the other tabs hear of it, and this one starts anew. */
+export function goOnSignedIn(next: string): void {
+  tellOtherTabs();
+  window.location.assign(next);
+}
+
+/** Earlier versions of the site kept sign-in tokens in browser storage. */
+export function RemoveOldTokens() {
+  useEffect(() => {
+    for (const area of ["localStorage", "sessionStorage"] as const) {
+      try {
+        // eslint-disable-next-line security/detect-object-injection -- a fixed set of keys
+        const storage = window[area];
+        for (const key of Object.keys(storage)) {
+          if (key.startsWith("familia.")) storage.removeItem(key);
+        }
+      } catch {
+        // Storage is blocked, so nothing was kept there.
+      }
+    }
+  }, []);
+  return null;
+}

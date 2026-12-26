@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Web app — Next 14 with output: 'standalone'.
+# Web app — Next 15 with output: 'standalone'.
 #
 # Stage 1 (builder): full pnpm + workspace install, then `next build`
 # produces .next/standalone/ which is a self-contained Node server with
@@ -8,9 +8,10 @@
 #
 # Stage 2 (runtime): tiny node-slim image with the standalone subtree.
 
-FROM node:20-bookworm-slim AS base
+FROM node:22.24.0-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 
 # ───────────────────────── builder ─────────────────────────
@@ -34,7 +35,7 @@ COPY apps/web ./apps/web
 RUN pnpm --filter @familia/web... build
 
 # ───────────────────────── runtime ─────────────────────────
-FROM node:20-bookworm-slim AS runtime
+FROM node:22.24.0-bookworm-slim AS runtime
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -52,6 +53,7 @@ COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
 #   COPY --from=build /repo/apps/web/public ./apps/web/public
 
 ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
     PORT=3001 \
     HOSTNAME=0.0.0.0
 
@@ -62,4 +64,5 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD curl -fsS http://localhost:3001/ || exit 1
 
 ENTRYPOINT ["/usr/bin/tini","--"]
-CMD ["node","apps/web/server.js"]
+# preload.mjs comes with the standalone output. The server does not start without it.
+CMD ["node","--import","./apps/web/preload.mjs","apps/web/server.js"]

@@ -10,8 +10,21 @@
 #
 # Usage:
 #   # Point at your dev/staging cloud infra
-#   export DATABASE_URL=postgres://...
+#   # Three restricted login users, one per role. See deploy/k8s/README.md.
+#   export DATABASE_URL=postgres://...          # member of familia_app
+#   export SYSTEM_DATABASE_URL=postgres://...   # member of familia_system
+#   export WORKER_DATABASE_URL=postgres://...   # member of familia_worker
 #   export REDIS_URL=rediss://...
+#   # 32+ random characters each, or the API and the web server do not start
+#   export JWT_SECRET=... OTP_SECRET=... WEB_PROXY_SECRET=...
+#   # Encrypts authenticator secrets. Keep it: without it they cannot be read.
+#   export FIELD_KEYS="k1:$(openssl rand -base64 32)"
+#   # Optional: turns family features off for the API, web server and notifier.
+#   export FAMILY_ENABLED=0
+#   # The API does not start without email, because sign-in needs it, and neither it
+#   # nor the document worker without S3. S3_ENDPOINT is for services like S3.
+#   export SES_REGION=... SES_FROM_ADDRESS=... AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
+#   export S3_REGION=... S3_BUCKET=...
 #   docker compose -f docker-compose.app.yml up --build
 
 services:
@@ -25,20 +38,26 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: ${DATABASE_URL}
+      SYSTEM_DATABASE_URL: ${SYSTEM_DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       JWT_SECRET: ${JWT_SECRET}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
-      LOCAL_STORAGE_ROOT: /var/familia/uploads
+      OTP_SECRET: ${OTP_SECRET}
+      FIELD_KEYS: ${FIELD_KEYS}
+      WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
+      # The API's port is published directly, with no proxy in front. The web
+      # server does not count: it proves itself with WEB_PROXY_SECRET.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+      WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3001}
+      FAMILY_ENABLED: ${FAMILY_ENABLED:-1}
       S3_REGION: ${S3_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       SES_REGION: ${SES_REGION:-}
       SES_FROM_ADDRESS: ${SES_FROM_ADDRESS:-}
     ports:
       - "3000:3000"
-    volumes:
-      - familia-uploads:/var/familia/uploads
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/health/live"]
       interval: 15s
@@ -53,7 +72,11 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://api:3000}
+      API_INTERNAL_URL: http://api:3000
+      WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
+      # Its port is published directly too.
+      TRUSTED_PROXY_HOPS: ${WEB_TRUSTED_PROXY_HOPS:-0}
+      FAMILY_ENABLED: ${FAMILY_ENABLED:-1}
     ports:
       - "3001:3001"
     depends_on:
@@ -68,17 +91,14 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL}
+      # Its own database user only, never the API's.
+      WORKER_DATABASE_URL: ${WORKER_DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
-      LOCAL_STORAGE_ROOT: /var/familia/uploads
       S3_REGION: ${S3_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-    volumes:
-      # Same uploads volume so the worker reads what the API wrote (only
-      # used when S3 isn't configured; in prod both run against S3 directly)
-      - familia-uploads:/var/familia/uploads
     depends_on:
       api:
         condition: service_healthy
@@ -91,12 +111,10 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      FAMILY_ENABLED: ${FAMILY_ENABLED:-1}
       REDIS_URL: ${REDIS_URL}
       SES_REGION: ${SES_REGION:-}
       SES_FROM_ADDRESS: ${SES_FROM_ADDRESS:-}
     depends_on:
       api:
         condition: service_healthy
-
-volumes:
-  familia-uploads:

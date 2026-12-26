@@ -1,11 +1,12 @@
 # @familia/copy
 
-Typed copy library. **Every** user-facing string in FAMILIA passes through here. UI code never embeds string literals.
+Typed copy library. User-facing text goes here, not into the code of a page or an email.
 
 Why centralized:
+
 - Translations are added by adding a locale file (e.g., `es.ts`).
 - Voice review can be done in one place.
-- Search-and-tweak is one find-replace away.
+- The app's name is one line, `APP_NAME` in `src/app-name.ts`. `tests/rename.test.ts` gives it another value and fails if any text keeps the old one.
 
 See [docs/04_VOICE_AND_TONE.md](../../docs/04_VOICE_AND_TONE.md) for voice principles and the source for these strings.
 

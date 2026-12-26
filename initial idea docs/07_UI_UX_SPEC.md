@@ -12,6 +12,7 @@ FAMILIA handles sensitive data. The design must feel:
 - Not overwhelming
 
 The user should always understand:
+
 - What data exists
 - Who can see it
 - Why they can see it
@@ -21,7 +22,9 @@ The user should always understand:
 ## 2. Primary Applications
 
 ### Mobile App
+
 Primary daily use:
+
 - Check-ins
 - Wearable sync
 - Notifications
@@ -31,7 +34,9 @@ Primary daily use:
 - Document uploads via camera
 
 ### Web App
+
 Management use:
+
 - Full health profile
 - Family tree
 - Consent settings
@@ -55,6 +60,7 @@ Recommended tabs:
 ## 4. Home Dashboard
 
 Should display:
+
 - Current health snapshot
 - Today’s check-in prompt
 - Recent alerts
@@ -65,6 +71,7 @@ Should display:
 - AI summary card
 
 Example cards:
+
 - “Sleep dropped 18% this week”
 - “2 medications active”
 - “1 document needs review”
@@ -73,6 +80,7 @@ Example cards:
 ## 5. Health Profile Screen
 
 Sections:
+
 - Overview
 - Conditions
 - Medications
@@ -89,6 +97,7 @@ Sections:
 - DNA
 
 Each section should show:
+
 - Latest status
 - Timeline
 - Source
@@ -98,6 +107,7 @@ Each section should show:
 ## 6. Complete Medical Timeline
 
 Timeline filters:
+
 - All events
 - Doctor visits
 - Labs
@@ -111,6 +121,7 @@ Timeline filters:
 - Family alerts
 
 Each event card:
+
 - Date
 - Type
 - Title
@@ -122,6 +133,7 @@ Each event card:
 ## 7. Family Tree UI
 
 The family tree must support:
+
 - Biological relationships
 - Adopted relationships
 - Step relationships
@@ -130,6 +142,7 @@ The family tree must support:
 - Extended family
 
 Visual conventions:
+
 - Solid line = biological
 - Dashed line = adopted/legal
 - Dotted line = inferred/unconfirmed DNA
@@ -138,6 +151,7 @@ Visual conventions:
 - Lock icon = restricted data
 
 User must be able to:
+
 - Add relative manually
 - Generate invite link
 - Accept/decline links
@@ -149,6 +163,7 @@ User must be able to:
 ## 8. Add Relative Flow
 
 Steps:
+
 1. Select method:
    - Manual
    - Invite link
@@ -176,11 +191,13 @@ Steps:
 ## 9. Expiring Link ID Flow
 
 User action:
+
 - Generate link
 - Link expires in 10 minutes
 - Link is single-use
 
 Recipient:
+
 - Opens link
 - Reviews request
 - Creates account or signs in
@@ -193,6 +210,7 @@ Recipient:
 Consent should be visual and understandable.
 
 For each person, show:
+
 - What they can see
 - What they cannot see
 - Why they have access
@@ -208,6 +226,7 @@ Example:
 ## 11. Alert Preview UX
 
 Before sending alerts:
+
 - Show recipients grouped by message type
 - Show exact message preview
 - Show disclosure mode
@@ -216,6 +235,7 @@ Before sending alerts:
 - Require explicit approval
 
 Example groups:
+
 - Biological relatives: genetic relevance message
 - Adopted relatives: awareness/support message
 - Spouse/caregiver: care coordination message
@@ -225,6 +245,7 @@ Example groups:
 Daily check-in should be fast.
 
 Example:
+
 - Physical: 1–10
 - Mental: 1–10
 - Medical: 1–10
@@ -234,12 +255,14 @@ Example:
 - Free text: optional
 
 Weekly check-in:
+
 - Longer reflection
 - New visits
 - Medication changes
 - New documents
 
 Monthly check-in:
+
 - Full health review
 - Major changes
 - Summary generation
@@ -247,6 +270,7 @@ Monthly check-in:
 ## 13. Vault UX
 
 Document vault sections:
+
 - All documents
 - Labs
 - Medical records
@@ -259,12 +283,14 @@ Document vault sections:
 - Exports
 
 Upload options:
+
 - Camera scan
 - File upload
 - Email-to-vault later
 - Provider import later
 
 Document card:
+
 - Title
 - Type
 - Date
@@ -276,6 +302,7 @@ Document card:
 ## 14. Insights UX
 
 Insight categories:
+
 - Daily
 - Weekly
 - Monthly
@@ -288,6 +315,7 @@ Insight categories:
 - Family context
 
 Each insight should show:
+
 - Summary
 - Data source
 - Confidence/provenance
@@ -297,6 +325,7 @@ Each insight should show:
 ## 15. Emergency Mode UX
 
 Emergency profile:
+
 - Allergies
 - Medications
 - Conditions
@@ -311,6 +340,7 @@ Emergency access must be logged.
 ## 16. Settings UX
 
 Sections:
+
 - Account
 - Security
 - Privacy

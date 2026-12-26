@@ -13,7 +13,7 @@ spec:
     - Ingress
     - Egress
 ---
-# API: ingress from the nginx controller; egress to DNS, Postgres (Neon),
+# API: ingress from the nginx controller and the web server; egress to DNS, Postgres (Neon),
 # Redis (Upstash), S3, SES, OTel collector.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -32,6 +32,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: familia-web
       ports:
         - port: 3000
           protocol: TCP
@@ -45,6 +48,14 @@ spec:
         - port: 53
           protocol: UDP
         - port: 53
+          protocol: TCP
+    # The OpenTelemetry collector: OTEL_EXPORTER_OTLP_ENDPOINT in 01-configmap.yaml.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - port: 4318
           protocol: TCP
     # External egress to managed services. We can't pin Neon/Upstash IPs;
     # rely on the cluster egress firewall (or a service mesh) to enforce
@@ -60,9 +71,44 @@ spec:
         - port: 443
           protocol: TCP
         - port: 5432
-          protocol: TCP   # Postgres
+          protocol: TCP # Postgres
         - port: 6379
-          protocol: TCP   # Redis (TLS via 6379 on Upstash)
+          protocol: TCP # Redis (TLS via 6379 on Upstash)
+---
+# Migration Job: no ingress; egress to DNS and Postgres.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: familia-migrate
+  namespace: familia
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: familia-migrate
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - port: 5432
+          protocol: TCP
 ---
 # Web: ingress from the nginx controller; egress to DNS + the API.
 apiVersion: networking.k8s.io/v1
@@ -102,7 +148,7 @@ spec:
         - port: 3000
           protocol: TCP
 ---
-# Workers: no ingress; egress to DNS, Postgres, Redis, S3.
+# Workers: no ingress; egress to DNS, Postgres, Redis, S3, OTel collector.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -124,6 +170,14 @@ spec:
       ports:
         - port: 53
           protocol: UDP
+    # The OpenTelemetry collector: OTEL_EXPORTER_OTLP_ENDPOINT in 01-configmap.yaml.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - port: 4318
+          protocol: TCP
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
@@ -137,4 +191,27 @@ spec:
         - port: 5432
           protocol: TCP
         - port: 6379
+          protocol: TCP
+---
+# cert-manager, if its ClusterIssuer proves the domain over HTTP (HTTP-01): the pods
+# that it starts here for a moment must be reachable through the nginx controller. With
+# DNS-01 no such pod exists, and this does nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: familia-acme-http01
+  namespace: familia
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 8089
           protocol: TCP

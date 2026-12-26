@@ -51,21 +51,27 @@ FAMILIA combines several product categories:
 ## 4. Primary Users
 
 ### 4.1 Individual Owner
+
 The main account holder. They own their data, control consent, add records, invite relatives, connect devices, and approve alerts.
 
 ### 4.2 Family Member
+
 A connected person in the user’s family graph. They may receive limited access, contextual alerts, emergency updates, or shared summaries based on consent.
 
 ### 4.3 Caregiver / Proxy
+
 A trusted person with broader access, such as a spouse, adult child, parent, guardian, or care coordinator.
 
 ### 4.4 Dependent / Minor
+
 A child or dependent whose profile may be managed by a parent or guardian.
 
 ### 4.5 Clinician / Provider
+
 A future user type that may receive structured summaries, exported records, or direct access through secure clinical workflows.
 
 ### 4.6 Research Participant
+
 A future user mode where the user can explicitly opt into de-identified research contribution.
 
 ## 5. Complete Health Coverage
@@ -73,6 +79,7 @@ A future user mode where the user can explicitly opt into de-identified research
 FAMILIA must cover every major aspect of a person’s health profile, status, and history.
 
 ### 5.1 Core Medical Care
+
 - Primary care visits
 - Specialist visits
 - Urgent care
@@ -89,6 +96,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Care plans
 
 ### 5.2 Dental Health
+
 - Dental exams
 - Cleanings
 - X-rays
@@ -103,6 +111,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Dental treatment plans
 
 ### 5.3 Vision and Eye Health
+
 - Vision exams
 - Glasses prescriptions
 - Contact lens prescriptions
@@ -114,6 +123,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Vision correction procedures
 
 ### 5.4 Mental and Behavioral Health
+
 - Psychiatric visits
 - Therapy sessions
 - Counseling notes
@@ -127,6 +137,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Sleep and mental health correlation
 
 ### 5.5 Medication and Pharmacy
+
 - Active medications
 - Historical medications
 - Dosage
@@ -141,6 +152,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Supplement use
 
 ### 5.6 Allergies and Sensitivities
+
 - Drug allergies
 - Food allergies
 - Environmental allergies
@@ -151,6 +163,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Emergency treatment instructions
 
 ### 5.7 Labs and Biomarkers
+
 - Blood work
 - Urine tests
 - Hormone panels
@@ -166,6 +179,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Unit normalization
 
 ### 5.8 Imaging and Diagnostics
+
 - X-rays
 - MRI
 - CT scans
@@ -179,6 +193,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Uploaded images and documents
 
 ### 5.9 Immunizations
+
 - Childhood vaccines
 - Adult vaccines
 - Travel vaccines
@@ -188,6 +203,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Booster reminders
 
 ### 5.10 Reproductive and Family Health
+
 - Pregnancy history
 - Fertility history
 - Menstrual health
@@ -198,6 +214,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Family planning notes
 
 ### 5.11 Lifestyle and Wellness
+
 - Activity
 - Nutrition
 - Sleep
@@ -212,6 +229,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Pain scores
 
 ### 5.12 Wearable and IoT Data
+
 - Heart rate
 - Heart rate variability
 - Steps
@@ -226,6 +244,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Future environmental sensor data
 
 ### 5.13 Documents and Files
+
 - PDF reports
 - Lab result PDFs
 - Discharge summaries
@@ -239,6 +258,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 - Export bundles
 
 ### 5.14 Optional DNA and Genomics
+
 - Imported DNA raw data
 - Variant-level records
 - Hereditary risk flags
@@ -251,6 +271,7 @@ FAMILIA must cover every major aspect of a person’s health profile, status, an
 FAMILIA must support complex family structures. The family model cannot assume that all family relationships are biological.
 
 ### 6.1 Relationship Categories
+
 - Biological parent
 - Biological child
 - Biological sibling
@@ -274,15 +295,19 @@ FAMILIA must support complex family structures. The family model cannot assume t
 - Custom relationship
 
 ### 6.2 Dual Graph Model
+
 FAMILIA uses two separate but connected graphs.
 
 #### Social / Legal Graph
+
 Controls access, caregiving, family management, support alerts, and user-defined family structure.
 
 #### Biological / Genetic Graph
+
 Controls hereditary relevance, genetic alert routing, and DNA relationship inference.
 
 ### 6.3 Core Rule
+
 Social relationships drive access.
 
 Biological relationships drive genetic logic.
@@ -336,6 +361,7 @@ Child receives age-appropriate family awareness language.
 FAMILIA should initially avoid regulated diagnostic claims.
 
 The platform can:
+
 - Aggregate data
 - Summarize data
 - Explain trends
@@ -345,6 +371,7 @@ The platform can:
 - Recommend professional follow-up language
 
 The platform should not initially:
+
 - Diagnose disease
 - Claim to replace clinicians
 - Automatically make treatment decisions

@@ -1,25 +1,109 @@
 # @familia/api
 
-The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
+The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 
-## Sprint-0 status
+| Routes                                             | For                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `/auth/*`                                          | sign-up and sign-in codes, the second step, phone tokens, signed-in devices |
+| `/web/auth/*`                                      | the website's session cookie                                                |
+| `/users/me`                                        | the signed-in person, and `familyEnabled`                                   |
+| `/health/conditions`, `/medications`, `/check-ins` | health records                                                              |
+| `/vault/documents`                                 | uploaded documents                                                          |
+| `/exports/doctor-packet`                           | PDF summary for a doctor                                                    |
+| `/audit`                                           | the person's activity log                                                   |
+| `/wearables/*`                                     | wearable samples. No app sends any yet.                                     |
+| `/family/*`                                        | invites, relatives, alerts. Not with `FAMILY_ENABLED=0`.                    |
+| `/health/live`, `/health/ready`, `/health/startup` | checks for the platform                                                     |
 
-- Health endpoints (`/health/live`, `/health/ready`, `/health/startup`)
-- Auth controller stub (`POST /auth/signup/start`) — full sign-up flow lands in Sprint 1
-- Users controller stub (`GET /users/me` reads `X-User-Id` until auth lands)
-- Modules: Auth, Users, Family, Consent, HealthRecords, Audit (most are placeholders that import the engine + state machines)
-- PrismaService wired; schema lives at `prisma/schema.prisma`
-- Audit writer wired against an `audit_entries` Postgres table
+Not built: export or deletion of all data, push notifications, FHIR import and export.
 
-## Resilience contract
+## Family features
 
-- **Critical** (per `docs/16 §2`). Multi-AZ, ≥2 instances behind ALB.
-- Embedded `@familia/consent-engine` — no network hop on the read critical path.
-- Synchronous audit write inside the same DB transaction as the originating write; rolls back if audit fails.
-- Helmet + global Zod exception filter; never leaks stack traces.
-- `enableShutdownHooks()` for graceful drain.
-- Prisma reads can fall back to a read replica (Sprint 12+).
-- Redis cache for grant lookups (Sprint 6).
+`AppModule.forEnvironment()` adds `FamilyModule` unless `FAMILY_ENABLED` is 0. Off, its routes get the same 404 as any unknown route, signed in or not. Put anything new for families in that module, so that the setting covers it. Nothing is deleted while it is off. `ConsentService` finds no grants yet, so nobody can read another person's records either way. When it does, it must ignore them while the setting is off. Set it to the same value for the web server and the notifier, and restart all three.
+
+## Settings
+
+`.env.example` explains them. **Bold** ones are needed in production.
+
+| Setting                                              | Default                                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `NODE_ENV`                                           | anything but `development` or `test` counts as production                     |
+| `PORT`                                               | 3000                                                                          |
+| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**        |                                                                               |
+| **`REDIS_URL`**                                      | `redis://localhost:6379`, outside production                                  |
+| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**            |                                                                               |
+| `TRUSTED_PROXY_HOPS`                                 | 0                                                                             |
+| **`FIELD_KEYS`**                                     | a new key at each start, outside production. See `packages/crypto/README.md`. |
+| **`JWT_SECRET`**, **`OTP_SECRET`**                   |                                                                               |
+| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`  | 15 minutes, 30 days                                                           |
+| `DEV_PRINT_OTP`                                      | off. Not allowed in production.                                               |
+| **`SES_REGION`**, **`SES_FROM_ADDRESS`**             | The address only: the name is `APP_NAME`.                                     |
+| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`** | For SES and S3.                                                               |
+| **`S3_REGION`**, **`S3_BUCKET`**                     | outside production, a local folder: `LOCAL_STORAGE_ROOT` or `./tmp/uploads`   |
+| `S3_ENDPOINT`                                        | Amazon S3. Only for another service like it.                                  |
+| `OCR_QUEUE_NAME`                                     | `ocr-extraction`                                                              |
+| `FAMILY_ENABLED`                                     | on                                                                            |
+| `LOG_LEVEL`                                          | `info`                                                                        |
+| `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                    |
+
+The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main README. `ANTHROPIC_API_KEY`, `APNS_*` and `FCM_*` in `.env.example` are not read yet.
+
+## Database access
+
+- A signed-in user: `UserDbService.run(userId, (tx) => …)`. It is the only way to query. Row-level security limits each query to that user's rows, and no user means no rows.
+- Steps that involve another person's rows, such as accepting an invite or reading a relative's name: a function in the `app` schema (`SELECT … FROM app.relatives()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
+- The tests in `tests/invariants` fail until every new table has a fixture, every new or changed policy is in the reviewed list, and every route that takes an ID, a query or a body has an entry. A new ID field in an existing query or body is not noticed, so add its check by hand.
+- Before a user is known (`auth/`), the readiness check (`health/`) and the sweep, which works for nobody in particular (`sweep/`): `SystemDbService`. Its database role can't reach health data. The sweep gets the IDs of waiting documents from functions in the database that show nothing else. ESLint and Nest modules keep it out of the rest of the API.
+- The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to. Each user must belong to its own group role (`familia_app` or `familia_system`) and to no other one of ours.
+- Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
+- Call file storage, queues and email outside `run`.
+
+## Sessions
+
+- Phones send bearer tokens. Browsers send the `__Host-session` cookie, which `/web/auth/*` sets. A request with both is refused, and neither kind of token works in place of the other.
+- A web session ends 30 days after its last use. The API decides that. The cookie has the same 30 days and is sent again at each renewal, at most every 5 minutes.
+- `AuthGuard` runs `CsrfGuard` for every change made with the cookie: it needs `X-Requested-With: familia` and an `Origin` from `WEB_ORIGINS`. A route that takes the cookie without `AuthGuard` must use `CsrfGuard` itself.
+- With the cookie, `AuthGuard` also needs `X-Familia-Person`, the ID of the person that the page was opened for. Without it the answer is 400 `person_required`, and with someone else's 409 `other_person`, before anything else happens. Only `GET /users/me` works without it, marked with `@PersonMayBeUnknown()`. A test goes through all routes.
+- The web server forwards only the routes listed in `apps/web/src/lib/api-proxy.ts`. Add a new route there if the website needs it.
+
+## Sign-in codes and logs
+
+- An error of a Redis library can hold the password, and so can one of a queue. Give each connection, queue and worker an `error` listener that logs only the message.
+- No log line may contain an email address, code, token, email body or health content. The same goes for audit metadata. `tests/logging.test.ts` checks the main flows.
+- An unexpected error leaves one line, `request failed`, with its class and code, the pattern of the route and an ID, which the answer has in `X-Request-Id`. Never add its message, stack or `meta`: they can quote what a person entered.
+- A request body that cannot be read (too large, broken, of the wrong kind) is the sender's mistake: a 4xx and no log line. `src/common/refused-body.ts` decides that right behind the parser. For a route with a file, use its `UploadInterceptor`.
+- The database cannot store the character U+0000, or half of a surrogate pair, in a text. `src/common/storable-text.pipe.ts` refuses both in what a controller gets from `@Body()`, `@Query()` and `@Param()`, and `UploadInterceptor` in the name and type of a file. A value that a route reads in another way, such as from `@Req()`, does not pass through it.
+- `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
+- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs settings for email and S3, `REDIS_URL`, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each, all different. See `.env.example`.
+- Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
+- After 30 wrong guesses for one address in a day, its codes have 12 characters instead of eight digits. No response may show this.
+- `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
+- `@RequireFreshAuth()` on a route of a controller with `AuthGuard` needs the person to have proved who they are in the last five minutes. Otherwise it answers 403 `fresh_auth_required`, with `methods` to say how to ask. Use it for anything that hands out a lot of data or changes how someone signs in.
+- With the second step on, the first step returns `{ secondStep: true, challengeId }` and no session. Everything that creates or ends a session, or changes the second step, takes `lockPerson` first. If that takes more than 3 seconds, or no database connection is free, the answer is 503 `try_again`. Do not answer that when the change may have been saved.
+- To end something early, do not write the current time as its expiry: on a server whose clock is behind, that has yet to come. Delete it, set `revokedAt` or `consumedAt`, or use a time long ago.
+- The recovery codes come with the setup, and work only once a code from the app has turned the step on. New codes likewise wait for `POST /auth/totp/recovery-codes/use`. So an answer that gets lost never leaves someone with codes they have not seen: `codeSetId` in the status says which ones work.
+- The email that the step is on has a link that undoes it, for an owner whom someone else locked out. It works for 7 days, once, for that setup only. Only a hash of its token is stored. It ends every session and every emailed code. Anyone who reads the owner's email in that time can use it too, and the setup page says so.
+- After 10 wrong codes from an authenticator app in a week, one code is no longer enough for that person: they enter two in a row, or a recovery code. The owner gets an email about it. Never lock the person out instead, because anyone who reads their email could cause it.
+- Nobody can turn off the second step for someone who lost both the app and the recovery codes. Do not do it by hand in the database without a way to be sure who is asking.
+- `X-Device-Id` and the `__Host-device` cookie only decide whether to send the new-device email. They never give access.
+- `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
+
+## Doctor packet
+
+- Everything in it that a person or another system wrote goes through `printable()` in `src/exports/printable.ts`. The font has Latin, Greek and Cyrillic letters and the usual medical signs. Other text is refused with 422 `packet_unprintable_text`, the `field`, the `characters`, for a record the name of the `entry`, and a `message` to show, and nothing goes into the activity log. For a name, there is a line to write it by hand.
+- Every page ends with the name, the birth date and "Page 1 of 3", and no entry runs over two pages.
+- Test it with the text of the finished file (`tests/support/pdf.ts`), not with what the code asked to print.
+
+## When something fails
+
+- Consent is decided in the API itself (`@familia/consent-engine`), with no other service.
+- A change and its audit entry are one transaction, so neither is saved without the other.
+- Errors never show a stack trace. See `src/common/exceptions.filter.ts`.
+- A document is saved even if the queue or its worker is down.
+- Every 10 minutes each API server looks for what a stop in the middle of an upload has left (`src/sweep`). Any number of servers can do so at once.
+  - A document that has waited to be read for 10 minutes and has no job gets a new one, at most 5 times. After that, or a day after its job was added, the person sees that it could not be read. While Redis is down no turns are used.
+  - A file is stored after a row in `PendingUpload`, which goes away together with saving the document. If the row is still there a day later, the file has no document, and the sweep deletes both. It never deletes a file it has no row for, such as one from before this table.
+  - It logs counts only: `requeued`, `gave_up`, `failed` for documents that gave an error, `files_deleted`, and `files_left` for files that could not be deleted. If `files_left` keeps coming back, check the API's right to delete from the bucket.
 
 ## Local
 
@@ -28,3 +112,18 @@ cp .env.example .env
 pnpm prisma:migrate:dev
 pnpm dev
 ```
+
+If migrating stops with P3009 about `20260427013000_rls_per_user`, that migration failed here before it got a later number. Drop the database and start again, or keep what is in it: `pnpm prisma migrate resolve --rolled-back 20260427013000_rls_per_user`, then migrate again.
+
+Recreate a development or test database that ran this branch's migrations on or before 26 December 2026. `20261227020000_scrub_audit_names`, `20261227060000_connect_only` and `20261227080000_document_sweep` were corrected in place that day. `prisma migrate deploy` does not run them again, but still reports success.
+
+## Tests
+
+Tests run against real Postgres and Redis (`pnpm dev:up`). Each test file makes its own database, with its own restricted login users, on the server in `MIGRATION_DATABASE_URL` (the docker-compose server if unset), and drops it afterwards.
+
+```bash
+pnpm --filter "@familia/api^..." build   # once, and after changing a package
+pnpm --filter @familia/api test
+```
+
+A migration that adds a table must also grant access to it: see `prisma/migrations/20261227000000_roles/migration.sql`.

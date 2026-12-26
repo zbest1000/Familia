@@ -1,15 +1,16 @@
-import { z } from "zod";
-
 import { Confidence, Iso8601, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 // Family relationships â€” dual-graph model from docs/05_PERMISSION_MATRIX.md.
 // Social/legal relationships drive access; biological relationships drive hereditary logic.
 
+// What one person is to another. None says whether they are related by blood: that is
+// `biologicalLink`, which each person answers for themselves, if they want to.
 export const RelationshipType = z.enum([
-  "biological_parent",
-  "biological_child",
-  "biological_sibling",
-  "biological_half_sibling",
+  "parent",
+  "child",
+  "sibling",
+  "half_sibling",
   "cousin",
   "aunt_uncle",
   "niece_nephew",
@@ -26,7 +27,9 @@ export const RelationshipType = z.enum([
   "guardian",
   "legal_dependent",
   "caregiver",
-  "custom",
+  "care_recipient",
+  "custom", // something else
+  "not_said",
 ]);
 export type RelationshipType = z.infer<typeof RelationshipType>;
 
@@ -47,7 +50,8 @@ export const FamilyRelationship = z.object({
   type: RelationshipType,
   // Whether there's a confirmed biological link, with confidence (0..1).
   // Drives hereditary alert routing â€” see docs/05 Â§6 and docs/13 Â§3.
-  biologicalLink: z.boolean(),
+  // Null if they did not say. Shown to nobody else.
+  biologicalLink: z.boolean().nullable(),
   biologicalConfidence: Confidence,
   visibility: RelationshipVisibility,
   // Optional: user has chosen not to receive alerts from this person.
@@ -78,17 +82,17 @@ export const FamilyInvite = z.object({
   id: Uuid,
   senderUserId: Uuid,
   proposedRelationship: RelationshipType,
-  proposedBiologicalLink: z.boolean(),
-  // The sharing preset the sender is offering.
+  // Null if the sender did not say. Not shown to the recipient.
+  proposedBiologicalLink: z.boolean().nullable(),
+  // Always "none": an invite only connects two people. Older ones may have another.
   proposedPreset: z.enum(["none", "emergency", "care_bundle", "full_record", "custom"]),
-  // Optional reciprocal preset the sender is asking for.
   proposedReciprocalPreset: z
     .enum(["none", "emergency", "care_bundle", "full_record", "custom"])
     .nullable(),
   state: InviteState,
   // Single-use, signed token â€” never store the actual signed string in plaintext.
   tokenHash: z.string(),
-  ttlSeconds: z.number().int().positive().default(600),
+  ttlSeconds: z.int().positive().default(600),
   createdAt: Iso8601,
   expiresAt: Iso8601,
   consumedAt: Iso8601.nullable(),

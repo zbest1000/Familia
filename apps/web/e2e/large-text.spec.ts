@@ -1,0 +1,266 @@
+// With text at 200%, as set in a browser, nothing may need scrolling sideways.
+
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, type Page } from "@playwright/test";
+
+import { WEB } from "../playwright.config";
+
+import { APP, PAGES } from "./pages";
+import {
+  APP_CODE,
+  appCode,
+  askForCode,
+  control,
+  enterCode,
+  signIn,
+  signUp,
+  startSetup,
+  test,
+  turnOn,
+} from "./people";
+import { addRecords } from "./records";
+
+/** What sticks out, so that a failure says where to look. */
+const tooWide = (page: Page) =>
+  page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+    // A dialog scrolls by itself, so the page does not get wider.
+    return [document.documentElement, ...document.querySelectorAll("dialog[open]")]
+      .filter((box) => box.scrollWidth > box.clientWidth)
+      .flatMap((box) => {
+        const right = box.getBoundingClientRect().left + box.clientWidth;
+        const out = [...box.querySelectorAll("*")].filter(
+          (el) => el.getBoundingClientRect().right > right + 1,
+        );
+        return out.length > 0 ? out : [box];
+      })
+      .map(
+        (el) =>
+          `${el.tagName} ${Math.round(el.getBoundingClientRect().right)} ${el.textContent?.slice(0, 40)}`,
+      );
+  });
+
+for (const width of [375, 320]) {
+  test(`at ${width} px, every page fits`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 800 });
+    const bad: Record<string, string[]> = {};
+    const check = async (name: string) => {
+      const found = await tooWide(page);
+      if (found.length > 0) bad[name] = found;
+    };
+    const visit = async (path: string) => {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByText("Loading…")).toHaveCount(0);
+      const add = page.getByRole("button", { name: /^(Add|Make an invite)$/ });
+      while ((await add.count()) > 0) await add.first().click();
+      await check(path);
+    };
+    for (const path of ["/", "/signin", "/signup", "/accept/x", "/no-such-page"]) await visit(path);
+    await page.goto("/signin");
+    await askForCode(page, `someone.with.a.long.address.${width}@mail.example.com`);
+    await check("the code");
+    const email = `large-${width}@example.com`;
+    await signUp(page, email, "Maximiliana-Alexandra");
+    await addRecords(page);
+    for (const path of PAGES) await visit(path);
+    await turnOn(page, email);
+    await check("the second step");
+    await page.getByRole("button", { name: "Get new recovery codes" }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(10);
+    await check("the codes");
+    expect(bad).toEqual({});
+  });
+}
+
+/** Every form and dialog in the source. The test below opens each of them. */
+const FORMS = {
+  "app/(app)/checkin/page.tsx": 1,
+  "app/(app)/health/page.tsx": 2,
+  "app/(app)/me/security/page.tsx": 1,
+  "app/(app)/packet/page.tsx": 1,
+  "app/(app)/vault/page.tsx": 1,
+  "app/(auth)/signin/page.tsx": 2,
+  "app/(auth)/signup/page.tsx": 2,
+  "app/(gated)/family/page.tsx": 2,
+  "lib/fresh-auth.tsx": 2,
+  "lib/session.tsx": 1,
+};
+
+test("a new form or dialog is added to the test below", () => {
+  const src = join(APP, "..");
+  const found = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx"))
+    .map((file) => [file, readFileSync(join(src, file), "utf8").match(/<(form|dialog)\s/g)?.length])
+    .filter(([, count]) => count);
+  expect(Object.fromEntries(found)).toEqual(FORMS);
+});
+
+for (const width of [375, 320]) {
+  test(`at ${width} px, every form and dialog fits`, async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width, height: 800 });
+    const bad: Record<string, string[]> = {};
+    const check = async (name: string, on = page) => {
+      const found = await tooWide(on);
+      if (found.length > 0) bad[name] = found;
+    };
+    const button = (name: string | RegExp, on = page) =>
+      on.getByRole("button", { name, exact: true });
+    const alert = page.getByRole("main").getByRole("alert");
+    const email = `maximiliana.alexandra.forms.${width}@mail.example.com`;
+
+    // Signing up and in, with what can go wrong.
+    await page.goto("/signup");
+    await page.getByLabel("First name").fill(" ");
+    await page.getByLabel("Email").fill(email);
+    await button("Send code").click();
+    await expect(alert).toBeVisible();
+    await check("sign-up, with a mistake");
+    await page.getByLabel("First name").fill("Maximiliana-Alexandra");
+    const code = await askForCode(page, email);
+    await check("the code to sign up");
+    await enterCode(page, "2222-2222", "Verify and create account");
+    await expect(alert).toBeVisible();
+    await check("a wrong code to sign up");
+    await enterCode(page, code, "Verify and create account");
+    await expect(page.getByRole("heading", { name: "Hello, Maximiliana" })).toBeVisible();
+    await signUpAgain(page, email);
+    await check("there is an account already");
+    await page.goto("/signin");
+    await askForCode(page, email);
+    await button("Send a new code").click();
+    await expect(page.getByRole("status")).toContainText("We sent a new code");
+    await check("the code to sign in, sent again");
+
+    // What is written down.
+    await page.goto("/health");
+    for (const [i, what] of ["medication", "condition"].entries()) {
+      await button("Add").nth(i).click();
+      await page.locator(`#${what}-name`).fill("x".repeat(201));
+      await button("Save").first().click();
+      await expect(alert).toBeVisible();
+      await check(`a ${what}, with a mistake`);
+      await page.locator(`#${what}-name`).fill("Levothyroxinesodiummonohydrate");
+      await button("Save").first().click();
+      await expect(page.getByRole("status")).toBeVisible();
+      await check(`a ${what} was added`);
+    }
+    await page.goto("/checkin");
+    await page.getByLabel("Pain").selectOption("7");
+    await button("Save check-in").click();
+    await expect(button("Save check-in")).toHaveCount(0);
+    await check("a check-in was saved");
+    await page.goto("/vault");
+    await page.locator("#document-title").fill("x".repeat(201));
+    await page.getByLabel("File (a PDF or a photo)").setInputFiles({
+      name: "a.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4"),
+    });
+    await button("Upload").click();
+    await expect(alert).toBeVisible();
+    await check("a document, with a mistake");
+    await page.goto("/packet");
+    await page.locator("#reason").fill("x".repeat(201));
+    await button("Generate PDF").click();
+    await expect(alert).toBeVisible();
+    await check("the packet, with a mistake");
+
+    // Connecting, and an alert.
+    await page.goto("/family");
+    await button("Make an invite").click();
+    await page.getByLabel("They are my…").selectOption({ index: 1 });
+    await check("an invite");
+    await button("Make a link").click();
+    const link = (await page.getByText(/\/accept\//).textContent()) ?? "";
+    await check("the link");
+    const other = await browser.newPage({ baseURL: WEB, viewport: { width, height: 800 } });
+    await other.goto(link);
+    await expect(button("Accept and connect", other)).toBeVisible();
+    await check("an invite, signed out", other);
+    await signUp(other, `relative.forms.${width}@example.com`, "Wolfeschlegelsteinhausen");
+    await other.goto(link);
+    await expect(button("Decline", other)).toBeVisible();
+    await check("an invite, signed in", other);
+    await button("Accept and connect", other).click();
+    await expect(other.getByRole("status")).toBeVisible();
+    await check("connected", other);
+    await page.reload();
+    await button(/alert/i).first().click();
+    await page.locator("[id^=kind-]").selectOption({ index: 1 });
+    await page.locator("[id^=topic-]").fill("x".repeat(301));
+    await page.locator("form button[type=submit]").first().click();
+    await expect(alert).toBeVisible();
+    await check("an alert, with a mistake");
+
+    // The second step, and the dialog that asks whether it is them.
+    await page.goto("/me/security");
+    await control("not-fresh", email);
+    await button("Set up the second step").click();
+    await expect(button("Email me a code")).toBeVisible();
+    await check("the dialog");
+    await button("Email me a code").click();
+    await expect(page.getByLabel(`Code sent to ${email}`)).toBeVisible();
+    await check("the dialog with the code");
+    await enterCode(page, "2222-2222", "Confirm");
+    await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+    await check("the dialog with a wrong code");
+    await enterCode(page, await control("code", email), "Confirm");
+    await expect(button("Turn on")).toBeVisible();
+    await check("the setup");
+    await button("Cancel").click();
+    const { secret } = await startSetup(page, email);
+    await page.getByLabel("Six-digit code").fill("000000");
+    await button("Turn on").click();
+    await expect(alert).toBeVisible();
+    await check("the setup with a wrong code");
+    await page.getByLabel("Six-digit code").fill(await appCode(email, secret));
+    await button("Turn on").click();
+    await expect(page.getByText("The second step is on, and your other devices")).toBeVisible();
+    await button("Get new recovery codes").click();
+    await expect(button("Keep the old codes")).toBeVisible();
+    await check("new codes");
+    await button("Keep the old codes").click();
+    await button("Turn off the second step").click();
+    await expect(button("Keep it on")).toBeVisible();
+    await check("turning it off");
+    await control("not-fresh", email);
+    await button("Turn off").click();
+    await expect(page.getByRole("dialog").getByLabel(APP_CODE)).toBeVisible();
+    await check("the dialog for the app");
+    await button("Cancel").click();
+    await page.goto(`/undo-second-step#${"A".repeat(43)}`);
+    await button("This wasn't me: turn it off").click();
+    await expect(page.getByText("This link doesn't work any more.")).toBeVisible();
+    await check("a link that ended");
+
+    // What takes the place of a page. The other tab is this browser's too.
+    const tab = await page.context().newPage();
+    await page.goto("/checkin");
+    await expect(button("Save check-in")).toBeVisible();
+    await page.route("**/api/users/me", (route) => route.abort());
+    await signIn(tab, email);
+    await expect(tab.getByLabel(APP_CODE)).toBeVisible();
+    await check("the second step to sign in", tab);
+    await signUp(tab, `someone.else.forms.${width}@example.com`);
+    await expect(button("Try again")).toBeVisible({ timeout: 15_000 });
+    await check("hidden, without an answer");
+    await page.unrouteAll();
+    await button("Try again").click();
+    await expect(page.getByRole("heading", { name: "Someone else is signed in" })).toBeVisible();
+    await check("someone else");
+    await other.close();
+    expect(bad).toEqual({});
+  });
+}
+
+async function signUpAgain(page: Page, email: string): Promise<void> {
+  await page.goto("/signup");
+  await page.getByLabel("First name").fill("Ada");
+  await enterCode(page, await askForCode(page, email), "Verify and create account");
+  await expect(page.getByRole("link", { name: "Sign in instead" })).toBeVisible();
+}
