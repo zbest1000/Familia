@@ -27,7 +27,7 @@ const MAX_BYTES = 25 * 1024 * 1024; // 25 MB; tight enough for sane OCR
 
 function clientIp(req: Request): string | null {
   const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? fwd[0] ?? null : fwd?.split(",")[0]?.trim() ?? req.ip ?? null;
+  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
 }
 
 @UseGuards(AuthGuard)

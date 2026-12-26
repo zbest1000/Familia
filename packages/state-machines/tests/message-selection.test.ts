@@ -15,7 +15,12 @@ import {
   type MessageVariantKey,
 } from "../src/message-selection.js";
 
-const ALERT_TYPES = ["hereditary_risk", "general_health_update", "wellness_trend", "emergency"] as const;
+const ALERT_TYPES = [
+  "hereditary_risk",
+  "general_health_update",
+  "wellness_trend",
+  "emergency",
+] as const;
 const RECIPIENT_CLASSES = [
   "biological_genetic",
   "non_biological_support",

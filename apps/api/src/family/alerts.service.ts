@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
 
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Queue } from "bullmq";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { t } from "@familia/copy";
-import type { AlertType, AuditEventType, RelationshipClass, RelationshipType } from "@familia/domain";
+import type {
+  AlertType,
+  AuditEventType,
+  RelationshipClass,
+  RelationshipType,
+} from "@familia/domain";
 import {
   containsGeneticLanguage,
   type MessageVariantKey,
@@ -53,7 +54,17 @@ export class AlertsService {
     const { rendered, skipped, senderName } = await this.planRecipients(dto, meta);
 
     const contentHash = createHash("sha256")
-      .update(JSON.stringify({ type: dto.type, topic: dto.topic, recipients: rendered.map((r) => ({ rid: r.rid, key: r.variantKey, hash: createHash("sha256").update(r.text).digest("hex") })) }))
+      .update(
+        JSON.stringify({
+          type: dto.type,
+          topic: dto.topic,
+          recipients: rendered.map((r) => ({
+            rid: r.rid,
+            key: r.variantKey,
+            hash: createHash("sha256").update(r.text).digest("hex"),
+          })),
+        }),
+      )
       .digest("hex");
 
     // Persist alert + per-recipient rows + audit (one tx). All planning was
@@ -191,7 +202,14 @@ export class AlertsService {
       take: 50,
       include: {
         alert: {
-          select: { id: true, senderUserId: true, type: true, topic: true, disclosureMode: true, sentAt: true },
+          select: {
+            id: true,
+            senderUserId: true,
+            type: true,
+            topic: true,
+            disclosureMode: true,
+            sentAt: true,
+          },
         },
       },
     });
@@ -303,7 +321,11 @@ export class AlertsService {
     if (!row) throw new NotFoundException();
     await this.db.alertRecipient.update({
       where: { id: row.id },
-      data: { state: "acknowledged", acknowledgedAt: new Date(), openedAt: row.openedAt ?? new Date() },
+      data: {
+        state: "acknowledged",
+        acknowledgedAt: new Date(),
+        openedAt: row.openedAt ?? new Date(),
+      },
     });
     await this.audit.write({
       eventType: "alert.acknowledged",
@@ -382,4 +404,3 @@ function humanizeRelationshipFromRecipient(t: RelationshipType): string {
       return "family member";
   }
 }
-

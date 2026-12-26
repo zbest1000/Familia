@@ -50,9 +50,12 @@
     },
     "plugins": [
       ["expo-secure-store"],
-      ["expo-local-authentication", {
-        "faceIDPermission": "FAMILIA uses Face ID to unlock the app and protect your health data."
-      }]
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "FAMILIA uses Face ID to unlock the app and protect your health data."
+        }
+      ]
     ],
     "extra": {
       "apiBaseUrl": "http://localhost:3000",

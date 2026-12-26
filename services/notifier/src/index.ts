@@ -47,7 +47,9 @@ const redisOptions = buildRedisOptions();
 const connection = new IORedis(redisOptions);
 
 connection.on("error", (err) => log.warn({ err: err.message }, "redis error"));
-connection.on("connect", () => log.info({ host: redisOptions.host, tls: !!redisOptions.tls }, "redis connected"));
+connection.on("connect", () =>
+  log.info({ host: redisOptions.host, tls: !!redisOptions.tls }, "redis connected"),
+);
 
 export const notificationsQueue = new Queue<NotificationJob>("notifications", {
   connection,
@@ -85,7 +87,10 @@ export function startNotifierWorker() {
   );
 
   worker.on("failed", (job, err) => {
-    log.warn({ jobId: job?.id, err: err.message, attempt: job?.attemptsMade }, "notification failed");
+    log.warn(
+      { jobId: job?.id, err: err.message, attempt: job?.attemptsMade },
+      "notification failed",
+    );
   });
   worker.on("completed", (job) => {
     log.info({ jobId: job.id, copyKey: job.data.copyKey }, "notification completed");

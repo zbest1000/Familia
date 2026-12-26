@@ -15,11 +15,13 @@ Each primary persona is built to be specific and inhabitable, not a marketing ar
 - **Health context**: Generally healthy. Hashimoto's, levothyroxine 50mcg daily. Annual mammogram (mom's BRCA2-positive — genetic counseling pending). Mild postpartum depression after Nora, resolved.
 
 **Top jobs-to-be-done**
+
 1. Have one place that knows everything about her health and her mom's, so a new doctor doesn't start from zero.
 2. Be ready in 30 seconds when the school nurse calls about Nora's rash.
 3. Decide who in the family gets to know what — and change her mind later without confrontation.
 
 **Top anxieties**
+
 1. Forgetting something important when she walks into Mom's neurologist appointment.
 2. Sharing too much with her mother-in-law and having it become a topic at Thanksgiving.
 3. Her data being sold or breached.
@@ -41,11 +43,13 @@ She uploaded Elena's discharge papers but can't find them three weeks later. Or 
 - **Health context (his)**: Hypertension on lisinopril, sleep apnea on CPAP. Sees PCP yearly. Adaeze has Alzheimer's, hypertension, osteoarthritis, history of a hip fracture. Eight active medications.
 
 **Top jobs-to-be-done**
+
 1. Know what Adaeze's medications are at any moment, including what changed at the last visit.
 2. Get a heads-up when something is off — missed dose, abnormal vitals, ER visit.
 3. Loop Chika in without sending her photos of medication bottles over WhatsApp every week.
 
 **Top anxieties**
+
 1. Adaeze ends up in the ER without her medication list and is given something contraindicated.
 2. He becomes the sole keeper of her health story and can't take a vacation.
 3. Adaeze finds out he's "tracking" her and feels infantilized.
@@ -67,11 +71,13 @@ The app feels surveillance-y. Adaeze refuses to wear the watch. The medication l
 - **Health context**: BRCA1+, post-surgical, on tamoxifen. Family history of breast and ovarian cancer on her mother's side. Mother passed at 51 from ovarian cancer.
 
 **Top jobs-to-be-done**
+
 1. Tell her two biological half-siblings — only — that they should consider testing, in language that doesn't feel like an emergency.
 2. Tell her adopted brother she's having surgery and would love a check-in, **without** implying he's at hereditary risk.
 3. Decide if her cousin's adult kids should be looped in (they're not in her family graph yet).
 
 **Top anxieties**
+
 1. Sending an alert that lands like a death sentence.
 2. Outing her sister-in-law, who carries the same variant but hasn't told her own kids.
 3. Her data ending up with a life insurance company.
@@ -93,11 +99,13 @@ She sends one generic alert. Her adopted brother thinks he's at genetic risk and
 - **Health context**: Generalized anxiety + ADHD. Sertraline 100mg, methylphenidate 20mg. Sees psychiatrist quarterly, therapist weekly. Recently started HRT.
 
 **Top jobs-to-be-done**
+
 1. Have one private home for therapy notes, psychiatric records, HRT records — and trust they don't leak via a shared family view.
 2. Maintain a family graph that **excludes** their biological father without it being visible to anyone else in the graph that he's hidden.
 3. Have an emergency profile for ER visits that does **not** include mental health diagnoses by default.
 
 **Top anxieties**
+
 1. A future controlling partner pressuring them to share access.
 2. Their mother seeing therapy notes during a "share with mom" workflow.
 3. The HRT timeline becoming visible in a shared health summary.
@@ -119,11 +127,13 @@ A "quick share" preset accidentally includes therapy notes. Their mom asks "what
 - **Health context (Maeve's)**: Type 1 diabetes, well-managed. Allergic to amoxicillin. Annual endocrinology, quarterly labs.
 
 **Top jobs-to-be-done**
+
 1. Co-manage Maeve's profile with Lana so a low at school is handled the same regardless of which parent is on duty.
 2. Keep all of Maeve's records in one place — Dexcom data, endo notes, school nurse forms — without one parent gatekeeping the other.
 3. When Maeve turns 18, hand the keys over without losing 7 years of data.
 
 **Top anxieties**
+
 1. A custody fight resurfaces and someone tries to use FAMILIA's data as ammunition.
 2. He and Lana disagree on a treatment change and the app forces one to "approve."
 3. He misses a CGM low because the app over-alerted him into ignoring it.
@@ -145,11 +155,13 @@ One parent can lock the other out. The app sides with whoever set it up first. C
 - **Health context**: Atrial fibrillation on apixaban, hypertension, prostate cancer in remission, mild macular degeneration. Sees cardiology, urology, ophthalmology, PCP.
 
 **Top jobs-to-be-done**
+
 1. Keep his medication list correct so he doesn't double-dose.
 2. Make sure his daughters can step in if he ends up in the ER.
 3. Not be made to feel like he can't manage his own health.
 
 **Top anxieties**
+
 1. His daughters monitoring him too closely.
 2. Forgetting his next cardiology appointment.
 3. Losing his wife's medical history that's in a binder somewhere — he can't bring himself to discard it.
@@ -186,15 +198,15 @@ The app is designed for 30-year-olds. He gives up after 4 minutes.
 
 ## Anti-personas (who we are NOT building for in year one)
 
-| Anti-persona | Why we're not optimizing for them |
-|---|---|
-| **The clinician who wants to write notes in FAMILIA** | We are a patient-controlled record, not an EHR. They'll get an export packet. |
-| **The biohacker who wants minute-level HRV analytics** | We import wearable data, but the goal is health story, not optimization. |
-| **The AI-doctor seeker who wants a diagnosis** | We will explicitly refuse to diagnose. They will be unhappy with us. |
-| **The insurance company asking for risk data** | We do not build insurance integrations and will not be a data broker. |
-| **The employer wellness program** | Not in year one. We will not enable employer-mandated sharing. |
-| **The genealogy hobbyist** | DNA is for hereditary health awareness, not building a Mormon-style ancestry tree. |
-| **The hypochondriac looking for symptom checking** | We don't symptom-check. They will ask the digital twin "do I have cancer?" and we will route them to a clinician. |
+| Anti-persona                                           | Why we're not optimizing for them                                                                                 |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **The clinician who wants to write notes in FAMILIA**  | We are a patient-controlled record, not an EHR. They'll get an export packet.                                     |
+| **The biohacker who wants minute-level HRV analytics** | We import wearable data, but the goal is health story, not optimization.                                          |
+| **The AI-doctor seeker who wants a diagnosis**         | We will explicitly refuse to diagnose. They will be unhappy with us.                                              |
+| **The insurance company asking for risk data**         | We do not build insurance integrations and will not be a data broker.                                             |
+| **The employer wellness program**                      | Not in year one. We will not enable employer-mandated sharing.                                                    |
+| **The genealogy hobbyist**                             | DNA is for hereditary health awareness, not building a Mormon-style ancestry tree.                                |
+| **The hypochondriac looking for symptom checking**     | We don't symptom-check. They will ask the digital twin "do I have cancer?" and we will route them to a clinician. |
 
 ---
 

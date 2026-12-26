@@ -30,10 +30,7 @@ export class AuditController {
   async list(@CurrentUser() me: RequestUser, @Query() rawQuery: unknown) {
     const q = QueryDto.parse(rawQuery);
 
-    const where =
-      q.scope === "mine"
-        ? { targetUserId: me.userId }
-        : { actorUserId: me.userId };
+    const where = q.scope === "mine" ? { targetUserId: me.userId } : { actorUserId: me.userId };
 
     const rows = await this.db.auditEntry.findMany({
       where: { ...where, ...(q.eventType ? { eventType: q.eventType } : {}) },
@@ -58,7 +55,7 @@ export class AuditController {
 
     const hasMore = rows.length > q.limit;
     const items = hasMore ? rows.slice(0, q.limit) : rows;
-    const nextCursor = hasMore ? items.at(-1)?.eventId ?? null : null;
+    const nextCursor = hasMore ? (items.at(-1)?.eventId ?? null) : null;
 
     return { items, nextCursor };
   }

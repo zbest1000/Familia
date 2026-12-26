@@ -104,10 +104,12 @@ export default function AcceptInvitePage() {
 
   const presetCopy: Record<string, string> = {
     none: "No data shared by default",
-    emergency: "Emergency profile (allergies, current meds, major conditions, blood type, contacts)",
+    emergency:
+      "Emergency profile (allergies, current meds, major conditions, blood type, contacts)",
     care_bundle:
       "Care bundle (everything in Emergency plus visits, labs, immunizations, dental, vision, weekly wearable summaries)",
-    full_record: "Full record (everything except mental health, HRT, and other highly sensitive entries)",
+    full_record:
+      "Full record (everything except mental health, HRT, and other highly sensitive entries)",
     custom: "Custom — they pick exactly what to share",
   };
 
@@ -126,7 +128,9 @@ export default function AcceptInvitePage() {
         <Text emphasis="secondary" className="mt-3 text-sm">
           They're proposing to share with you:
         </Text>
-        <Text className="mt-1 text-sm">{presetCopy[preview.proposedPreset] ?? preview.proposedPreset}</Text>
+        <Text className="mt-1 text-sm">
+          {presetCopy[preview.proposedPreset] ?? preview.proposedPreset}
+        </Text>
         {preview.proposedReciprocalPreset && preview.proposedReciprocalPreset !== "none" ? (
           <>
             <Text emphasis="secondary" className="mt-3 text-sm">

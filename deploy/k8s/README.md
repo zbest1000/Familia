@@ -38,15 +38,16 @@ multi-tenant SaaS deployment behind a load balancer on a managed cluster
 
 ## Prerequisites in the cluster
 
-| Component | Why | Install |
-|---|---|---|
-| **NGINX Ingress Controller** | TLS termination, rate limit, body-size cap | https://kubernetes.github.io/ingress-nginx/ |
-| **cert-manager** | Automated Let's Encrypt certs | https://cert-manager.io |
-| **External Secrets Operator** | Pulls DB/Redis/S3/JWT secrets from your secret backend | https://external-secrets.io |
-| **KEDA** | Scales workers on Redis queue depth | https://keda.sh |
-| **Metrics Server** | Powers the HPA | https://github.com/kubernetes-sigs/metrics-server |
+| Component                     | Why                                                    | Install                                           |
+| ----------------------------- | ------------------------------------------------------ | ------------------------------------------------- |
+| **NGINX Ingress Controller**  | TLS termination, rate limit, body-size cap             | https://kubernetes.github.io/ingress-nginx/       |
+| **cert-manager**              | Automated Let's Encrypt certs                          | https://cert-manager.io                           |
+| **External Secrets Operator** | Pulls DB/Redis/S3/JWT secrets from your secret backend | https://external-secrets.io                       |
+| **KEDA**                      | Scales workers on Redis queue depth                    | https://keda.sh                                   |
+| **Metrics Server**            | Powers the HPA                                         | https://github.com/kubernetes-sigs/metrics-server |
 
 You also need:
+
 - A **`SecretStore`** named `familia-secret-store` in the `familia` namespace pointed at AWS Secrets Manager / GCP Secret Manager / Vault. The keys it must expose match `data[].remoteRef.key` in `02-external-secrets.yaml` (e.g. `familia/prod/database-url`).
 - A **`ClusterIssuer`** named `letsencrypt-prod` for cert-manager.
 - A container registry holding the four images (defaults assume GHCR at `ghcr.io/zbest1000/familia-{api,web,ocr-worker,notifier}`). Replace with your registry in the `image:` fields.
@@ -111,12 +112,12 @@ Deployments roll.
 
 ## Resource budget (per replica)
 
-| Service | CPU req | CPU limit | Mem req | Mem limit | min/max replicas |
-|---|---|---|---|---|---|
-| api | 250m | 1000m | 256Mi | 512Mi | 2 / 20 (CPU HPA) |
-| web | 100m | 500m | 128Mi | 256Mi | 2 / 10 (CPU HPA) |
-| ocr-worker | 500m | 2000m | 512Mi | 2Gi | 1 / 20 (KEDA on `bull:ocr-extraction:wait`) |
-| notifier | 50m | 200m | 64Mi | 128Mi | 1 / 5 (KEDA on `bull:notifications:wait`) |
+| Service    | CPU req | CPU limit | Mem req | Mem limit | min/max replicas                            |
+| ---------- | ------- | --------- | ------- | --------- | ------------------------------------------- |
+| api        | 250m    | 1000m     | 256Mi   | 512Mi     | 2 / 20 (CPU HPA)                            |
+| web        | 100m    | 500m      | 128Mi   | 256Mi     | 2 / 10 (CPU HPA)                            |
+| ocr-worker | 500m    | 2000m     | 512Mi   | 2Gi       | 1 / 20 (KEDA on `bull:ocr-extraction:wait`) |
+| notifier   | 50m     | 200m      | 64Mi    | 128Mi     | 1 / 5 (KEDA on `bull:notifications:wait`)   |
 
 Tesseract is the memory-hungry one — when it rasterizes a 20-page scan,
 each page bitmap can be 5-10MB. The 2Gi limit is intentionally

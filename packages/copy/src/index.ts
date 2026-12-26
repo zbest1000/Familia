@@ -14,11 +14,7 @@ export function getCopy(locale: Locale = "en"): CopyDict {
   return DICTIONARIES[locale];
 }
 
-export function t(
-  locale: Locale,
-  key: CopyKey,
-  vars?: Record<string, string | number>,
-): string {
+export function t(locale: Locale, key: CopyKey, vars?: Record<string, string | number>): string {
   const dict = DICTIONARIES[locale];
   const tmpl: string = dict[key];
   if (!vars) return tmpl;

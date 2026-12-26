@@ -40,7 +40,14 @@ export function HomeScreen() {
 
   if (!me && !error) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: color.light.surface0 }}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: color.light.surface0,
+        }}
+      >
         <ActivityIndicator />
       </View>
     );
@@ -53,7 +60,9 @@ export function HomeScreen() {
       style={{ flex: 1, backgroundColor: color.light.surface0 }}
       contentContainerStyle={styles.container}
     >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+      <View
+        style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
+      >
         <Text variant="h1">{me ? `Hello, ${me.firstName}` : "Today"}</Text>
         <Pressable onPress={() => void onSignout()}>
           <Text emphasis="tertiary" style={{ textDecorationLine: "underline" }}>

@@ -69,7 +69,9 @@ export default function InboxPage() {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Heading level={1}>Inbox</Heading>
-        <Text emphasis="secondary" className="mt-2">Loading…</Text>
+        <Text emphasis="secondary" className="mt-2">
+          Loading…
+        </Text>
       </main>
     );
   }
@@ -78,7 +80,9 @@ export default function InboxPage() {
     <main className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex items-baseline justify-between">
         <Heading level={1}>Inbox</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">Home</a>
+        <a href="/home" className="text-xs text-zinc-500 underline">
+          Home
+        </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
         Family health updates sent to you. Take what's useful, leave what isn't.

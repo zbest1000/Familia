@@ -61,19 +61,19 @@ pnpm dev:mobile    # starts Expo (mobile)
 
 ## Tech stack at a glance
 
-| Layer | Choice |
-|---|---|
-| Mobile | React Native (Expo, RN 0.74+), TypeScript |
-| Web | Next.js 14 (App Router), React 18, TypeScript, Tailwind, Radix |
-| Backend | Node 20, NestJS, TypeScript, PostgreSQL via Prisma, Redis, BullMQ |
-| Time-series | TimescaleDB (Postgres extension) |
-| Async | BullMQ over Redis; outbox pattern |
-| File storage | S3 with SSE-KMS (LocalStack in dev) |
-| LLM | Anthropic Claude (BAA path) |
-| OCR | AWS Textract |
-| Auth | Self-hosted: Argon2 + WebAuthn + TOTP |
-| Cloud | AWS, Terraform-managed |
-| CI | GitHub Actions |
+| Layer        | Choice                                                            |
+| ------------ | ----------------------------------------------------------------- |
+| Mobile       | React Native (Expo, RN 0.74+), TypeScript                         |
+| Web          | Next.js 14 (App Router), React 18, TypeScript, Tailwind, Radix    |
+| Backend      | Node 20, NestJS, TypeScript, PostgreSQL via Prisma, Redis, BullMQ |
+| Time-series  | TimescaleDB (Postgres extension)                                  |
+| Async        | BullMQ over Redis; outbox pattern                                 |
+| File storage | S3 with SSE-KMS (LocalStack in dev)                               |
+| LLM          | Anthropic Claude (BAA path)                                       |
+| OCR          | AWS Textract                                                      |
+| Auth         | Self-hosted: Argon2 + WebAuthn + TOTP                             |
+| Cloud        | AWS, Terraform-managed                                            |
+| CI           | GitHub Actions                                                    |
 
 Reasoning for each choice is in [docs/11_OPEN_QUESTIONS.md](docs/11_OPEN_QUESTIONS.md).
 

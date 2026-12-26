@@ -51,20 +51,10 @@ export const ConsentState = z.enum([
 ]);
 export type ConsentState = z.infer<typeof ConsentState>;
 
-export const ConsentPurpose = z.enum([
-  "read",
-  "export",
-  "share_onward",
-  "display_in_summary",
-]);
+export const ConsentPurpose = z.enum(["read", "export", "share_onward", "display_in_summary"]);
 export type ConsentPurpose = z.infer<typeof ConsentPurpose>;
 
-export const DisclosureMode = z.enum([
-  "anonymous",
-  "relationship_only",
-  "partial",
-  "identified",
-]);
+export const DisclosureMode = z.enum(["anonymous", "relationship_only", "partial", "identified"]);
 export type DisclosureMode = z.infer<typeof DisclosureMode>;
 
 export const ConsentGrant = z.object({

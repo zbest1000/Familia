@@ -88,11 +88,14 @@ Every package in this repo carries a `Resilience contract` section in its README
 ## 3. Package conventions
 
 ### 3.1 Naming
+
 - All packages prefixed `@familia/` (in `package.json` `name` field).
 - Apps named for their surface: `@familia/mobile`, `@familia/web`, etc.
 
 ### 3.2 Per-package files
+
 Every package has:
+
 - `package.json` with `name`, `version`, `private: true` (workspace), `scripts` (build, test, lint, typecheck), `peerDependencies` for shared core deps
 - `tsconfig.json` extending `@familia/tsconfig/base.json`
 - `src/index.ts` as the only public export
@@ -100,6 +103,7 @@ Every package has:
 - `tests/` with unit tests colocated by area
 
 ### 3.3 Boundaries
+
 - `packages/domain` has no runtime deps beyond `zod` and `@familia/tsconfig`.
 - `packages/consent-engine` depends only on `@familia/domain`.
 - `packages/sdk` depends only on `@familia/domain` and the HTTP client of choice.
@@ -112,22 +116,22 @@ This isolation makes the consent engine and domain models swappable for tests, a
 
 Per [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md) recommendations:
 
-| Layer | Choice |
-|---|---|
-| Mobile | React Native (RN 0.74+), TypeScript, Expo (managed workflow for MVP) |
-| Web | Next.js 14, React 18, TypeScript, Tailwind, Radix UI / shadcn |
-| Backend | Node 20, NestJS, TypeScript, PostgreSQL via Prisma or Drizzle, Redis, BullMQ for jobs |
-| Time-series | TimescaleDB (Postgres extension) |
-| File storage | S3 with SSE-KMS |
-| Auth | Self-hosted: NestJS modules with Argon2 + WebAuthn + TOTP. Avoid third-party auth providers in MVP for posture clarity. |
-| Notifications | APNs + FCM directly; SES for email |
-| Observability | Sentry + Grafana Cloud (or Datadog) with strict PHI scrubbing |
-| LLM | Anthropic Claude (BAA) for extraction + summaries |
-| OCR | AWS Textract |
-| CI | GitHub Actions |
-| Infra | AWS, Terraform-managed |
-| Container orchestration | ECS Fargate at MVP; revisit Kubernetes at scale |
-| Secrets | AWS Secrets Manager + KMS |
+| Layer                   | Choice                                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Mobile                  | React Native (RN 0.74+), TypeScript, Expo (managed workflow for MVP)                                                    |
+| Web                     | Next.js 14, React 18, TypeScript, Tailwind, Radix UI / shadcn                                                           |
+| Backend                 | Node 20, NestJS, TypeScript, PostgreSQL via Prisma or Drizzle, Redis, BullMQ for jobs                                   |
+| Time-series             | TimescaleDB (Postgres extension)                                                                                        |
+| File storage            | S3 with SSE-KMS                                                                                                         |
+| Auth                    | Self-hosted: NestJS modules with Argon2 + WebAuthn + TOTP. Avoid third-party auth providers in MVP for posture clarity. |
+| Notifications           | APNs + FCM directly; SES for email                                                                                      |
+| Observability           | Sentry + Grafana Cloud (or Datadog) with strict PHI scrubbing                                                           |
+| LLM                     | Anthropic Claude (BAA) for extraction + summaries                                                                       |
+| OCR                     | AWS Textract                                                                                                            |
+| CI                      | GitHub Actions                                                                                                          |
+| Infra                   | AWS, Terraform-managed                                                                                                  |
+| Container orchestration | ECS Fargate at MVP; revisit Kubernetes at scale                                                                         |
+| Secrets                 | AWS Secrets Manager + KMS                                                                                               |
 
 These are defaults with reasoning in [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md). Changing them is fine; this just removes a thousand small decisions.
 
@@ -142,17 +146,18 @@ These are defaults with reasoning in [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md). 
 
 ## 6. Environment layout
 
-| Env | Purpose | Data |
-|---|---|---|
-| `local` | Developer machines | Dockerized Postgres + Redis + LocalStack for S3 |
-| `dev` | Continuously deployed from main | Synthetic data only |
-| `staging` | Manual deploy, mirror of prod infra | Synthetic data only; PHI-free |
-| `prod-us-east` | US users | Real user data; HIPAA-aligned |
-| `prod-eu-west` | EU users (when launched) | Real user data; GDPR-aligned, regional residency |
+| Env            | Purpose                             | Data                                             |
+| -------------- | ----------------------------------- | ------------------------------------------------ |
+| `local`        | Developer machines                  | Dockerized Postgres + Redis + LocalStack for S3  |
+| `dev`          | Continuously deployed from main     | Synthetic data only                              |
+| `staging`      | Manual deploy, mirror of prod infra | Synthetic data only; PHI-free                    |
+| `prod-us-east` | US users                            | Real user data; HIPAA-aligned                    |
+| `prod-eu-west` | EU users (when launched)            | Real user data; GDPR-aligned, regional residency |
 
 ## 7. CI pipeline (every PR)
 
 Run in parallel:
+
 - Lint (ESLint + Prettier check)
 - Typecheck
 - Unit tests with coverage reporting
@@ -163,6 +168,7 @@ Run in parallel:
 - Storybook visual regression (web)
 
 Block on:
+
 - Any privacy invariant failure
 - Coverage drop > 2% on a privacy-critical package
 - Performance budget regression > 20%
@@ -181,6 +187,7 @@ Block on:
 ## 9. Code review expectations
 
 PR template includes:
+
 - Summary
 - Screenshots for UI changes (mobile and web)
 - Test coverage on new code
@@ -189,6 +196,7 @@ PR template includes:
 - Migration plan (if schema change)
 
 CODEOWNERS:
+
 - `/packages/consent-engine/` requires senior eng + security advisor
 - `/packages/extraction/` requires senior eng
 - `/apps/api/src/auth/` requires senior eng + security advisor
@@ -238,6 +246,7 @@ pnpm run dev:mobile    # starts Metro bundler + opens iOS simulator
 ## 14. Initial scaffolding action plan
 
 If we're building this repo:
+
 1. Initialize pnpm workspace + turborepo (Sprint 0, day 1).
 2. Set up CI scaffolding (Sprint 0, day 1).
 3. Bootstrap `packages/tsconfig`, `packages/eslint-config`, `packages/tokens`, `packages/domain` (Sprint 0, day 2).
@@ -250,6 +259,7 @@ If we're building this repo:
 ## 15. Open scaffolding questions
 
 These are listed in [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md) but are also relevant here:
+
 - Drizzle vs Prisma (pick one Sprint 0 day 2)
 - XState vs hand-rolled state machines (pick one Sprint 0 day 5)
 - Tamagui vs custom for ui-mobile (pick one Sprint 1)

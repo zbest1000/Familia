@@ -15,9 +15,23 @@ export function Heading({ level = 1, children, className, ...rest }: HeadingProp
     },
     className,
   );
-  if (level === 1) return <h1 className={cls} {...rest}>{children}</h1>;
-  if (level === 2) return <h2 className={cls} {...rest}>{children}</h2>;
-  return <h3 className={cls} {...rest}>{children}</h3>;
+  if (level === 1)
+    return (
+      <h1 className={cls} {...rest}>
+        {children}
+      </h1>
+    );
+  if (level === 2)
+    return (
+      <h2 className={cls} {...rest}>
+        {children}
+      </h2>
+    );
+  return (
+    <h3 className={cls} {...rest}>
+      {children}
+    </h3>
+  );
 }
 
 type TextProps = HTMLAttributes<HTMLParagraphElement> & {

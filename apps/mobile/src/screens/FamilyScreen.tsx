@@ -17,8 +17,7 @@ export function FamilyScreen() {
       <Card style={{ marginTop: space.s5 }}>
         <Text variant="h3">No relatives in your tree yet</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          You can add anyone — biological, adopted, step, chosen — and decide
-          who sees what.
+          You can add anyone — biological, adopted, step, chosen — and decide who sees what.
         </Text>
       </Card>
     </ScrollView>

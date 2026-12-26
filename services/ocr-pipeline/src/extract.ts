@@ -88,9 +88,7 @@ async function ocrPdfViaRasterization(
   }
 }
 
-async function extractPdfText(
-  buffer: Buffer,
-): Promise<{ text: string; pages: number }> {
+async function extractPdfText(buffer: Buffer): Promise<{ text: string; pages: number }> {
   // pdfjs-dist needs a Uint8Array, not a Node Buffer. Slice into a fresh
   // ArrayBuffer to avoid leaking the parent buffer's larger backing store.
   const data = new Uint8Array(buffer.byteLength);
@@ -108,9 +106,7 @@ async function extractPdfText(
       const page = await doc.getPage(i);
       const content = await page.getTextContent();
       // pdfjs items have either { str } (TextItem) or { type } (TextMarkedContent).
-      const pageText = content.items
-        .map((it) => ("str" in it ? it.str : ""))
-        .join(" ");
+      const pageText = content.items.map((it) => ("str" in it ? it.str : "")).join(" ");
       parts.push(pageText);
       page.cleanup();
     }
@@ -163,10 +159,7 @@ export async function extract(args: {
         );
       }
     } catch (err) {
-      log.warn(
-        { err: (err as Error).message },
-        "pdfjs-dist failed to parse PDF",
-      );
+      log.warn({ err: (err as Error).message }, "pdfjs-dist failed to parse PDF");
     }
   } else if (isImage) {
     try {
@@ -196,11 +189,7 @@ export async function extract(args: {
 function isPdfMagic(buf: Buffer): boolean {
   // PDFs start with %PDF
   return (
-    buf.length >= 4 &&
-    buf[0] === 0x25 &&
-    buf[1] === 0x50 &&
-    buf[2] === 0x44 &&
-    buf[3] === 0x46
+    buf.length >= 4 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46
   );
 }
 
@@ -229,7 +218,8 @@ const EXTRACTORS: Extractor[] = [
   // Fasting glucose
   {
     name: "Glucose (fasting)",
-    pattern: /\b(?:Fasting\s+Glucose|Glucose\s*\(fasting\)|Glucose)[^\d-]{0,15}([0-9]{2,3})\s*(mg\/?dL)?/i,
+    pattern:
+      /\b(?:Fasting\s+Glucose|Glucose\s*\(fasting\)|Glucose)[^\d-]{0,15}([0-9]{2,3})\s*(mg\/?dL)?/i,
     defaultUnit: "mg/dL",
     confidence: 0.7,
     flagFromValue: (n) => (n >= 126 ? "high" : n < 70 ? "low" : "normal"),
@@ -308,8 +298,7 @@ export function extractAnalytes(text: string): ExtractedAnalyte[] {
     const valueRaw = m[1] ?? "";
     const unitRaw = (m[2] ?? "").trim() || (ex.defaultUnit ?? "") || null;
     const numericValue = /^\d+(\.\d+)?$/.test(valueRaw) ? Number.parseFloat(valueRaw) : null;
-    const flag =
-      numericValue !== null && ex.flagFromValue ? ex.flagFromValue(numericValue) : null;
+    const flag = numericValue !== null && ex.flagFromValue ? ex.flagFromValue(numericValue) : null;
     found.push({
       name: ex.name,
       value: valueRaw,

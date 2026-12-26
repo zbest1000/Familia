@@ -1,28 +1,15 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  HttpCode,
-  Post,
-  Req,
-  UseGuards,
-} from "@nestjs/common";
+import { Body, Controller, Delete, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import type { Request } from "express";
 
 import { AuthService } from "./auth.service";
 import { AuthGuard, CurrentUser } from "./auth.guard";
-import {
-  RefreshDto,
-  StartChallengeDto,
-  VerifySigninDto,
-  VerifySignupDto,
-} from "./dto";
+import { RefreshDto, StartChallengeDto, VerifySigninDto, VerifySignupDto } from "./dto";
 import type { RequestUser } from "./auth.types";
 
 function reqMeta(req: Request) {
   const fwd = req.headers["x-forwarded-for"];
-  const ip = Array.isArray(fwd) ? fwd[0] : fwd?.split(",")[0]?.trim() ?? req.ip ?? null;
+  const ip = Array.isArray(fwd) ? fwd[0] : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
   return {
     ipAddress: ip ?? null,
     userAgent: req.headers["user-agent"] ?? null,

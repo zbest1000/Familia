@@ -50,8 +50,7 @@ function Slider({
             style={[
               styles.dot,
               {
-                backgroundColor:
-                  n <= value ? color.light.textPrimary : color.light.borderSubtle,
+                backgroundColor: n <= value ? color.light.textPrimary : color.light.borderSubtle,
               },
             ]}
           />
@@ -97,13 +96,19 @@ export function CheckInScreen() {
 
   if (done) {
     return (
-      <ScrollView style={{ flex: 1, backgroundColor: color.light.surface0 }} contentContainerStyle={{ padding: space.s4 }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: color.light.surface0 }}
+        contentContainerStyle={{ padding: space.s4 }}
+      >
         <Text variant="h1">Saved</Text>
         <Card style={{ marginTop: space.s4 }}>
           <Text emphasis="secondary">
             Logged. We&apos;ll surface patterns in your next weekly summary.
           </Text>
-          <Pressable onPress={() => setDone(false)} style={[styles.primary, { marginTop: space.s4 }]}>
+          <Pressable
+            onPress={() => setDone(false)}
+            style={[styles.primary, { marginTop: space.s4 }]}
+          >
             <Text style={{ color: "white" }}>New check-in</Text>
           </Pressable>
         </Card>
@@ -112,7 +117,10 @@ export function CheckInScreen() {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.light.surface0 }} contentContainerStyle={{ padding: space.s4 }}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: color.light.surface0 }}
+      contentContainerStyle={{ padding: space.s4 }}
+    >
       <Text variant="h1">Today&apos;s check-in</Text>
       <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
         30 seconds. How are you today?
@@ -126,15 +134,14 @@ export function CheckInScreen() {
 
         <View style={{ marginTop: space.s5 }}>
           <Text variant="bodySmall">Anything in particular?</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s2, marginTop: space.s2 }}>
+          <View
+            style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s2, marginTop: space.s2 }}
+          >
             {SYMPTOMS.map((s) => (
               <Pressable
                 key={s}
                 onPress={() => toggleSymptom(s)}
-                style={[
-                  styles.chip,
-                  symptoms.includes(s) ? styles.chipOn : styles.chipOff,
-                ]}
+                style={[styles.chip, symptoms.includes(s) ? styles.chipOn : styles.chipOff]}
               >
                 <Text
                   variant="bodySmall"
@@ -163,7 +170,11 @@ export function CheckInScreen() {
           onPress={() => void onSave()}
           style={[styles.primary, { marginTop: space.s5 }, busy && { opacity: 0.5 }]}
         >
-          {busy ? <ActivityIndicator color="white" /> : <Text style={{ color: "white" }}>Save check-in</Text>}
+          {busy ? (
+            <ActivityIndicator color="white" />
+          ) : (
+            <Text style={{ color: "white" }}>Save check-in</Text>
+          )}
         </Pressable>
       </Card>
     </ScrollView>

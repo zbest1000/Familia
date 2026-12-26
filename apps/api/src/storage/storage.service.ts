@@ -48,9 +48,7 @@ export class StorageService implements OnModuleInit {
       this.backend = "s3";
       this.log.log(`storage backend: s3 (bucket=${bucket}, region=${region})`);
     } else {
-      this.localRoot = resolve(
-        this.config.get<string>("LOCAL_STORAGE_ROOT", "./tmp/uploads"),
-      );
+      this.localRoot = resolve(this.config.get<string>("LOCAL_STORAGE_ROOT", "./tmp/uploads"));
       this.backend = "local";
       this.log.warn(
         `storage backend: local FS at ${this.localRoot}. Set S3_REGION+AWS_ACCESS_KEY_ID+AWS_SECRET_ACCESS_KEY+S3_BUCKET to use S3.`,
@@ -81,9 +79,7 @@ export class StorageService implements OnModuleInit {
 
   async get(key: string): Promise<{ stream: Readable; contentType: string | null }> {
     if (this.backend === "s3" && this.s3) {
-      const out = await this.s3.send(
-        new GetObjectCommand({ Bucket: this.s3Bucket, Key: key }),
-      );
+      const out = await this.s3.send(new GetObjectCommand({ Bucket: this.s3Bucket, Key: key }));
       const body = out.Body as Readable;
       return { stream: body, contentType: out.ContentType ?? null };
     }

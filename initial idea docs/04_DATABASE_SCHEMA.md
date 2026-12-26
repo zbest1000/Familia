@@ -16,6 +16,7 @@ Recommended storage:
 ## 2. PostgreSQL Core Tables
 
 ### users
+
 ```sql
 CREATE TABLE users (
     id UUID PRIMARY KEY,
@@ -35,6 +36,7 @@ CREATE TABLE users (
 ```
 
 ### user_profiles
+
 ```sql
 CREATE TABLE user_profiles (
     id UUID PRIMARY KEY,
@@ -50,6 +52,7 @@ CREATE TABLE user_profiles (
 ```
 
 ### health_conditions
+
 ```sql
 CREATE TABLE health_conditions (
     id UUID PRIMARY KEY,
@@ -69,6 +72,7 @@ CREATE TABLE health_conditions (
 ```
 
 ### medications
+
 ```sql
 CREATE TABLE medications (
     id UUID PRIMARY KEY,
@@ -92,6 +96,7 @@ CREATE TABLE medications (
 ```
 
 ### allergies
+
 ```sql
 CREATE TABLE allergies (
     id UUID PRIMARY KEY,
@@ -108,6 +113,7 @@ CREATE TABLE allergies (
 ```
 
 ### encounters
+
 ```sql
 CREATE TABLE encounters (
     id UUID PRIMARY KEY,
@@ -131,6 +137,7 @@ CREATE TABLE encounters (
 ```
 
 Encounter types should include:
+
 - primary_care
 - specialist
 - dental
@@ -145,6 +152,7 @@ Encounter types should include:
 - other
 
 ### labs
+
 ```sql
 CREATE TABLE lab_results (
     id UUID PRIMARY KEY,
@@ -169,6 +177,7 @@ CREATE TABLE lab_results (
 ```
 
 ### procedures
+
 ```sql
 CREATE TABLE procedures (
     id UUID PRIMARY KEY,
@@ -189,6 +198,7 @@ CREATE TABLE procedures (
 ```
 
 ### immunizations
+
 ```sql
 CREATE TABLE immunizations (
     id UUID PRIMARY KEY,
@@ -207,6 +217,7 @@ CREATE TABLE immunizations (
 ```
 
 ### documents
+
 ```sql
 CREATE TABLE documents (
     id UUID PRIMARY KEY,
@@ -227,6 +238,7 @@ CREATE TABLE documents (
 ```
 
 ### checkins
+
 ```sql
 CREATE TABLE checkins (
     id UUID PRIMARY KEY,
@@ -246,6 +258,7 @@ CREATE TABLE checkins (
 ```
 
 ### consents
+
 ```sql
 CREATE TABLE consents (
     id UUID PRIMARY KEY,
@@ -264,6 +277,7 @@ CREATE TABLE consents (
 ```
 
 ### alerts
+
 ```sql
 CREATE TABLE alerts (
     id UUID PRIMARY KEY,
@@ -278,6 +292,7 @@ CREATE TABLE alerts (
 ```
 
 ### alert_recipients
+
 ```sql
 CREATE TABLE alert_recipients (
     id UUID PRIMARY KEY,
@@ -293,6 +308,7 @@ CREATE TABLE alert_recipients (
 ```
 
 ### audit_logs
+
 ```sql
 CREATE TABLE audit_logs (
     id UUID PRIMARY KEY,
@@ -313,12 +329,14 @@ CREATE TABLE audit_logs (
 ## 3. Graph Database Model
 
 ### Nodes
+
 - User
 - FamilyUnit
 - DNAProfile
 - RelationshipGroup
 
 ### Edges
+
 - BIOLOGICAL_PARENT_OF
 - BIOLOGICAL_CHILD_OF
 - BIOLOGICAL_SIBLING_OF
@@ -333,6 +351,7 @@ CREATE TABLE audit_logs (
 - DNA_MATCHED_WITH
 
 ### Edge Properties
+
 ```json
 {
   "relationship_type": "adopted_child",
@@ -348,6 +367,7 @@ CREATE TABLE audit_logs (
 ## 4. Time-Series Schema
 
 Metric fields:
+
 - user_id
 - metric_type
 - value
@@ -359,6 +379,7 @@ Metric fields:
 - metadata
 
 Example metrics:
+
 - heart_rate
 - hrv
 - steps
@@ -402,6 +423,7 @@ CREATE INDEX idx_audit_actor_date ON audit_logs(actor_user_id, created_at);
 Medical data should generally not be hard-deleted immediately.
 
 Use:
+
 - deleted_at
 - retention policy
 - user-visible removal
@@ -411,6 +433,7 @@ Use:
 ## 8. Provenance Requirement
 
 Every health record should include:
+
 - source
 - source_system
 - created_by

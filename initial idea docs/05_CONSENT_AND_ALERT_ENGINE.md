@@ -39,7 +39,9 @@ Access decision inputs:
 ## 3. Consent Scope Examples
 
 ### Emergency Profile
+
 Includes:
+
 - Name
 - Age
 - Emergency contacts
@@ -50,7 +52,9 @@ Includes:
 - Care instructions
 
 ### Spouse Care Bundle
+
 Includes:
+
 - Medications
 - Allergies
 - Conditions
@@ -59,7 +63,9 @@ Includes:
 - Emergency notes
 
 ### Child / Dependent Management
+
 Includes:
+
 - Full record access
 - Appointment tracking
 - Medication tracking
@@ -67,13 +73,17 @@ Includes:
 - Documents
 
 ### Hereditary Awareness
+
 Includes:
+
 - Condition/topic alert only
 - No full medical record unless separately granted
 - Optional anonymous mode
 
 ### Mental Health Restricted
+
 Default:
+
 - Private
 - Explicit sharing only
 - Separate consent category
@@ -82,7 +92,9 @@ Default:
 ## 4. Consent Lifecycle
 
 ### 4.1 Create Consent
+
 User selects:
+
 - Recipient
 - Data categories
 - Purpose
@@ -91,15 +103,19 @@ User selects:
 - Revocation options
 
 ### 4.2 Active Consent
+
 Recipient can access only allowed data.
 
 ### 4.3 Revocation
+
 User can revoke at any time.
 
 ### 4.4 Expiration
+
 Time-limited consent automatically expires.
 
 ### 4.5 Audit
+
 Every grant, access, change, and revocation is logged.
 
 ## 5. Relationship-Aware Alerting
@@ -121,9 +137,11 @@ The same event produces different messages for:
 ## 6. Alert Event Types
 
 ### 6.1 Hereditary Risk Alert
+
 Used for potential family-relevant inherited conditions.
 
 Examples:
+
 - BRCA-related cancer risk
 - Lynch syndrome
 - Familial hypercholesterolemia
@@ -134,26 +152,32 @@ Important:
 This should be informational and should encourage professional follow-up.
 
 ### 6.2 General Health Update
+
 Used for user-approved health updates.
 
 Examples:
+
 - New diagnosis
 - Hospital admission
 - Surgery completed
 - Medication change
 
 ### 6.3 Wellness Trend Alert
+
 Used for pattern-based notifications.
 
 Examples:
+
 - Sleep quality dropped
 - Check-ins show worsening stress
 - Activity fell sharply
 
 ### 6.4 Emergency Alert
+
 Used for urgent user-approved or emergency-configured notifications.
 
 Examples:
+
 - Fall detected
 - Emergency profile opened
 - User pressed emergency notify
@@ -162,26 +186,32 @@ Examples:
 ## 7. Message Variants
 
 ### 7.1 Biological Relative — Genetic Relevance
+
 Example:
 “A genetically related family member has approved sharing a hereditary health concern that may be relevant to your own screening decisions. This is not a diagnosis. Consider discussing this information with a qualified medical professional.”
 
 ### 7.2 Adopted / Non-Biological Relative — Support Awareness
+
 Example:
 “A family member in your network has approved sharing a health-related concern with you for awareness and support. This message does not imply inherited genetic risk.”
 
 ### 7.3 Spouse / Partner — Care Coordination
+
 Example:
 “Your spouse/partner has approved sharing a health update that may be relevant for care support, planning, or follow-up.”
 
 ### 7.4 Adult Child — Family Awareness
+
 Example:
 “A parent in your family network has approved sharing a health update that may be relevant for family awareness and care planning.”
 
 ### 7.5 Caregiver — Action-Oriented
+
 Example:
 “A person you support has approved sharing a health update that may require follow-up, monitoring, or care coordination.”
 
 ### 7.6 Clinician — Clinical Summary Mode
+
 Example:
 “The patient has shared a structured summary of recent health updates. Review the attached record bundle and source documents.”
 
@@ -207,6 +237,7 @@ No sensitive alert should be sent without approval unless:
 - The system is operating under a legally valid caregiver/dependent workflow
 
 For normal hereditary or medical alerts:
+
 - Approval must be explicit
 - Approval must be timestamped
 - Message preview must be stored or hashed
@@ -214,24 +245,29 @@ For normal hereditary or medical alerts:
 ## 10. Disclosure Modes
 
 ### Anonymous
+
 Recipient sees:
 “A family member...”
 
 ### Relationship-Only
+
 Recipient sees:
 “A biological sibling...”
 or
 “A parent...”
 
 ### Identified
+
 Recipient sees:
 “[Name] has shared...”
 
 ### Partial
+
 Recipient sees:
 “A close family member...”
 
 Identity reveal should require:
+
 - Sender approval
 - Recipient acceptance if two-way reveal is involved
 
@@ -240,6 +276,7 @@ Identity reveal should require:
 Adopted relatives can receive alerts.
 
 However:
+
 - They should not receive genetic-risk wording unless there is a confirmed biological link.
 - They may receive support, awareness, care, or family coordination messages.
 - User can manually include them in any alert group.
@@ -250,6 +287,7 @@ However:
 DNA discovery should be opt-in.
 
 Rules:
+
 - Only users who enabled discovery can be matched.
 - Matches are suggestions, not forced relationships.
 - DNA discovery cannot overwrite adopted/legal relationships.
@@ -303,6 +341,7 @@ def select_message_variant(event, recipient_context):
 ## 15. Audit Requirements
 
 Each alert must log:
+
 - Sender
 - Recipient
 - Alert type

@@ -6,31 +6,31 @@ This doc gives writers, designers, and engineers the patterns to use, the patter
 
 ## 1. Voice principles
 
-| Principle | What it means | What it kills |
-|---|---|---|
-| **Calm** | Steady, never alarming. Even on bad news. | Exclamation marks, urgent red banners for non-urgent things, "ALERT!" |
-| **Clear** | Plain English. No jargon unless we define it inline. | Medical Latin, acronyms, legalese, "Per our terms..." |
-| **Respectful** | The user is an adult managing their own life. We assist, never instruct. | "You should...", "You must...", "Why haven't you..." |
-| **Honest** | We say what's true, including what we don't know. | "We've detected a concerning pattern" (we haven't — we noticed three headache check-ins) |
-| **Specific** | Reference the actual data, the actual person, the actual scope. | "Your data is safe" (vague). Better: "Your therapy notes are private — no one in your family can see them." |
-| **Human** | Sounds like a thoughtful friend, not a chatbot or a hospital portal. | "Your account has been provisioned" |
-| **Quiet** | Defaults to silence. Talks when there's something to say. | Engagement bait, streaks, "Don't forget!", weekly recaps for users who haven't logged anything |
-| **Non-judgmental** | No moralizing about choices (smoking, drinking, weight, missed meds). | "You missed your medication 3 times this week" with a frown emoji |
+| Principle          | What it means                                                            | What it kills                                                                                               |
+| ------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| **Calm**           | Steady, never alarming. Even on bad news.                                | Exclamation marks, urgent red banners for non-urgent things, "ALERT!"                                       |
+| **Clear**          | Plain English. No jargon unless we define it inline.                     | Medical Latin, acronyms, legalese, "Per our terms..."                                                       |
+| **Respectful**     | The user is an adult managing their own life. We assist, never instruct. | "You should...", "You must...", "Why haven't you..."                                                        |
+| **Honest**         | We say what's true, including what we don't know.                        | "We've detected a concerning pattern" (we haven't — we noticed three headache check-ins)                    |
+| **Specific**       | Reference the actual data, the actual person, the actual scope.          | "Your data is safe" (vague). Better: "Your therapy notes are private — no one in your family can see them." |
+| **Human**          | Sounds like a thoughtful friend, not a chatbot or a hospital portal.     | "Your account has been provisioned"                                                                         |
+| **Quiet**          | Defaults to silence. Talks when there's something to say.                | Engagement bait, streaks, "Don't forget!", weekly recaps for users who haven't logged anything              |
+| **Non-judgmental** | No moralizing about choices (smoking, drinking, weight, missed meds).    | "You missed your medication 3 times this week" with a frown emoji                                           |
 
 ## 2. Tone matrix
 
 Tone shifts by moment. Same voice, different register.
 
-| Moment | Tone | Example |
-|---|---|---|
-| Routine action | Friendly, brief | "Saved." |
-| First-time consent | Warm, transparent | "Here's exactly what your spouse will see." |
-| Sensitive consent | Slow, deliberate | "Mental health entries are private to you. Sharing them is a separate decision, made one entry at a time." |
-| Hereditary alert | Calm, factual | "This is information, not a diagnosis." |
-| Emergency | Direct, no extras | "Maya's emergency profile. Allergies: penicillin." |
-| Bad news from data | Honest, suggestive | "Your sleep dropped this week. Worth mentioning at your next visit." |
-| Error | Honest, recoverable | "We couldn't read this scan. Try better light, or save it as a file." |
-| Goodbye (delete account) | Final, clear | "Your data will be removed. We'll keep audit logs as required by law for 7 years. Nothing you did with us will be sold or used." |
+| Moment                   | Tone                | Example                                                                                                                          |
+| ------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Routine action           | Friendly, brief     | "Saved."                                                                                                                         |
+| First-time consent       | Warm, transparent   | "Here's exactly what your spouse will see."                                                                                      |
+| Sensitive consent        | Slow, deliberate    | "Mental health entries are private to you. Sharing them is a separate decision, made one entry at a time."                       |
+| Hereditary alert         | Calm, factual       | "This is information, not a diagnosis."                                                                                          |
+| Emergency                | Direct, no extras   | "Maya's emergency profile. Allergies: penicillin."                                                                               |
+| Bad news from data       | Honest, suggestive  | "Your sleep dropped this week. Worth mentioning at your next visit."                                                             |
+| Error                    | Honest, recoverable | "We couldn't read this scan. Try better light, or save it as a file."                                                            |
+| Goodbye (delete account) | Final, clear        | "Your data will be removed. We'll keep audit logs as required by law for 7 years. Nothing you did with us will be sold or used." |
 
 ## 3. Patterns to avoid
 
@@ -48,21 +48,21 @@ Tone shifts by moment. Same voice, different register.
 
 ### Prefer
 
-| Use | Instead of |
-|---|---|
-| "Family", "relative" | "Subject", "linked user" |
-| "Relationship" | "Connection" |
-| "Emergency profile" | "EHR snippet", "Quick share" |
-| "Visit", "appointment" | "Encounter" (clinical jargon — keep on the back end only) |
-| "Medication", "med" | "Pharmaceutical agent" |
-| "Note" | "Entry", "record" (when context is informal) |
-| "Saved" | "Successfully saved" |
-| "We don't know yet" | "Insufficient data" |
-| "Worth mentioning to your doctor" | "You should consult a healthcare provider regarding…" |
-| "Private to you" | "Restricted access" |
-| "Your data" | "User-generated content" |
-| "Decline", "Not now" | "Reject", "Cancel" |
-| "Take a minute" | "Action required" |
+| Use                               | Instead of                                                |
+| --------------------------------- | --------------------------------------------------------- |
+| "Family", "relative"              | "Subject", "linked user"                                  |
+| "Relationship"                    | "Connection"                                              |
+| "Emergency profile"               | "EHR snippet", "Quick share"                              |
+| "Visit", "appointment"            | "Encounter" (clinical jargon — keep on the back end only) |
+| "Medication", "med"               | "Pharmaceutical agent"                                    |
+| "Note"                            | "Entry", "record" (when context is informal)              |
+| "Saved"                           | "Successfully saved"                                      |
+| "We don't know yet"               | "Insufficient data"                                       |
+| "Worth mentioning to your doctor" | "You should consult a healthcare provider regarding…"     |
+| "Private to you"                  | "Restricted access"                                       |
+| "Your data"                       | "User-generated content"                                  |
+| "Decline", "Not now"              | "Reject", "Cancel"                                        |
+| "Take a minute"                   | "Action required"                                         |
 
 ### Avoid
 
@@ -152,41 +152,41 @@ These are vetted patterns for the moments where wording most affects user trust.
 
 Every empty state should: (a) name the section, (b) say what fills it, (c) offer a single primary action, (d) never imply the user is doing something wrong.
 
-| Screen | Empty copy |
-|---|---|
-| Home — first run | "Welcome. Here's where today shows up. Start with a check-in or add something to your profile." [Start a check-in] |
-| Conditions | "No conditions yet. Add anything you've been diagnosed with — past or present." [Add condition] |
-| Medications | "No medications yet. Add what you take — including supplements and over-the-counter." [Add medication] |
-| Vault | "No documents yet. Snap a lab report or upload a PDF to start your record." [Scan] [Upload] |
-| Family Overview | "No relatives in your tree yet. You can add anyone — biological, adopted, step, chosen — and decide who sees what." [Add a relative] |
-| Insights | "Not enough data yet. After about a week of check-ins, summaries will appear here." |
-| Audit log | "No activity yet. We'll log everything — every read, every share, every change." |
-| Wearables | "No connected devices yet. We can pull data from Apple Health, Google Health Connect, and more." [Connect] |
+| Screen           | Empty copy                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Home — first run | "Welcome. Here's where today shows up. Start with a check-in or add something to your profile." [Start a check-in]                   |
+| Conditions       | "No conditions yet. Add anything you've been diagnosed with — past or present." [Add condition]                                      |
+| Medications      | "No medications yet. Add what you take — including supplements and over-the-counter." [Add medication]                               |
+| Vault            | "No documents yet. Snap a lab report or upload a PDF to start your record." [Scan] [Upload]                                          |
+| Family Overview  | "No relatives in your tree yet. You can add anyone — biological, adopted, step, chosen — and decide who sees what." [Add a relative] |
+| Insights         | "Not enough data yet. After about a week of check-ins, summaries will appear here."                                                  |
+| Audit log        | "No activity yet. We'll log everything — every read, every share, every change."                                                     |
+| Wearables        | "No connected devices yet. We can pull data from Apple Health, Google Health Connect, and more." [Connect]                           |
 
 ## 7. Microcopy patterns
 
-| Pattern | Example |
-|---|---|
-| Confirmation, low-stakes | "Saved." |
-| Confirmation, medium | "Shared with [Person]." |
-| Confirmation, high-stakes | "Sent to 3 family members. Undo within 24 hours." |
-| Destructive confirm | "This removes [thing] for everyone. Continue?" — single button "Remove", second button "Keep". No "Are you sure?". |
-| Loading | Action-specific verbs: "Reading your scan…", "Building your packet…", not "Loading…" |
-| Sync state | "Up to date. Last synced [time]." or "Catching up…" |
-| Permission denied | "You don't have access to [thing]. Ask [Person] to share." |
+| Pattern                   | Example                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Confirmation, low-stakes  | "Saved."                                                                                                           |
+| Confirmation, medium      | "Shared with [Person]."                                                                                            |
+| Confirmation, high-stakes | "Sent to 3 family members. Undo within 24 hours."                                                                  |
+| Destructive confirm       | "This removes [thing] for everyone. Continue?" — single button "Remove", second button "Keep". No "Are you sure?". |
+| Loading                   | Action-specific verbs: "Reading your scan…", "Building your packet…", not "Loading…"                               |
+| Sync state                | "Up to date. Last synced [time]." or "Catching up…"                                                                |
+| Permission denied         | "You don't have access to [thing]. Ask [Person] to share."                                                         |
 
 ## 8. Notification copy patterns
 
 The push payload contains **zero medical content** by default. The notification gets the user to open the app; the app shows the detail.
 
-| Push | Body |
-|---|---|
-| New alert from family | "[Sender Name] sent you a family health update." |
+| Push                       | Body                                                             |
+| -------------------------- | ---------------------------------------------------------------- |
+| New alert from family      | "[Sender Name] sent you a family health update."                 |
 | Two-key approval requested | "[Other Guardian] needs your approval on a change to [Profile]." |
-| Document ready to review | "Your scan is ready to review." |
-| Weekly summary | "Your week is ready." |
-| Consent expiring | "An access grant to [Person] expires in 7 days." |
-| Security event | "Sign-in from a new device. Review now." |
+| Document ready to review   | "Your scan is ready to review."                                  |
+| Weekly summary             | "Your week is ready."                                            |
+| Consent expiring           | "An access grant to [Person] expires in 7 days."                 |
+| Security event             | "Sign-in from a new device. Review now."                         |
 
 ## 9. Localization considerations
 

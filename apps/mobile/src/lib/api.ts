@@ -31,7 +31,10 @@ function notify(token: string | null): void {
   for (const l of listeners) l(token);
 }
 
-export async function bootstrapSession(): Promise<{ accessToken: string | null; userId: string | null }> {
+export async function bootstrapSession(): Promise<{
+  accessToken: string | null;
+  userId: string | null;
+}> {
   cachedAccess = await SecureStore.getItemAsync(ACCESS_KEY);
   cachedRefresh = await SecureStore.getItemAsync(REFRESH_KEY);
   cachedUserId = await SecureStore.getItemAsync(USER_KEY);

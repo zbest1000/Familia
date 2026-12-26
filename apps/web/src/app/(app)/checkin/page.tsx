@@ -116,7 +116,9 @@ export default function CheckInPage() {
     <main className="mx-auto max-w-2xl px-4 py-8">
       <div className="flex items-baseline justify-between">
         <Heading level={1}>Today's check-in</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">Home</a>
+        <a href="/home" className="text-xs text-zinc-500 underline">
+          Home
+        </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
         30 seconds. How are you today?

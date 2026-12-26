@@ -2,13 +2,14 @@
 
 Family-health software lives or dies on its handling of edge cases. These aren't rare — every family has them. This catalog covers ~30 scenarios in seven categories and prescribes product, copy, and technical responses for each.
 
-> Format: **Scenario** → *what's happening* → **Default behavior** → *what FAMILIA does without explicit user action* → **Recommended product behavior** → *what we should do, including copy and technical implications.*
+> Format: **Scenario** → _what's happening_ → **Default behavior** → _what FAMILIA does without explicit user action_ → **Recommended product behavior** → _what we should do, including copy and technical implications._
 
 ---
 
 ## A. Family graph dynamics
 
 ### A1. Divorce — sharing reduction
+
 A user is divorcing a spouse who has Care bundle access. They want to reduce access without an emotional confrontation.
 
 - **Default**: revocation is instant, recipient sees "[User]'s access settings changed." No reasons disclosed.
@@ -18,6 +19,7 @@ A user is divorcing a spouse who has Care bundle access. They want to reduce acc
   - Never auto-prompt the user to revoke based on relationship type changes — it's not our place to assume.
 
 ### A2. Death of a relative who was a co-manager
+
 The user co-managed a parent's profile with their sibling, who has died.
 
 - **Default**: nothing — the deceased account remains a co-manager indefinitely.
@@ -30,6 +32,7 @@ The user co-managed a parent's profile with their sibling, who has died.
   - Copy: "We're sorry for your loss. Marking [Name] as deceased will remove their access and pause any alerts in their direction. Their past entries stay as part of [Profile]'s history."
 
 ### A3. Death of the account owner
+
 The account owner dies. Family wants emergency access to records (e.g., for funeral arrangements, insurance claims).
 
 - **Default**: nothing — the account is closed only on user action, otherwise sits dormant.
@@ -43,6 +46,7 @@ The account owner dies. Family wants emergency access to records (e.g., for fune
   - For users who **didn't** designate a legacy contact: account goes into a 12-month dormancy, then is securely deleted unless a verified legal request is made.
 
 ### A4. Custody change for a minor
+
 A minor's custody arrangement changes (one parent loses rights, both gain rights, third-party guardianship).
 
 - **Default**: existing co-managers retain access until manually revoked.
@@ -53,6 +57,7 @@ A minor's custody arrangement changes (one parent loses rights, both gain rights
   - In contested cases: FAMILIA does not adjudicate. We surface "this profile has multiple guardian claims pending" and freeze sensitive changes until support reviews.
 
 ### A5. Estranged biological relative wants to be excluded from hereditary alerts
+
 Jordan's biological father is in their family graph as "private" (not visible to other family members). Some relatives might still try to send him hereditary alerts via the graph.
 
 - **Default**: a relative listed in the user's biological graph is a candidate for hereditary alerts unless excluded.
@@ -61,6 +66,7 @@ Jordan's biological father is in their family graph as "private" (not visible to
   - When the relative has set "Do not contact me about health matters", they are silently excluded from any alerter's recipient picker — with a small note: "Some relatives have chosen not to receive alerts."
 
 ### A6. Surprise paternity revealed by DNA
+
 A DNA discovery (phase 4) reveals that a user's biological father is not who they thought.
 
 - **Default**: nothing — DNA discovery is opt-in, all matches are user-confirmed.
@@ -71,6 +77,7 @@ A DNA discovery (phase 4) reveals that a user's biological father is not who the
   - Resources for support (genetic counselors, NPE communities) are surfaced gently and only if the user dwells on the match.
 
 ### A7. Donor-conceived user discovers a half-sibling
+
 A donor-conceived user (Priya, secondary persona) discovers a half-sibling via DNA discovery.
 
 - **Default**: same as A6 — nothing happens without user action.
@@ -80,6 +87,7 @@ A donor-conceived user (Priya, secondary persona) discovers a half-sibling via D
   - No relative in either graph is shown the existence of the other graph.
 
 ### A8. Adoption disclosure is a third-party secret
+
 A user knows that their nephew is adopted but the nephew himself does not. The user adds the nephew to their family graph.
 
 - **Default**: relationships are private to the relator.
@@ -89,6 +97,7 @@ A user knows that their nephew is adopted but the nephew himself does not. The u
   - The adoptee's own self-categorization is the only one shown to them.
 
 ### A9. Blended family — multiple parents at the same level
+
 A user has biological parents, step-parents, an adoptive parent — five "parent" figures.
 
 - **Default**: family graph supports many parents per child.
@@ -98,6 +107,7 @@ A user has biological parents, step-parents, an adoptive parent — five "parent
   - Hereditary alert logic respects only `biological` type for genetic-relevance routing.
 
 ### A10. Polyamorous / multi-partner family
+
 A user has more than one long-term partner.
 
 - **Default**: graph allows multiple `partner` relationships.
@@ -111,6 +121,7 @@ A user has more than one long-term partner.
 ## B. Lifecycle transitions
 
 ### B1. Minor reaching age of majority (18 in most US jurisdictions)
+
 A minor whose profile has been parent-managed turns 18.
 
 - **Default**: nothing — the parent could continue to manage indefinitely.
@@ -122,6 +133,7 @@ A minor whose profile has been parent-managed turns 18.
   - See [09](09_PEDIATRIC_AND_PROXY.md) for full flow.
 
 ### B2. Cognitive decline of account owner — pre-arranged caregiver activation
+
 A user with early dementia loses capacity. They previously designated their adult child as caregiver.
 
 - **Default**: caregiver has whatever Care bundle access was previously granted.
@@ -134,6 +146,7 @@ A user with early dementia loses capacity. They previously designated their adul
   - Cannot be activated unilaterally without verification.
 
 ### B3. Terminal illness — preparing to hand off
+
 A user with a terminal diagnosis wants to set things up for their family.
 
 - **Default**: standard sharing controls available.
@@ -150,6 +163,7 @@ A user with a terminal diagnosis wants to set things up for their family.
 ## C. Account management
 
 ### C1. Lost device, no biometric
+
 User's phone is lost; biometric unlock unavailable.
 
 - **Default**: account-level password fallback, MFA recovery codes.
@@ -158,6 +172,7 @@ User's phone is lost; biometric unlock unavailable.
   - Recovery contact: a relative who can confirm identity via a separate channel (NOT the lost device). Their confirmation triggers a 24-hour delay before access is restored — to thwart social engineering.
 
 ### C2. Forgot MFA, no recovery codes
+
 - **Default**: support-mediated recovery with strong identity proofing.
 - **Recommended**:
   - Document upload (government ID + selfie + handwritten code).
@@ -165,6 +180,7 @@ User's phone is lost; biometric unlock unavailable.
   - Recovery is **not** instant. Users are warned about this at MFA setup.
 
 ### C3. Account compromise suspected
+
 User suspects their account has been accessed.
 
 - **Default**: standard "review devices" view in Settings → Security.
@@ -177,6 +193,7 @@ User suspects their account has been accessed.
   - Audit log highlights anomalies (new device, unusual location).
 
 ### C4. Account closure
+
 User wants to delete account.
 
 - **Default**: 30-day soft delete, then permanent deletion.
@@ -192,6 +209,7 @@ User wants to delete account.
 ## D. Data quality and integrity
 
 ### D1. Conflicting data from two sources
+
 FHIR import says A1c is 7.2 on 3/14; uploaded lab PDF for the same date says 6.9.
 
 - **Default**: dedupe heuristic prompts user.
@@ -200,6 +218,7 @@ FHIR import says A1c is 7.2 on 3/14; uploaded lab PDF for the same date says 6.9
   - Both retained in record history with clear source labels.
 
 ### D2. Duplicate records from import
+
 FHIR brings in 5 instances of the same med because of refill events.
 
 - **Default**: each kept as a record.
@@ -208,6 +227,7 @@ FHIR brings in 5 instances of the same med because of refill events.
   - Original records remain in source-of-truth audit.
 
 ### D3. Wrong family member tagged
+
 User attributes a condition to the wrong relative.
 
 - **Default**: editable.
@@ -216,6 +236,7 @@ User attributes a condition to the wrong relative.
   - Audit shows the move.
 
 ### D4. Stale data
+
 Wearable hasn't synced in two weeks; user is also off check-ins.
 
 - **Default**: surfaces as a quality flag.
@@ -225,6 +246,7 @@ Wearable hasn't synced in two weeks; user is also off check-ins.
   - No nag.
 
 ### D5. Wrong relationship type
+
 User added someone as "biological sibling" who is actually a half-sibling, or vice versa.
 
 - **Default**: editable, but downstream alerts may have already routed.
@@ -237,6 +259,7 @@ User added someone as "biological sibling" who is actually a half-sibling, or vi
 ## E. Sharing edge cases
 
 ### E1. Recipient on a shared device
+
 Maya's mom Elena uses an iPad shared with Maya's brother. He could see Elena's data if it auto-opens.
 
 - **Default**: app sign-in required.
@@ -245,6 +268,7 @@ Maya's mom Elena uses an iPad shared with Maya's brother. He could see Elena's d
   - Per-app-instance device fingerprint logged in audit.
 
 ### E2. Doctor visit — temporary clinical access
+
 Maya wants her PCP to see her records during a visit, without a permanent grant.
 
 - **Default**: export packet (PDF + secure link).
@@ -255,6 +279,7 @@ Maya wants her PCP to see her records during a visit, without a permanent grant.
   - Pass auto-expires; user can revoke instantly.
 
 ### E3. Spouse refuses to consent to reciprocal share
+
 Maya offers Care bundle to Jamal; Jamal accepts but doesn't share back.
 
 - **Default**: one-way grant.
@@ -264,6 +289,7 @@ Maya offers Care bundle to Jamal; Jamal accepts but doesn't share back.
   - Maya sees "Sharing one-way" indicator; not framed negatively.
 
 ### E4. Jealous family member trying to gain visibility
+
 A user's mother-in-law repeatedly requests sharing.
 
 - **Default**: requests are allowed.
@@ -273,6 +299,7 @@ A user's mother-in-law repeatedly requests sharing.
   - Other family members are not informed of the block.
 
 ### E5. Sharing summary the user didn't realize they shared
+
 User shared "weekly summary" but didn't realize it included a sensitive entry that wasn't pre-flagged.
 
 - **Default**: shared per preset.
@@ -281,6 +308,7 @@ User shared "weekly summary" but didn't realize it included a sensitive entry th
   - User can opt sensitive entries into summaries individually with explicit confirmation.
 
 ### E6. Recipient screenshot a sensitive record
+
 Recipient takes a screenshot of a record the user didn't expect them to keep.
 
 - **Default**: not preventable.
@@ -289,6 +317,7 @@ Recipient takes a screenshot of a record the user didn't expect them to keep.
   - For Highly Sensitive sharing, consider watermarking the recipient's view with their own name and timestamp.
 
 ### E7. Recipient onward-shares (re-disclosure)
+
 A recipient with read access wants to forward a record to their own care team.
 
 - **Default**: no — recipients cannot share onward.
@@ -302,20 +331,24 @@ A recipient with read access wants to forward a record to their own care team.
 ## F. DNA / hereditary edge cases (phase 4 design surface)
 
 ### F1. DNA match suggests a relationship the user is not ready to know
+
 - See A6 — never automatic.
 - Add: "I'm not ready to see new matches" toggle that pauses match surfacing for a user-defined period.
 
 ### F2. A relative wants to revoke their DNA participation after a match has been made
+
 - The relationship in the social graph is preserved if both confirmed it.
 - The DNA-derived inferred edge is removed.
 - Past hereditary alerts that were sent are not retracted; future ones use the updated graph.
 
 ### F3. Carrier vs affected — different hereditary message
+
 A user is a carrier of a recessive condition (no clinical impact for them, but relevant to children).
 
 - **Recommended**: hereditary alert for these cases uses **carrier-aware language** that distinguishes "you may be a carrier; this matters for family planning" from "you may develop this condition."
 
 ### F4. Inconclusive DNA match (3rd cousin or further)
+
 - Not surfaced as a match. Discoverable only via explicit "show distant matches" toggle.
 
 ---
@@ -323,6 +356,7 @@ A user is a carrier of a recessive condition (no clinical impact for them, but r
 ## G. Trust and emotional edge cases
 
 ### G1. User reading their own record gets distressing news
+
 A user opens an OCR-extracted lab and sees a critical flag they hadn't been told about.
 
 - **Default**: the flag is shown.
@@ -332,6 +366,7 @@ A user opens an OCR-extracted lab and sees a critical flag they hadn't been told
   - We do not interpret. We do not catastrophize.
 
 ### G2. AI summary surfaces something the user didn't want to think about
+
 A weekly summary mentions "you reported feeling sad on 3 days this week."
 
 - **Recommended**:
@@ -340,6 +375,7 @@ A weekly summary mentions "you reported feeling sad on 3 days this week."
   - Summaries respect a "tone" setting: factual / supportive / minimal.
 
 ### G3. Family member receives an alert at a bad time
+
 Recipient of a hereditary alert is in a difficult life moment (e.g., postpartum, recent bereavement).
 
 - **Recommended**:
@@ -348,6 +384,7 @@ Recipient of a hereditary alert is in a difficult life moment (e.g., postpartum,
   - Senders can override only for emergency-tier alerts.
 
 ### G4. Coercive partner pressuring user to share more
+
 See [08_TRUST_AND_SAFETY](08_TRUST_AND_SAFETY.md) for the full pattern. Key product hook: a "duress profile" or "discreet revocation" pattern that doesn't notify the abuser.
 
 ---

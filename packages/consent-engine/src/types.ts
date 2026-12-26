@@ -32,8 +32,5 @@ export type GrantStore = {
    * Whether the actor has emergency-mode access to the target.
    * (See docs/05 §12 — break-glass.)
    */
-  isInEmergencyAccessList(args: {
-    actorUserId: Uuid;
-    targetUserId: Uuid;
-  }): Promise<boolean>;
+  isInEmergencyAccessList(args: { actorUserId: Uuid; targetUserId: Uuid }): Promise<boolean>;
 };

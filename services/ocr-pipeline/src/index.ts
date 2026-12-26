@@ -60,10 +60,7 @@ export function startOcrWorker() {
     "ocr-extraction",
     async (job: Job<OcrJob>) => {
       const { documentId } = job.data;
-      log.info(
-        { jobId: job.id, documentId, attempt: job.attemptsMade + 1 },
-        "starting extraction",
-      );
+      log.info({ jobId: job.id, documentId, attempt: job.attemptsMade + 1 }, "starting extraction");
 
       const doc = await prisma.vaultDocument.findUnique({ where: { id: documentId } });
       if (!doc) {
@@ -154,10 +151,7 @@ export function startOcrWorker() {
   );
 
   worker.on("failed", (job, err) => {
-    log.warn(
-      { jobId: job?.id, err: err.message, attempt: job?.attemptsMade },
-      "OCR job failed",
-    );
+    log.warn({ jobId: job?.id, err: err.message, attempt: job?.attemptsMade }, "OCR job failed");
   });
   worker.on("completed", (job, result) => {
     log.info({ jobId: job.id, result }, "OCR job completed");

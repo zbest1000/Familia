@@ -47,9 +47,7 @@ const COMANAGER_TRANSITIONS: Record<
 export function nextCoManagerStatus(
   current: CoManagerStatus,
   event: CoManagerEvent,
-):
-  | CoManagerStatus
-  | { error: "invalid_transition"; from: CoManagerStatus; event: CoManagerEvent } {
+): CoManagerStatus | { error: "invalid_transition"; from: CoManagerStatus; event: CoManagerEvent } {
   const next = COMANAGER_TRANSITIONS[current]?.[event.type];
   if (!next) return { error: "invalid_transition", from: current, event };
   return next;

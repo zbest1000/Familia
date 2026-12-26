@@ -24,8 +24,8 @@ metadata:
 spec:
   scaleTargetRef:
     name: familia-ocr-worker
-  pollingInterval: 15        # check queue every 15s
-  cooldownPeriod: 120        # don't scale down for 2 min after last activity
+  pollingInterval: 15 # check queue every 15s
+  cooldownPeriod: 120 # don't scale down for 2 min after last activity
   minReplicaCount: 1
   maxReplicaCount: 20
   fallback:
@@ -36,7 +36,7 @@ spec:
       metadata:
         addressFromAuthentication: address
         listName: "bull:ocr-extraction:wait"
-        listLength: "5"      # >5 waiting jobs → add a replica
-        enableTLS: "true"    # Upstash uses TLS
+        listLength: "5" # >5 waiting jobs → add a replica
+        enableTLS: "true" # Upstash uses TLS
       authenticationRef:
         name: familia-redis-auth

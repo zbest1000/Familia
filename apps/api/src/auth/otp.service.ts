@@ -12,7 +12,10 @@ const MAX_ATTEMPTS = 5;
 
 export type OtpVerifyResult =
   | { ok: true; challengeId: string; email: string | null }
-  | { ok: false; reason: "not_found" | "expired" | "consumed" | "too_many_attempts" | "wrong_code" };
+  | {
+      ok: false;
+      reason: "not_found" | "expired" | "consumed" | "too_many_attempts" | "wrong_code";
+    };
 
 @Injectable()
 export class OtpService {
@@ -64,8 +67,7 @@ export class OtpService {
     if (!challenge) return { ok: false, reason: "not_found" };
     if (challenge.consumedAt) return { ok: false, reason: "consumed" };
     if (challenge.expiresAt.getTime() < Date.now()) return { ok: false, reason: "expired" };
-    if (challenge.attempts >= MAX_ATTEMPTS)
-      return { ok: false, reason: "too_many_attempts" };
+    if (challenge.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "too_many_attempts" };
 
     const wanted = sha256(args.code);
     if (wanted !== challenge.codeHash) {

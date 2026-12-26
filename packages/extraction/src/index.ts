@@ -17,10 +17,12 @@ export const ExtractedAnalyte = z.object({
   referenceRangeHigh: z.number().nullable(),
   flag: z.enum(["high", "low", "critical_high", "critical_low", "normal", "unknown"]).nullable(),
   confidence: Confidence,
-  sourceSpan: z.object({
-    page: z.number().int().min(1),
-    bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
-  }).nullable(),
+  sourceSpan: z
+    .object({
+      page: z.number().int().min(1),
+      bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
+    })
+    .nullable(),
 });
 export type ExtractedAnalyte = z.infer<typeof ExtractedAnalyte>;
 

@@ -61,7 +61,10 @@ export class WearablesService {
       orderBy: { capturedAt: "asc" },
     });
 
-    const byMetric = new Map<string, { values: number[]; min: number; max: number; sum: number; lastValue: number; lastAt: Date }>();
+    const byMetric = new Map<
+      string,
+      { values: number[]; min: number; max: number; sum: number; lastValue: number; lastAt: Date }
+    >();
     for (const r of rows) {
       const m = byMetric.get(r.metric);
       if (!m) {

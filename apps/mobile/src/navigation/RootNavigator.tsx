@@ -52,7 +52,14 @@ export function RootNavigator() {
 
   if (!hydrated) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: color.light.surface0 }}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: color.light.surface0,
+        }}
+      >
         <ActivityIndicator />
       </View>
     );

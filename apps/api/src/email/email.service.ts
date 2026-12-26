@@ -62,9 +62,7 @@ export class EmailService implements OnModuleInit {
               Subject: { Data: input.subject, Charset: "UTF-8" },
               Body: {
                 Text: { Data: input.text, Charset: "UTF-8" },
-                ...(input.html
-                  ? { Html: { Data: input.html, Charset: "UTF-8" } }
-                  : {}),
+                ...(input.html ? { Html: { Data: input.html, Charset: "UTF-8" } } : {}),
               },
             },
           },

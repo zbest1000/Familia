@@ -53,10 +53,8 @@ export function startObservability(opts?: {
     diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
   }
 
-  const serviceName =
-    opts?.serviceName ?? process.env.OTEL_SERVICE_NAME ?? "familia-unknown";
-  const namespace =
-    opts?.namespace ?? process.env.OTEL_SERVICE_NAMESPACE ?? "familia";
+  const serviceName = opts?.serviceName ?? process.env.OTEL_SERVICE_NAME ?? "familia-unknown";
+  const namespace = opts?.namespace ?? process.env.OTEL_SERVICE_NAMESPACE ?? "familia";
   const version = opts?.version ?? process.env.npm_package_version ?? "0.0.0";
 
   // Resource attributes are populated via env (OTEL_RESOURCE_ATTRIBUTES)

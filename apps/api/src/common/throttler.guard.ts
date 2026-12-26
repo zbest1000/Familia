@@ -15,8 +15,7 @@ export class UserScopedThrottlerGuard extends ThrottlerGuard {
     const userId = (req as Request & { user?: { userId?: string } }).user?.userId;
     if (userId) return `user:${userId}`;
     const fwd = req.headers["x-forwarded-for"];
-    const ip =
-      (Array.isArray(fwd) ? fwd[0] : fwd?.split(",")[0]?.trim()) ?? req.ip ?? "anon";
+    const ip = (Array.isArray(fwd) ? fwd[0] : fwd?.split(",")[0]?.trim()) ?? req.ip ?? "anon";
     return `ip:${ip}`;
   }
 }

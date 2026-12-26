@@ -3,6 +3,7 @@
 Typed copy library. **Every** user-facing string in FAMILIA passes through here. UI code never embeds string literals.
 
 Why centralized:
+
 - Translations are added by adding a locale file (e.g., `es.ts`).
 - Voice review can be done in one place.
 - Search-and-tweak is one find-replace away.

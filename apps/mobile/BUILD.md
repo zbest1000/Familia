@@ -7,6 +7,7 @@ Expo Go or a development build; everything past that goes through EAS.
 ## One-time setup
 
 ### 1. Apple Developer account
+
 - Enroll in the **Apple Developer Program** ($99/year).
 - In [App Store Connect](https://appstoreconnect.apple.com/), create a new
   app with bundle id `com.familia.app` (matches `app.json:ios.bundleIdentifier`).
@@ -14,12 +15,14 @@ Expo Go or a development build; everything past that goes through EAS.
   **App Store Connect App ID** (the numeric `ascAppId` from the app's URL).
 
 ### 2. Google Play account (deferred — iOS first)
+
 - Enroll in the **Play Console** ($25 one-time).
 - Create a service account in Google Cloud → grant it the "Release manager"
   role in Play Console → download the JSON key as `apps/mobile/pc-api-key.json`
   (gitignored).
 
 ### 3. EAS / Expo
+
 ```bash
 # Install once
 npm install -g eas-cli@latest
@@ -34,6 +37,7 @@ eas init
 ```
 
 ### 4. Replace placeholders
+
 Edit `apps/mobile/app.json` and `apps/mobile/eas.json`, replacing every
 `REPLACE_WITH_*` with the real values from the steps above. **Do not commit
 real Apple credentials** — `eas.json` only references IDs, not secrets;
@@ -43,11 +47,11 @@ secrets live in EAS's secret store.
 
 Three profiles, each pinned to a different update channel:
 
-| Profile | Distribution | Use for | Channel |
-|---|---|---|---|
+| Profile       | Distribution                       | Use for                                     | Channel       |
+| ------------- | ---------------------------------- | ------------------------------------------- | ------------- |
 | `development` | internal (TestFlight not required) | dev clients on simulator + your test device | `development` |
-| `preview` | internal (TestFlight) | beta testers, QA, stakeholder reviews | `preview` |
-| `production` | App Store / Play Store | public release | `production` |
+| `preview`     | internal (TestFlight)              | beta testers, QA, stakeholder reviews       | `preview`     |
+| `production`  | App Store / Play Store             | public release                              | `production`  |
 
 ```bash
 # Development build (simulator)
@@ -127,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: "20" }
       - run: npm install -g eas-cli
       - run: eas build --profile preview --platform ios --non-interactive
         env:

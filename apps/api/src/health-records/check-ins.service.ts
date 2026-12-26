@@ -24,11 +24,7 @@ export class CheckInsService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(
-    userId: string,
-    dto: NewCheckInDto,
-    meta: { clientIp?: string | null },
-  ) {
+  async create(userId: string, dto: NewCheckInDto, meta: { clientIp?: string | null }) {
     const profile = await this.db.profile.findFirst({
       where: { ownerUserId: userId, kind: "self" },
     });

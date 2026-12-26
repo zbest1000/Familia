@@ -7,12 +7,14 @@ The MVP should prove the core product thesis:
 > People need one place to organize their health data and selectively share contextual health information with family.
 
 The MVP should avoid:
+
 - Full DNA processing
 - Heavy clinical claims
 - Complex provider integrations
 - Regulated diagnosis features
 
 The MVP should include:
+
 - Account creation
 - Family graph
 - Manual health profile
@@ -26,12 +28,14 @@ The MVP should include:
 ## 2. MVP Core Features
 
 ### 2.1 Identity
+
 - Register/login
 - MFA
 - Profile setup
 - Security settings
 
 ### 2.2 Health Profile
+
 - Conditions
 - Medications
 - Allergies
@@ -44,6 +48,7 @@ The MVP should include:
 - Emergency profile
 
 ### 2.3 Family Graph
+
 - Add family manually
 - Invite by 10-minute link
 - Relationship type/category
@@ -51,6 +56,7 @@ The MVP should include:
 - Visibility settings
 
 ### 2.4 Consent
+
 - Emergency access preset
 - Spouse/caregiver preset
 - Custom data sharing
@@ -58,18 +64,21 @@ The MVP should include:
 - Access audit
 
 ### 2.5 Document Vault
+
 - Upload documents
 - Tag document type
 - Attach to encounter
 - Basic OCR later in MVP
 
 ### 2.6 Check-ins
+
 - Daily/weekly/monthly
 - Physical/mental/medical score
 - Symptoms
 - Notes
 
 ### 2.7 Alerts
+
 - Create alert
 - Select recipients
 - Preview contextual messages
@@ -77,6 +86,7 @@ The MVP should include:
 - Audit log
 
 ### 2.8 AI
+
 - Weekly summary
 - Visit summary
 - Health timeline summary
@@ -87,6 +97,7 @@ The MVP should include:
 Timeline: 8–12 weeks
 
 Goals:
+
 - Clickable product
 - Core database
 - Auth
@@ -96,6 +107,7 @@ Goals:
 - Alert preview
 
 Deliverables:
+
 - React Native app shell
 - Web dashboard
 - Backend API
@@ -109,6 +121,7 @@ Deliverables:
 Timeline: 3–6 months
 
 Goals:
+
 - Usable beta product
 - Family invite links
 - Consent engine
@@ -118,6 +131,7 @@ Goals:
 - Export PDF
 
 Deliverables:
+
 - Mobile app beta
 - Web app beta
 - Consent engine v1
@@ -131,6 +145,7 @@ Deliverables:
 Timeline: 6–12 months
 
 Goals:
+
 - Provider data ingestion
 - FHIR support
 - Better wearable support
@@ -138,6 +153,7 @@ Goals:
 - Structured data review
 
 Deliverables:
+
 - FHIR connector v1
 - Apple Health/Google Fit/Health Connect pipeline
 - Document OCR
@@ -149,12 +165,14 @@ Deliverables:
 Timeline: 12–18 months
 
 Goals:
+
 - DNA import
 - DNA matching for opted-in users
 - Biological graph support
 - Hereditary alert logic
 
 Deliverables:
+
 - DNA import parser
 - Variant storage
 - DNA discovery opt-in
@@ -166,6 +184,7 @@ Deliverables:
 Timeline: 18+ months
 
 Goals:
+
 - Provider portal
 - Caregiver workflows
 - Clinical handoff
@@ -173,6 +192,7 @@ Goals:
 - Research consent platform
 
 Deliverables:
+
 - Clinician portal
 - FHIR export
 - Care plans
@@ -182,6 +202,7 @@ Deliverables:
 ## 8. Team Needed
 
 ### MVP Small Team
+
 - Full-stack engineer
 - Mobile engineer
 - Backend/data engineer
@@ -191,6 +212,7 @@ Deliverables:
 - Legal/compliance advisor
 
 ### Later Team
+
 - Health informatics specialist
 - Genetic counselor advisor
 - ML engineer
@@ -216,23 +238,27 @@ Priority order:
 ## 10. Success Metrics
 
 ### Activation
+
 - User completes health profile
 - User adds at least one family member
 - User uploads at least one document
 - User completes first check-in
 
 ### Engagement
+
 - Weekly check-ins
 - Document uploads
 - Wearable sync
 - AI summary views
 
 ### Network Effect
+
 - Average relatives invited per user
 - Consent grants per family group
 - Alert usage
 
 ### Trust
+
 - Low consent revocation due to confusion
 - Low privacy complaints
 - Clear user understanding of sharing settings
@@ -240,6 +266,7 @@ Priority order:
 ## 11. MVP Non-Goals
 
 Do not build first:
+
 - In-house DNA testing
 - Diagnosis engine
 - Insurance billing

@@ -1,13 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Req,
-  UseGuards,
-} from "@nestjs/common";
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
@@ -17,7 +8,7 @@ import { CreateAlertDto } from "./dto";
 
 function clientIp(req: Request): string | null {
   const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? fwd[0] ?? null : fwd?.split(",")[0]?.trim() ?? req.ip ?? null;
+  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
 }
 
 @UseGuards(AuthGuard)

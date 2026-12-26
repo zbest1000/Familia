@@ -16,7 +16,7 @@ const PacketDto = z.object({
 
 function clientIp(req: Request): string | null {
   const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? fwd[0] ?? null : fwd?.split(",")[0]?.trim() ?? req.ip ?? null;
+  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
 }
 
 @UseGuards(AuthGuard)

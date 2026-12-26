@@ -5,8 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "FAMILIA",
-  description:
-    "A privacy-first, family-centered health intelligence platform.",
+  description: "A privacy-first, family-centered health intelligence platform.",
   robots: { index: false, follow: false }, // pre-launch
 };
 

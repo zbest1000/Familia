@@ -17,7 +17,11 @@ const endpoint = process.env.S3_ENDPOINT ?? "";
 
 const isDummy = accessKeyId === "test" && secretAccessKey === "test" && !endpoint;
 const useS3 =
-  Boolean(region) && Boolean(accessKeyId) && Boolean(secretAccessKey) && Boolean(bucket) && !isDummy;
+  Boolean(region) &&
+  Boolean(accessKeyId) &&
+  Boolean(secretAccessKey) &&
+  Boolean(bucket) &&
+  !isDummy;
 
 const s3 = useS3
   ? new S3Client({
@@ -50,5 +54,5 @@ export async function readDocument(storageKey: string): Promise<{
 }
 
 export const storageInfo = useS3
-  ? ({ backend: "s3" as const, bucket, region })
-  : ({ backend: "local" as const, root: localRoot });
+  ? { backend: "s3" as const, bucket, region }
+  : { backend: "local" as const, root: localRoot };

@@ -70,7 +70,9 @@ export default function VaultPage() {
     <main className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex items-baseline justify-between">
         <Heading level={1}>Vault</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">Home</a>
+        <a href="/home" className="text-xs text-zinc-500 underline">
+          Home
+        </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
         Lab reports, prescriptions, discharge summaries, anything you want to keep. Private to you

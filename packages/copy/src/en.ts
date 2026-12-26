@@ -46,18 +46,15 @@ export const en = {
     "Someone in your family shared a health update for you to know about. Talk to a parent or guardian if you have questions.",
   "alert.clinician":
     "{sender} shared a structured summary of recent health updates for clinical review. Source documents are attached.",
-  "alert.generalFamily":
-    "{sender} shared a health update they'd like you to know about.",
-  "alert.emergency":
-    "{sender} marked this as urgent. They asked us to let you know immediately.",
+  "alert.generalFamily": "{sender} shared a health update they'd like you to know about.",
+  "alert.emergency": "{sender} marked this as urgent. They asked us to let you know immediately.",
 
   // Quiet revocation
   "revocation.recipientNotice": "{user}'s access settings changed.",
 
   // Push payloads — never include medical content
   "push.alertReceived": "{sender} sent you a family health update.",
-  "push.twoKeyApproval":
-    "{otherGuardian} needs your approval on a change to {profile}.",
+  "push.twoKeyApproval": "{otherGuardian} needs your approval on a change to {profile}.",
   "push.documentReady": "Your scan is ready to review.",
   "push.weeklySummary": "Your week is ready.",
   "push.consentExpiring": "An access grant to {person} expires in 7 days.",
@@ -70,25 +67,20 @@ export const en = {
     "No conditions yet. Add anything you've been diagnosed with — past or present.",
   "empty.medications":
     "No medications yet. Add what you take — including supplements and over-the-counter.",
-  "empty.vault":
-    "No documents yet. Snap a lab report or upload a PDF to start your record.",
+  "empty.vault": "No documents yet. Snap a lab report or upload a PDF to start your record.",
   "empty.family":
     "No relatives in your tree yet. You can add anyone — biological, adopted, step, chosen — and decide who sees what.",
   "empty.insights":
     "Not enough data yet. After about a week of check-ins, summaries will appear here.",
-  "empty.audit":
-    "No activity yet. We'll log everything — every read, every share, every change.",
+  "empty.audit": "No activity yet. We'll log everything — every read, every share, every change.",
   "empty.wearables":
     "No connected devices yet. We can pull data from Apple Health, Google Health Connect, and more.",
 
   // Privacy promise
   "promise.title": "Three things we promise.",
-  "promise.line1":
-    "Your data is encrypted and only you decide who sees it.",
-  "promise.line2":
-    "We will never sell or share without your consent.",
-  "promise.line3":
-    "You can export or delete everything, anytime.",
+  "promise.line1": "Your data is encrypted and only you decide who sees it.",
+  "promise.line2": "We will never sell or share without your consent.",
+  "promise.line3": "You can export or delete everything, anytime.",
 
   // Account deletion
   "delete.confirm":

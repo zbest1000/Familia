@@ -42,9 +42,7 @@ let ocrQueue: Queue | null = null;
         const log = new Logger("NotifierQueue");
         if (!connection) {
           connection = new IORedis(buildRedisOptions(url));
-          connection.on("connect", () =>
-            log.log(`redis connected (${new URL(url).hostname})`),
-          );
+          connection.on("connect", () => log.log(`redis connected (${new URL(url).hostname})`));
           connection.on("error", (e) => log.warn(`redis error: ${e.message}`));
         }
         notifierQueue = new Queue(ALERT_QUEUE, {

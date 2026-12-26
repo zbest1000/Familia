@@ -19,9 +19,11 @@ Base path:
 ## 2. Authentication
 
 ### POST /auth/register
+
 Creates a new user account.
 
 Request:
+
 ```json
 {
   "email": "user@example.com",
@@ -33,6 +35,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "user_id": "uuid",
@@ -42,9 +45,11 @@ Response:
 ```
 
 ### POST /auth/login
+
 Authenticates user.
 
 Request:
+
 ```json
 {
   "email": "user@example.com",
@@ -53,6 +58,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "access_token": "jwt",
@@ -62,20 +68,25 @@ Response:
 ```
 
 ### POST /auth/mfa/verify
+
 Verifies MFA challenge.
 
 ### POST /auth/logout
+
 Invalidates session.
 
 ## 3. User Profile
 
 ### GET /users/me
+
 Returns current user profile.
 
 ### PATCH /users/me
+
 Updates user profile.
 
 Request:
+
 ```json
 {
   "blood_type": "O+",
@@ -87,9 +98,11 @@ Request:
 ## 4. Family Graph
 
 ### POST /family/invites
+
 Creates a temporary invite link.
 
 Request:
+
 ```json
 {
   "relationship_type": "spouse",
@@ -100,6 +113,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "invite_id": "uuid",
@@ -109,9 +123,11 @@ Response:
 ```
 
 ### POST /family/invites/{invite_id}/accept
+
 Accepts invite.
 
 Request:
+
 ```json
 {
   "accepted": true,
@@ -120,9 +136,11 @@ Request:
 ```
 
 ### GET /family/tree
+
 Returns user family graph.
 
 Response:
+
 ```json
 {
   "nodes": [],
@@ -131,9 +149,11 @@ Response:
 ```
 
 ### POST /family/relationships
+
 Manually creates relationship.
 
 Request:
+
 ```json
 {
   "related_user_id": "uuid",
@@ -144,17 +164,21 @@ Request:
 ```
 
 ### PATCH /family/relationships/{relationship_id}
+
 Updates relationship metadata.
 
 ### DELETE /family/relationships/{relationship_id}
+
 Removes relationship edge.
 
 ## 5. Consent
 
 ### POST /consents
+
 Creates consent grant.
 
 Request:
+
 ```json
 {
   "recipient_user_id": "uuid",
@@ -169,18 +193,23 @@ Request:
 ```
 
 ### GET /consents
+
 Lists active consents.
 
 ### GET /consents/{consent_id}
+
 Gets consent details.
 
 ### POST /consents/{consent_id}/revoke
+
 Revokes consent.
 
 ### POST /consents/evaluate
+
 Evaluates whether access is allowed.
 
 Request:
+
 ```json
 {
   "requesting_user_id": "uuid",
@@ -192,6 +221,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "allowed": true,
@@ -203,17 +233,21 @@ Response:
 ## 6. Health Profile
 
 ### GET /health/profile
+
 Returns high-level health profile.
 
 ### PATCH /health/profile
+
 Updates baseline health profile.
 
 ## 7. Encounters
 
 ### POST /health/encounters
+
 Creates encounter.
 
 Request:
+
 ```json
 {
   "encounter_type": "psychiatry",
@@ -226,9 +260,11 @@ Request:
 ```
 
 ### GET /health/encounters
+
 Lists encounters.
 
 Query parameters:
+
 - type
 - start_date
 - end_date
@@ -236,31 +272,39 @@ Query parameters:
 - source
 
 ### GET /health/encounters/{encounter_id}
+
 Gets encounter.
 
 ### PATCH /health/encounters/{encounter_id}
+
 Updates encounter.
 
 ### DELETE /health/encounters/{encounter_id}
+
 Soft-deletes encounter.
 
 ## 8. Conditions
 
 ### POST /health/conditions
+
 Creates condition.
 
 ### GET /health/conditions
+
 Lists conditions.
 
 ### PATCH /health/conditions/{condition_id}
+
 Updates condition.
 
 ## 9. Medications
 
 ### POST /health/medications
+
 Creates medication entry.
 
 Request:
+
 ```json
 {
   "name": "Metformin",
@@ -273,45 +317,55 @@ Request:
 ```
 
 ### GET /health/medications
+
 Lists medications.
 
 ### PATCH /health/medications/{medication_id}
+
 Updates medication.
 
 ## 10. Allergies
 
 ### POST /health/allergies
+
 Creates allergy.
 
 ### GET /health/allergies
+
 Lists allergies.
 
 ## 11. Labs
 
 ### POST /health/labs
+
 Creates lab panel/result.
 
 ### GET /health/labs
+
 Lists lab results.
 
 Query parameters:
+
 - marker
 - start_date
 - end_date
 - abnormal_only
 
 ### GET /health/labs/trends/{marker}
+
 Returns trend for marker.
 
 ## 12. Documents
 
 ### POST /documents/upload
+
 Uploads document.
 
 Content type:
 `multipart/form-data`
 
 Metadata:
+
 ```json
 {
   "document_type": "lab_report",
@@ -321,26 +375,33 @@ Metadata:
 ```
 
 ### GET /documents
+
 Lists documents.
 
 ### GET /documents/{document_id}
+
 Gets document metadata.
 
 ### GET /documents/{document_id}/download
+
 Secure download.
 
 ### POST /documents/{document_id}/extract
+
 Starts OCR/extraction.
 
 ### GET /documents/{document_id}/extractions
+
 Gets extracted structured data.
 
 ## 13. Wearables / IoT
 
 ### POST /wearables/connect
+
 Connect source.
 
 Request:
+
 ```json
 {
   "source": "apple_health",
@@ -349,9 +410,11 @@ Request:
 ```
 
 ### POST /wearables/batch
+
 Uploads wearable batch.
 
 Request:
+
 ```json
 {
   "source": "apple_health",
@@ -367,9 +430,11 @@ Request:
 ```
 
 ### GET /wearables/metrics
+
 Reads metrics.
 
 Query parameters:
+
 - type
 - start_date
 - end_date
@@ -378,9 +443,11 @@ Query parameters:
 ## 14. Check-ins
 
 ### POST /checkins
+
 Creates check-in.
 
 Request:
+
 ```json
 {
   "physical_score": 7,
@@ -392,17 +459,21 @@ Request:
 ```
 
 ### GET /checkins
+
 Lists check-ins.
 
 ### GET /checkins/summary
+
 Returns summary by date range.
 
 ## 15. AI Digital Twin
 
 ### POST /ai/summaries/generate
+
 Generates summary.
 
 Request:
+
 ```json
 {
   "summary_type": "weekly",
@@ -415,12 +486,15 @@ Request:
 ```
 
 ### GET /ai/summaries
+
 Lists summaries.
 
 ### POST /ai/question
+
 Ask question against user’s health record.
 
 Request:
+
 ```json
 {
   "question": "What changed in my sleep and mood this month?",
@@ -431,9 +505,11 @@ Request:
 ## 16. Alerts
 
 ### POST /alerts/preview
+
 Generates contextual alert preview.
 
 Request:
+
 ```json
 {
   "event_type": "hereditary_risk",
@@ -444,6 +520,7 @@ Request:
 ```
 
 Response:
+
 ```json
 {
   "previews": [
@@ -464,9 +541,11 @@ Response:
 ```
 
 ### POST /alerts/send
+
 Sends approved alert.
 
 Request:
+
 ```json
 {
   "preview_id": "uuid",
@@ -477,9 +556,11 @@ Request:
 ## 17. Export
 
 ### POST /exports
+
 Creates export bundle.
 
 Request:
+
 ```json
 {
   "format": "pdf",
@@ -489,14 +570,17 @@ Request:
 ```
 
 ### GET /exports/{export_id}
+
 Gets export status.
 
 ## 18. Audit
 
 ### GET /audit/logs
+
 Returns audit log entries for current user.
 
 Query:
+
 - event_type
 - start_date
 - end_date

@@ -17,8 +17,8 @@ export function HealthScreen() {
       <Card style={{ marginTop: space.s5 }}>
         <Text variant="h3">No records yet</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          Add anything you&apos;ve been diagnosed with, take, or know about
-          yourself. You can come back to anything.
+          Add anything you&apos;ve been diagnosed with, take, or know about yourself. You can come
+          back to anything.
         </Text>
       </Card>
     </ScrollView>

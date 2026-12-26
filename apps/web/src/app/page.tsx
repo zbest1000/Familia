@@ -11,10 +11,16 @@ export default function HomePage() {
       <Card className="mt-8">
         <Heading level={3}>Sprint-0 shell</Heading>
         <Text emphasis="secondary" className="mt-2">
-          The web app is wired to <code>@familia/ui-web</code>,{" "}
-          <code>@familia/tokens</code>, <code>@familia/sdk</code>. Sign-in,
-          health profile, family tree, and consent landing in subsequent
-          sprints — see <a className="underline" href="https://github.com/zbest1000/Familia/blob/main/docs/10_MVP_BUILD_SEQUENCE.md">docs/10</a>.
+          The web app is wired to <code>@familia/ui-web</code>, <code>@familia/tokens</code>,{" "}
+          <code>@familia/sdk</code>. Sign-in, health profile, family tree, and consent landing in
+          subsequent sprints — see{" "}
+          <a
+            className="underline"
+            href="https://github.com/zbest1000/Familia/blob/main/docs/10_MVP_BUILD_SEQUENCE.md"
+          >
+            docs/10
+          </a>
+          .
         </Text>
       </Card>
 

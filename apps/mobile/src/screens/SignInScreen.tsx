@@ -89,7 +89,11 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
                 onPress={() => void onStart()}
                 style={[styles.primary, (busy || !email) && styles.primaryDisabled]}
               >
-                {busy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Send code</Text>}
+                {busy ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.primaryText}>Send code</Text>
+                )}
               </Pressable>
             </>
           ) : (
@@ -109,7 +113,11 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
                 onPress={() => void onVerify()}
                 style={[styles.primary, (busy || code.length !== 6) && styles.primaryDisabled]}
               >
-                {busy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Verify and sign in</Text>}
+                {busy ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.primaryText}>Verify and sign in</Text>
+                )}
               </Pressable>
               <Pressable
                 onPress={() => {

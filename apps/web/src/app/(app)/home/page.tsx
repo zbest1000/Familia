@@ -81,10 +81,7 @@ export default function HomePage() {
     <main className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex items-baseline justify-between">
         <Heading level={1}>Hello, {me.firstName}</Heading>
-        <button
-          onClick={() => void onSignout()}
-          className="text-xs text-zinc-500 underline"
-        >
+        <button onClick={() => void onSignout()} className="text-xs text-zinc-500 underline">
           Sign out
         </button>
       </div>
@@ -93,19 +90,34 @@ export default function HomePage() {
       </Text>
 
       <nav className="mt-6 flex flex-wrap gap-2 text-sm">
-        <a href="/health" className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">
+        <a
+          href="/health"
+          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+        >
           Health
         </a>
-        <a href="/family" className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">
+        <a
+          href="/family"
+          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+        >
           Family
         </a>
-        <a href="/inbox" className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">
+        <a
+          href="/inbox"
+          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+        >
           Inbox
         </a>
-        <a href="/audit" className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">
+        <a
+          href="/audit"
+          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+        >
           Audit log
         </a>
-        <a href="/packet" className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">
+        <a
+          href="/packet"
+          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+        >
           Doctor packet
         </a>
       </nav>

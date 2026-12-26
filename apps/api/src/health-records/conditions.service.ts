@@ -1,8 +1,4 @@
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
@@ -95,7 +91,8 @@ export class ConditionsService {
         code: dto.code,
         status: dto.status,
         onsetDate: dto.onsetDate !== undefined ? parseApproxDate(dto.onsetDate) : undefined,
-        resolvedDate: dto.resolvedDate !== undefined ? parseApproxDate(dto.resolvedDate) : undefined,
+        resolvedDate:
+          dto.resolvedDate !== undefined ? parseApproxDate(dto.resolvedDate) : undefined,
         severity: dto.severity,
         notes: dto.notes,
       }),

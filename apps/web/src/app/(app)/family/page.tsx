@@ -211,7 +211,10 @@ export default function FamilyPage() {
               </div>
 
               {showAlertFor === r.id ? (
-                <form onSubmit={(e) => onSendAlert(e, r.relatedUser!.id)} className="mt-3 flex flex-col gap-2">
+                <form
+                  onSubmit={(e) => onSendAlert(e, r.relatedUser!.id)}
+                  className="mt-3 flex flex-col gap-2"
+                >
                   <select
                     value={alertType}
                     onChange={(e) => setAlertType(e.target.value as typeof alertType)}
@@ -279,7 +282,11 @@ export default function FamilyPage() {
               ))}
             </select>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={inviteBio} onChange={(e) => setInviteBio(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={inviteBio}
+                onChange={(e) => setInviteBio(e.target.checked)}
+              />
               Biological link (matters for hereditary alerts)
             </label>
             <label className="text-sm font-medium">What you propose to share</label>
@@ -310,12 +317,16 @@ export default function FamilyPage() {
               <strong>Send this link.</strong> It expires in 10 minutes and can be used once.
             </Text>
             <Text emphasis="tertiary" className="mt-2 break-all font-mono text-xs">
-              {typeof window !== "undefined" ? `${window.location.origin}/accept/${inviteToken}` : `/accept/${inviteToken}`}
+              {typeof window !== "undefined"
+                ? `${window.location.origin}/accept/${inviteToken}`
+                : `/accept/${inviteToken}`}
             </Text>
             <button
               onClick={() => {
                 if (typeof navigator !== "undefined" && navigator.clipboard) {
-                  void navigator.clipboard.writeText(`${window.location.origin}/accept/${inviteToken}`);
+                  void navigator.clipboard.writeText(
+                    `${window.location.origin}/accept/${inviteToken}`,
+                  );
                 }
               }}
               className="mt-2 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700"

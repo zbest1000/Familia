@@ -89,9 +89,7 @@ export async function rasterizePdf(args: {
 }): Promise<RasterizedPage[]> {
   const canvasMod = await loadCanvas();
   if (!canvasMod) {
-    throw new RasterizationUnavailableError(
-      "node-canvas is not installed in this runtime",
-    );
+    throw new RasterizationUnavailableError("node-canvas is not installed in this runtime");
   }
   const Factory = makeCanvasFactory(canvasMod);
 

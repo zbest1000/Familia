@@ -4,10 +4,7 @@ import { color, fontSize, radius, space } from "@familia/tokens";
 
 const config: Config = {
   darkMode: "media",
-  content: [
-    "./src/**/*.{ts,tsx,mdx}",
-    "../../packages/ui-web/src/**/*.{ts,tsx}",
-  ],
+  content: ["./src/**/*.{ts,tsx,mdx}", "../../packages/ui-web/src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
@@ -22,15 +19,9 @@ const config: Config = {
         statusWarning: color.light.statusWarning,
         statusCritical: color.light.statusCritical,
       },
-      spacing: Object.fromEntries(
-        Object.entries(space).map(([k, v]) => [k, `${v}px`]),
-      ),
-      borderRadius: Object.fromEntries(
-        Object.entries(radius).map(([k, v]) => [k, `${v}px`]),
-      ),
-      fontSize: Object.fromEntries(
-        Object.entries(fontSize).map(([k, v]) => [k, `${v}px`]),
-      ),
+      spacing: Object.fromEntries(Object.entries(space).map(([k, v]) => [k, `${v}px`])),
+      borderRadius: Object.fromEntries(Object.entries(radius).map(([k, v]) => [k, `${v}px`])),
+      fontSize: Object.fromEntries(Object.entries(fontSize).map(([k, v]) => [k, `${v}px`])),
     },
   },
   plugins: [],

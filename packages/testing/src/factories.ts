@@ -67,9 +67,7 @@ export function aMedication(overrides: Partial<Medication> = {}): Medication {
   };
 }
 
-export function aRelationship(
-  overrides: Partial<FamilyRelationship> = {},
-): FamilyRelationship {
+export function aRelationship(overrides: Partial<FamilyRelationship> = {}): FamilyRelationship {
   return {
     id: id("rel"),
     userId: id("user"),

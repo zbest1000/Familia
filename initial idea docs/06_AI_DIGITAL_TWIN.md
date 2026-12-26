@@ -23,6 +23,7 @@ It should not diagnose, prescribe, or replace a clinician.
 ## 3. Inputs
 
 ### 3.1 Structured Medical Data
+
 - Conditions
 - Medications
 - Allergies
@@ -33,6 +34,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Care plans
 
 ### 3.2 Documents
+
 - PDFs
 - Medical reports
 - Lab PDFs
@@ -43,6 +45,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Imaging reports
 
 ### 3.3 Wearable/IoT Data
+
 - Heart rate
 - HRV
 - Sleep
@@ -54,6 +57,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Glucose
 
 ### 3.4 User Check-ins
+
 - Physical status
 - Mental status
 - Medical concerns
@@ -65,6 +69,7 @@ It should not diagnose, prescribe, or replace a clinician.
 - Free-text notes
 
 ### 3.5 Family Context
+
 - Biological relationships
 - Social/caregiver relationships
 - Shared alerts
@@ -73,7 +78,9 @@ It should not diagnose, prescribe, or replace a clinician.
 ## 4. Outputs
 
 ### 4.1 Daily Summary
+
 A short summary of:
+
 - Sleep
 - Activity
 - Mood
@@ -82,7 +89,9 @@ A short summary of:
 - Notable changes
 
 ### 4.2 Weekly Summary
+
 A broader trend summary:
+
 - Improvements
 - Declines
 - Stable areas
@@ -91,7 +100,9 @@ A broader trend summary:
 - Wearable trends
 
 ### 4.3 Monthly Summary
+
 A longitudinal review:
+
 - Lab changes
 - New encounters
 - Medication changes
@@ -100,7 +111,9 @@ A longitudinal review:
 - Fitness and sleep changes
 
 ### 4.4 Medical Timeline
+
 AI-generated timeline of:
+
 - Diagnoses
 - Surgeries
 - Hospitalizations
@@ -109,7 +122,9 @@ AI-generated timeline of:
 - care events
 
 ### 4.5 Visit Preparation Summary
+
 Before a doctor visit:
+
 - Recent symptoms
 - Current medications
 - Relevant labs
@@ -118,7 +133,9 @@ Before a doctor visit:
 - Documents to bring
 
 ### 4.6 Caregiver Summary
+
 When approved:
+
 - Care-relevant updates
 - Medication changes
 - Appointments
@@ -126,7 +143,9 @@ When approved:
 - Support needs
 
 ### 4.7 Family Alert Explanation
+
 For approved alerts:
+
 - Why recipient received it
 - Whether it has genetic relevance
 - Whether it is support-only
@@ -152,6 +171,7 @@ The AI must:
 Use retrieval-augmented generation.
 
 Flow:
+
 1. User asks question or summary is requested.
 2. Consent engine determines allowed data.
 3. Retrieval service fetches only permitted records.
@@ -180,6 +200,7 @@ Example:
 The system should maintain a multidimensional health state:
 
 ### Physical
+
 - Pain
 - Energy
 - Mobility
@@ -188,6 +209,7 @@ The system should maintain a multidimensional health state:
 - Sleep
 
 ### Medical
+
 - Conditions
 - Medications
 - Labs
@@ -196,6 +218,7 @@ The system should maintain a multidimensional health state:
 - Follow-ups
 
 ### Mental
+
 - Mood
 - Anxiety/stress
 - Depression indicators
@@ -203,6 +226,7 @@ The system should maintain a multidimensional health state:
 - Sleep correlation
 
 ### Lifestyle
+
 - Activity
 - Nutrition
 - Hydration
@@ -210,6 +234,7 @@ The system should maintain a multidimensional health state:
 - Recovery
 
 ### Family Context
+
 - Relevant family health patterns
 - Caregiver relationships
 - Approved family alerts
@@ -219,6 +244,7 @@ The system should maintain a multidimensional health state:
 The system may use non-diagnostic status indicators.
 
 Examples:
+
 - Stability score
 - Sleep consistency score
 - Activity consistency score
@@ -227,12 +253,14 @@ Examples:
 - Care follow-up readiness
 
 Avoid:
+
 - “Cancer risk score” unless clinically validated and regulated
 - Diagnosis prediction in early versions
 
 ## 10. Check-In Questions
 
 ### Daily
+
 - How do you feel physically today?
 - How do you feel mentally today?
 - Any new symptoms?
@@ -242,6 +270,7 @@ Avoid:
 - Did you take your medications?
 
 ### Weekly
+
 - What changed this week?
 - Any doctor visits?
 - Any new medications?
@@ -250,6 +279,7 @@ Avoid:
 - Any health goals?
 
 ### Monthly
+
 - Any new diagnoses?
 - Any labs or medical reports?
 - Any hospital/urgent care visits?
@@ -267,6 +297,7 @@ Weekly Summary:
 The AI should maintain structured long-term memory inside the user’s health model, not arbitrary conversational memory.
 
 Examples:
+
 - User has asthma
 - User takes medication X
 - User reports migraines monthly
@@ -276,6 +307,7 @@ Examples:
 ## 13. Guardrails for Family Summaries
 
 If sharing with family:
+
 - Use only approved data scopes
 - Remove restricted notes
 - Avoid identity reveal unless approved

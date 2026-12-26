@@ -111,7 +111,9 @@ export class FamiliaClient {
 
   // ---- Medications ----
   async listMedications(userId?: string): Promise<Medication[]> {
-    const path = userId ? `health/medications?userId=${encodeURIComponent(userId)}` : "health/medications";
+    const path = userId
+      ? `health/medications?userId=${encodeURIComponent(userId)}`
+      : "health/medications";
     return this.http.get(path).json();
   }
 
@@ -129,7 +131,9 @@ export class FamiliaClient {
 
   // ---- Conditions ----
   async listConditions(userId?: string): Promise<Condition[]> {
-    const path = userId ? `health/conditions?userId=${encodeURIComponent(userId)}` : "health/conditions";
+    const path = userId
+      ? `health/conditions?userId=${encodeURIComponent(userId)}`
+      : "health/conditions";
     return this.http.get(path).json();
   }
 
@@ -217,7 +221,12 @@ export class FamiliaClient {
       doNotAlert: boolean;
       deceased: boolean;
       createdAt: string;
-      relatedUser: { id: string; firstName: string; lastName: string | null; email: string | null } | null;
+      relatedUser: {
+        id: string;
+        firstName: string;
+        lastName: string | null;
+        email: string | null;
+      } | null;
     }>
   > {
     return this.http.get("family/relationships").json();
@@ -297,11 +306,7 @@ export class FamiliaClient {
   }
 
   // ---- Vault ----
-  async uploadDocument(args: {
-    file: Blob | File;
-    kind?: string;
-    title?: string;
-  }): Promise<{
+  async uploadDocument(args: { file: Blob | File; kind?: string; title?: string }): Promise<{
     id: string;
     kind: string;
     title: string;

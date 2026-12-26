@@ -20,7 +20,7 @@ import { MedicationsService } from "./medications.service";
 
 function clientIp(req: Request): string | null {
   const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? fwd[0] ?? null : fwd?.split(",")[0]?.trim() ?? req.ip ?? null;
+  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
 }
 
 @UseGuards(AuthGuard)
@@ -29,13 +29,21 @@ export class MedicationsController {
   constructor(private readonly meds: MedicationsService) {}
 
   @Get()
-  async list(@CurrentUser() me: RequestUser, @Query("userId") userIdQ: string | undefined, @Req() req: Request) {
+  async list(
+    @CurrentUser() me: RequestUser,
+    @Query("userId") userIdQ: string | undefined,
+    @Req() req: Request,
+  ) {
     const targetUserId = userIdQ ?? me.userId;
     return this.meds.list(targetUserId, { actorUserId: me.userId, clientIp: clientIp(req) });
   }
 
   @Get(":id")
-  async get(@CurrentUser() me: RequestUser, @Param("id", new ParseUUIDPipe()) id: string, @Req() req: Request) {
+  async get(
+    @CurrentUser() me: RequestUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
     return this.meds.getById(id, { actorUserId: me.userId, clientIp: clientIp(req) });
   }
 
@@ -46,13 +54,22 @@ export class MedicationsController {
   }
 
   @Patch(":id")
-  async update(@CurrentUser() me: RequestUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() body: unknown, @Req() req: Request) {
+  async update(
+    @CurrentUser() me: RequestUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
     const dto = UpdateMedicationDto.parse(body);
     return this.meds.update(id, dto, { actorUserId: me.userId, clientIp: clientIp(req) });
   }
 
   @Delete(":id")
-  async remove(@CurrentUser() me: RequestUser, @Param("id", new ParseUUIDPipe()) id: string, @Req() req: Request) {
+  async remove(
+    @CurrentUser() me: RequestUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
     return this.meds.softDelete(id, { actorUserId: me.userId, clientIp: clientIp(req) });
   }
 }

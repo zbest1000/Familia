@@ -53,7 +53,9 @@ export default function PacketPage() {
     <main className="mx-auto max-w-2xl px-4 py-8">
       <div className="flex items-baseline justify-between">
         <Heading level={1}>Doctor packet</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">Home</a>
+        <a href="/home" className="text-xs text-zinc-500 underline">
+          Home
+        </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
         A one-page printable summary you can hand to a clinician. Built from your records.
@@ -74,24 +76,42 @@ export default function PacketPage() {
 
           <Text className="mt-3 text-sm">Include sections:</Text>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={includeAllergies} onChange={(e) => setIncludeAllergies(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={includeAllergies}
+              onChange={(e) => setIncludeAllergies(e.target.checked)}
+            />
             Allergies (clinically critical — recommend always)
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={includeMedications} onChange={(e) => setIncludeMeds(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={includeMedications}
+              onChange={(e) => setIncludeMeds(e.target.checked)}
+            />
             Active medications
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={includeConditions} onChange={(e) => setIncludeConditions(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={includeConditions}
+              onChange={(e) => setIncludeConditions(e.target.checked)}
+            />
             Active conditions
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={includeRecentEncounters} onChange={(e) => setIncludeRecentEncounters(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={includeRecentEncounters}
+              onChange={(e) => setIncludeRecentEncounters(e.target.checked)}
+            />
             Recent visits
           </label>
 
           {error ? (
-            <Text emphasis="secondary" className="text-sm text-red-600">{error}</Text>
+            <Text emphasis="secondary" className="text-sm text-red-600">
+              {error}
+            </Text>
           ) : null}
 
           <button

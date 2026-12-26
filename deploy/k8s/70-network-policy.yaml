@@ -60,9 +60,9 @@ spec:
         - port: 443
           protocol: TCP
         - port: 5432
-          protocol: TCP   # Postgres
+          protocol: TCP # Postgres
         - port: 6379
-          protocol: TCP   # Redis (TLS via 6379 on Upstash)
+          protocol: TCP # Redis (TLS via 6379 on Upstash)
 ---
 # Web: ingress from the nginx controller; egress to DNS + the API.
 apiVersion: networking.k8s.io/v1

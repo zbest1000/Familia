@@ -17,8 +17,7 @@ export function SettingsScreen() {
       <Card style={{ marginTop: space.s5 }}>
         <Text variant="h3">Sprint-0 shell</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          Sections wired up in subsequent sprints. See docs/10 for the build
-          sequence.
+          Sections wired up in subsequent sprints. See docs/10 for the build sequence.
         </Text>
       </Card>
     </ScrollView>

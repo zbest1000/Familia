@@ -1,12 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import {
-  ForbiddenException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { Queue } from "bullmq";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
@@ -99,9 +93,7 @@ export class VaultService {
       );
       this.log.log(`enqueued OCR job ${job.id} for document ${doc.id}`);
     } catch (err) {
-      this.log.warn(
-        `failed to enqueue OCR job for document ${doc.id}: ${(err as Error).message}`,
-      );
+      this.log.warn(`failed to enqueue OCR job for document ${doc.id}: ${(err as Error).message}`);
     }
 
     return {
