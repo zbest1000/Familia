@@ -65,4 +65,5 @@ jobs:
           node-version: 22.24.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm audit --prod --audit-level high
+      # Also what only developers and CI run.
+      - run: pnpm audit --audit-level high
