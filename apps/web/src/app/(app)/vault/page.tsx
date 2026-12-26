@@ -25,6 +25,9 @@ const KINDS = [
   "generic_medical",
 ] as const;
 
+/** What the API stores when the person chose none, and for "Other, or not sure". */
+const NO_KIND = "generic_medical";
+
 const STATES: Record<string, CopyKey> = {
   review_pending: "vault.state.read",
   review_accepted: "vault.state.accepted",
@@ -58,7 +61,7 @@ export default function VaultPage() {
   const [busy, setBusy] = useState(false);
 
   const [file, setFile] = useState<File | null>(null);
-  const [kind, setKind] = useState<(typeof KINDS)[number]>("generic_medical");
+  const [kind, setKind] = useState("");
   const [title, setTitle] = useState("");
 
   useEffect(() => {
@@ -85,9 +88,10 @@ export default function VaultPage() {
     setError(null);
     setBusy(true);
     try {
-      await api.uploadDocument({ file, kind, title: title || undefined });
+      await api.uploadDocument({ file, kind: kind || undefined, title: title || undefined });
       setFile(null);
       setTitle("");
+      setKind("");
       await load();
     } catch (err) {
       setError(isTooLarge(err) ? tooLarge() : t("en", "vault.uploadFailed"));
@@ -111,12 +115,18 @@ export default function VaultPage() {
       <Card className="mt-6">
         <Heading level={3}>Upload a document</Heading>
         <form onSubmit={onUpload} className="mt-3 flex flex-col gap-3">
-          <input
-            type="file"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            accept="image/*,application/pdf"
-            className="text-sm"
-          />
+          <div className="flex flex-col gap-1">
+            <label htmlFor="document-file" className="text-sm font-medium">
+              {t("en", "vault.fileLabel")}
+            </label>
+            <input
+              id="document-file"
+              type="file"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              accept="image/*,application/pdf"
+              className="text-sm"
+            />
+          </div>
           <div className="grid items-end gap-2 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <label htmlFor="document-kind" className="text-sm font-medium">
@@ -125,9 +135,10 @@ export default function VaultPage() {
               <select
                 id="document-kind"
                 value={kind}
-                onChange={(e) => setKind(e.target.value as typeof kind)}
+                onChange={(e) => setKind(e.target.value)}
                 className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               >
+                <option value="">{t("en", "vault.kindChoose")}</option>
                 {KINDS.map((k) => (
                   <option key={k} value={k}>
                     {t("en", `vault.kind.${k}`)}
@@ -177,9 +188,11 @@ export default function VaultPage() {
               <div>
                 <Text>
                   <strong>{d.title}</strong>{" "}
-                  <span className="text-zinc-500">
-                    — {t("en", `vault.kind.${d.kind as DocumentKind}`)}
-                  </span>
+                  {d.kind !== NO_KIND ? (
+                    <span className="text-zinc-500">
+                      — {t("en", `vault.kind.${d.kind as DocumentKind}`)}
+                    </span>
+                  ) : null}
                 </Text>
                 <Text emphasis="tertiary" className="text-xs">
                   {describe(d)}

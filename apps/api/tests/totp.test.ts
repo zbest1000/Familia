@@ -1,5 +1,6 @@
 // The second sign-in step: an authenticator app and recovery codes.
 
+import { APP_NAME } from "@familia/copy";
 import { activityOf } from "@familia/domain";
 import { Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
@@ -126,10 +127,10 @@ describe("turning on", () => {
     expect(body.secret).toMatch(/^[A-Z2-7]{32}$/);
     const uri = new URL(body.uri);
     expect([uri.protocol, uri.host]).toEqual(["otpauth:", "totp"]);
-    expect(decodeURIComponent(uri.pathname)).toBe(`/FAMILIA:${email}`);
+    expect(decodeURIComponent(uri.pathname)).toBe(`/${APP_NAME}:${email}`);
     expect(Object.fromEntries(uri.searchParams)).toEqual({
       secret: body.secret,
-      issuer: "FAMILIA",
+      issuer: APP_NAME,
       algorithm: "SHA1",
       digits: "6",
       period: "30",
@@ -968,9 +969,10 @@ describe("the owner", () => {
 
     const read = async (scope: string) => {
       const { body } = await flow.send("get", `/audit?scope=${scope}`, session).expect(200);
-      type Item = Parameters<typeof activityOf>[0] & { byMe: boolean };
+      type Item = Parameters<typeof activityOf>[0] & { byMe: boolean; clientIp: string | null };
       return (body.items as Item[]).map((item) => {
         expect(item).not.toHaveProperty("actorUserId");
+        expect(item.clientIp === null, item.eventType).toBe(!item.byMe);
         return `${activityOf(item, { familyEnabled: false })} ${item.byMe}`;
       });
     };

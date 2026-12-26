@@ -4,6 +4,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 
+import { activityOf } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,6 +27,8 @@ import type { IncomingMessage, Server } from "node:http";
 const DAY = 24 * 60 * 60_000;
 const ENDED = { error: "link_ended" };
 const originalEnv = { ...process.env };
+
+type Entry = Parameters<typeof activityOf>[0];
 
 let db: TestDb;
 let ses: FakeSes;
@@ -132,6 +135,42 @@ it("turns it off, signs everyone out, and lets the owner in with an emailed code
     metadata: { via: "undo_link", sessionsEnded: 1 },
   });
 });
+
+it.each([
+  ["off", undefined, {}],
+  ["on", "1", { actorUserId: null }],
+])(
+  "says in their activity log that the link was used, not that they did it (family features %s)",
+  async (_name, family, actor) => {
+    const { email, token } = await lockedOut();
+    await undo(token).expect(204);
+    const owners = await flow.signInOnPhone(email);
+    process.env.FAMILY_ENABLED = family ?? "";
+    try {
+      const read = async (scope: string) =>
+        (await flow.send("get", `/audit?scope=${scope}`, owners).expect(200)).body
+          .items as (Entry & {
+          toState: string;
+          byMe: boolean;
+          clientIp: string | null;
+        })[];
+      const all = await read("mine");
+      const undone = all.filter(
+        (e) => activityOf(e, { familyEnabled: false }) === "secondStepUndone",
+      );
+      expect(undone).toHaveLength(1);
+      expect(undone[0]).toMatchObject({ byMe: false, clientIp: null, ...actor });
+      // What was done with a session still says so.
+      const on = all.filter((e) => activityOf(e, { familyEnabled: false }) === "secondStepOn");
+      expect(on).toEqual([expect.objectContaining({ byMe: true, clientIp: expect.any(String) })]);
+      const mine = (await read("by_me")).map((e) => activityOf(e, { familyEnabled: false }));
+      expect(mine).toContain("secondStepOn");
+      expect(mine).not.toContain("secondStepUndone");
+    } finally {
+      delete process.env.FAMILY_ENABLED;
+    }
+  },
+);
 
 it("keeps only a hash of the token", async () => {
   const { userId, token } = await lockedOut();

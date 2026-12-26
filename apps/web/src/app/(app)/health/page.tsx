@@ -11,6 +11,8 @@ import { RecordMarks } from "@/lib/record-marks";
 
 import type { Condition, Medication } from "@familia/domain";
 
+const SEVERITIES = ["mild", "moderate", "severe"] as const;
+
 export default function HealthPage() {
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
@@ -21,12 +23,12 @@ export default function HealthPage() {
   const [showAddMed, setShowAddMed] = useState(false);
   const [medName, setMedName] = useState("");
   const [medDoseText, setMedDoseText] = useState("");
-  const [medFrequency, setMedFrequency] = useState("once daily");
+  const [medFrequency, setMedFrequency] = useState("");
   const [medReason, setMedReason] = useState("");
 
   const [showAddCondition, setShowAddCondition] = useState(false);
   const [condName, setCondName] = useState("");
-  const [condSeverity, setCondSeverity] = useState<"mild" | "moderate" | "severe">("mild");
+  const [condSeverity, setCondSeverity] = useState("");
 
   useEffect(() => {
     void refresh();
@@ -57,6 +59,7 @@ export default function HealthPage() {
       } as Partial<Medication>);
       setMedName("");
       setMedDoseText("");
+      setMedFrequency("");
       setMedReason("");
       setShowAddMed(false);
       await refresh();
@@ -72,10 +75,12 @@ export default function HealthPage() {
     try {
       await api.addCondition({
         name: condName.trim(),
-        severity: condSeverity,
+        // Undefined for "Not sure" too: neither says anything about the condition.
+        severity: SEVERITIES.find((severity) => severity === condSeverity),
         status: "active",
       } as Partial<Condition>);
       setCondName("");
+      setCondSeverity("");
       setShowAddCondition(false);
       await refresh();
     } catch {
@@ -209,6 +214,9 @@ export default function HealthPage() {
                 <span>
                   {m.name}
                   {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
+                  {m.frequencyText ? (
+                    <span className="text-zinc-500"> · {m.frequencyText}</span>
+                  ) : null}
                   <RecordMarks record={m} />
                   {m.status !== "active" && m.status !== "unknown" ? (
                     <span className="ml-2 text-xs text-zinc-500">
@@ -261,12 +269,16 @@ export default function HealthPage() {
             <select
               id="condition-severity"
               value={condSeverity}
-              onChange={(e) => setCondSeverity(e.target.value as "mild" | "moderate" | "severe")}
+              onChange={(e) => setCondSeverity(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             >
-              <option value="mild">Mild</option>
-              <option value="moderate">Moderate</option>
-              <option value="severe">Severe</option>
+              <option value="">{t("en", "health.severity.choose")}</option>
+              {SEVERITIES.map((severity) => (
+                <option key={severity} value={severity}>
+                  {t("en", `health.severity.${severity}`)}
+                </option>
+              ))}
+              <option value="notSure">{t("en", "health.severity.notSure")}</option>
             </select>
             <button
               type="submit"

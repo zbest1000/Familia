@@ -44,7 +44,12 @@ export const en = {
   "health.dose": "Dose (optional)",
   "health.frequency": "How often (optional)",
   "health.reason": "Why you take it (optional)",
-  "health.severity": "How severe it is",
+  "health.severity": "How severe it is (optional)",
+  "health.severity.choose": "Choose one",
+  "health.severity.mild": "Mild",
+  "health.severity.moderate": "Moderate",
+  "health.severity.severe": "Severe",
+  "health.severity.notSure": "Not sure",
   "health.loadFailed": "We couldn't load your records. Try again in a moment.",
   "vault.loadFailed": "We couldn't load your documents. Try again in a moment.",
   "family.loadFailed": "We couldn't load your family. Try again in a moment.",
@@ -261,7 +266,9 @@ export const en = {
   "vault.state.rejected": "Text read, not accepted",
   "vault.state.unreadable": "We couldn't read its text",
   "vault.titleLabel": "Title (optional)",
-  "vault.kindLabel": "Kind of document",
+  "vault.fileLabel": "File (a PDF or a photo)",
+  "vault.kindLabel": "Kind of document (optional)",
+  "vault.kindChoose": "Choose one",
   "vault.kind.lab_report": "Lab report",
   "vault.kind.imaging_report": "Scan or X-ray report",
   "vault.kind.discharge_summary": "Hospital discharge summary",
@@ -270,7 +277,7 @@ export const en = {
   "vault.kind.dental": "Dental",
   "vault.kind.vision": "Eye care",
   "vault.kind.mental_health": "Mental health",
-  "vault.kind.generic_medical": "Other medical document",
+  "vault.kind.generic_medical": "Other, or not sure",
   "vault.kind.non_medical": "Not medical",
   "vault.uploadFailed": "We couldn't upload that file. Try again.",
 
@@ -306,7 +313,7 @@ export const en = {
   "email.secondStepUndone.subject": "Your second step was undone",
   "email.secondStepUndone.body": `Someone used the link in our email "Your second step is on". The second step for signing in to ${APP_NAME} is now off, its recovery codes no longer work, and every device is signed out. An email code is enough to sign in.\n\nWhoever turned it on may be able to read your email. Change your email password if you haven't yet.\n\nIf you didn't use the link, someone else who can read your email did. Change your email password first, then sign in and set up the second step again.\n\n— ${APP_NAME}`,
   "email.secondStepGuessed.subject": "Wrong codes for your second step",
-  "email.secondStepGuessed.body": `There have been 10 wrong codes for the second step of signing in to ${APP_NAME}.\n\nIf that was you, there's nothing to do. We'll ask for two codes in a row from your app for a while.\n\nIf it wasn't, someone may be able to read your email, or is using a device where you're signed in. Your second step still protects your account. Change your email password first. Then you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.secondStepGuessed.body": `There have been 10 wrong codes for the second step of signing in to ${APP_NAME}.\n\nIf that was you, there's nothing to do. We'll ask for two codes in a row from your app for a while.\n\nIf it wasn't, someone may be able to read your email, or is using a device where you're signed in. Once the second step has been on for a week, an email code alone is not enough to sign in. Change your email password first. Then you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
   "email.noAccount.subject": `Signing in to ${APP_NAME}`,
   "email.noAccount.body": `There is no account for this email.\n\nIf you use ${APP_NAME} with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
 
@@ -450,6 +457,8 @@ export const en = {
   "activity.relativeRemoved": "A family connection was removed.",
 
   // Check-in
+  "checkin.intro": "30 seconds. How are you today? Leave out what you don't want to answer.",
+  "checkin.notAnswered": "Not answered",
   "checkin.saved": "Your check-in is saved.",
 
   // Doctor packet

@@ -125,6 +125,19 @@ describe("condition", () => {
   });
 });
 
+describe("what a person did not say", () => {
+  it("is left out: how severe a condition is, and how often a medicine is taken", () => {
+    const condition = toFhirCondition({ ...fx.condition, severity: null }, ref);
+    expect(condition).not.toHaveProperty("severity");
+    expect(fromFhirCondition(condition).severity).toBeNull();
+
+    const medication = toFhirMedication({ ...fx.medication, frequencyText: null }, ref);
+    expect(medication.dosage?.[0]).toBeDefined();
+    expect(medication.dosage?.[0]).not.toHaveProperty("timing");
+    expect(fromFhirMedication(medication).frequencyText).toBeNull();
+  });
+});
+
 describe("medication", () => {
   it.each([
     ["active", "active"],

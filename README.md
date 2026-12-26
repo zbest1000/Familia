@@ -115,7 +115,7 @@ After an upload, the Documents page says "Text read" once the worker is done. Lo
 
 To try the second sign-in step, first set `FIELD_KEYS` in `apps/api/.env`. Without it the API makes a new key at each start, and then nobody who turned the step on can sign in.
 
-With `DEV_PRINT_OTP=1`, as in the example file, the API prints sign-in codes instead of emailing them. Do not use Safari with a local website: it refuses the secure cookie over plain HTTP.
+With `DEV_PRINT_OTP=1`, as in the example file, the API prints its codes instead of emailing them, and sends no other email. So the email about a new device, and the ones about the second step with its undo link, never arrive. Do not use Safari with a local website: it refuses the secure cookie over plain HTTP.
 
 ## Checks
 

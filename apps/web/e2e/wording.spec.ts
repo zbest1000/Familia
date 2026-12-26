@@ -60,10 +60,12 @@ test("the doctor packet offers only what the app can record", async ({ page }) =
 test("each field has a label that stays when something is typed", async ({ page }) => {
   await signUp(page, "titled@example.com");
   await page.goto("/vault");
+  await expect(page.getByLabel("File (a PDF or a photo)")).toHaveAttribute("type", "file");
+  await expect(page.getByText("File (a PDF or a photo)", { exact: true })).toBeVisible();
   await page.getByLabel("Title (optional)").fill("Letter");
   await expect(page.getByText("Title (optional)", { exact: true })).toBeVisible();
   await page.getByLabel("Kind of document").selectOption("Prescription");
-  await expect(page.getByText("Kind of document", { exact: true })).toBeVisible();
+  await expect(page.getByText("Kind of document (optional)", { exact: true })).toBeVisible();
 
   await page.goto("/health");
   const [medication, condition] = [0, 1].map((i) => page.locator("form").nth(i)) as [
@@ -84,5 +86,5 @@ test("each field has a label that stays when something is typed", async ({ page 
     await expect(form.getByText(label, { exact: true })).toBeVisible();
   }
   await condition.getByLabel("How severe it is").selectOption("Severe");
-  await expect(condition.getByText("How severe it is", { exact: true })).toBeVisible();
+  await expect(condition.getByText("How severe it is (optional)", { exact: true })).toBeVisible();
 });

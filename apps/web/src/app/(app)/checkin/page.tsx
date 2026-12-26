@@ -19,41 +19,44 @@ const SYMPTOM_CHIPS = [
   "shortness of breath",
 ];
 
-function Slider({
+const ANSWERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+/** Undefined until the person answers. A slider would always stand somewhere. */
+type Answer = number | undefined;
+
+function Question({
   label,
   value,
   onChange,
 }: {
   label: string;
-  value: number;
-  onChange: (n: number) => void;
+  value: Answer;
+  onChange: (answer: Answer) => void;
 }) {
   return (
-    <div>
-      <div className="flex items-baseline justify-between">
-        <Text className="text-sm">{label}</Text>
-        <Text className="text-sm" emphasis="secondary">
-          {value}/10
-        </Text>
-      </div>
-      <input
-        type="range"
-        min={1}
-        max={10}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number.parseInt(e.target.value, 10))}
-        className="w-full"
-      />
-    </div>
+    <label className="flex items-center justify-between gap-3 text-sm">
+      {label}
+      <select
+        value={value ?? ""}
+        onChange={(e) => onChange(Number(e.target.value) || undefined)}
+        className="w-40 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+      >
+        <option value="">{t("en", "checkin.notAnswered")}</option>
+        {ANSWERS.map((n) => (
+          <option key={n} value={n}>
+            {n}/10
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
 export default function CheckInPage() {
-  const [physical, setPhysical] = useState(6);
-  const [mental, setMental] = useState(6);
-  const [energy, setEnergy] = useState(6);
-  const [pain, setPain] = useState(2);
+  const [physical, setPhysical] = useState<Answer>();
+  const [mental, setMental] = useState<Answer>();
+  const [energy, setEnergy] = useState<Answer>();
+  const [pain, setPain] = useState<Answer>();
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [freeText, setFreeText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,15 +115,15 @@ export default function CheckInPage() {
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        30 seconds. How are you today?
+        {t("en", "checkin.intro")}
       </Text>
 
       <Card className="mt-6">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <Slider label="Physical" value={physical} onChange={setPhysical} />
-          <Slider label="Mental" value={mental} onChange={setMental} />
-          <Slider label="Energy" value={energy} onChange={setEnergy} />
-          <Slider label="Pain" value={pain} onChange={setPain} />
+          <Question label="Physical" value={physical} onChange={setPhysical} />
+          <Question label="Mental" value={mental} onChange={setMental} />
+          <Question label="Energy" value={energy} onChange={setEnergy} />
+          <Question label="Pain" value={pain} onChange={setPain} />
 
           <div>
             <Text className="text-sm">Anything in particular?</Text>
