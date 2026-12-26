@@ -431,7 +431,10 @@ export class FamiliaClient {
       eventId: string;
       eventType: string;
       subjectId: string;
-      actorUserId: string | null;
+      /** Whether the user did it. */
+      byMe: boolean;
+      /** Only with family features on. */
+      actorUserId?: string | null;
       targetUserId: string;
       fromState: string | null;
       toState: string | null;

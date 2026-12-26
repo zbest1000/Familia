@@ -33,9 +33,9 @@ const BY_TYPE = {
   "consent.access_evaluated": "recordsViewed",
 
   "alert.created": "alertWritten",
-  "alert.previewed": "alertWritten",
-  "alert.approved": "alertWritten",
-  "alert.queued": "alertSent",
+  "alert.previewed": "alertPreviewed",
+  "alert.approved": "alertApproved",
+  "alert.queued": "alertQueued",
   "alert.sent": "alertSent",
   "alert.recalled": "alertRecalled",
   "alert.delivered": "alertDelivered",

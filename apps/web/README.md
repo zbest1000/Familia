@@ -10,7 +10,7 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 - Do not add a `middleware.ts`: with one, Next.js keeps a copy of every upload in memory. `preload.mjs` sets the policy as each request arrives instead.
 - Start the server with `node --import ./preload.mjs`, as the scripts and the image do, so that the first answer already has a policy. In production it does not start without it.
 - A document download is a link to the storage service, which the policy allows.
-- `next dev` allows `eval` and inline styles, because Next.js needs them there.
+- `pnpm dev` allows `eval` and inline styles, because Next.js needs them there. It loads `preload.mjs?dev`. Nothing else does, whatever `NODE_ENV` is.
 
 ## Family features
 

@@ -50,9 +50,15 @@ const hardToRead = (page: Page) =>
       .filter((el) => el.getClientRects().length > 0 && !el.matches(":disabled, :disabled *"))
       .map((el) => {
         const back = behind(el);
-        const [a, b] = [over(parse(getComputedStyle(el).color), back), back].map(luminance);
+        const example = el.matches(":placeholder-shown");
+        const { color, opacity } = getComputedStyle(el, example ? "::placeholder" : null);
+        const [r, g, blue, alpha] = parse(color);
+        const front: Color = [r, g, blue, example ? alpha * Number(opacity) : alpha];
+        const [a, b] = [over(front, back), back].map(luminance);
         const [high, low] = [Math.max(a ?? 0, b ?? 0), Math.min(a ?? 0, b ?? 0)];
-        const text = (el.textContent || el.tagName).trim().slice(0, 40);
+        const text = (el.textContent || el.getAttribute("placeholder") || el.tagName)
+          .trim()
+          .slice(0, 40);
         return { text, contrast: (high + 0.05) / (low + 0.05) };
       })
       .filter(({ contrast }) => contrast < 4.5)
@@ -66,10 +72,15 @@ for (const colorScheme of ["dark", "light"] as const) {
     test("every page can be read", async ({ page }) => {
       test.setTimeout(60_000);
       const bad: Record<string, string[]> = {};
+      let examples = 0;
       const visit = async (path: string) => {
         await page.goto(path);
         await page.waitForLoadState("networkidle");
         await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
+        // The two forms on the health page
+        const add = page.getByRole("button", { name: "Add", exact: true });
+        while ((await add.count()) > 0) await add.first().click();
+        examples += await page.locator(":placeholder-shown[placeholder]").count();
         const found = await hardToRead(page);
         if (found.length > 0) bad[path] = found;
       };
@@ -80,6 +91,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       await addRecords(page);
       for (const path of PAGES) await visit(path);
       expect(bad).toEqual({});
+      // Four on the health page, where one more field is already filled in, and one on the packet page.
+      expect(examples).toBeGreaterThanOrEqual(5);
     });
 
     test("the page is light, with light form fields", async ({ page }) => {

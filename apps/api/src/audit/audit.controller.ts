@@ -1,3 +1,4 @@
+import { familyEnabled } from "@familia/domain";
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
@@ -45,6 +46,9 @@ export class AuditController {
    * an alert whose sender chose not to be identified. A null actorUserId on an
    * alert entry therefore means "hidden", not "system".
    *
+   * `byMe` says whether it was the user. With family features off, that is all:
+   * nobody else's ID is sent, not even for old entries about sharing.
+   *
    * Cursor-paginated by eventId. See docs/14 §11.
    */
   @Get()
@@ -63,6 +67,14 @@ export class AuditController {
     const items = hasMore ? rows.slice(0, q.limit) : rows;
     const nextCursor = hasMore ? (items.at(-1)?.eventId ?? null) : null;
 
-    return { items, nextCursor };
+    const sharing = familyEnabled(process.env.FAMILY_ENABLED);
+    return {
+      items: items.map(({ actorUserId, ...item }) => ({
+        ...item,
+        byMe: actorUserId === me.userId,
+        ...(sharing ? { actorUserId } : {}),
+      })),
+      nextCursor,
+    };
   }
 }

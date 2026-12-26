@@ -56,3 +56,10 @@ test("the doctor packet offers only what the app can record", async ({ page }) =
   await expect(page.getByLabel("Active medications")).toBeChecked();
   await expect(page.getByLabel("Active conditions")).toBeChecked();
 });
+
+test("the title of a document has a label that stays when something is typed", async ({ page }) => {
+  await signUp(page, "titled@example.com");
+  await page.goto("/vault");
+  await page.getByLabel("Title (optional)").fill("Letter");
+  await expect(page.getByText("Title (optional)", { exact: true })).toBeVisible();
+});

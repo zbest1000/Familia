@@ -15,6 +15,13 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* The default grey is too light to read. */
+input::placeholder,
+textarea::placeholder {
+  color: theme(colors.zinc.500);
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

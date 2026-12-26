@@ -31,6 +31,12 @@ describe("activityOf", () => {
     expect(of({ eventType }, true)).not.toBe("featureOff");
   });
 
+  it("says something different for each step of an alert", () => {
+    const steps = ["created", "previewed", "approved", "queued", "sent", "delivered"];
+    const said = steps.map((step) => of({ eventType: `alert.${step}` }, true));
+    expect(new Set(said).size).toBe(steps.length);
+  });
+
   it("says which records were viewed, and when a look was refused", () => {
     const look = (scope: string, toState: string) =>
       of({ eventType: "consent.access_evaluated", toState, metadata: { scope } });

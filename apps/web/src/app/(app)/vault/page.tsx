@@ -117,7 +117,7 @@ export default function VaultPage() {
             accept="image/*,application/pdf"
             className="text-sm"
           />
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid items-end gap-2 sm:grid-cols-2">
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value as typeof kind)}
@@ -129,12 +129,17 @@ export default function VaultPage() {
                 </option>
               ))}
             </select>
-            <input
-              placeholder="Title (optional)"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            />
+            <div className="flex flex-col gap-1">
+              <label htmlFor="document-title" className="text-sm font-medium">
+                {t("en", "vault.titleLabel")}
+              </label>
+              <input
+                id="document-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              />
+            </div>
           </div>
           <button
             type="submit"

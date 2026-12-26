@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "next build",
-    "dev": "node --import ./preload.mjs node_modules/next/dist/bin/next dev -p 3001",
+    "dev": "node --import ./preload.mjs?dev node_modules/next/dist/bin/next dev -p 3001",
     "start": "node --import ./preload.mjs node_modules/next/dist/bin/next start -p 3001",
     "lint": "eslint '{src,e2e}/**/*.{ts,tsx}' playwright.config.ts preload.mjs",
     "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
