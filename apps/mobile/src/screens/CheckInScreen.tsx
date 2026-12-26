@@ -1,3 +1,4 @@
+import { t } from "@familia/copy";
 import { color, radius, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
@@ -101,9 +102,7 @@ export function CheckInScreen() {
       >
         <Text variant="h1">Saved</Text>
         <Card style={{ marginTop: space.s4 }}>
-          <Text emphasis="secondary">
-            Logged. We&apos;ll surface patterns in your next weekly summary.
-          </Text>
+          <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
           <Pressable
             onPress={() => setDone(false)}
             style={[styles.primary, { marginTop: space.s4 }]}

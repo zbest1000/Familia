@@ -159,7 +159,7 @@ export class FamiliaClient {
   }
 
   // ---- Users ----
-  async me(): Promise<User> {
+  async me(): Promise<User & { familyEnabled: boolean }> {
     return this.http.get("users/me").json();
   }
 

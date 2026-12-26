@@ -1,15 +1,50 @@
 # @familia/api
 
-The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
+The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 
-## Sprint-0 status
+| Routes                                             | For                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------- |
+| `/auth/*`                                          | sign-up and sign-in codes, phone tokens, signed-in devices |
+| `/web/auth/*`                                      | the website's session cookie                               |
+| `/users/me`                                        | the signed-in person, and `familyEnabled`                  |
+| `/health/conditions`, `/medications`, `/check-ins` | health records                                             |
+| `/vault/documents`                                 | uploaded documents                                         |
+| `/exports/doctor-packet`                           | PDF summary for a doctor                                   |
+| `/audit`                                           | the person's activity log                                  |
+| `/wearables/*`                                     | wearable samples. No app sends any yet.                    |
+| `/family/*`                                        | invites, relatives, alerts. Only with `FAMILY_ENABLED=1`.  |
+| `/health/live`, `/health/ready`, `/health/startup` | checks for the platform                                    |
 
-- Health endpoints (`/health/live`, `/health/ready`, `/health/startup`)
-- Auth controller stub (`POST /auth/signup/start`) — full sign-up flow lands in Sprint 1
-- Users controller stub (`GET /users/me` reads `X-User-Id` until auth lands)
-- Modules: Auth, Users, Family, Consent, HealthRecords, Audit (most are placeholders that import the engine + state machines)
-- Schema lives at `prisma/schema.prisma`
-- Audit writer wired against an `audit_entries` Postgres table
+Not built: export or deletion of all data, push notifications, FHIR import and export.
+
+## Family features
+
+`AppModule.forEnvironment()` adds `FamilyModule` only when `FAMILY_ENABLED` is 1. Off, which is the default, its routes get the same 404 as any unknown route, signed in or not. Put anything new for families in that module, so that the setting covers it. Nothing is deleted while it is off. `ConsentService` finds no grants yet, so nobody can read another person's records either way. When it does, it must ignore them while the setting is off. Set it to the same value for the web server and the notifier, and restart all three.
+
+## Settings
+
+`.env.example` explains them. **Bold** ones are needed in production.
+
+| Setting                                                       | Default                                                                    |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `NODE_ENV`                                                    | anything but `development` or `test` counts as production                  |
+| `PORT`                                                        | 3000                                                                       |
+| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**                 |                                                                            |
+| `REDIS_URL`                                                   | `redis://localhost:6379`                                                   |
+| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**                     |                                                                            |
+| `TRUSTED_PROXY_HOPS`                                          | 0                                                                          |
+| **`JWT_SECRET`**, **`OTP_SECRET`**                            |                                                                            |
+| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`           | 15 minutes, 30 days                                                        |
+| `DEV_PRINT_OTP`                                               | off. Not allowed in production.                                            |
+| **`SES_REGION`**, **`SES_FROM_ADDRESS`**                      | The address only: the name is `APP_NAME`.                                  |
+| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`**          | For SES and S3.                                                            |
+| `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `LOCAL_STORAGE_ROOT` | Files go to a local folder unless region, bucket and AWS keys are all set. |
+| `OCR_QUEUE_NAME`                                              | `ocr-extraction`                                                           |
+| `FAMILY_ENABLED`                                              | off                                                                        |
+| `LOG_LEVEL`                                                   | `info`                                                                     |
+| `MIGRATION_DATABASE_URL`                                      | Migrations and tests only.                                                 |
+
+The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main README. `ANTHROPIC_API_KEY`, `APNS_*` and `FCM_*` in `.env.example` are not read yet.
 
 ## Database access
 
@@ -38,15 +73,12 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 - `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
 - `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
 
-## Resilience contract
+## When something fails
 
-- **Critical** (per `docs/16 §2`). Multi-AZ, ≥2 instances behind ALB.
-- Embedded `@familia/consent-engine` — no network hop on the read critical path.
-- Synchronous audit write inside the same DB transaction as the originating write; rolls back if audit fails.
-- Helmet + global Zod exception filter; never leaks stack traces.
-- `enableShutdownHooks()` for graceful drain.
-- Prisma reads can fall back to a read replica (Sprint 12+).
-- Redis cache for grant lookups (Sprint 6).
+- Consent is decided in the API itself (`@familia/consent-engine`), with no other service.
+- A change and its audit entry are one transaction, so neither is saved without the other.
+- Errors never show a stack trace. See `src/common/exceptions.filter.ts`.
+- A document is saved even if the queue or its worker is down.
 
 ## Local
 

@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Confidence, Iso8601, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 // Family relationships â€” dual-graph model from docs/05_PERMISSION_MATRIX.md.
 // Social/legal relationships drive access; biological relationships drive hereditary logic.

@@ -1,7 +1,7 @@
 // What people type to sign in. Shared, so that every client and the API read it
 // the same way.
 
-import { z } from "zod";
+import { z } from "./zod.js";
 
 /** Stored, compared and counted in this form only: one mailbox, one account. */
 export const EmailAddress = z.string().trim().toLowerCase().pipe(z.email());

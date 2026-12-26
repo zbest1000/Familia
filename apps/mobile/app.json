@@ -1,6 +1,5 @@
 {
   "expo": {
-    "name": "FAMILIA",
     "slug": "familia",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -16,11 +15,6 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "FAMILIA uses your camera to scan medical documents like lab reports.",
-        "NSFaceIDUsageDescription": "FAMILIA uses Face ID to unlock the app and protect your health data.",
-        "NSPhotoLibraryUsageDescription": "FAMILIA uses your photo library to upload medical document images.",
-        "NSHealthShareUsageDescription": "FAMILIA reads health data from Apple Health to give you a complete picture of your health.",
-        "NSHealthUpdateUsageDescription": "FAMILIA does not write to Apple Health.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -50,12 +44,6 @@
           "image": "./src/assets/splash.png",
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
-        }
-      ],
-      [
-        "expo-local-authentication",
-        {
-          "faceIDPermission": "FAMILIA uses Face ID to unlock the app and protect your health data."
         }
       ]
     ],

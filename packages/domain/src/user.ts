@@ -1,7 +1,6 @@
-import { z } from "zod";
-
 import { Iso8601, Uuid } from "./common.js";
 import { EmailAddress } from "./sign-in.js";
+import { z } from "./zod.js";
 
 export const SexAtBirth = z.enum(["female", "male", "intersex", "unknown", "prefer_not_to_say"]);
 

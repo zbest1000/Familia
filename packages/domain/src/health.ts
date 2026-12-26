@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Iso8601, PartialDate, RecordSource, SensitivityTier, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 // Slim shapes for the most-used health record categories.
 // Full schemas live in apps/api/prisma/schema.prisma.

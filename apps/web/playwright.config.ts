@@ -10,19 +10,29 @@ import { defineConfig } from "@playwright/test";
 // They need Postgres and Redis (MIGRATION_DATABASE_URL and REDIS_URL, as the API
 // tests do). They make their own database and remove it.
 
+// Ten in a row. Set E2E_FIRST_PORT if another copy of these tests is running.
+const FIRST_PORT = Number(process.env.E2E_FIRST_PORT ?? 3111);
+
 /** Fixed, because the web app's address is part of the API's settings. */
 export const PORTS = {
-  web: 3111,
-  otherWeb: 3112,
-  api: 3113,
-  control: 3114,
-  otherApi: 3115,
+  web: FIRST_PORT,
+  otherWeb: FIRST_PORT + 1,
+  api: FIRST_PORT + 2,
+  control: FIRST_PORT + 3,
+  otherApi: FIRST_PORT + 4,
   /** For tests that start a web server themselves. */
-  ownWeb: 3116,
+  ownWeb: FIRST_PORT + 5,
+  familyWeb: FIRST_PORT + 6,
+  familyApi: FIRST_PORT + 7,
+  familyControl: FIRST_PORT + 8,
+  /** Another site, for the tests that must not reach one. */
+  elsewhere: FIRST_PORT + 9,
 };
 export const WEB = `http://localhost:${PORTS.web}`;
 /** The same build, with no proxy in front and another API behind it. */
 export const OTHER_WEB = `http://localhost:${PORTS.otherWeb}`;
+/** The same build again, with an API of its own, and FAMILY_ENABLED on in both. */
+export const FAMILY_WEB = `http://localhost:${PORTS.familyWeb}`;
 
 /** New for each run. The API and the web servers below must have the same one. */
 const proxySecret = randomBytes(32).toString("hex");
@@ -31,6 +41,29 @@ const START_WEB =
   "cp -R .next/static/. .next/standalone/apps/web/.next/static/ && " +
   "exec node .next/standalone/apps/web/server.js";
 
+/** The real API with a database of its own. */
+const apiServer = (port: number, controlPort: number, origin: string, env = {}) => ({
+  command: "exec node --import tsx tests/support/e2e-api.ts",
+  cwd: "../api",
+  url: `http://localhost:${port}/health/ready`,
+  gracefulShutdown: { signal: "SIGTERM", timeout: 20_000 } as const,
+  timeout: 60_000,
+  env: {
+    PORT: String(port),
+    CONTROL_PORT: String(controlPort),
+    WEB_ORIGINS: origin,
+    WEB_PROXY_SECRET: proxySecret,
+    LOG_LEVEL: "warn",
+    ...env,
+  },
+});
+
+const webServer = (port: number, api: string, env: Record<string, string>) => ({
+  command: START_WEB,
+  url: `http://localhost:${port}`,
+  env: { PORT: String(port), API_INTERNAL_URL: api, WEB_PROXY_SECRET: proxySecret, ...env },
+});
+
 export default defineConfig({
   testDir: "e2e",
   // The tests share one API and its email, so one at a time.
@@ -38,41 +71,17 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
   use: { baseURL: WEB, browserName: "chromium" },
+  // TRUSTED_PROXY_HOPS is 1 as behind an Ingress. See `test` in e2e/people.ts.
   webServer: [
-    {
-      command: "exec node --import tsx tests/support/e2e-api.ts",
-      cwd: "../api",
-      url: `http://localhost:${PORTS.api}/health/ready`,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 20_000 },
-      timeout: 60_000,
-      env: {
-        PORT: String(PORTS.api),
-        CONTROL_PORT: String(PORTS.control),
-        WEB_ORIGINS: WEB,
-        WEB_PROXY_SECRET: proxySecret,
-        LOG_LEVEL: "warn",
-      },
-    },
-    {
-      command: START_WEB,
-      url: WEB,
-      env: {
-        PORT: String(PORTS.web),
-        API_INTERNAL_URL: `http://localhost:${PORTS.api}`,
-        WEB_PROXY_SECRET: proxySecret,
-        // As behind an Ingress. See `test` in e2e/people.ts.
-        TRUSTED_PROXY_HOPS: "1",
-      },
-    },
-    {
-      command: START_WEB,
-      url: OTHER_WEB,
-      env: {
-        PORT: String(PORTS.otherWeb),
-        API_INTERNAL_URL: `http://localhost:${PORTS.otherApi}/base/`,
-        WEB_PROXY_SECRET: proxySecret,
-        TRUSTED_PROXY_HOPS: "0",
-      },
-    },
+    apiServer(PORTS.api, PORTS.control, WEB),
+    apiServer(PORTS.familyApi, PORTS.familyControl, FAMILY_WEB, { FAMILY_ENABLED: "1" }),
+    webServer(PORTS.web, `http://localhost:${PORTS.api}`, { TRUSTED_PROXY_HOPS: "1" }),
+    webServer(PORTS.otherWeb, `http://localhost:${PORTS.otherApi}/base/`, {
+      TRUSTED_PROXY_HOPS: "0",
+    }),
+    webServer(PORTS.familyWeb, `http://localhost:${PORTS.familyApi}`, {
+      TRUSTED_PROXY_HOPS: "1",
+      FAMILY_ENABLED: "1",
+    }),
   ],
 });

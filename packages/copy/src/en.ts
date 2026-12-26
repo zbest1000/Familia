@@ -1,5 +1,8 @@
 // English copy. Patterns are from docs/04_VOICE_AND_TONE.md §5.
-// Keep keys descriptive, kebab-style. Use {var} placeholders.
+// Keep keys descriptive, kebab-style. Use {var} placeholders. Write the app's name
+// only as ${APP_NAME}.
+
+import { APP_NAME } from "./app-name.js";
 
 export const en = {
   // Generic
@@ -23,6 +26,62 @@ export const en = {
   "state.catchingUp": "Catching up…",
   "state.delayed": "Taking a little longer than usual—we'll post it as soon as it's ready.",
 
+  // The first page
+  "landing.intro": "One place for your health.",
+  "landing.signUp": "Create an account",
+  "landing.signIn": "Sign in",
+
+  // When a page can't be shown
+  "page.notFoundTitle": "Page not found",
+  "page.notFound": "This page doesn't exist, or it has moved.",
+  "page.failedTitle": "Something went wrong",
+  "page.failed": "We couldn't show this page. Try again in a moment.",
+  "page.tryAgain": "Try again",
+  "page.goHome": "Go to the home page",
+
+  // Home
+  "nav.home": "Home",
+  "nav.health": "Health",
+  "nav.documents": "Documents",
+  "nav.packet": "Doctor packet",
+  "nav.activity": "Activity log",
+  "nav.family": "Family",
+  "nav.inbox": "Inbox",
+  "home.hello": "Hello, {name}",
+  "home.intro": "Here's your health today.",
+  "home.loadFailed": "We couldn't load your data. Try again in a moment.",
+  "home.checkIn": "Today's check-in",
+  "home.checkInIntro": "Take 30 seconds to log how you feel today.",
+  "home.startCheckIn": "Start a check-in",
+  "home.medications": "Current medications ({count})",
+  "home.noMedications": "None yet.",
+  "home.conditions": "Current conditions ({count})",
+  "home.noConditions": "None yet.",
+  "home.add": "Add one",
+  "home.family": "Your family. You decide who sees what.",
+  "home.openFamily": "Open Family",
+  "home.alerts": "Recent alerts",
+  "home.noAlerts": "No alerts in your inbox.",
+  "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
+  "home.checkInOnPhone": "You can do your check-in on the website.",
+
+  // Phone app: health
+  "health.onPhone": "You can see and change your health records on the website.",
+
+  // Phone app: insights
+  "insights.notAvailable": "Summaries of your health are not available yet.",
+
+  // Phone app: settings
+  "settings.title": "Settings",
+  "settings.intro": "There is nothing to set here yet.",
+
+  // Phone app: what the system says when it asks for permission
+  "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports.`,
+  "permission.faceId": `${APP_NAME} uses Face ID to unlock the app and protect your health data.`,
+  "permission.photos": `${APP_NAME} uses your photo library to upload medical document images.`,
+  "permission.healthRead": `${APP_NAME} reads health data from Apple Health to give you a complete picture of your health.`,
+  "permission.healthWrite": `${APP_NAME} does not write to Apple Health.`,
+
   // Signing in
   "auth.codeSentTo": "Code sent to {email}",
   "auth.codeNotSent": "We couldn't send your code. Try again.",
@@ -30,6 +89,8 @@ export const en = {
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
 
+  "vault.intro":
+    "Lab reports, prescriptions, discharge summaries, anything you want to keep. Only you can see them.",
   "vault.tooLarge": "That file is too large. Files can be up to {megabytes} MB.",
   "vault.uploadFailed": "We couldn't upload that file. Try again.",
 
@@ -37,7 +98,7 @@ export const en = {
   "sessions.title": "Signed-in devices",
   "sessions.intro":
     "Everywhere you're signed in, on the web and in the app. You can sign out any of them from here.",
-  "sessions.app": "FAMILIA app",
+  "sessions.app": `${APP_NAME} app`,
   "sessions.browser": "Web browser",
   "sessions.deviceOn": "{what} on {system}",
   "sessions.current": "This device",
@@ -49,13 +110,16 @@ export const en = {
   "sessions.loadFailed": "We couldn't load your devices. Try again in a moment.",
 
   // Emails
-  "email.signupCode.subject": "Your FAMILIA sign-up code",
-  "email.signinCode.subject": "Your FAMILIA sign-in code",
-  "email.code.body":
-    "Your code is {code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this message.\n\n— FAMILIA",
-  "email.noAccount.subject": "Signing in to FAMILIA",
-  "email.noAccount.body":
-    "There is no account for this email.\n\nIf you use FAMILIA with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— FAMILIA",
+  "email.signupCode.subject": `Your ${APP_NAME} sign-up code`,
+  "email.signinCode.subject": `Your ${APP_NAME} sign-in code`,
+  "email.code.body": `Your code is {code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
+  "email.noAccount.subject": `Signing in to ${APP_NAME}`,
+  "email.noAccount.body": `There is no account for this email.\n\nIf you use ${APP_NAME} with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
+
+  // Family features are off
+  "share.notAvailable": "Sharing is not available yet.",
+  "share.notAvailableTitle": "Invite",
+  "share.inviteIntro": `Someone wants to connect with you on ${APP_NAME}.`,
 
   // Sharing — see Voice & Tone §5
   "share.firstShare":
@@ -112,14 +176,32 @@ export const en = {
   "empty.wearables":
     "No connected devices yet. We can pull data from Apple Health, Google Health Connect, and more.",
 
-  // Audit log
-  "audit.intro": "Every read of your data, every share, every change.",
+  // Activity log. The keys with "sharing" are for when family features are on.
+  "audit.title": "Activity log",
+  "audit.intro": "Every time your data is read or changed.",
+  "audit.introSharing": "Every read of your data, every share, every change.",
   "audit.aboutMe": "Everything about my data",
-  "audit.byMe": "What I did with my own data",
-  "audit.byMeNote":
+  "audit.byMe": "What I did",
+  "audit.byMeSharing": "What I did with my own data",
+  "audit.byMeNoteSharing":
     "Only what you did with your own data. When you do something that involves someone else, like accepting their invite, it's in their log, not here.",
 
-  // Doctor packet: what a section says instead of a list
+  "audit.empty": "No activity yet.",
+  "audit.loadFailed": "We couldn't load your activity. Try again in a moment.",
+  "audit.loadMore": "Load more",
+  "audit.when": "When",
+  "audit.event": "Event",
+  "audit.change": "Change",
+  "audit.record": "Record",
+
+  // Check-in
+  "checkin.saved": "Your check-in is saved.",
+
+  // Doctor packet
+  "packet.documentTitle": `${APP_NAME}: health summary`,
+  "packet.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
+  "packet.fileName": "health-summary-{date}.pdf",
+  // What a section says instead of a list
   "packet.nothingOnFile": "None on file.",
   "packet.nothingCurrent": "No current entries.",
   "packet.notIncluded": "Not included in this packet.",

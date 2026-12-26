@@ -1,3 +1,7 @@
+// No reports to the makers of Next.js about builds or development. Set here because
+// turbo does not pass the variable on to `next build`.
+process.env.NEXT_TELEMETRY_DISABLED = "1";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,

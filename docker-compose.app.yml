@@ -41,6 +41,7 @@ services:
       # server does not count: it proves itself with WEB_PROXY_SECRET.
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
       WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3001}
+      FAMILY_ENABLED: ${FAMILY_ENABLED:-0}
       LOCAL_STORAGE_ROOT: /var/familia/uploads
       S3_REGION: ${S3_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
@@ -70,6 +71,7 @@ services:
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
       # Its port is published directly too.
       TRUSTED_PROXY_HOPS: ${WEB_TRUSTED_PROXY_HOPS:-0}
+      FAMILY_ENABLED: ${FAMILY_ENABLED:-0}
     ports:
       - "3001:3001"
     depends_on:
@@ -109,6 +111,7 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      FAMILY_ENABLED: ${FAMILY_ENABLED:-0}
       REDIS_URL: ${REDIS_URL}
       SES_REGION: ${SES_REGION:-}
       SES_FROM_ADDRESS: ${SES_FROM_ADDRESS:-}

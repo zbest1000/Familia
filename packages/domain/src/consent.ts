@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Iso8601, SensitivityTier, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 // See docs/05_PERMISSION_MATRIX.md and docs/13_API_STATE_MACHINES.md Â§2.
 

@@ -1,3 +1,7 @@
+import { APP_NAME, t } from "@familia/copy";
+import { headers } from "next/headers";
+
+import { requirePagePolicy } from "@/lib/page-policy";
 import { RemoveOldTokens } from "@/lib/session";
 
 import type { Metadata } from "next";
@@ -6,12 +10,15 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FAMILIA",
-  description: "A privacy-first, family-centered health intelligence platform.",
+  title: APP_NAME,
+  description: t("en", "landing.intro"),
   robots: { index: false, follow: false }, // pre-launch
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Reading the headers also makes every page rendered per request. One rendered
+  // at build time would have no nonce, and the browser would refuse its scripts.
+  requirePagePolicy(await headers());
   return (
     <html lang="en" suppressHydrationWarning>
       <body>

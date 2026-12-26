@@ -11,20 +11,18 @@
 // modules load so auto-instrumentation can patch them.
 import "@familia/observability/init";
 
+import { familyEnabled } from "@familia/domain";
 import { Queue, type RedisOptions, Worker } from "bullmq";
 import IORedis from "ioredis";
 import pino from "pino";
 
+import { dispatch, type NotificationJob } from "./dispatch.js";
+
 const log = pino({ name: "notifier" });
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 
-type NotificationJob = {
-  channel: "push" | "email";
-  recipientUserId: string;
-  copyKey: string;
-  copyVars?: Record<string, string | number>;
-  // No medical content here. See docs/04 §8.
-};
+// Read first, so that a wrong value stops the worker before it takes any job.
+const FAMILY_ENABLED = familyEnabled(process.env.FAMILY_ENABLED);
 
 function buildRedisOptions(): RedisOptions {
   const u = new URL(REDIS_URL);
@@ -68,17 +66,15 @@ export function startNotifierWorker() {
       // Sprint-0: log the dispatch with zero medical content (just channel,
       // recipient, copy key). Real APNs / FCM / SES integrations land in the
       // Phase 2 sprint per docs/10.
-      log.info(
-        {
-          jobId: job.id,
-          channel: job.data.channel,
-          recipientUserId: job.data.recipientUserId,
-          copyKey: job.data.copyKey,
-          attempt: job.attemptsMade + 1,
-        },
-        "dispatching notification",
-      );
-      return { ok: true, dispatchedAt: new Date().toISOString() };
+      const result = dispatch(job.data, {
+        familyEnabled: FAMILY_ENABLED,
+        send: ({ channel, recipientUserId, copyKey }) =>
+          log.info(
+            { jobId: job.id, channel, recipientUserId, copyKey, attempt: job.attemptsMade + 1 },
+            "dispatching notification",
+          ),
+      });
+      return { result, dispatchedAt: new Date().toISOString() };
     },
     {
       connection,

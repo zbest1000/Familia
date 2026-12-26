@@ -19,6 +19,8 @@ import type { User } from "@familia/domain";
 
 type Session = {
   user: User;
+  /** Whether this site has family features. */
+  familyEnabled: boolean;
   /** Signs out and leaves. False if it failed, and the person is still signed in. */
   signOut: () => Promise<boolean>;
 };
@@ -37,7 +39,13 @@ export function useSession(): Session {
  * page once, now or as soon as any later request finds that the session ended,
  * and comes back here afterwards. Pages need no check of their own.
  */
-export function RequireSession({ children }: { children: ReactNode }) {
+export function RequireSession({
+  familyEnabled,
+  children,
+}: {
+  familyEnabled: boolean;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [failed, setFailed] = useState(false);
@@ -78,7 +86,9 @@ export function RequireSession({ children }: { children: ReactNode }) {
   }, [leave]);
 
   if (hidden) return null;
-  if (user) return <SessionContext value={{ user, signOut }}>{children}</SessionContext>;
+  if (user) {
+    return <SessionContext value={{ user, familyEnabled, signOut }}>{children}</SessionContext>;
+  }
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       {failed ? (

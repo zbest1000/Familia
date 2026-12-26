@@ -5,11 +5,13 @@
 // of sent. The app does not start in production with it.
 
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { t } from "@familia/copy";
+import { APP_NAME, t } from "@familia/copy";
 import { Injectable, Logger, ServiceUnavailableException, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { mustBeSafe } from "../common/environment";
+
+import { fromHeader } from "./from-header";
 
 type SendInput = {
   to: string;
@@ -75,7 +77,7 @@ export class EmailService implements OnModuleInit {
     try {
       await this.ses.send(
         new SendEmailCommand({
-          FromEmailAddress: this.fromAddress,
+          FromEmailAddress: fromHeader(this.fromAddress, APP_NAME),
           Destination: { ToAddresses: [input.to] },
           Content: {
             Simple: {

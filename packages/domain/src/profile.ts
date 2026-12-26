@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Iso8601, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 // eslint-disable-next-line no-secrets/no-secrets -- documentation path, not a secret
 // Profile vs Account: see docs/09_PEDIATRIC_AND_PROXY.md Â§1.

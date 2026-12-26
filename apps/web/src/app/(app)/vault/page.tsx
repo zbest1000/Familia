@@ -70,14 +70,13 @@ export default function VaultPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex items-baseline justify-between">
-        <Heading level={1}>Vault</Heading>
+        <Heading level={1}>{t("en", "nav.documents")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        Lab reports, prescriptions, discharge summaries, anything you want to keep. Private to you
-        unless you share.
+        {t("en", "vault.intro")}
       </Text>
 
       <Card className="mt-6">
@@ -89,11 +88,11 @@ export default function VaultPage() {
             accept="image/*,application/pdf"
             className="text-sm"
           />
-          <div className="flex gap-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value)}
-              className="flex-1 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             >
               {KINDS.map((k) => (
                 <option key={k} value={k}>
@@ -105,7 +104,7 @@ export default function VaultPage() {
               placeholder="Title (optional)"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="flex-1 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
           </div>
           <button

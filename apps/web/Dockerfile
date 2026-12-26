@@ -11,6 +11,7 @@
 FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 
 # ───────────────────────── builder ─────────────────────────
@@ -52,6 +53,7 @@ COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
 #   COPY --from=build /repo/apps/web/public ./apps/web/public
 
 ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
     PORT=3001 \
     HOSTNAME=0.0.0.0
 

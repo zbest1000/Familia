@@ -1,0 +1,130 @@
+// With FAMILY_ENABLED off, which is the default, nothing shows that family
+// features exist, and nothing in the background runs for them.
+
+import { RequestMethod } from "@nestjs/common";
+import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
+import { ModulesContainer } from "@nestjs/core";
+import { PrismaClient } from "@prisma/client";
+import request, { type Response } from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { AlertsController } from "../src/family/alerts.controller";
+import { FamilyController } from "../src/family/family.controller";
+import { FamilyModule } from "../src/family/family.module";
+
+import { createTestApp } from "./support/app";
+import { createTestDb, createUser, type TestDb } from "./support/db";
+
+import type { INestApplication } from "@nestjs/common";
+
+let db: TestDb;
+let owner: PrismaClient;
+let sender: Awaited<ReturnType<typeof createUser>>;
+let relative: Awaited<ReturnType<typeof createUser>>;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+  sender = await createUser(db, "sender@example.com");
+  relative = await createUser(db, "relative@example.com");
+});
+
+afterAll(async () => {
+  delete process.env.FAMILY_ENABLED;
+  await owner?.$disconnect();
+  await db?.drop();
+});
+
+/** Runs `fn` with an API of its own that has this setting. */
+async function withSetting<T>(
+  value: string | undefined,
+  fn: (app: INestApplication) => Promise<T>,
+): Promise<T> {
+  if (value === undefined) delete process.env.FAMILY_ENABLED;
+  else process.env.FAMILY_ENABLED = value;
+  const app = await createTestApp(db);
+  try {
+    return await fn(app);
+  } finally {
+    await app.close();
+  }
+}
+
+const hasFamily = (app: INestApplication) =>
+  [...app.get(ModulesContainer).values()].some((module) => module.metatype === FamilyModule);
+
+/** Every route of the family controllers, so that a new one is tested too. */
+const ROUTES = [FamilyController, AlertsController].flatMap((controller) => {
+  const base: string = Reflect.getMetadata(PATH_METADATA, controller);
+  return Object.getOwnPropertyNames(controller.prototype).flatMap((name) => {
+    const handler = Reflect.get(controller.prototype, name) as object;
+    const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
+    if (method === undefined) return [];
+    const path: string = Reflect.getMetadata(PATH_METADATA, handler);
+    const id = "0b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11";
+    const full = `/${base}/${path === "/" ? "" : path}`.replace(/\/$/, "").replace(/:\w+/g, id);
+    return [[RequestMethod[method] ?? "", full] as const];
+  });
+});
+
+/** All that a client can see of an answer, apart from the time and the path it asked for. */
+function seen(res: Response, path: string) {
+  const { date: _date, etag: _etag, "content-length": _length, ...headers } = res.headers;
+  return { status: res.status, headers, body: res.text.replaceAll(path, "PATH") };
+}
+
+function send(app: INestApplication, method: string, path: string, bearer?: string) {
+  const req = request(app.getHttpServer())[
+    method.toLowerCase() as "get" | "post" | "delete" | "patch"
+  ](path);
+  return bearer ? req.set("Authorization", `Bearer ${bearer}`) : req;
+}
+
+describe("the setting", () => {
+  it.each([undefined, "", "0", "false"])("is off for %j", async (value) => {
+    expect(await withSetting(value, async (app) => hasFamily(app))).toBe(false);
+  });
+
+  it.each(["1", "true"])("is on for %j", async (value) => {
+    expect(await withSetting(value, async (app) => hasFamily(app))).toBe(true);
+  });
+
+  it("stops the API when it is anything else", async () => {
+    await expect(withSetting("yes please", async () => {})).rejects.toThrow(/FAMILY_ENABLED/);
+  });
+});
+
+it("answers every family route as it answers a route that does not exist", async () => {
+  expect(ROUTES.length).toBeGreaterThanOrEqual(13);
+  await withSetting(undefined, async (app) => {
+    for (const bearer of [undefined, sender.bearer]) {
+      for (const [method, path] of ROUTES) {
+        const unknown = path.replace("/family", "/nothing");
+        const expected = seen(await send(app, method, unknown, bearer), unknown);
+        expect(expected.status).toBe(404);
+        expect(seen(await send(app, method, path, bearer), path), `${method} ${path}`).toEqual(
+          expected,
+        );
+      }
+    }
+  });
+});
+
+it("tells the phone app whether to show family features", async () => {
+  const me = (app: INestApplication) => send(app, "GET", "/users/me", sender.bearer).expect(200);
+  expect((await withSetting(undefined, me)).body.familyEnabled).toBe(false);
+  expect((await withSetting("1", me)).body.familyEnabled).toBe(true);
+});
+
+it("keeps what is there, and shows it again when the setting is back on", async () => {
+  await owner.familyRelationship.create({
+    data: { userId: sender.userId, relatedUserId: relative.userId, type: "cousin" },
+  });
+  const list = (app: INestApplication) =>
+    send(app, "GET", "/family/relationships", sender.bearer).then((res) => res);
+  expect((await withSetting("1", list)).body).toHaveLength(1);
+  expect((await withSetting(undefined, list)).status).toBe(404);
+  expect((await withSetting("1", list)).body).toEqual([
+    expect.objectContaining({ type: "cousin" }),
+  ]);
+});

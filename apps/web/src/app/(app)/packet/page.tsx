@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
@@ -29,7 +30,7 @@ export default function PacketPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `familia-packet-${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.download = t("en", "packet.fileName", { date: new Date().toISOString().slice(0, 10) });
       document.body.appendChild(a);
       a.click();
       a.remove();

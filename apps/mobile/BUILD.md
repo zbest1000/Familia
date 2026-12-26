@@ -4,6 +4,9 @@ The Expo app builds to iOS (TestFlight + App Store) and Android (Play Console)
 via [EAS Build](https://docs.expo.dev/build/introduction/). Local dev uses
 Expo Go or a development build; everything past that goes through EAS.
 
+`app.config.js` takes the app's name from `@familia/copy`, so run
+`pnpm --filter "@familia/mobile^..." build` before any `eas` or `expo` command.
+
 ## One-time setup
 
 ### 1. Apple Developer account

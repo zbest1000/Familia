@@ -9,6 +9,10 @@ data:
   NODE_ENV: "production"
   LOG_LEVEL: "info"
 
+  # Family sharing: 1 = on. The API, the web server and the notifier read it when
+  # they start, so restart all three after a change. Nothing is deleted.
+  FAMILY_ENABLED: "0"
+
   # API
   API_PORT: "3000"
   # Where the web app is served, exactly as in the browser: no path, no final

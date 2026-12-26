@@ -14,7 +14,7 @@ import { configureApp } from "./configure-app";
 const log = pino({ name: "api", level: process.env.LOG_LEVEL ?? "info" });
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule.forEnvironment(), { bufferLogs: true });
   const port = Number.parseInt(process.env.PORT ?? "3000", 10);
 
   configureApp(app);
@@ -23,7 +23,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   await app.listen(port, "0.0.0.0");
-  log.info({ port }, "FAMILIA API listening");
+  log.info({ port }, "API listening");
 }
 
 bootstrap().catch((err) => {

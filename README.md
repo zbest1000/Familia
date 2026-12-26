@@ -1,40 +1,67 @@
 # FAMILIA
 
-A privacy-first, family-centered health intelligence ecosystem. Mobile + web. Built so a person can collect, organize, understand, and selectively share every important part of their health life — and so families can communicate health information safely without exposing more than necessary.
+A private place for your own health records, on the web and on your phone. You keep your conditions, medications, documents and daily check-ins in one place, see every time they are read or changed, and print a summary for your doctor. No ads, no trackers, and nothing is loaded from other sites.
 
-This repo holds the planning pack and the application code for the MVP.
+The name is not final. Every place that shows it to a person takes it from `APP_NAME` in `packages/copy/src/app-name.ts`, so changing that line changes it everywhere.
+
+## What works now
+
+|                                                            | Website | Phone app |
+| ---------------------------------------------------------- | ------- | --------- |
+| Sign up and sign in with a code sent by email              | yes     | yes       |
+| See your current medications                               | yes     | yes       |
+| See your conditions                                        | yes     | no        |
+| Add and change conditions and medications                  | yes     | no        |
+| Daily check-in                                             | yes     | no        |
+| Upload documents, and have their text read by a worker     | yes     | no        |
+| Print a summary for a doctor (PDF)                         | yes     | no        |
+| Activity log: every read and change of your data           | yes     | no        |
+| See where you are signed in, and sign out of other devices | yes     | no        |
+
+Family sharing (invites, relatives, alerts) is built but **off**. `FAMILY_ENABLED=1` turns it on, for the API, the web server and the notifier together. While it is off its API routes do not exist, `/family` and `/inbox` lead to the home page, invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again. Old entries about sharing stay in the activity log.
+
+## What is not built
+
+- Exporting or deleting your account and all your data. The first page and the sign-up page already promise both, so build them before anyone else uses the app.
+- Opening an uploaded document again on the website. The API can give a link to it, but only with S3 storage.
+- Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.
+- Importing from hospitals, Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton. `packages/fhir` converts records to and from FHIR and has no screen.
+- Summaries, insights and reminders.
+- Languages other than English.
 
 ## Repo layout
 
 ```
 Familia/
 ├── apps/
-│   ├── mobile/        React Native (Expo) — daily-use surface
-│   ├── web/           Next.js — management surface
-│   └── api/           NestJS — REST API + workers
+│   ├── mobile/        React Native (Expo) — phone app
+│   ├── web/           Next.js — website, and the only way browsers reach the API
+│   └── api/           NestJS — REST API
 ├── packages/
 │   ├── tokens/        design tokens (single source for native + web)
 │   ├── domain/        shared types + zod schemas
 │   ├── consent-engine/  access decision function (single source of truth)
 │   ├── state-machines/  invite, consent, alert, co-manager lifecycles
 │   ├── sdk/           typed API client used by both apps
-│   ├── copy/          typed copy library (i18n)
+│   ├── copy/          texts people see, and the app's name
 │   ├── audit/         audit log writer interface
 │   ├── crypto/        encryption helpers
-│   ├── extraction/    OCR + LLM extraction pipeline
+│   ├── extraction/    finds conditions, medications and so on in document text
+│   ├── fhir/          converts records to and from FHIR R4
+│   ├── observability/ OpenTelemetry setup
 │   ├── ui-mobile/     React Native components
 │   ├── ui-web/        React components
 │   ├── testing/       shared fixtures, factories, hostile-family checklists
 │   ├── tsconfig/      shared TypeScript configs
 │   └── eslint-config/ shared lint rules
 ├── services/
-│   ├── notifier/      outbound notifications (push, email)
-│   ├── ingest/        wearable + FHIR ingestion workers
-│   └── ocr-pipeline/  async OCR + extraction worker
-├── docs/              execution & strategy pack — start here
+│   ├── notifier/      notifications: logs them, sends nothing yet
+│   ├── ingest/        wearable import: a skeleton
+│   └── ocr-pipeline/  reads the text of uploaded documents
+├── docs/              planning pack: the plan, not what is built
 ├── initial idea docs/ original concept pack
-├── infra/             terraform + scripts (bootstrapped per env)
-├── tools/             seed data, migrations, ops helpers
+├── deploy/            Kubernetes manifests, database logins, image checks
+├── tools/             seed data
 ├── docker-compose.yml local dev stack: Postgres + Redis + LocalStack
 └── ...
 ```
@@ -46,40 +73,66 @@ Familia/
 - **Design**: [docs/01_PERSONAS.md](docs/01_PERSONAS.md) → [docs/02_INFORMATION_ARCHITECTURE.md](docs/02_INFORMATION_ARCHITECTURE.md) → [docs/12_COMPONENT_INVENTORY.md](docs/12_COMPONENT_INVENTORY.md)
 - **Privacy / Trust & Safety**: [docs/05_PERMISSION_MATRIX.md](docs/05_PERMISSION_MATRIX.md) → [docs/08_TRUST_AND_SAFETY.md](docs/08_TRUST_AND_SAFETY.md) → [docs/14_TEST_STRATEGY.md](docs/14_TEST_STRATEGY.md)
 
+The planning pack describes the family product as first planned. Where it and this file differ, this file says what the app does now.
+
 ## Local development
 
-```bash
-# Prerequisites: Node 22.15+, pnpm 9+, Docker Desktop
+You need Node 22.15 or later, pnpm 9.12 and Docker.
 
+```bash
 pnpm install
-pnpm dev:up        # boots Postgres + Redis + LocalStack via docker-compose
-pnpm dev:seed      # seeds synthetic data (personas from docs/01_PERSONAS.md)
-pnpm dev:api       # starts API on :3000
-pnpm dev:web       # starts web on :3001
-pnpm dev:mobile    # starts Expo (mobile)
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+pnpm dev:up        # Postgres, Redis and LocalStack in Docker
+pnpm build         # the apps use the built packages
+pnpm --filter @familia/api prisma:migrate:dev
+pnpm dev:seed      # made-up people, from docs/01_PERSONAS.md
+pnpm dev:api       # http://localhost:3000
+pnpm dev:web       # http://localhost:3001
+pnpm dev:mobile    # Expo
 ```
 
-## Tech stack at a glance
+With `DEV_PRINT_OTP=1`, as in the example file, the API prints sign-in codes instead of emailing them. Do not use Safari with a local website: it refuses the secure cookie over plain HTTP.
 
-| Layer        | Choice                                                            |
-| ------------ | ----------------------------------------------------------------- |
-| Mobile       | React Native (Expo, RN 0.86+), TypeScript                         |
-| Web          | Next.js 15 (App Router), React 19, TypeScript, Tailwind, Radix    |
-| Backend      | Node 22, NestJS, TypeScript, PostgreSQL via Prisma, Redis, BullMQ |
-| Time-series  | TimescaleDB (Postgres extension)                                  |
-| Async        | BullMQ over Redis; outbox pattern                                 |
-| File storage | S3 with SSE-KMS (LocalStack in dev)                               |
-| LLM          | Anthropic Claude (BAA path)                                       |
-| OCR          | AWS Textract                                                      |
-| Auth         | Self-hosted: Argon2 + WebAuthn + TOTP                             |
-| Cloud        | AWS, Terraform-managed                                            |
-| CI           | GitHub Actions                                                    |
+## Checks
 
-Reasoning for each choice is in [docs/11_OPEN_QUESTIONS.md](docs/11_OPEN_QUESTIONS.md).
+```bash
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm build
+pnpm test && pnpm test:invariants         # need Postgres and Redis
+pnpm --filter @familia/web test:e2e       # real browser, API and production build
+```
 
-## Resilience contract
+CI runs all but the last one.
 
-FAMILIA is built so a single service failure does **not** take the application down. Critical-path reads need only the API node, the consent engine, Postgres, and Redis. Everything else (AI, OCR, wearables, push, email, summaries) is async and degrades gracefully. See [docs/16_RESILIENCE_AND_DISTRIBUTED_ARCHITECTURE.md](docs/16_RESILIENCE_AND_DISTRIBUTED_ARCHITECTURE.md).
+## Settings
+
+Each server reads its settings when it starts. Outside `NODE_ENV=development` and `test`, the API and the web server refuse to start if a needed one is missing or unsafe. The example files explain each one.
+
+| Where                              | Settings                                                                                                                                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [API](apps/api/README.md#settings) | see there                                                                                                                                                                                        |
+| [Web server](apps/web/README.md)   | `API_INTERNAL_URL`, `WEB_PROXY_SECRET`, `TRUSTED_PROXY_HOPS`, `API_STALL_SECONDS`, `FAMILY_ENABLED`, `NODE_ENV`, and `PORT` and `HOSTNAME` from Next.js                                          |
+| `services/notifier`                | `REDIS_URL`, `FAMILY_ENABLED`                                                                                                                                                                    |
+| `services/ocr-pipeline`            | `WORKER_DATABASE_URL`, `REDIS_URL`, `OCR_QUEUE_NAME`, `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LOCAL_STORAGE_ROOT`                                |
+| `services/ingest`                  | `REDIS_URL`                                                                                                                                                                                      |
+| API, notifier and document worker  | optional tracing: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_LOG_LEVEL`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_NAMESPACE`, `POD_NAME`, `POD_NAMESPACE`, `NODE_NAME`. Nothing is sent without an endpoint. |
+| `packages/crypto`                  | `FIELD_KEYS`, for encrypting single values. Nothing calls it yet.                                                                                                                                |
+| `tools/seed`                       | `MIGRATION_DATABASE_URL`, `FAMILIA_SEED_OK`                                                                                                                                                      |
+| Phone app                          | `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `apps/mobile/app.json`                                                                                                                 |
+
+## Built with
+
+| Layer        | Choice                                                                             |
+| ------------ | ---------------------------------------------------------------------------------- |
+| Phone app    | React Native (Expo), TypeScript                                                    |
+| Website      | Next.js 15 (App Router), React 19, TypeScript, Tailwind                            |
+| API          | Node 22, NestJS, PostgreSQL through Prisma, Redis, BullMQ                          |
+| Documents    | S3, or a local folder without it. Text is read with tesseract.js and pdf-parse.    |
+| Signing in   | Emailed codes through Amazon SES. A cookie for browsers, bearer tokens for phones. |
+| Data privacy | Postgres row-level security, one restricted login per server, an activity log      |
+| CI           | GitHub Actions                                                                     |
+
+If the document worker or the notifier is down, the app keeps working: uploads are saved and read later.
 
 ## License
 

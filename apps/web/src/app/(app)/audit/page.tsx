@@ -5,10 +5,12 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useSession } from "@/lib/session";
 
 type AuditItem = Awaited<ReturnType<typeof api.listAudit>>["items"][number];
 
 export default function AuditPage() {
+  const { familyEnabled } = useSession();
   const [scope, setScope] = useState<"mine" | "by_me">("mine");
   const [items, setItems] = useState<AuditItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export default function AuditPage() {
       setCursor(res.nextCursor);
       setHasMore(Boolean(res.nextCursor));
     } catch {
-      setError("Couldn't load audit log.");
+      setError(t("en", "audit.loadFailed"));
     } finally {
       setBusy(false);
     }
@@ -39,13 +41,13 @@ export default function AuditPage() {
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
       <div className="flex items-baseline justify-between">
-        <Heading level={1}>Audit log</Heading>
+        <Heading level={1}>{t("en", "audit.title")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
+          {t("en", "nav.home")}
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        {t("en", "audit.intro")}
+        {t("en", familyEnabled ? "audit.introSharing" : "audit.intro")}
       </Text>
 
       <div className="mt-4 flex gap-2 text-sm">
@@ -67,12 +69,12 @@ export default function AuditPage() {
               : "border border-zinc-300 dark:border-zinc-700"
           }`}
         >
-          {t("en", "audit.byMe")}
+          {t("en", familyEnabled ? "audit.byMeSharing" : "audit.byMe")}
         </button>
       </div>
-      {scope === "by_me" ? (
+      {familyEnabled && scope === "by_me" ? (
         <Text emphasis="secondary" className="mt-3 text-sm">
-          {t("en", "audit.byMeNote")}
+          {t("en", "audit.byMeNoteSharing")}
         </Text>
       ) : null}
 
@@ -82,21 +84,21 @@ export default function AuditPage() {
         </Card>
       ) : !items ? (
         <Text emphasis="secondary" className="mt-6">
-          Loading…
+          {t("en", "state.loading")}
         </Text>
       ) : items.length === 0 ? (
         <Card className="mt-6">
-          <Text emphasis="secondary">No activity yet.</Text>
+          <Text emphasis="secondary">{t("en", "audit.empty")}</Text>
         </Card>
       ) : (
         <Card className="mt-6">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800">
               <tr>
-                <th className="py-2 pr-3">When</th>
-                <th className="py-2 pr-3">Event</th>
-                <th className="py-2 pr-3">Transition</th>
-                <th className="py-2 pr-3">Subject</th>
+                <th className="py-2 pr-3">{t("en", "audit.when")}</th>
+                <th className="py-2 pr-3">{t("en", "audit.event")}</th>
+                <th className="py-2 pr-3">{t("en", "audit.change")}</th>
+                <th className="py-2 pr-3">{t("en", "audit.record")}</th>
               </tr>
             </thead>
             <tbody>
@@ -105,7 +107,9 @@ export default function AuditPage() {
                   <td className="py-2 pr-3 align-top text-xs text-zinc-500">
                     {new Date(it.createdAt).toLocaleString()}
                   </td>
-                  <td className="py-2 pr-3 align-top font-mono text-xs">{it.eventType}</td>
+                  <td className="py-2 pr-3 align-top font-mono text-xs [overflow-wrap:anywhere]">
+                    {it.eventType}
+                  </td>
                   <td className="py-2 pr-3 align-top text-xs text-zinc-500">
                     {it.fromState ?? "—"} → {it.toState ?? "—"}
                   </td>
@@ -122,7 +126,7 @@ export default function AuditPage() {
               onClick={() => void load(cursor ?? undefined, scope)}
               className="mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs disabled:opacity-50 dark:border-zinc-700"
             >
-              {busy ? "Loading…" : "Load more"}
+              {t("en", busy ? "state.loading" : "audit.loadMore")}
             </button>
           ) : null}
         </Card>

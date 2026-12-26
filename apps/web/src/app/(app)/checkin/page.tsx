@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
@@ -90,9 +91,7 @@ export default function CheckInPage() {
       <main className="mx-auto max-w-md px-4 py-12">
         <Heading level={1}>Saved</Heading>
         <Card className="mt-6">
-          <Text emphasis="secondary">
-            Logged. We&apos;ll surface patterns in your next weekly summary.
-          </Text>
+          <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
           <a
             href="/home"
             className="mt-4 inline-block rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"

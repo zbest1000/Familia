@@ -1,3 +1,4 @@
+import { familyEnabled } from "@familia/domain";
 import { Controller, Get, NotFoundException, UseGuards } from "@nestjs/common";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
@@ -17,6 +18,7 @@ export class UsersController {
     if (!user) throw new NotFoundException();
     // Don't return passwordHash even though it's currently always null.
     const { passwordHash: _passwordHash, ...rest } = user;
-    return rest;
+    // The phone app has no settings of its own for this.
+    return { ...rest, familyEnabled: familyEnabled(process.env.FAMILY_ENABLED) };
   }
 }

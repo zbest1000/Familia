@@ -7,10 +7,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "reac
 
 import { api, clearSession } from "../lib/api";
 
-import type { Medication, User } from "@familia/domain";
+import type { Medication } from "@familia/domain";
 
 export function HomeScreen() {
-  const [me, setMe] = useState<User | null>(null);
+  const [me, setMe] = useState<Awaited<ReturnType<typeof api.me>> | null>(null);
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +26,7 @@ export function HomeScreen() {
           await clearSession();
           return;
         }
-        setError("Couldn't load your data right now.");
+        setError(t("en", "home.loadFailed"));
       }
     })();
   }, []);
@@ -65,15 +65,17 @@ export function HomeScreen() {
       <View
         style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
       >
-        <Text variant="h1">{me ? `Hello, ${me.firstName}` : "Today"}</Text>
+        <Text variant="h1">
+          {me ? t("en", "home.hello", { name: me.firstName }) : t("en", "nav.home")}
+        </Text>
         <Pressable onPress={() => void onSignout()}>
           <Text emphasis="tertiary" style={{ textDecorationLine: "underline" }}>
-            Sign out
+            {t("en", "action.signOut")}
           </Text>
         </Pressable>
       </View>
       <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        Welcome. Here&apos;s where today shows up.
+        {t("en", "home.intro")}
       </Text>
 
       {error ? (
@@ -85,17 +87,17 @@ export function HomeScreen() {
       <View style={{ height: space.s5 }} />
 
       <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">Today&apos;s check-in</Text>
+        <Text variant="h3">{t("en", "home.checkIn")}</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          Take 30 seconds to log how you feel today.
+          {t("en", "home.checkInOnPhone")}
         </Text>
       </Card>
 
       <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">Active medications ({activeMeds.length})</Text>
+        <Text variant="h3">{t("en", "home.medications", { count: activeMeds.length })}</Text>
         {activeMeds.length === 0 ? (
           <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-            No active medications. Add one from the Health tab.
+            {t("en", "home.noMedicationsOnPhone")}
           </Text>
         ) : (
           <View style={{ marginTop: space.s2 }}>
@@ -110,12 +112,14 @@ export function HomeScreen() {
         )}
       </Card>
 
-      <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">Recent alerts</Text>
-        <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          No alerts in your inbox.
-        </Text>
-      </Card>
+      {me?.familyEnabled ? (
+        <Card style={{ marginBottom: space.s3 }}>
+          <Text variant="h3">{t("en", "home.alerts")}</Text>
+          <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
+            {t("en", "home.noAlerts")}
+          </Text>
+        </Card>
+      ) : null}
     </ScrollView>
   );
 }
