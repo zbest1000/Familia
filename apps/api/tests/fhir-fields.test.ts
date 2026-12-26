@@ -203,6 +203,325 @@ describe("statuses and codes", () => {
   });
 });
 
+describe("changing a part of a record", () => {
+  const year = { value: "2019", precision: "year" };
+  const code = { codeSystem: "http://example.org/codes", code: "1" };
+  const noCode = { codeSystem: null, code: null };
+  const noDose = { doseValue: null, doseUnit: null };
+  const planned = { value: "2090", precision: "year" };
+
+  it.each<[string, string, object, object, object]>([
+    [
+      "clears the coded dose when its text changes",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "20 mg" },
+      { doseText: "20 mg", ...noDose },
+    ],
+    [
+      "takes the coded dose that comes with a new text",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "20 mg", doseValue: 20, doseUnit: "mg" },
+      { doseText: "20 mg", doseValue: 20, doseUnit: "mg" },
+    ],
+    [
+      "clears the text when the coded dose changes",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseValue: 20 },
+      { doseText: null, doseValue: 20, doseUnit: "mg" },
+    ],
+    [
+      "keeps the coded dose when a blank text comes",
+      MEDICATIONS,
+      { doseValue: 10, doseUnit: "mg" },
+      { doseText: " \u200b" },
+      { doseValue: 10, doseUnit: "mg" },
+    ],
+    [
+      "keeps the coded dose when only the spaces around its text change",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "10 mg " },
+      { doseValue: 10, doseUnit: "mg" },
+    ],
+    [
+      "clears the text when a number comes with another unit",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseValue: 10, doseUnit: "g" },
+      { doseText: null, doseValue: 10, doseUnit: "g" },
+    ],
+    [
+      "keeps both when nothing about the dose changes",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "10 mg", frequencyText: "daily" },
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg", frequencyText: "daily" },
+    ],
+    [
+      "clears the stop date when it is taken again",
+      MEDICATIONS,
+      { status: "stopped", stopDate: year },
+      { status: "active" },
+      { status: "active", stopDate: null },
+    ],
+    [
+      "takes a stop date that comes with that",
+      MEDICATIONS,
+      { status: "completed", stopDate: year },
+      { status: "paused", stopDate: "2030" },
+      { status: "paused", stopDate: { value: "2030", precision: "year" } },
+    ],
+    [
+      "keeps the planned stop date of a paused medicine",
+      MEDICATIONS,
+      { status: "paused", stopDate: planned },
+      { status: "active" },
+      { status: "active", stopDate: planned },
+    ],
+    [
+      "clears a stop date that has passed when a paused medicine is taken again",
+      MEDICATIONS,
+      { status: "paused", stopDate: year },
+      { status: "active" },
+      { status: "active", stopDate: null },
+    ],
+    [
+      "keeps the planned stop date of a stopped medicine that is taken again",
+      MEDICATIONS,
+      { status: "stopped", stopDate: planned },
+      { status: "active" },
+      { status: "active", stopDate: planned },
+    ],
+    [
+      "keeps the planned end of a condition that is back",
+      CONDITIONS,
+      { status: "in_remission", resolved: planned },
+      { status: "active" },
+      { status: "active", resolved: planned },
+    ],
+    [
+      "ends a medicine today that was to end later",
+      MEDICATIONS,
+      { status: "active", stopDate: planned },
+      { status: "stopped" },
+      { status: "stopped", stopDate: { value: today(), precision: "day" } },
+    ],
+    [
+      "ends a condition today that was to end later",
+      CONDITIONS,
+      { status: "active", resolved: planned },
+      { status: "resolved" },
+      { status: "resolved", resolved: { value: today(), precision: "day" } },
+    ],
+    [
+      "gives no end date to what ends without one",
+      MEDICATIONS,
+      { status: "active" },
+      { status: "stopped" },
+      { status: "stopped", stopDate: null },
+    ],
+    [
+      "clears the end of a condition that is back",
+      CONDITIONS,
+      { status: "in_remission", resolved: year },
+      { status: "active" },
+      { status: "active", resolved: null },
+    ],
+    [
+      "clears the code of another medicine",
+      MEDICATIONS,
+      { name: "Testol", genericName: "testolum", ...code },
+      { name: "Testrin" },
+      { name: "Testrin", genericName: null, ...noCode },
+    ],
+    [
+      "takes the generic name that comes with another medicine",
+      MEDICATIONS,
+      { name: "Testol", genericName: "testolum" },
+      { name: "Testrin", genericName: "testrinum" },
+      { name: "Testrin", genericName: "testrinum" },
+    ],
+    [
+      "keeps the generic name with the same name",
+      MEDICATIONS,
+      { name: "Testol", genericName: "testolum" },
+      { name: "Testol", notes: "n" },
+      { name: "Testol", genericName: "testolum" },
+    ],
+    [
+      "clears the code of another condition",
+      CONDITIONS,
+      { name: "Testitis", ...code },
+      { name: "Testosis" },
+      { name: "Testosis", ...noCode },
+    ],
+    [
+      "keeps the code with the same name",
+      CONDITIONS,
+      { name: "Testitis", ...code },
+      { name: "Testitis", severity: "mild" },
+      { name: "Testitis", severity: "mild", ...code },
+    ],
+  ])("%s", async (_what, path, before, change, after) => {
+    const { body } = await send("post", path, { name: "x", ...before }).expect(201);
+    const changed = await send("patch", `${path}/${body.id}`, change).expect(200);
+    expect(changed.body).toMatchObject(after);
+  });
+
+  describe("never leaves two doses that disagree, or none", () => {
+    const TEN_MG = { doseText: "10 mg", doseValue: 10, doseUnit: "mg" };
+    const doseOf = ({ doseText, doseValue, doseUnit }: Record<string, unknown>) => ({
+      doseText,
+      doseValue,
+      doseUnit,
+    });
+    const add = async (dose: object) =>
+      (await send("post", MEDICATIONS, { name: "Testol", ...dose }).expect(201)).body;
+
+    /** What a doctor reads in the packet, and another system in the export. */
+    async function asSent(id: string) {
+      const { body } = await send("get", `${MEDICATIONS}/${id}`).expect(200);
+      const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
+      let line: string | undefined;
+      try {
+        const name = `Testol ${id}`;
+        await owner.medication.update({ where: { id }, data: { name } });
+        await send("post", "/exports/doctor-packet", {}).expect(201);
+        line = text.mock.calls.map(([printed]) => printed).find((l) => l.startsWith(`• ${name}`));
+      } finally {
+        text.mockRestore();
+      }
+      const ref = { patientId: a.profileId, region: FHIR_REGION };
+      return {
+        pdf: line?.split("  ·  ").slice(1, -1),
+        fhir: toFhirMedication(body, ref).dosage?.[0],
+      };
+    }
+    const quantity = (value: number, unit: string) => [{ doseQuantity: { value, unit } }];
+
+    it.each<[string, object, object, object, string, object]>([
+      [
+        "10 mg, then only another unit",
+        TEN_MG,
+        { doseUnit: "g" },
+        { doseText: null, doseValue: 10, doseUnit: "g" },
+        "10 g",
+        { doseAndRate: quantity(10, "g") },
+      ],
+      [
+        "10 mg, then only another number",
+        TEN_MG,
+        { doseValue: 20 },
+        { doseText: null, doseValue: 20, doseUnit: "mg" },
+        "20 mg",
+        { doseAndRate: quantity(20, "mg") },
+      ],
+      [
+        "10 mg, then another unit with the old text",
+        TEN_MG,
+        { doseText: "10 mg", doseUnit: "g" },
+        { doseText: null, doseValue: 10, doseUnit: "g" },
+        "10 g",
+        { doseAndRate: quantity(10, "g") },
+      ],
+      [
+        "a number whose unit comes later",
+        { doseText: "ten", doseValue: 10 },
+        { doseUnit: "mg" },
+        { doseText: null, doseValue: 10, doseUnit: "mg" },
+        "10 mg",
+        { doseAndRate: quantity(10, "mg") },
+      ],
+      [
+        "a text, then a whole coded dose",
+        { doseText: "two tablets" },
+        { doseValue: 10, doseUnit: "mg" },
+        { doseText: null, doseValue: 10, doseUnit: "mg" },
+        "10 mg",
+        { doseAndRate: quantity(10, "mg") },
+      ],
+      [
+        "a text and a coded dose together",
+        TEN_MG,
+        { doseText: "two tablets", doseValue: 20, doseUnit: "mg" },
+        { doseText: "two tablets", doseValue: 20, doseUnit: "mg" },
+        "two tablets",
+        { text: "two tablets", doseAndRate: quantity(20, "mg") },
+      ],
+      [
+        "10 mg, then another text",
+        TEN_MG,
+        { doseText: "two tablets" },
+        { doseText: "two tablets", doseValue: null, doseUnit: null },
+        "two tablets",
+        { text: "two tablets" },
+      ],
+      [
+        "a text, then empty fields for the number's unit",
+        { doseText: "two tablets" },
+        { doseText: "two tablets", doseUnit: "", notes: "n" },
+        { doseText: "two tablets", doseValue: null },
+        "two tablets",
+        { text: "two tablets" },
+      ],
+    ])("%s", async (_what, before, change, after, pdf, fhir) => {
+      const { id } = await add(before);
+      const { body } = await send("patch", `${MEDICATIONS}/${id}`, change).expect(200);
+      expect(body).toMatchObject(after);
+      expect(await asSent(id)).toEqual({ pdf: [pdf], fhir });
+    });
+
+    it.each<[string, object, object, string]>([
+      ["a text and only a unit", { doseText: "two tablets" }, { doseUnit: "mg" }, "doseUnit"],
+      ["a text and only a number", { doseText: "two tablets" }, { doseValue: 10 }, "doseValue"],
+      ["no dose and only a unit", {}, { doseUnit: "mg" }, "doseUnit"],
+      ["a number and an empty unit", {}, { doseValue: 10, doseUnit: " " }, "doseValue"],
+      ["10 mg without its unit", TEN_MG, { doseUnit: "" }, "doseUnit"],
+      ["the only text made empty", { doseText: "two tablets" }, { doseText: " " }, "doseText"],
+    ])("refuses %s", async (_what, before, change, field) => {
+      const saved = await add(before);
+      const sent = { ...change, notes: "n" };
+      const { body } = await send("patch", `${MEDICATIONS}/${saved.id}`, sent).expect(400);
+      expect(body).toMatchObject({ error: "validation_error", issues: [{ path: [field] }] });
+      expect(body.issues).toHaveLength(1);
+      const { body: now } = await send("get", `${MEDICATIONS}/${saved.id}`).expect(200);
+      expect(now).toEqual(saved);
+    });
+
+    it("two changes at the same time", async () => {
+      const { id } = await add(TEN_MG);
+      const patch = (change: object) => send("patch", `${MEDICATIONS}/${id}`, change);
+      const unit = await owner.$transaction(async (tx) => {
+        // As a change of the text to "20 mg" that is not finished yet
+        await tx.medication.update({
+          where: { id },
+          data: { doseText: "20 mg", doseValue: null, doseUnit: null },
+        });
+        const waiting = patch({ doseUnit: "g" }).then((answer) => answer);
+        await new Promise((done) => setTimeout(done, 500));
+        return { waiting };
+      });
+      expect((await unit.waiting).status).toBe(400);
+      const { body } = await send("get", `${MEDICATIONS}/${id}`).expect(200);
+      expect(doseOf(body)).toEqual({ doseText: "20 mg", doseValue: null, doseUnit: null });
+    });
+  });
+
+  it("does not take a name that nobody can see", async () => {
+    for (const path of [CONDITIONS, MEDICATIONS]) {
+      const { body } = await send("post", path, { name: "  Testol " }).expect(201);
+      expect(body.name).toBe("Testol");
+      for (const name of ["", "   ", "\u00a0\t", "\u200b", " \u2060\u00ad "]) {
+        await send("post", path, { name }).expect(400);
+        await send("patch", `${path}/${body.id}`, { name }).expect(400);
+      }
+    }
+  });
+});
+
 describe("removing a record", () => {
   const removed = async (path: string, record: object) => {
     const { body } = await send("post", path, { name: "x", ...record }).expect(201);
@@ -213,27 +532,47 @@ describe("removing a record", () => {
 
   it("ends what was still going on, today", async () => {
     const date = { value: today(), precision: "day" };
-    // A year already entered must not leave its precision behind.
-    expect(await removed(MEDICATIONS, { stopDate: year })).toMatchObject({
-      status: "completed",
-      stopDate: date,
-    });
-    expect(await removed(CONDITIONS, { resolved: year })).toMatchObject({
-      status: "resolved",
-      resolved: date,
-    });
+    for (const status of ["active", "paused", "unknown"]) {
+      expect(await removed(MEDICATIONS, { status })).toMatchObject({
+        status: "completed",
+        stopDate: date,
+      });
+    }
+    for (const status of ["active", "unknown"]) {
+      expect(await removed(CONDITIONS, { status })).toMatchObject({
+        status: "resolved",
+        resolved: date,
+      });
+    }
   });
 
-  it("leaves how and when something ended as it was", async () => {
-    for (const status of ["stopped", "completed"]) {
-      const record = { status, stopDate: year };
-      expect(await removed(MEDICATIONS, record)).toMatchObject(record);
+  it("keeps an end date that somebody gave", async () => {
+    for (const status of ["active", "paused", "unknown", "stopped", "completed"]) {
+      expect(await removed(MEDICATIONS, { status, stopDate: year })).toMatchObject({
+        status: status === "stopped" ? "stopped" : "completed",
+        stopDate: year,
+      });
     }
-    for (const status of ["resolved", "inactive", "in_remission"]) {
+    for (const status of ["active", "unknown", "resolved", "inactive", "in_remission"]) {
       expect(await removed(CONDITIONS, { status, resolved: year })).toMatchObject({
         status: "resolved",
         resolved: year,
       });
+    }
+  });
+
+  it("ends today what was to end later", async () => {
+    const date = { value: today(), precision: "day" };
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    for (const later of [tomorrow, "2090-01", "2090"]) {
+      expect(await removed(MEDICATIONS, { stopDate: later })).toMatchObject({ stopDate: date });
+      expect(await removed(CONDITIONS, { resolved: later })).toMatchObject({ resolved: date });
+    }
+    // This year and month have begun, so they may well be right.
+    for (const now of [today(), today().slice(0, 7), today().slice(0, 4)]) {
+      const kept = { value: now };
+      expect(await removed(MEDICATIONS, { stopDate: now })).toMatchObject({ stopDate: kept });
+      expect(await removed(CONDITIONS, { resolved: now })).toMatchObject({ resolved: kept });
     }
   });
 
@@ -423,7 +762,7 @@ it("lists only what is current and not denied in the doctor packet, and no aller
     "entered_in_error",
     "unknown",
   ];
-  const statuses = ["active", "inactive", "resolved", "unknown"];
+  const statuses = ["active", "inactive", "resolved", "in_remission", "unknown"];
   const each = statuses.flatMap((status) =>
     verifications.map((verificationStatus) => ({ ...shared, status, verificationStatus })),
   );
@@ -465,12 +804,18 @@ it("lists only what is current and not denied in the doctor packet, and no aller
     const lines = text.mock.calls.map(([line]) => line).filter((line) => line.startsWith("•"));
     expect(lines).toEqual([
       "• m:active",
+      "• m:paused  ·  paused",
       "• m:unknown  ·  status not stated",
       "• c:active/confirmed",
       "• c:active/differential  ·  one of several possible diagnoses",
       "• c:active/provisional  ·  provisional diagnosis",
       "• c:active/unconfirmed  ·  unconfirmed",
       "• c:active/unknown  ·  confirmation not stated",
+      "• c:in_remission/confirmed  ·  in remission",
+      "• c:in_remission/differential  ·  in remission  ·  one of several possible diagnoses",
+      "• c:in_remission/provisional  ·  in remission  ·  provisional diagnosis",
+      "• c:in_remission/unconfirmed  ·  in remission  ·  unconfirmed",
+      "• c:in_remission/unknown  ·  in remission  ·  confirmation not stated",
       "• c:unknown/confirmed  ·  status not stated",
       "• c:unknown/differential  ·  one of several possible diagnoses  ·  status not stated",
       "• c:unknown/provisional  ·  provisional diagnosis  ·  status not stated",
@@ -483,7 +828,7 @@ it("lists only what is current and not denied in the doctor packet, and no aller
 });
 
 describe("the sections of the doctor packet", () => {
-  const SECTIONS = ["Active medications", "Active conditions"];
+  const SECTIONS = ["Current medications", "Current conditions"];
   const LEFT_OUT = { includeMedications: false, includeConditions: false };
 
   /** What is printed under each heading. */
@@ -499,8 +844,10 @@ describe("the sections of the doctor packet", () => {
       const lines = text.mock.calls.map(([line]) => line);
       const starts = SECTIONS.map((title) => lines.indexOf(title));
       expect(starts).not.toContain(-1);
-      // The footer is the last line.
-      const ends = [...starts.slice(1), lines.length - 1];
+      // After the lists come this line and the foot of the page.
+      const end = lines.findIndex((line) => line.startsWith("Made on "));
+      expect(end).toBeGreaterThan(0);
+      const ends = [...starts.slice(1), end];
       return Object.fromEntries(
         SECTIONS.map((title, i) => [title, lines.slice(Number(starts.at(i)) + 1, ends.at(i))]),
       );
@@ -550,7 +897,7 @@ describe("the sections of the doctor packet", () => {
         "This summary has no information about allergies. Please ask the patient.",
       ]);
       // Above everything that is listed.
-      expect(lines.indexOf(about[0] ?? "")).toBeLessThan(lines.indexOf("Active medications"));
+      expect(lines.indexOf(about[0] ?? "")).toBeLessThan(lines.indexOf("Current medications"));
     } finally {
       text.mockRestore();
     }
@@ -590,7 +937,7 @@ describe("the sections of the doctor packet", () => {
         medication: { status: "completed" },
       },
     ],
-    ["not current", { condition: { status: "in_remission" }, medication: { status: "paused" } }],
+    ["not current", { condition: { status: "inactive" }, medication: { status: "stopped" } }],
   ])("do not say that nothing is on file when all records are %s", async (what, values) => {
     const user = await createUser(db, `packet-${what.replaceAll(" ", "-")}@example.com`);
     await addOneOfEach(user, "fhir_import", values);

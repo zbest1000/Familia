@@ -28,7 +28,11 @@ const isByUnknown = ({ eventType, metadata }: AuditTrailEntry) =>
  * Entries from before said how two people are related in a way that shows what one of
  * them said about being related by blood. Entries never change, so it goes here.
  */
-const withoutBlood = ({ relationshipClass: _class, ...metadata }: Record<string, unknown>) =>
+const withoutBlood = ({
+  relationshipClass: _class,
+  variantKey: _variant,
+  ...metadata
+}: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(metadata).map(([key, value]) => [
       key,

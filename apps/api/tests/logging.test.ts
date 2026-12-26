@@ -316,53 +316,167 @@ it("does not pretend to send when email is not configured", async () => {
   expect(logs).not.toMatch(/zebra/i);
 });
 
-it("removes only the name from existing audit entries", async () => {
+it("leaves nothing about someone's health in existing audit entries", async () => {
   const user = await owner.user.findFirstOrThrow({ where: { email: EMAIL } });
-  const add = (metadata: object | string) =>
+  type Old = {
+    eventType: string;
+    fromState?: string | null;
+    toState?: string | null;
+    metadata: object | string;
+  };
+  const add = (old: Old) =>
     owner.auditEntry.create({
       data: {
-        eventType: "record.created",
         subjectId: "old",
         targetUserId: user.id,
-        toState: "active",
-        metadata,
         policyVersion: "old",
         requestSource: "api",
         clientIp: "192.0.2.1",
+        ...old,
       },
     });
-  const rows = [
-    await add({ kind: "condition", name: "Zebra-condition", changedKeys: ["name"] }),
-    await add({ kind: "medication", genericName: "kept" }),
-    await add({ name: null }),
-    // Not objects, so there is no "name" key to remove.
-    await add(["name"]),
-    await add("name"),
-  ];
+  const scrub = () =>
+    runPrismaCli(
+      [
+        "db",
+        "execute",
+        "--schema",
+        "prisma/schema.prisma",
+        "--file",
+        join("prisma/migrations", "20261227020000_scrub_audit_names", "migration.sql"),
+      ],
+      db.ownerUrl,
+    );
 
-  await runPrismaCli(
+  // What each one was, as the code before wrote it, and all that may change.
+  const entries: [Old, Partial<Old>][] = [
     [
-      "db",
-      "execute",
-      "--schema",
-      "prisma/schema.prisma",
-      "--file",
-      join("prisma/migrations", "20261227020000_scrub_audit_names", "migration.sql"),
+      {
+        eventType: "record.created",
+        toState: "in_remission",
+        metadata: { kind: "condition", name: "Zebra-condition" },
+      },
+      { toState: "saved", metadata: { kind: "condition" } },
     ],
-    db.ownerUrl,
-  );
-
-  const metadata = [
-    { kind: "condition", changedKeys: ["name"] },
-    { kind: "medication", genericName: "kept" },
-    {},
-    ["name"],
-    "name",
+    [
+      {
+        eventType: "record.updated",
+        fromState: "active",
+        toState: "in_remission",
+        metadata: { kind: "condition", changedKeys: ["name"] },
+      },
+      { fromState: "saved", toState: "saved" },
+    ],
+    [
+      {
+        eventType: "record.soft_deleted",
+        fromState: "paused",
+        toState: "stopped",
+        metadata: { kind: "medication", name: "Zebracillin" },
+      },
+      { fromState: "saved", toState: "removed", metadata: { kind: "medication" } },
+    ],
+    [
+      {
+        eventType: "document.uploaded",
+        toState: "uploaded",
+        metadata: { kind: "genetic_report", sizeBytes: 1 },
+      },
+      { metadata: { sizeBytes: 1 } },
+    ],
+    [
+      { eventType: "document.downloaded", metadata: { kind: "imaging", backend: "s3" } },
+      { metadata: { backend: "s3" } },
+    ],
+    [
+      {
+        eventType: "document.reviewed",
+        fromState: "ready_for_review",
+        toState: "accepted",
+        metadata: { kind: "lab_result", decision: "accepted" },
+      },
+      { metadata: { decision: "accepted" } },
+    ],
+    [
+      {
+        eventType: "export.generated",
+        toState: "generated",
+        metadata: { format: "pdf", reason: "zebra pain", counts: { conditions: 2 } },
+      },
+      { metadata: { format: "pdf" } },
+    ],
+    [
+      {
+        eventType: "record.created",
+        toState: "ingested",
+        metadata: { kind: "wearable_sample_batch", count: 3, metrics: ["blood_glucose"] },
+      },
+      { metadata: { kind: "wearable_sample_batch", count: 3 } },
+    ],
+    [
+      {
+        eventType: "alert.sent",
+        fromState: "queued",
+        toState: "sent",
+        metadata: { type: "hereditary_risk", recipientCount: 1, skipped: 0 },
+      },
+      { metadata: { recipientCount: 1, skipped: 0 } },
+    ],
+    [
+      {
+        eventType: "alert.delivered",
+        fromState: "queued",
+        toState: "delivered",
+        metadata: {
+          variantKey: "alert.hereditary.nonBiological",
+          relationshipClass: "non_biological",
+        },
+      },
+      { metadata: {} },
+    ],
+    // Nothing about health.
+    [{ eventType: "record.created", metadata: { kind: "medication", genericName: "kept" } }, {}],
+    [{ eventType: "record.created", toState: "saved", metadata: { kind: "check_in" } }, {}],
+    [
+      {
+        eventType: "comanager.removed",
+        fromState: "active",
+        toState: "removed",
+        metadata: { type: "cousin", cascadedGrants: 0 },
+      },
+      {},
+    ],
+    [
+      {
+        eventType: "consent.access_evaluated",
+        toState: "allow",
+        metadata: { reason: "self", scope: "conditions" },
+      },
+      {},
+    ],
+    [
+      {
+        eventType: "consent.revoked",
+        fromState: "active",
+        toState: "revoked",
+        metadata: { reason: "relationship_removed" },
+      },
+      {},
+    ],
+    // Not objects, so there is no "name" key to remove.
+    [{ eventType: "record.created", metadata: ["name"] }, {}],
+    [{ eventType: "record.created", metadata: "name" }, {}],
   ];
-  for (const [i, row] of rows.entries()) {
-    expect(await owner.auditEntry.findUniqueOrThrow({ where: { eventId: row.eventId } })).toEqual({
-      ...row,
-      metadata: metadata[i],
-    });
+  const before = [];
+  for (const [old] of entries) before.push(await add(old));
+
+  // A second time changes nothing more.
+  for (let run = 0; run < 2; run++) {
+    await scrub();
+    for (const [i, row] of before.entries()) {
+      expect(await owner.auditEntry.findUniqueOrThrow({ where: { eventId: row.eventId } })).toEqual(
+        { ...row, ...entries.at(i)?.[1] },
+      );
+    }
   }
 });

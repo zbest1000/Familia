@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
+import { visibleText } from "../common/visible-text";
 
 const Answers = z.object({
   cadence: z.enum(["daily", "weekly", "monthly"]).optional(),
@@ -11,7 +12,7 @@ const Answers = z.object({
   mental: z.int().min(1).max(10).optional(),
   energy: z.int().min(1).max(10).optional(),
   pain: z.int().min(0).max(10).optional(),
-  symptoms: z.array(z.string().trim().min(1).max(60)).max(40).default([]),
+  symptoms: z.array(visibleText(60)).max(40).default([]),
   freeText: z.string().max(2000).optional(),
 });
 

@@ -9,6 +9,8 @@ import { enqueueSaved } from "../notifier/enqueue";
 import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 import { StorageService } from "../storage/storage.service";
 
+import { extractionJob } from "./extraction-job";
+
 import type { VaultDocument } from "@prisma/client";
 import type { Queue } from "bullmq";
 
@@ -43,13 +45,16 @@ export class VaultService {
     args: { kind: (typeof ALLOWED_KINDS)[number]; title?: string },
     meta: ReqMeta,
   ) {
-    const profile = await this.db.run(userId, (tx) =>
-      tx.profile.findFirst({ where: { ownerUserId: userId, kind: "self" } }),
-    );
-    if (!profile) throw new NotFoundException("self-profile missing");
-
     const documentId = randomUUID();
     const storageKey = `users/${userId}/documents/${documentId}`;
+    const profile = await this.db.run(userId, async (tx) => {
+      const found = await tx.profile.findFirst({ where: { ownerUserId: userId, kind: "self" } });
+      if (!found) throw new NotFoundException("self-profile missing");
+      // Until the document is saved, this is all that knows about the file. If the API
+      // stops before that, the sweep finds the file here and deletes it.
+      await tx.pendingUpload.create({ data: { storageKey, userId } });
+      return found;
+    });
     const contentHash = createHash("sha256").update(file.buffer).digest("hex");
 
     // The file goes first, so that a document never exists without its file.
@@ -59,6 +64,11 @@ export class VaultService {
     let doc: VaultDocument;
     try {
       doc = await this.db.run(userId, async (tx) => {
+        // Together with saving the document. Not there: the sweep has deleted the file.
+        const { count } = await tx.pendingUpload.deleteMany({
+          where: { storageKey, abandonedAt: null },
+        });
+        if (count === 0) throw new Error("the upload took too long");
         const created = await tx.vaultDocument.create({
           data: {
             id: documentId,
@@ -94,17 +104,13 @@ export class VaultService {
         return created;
       });
     } catch (err) {
-      await this.cleanUpAfterFailedSave(storageKey, writesSucceeded);
+      await this.cleanUpAfterFailedSave(userId, storageKey, writesSucceeded);
       throw err;
     }
 
-    // If this fails the document is kept, unscanned, in 'ocr_pending'.
-    // Resilience contract: docs/16 §6.
-    await enqueueSaved(
-      this.ocrQueue,
-      { name: "extract", data: { documentId: doc.id, userId }, jobId: `ocr-${doc.id}` },
-      this.log,
-    );
+    // If this fails the document is kept, unscanned, in 'ocr_pending', until the sweep
+    // adds the job. Resilience contract: docs/16 §6.
+    await enqueueSaved(this.ocrQueue, extractionJob(doc), this.log);
 
     return {
       id: doc.id,
@@ -121,17 +127,23 @@ export class VaultService {
   /**
    * The file was stored but the document was not saved. Nobody can see or delete
    * the file, so remove it, but only when it is certain that no document refers
-   * to it: if the commit itself failed, the database may have saved it anyway.
+   * to it: if the commit itself failed, the database may have saved it anyway. Then,
+   * and if this fails too, the sweep finds out.
    */
-  private async cleanUpAfterFailedSave(storageKey: string, mayBeSaved: boolean): Promise<void> {
+  private async cleanUpAfterFailedSave(
+    userId: string,
+    storageKey: string,
+    mayBeSaved: boolean,
+  ): Promise<void> {
     if (mayBeSaved) {
-      this.log.error(`kept ${storageKey}: its document may or may not have been saved`);
+      this.log.error("kept a file whose document may or may not have been saved");
       return;
     }
     try {
       await this.storage.delete(storageKey);
-    } catch (err) {
-      this.log.error(`file left without a document: ${storageKey}: ${(err as Error).message}`);
+      await this.db.run(userId, (tx) => tx.pendingUpload.deleteMany({ where: { storageKey } }));
+    } catch {
+      this.log.error("could not clean up after a document that was not saved");
     }
   }
 

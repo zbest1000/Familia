@@ -59,103 +59,101 @@ export class AlertsService {
   ) {}
 
   async send(dto: CreateAlertDto, meta: ReqMeta) {
-    const { created, rendered, skipped, senderName } = await this.db.run(
-      meta.actorUserId,
-      async (tx) => {
-        const { rendered, skipped, senderName } = await this.planRecipients(tx, dto, meta);
+    const { created, rendered, skipped } = await this.db.run(meta.actorUserId, async (tx) => {
+      const { rendered, skipped } = await this.planRecipients(tx, dto, meta);
 
-        // Of what the sender wrote. Not of the words that each one gets: the sender
-        // can read this row, and would learn what the recipient said about blood.
-        const contentHash = createHash("sha256")
-          .update(
-            JSON.stringify({
-              type: dto.type,
-              topic: dto.topic,
-              recipients: rendered.map((r) => r.rid),
-            }),
-          )
-          .digest("hex");
-
-        const created = await tx.alert.create({
-          data: {
-            senderUserId: meta.actorUserId,
+      // Of what the sender wrote. Not of the words that each one gets: the sender
+      // can read this row, and would learn what the recipient said about blood.
+      const contentHash = createHash("sha256")
+        .update(
+          JSON.stringify({
             type: dto.type,
             topic: dto.topic,
-            personalNote: dto.personalNote ?? null,
-            disclosureMode: dto.disclosureMode,
-            state: "sent",
-            contentHash,
-            approvedAt: new Date(),
-            sentAt: new Date(),
+            recipients: rendered.map((r) => r.rid),
+          }),
+        )
+        .digest("hex");
+
+      const created = await tx.alert.create({
+        data: {
+          senderUserId: meta.actorUserId,
+          type: dto.type,
+          topic: dto.topic,
+          personalNote: dto.personalNote ?? null,
+          disclosureMode: dto.disclosureMode,
+          state: "sent",
+          contentHash,
+          approvedAt: new Date(),
+          sentAt: new Date(),
+        },
+      });
+      for (const r of rendered) {
+        await tx.alertRecipient.create({
+          data: {
+            alertId: created.id,
+            recipientUserId: r.rid,
+            relationshipClass: r.relationshipClass,
+            messageVariantKey: r.variantKey,
+            renderedMessage: r.text,
+            renderedMessageHash: createHash("sha256").update(r.text).digest("hex"),
+            state: "delivered",
+            deliveredAt: new Date(),
           },
         });
-        for (const r of rendered) {
-          await tx.alertRecipient.create({
-            data: {
-              alertId: created.id,
-              recipientUserId: r.rid,
-              relationshipClass: r.relationshipClass,
-              messageVariantKey: r.variantKey,
-              renderedMessage: r.text,
-              renderedMessageHash: createHash("sha256").update(r.text).digest("hex"),
-              state: "delivered",
-              deliveredAt: new Date(),
-            },
-          });
-        }
+      }
 
-        // Audit transitions (drafting → previewing → queued → sent).
-        const transitions: Array<{
-          from: string | null;
-          to: string;
-          evt: AuditEventType;
-        }> = [
-          { from: null, to: "drafting", evt: "alert.created" },
-          { from: "drafting", to: "previewing", evt: "alert.previewed" },
-          { from: "previewing", to: "queued", evt: "alert.approved" },
-          { from: "queued", to: "sent", evt: "alert.sent" },
-        ];
-        for (const tr of transitions) {
-          await this.audit.write(
-            {
-              eventType: tr.evt,
-              subjectId: created.id,
-              actorUserId: meta.actorUserId,
-              targetUserId: meta.actorUserId,
-              fromState: tr.from,
-              toState: tr.to,
-              metadata: { recipientCount: rendered.length, skipped: skipped.length },
-              policyVersion: POLICY_VERSION,
-              requestSource: "api",
-              clientIp: meta.clientIp ?? null,
-            },
-            tx,
-          );
-        }
+      // Audit transitions (drafting → previewing → queued → sent).
+      const transitions: Array<{
+        from: string | null;
+        to: string;
+        evt: AuditEventType;
+      }> = [
+        { from: null, to: "drafting", evt: "alert.created" },
+        { from: "drafting", to: "previewing", evt: "alert.previewed" },
+        { from: "previewing", to: "queued", evt: "alert.approved" },
+        { from: "queued", to: "sent", evt: "alert.sent" },
+      ];
+      for (const tr of transitions) {
+        await this.audit.write(
+          {
+            eventType: tr.evt,
+            subjectId: created.id,
+            actorUserId: meta.actorUserId,
+            targetUserId: meta.actorUserId,
+            fromState: tr.from,
+            toState: tr.to,
+            metadata: { recipientCount: rendered.length, skipped: skipped.length },
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
 
-        // Per-recipient deliver audits.
-        for (const r of rendered) {
-          await this.audit.write(
-            {
-              eventType: "alert.delivered",
-              subjectId: created.id,
-              actorUserId: meta.actorUserId,
-              targetUserId: r.rid,
-              fromState: "queued",
-              toState: "delivered",
-              metadata: {},
-              policyVersion: POLICY_VERSION,
-              requestSource: "api",
-              clientIp: meta.clientIp ?? null,
-            },
-            tx,
-          );
-        }
-        return { created, rendered, skipped, senderName };
-      },
-    );
+      // Per-recipient deliver audits.
+      for (const r of rendered) {
+        await this.audit.write(
+          {
+            eventType: "alert.delivered",
+            subjectId: created.id,
+            actorUserId: meta.actorUserId,
+            targetUserId: r.rid,
+            fromState: "queued",
+            toState: "delivered",
+            metadata: {},
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
+      return { created, rendered, skipped };
+    });
 
-    // Zero-content push notifications. The alert is already in each inbox.
+    // Zero-content push notifications. The alert is already in each inbox. Not who sent
+    // it either: Redis is outside of the database and its access rules.
     await Promise.all(
       rendered.map((r) =>
         enqueueSaved(
@@ -166,7 +164,6 @@ export class AlertsService {
               channel: "push",
               recipientUserId: r.rid,
               copyKey: "push.alertReceived",
-              copyVars: { sender: senderName ?? SOMEONE },
             },
             jobId: `alert:${created.id}:${r.rid}`,
           },
@@ -239,6 +236,17 @@ export class AlertsService {
     }
     const senderName = dto.disclosureMode === "identified" ? names.join(" ") || SOMEONE : null;
 
+    // Someone may be removing the sender at this moment. Wait for that, and make them wait
+    // for this, or the database would refuse the alert after we said it can be sent.
+    // Everyone takes several locks in the same order, so that no two wait for each other.
+    await tx.$executeRaw`
+      SELECT app.lock_two_people(${meta.actorUserId}, other)
+      FROM (
+        SELECT other FROM unnest(${filteredRecipientIds}::text[]) AS other
+        ORDER BY least(other, ${meta.actorUserId}), greatest(other, ${meta.actorUserId})
+        OFFSET 0
+      ) AS recipients`;
+
     const relationships = await tx.familyRelationship.findMany({
       where: {
         userId: meta.actorUserId,
@@ -303,7 +311,7 @@ export class AlertsService {
       return { ...plan, text: textFrom(senderName ?? plan.senderLabel) };
     });
 
-    return { rendered, skipped, senderName };
+    return { rendered, skipped };
   }
 
   async acknowledge(alertId: string, meta: ReqMeta) {

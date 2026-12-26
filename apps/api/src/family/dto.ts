@@ -1,6 +1,8 @@
 import { RelationshipType } from "@familia/domain";
 import { z } from "zod";
 
+import { visibleText } from "../common/visible-text";
+
 // An invite connects two people and nothing more, so neither side can send a sharing
 // preset. Strict, because someone who asks for one must not think that they got it.
 export const CreateInviteDto = z.strictObject({
@@ -21,7 +23,7 @@ export type AcceptInviteDto = z.infer<typeof AcceptInviteDto>;
 
 export const CreateAlertDto = z.object({
   type: z.enum(["hereditary_risk", "general_health_update", "wellness_trend", "emergency"]),
-  topic: z.string().trim().min(1).max(300),
+  topic: visibleText(300),
   recipientUserIds: z.array(z.uuid()).min(1).max(50),
   disclosureMode: z
     .enum(["anonymous", "relationship_only", "partial", "identified"])

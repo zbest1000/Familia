@@ -23,6 +23,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   FamilyRelationship: { app: "SIUD", system: "", worker: "" },
   Immunization: { app: "SIUD", system: "", worker: "" },
   Medication: { app: "SIUD", system: "", worker: "" },
+  PendingUpload: { app: "SID", system: "", worker: "" },
   Profile: { app: "SIUD", system: "SIU", worker: "" },
   ProfileCoManager: { app: "SIUD", system: "", worker: "" },
   RecoveryCode: { app: "", system: "SIUD", worker: "" },

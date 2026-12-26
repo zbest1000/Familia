@@ -1,14 +1,17 @@
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ZodError } from "zod";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
+import { isVisible } from "../common/visible-text";
 import { ConsentService } from "../consent/consent.service";
 
 import { auditedRead } from "./audited-read";
 import { NewMedicationDto, UpdateMedicationDto } from "./dto";
+import { endWhenBack, endWhenOver, endWhenRemoved, NO_CODE, stripUndef } from "./partial-change";
 import { MEDICATION_SELECT, toMedication } from "./record-rows";
-import { toStoredDate, today } from "./stored-date";
+import { toStoredDate } from "./stored-date";
 
 import type { Prisma } from "@prisma/client";
 
@@ -107,9 +110,19 @@ export class MedicationsService {
 
   async update(id: string, dto: UpdateMedicationDto, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
+      // Another change at the same time waits, so that each knows what the other saved.
+      await tx.$queryRaw`SELECT 1 FROM "Medication" WHERE id = ${id} FOR UPDATE`;
       const existing = await tx.medication.findUnique({
         where: { id },
-        select: { userId: true },
+        select: {
+          userId: true,
+          name: true,
+          status: true,
+          stopDate: true,
+          doseText: true,
+          doseValue: true,
+          doseUnit: true,
+        },
       });
       if (!existing) throw new NotFoundException();
       if (existing.userId !== meta.actorUserId) {
@@ -121,26 +134,27 @@ export class MedicationsService {
       const updated = await tx.medication.update({
         where: { id },
         select: MEDICATION_SELECT,
-        data: stripUndef({
-          name: dto.name,
-          genericName: dto.genericName,
-          codeSystem: dto.codeSystem,
-          code: dto.code,
-          doseValue: dto.doseValue,
-          doseUnit: dto.doseUnit,
-          doseText: dto.doseText,
-          route: dto.route,
-          frequencyText: dto.frequencyText,
-          status: dto.status,
-          startDate: startDate.date,
-          startDatePrecision: startDate.precision,
-          stopDate: stopDate.date,
-          stopDatePrecision: stopDate.precision,
-          prescriber: dto.prescriber,
-          pharmacy: dto.pharmacy,
-          reason: dto.reason,
-          notes: dto.notes,
-        }),
+        data: {
+          ...outdatedBy(dto, existing),
+          ...stripUndef({
+            name: dto.name,
+            genericName: dto.genericName,
+            codeSystem: dto.codeSystem,
+            code: dto.code,
+            ...changedDose(dto, existing),
+            route: dto.route,
+            frequencyText: dto.frequencyText,
+            status: dto.status,
+            startDate: startDate.date,
+            startDatePrecision: startDate.precision,
+            stopDate: stopDate.date,
+            stopDatePrecision: stopDate.precision,
+            prescriber: dto.prescriber,
+            pharmacy: dto.pharmacy,
+            reason: dto.reason,
+            notes: dto.notes,
+          }),
+        },
       });
 
       await this.audit.write(
@@ -167,7 +181,7 @@ export class MedicationsService {
     return this.db.run(meta.actorUserId, async (tx) => {
       const existing = await tx.medication.findUnique({
         where: { id },
-        select: { userId: true, status: true },
+        select: { userId: true, status: true, stopDate: true },
       });
       if (!existing) throw new NotFoundException();
       if (existing.userId !== meta.actorUserId) {
@@ -175,9 +189,9 @@ export class MedicationsService {
       }
       // No deletedAt column on Medication yet — for now mark status=completed,
       // a future schema addition will introduce a real soft-delete column.
-      // A medicine that has already ended keeps how and when it did.
+      // A medicine that has already ended keeps how it did.
       if (existing.status !== "completed" && existing.status !== "stopped") {
-        const stopDate = toStoredDate(today());
+        const stopDate = endWhenRemoved(existing.stopDate);
         await tx.medication.update({
           where: { id },
           select: { id: true },
@@ -222,8 +236,67 @@ export class MedicationsService {
   }
 }
 
-function stripUndef<T extends Record<string, unknown>>(obj: T): Prisma.JsonObject {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[k] = v;
-  return out as Prisma.JsonObject;
+type Existing = {
+  name: string;
+  status: string;
+  stopDate: Date | null;
+  doseText: string | null;
+  doseValue: number | null;
+  doseUnit: string | null;
+};
+
+/**
+ * What no longer fits once `dto` is saved, set to nothing. The rest of a record may not
+ * say something else than what was changed: an export would send both.
+ */
+function outdatedBy(dto: UpdateMedicationDto, existing: Existing) {
+  const newStatus = dto.status !== existing.status && dto.status;
+  const wasOver = existing.status !== "active" && existing.status !== "paused";
+  const outdatedEnd =
+    ((newStatus === "active" || (newStatus === "paused" && wasOver)) &&
+      endWhenBack(existing.stopDate)) ||
+    ((newStatus === "completed" || newStatus === "stopped") && endWhenOver(existing.stopDate));
+  return {
+    ...(dto.name !== undefined && dto.name !== existing.name && { ...NO_CODE, genericName: null }),
+    ...(outdatedEnd && {
+      stopDate: outdatedEnd.date,
+      stopDatePrecision: outdatedEnd.precision,
+    }),
+  };
 }
+
+type Dose = { doseText?: string | null; doseValue?: number | null; doseUnit?: string | null };
+
+/**
+ * What to save of the dose. A record never has a text and a coded dose that disagree,
+ * and never loses a dose unless another comes: both could reach a doctor. A text and a
+ * coded dose that come together are saved as they are.
+ */
+function changedDose(dto: UpdateMedicationDto, existing: Existing): Dose {
+  const { doseText, doseValue, doseUnit } = dto;
+  const text = visible(doseText);
+  if (text !== null && text !== visible(existing.doseText)) {
+    return { doseText, doseValue: doseValue ?? null, doseUnit: doseUnit ?? null };
+  }
+  const sent = { doseText, doseValue, doseUnit };
+  if (text !== null && doseValue !== undefined && visible(doseUnit) !== null) return sent;
+
+  const value = doseValue ?? existing.doseValue;
+  const unit = visible(doseUnit ?? existing.doseUnit);
+  const isCoded = value !== null && unit !== null;
+  if (value !== existing.doseValue || unit !== visible(existing.doseUnit)) {
+    if (!isCoded) {
+      throw refused(doseValue === undefined ? "doseUnit" : "doseValue", "send a number and a unit");
+    }
+    return { doseText: null, doseValue: value, doseUnit: unit };
+  }
+  if (doseText !== undefined && text === null && visible(existing.doseText) !== null && !isCoded) {
+    throw refused("doseText", "send another dose");
+  }
+  return sent;
+}
+
+const visible = (text: string | null | undefined) => (text && isVisible(text) ? text.trim() : null);
+
+const refused = (field: keyof Dose, message: string) =>
+  new ZodError([{ code: "custom", path: [field], message, input: undefined }]);

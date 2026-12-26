@@ -53,7 +53,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A signed-in user: `UserDbService.run(userId, (tx) => …)`. It is the only way to query. Row-level security limits each query to that user's rows, and no user means no rows.
 - Steps that involve another person's rows, such as accepting an invite or reading a relative's name: a function in the `app` schema (`SELECT … FROM app.relatives()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
 - The tests in `tests/invariants` fail until every new table has a fixture, every new or changed policy is in the reviewed list, and every route that takes an ID, a query or a body has an entry. A new ID field in an existing query or body is not noticed, so add its check by hand.
-- Before a user is known (`auth/`) and the readiness check (`health/`): `SystemDbService`. ESLint and Nest modules keep it out of the rest of the API.
+- Before a user is known (`auth/`), the readiness check (`health/`) and the sweep, which works for nobody in particular (`sweep/`): `SystemDbService`. Its database role can't reach health data. The sweep gets the IDs of waiting documents from functions in the database that show nothing else. ESLint and Nest modules keep it out of the rest of the API.
 - The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to. Each user must belong to its own group role (`familia_app` or `familia_system`) and to no other one of ours.
 - Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
 - Call file storage, queues and email outside `run`.
@@ -87,12 +87,22 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `X-Device-Id` and the `__Host-device` cookie only decide whether to send the new-device email. They never give access.
 - `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
 
+## Doctor packet
+
+- Everything in it that a person or another system wrote goes through `printable()` in `src/exports/printable.ts`. The font has Latin, Greek and Cyrillic letters and the usual medical signs. Other text is refused with 422 `packet_unprintable_text`, the `field`, the `characters`, for a record the name of the `entry`, and a `message` to show, and nothing goes into the activity log. For a name, there is a line to write it by hand.
+- Every page ends with the name, the birth date and "Page 1 of 3", and no entry runs over two pages.
+- Test it with the text of the finished file (`tests/support/pdf.ts`), not with what the code asked to print.
+
 ## When something fails
 
 - Consent is decided in the API itself (`@familia/consent-engine`), with no other service.
 - A change and its audit entry are one transaction, so neither is saved without the other.
 - Errors never show a stack trace. See `src/common/exceptions.filter.ts`.
 - A document is saved even if the queue or its worker is down.
+- Every 10 minutes each API server looks for what a stop in the middle of an upload has left (`src/sweep`). Any number of servers can do so at once.
+  - A document that has waited to be read for 10 minutes and has no job gets a new one, at most 5 times. After that, or a day after its job was added, the person sees that it could not be read. While Redis is down no turns are used.
+  - A file is stored after a row in `PendingUpload`, which goes away together with saving the document. If the row is still there a day later, the file has no document, and the sweep deletes both. It never deletes a file it has no row for, such as one from before this table.
+  - It logs counts only: `requeued`, `gave_up`, `failed` for documents that gave an error, `files_deleted`, and `files_left` for files that could not be deleted. If `files_left` keeps coming back, check the API's right to delete from the bucket.
 
 ## Local
 
@@ -101,6 +111,10 @@ cp .env.example .env
 pnpm prisma:migrate:dev
 pnpm dev
 ```
+
+If migrating stops with P3009 about `20260427013000_rls_per_user`, that migration failed here before it got a later number. Drop the database and start again, or keep what is in it: `pnpm exec prisma migrate resolve --rolled-back 20260427013000_rls_per_user`, then migrate again.
+
+Recreate a development or test database that ran this branch's migrations on or before 26 December 2026. `20261227020000_scrub_audit_names`, `20261227060000_connect_only` and `20261227080000_document_sweep` were corrected in place that day. `prisma migrate deploy` does not run them again, but still reports success.
 
 ## Tests
 

@@ -8,7 +8,10 @@ import { PrismaClient } from "@prisma/client";
  * readiness check. It is not limited to one user, so its database role can only
  * reach accounts, sessions and sign-in codes, never health data.
  *
- * Only `auth/` and `health/` may use it. Everything else uses UserDbService.
+ * The sweep, which works for nobody in particular, uses it too. It gets the IDs of
+ * documents that wait, through functions in the database that show nothing else.
+ *
+ * Only `auth/`, `health/` and `sweep/` may use it. Everything else uses UserDbService.
  */
 @Injectable()
 export class SystemDbService extends PrismaClient implements OnModuleInit, OnModuleDestroy {

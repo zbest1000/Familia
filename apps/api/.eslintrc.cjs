@@ -3,7 +3,7 @@
 // tests/import-rules.test.ts lists what these rules must reject and allow.
 const USE_RUN = "Query through UserDbService.run, which limits every query to one user.";
 const SIGN_IN_ONLY =
-  "Only auth/ and health/ may use the sign-in connection. Use UserDbService.run.";
+  "Only auth/, health/ and sweep/ may use the sign-in connection. Use UserDbService.run.";
 const KEEP_PRIVATE = "Use this here, but do not export it, rename it or pass it on.";
 
 const PRISMA_CLIENT = {
@@ -79,7 +79,7 @@ module.exports = {
   },
   overrides: [
     {
-      files: ["src/auth/**/*.ts", "src/health/**/*.ts"],
+      files: ["src/auth/**/*.ts", "src/health/**/*.ts", "src/sweep/**/*.ts"],
       rules: {
         "no-restricted-imports": ["error", { paths: [PRISMA_CLIENT], patterns: [PRISMA_SUBPATHS] }],
         "no-restricted-syntax": [

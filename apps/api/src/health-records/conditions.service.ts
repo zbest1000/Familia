@@ -7,8 +7,9 @@ import { ConsentService } from "../consent/consent.service";
 
 import { auditedRead } from "./audited-read";
 import { NewConditionDto, UpdateConditionDto } from "./dto";
+import { endWhenBack, endWhenOver, endWhenRemoved, NO_CODE, stripUndef } from "./partial-change";
 import { CONDITION_SELECT, toCondition } from "./record-rows";
-import { toStoredDate, today } from "./stored-date";
+import { toStoredDate } from "./stored-date";
 
 import type { Prisma } from "@prisma/client";
 
@@ -101,7 +102,7 @@ export class ConditionsService {
     return this.db.run(meta.actorUserId, async (tx) => {
       const existing = await tx.condition.findUnique({
         where: { id },
-        select: { userId: true },
+        select: { userId: true, name: true, status: true, resolvedDate: true },
       });
       if (!existing) throw new NotFoundException();
       if (existing.userId !== meta.actorUserId) {
@@ -109,21 +110,33 @@ export class ConditionsService {
       }
       const onset = toStoredDate(dto.onset);
       const resolved = toStoredDate(dto.resolved);
+      const newStatus = dto.status !== existing.status && dto.status;
+      const outdatedEnd =
+        (newStatus === "active" && endWhenBack(existing.resolvedDate)) ||
+        (newStatus === "resolved" && endWhenOver(existing.resolvedDate));
       const updated = await tx.condition.update({
         where: { id },
         select: CONDITION_SELECT,
-        data: stripUndef({
-          name: dto.name,
-          codeSystem: dto.codeSystem,
-          code: dto.code,
-          status: dto.status,
-          onsetDate: onset.date,
-          onsetDatePrecision: onset.precision,
-          resolvedDate: resolved.date,
-          resolvedDatePrecision: resolved.precision,
-          severity: dto.severity,
-          notes: dto.notes,
-        }),
+        data: {
+          // What no longer fits once this is saved
+          ...(dto.name !== undefined && dto.name !== existing.name && NO_CODE),
+          ...(outdatedEnd && {
+            resolvedDate: outdatedEnd.date,
+            resolvedDatePrecision: outdatedEnd.precision,
+          }),
+          ...stripUndef({
+            name: dto.name,
+            codeSystem: dto.codeSystem,
+            code: dto.code,
+            status: dto.status,
+            onsetDate: onset.date,
+            onsetDatePrecision: onset.precision,
+            resolvedDate: resolved.date,
+            resolvedDatePrecision: resolved.precision,
+            severity: dto.severity,
+            notes: dto.notes,
+          }),
+        },
       });
 
       await this.audit.write(
@@ -156,10 +169,7 @@ export class ConditionsService {
         throw new ForbiddenException("you can only delete your own records");
       }
       if (existing.status !== "resolved") {
-        // One that is inactive or in remission has ended: keep the date it was given.
-        const hasEnded = existing.status === "inactive" || existing.status === "in_remission";
-        const keepsDate = hasEnded && existing.resolvedDate !== null;
-        const resolved = toStoredDate(keepsDate ? undefined : today());
+        const resolved = endWhenRemoved(existing.resolvedDate);
         await tx.condition.update({
           where: { id },
           select: { id: true },
@@ -207,10 +217,4 @@ export class ConditionsService {
 // The trail names dates by their column. "resolved" alone would read as a status.
 function toAuditKey(key: string): string {
   return key === "onset" || key === "resolved" ? `${key}Date` : key;
-}
-
-function stripUndef<T extends Record<string, unknown>>(obj: T): Prisma.JsonObject {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[k] = v;
-  return out as Prisma.JsonObject;
 }

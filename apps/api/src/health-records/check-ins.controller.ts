@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
 import { requestMeta } from "../common/request-meta";
@@ -7,6 +8,10 @@ import { CheckInsService, NewCheckInDto } from "./check-ins.service";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
+
+const ListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(30),
+});
 
 @UseGuards(AuthGuard)
 @Controller("health/check-ins")
@@ -20,9 +25,9 @@ export class CheckInsController {
   }
 
   @Get()
-  async list(@CurrentUser() me: RequestUser, @Req() req: Request, @Query("limit") limit?: string) {
-    const n = limit ? Math.min(Math.max(Number.parseInt(limit, 10), 1), 200) : 30;
-    return this.checkIns.list(me.userId, n, { clientIp: requestMeta(req).ipAddress });
+  async list(@CurrentUser() me: RequestUser, @Req() req: Request, @Query() query: unknown) {
+    const { limit } = ListQuery.parse(query);
+    return this.checkIns.list(me.userId, limit, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Get("latest")

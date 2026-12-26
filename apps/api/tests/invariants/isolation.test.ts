@@ -134,6 +134,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.medication.create({ data })).id;
   },
+  PendingUpload: async (u) => {
+    const data = { storageKey: `users/${u.userId}/documents/${secretOf(u)}`, userId: u.userId };
+    return (await owner.pendingUpload.create({ data })).storageKey;
+  },
   Profile: async (u) => {
     const data = { ownerUserId: u.userId, kind: "minor", displayName: secretOf(u) };
     return (await owner.profile.create({ data })).id;
@@ -270,6 +274,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   FamilyRelationship: "userId",
   Immunization: "userId",
   Medication: "userId",
+  PendingUpload: "userId",
   Profile: "ownerUserId",
   ProfileCoManager: "userId",
   RecoveryCode: "userId",
@@ -382,6 +387,13 @@ function touches(
   );
 }
 
+function idColumnOf(model: Prisma.ModelName): string {
+  const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
+  const column = fields?.find((field) => field.isId)?.name;
+  if (!column) throw new Error(`${model} has no ID column`);
+  return column;
+}
+
 /** A column that any date can go in, so that every row can be updated. */
 function dateColumnOf(model: Prisma.ModelName): string {
   const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
@@ -399,7 +411,7 @@ async function reachAsAnotherUser(model: Prisma.ModelName, options = { connected
   // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
   const fixture = ISOLATION_FIXTURES[model];
   const [idOfA, idOfB] = [await fixture(a), await fixture(b)];
-  const key = model === "AuditEntry" ? "eventId" : "id";
+  const key = idColumnOf(model);
   const where = { [key]: idOfB };
   const readAsOwner = () => table(owner, model).findMany({ where });
 
@@ -501,6 +513,13 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     deletes: BY_GRANT,
   },
   AuthChallenge: NOTHING,
+  // An upload is never changed by the app: saved or not, its row goes away.
+  PendingUpload: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
   RecoveryCode: NOTHING,
   Session: NOTHING,
   TotpCredential: NOTHING,

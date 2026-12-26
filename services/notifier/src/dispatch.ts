@@ -2,8 +2,8 @@ export type NotificationJob = {
   channel: "push" | "email";
   recipientUserId: string;
   copyKey: string;
-  copyVars?: Record<string, string | number>;
-  // No medical content here. See docs/04 §8.
+  // No medical content here, and no name: the queue is outside of the database and its
+  // access rules. See docs/04 §8.
 };
 
 /**

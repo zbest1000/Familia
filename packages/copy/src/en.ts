@@ -593,6 +593,36 @@ export const en = {
   "packet.nothingOnFile": "None on file.",
   "packet.nothingCurrent": "No current entries.",
   "packet.notIncluded": "Not included in this packet.",
+  // Its lists, which also hold what is paused, in remission or not stated
+  "packet.medications": "Current medications",
+  "packet.conditions": "Current conditions",
+  "packet.doseWithoutUnit": "{value} (unit not stated)",
+  // For a name in letters that the file can't show. Nobody can change their name yet.
+  "packet.nameByHand":
+    "Name: ______________________________ (Please write it here. This file can't show its letters.)",
+  // At the foot of every page, so that a loose one still says whose it is
+  "packet.dateOfBirth": "Date of birth: {date}",
+  "packet.nameByHandShort": "Name: ______________________________",
+  "packet.page": "Page {page} of {pages}",
+  // Instead of a packet, when a record has letters that the file can't show
+  "packet.unprintable":
+    "The packet can't show these characters: {characters}. They are in {field}.",
+  "packet.unprintableReason":
+    "The packet can't show these characters: {characters}. They are in {field}. Write it in Latin, Greek or Cyrillic letters, or leave it empty.",
+  // Nobody can change a saved record on the website yet, so say what does work
+  "packet.unprintableMedication":
+    'The packet can\'t show these characters: {characters}. They are in {field}: "{entry}". To make the packet without it, leave out your medications.',
+  "packet.unprintableCondition":
+    'The packet can\'t show these characters: {characters}. They are in {field}: "{entry}". To make the packet without it, leave out your conditions.',
+  "packet.field.reason": "the reason for this packet",
+  "packet.field.user.bloodType": "your blood type",
+  "packet.field.medication.name": "the name of a medication",
+  "packet.field.medication.doseText": "the dose of a medication",
+  "packet.field.medication.doseUnit": "the unit of a dose",
+  "packet.field.medication.route": "how you take a medication",
+  "packet.field.medication.frequencyText": "how often you take a medication",
+  "packet.field.medication.reason": "what a medication is for",
+  "packet.field.condition.name": "the name of a condition",
 
   // Marks beside a name in a list of records
   "record.reportedByPatient": "reported by patient",

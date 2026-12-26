@@ -1,6 +1,8 @@
 import { PartialDate } from "@familia/domain";
 import { z } from "zod";
 
+import { visibleText } from "../common/visible-text";
+
 // How much of a date is known, or null when it is not known. Older clients send
 // a plain "YYYY-MM-DD", "YYYY-MM" or "YYYY", which says as much by its length.
 const DateInput = z
@@ -21,7 +23,7 @@ const standardCode = {
 // The "active" default belongs to creation only. Zod applies defaults inside
 // `.partial()` too, so an update schema carrying it would reset the status.
 const MedicationFields = z.object({
-  name: z.string().min(1).max(200),
+  name: visibleText(200),
   genericName: z.string().max(200).optional(),
   ...standardCode,
   doseValue: z.number().nonnegative().optional(),
@@ -46,7 +48,7 @@ export const UpdateMedicationDto = MedicationFields.partial();
 export type UpdateMedicationDto = z.infer<typeof UpdateMedicationDto>;
 
 const ConditionFields = z.object({
-  name: z.string().min(1).max(200),
+  name: visibleText(200),
   ...standardCode,
   status: z.enum(["active", "inactive", "resolved", "in_remission", "unknown"]),
   onset: DateInput,

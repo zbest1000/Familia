@@ -20,6 +20,9 @@
 //   - OTEL_TRACES_SAMPLER_ARG (default: 1.0; cluster ConfigMap drops to 0.1
 //     in prod so traces don't drown the backend)
 
+//
+// What may be sent is listed in ./harmless.ts. Everything else is dropped.
+
 export { assertRestrictedDatabaseUser } from "./database-user.js";
 export { assertStorageSettings, mustBeSafe, redisUrl } from "./server-settings.js";
 
@@ -27,8 +30,11 @@ import { diag, DiagConsoleLogger, DiagLogLevel } from "@opentelemetry/api";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { envDetector } from "@opentelemetry/resources";
 import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { NodeSDK } from "@opentelemetry/sdk-node";
+
+import { exportOnlyHarmless, onlyHarmlessAttributes } from "./harmless.js";
 
 let sdkInstance: NodeSDK | null = null;
 
@@ -78,7 +84,16 @@ export function startObservability(opts?: {
     .join(",");
 
   const sdk = new NodeSDK({
-    traceExporter: new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
+    // Only the attributes set above. The other detectors add the command line and
+    // the name of the machine and of the user who runs it.
+    resourceDetectors: [envDetector],
+    traceExporter: exportOnlyHarmless(new OTLPTraceExporter({ url: `${endpoint}/v1/traces` })),
+    views: [{ instrumentName: "*", attributesProcessors: [onlyHarmlessAttributes] }],
+    // Without this, the SDK sends every log line to the same endpoint.
+    logRecordProcessors: [],
+    // Trace headers of a request are ignored, and none are sent on: a visitor can
+    // write anything into them.
+    textMapPropagator: null,
     metricReaders: [
       new PeriodicExportingMetricReader({
         exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` }),
@@ -92,6 +107,7 @@ export function startObservability(opts?: {
         // pino auto-injects trace_id + span_id into every log record →
         // logs in the backend correlate with the spans they were emitted under
         "@opentelemetry/instrumentation-pino": {
+          disableLogSending: true,
           logHook: (_span: unknown, record: Record<string, unknown>) => {
             record["service.name"] = serviceName;
           },

@@ -37,6 +37,9 @@ export function fromStoredDate(date: Date | null, precision: string): PartialDat
   };
 }
 
+/** Whether all of it is still to come. This year is not, whatever day was meant. */
+export const isInFuture = (date: Date): boolean => date.getTime() > Date.now();
+
 export function today(): PartialDate {
   return { value: new Date().toISOString().slice(0, 10), precision: "day" };
 }

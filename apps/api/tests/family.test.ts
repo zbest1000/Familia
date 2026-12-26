@@ -5,6 +5,8 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../src/common/user-db.service";
+import { AlertsService } from "../src/family/alerts.service";
+import { FamilyService } from "../src/family/family.service";
 import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
@@ -251,6 +253,70 @@ it("does not tell the sender an invite was answered when it had just expired", a
   const { status, body: answer } = await revoke;
   expect(status).toBe(409);
   expect(answer.message).toBe("this invite is no longer open");
+});
+
+describe("an alert while the other person removes the sender", () => {
+  const alertTo = (from: TestUser, to: TestUser) =>
+    as(from, "post", "/family/alerts").send({
+      type: "general_health_update",
+      topic: "Zebrafever",
+      recipientUserIds: [to.userId],
+    });
+  const refusal = ({ userId }: TestUser) =>
+    `no deliverable recipients (skipped: ${userId}:no_relationship)`;
+
+  it("is refused as at any other time", async () => {
+    const [one, two] = await pair("remove-first", ["cousin", "cousin"]);
+    const { id } = await owner.familyRelationship.findFirstOrThrow({
+      where: { userId: two.userId },
+    });
+    // Removed, but the change is not saved yet when the alert is sent.
+    const { sent } = await owner.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_user_id', ${two.userId}, true)`;
+      await tx.$queryRaw`SELECT app.remove_family_relationship(${id}, 'cousin')`;
+      const sent = alertTo(one, two).then((res) => res);
+      await waitUntilBlocked(owner, 1);
+      return { sent };
+    });
+    const during = await sent;
+    expect([during.status, during.body.message]).toEqual([403, refusal(two)]);
+    const after = await alertTo(one, two);
+    expect(after.body).toEqual(during.body);
+    expect(await owner.alert.count({ where: { senderUserId: one.userId } })).toBe(0);
+  });
+
+  it("is sent or refused, whichever comes first", async () => {
+    // Without a limit on requests: what is tested here is the database.
+    const service = app.get(FamilyService, { strict: false });
+    const alerts = app.get(AlertsService, { strict: false });
+    const dto = { type: "general_health_update", topic: "Zebrafever" } as const;
+    const outcomes: string[] = [];
+    for (let round = 0; round < 25; round++) {
+      const [one, two] = await pair(`race-${round}`, ["cousin", "cousin"]);
+      const { id } = await owner.familyRelationship.findFirstOrThrow({
+        where: { userId: two.userId },
+      });
+      const send = () =>
+        alerts
+          .send(
+            { ...dto, recipientUserIds: [two.userId], disclosureMode: "identified" },
+            { actorUserId: one.userId },
+          )
+          .then(
+            () => "sent",
+            (err: Error) => (err.message === refusal(two) ? "refused" : err.message),
+          );
+      const [, ...sent] = await Promise.all([
+        service.removeRelationship(id, { actorUserId: two.userId }),
+        send(),
+        send(),
+        send(),
+      ]);
+      outcomes.push(...sent);
+    }
+    expect(outcomes.filter((outcome) => outcome !== "sent" && outcome !== "refused")).toEqual([]);
+    expect(outcomes).toContain("refused");
+  });
 });
 
 /** Two new people. With `types`, connected: what the second is to the first, and back. */

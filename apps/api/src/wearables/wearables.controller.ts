@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
 import { requestMeta } from "../common/request-meta";
+import { visibleText } from "../common/visible-text";
 
 import { WearablesService } from "./wearables.service";
 
@@ -11,7 +12,7 @@ import type { Request } from "express";
 
 const Sample = z.object({
   source: z.enum(["apple_health", "google_health_connect", "fitbit", "garmin", "oura", "manual"]),
-  metric: z.string().min(1).max(60),
+  metric: visibleText(60),
   value: z.number(),
   unit: z.string().max(20).optional(),
   capturedAt: z.iso.datetime(),
@@ -19,6 +20,10 @@ const Sample = z.object({
 
 const IngestDto = z.object({
   samples: z.array(Sample).min(1).max(1000),
+});
+
+const SummaryQuery = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(7),
 });
 
 @UseGuards(AuthGuard)
@@ -36,12 +41,8 @@ export class WearablesController {
   }
 
   @Get("summary")
-  async summary(
-    @CurrentUser() me: RequestUser,
-    @Req() req: Request,
-    @Query("days") daysQ?: string,
-  ) {
-    const days = daysQ ? Math.min(Math.max(Number.parseInt(daysQ, 10), 1), 90) : 7;
+  async summary(@CurrentUser() me: RequestUser, @Req() req: Request, @Query() query: unknown) {
+    const { days } = SummaryQuery.parse(query);
     return this.wearables.summary(me.userId, days, { clientIp: requestMeta(req).ipAddress });
   }
 }
