@@ -32,6 +32,7 @@ Platform order (owner's decision): **web first, then phone app, then name.**
 - Get reminded about medication, refills, appointments and checkups.
 - Open emergency information quickly, including offline.
 - Close the known security gaps before real health data is stored.
+- Speak the hospital standard, HL7 FHIR, from the first release, so records can come in and go out without rebuilding the app. The owner has said this is very important.
 
 ## 3. Non-goals for part 1
 
@@ -166,7 +167,7 @@ Statuses: `overdue`, `due` (within 60 days), `upcoming`, `up_to_date`, `discuss`
 ### 7.5 Insurance
 
 - Several plans are allowed: medical, dental, vision, pharmacy, other. One per type is primary.
-- Each holds front and back card photos, insurer, plan name, member ID, group number, pharmacy numbers (BIN, PCN), phone numbers, dates, and optional user-entered benefits: deductible, out-of-pocket maximum and copays, plus attached plan documents.
+- Each holds front and back card photos, insurer, plan name, policy holder and the user's relationship to them, member ID, group number, pharmacy numbers (BIN, PCN), phone numbers, dates, and optional user-entered benefits: deductible, out-of-pocket maximum and copays, plus attached plan documents.
 - Card details are typed by the user; no automatic reading in part 1.
 - The member ID is masked in lists, with tap to reveal. Cards can be shown full-screen.
 - Benefits are labelled "Entered by you. Check with your insurer."
@@ -233,12 +234,31 @@ New shared package `packages/checkups`: rules and the schedule function, with no
 
 ### Health data standard: HL7 FHIR
 
-The owner pointed to [HL7 FHIR](https://hl7.org/fhir/), the standard hospitals use to exchange health records. Part 1 keeps its own Postgres tables and does not run a FHIR server **[call]**: the app needs things FHIR does not aim to cover simply, such as reminders and screening answers. Instead, every clinical record is built so it converts to and from FHIR without loss.
+The owner pointed to [HL7 FHIR](https://hl7.org/fhir/), the standard hospitals use to exchange health records. Part 1 keeps its own Postgres tables and does not run a FHIR server **[call]**: the app needs things FHIR does not aim to cover simply, such as reminders and screening answers. Instead, FHIR shapes the records from step 1: no clinical record type is finished until it converts to valid FHIR and back with everything the user entered intact.
 
 - **Version [call]:** FHIR R4 with the US Core profiles. R5 is the newest FHIR release, but US Core (9.0.0 is current) is still based on R4, and US certification rules for [patient-access connections](https://healthit.gov/test-method/standardized-api-patient-and-population-services) reference US Core 6.1.0. Hospitals will be on different US Core versions, so import must accept more than one. The mapping lives in one shared package so a later version can be added beside it.
 - **Every clinical record stores:** an optional standard code and its code system (SNOMED CT or ICD-10 for conditions, RxNorm for medications, LOINC for results, CVX for vaccines), where it came from, the source system's record ID, and when it was last updated there. In part 1 users type plain names and codes stay empty unless known. No licensed code set is needed.
 - **Imported and user-entered data stay distinguishable**, and an import in part 2 never silently overwrites what the user typed.
-- **Export** is a FHIR R4 bundle, checked in automated tests with a FHIR validator.
+- **Imported records keep their original FHIR copy** beside our version, because hospitals send more detail than the app displays. Nothing is discarded.
+- **Export** is a FHIR R4 bundle, checked in automated tests with a FHIR validator. It follows the [International Patient Summary](https://hl7.org/fhir/uv/ips/) where the data allows, a FHIR format made for giving one person's key health information to any clinician.
+- **Sharing by QR:** the part 1 emergency QR opens a normal web page, because an emergency responder may have nothing but a phone camera. Part 6 (doctor access) adds [SMART Health Links](https://hl7.org/fhir/uv/smart-health-cards-and-links/), the FHIR standard for sharing records by QR or link with clinical systems **[call]**.
+
+**Gaps found by checking the current records against FHIR R4 and US Core, all fixed in part 1:**
+
+| Record             | What must be added                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| Condition          | Whether it was confirmed by a clinician or reported by the user; date recorded               |
+| Allergy            | Active or resolved status; confirmed or user-reported                                        |
+| Vaccine            | Status (given or not given); an explicit "date unknown"                                      |
+| Medication         | Marked as user-reported; our `paused` maps to FHIR `on-hold`                                 |
+| Visit              | Status and setting (clinic, emergency, hospital, virtual)                                    |
+| Result             | Status (preliminary, final, corrected); standard units (UCUM) beside the text the user typed |
+| Insurance          | Policy holder and the user's relationship to them (self, spouse, child, other)               |
+| Family history     | Stored per relative, with relationship and condition, not as one yes/no answer               |
+| Smoking            | Status with the date it was answered                                                         |
+| Pregnancy (part 3) | FHIR already defines pregnancy status and intent records; part 3 uses them                   |
+
+Every FHIR status field with a fixed list of allowed values has a tested mapping. An unknown value is kept as unknown and never guessed.
 
 **Record import (part 2) direction.** Not a part 1 dependency. The owner supplied the candidates; their claims below are not yet verified.
 
@@ -303,7 +323,7 @@ Import sits behind one internal interface so the provider can change without tou
 
 ## 12. Delivery order
 
-1. Security, sessions, account protection and test foundation; hide family
+1. Security, sessions, account protection, FHIR mapping and test foundation; hide family
 2. New layout, onboarding, health profile, allergies, vaccines
 3. Checkups
 4. Care team, appointments, medication schedules, reminders
