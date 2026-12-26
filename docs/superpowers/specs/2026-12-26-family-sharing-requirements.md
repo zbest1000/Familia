@@ -9,6 +9,18 @@ Status: owner's requests of 2026-12-26 plus proposals. Not designed or approved 
 3. Name and age are not part of that choice. **[call]** Read as: people who are connected always see each other's name and age; everything else is a choice.
 4. **Family is a feature in its own right and is not hidden** (later the same day). This replaces the decision to hide it until part 7.
 5. Onboarding lets a user create a family or join one, with a link or by scanning a code. **[call]** The code is a QR code that holds the same link. Joining and creating can both be skipped, and done later.
+6. **Joining a family connects the person to everyone in it** (owner). All members see each other's name and age, and nothing else until someone chooses to share it.
+
+## Creating and joining a family (proposal, not approved)
+
+- **[call]** Creating a family needs only a name for it. The creator gets a link and a QR code with the same content. The link has a random token, ends after 7 days, and can be replaced or switched off at any time.
+- **[call]** The creator approves each person who asks to join, because a photo of the code can reach anyone. The creator can let another member approve too.
+- **[call]** Before joining, a person sees the family's name, who invited them and how many members it has. Names of the members appear only after the approval.
+- **[call]** Before confirming, the app says that every member will see their name and age, now and for people who join later.
+- **[call]** A person can be in several families, such as their own and their partner's. The families do not see each other, and nobody sees that someone is in another one.
+- **[call]** Anyone can leave at any time. The others see that the person is no longer a member, without a reason. The creator can remove someone, and must hand over the family before leaving it.
+- **[call]** If a member has blocked someone, the app must not put them in one family without a warning to the person who blocked. How to do that without revealing the block is open.
+- How a person is related to the others is asked after joining, is optional, and can be "not sure".
 
 ## Sharing rules
 
@@ -30,7 +42,7 @@ Status: owner's requests of 2026-12-26 plus proposals. Not designed or approved 
 - A living person appears with an account only after accepting. Both sides confirm the relationship.
 - A relative without an account can be added as a private note visible only to the person who added it.
 - People who have died can be marked respectfully and send no reminders.
-- **[call]** Each person sees only their own connections. Showing a relative's other relatives needs that relative's agreement.
+- Members of the same family see each other in the tree. **[call]** Relatives outside that family are shown only to the person who is connected to them.
 - Either side can disconnect at any time, without a notice that names a reason.
 - A list view does the same job for screen readers and small phones.
 
