@@ -19,6 +19,7 @@ const LINKS: [string, CopyKey][] = [
   ["/packet", "nav.packet"],
   ["/audit", "nav.activity"],
   ["/me/sessions", "sessions.title"],
+  ["/me/security", "secondStep.title"],
 ];
 
 const FAMILY_LINKS: [string, CopyKey][] = [
@@ -87,7 +88,7 @@ export default function HomePage() {
         </button>
       </div>
       {signOutFailed ? (
-        <Text role="alert" className="mt-1 text-right text-sm text-red-600">
+        <Text role="alert" emphasis="error" className="mt-1 text-right text-sm">
           {t("en", "auth.signOutFailed")}
         </Text>
       ) : null}

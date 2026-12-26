@@ -58,6 +58,7 @@ const config: ViteUserConfig = {
     env: {
       JWT_SECRET: randomBytes(32).toString("hex"),
       OTP_SECRET: randomBytes(32).toString("hex"),
+      FIELD_KEYS: `test:${randomBytes(32).toString("base64")}`,
       // Empty values win over a developer's .env, so tests can never send real
       // email or write to a real storage bucket.
       AWS_ACCESS_KEY_ID: "",

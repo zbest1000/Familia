@@ -2,7 +2,7 @@
 // Translations live in src/<locale>.ts. The default locale is en.
 // See docs/04_VOICE_AND_TONE.md for principles.
 
-import { APP_NAME } from "./app-name.js";
+import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
 import { en } from "./en.js";
 
 export type Locale = "en";
@@ -25,4 +25,4 @@ export function t(locale: Locale, key: CopyKey, vars?: Record<string, string | n
   );
 }
 
-export { APP_NAME, en };
+export { APP_NAME, APP_NAME_IN_FILES, en };

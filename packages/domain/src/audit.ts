@@ -10,6 +10,7 @@ export const AuditEventType = z.enum([
   "auth.mfa_enrolled",
   "auth.session_revoked",
   "auth.recovery_requested",
+  "auth.identity_confirmed",
 
   "user.created",
   "user.updated",
@@ -73,6 +74,9 @@ export const AuditEventType = z.enum([
   "security.new_device_signin",
   "security.password_changed",
   "security.mfa_changed",
+  "security.recovery_code_used",
+  "security.recovery_codes_replaced",
+  "security.second_step_guessed",
   "security.signout_everywhere",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventType>;

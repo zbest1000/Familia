@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decryptField, encryptField } from "../src/index.js";
+import { assertFieldKeys, decryptField, encryptField } from "../src/index.js";
 
 const KEY_A = randomBytes(32).toString("base64");
 const KEY_B = randomBytes(32).toString("base64");
@@ -71,6 +71,26 @@ describe("round trip", () => {
 
   it("refuses text that UTF-8 would silently change", () => {
     expect(() => encryptField("bad \ud800 text", CONTEXT)).toThrow(/not valid Unicode/);
+  });
+});
+
+describe("context", () => {
+  // Without one, a value would decrypt wherever someone copies it.
+  it.each([
+    ["empty", ""],
+    ["only spaces", "  "],
+    ["undefined", undefined],
+    ["null", null],
+    ["a number", 7],
+    ["an object", {}],
+  ])("throws when it is %s", (_name, context) => {
+    const value = encryptField(PLAIN, CONTEXT);
+    for (const run of [
+      () => encryptField(PLAIN, context as string),
+      () => decryptField(value, context as string),
+    ]) {
+      expect(errorFrom(run).message).toBe("A context is required: say which column and owner");
+    }
   });
 });
 
@@ -179,6 +199,10 @@ describe("key rotation", () => {
 });
 
 describe("FIELD_KEYS", () => {
+  it("can be checked before anything is encrypted", () => {
+    expect(() => assertFieldKeys()).not.toThrow();
+  });
+
   const SHORT_KEY = randomBytes(31).toString("base64");
   const LONG_KEY = randomBytes(33).toString("base64");
 
@@ -188,6 +212,7 @@ describe("FIELD_KEYS", () => {
   ])("throws when it is %s", (_name, keys) => {
     const value = encryptField(PLAIN, CONTEXT);
     vi.stubEnv("FIELD_KEYS", keys);
+    expect(() => assertFieldKeys()).toThrow("FIELD_KEYS is not set");
     expect(() => encryptField(PLAIN, CONTEXT)).toThrow("FIELD_KEYS is not set");
     expect(() => decryptField(value, CONTEXT)).toThrow("FIELD_KEYS is not set");
   });
@@ -212,7 +237,11 @@ describe("FIELD_KEYS", () => {
   ])("rejects %s without leaking keys or plaintext", (_name, keys) => {
     const value = encryptField(PLAIN, CONTEXT);
     vi.stubEnv("FIELD_KEYS", keys);
-    for (const run of [() => encryptField(PLAIN, CONTEXT), () => decryptField(value, CONTEXT)]) {
+    for (const run of [
+      () => assertFieldKeys(),
+      () => encryptField(PLAIN, CONTEXT),
+      () => decryptField(value, CONTEXT),
+    ]) {
       const error = errorFrom(run);
       expect(error.message).toMatch(/^FIELD_KEYS entry \d+ /);
       const shown = `${error.message}\n${error.stack ?? ""}`;

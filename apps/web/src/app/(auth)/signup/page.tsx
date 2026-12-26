@@ -167,7 +167,7 @@ function SignUpForm() {
         )}
 
         {error ? (
-          <Text emphasis="secondary" className="mt-3 text-sm text-red-600">
+          <Text emphasis="error" className="mt-3 text-sm">
             {error}
           </Text>
         ) : null}

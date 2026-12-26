@@ -1,7 +1,7 @@
 import { ConfigService } from "@nestjs/config";
 import helmet from "helmet";
 
-import { secretSetting } from "./common/environment";
+import { checkFieldKeys, secretSetting } from "./common/environment";
 import { ZodExceptionFilter } from "./common/exceptions.filter";
 import { webOrigins } from "./common/web-origins";
 import { trustWebProxy } from "./common/web-proxy";
@@ -13,6 +13,7 @@ import type { NextFunction, Request, Response } from "express";
 // and error responses as production.
 export function configureApp(app: INestApplication): void {
   const config = app.get(ConfigService);
+  checkFieldKeys(config);
   app.getHttpAdapter().getInstance().set("trust proxy", trustedProxyHops(config));
   app.use(trustWebProxy(secretSetting(config, "WEB_PROXY_SECRET")));
   app.use(helmet());

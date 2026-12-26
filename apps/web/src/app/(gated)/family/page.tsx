@@ -160,7 +160,7 @@ export default function FamilyPage() {
         Your family. You decide who sees what.
       </Text>
       {error ? (
-        <Text role="alert" className="mt-4 text-sm text-red-600">
+        <Text role="alert" emphasis="error" className="mt-4 text-sm">
           {error}
         </Text>
       ) : null}

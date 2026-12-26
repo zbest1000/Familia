@@ -3,13 +3,18 @@
 import { join } from "node:path";
 
 import { ConsoleLogger, Logger } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { TotpService } from "../src/auth/totp.service";
+import { SystemDbService } from "../src/common/system-db.service";
+import { ConditionsService } from "../src/health-records/conditions.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
+import { appCode } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -108,6 +113,37 @@ it("never logs the code, email body or a condition name", async () => {
       .send({ name: "Zebra-condition-2" })
       .expect(200);
 
+    // The second step: its secret, its codes and the new-device email.
+    const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);
+    await post(
+      "/auth/totp/confirm",
+      { setupId: setup.setupId, code: appCode(setup.secret) },
+      bearer,
+    ).expect(204);
+    const signin = await post("/auth/signin/start", { email: EMAIL }).expect(200);
+    const first = await post("/auth/signin/verify", {
+      challengeId: signin.body.challengeId,
+      code: ses.lastCode(),
+    }).expect(200);
+    const [recovery = ""] = setup.recoveryCodes as string[];
+    await post("/auth/signin/second-step", {
+      challengeId: first.body.challengeId,
+      code: recovery,
+    }).expect(200);
+    await vi.waitFor(() =>
+      expect(ses.requests.filter((r) => r.subject.includes("new device"))).toHaveLength(1),
+    );
+    secrets.push(setup.secret, setup.uri, ...(setup.recoveryCodes as string[]));
+    secrets.push(...(setup.recoveryCodes as string[]).map((c) => c.replaceAll("-", "")));
+
+    // The link that undoes it: used, and then refused.
+    const link = ses.requests.map((r) => /undo-second-step#([\w-]+)/.exec(r.text)?.[1]);
+    const token = link.find(Boolean) ?? "";
+    expect(token).toHaveLength(43);
+    secrets.push(token);
+    await post("/auth/totp/undo", { token }).expect(204);
+    await post("/auth/totp/undo", { token }).expect(400);
+
     await post("/auth/signin/start", { email: "zebra-nobody@example.com" }).expect(200);
     // The email service's error names the address.
     ses.reply = "reject";
@@ -127,11 +163,131 @@ it("never logs the code, email body or a condition name", async () => {
   for (const secret of secrets) expect(logs).not.toContain(secret);
 
   const audit = await owner.auditEntry.findMany();
+  for (const secret of secrets) expect(JSON.stringify(audit)).not.toContain(secret);
   expect(audit.length).toBeGreaterThan(3);
   expect(JSON.stringify(audit)).not.toMatch(/zebra/i);
   expect(audit.find((e) => e.eventType === "record.updated")?.metadata).toEqual({
     kind: "condition",
     changedKeys: ["name"],
+  });
+});
+
+describe("an unexpected error", () => {
+  const CODE = "73914682";
+  const PLANTED = `Zebra ${EMAIL} ${CODE}`;
+  const ID = "7b7b7b7b-1111-4222-8333-444455556666"; // of a record, in the address
+  const meta = { target: [PLANTED], modelName: PLANTED, error: PLANTED, cause: PLANTED };
+  const known = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError(PLANTED, { code, clientVersion: PLANTED, meta });
+  /** Planted wherever an error can carry a value. */
+  const plant = (err: Error, more: object = {}) =>
+    Object.assign(err, { stack: `Error: ${PLANTED}\n    at ${PLANTED}`, meta }, more);
+
+  /** What the API answers and logs when `fail` happens in a request. */
+  async function failing(fail: (app: INestApplication) => Promise<never>) {
+    let res: request.Response | undefined;
+    const logs = await captureLogs({}, async (app) => {
+      vi.spyOn(app.get(TotpService), "undo").mockImplementation(() => fail(app));
+      res = await request(app.getHttpServer())
+        .post(`/auth/totp/undo?name=${encodeURIComponent(PLANTED)}`)
+        .set("X-Request-Id", PLANTED)
+        .set("User-Agent", PLANTED)
+        .send({ token: "Z".repeat(43) });
+    });
+    const lines = logs.split("\n").filter((line) => line.includes("request failed"));
+    return { logs, lines, status: res?.status, body: res?.body, id: res?.get("X-Request-Id") };
+  }
+
+  it.each([
+    ["a Prisma error", plant(known("P2002")), "PrismaClientKnownRequestError", "P2002"],
+    [
+      "a Prisma validation error",
+      plant(new Prisma.PrismaClientValidationError(PLANTED, { clientVersion: PLANTED })),
+      "PrismaClientValidationError",
+      "none",
+    ],
+    ["a plain Error", plant(new Error(PLANTED)), "Error", "none"],
+    [
+      "an Error with other names and codes",
+      plant(new Error(PLANTED), { name: PLANTED, code: CODE, constructor: { name: PLANTED } }),
+      "Error",
+      "none",
+    ],
+    [
+      "a system error",
+      plant(new Error(PLANTED), { code: "ECONNREFUSED" }),
+      "Error",
+      "ECONNREFUSED",
+    ],
+    ["something that is no Error", PLANTED, "none", "none"],
+  ])("leaves one line with no personal data: %s", async (_name, err, kind, code) => {
+    const { logs, lines, status, body, id } = await failing(() => Promise.reject(err as Error));
+    expect([status, body]).toEqual([500, { error: "internal_error" }]);
+    expect(id).toMatch(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(
+      `request failed: status=500 class=${kind} code=${code} request=${id} route=POST /auth/totp/undo`,
+    );
+    expect(logs).not.toMatch(/zebra/i);
+    expect(logs).not.toContain("@");
+    expect(logs).not.toContain(CODE);
+    expect(logs).not.toContain("ZZZZ");
+  });
+
+  it("names the pattern of the route, and not the address", async () => {
+    const logs = await captureLogs({}, async (app) => {
+      const http = request(app.getHttpServer());
+      const email = "zebra-pattern@example.com";
+      const { body: start } = await http.post("/auth/signup/start").send({ email }).expect(200);
+      const { body: session } = await http
+        .post("/auth/signup/verify")
+        .send({ challengeId: start.challengeId, code: ses.lastCode(), firstName: "Zed" })
+        .expect(200);
+      vi.spyOn(app.get(ConditionsService), "update").mockRejectedValue(plant(new Error(PLANTED)));
+      await http
+        .patch(`/health/conditions/${ID}?name=Zebra`)
+        .set("Authorization", `Bearer ${session.accessToken}`)
+        .send({ name: "Zebra-condition" })
+        .expect(500);
+    });
+    expect(logs).toContain("route=PATCH /health/conditions/:id");
+    expect(logs).not.toContain(ID);
+    expect(logs).not.toMatch(/zebra/i);
+  });
+
+  it("answers 503 only when nothing can have been changed", async () => {
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const busy = "Unable to start a transaction in the given time.";
+    const noStart = new Prisma.PrismaClientKnownRequestError(PLANTED, {
+      code: "P2028",
+      clientVersion: "",
+      meta: { error: busy },
+    });
+    for (const err of [noStart, known("P2024")]) {
+      const { lines, logs, status, body } = await failing(() => Promise.reject(err));
+      expect([status, body]).toEqual([503, { error: "try_again" }]);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(`status=503 class=PrismaClientKnownRequestError code=${err.code}`);
+      expect(logs).not.toMatch(/zebra/i);
+    }
+
+    // Prisma's own errors, with the same code, for a query after the end and for
+    // a commit that took too long, which Postgres can still have saved.
+    const lateQuery = async (app: INestApplication) => {
+      const client = app.get(SystemDbService);
+      const ended = await client.$transaction((tx) => Promise.resolve([tx] as const));
+      await ended[0].user.count();
+      throw new Error("not reached");
+    };
+    const slow = async (app: INestApplication) => {
+      await app.get(SystemDbService).$transaction(() => sleep(300), { timeout: 50 });
+      throw new Error("not reached");
+    };
+    for (const fail of [lateQuery, slow]) {
+      const { lines, status, body } = await failing(fail);
+      expect([status, body]).toEqual([500, { error: "internal_error" }]);
+      expect(lines[0]).toContain("status=500 class=PrismaClientKnownRequestError code=P2028");
+    }
   });
 });
 

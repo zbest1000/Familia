@@ -47,6 +47,20 @@ describe("activityOf", () => {
     expect(look("medications", "allow_emergency")).toBe("medicationsViewed");
   });
 
+  it("says what happened to the second sign-in step", () => {
+    const changed = (toState: string, metadata = {}) =>
+      of({ eventType: "security.mfa_changed", toState, metadata });
+    expect(changed("on", { sessionsEnded: 1 })).toBe("secondStepOn");
+    expect(changed("off")).toBe("secondStepOff");
+    expect(changed("off", { via: "undo_link", sessionsEnded: 1 })).toBe("secondStepUndone");
+    expect(changed("something new")).toBe("signInChanged");
+    const others = ["recovery_code_used", "recovery_codes_replaced", "second_step_guessed"];
+    const said = others.map((name) => of({ eventType: `security.${name}`, metadata: { left: 9 } }));
+    said.push(of({ eventType: "auth.identity_confirmed", metadata: { method: "email" } }));
+    expect(new Set(said).size).toBe(4);
+    expect(said).not.toContain("signInChanged");
+  });
+
   it("falls back to a record of no particular kind", () => {
     for (const kind of [undefined, "blood_type", "constructor", 7]) {
       expect(of({ eventType: "record.read", metadata: { kind } })).toBe("recordsViewed");

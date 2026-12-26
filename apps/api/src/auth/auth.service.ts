@@ -9,11 +9,15 @@ import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
 import { EmailService } from "../email/email.service";
 
+import { deviceName } from "./device-name";
 import { JwtService } from "./jwt.service";
 import { OtpService } from "./otp.service";
+import { lockPerson } from "./person-lock";
 import { webSessionExpiry } from "./session.service";
+import { type SecondStepMethod, TotpService } from "./totp.service";
 
-import type { VerifySigninDto, VerifySignupDto } from "./dto";
+import type { SignInMeta } from "./device";
+import type { SecondStepDto, VerifySigninDto, VerifySignupDto } from "./dto";
 
 type SessionTokens = {
   accessToken: string;
@@ -21,9 +25,12 @@ type SessionTokens = {
   accessTtlSeconds: number;
 };
 
-type Meta = { ipAddress?: string | null; userAgent?: string | null };
+/** The emailed code was right, but this person also uses an authenticator app. */
+export type SecondStepNeeded = { secondStep: true; challengeId: string };
 
-type Account = { id: string; email: string | null };
+type Meta = SignInMeta & { secondStep?: SecondStepMethod };
+
+type Account = { id: string; email: string | null; timezone: string | null };
 
 /** Creates a session, in the transaction that signs someone in. */
 type Issue<T> = (tx: Prisma.TransactionClient, user: Account, meta: Meta) => Promise<T>;
@@ -41,6 +48,7 @@ export class AuthService {
   constructor(
     private readonly db: SystemDbService,
     private readonly otp: OtpService,
+    private readonly totp: TotpService,
     private readonly email: EmailService,
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
@@ -84,36 +92,50 @@ export class AuthService {
   /** For phones: returns bearer tokens. */
   async completeSignup(
     dto: VerifySignupDto,
-    meta: Meta,
+    meta: SignInMeta,
   ): Promise<{ userId: string } & SessionTokens> {
     return this.signUp(dto, meta, this.issueTokens);
   }
 
   async completeSignin(
     dto: VerifySigninDto,
-    meta: Meta,
-  ): Promise<{ userId: string } & SessionTokens> {
+    meta: SignInMeta,
+  ): Promise<({ userId: string } & SessionTokens) | SecondStepNeeded> {
     return this.signIn(dto, meta, this.issueTokens);
+  }
+
+  async finishSignin(
+    dto: SecondStepDto,
+    meta: SignInMeta,
+  ): Promise<{ userId: string } & SessionTokens> {
+    return this.finishSignIn(dto, meta, this.issueTokens);
   }
 
   /** For browsers: `token` belongs in the session cookie and nowhere else. */
   async completeWebSignup(
     dto: VerifySignupDto,
-    meta: Meta,
+    meta: SignInMeta,
   ): Promise<{ userId: string; token: string }> {
     return this.signUp(dto, meta, this.issueWebToken);
   }
 
   async completeWebSignin(
     dto: VerifySigninDto,
-    meta: Meta,
-  ): Promise<{ userId: string; token: string }> {
+    meta: SignInMeta,
+  ): Promise<{ userId: string; token: string } | SecondStepNeeded> {
     return this.signIn(dto, meta, this.issueWebToken);
+  }
+
+  async finishWebSignin(
+    dto: SecondStepDto,
+    meta: SignInMeta,
+  ): Promise<{ userId: string; token: string }> {
+    return this.finishSignIn(dto, meta, this.issueWebToken);
   }
 
   private async signUp<T>(
     dto: VerifySignupDto,
-    meta: Meta,
+    meta: SignInMeta,
     issue: Issue<T>,
   ): Promise<{ userId: string } & T> {
     const email = await this.verifyCode(dto, "signup");
@@ -158,7 +180,7 @@ export class AuthService {
           metadata: { via: "signup" },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
-          clientIp: meta.ipAddress ?? null,
+          clientIp: meta.ipAddress,
         },
         tx,
       );
@@ -168,19 +190,111 @@ export class AuthService {
 
   private async signIn<T>(
     dto: VerifySigninDto,
-    meta: Meta,
+    meta: SignInMeta,
     issue: Issue<T>,
-  ): Promise<{ userId: string } & T> {
+  ): Promise<({ userId: string } & T) | SecondStepNeeded> {
     const email = await this.verifyCode(dto, "signin");
     const user = await this.db.user.findUnique({ where: { email } });
     // Nobody was sent this code, so it was guessed. Say nothing more than that.
     if (!user) throw new UnauthorizedException(INVALID_CODE);
 
-    const issued = await this.db.$transaction((tx) => issue(tx, user, meta));
-    return { userId: user.id, ...issued };
+    const result = await this.db.$transaction(async (tx) => {
+      await lockPerson(tx, user.id);
+      if (await this.totp.isOn(tx, user.id)) {
+        const challengeId = await this.totp.startSignIn(tx, user.id, meta.ipAddress);
+        return { secondStep: true as const, challengeId };
+      }
+      // Undoing the second step ends emailed codes, this one too if it was waiting.
+      const stillGood = await tx.authChallenge.count({
+        where: { id: dto.challengeId, expiresAt: { gt: new Date() } },
+      });
+      if (stillGood === 0) throw new UnauthorizedException(INVALID_CODE);
+      return this.issueAndCheckDevice(tx, user, meta, issue);
+    });
+    return "secondStep" in result ? result : this.signedIn(user, meta, result);
   }
 
-  async refresh(refreshToken: string, meta: Meta): Promise<SessionTokens> {
+  /** The second step. The session is made in the transaction that uses the code. */
+  private async finishSignIn<T>(
+    dto: SecondStepDto,
+    meta: SignInMeta,
+    issue: Issue<T>,
+  ): Promise<{ userId: string } & T> {
+    const { userId } =
+      (await this.db.authChallenge.findUnique({ where: { id: dto.challengeId } })) ?? {};
+    const user = userId && (await this.db.user.findUnique({ where: { id: userId } }));
+    if (!user) throw new UnauthorizedException({ error: "sign_in_again" });
+
+    const result = await this.db.$transaction(async (tx) => {
+      await lockPerson(tx, user.id);
+      const args = { ...dto, userId: user.id, ipAddress: meta.ipAddress };
+      const checked = await this.totp.check(tx, args);
+      // Returned, not thrown, so that the attempt stays counted.
+      if ("error" in checked) return checked;
+      return this.issueAndCheckDevice(tx, user, { ...meta, secondStep: checked.method }, issue);
+    });
+    if ("error" in result) {
+      if (result.limitReached) this.totp.reportGuesses(user.email);
+      throw new UnauthorizedException({ error: result.error });
+    }
+    return this.signedIn(user, meta, result);
+  }
+
+  private async issueAndCheckDevice<T>(
+    tx: Prisma.TransactionClient,
+    user: Account,
+    meta: Meta,
+    issue: Issue<T>,
+  ): Promise<{ issued: T; newDevice: boolean }> {
+    const known =
+      meta.deviceId !== null &&
+      (await tx.session.count({
+        where: { userId: user.id, deviceIdHash: sha256(meta.deviceId) },
+      })) > 0;
+    const issued = await issue(tx, user, meta);
+    if (!known) {
+      await this.audit.write(
+        {
+          eventType: "security.new_device_signin",
+          subjectId: user.id,
+          actorUserId: user.id,
+          targetUserId: user.id,
+          fromState: null,
+          toState: null,
+          metadata: {},
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.ipAddress,
+        },
+        tx,
+      );
+    }
+    return { issued, newDevice: !known };
+  }
+
+  private signedIn<T>(
+    user: Account,
+    meta: SignInMeta,
+    result: { issued: T; newDevice: boolean },
+  ): { userId: string } & T {
+    // Not awaited: signing in must not wait for this email, or fail because of it.
+    if (result.newDevice && user.email) {
+      const { browser, system } = deviceName(meta.userAgent);
+      void this.email.notifyNewDevice({
+        to: user.email,
+        timezone: user.timezone,
+        app: meta.kind === "app",
+        browser,
+        system,
+      });
+    }
+    return { userId: user.id, ...result.issued };
+  }
+
+  async refresh(
+    refreshToken: string,
+    meta: { ipAddress: string | null; userAgent: string | null },
+  ): Promise<SessionTokens> {
     const hash = this.jwt.hashRefreshToken(refreshToken);
     const session = await this.db.session.findUnique({ where: { refreshTokenHash: hash } });
     if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) {
@@ -192,6 +306,7 @@ export class AuthService {
     if (!user) throw new UnauthorizedException("user not found");
 
     const updated = await this.db.$transaction(async (tx) => {
+      await lockPerson(tx, session.userId);
       // It may have been ended since the check above: a phone that someone signs
       // out from another device must not get a new session.
       const { count } = await tx.session.updateMany({
@@ -204,8 +319,11 @@ export class AuthService {
           userId: session.userId,
           refreshTokenHash: newToken.hash,
           deviceLabel: session.deviceLabel,
-          ipAddress: meta.ipAddress ?? null,
-          userAgent: meta.userAgent ?? null,
+          deviceIdHash: session.deviceIdHash,
+          // As it was: renewing does not show who is asking.
+          freshAuthAt: session.freshAuthAt,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
           expiresAt: newToken.expiresAt,
         },
       });
@@ -226,10 +344,12 @@ export class AuthService {
 
   async signout(args: { sessionId: string; userId: string; ipAddress?: string | null }) {
     await this.db.$transaction(async (tx) => {
-      await tx.session.update({
-        where: { id: args.sessionId },
+      await lockPerson(tx, args.userId);
+      const { count } = await tx.session.updateMany({
+        where: { id: args.sessionId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      if (count === 0) return; // ended while this waited
       await this.audit.write(
         {
           eventType: "auth.signed_out",
@@ -299,8 +419,10 @@ export class AuthService {
         userId: user.id,
         ...token,
         deviceLabel: meta.userAgent?.slice(0, 100) ?? null,
-        ipAddress: meta.ipAddress ?? null,
-        userAgent: meta.userAgent ?? null,
+        deviceIdHash: meta.deviceId === null ? null : sha256(meta.deviceId),
+        freshAuthAt: new Date(),
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
       },
     });
     await this.audit.write(
@@ -311,10 +433,10 @@ export class AuthService {
         targetUserId: user.id,
         fromState: null,
         toState: "active",
-        metadata: {},
+        metadata: meta.secondStep ? { secondStep: meta.secondStep } : {},
         policyVersion: POLICY_VERSION,
         requestSource: "api",
-        clientIp: meta.ipAddress ?? null,
+        clientIp: meta.ipAddress,
       },
       tx,
     );

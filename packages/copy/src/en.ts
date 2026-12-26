@@ -2,7 +2,7 @@
 // Keep keys descriptive, kebab-style. Use {var} placeholders. Write the app's name
 // only as ${APP_NAME}.
 
-import { APP_NAME } from "./app-name.js";
+import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
 
 export const en = {
   // Generic
@@ -40,6 +40,11 @@ export const en = {
   "page.goHome": "Go to the home page",
   // Adding one always makes it a current one
   "health.noConditions": "No conditions yet. Add the ones that you have now.",
+  "health.name": "Name",
+  "health.dose": "Dose (optional)",
+  "health.frequency": "How often (optional)",
+  "health.reason": "Why you take it (optional)",
+  "health.severity": "How severe it is",
   "health.loadFailed": "We couldn't load your records. Try again in a moment.",
   "vault.loadFailed": "We couldn't load your documents. Try again in a moment.",
   "family.loadFailed": "We couldn't load your family. Try again in a moment.",
@@ -96,7 +101,150 @@ export const en = {
   "auth.codeNotSent": "We couldn't send your code. Try again.",
   "auth.signedOut": "You've been signed out.",
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
+  "auth.signin.title": "Sign-in",
+  "auth.secondStep.label": "Code from your authenticator app",
+  "auth.secondStep.hint":
+    "Enter the six-digit code that your app shows now. If you don't have the app with you, enter one of your recovery codes.",
+  // One for each `error` of the API, and "unknown" if there was no answer.
+  "secondStep.problem.wrong_code":
+    "That code didn't work. Wait for the next one in your app, then try again.",
+  "secondStep.problem.wrong_recovery_code":
+    "That recovery code didn't work. Check it for typing mistakes. Each code works only once.",
+  "secondStep.problem.two_codes_needed":
+    "There have been several wrong codes for this account, so we need two in a row. Enter the code that your app shows now, wait for the next one, and enter that after it. A recovery code works too.",
+  "secondStep.problem.sign_in_again": "This sign-in has ended. Enter your email to start again.",
+  "secondStep.problem.unknown":
+    "We don't know if that code went through. Try again in a moment. If it's refused then, use a new code.",
+  "auth.useAnotherEmail": "Use a different email",
+
+  // Confirming that it's you, before something sensitive
+  "fresh.title": "Confirm it's you",
+  "fresh.why": "It's been a while since you signed in, so we check before this step.",
+  "fresh.email.intro": "We'll email a code to {email}.",
+  "fresh.email.send": "Email me a code",
+  "fresh.email.wrongCode": "That code didn't work. Try again, or ask for a new one.",
+  "fresh.email.again": "Send a new code",
+  "fresh.email.unknown":
+    "We don't know if the email was sent. Send a new code, and use the one from the newest email.",
+  "fresh.sending": "Sending…",
+  "fresh.checking": "Checking…",
+
+  // The second sign-in step
+  "secondStep.title": "Second sign-in step",
+  "secondStep.intro":
+    "Signing in takes a code from your email. You can add a second step: a code from an authenticator app on your phone. Then, from a week after you turn it on, someone who gets into your email still can't open your health records.",
+  "secondStep.loadFailed": "We couldn't load this page. Try again in a moment.",
+  "secondStep.failed": "That didn't work. Try again in a moment.",
+  "secondStep.changed":
+    "This has changed in another tab or on another device. Here's how it is now.",
+  "secondStep.unsure": `We can't tell right now if the second step is on. Until you've checked, keep ${APP_NAME} in your authenticator app, and keep your recovery codes.`,
+  "secondStep.unsureSetup": `We can't tell right now if the second step is on. Until you've checked, keep the newest ${APP_NAME} entry in your app and the recovery codes you just got.`,
+  "secondStep.unsureCodes":
+    "We can't tell right now which recovery codes work. Until you've checked, keep both the old ones and the new ones.",
+  "secondStep.setupUnused":
+    "The second step is off. The app entry and the recovery codes from this setup don't work.",
+  "secondStep.off": "The second step is off.",
+  "secondStep.need":
+    "You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password.",
+  "secondStep.lossTitle": "Before you turn it on",
+  "secondStep.loss":
+    "You'll get ten recovery codes, for when you don't have your phone. If you lose both the app and the codes, you won't be able to sign in, and we have no way to let you back in yet. Keep the codes somewhere safe, away from your phone.",
+  "secondStep.othersOut": "Turning it on signs out your other devices.",
+  "secondStep.undoNote":
+    "When it's on, we'll email you a link that turns it off again, in case it wasn't you. The link works for 7 days. During that time, anyone who can read your email can turn the second step off. After that, it takes your app or a recovery code.",
+  "secondStep.setUp": "Set up the second step",
+  "secondStep.nothingYet": "Nothing changes until the last step.",
+  "secondStep.scanTitle": `1. Add ${APP_NAME} to your app`,
+  "secondStep.scan":
+    "In your authenticator app, add an account and scan this code. If the app is on this device, open it from here instead.",
+  "secondStep.qrLabel": "QR code for your authenticator app",
+  "secondStep.openApp": "Open in your authenticator app",
+  "secondStep.typeKey": "Can't do either? Type this key into the app:",
+  "secondStep.copyKey": "Copy the key",
+  "secondStep.keyCopied": "Key copied.",
+  "secondStep.keyNotCopied": "We couldn't copy the key. Select it and copy it yourself.",
+  "secondStep.saveTitle": "2. Save your recovery codes",
+  "secondStep.codeTitle": "3. Enter the code your app shows",
+  "secondStep.saveFirst": "Save your recovery codes and tick the box above first.",
+  "secondStep.codeLabel": "Six-digit code",
+  "secondStep.turnOn": "Turn on",
+  "secondStep.problem.setup_ended": `This setup has ended, and the second step is still off. The recovery codes from it won't work, even if you saved them. Start again, save the new codes, and use the newest ${APP_NAME} entry in your app.`,
+  "secondStep.codesTitle": "Your new recovery codes",
+  "secondStep.oldCodesWork":
+    "The recovery codes that work now go on working until you choose to use these.",
+  "secondStep.nowOn":
+    "The second step is on, and your other devices are signed out. The recovery codes you saved work now.",
+  "secondStep.onElsewhere": `The second step is on, but not with the recovery codes from this page. It was changed in another tab or on another device. Use the recovery codes from there, and the newest ${APP_NAME} entry in your app.`,
+  "secondStep.stillOff":
+    "That didn't go through, and the second step is still off. Try again with the code your app shows now.",
+  "secondStep.noAnswer":
+    "We got no answer, so we don't know yet if that worked. Keep this page open and your codes safe, and try again in a moment.",
+  "secondStep.noAnswerCodes":
+    "We got no answer, so we don't know yet which recovery codes work. Keep both the old ones and the new ones. Leave this page open, and try again in a moment.",
+  "secondStep.codesIntro":
+    "Each code works once, in place of your app. We show them only here. Save them somewhere safe, away from your phone.",
+  "secondStep.download": "Download the codes",
+  "secondStep.savedThese": "I saved these",
+  "secondStep.useCodes": "Use these codes",
+  "secondStep.keepOldCodes": "Keep the old codes",
+  "secondStep.codesChanged": "Your new recovery codes work now. The old ones don't.",
+  "secondStep.oldCodesKept": "Your old recovery codes still work. The new ones don't.",
+  "secondStep.codesElsewhere":
+    "Your recovery codes were replaced in another tab or on another device. Only the newest ones, from there, work now.",
+  "secondStep.codesOff":
+    "The second step was turned off in another tab or on another device. No recovery codes work now.",
+  "secondStep.codesNotChanged":
+    "That didn't go through. Your old codes still work, and the new ones don't yet. Try again.",
+  "secondStep.codesEnded":
+    "These codes can't be used any more. Get new ones. Until then, the codes you had still work.",
+  "secondStep.fileName": `${APP_NAME_IN_FILES}-recovery-codes-{time}.txt`,
+  "secondStep.file": `${APP_NAME} recovery codes, made {date}\n\nIf you have more than one of these files, only the codes that you chose to use last work.\nEach code works once, in place of your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n{codes}\n`,
+  "secondStep.on": "The second step is on, since {date}.",
+  "secondStep.onNoDate": "The second step is on.",
+  "secondStep.codesLeft": "Recovery codes left: {count} of 10",
+  "secondStep.fewCodes": "You're running low. New codes replace the ones you have.",
+  "secondStep.newPhone":
+    "Getting a new phone? Turn the second step off, then set it up again with the new one.",
+  "secondStep.newCodes": "Get new recovery codes",
+  "secondStep.turnOff": "Turn off the second step",
+  "secondStep.turnOffConfirm":
+    "Signing in will take only a code from your email. Your recovery codes will stop working.",
+  "secondStep.turnOffYes": "Turn off",
+  "secondStep.keepOn": "Keep it on",
+  "secondStep.nowOff": `The second step is off. You can remove ${APP_NAME} from your authenticator app.`,
+  "secondStep.stillOn":
+    "That didn't go through, and the second step is still on. Try again in a moment.",
+
+  // The page behind the link in the email that the second step is on
+  "secondStep.stillOnNewCodes":
+    "That didn't go through, and the second step is still on. Your recovery codes were replaced in another tab or on another device. Only the newest ones, from there, work now.",
+  "undo.title": "Turn off the second step",
+  "undo.intro": `Use this if you didn't turn on the second step for signing in to ${APP_NAME}. Someone else may have done it with a code from your email.`,
+  "undo.does":
+    "The button below turns the second step off and signs out every device, yours too. You can then sign in with a code from your email.",
+  "undo.emailFirst":
+    "Before you do this, change your email password if you can. Otherwise the same person could sign in again.",
+  "undo.wasYou": "If you turned it on yourself, close this page. Nothing has changed.",
+  "undo.button": "This wasn't me: turn it off",
+  "undo.done": "The second step is off, and every device is signed out.",
+  "undo.next":
+    "If you haven't changed your email password yet, do that now. Then sign in with a code from your email, and look in your activity log for anything that wasn't you.",
+  "undo.signIn": "Sign in",
+  "undo.ended": "This link doesn't work any more.",
+  "undo.endedCheck":
+    "If you just pressed the button, it may have worked. To be sure, sign in and look at where you're signed in. Sign out any device you don't know, and look in your activity log for anything that wasn't you.",
+  "undo.endedWhy":
+    "A link works once, for 7 days, and only until the second step is turned off or set up again. If you got a newer email from us about the second step, use the link in that one.",
+  "undo.noLink":
+    "Opening or reloading this page changes nothing. To go on, open the link in our email again.",
+  "undo.noLinkWhy":
+    "If you don't know if you already pressed the button, open the link and press it again. That does no harm.",
+  "undo.failed": "We couldn't tell if that worked. Try again in a moment.",
+
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
+  "action.stillNoAnswer": "Still no answer. Try again in a moment.",
+  "action.checking": "Checking…",
+  "action.checkAgain": "Check again",
 
   "vault.intro":
     "Lab reports, prescriptions, discharge summaries, anything you want to keep. Other people who use the app can't see them.",
@@ -113,6 +261,7 @@ export const en = {
   "vault.state.rejected": "Text read, not accepted",
   "vault.state.unreadable": "We couldn't read its text",
   "vault.titleLabel": "Title (optional)",
+  "vault.kindLabel": "Kind of document",
   "vault.kind.lab_report": "Lab report",
   "vault.kind.imaging_report": "Scan or X-ray report",
   "vault.kind.discharge_summary": "Hospital discharge summary",
@@ -144,6 +293,20 @@ export const en = {
   "email.signupCode.subject": `Your ${APP_NAME} sign-up code`,
   "email.signinCode.subject": `Your ${APP_NAME} sign-in code`,
   "email.code.body": `Your code is {code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
+  "email.freshCode.subject": `Your ${APP_NAME} confirmation code`,
+  "email.freshCode.body": `Your code is {code}.\n\nIt confirms that it's you. It expires in 10 minutes.\n\nIf you didn't request this, someone may be using your account. Don't share the code. You can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.newDevice.subject": "Sign-in from a new device",
+  "email.newDevice.body": `Your ${APP_NAME} account was signed in to on a device that we don't recognize.\n\nWhen: {time}\nDevice: {device}\n\nIf this was you, there's nothing to do. If it wasn't, you can sign out that device here:\n{link}\n\n— ${APP_NAME}`,
+  "email.secondStepOn.subject": "Your second step is on",
+  "email.secondStepOn.body": `The second step for signing in to ${APP_NAME} is now on, and your other devices are signed out. If you did this, there's nothing to do.\n\nThis wasn't me:\n{undoLink}\n\nThat link opens a page where you can turn the second step off and sign out every device. It works for 7 days.\n\nIf this wasn't you, someone may be able to read your email. Change your email password first. If you're still signed in to ${APP_NAME} anywhere, you can also sign out the other devices here:\n{link}\n\n— ${APP_NAME}`,
+  "email.secondStepOff.subject": "Your second step is off",
+  "email.secondStepOff.body": `The second step for signing in to ${APP_NAME} is now off. An email code is enough to sign in.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.recoveryCodes.subject": "New recovery codes for your second step",
+  "email.recoveryCodes.body": `Your ${APP_NAME} account has new recovery codes. The old ones no longer work.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
+  "email.secondStepUndone.subject": "Your second step was undone",
+  "email.secondStepUndone.body": `Someone used the link in our email "Your second step is on". The second step for signing in to ${APP_NAME} is now off, its recovery codes no longer work, and every device is signed out. An email code is enough to sign in.\n\nWhoever turned it on may be able to read your email. Change your email password if you haven't yet.\n\nIf you didn't use the link, someone else who can read your email did. Change your email password first, then sign in and set up the second step again.\n\n— ${APP_NAME}`,
+  "email.secondStepGuessed.subject": "Wrong codes for your second step",
+  "email.secondStepGuessed.body": `There have been 10 wrong codes for the second step of signing in to ${APP_NAME}.\n\nIf that was you, there's nothing to do. We'll ask for two codes in a row from your app for a while.\n\nIf it wasn't, someone may be able to read your email, or is using a device where you're signed in. Your second step still protects your account. Change your email password first. Then you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
   "email.noAccount.subject": `Signing in to ${APP_NAME}`,
   "email.noAccount.body": `There is no account for this email.\n\nIf you use ${APP_NAME} with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
 
@@ -196,9 +359,9 @@ export const en = {
   // Activity log. The keys with "sharing" are for when family features are on.
   "audit.title": "Activity log",
   "audit.intro":
-    "Every time someone reads or changes your records or documents, including you. Signing in and out is here too.",
+    "Every time someone reads or changes your records or documents, including you. Signing in and out, and changes to how you sign in, are here too.",
   "audit.introSharing":
-    "Every time someone reads, changes or shares your records or documents, including you. Signing in and out is here too.",
+    "Every time someone reads, changes or shares your records or documents, including you. Signing in and out, and changes to how you sign in, are here too.",
   "audit.aboutMe": "Everything about my data",
   "audit.byMe": "What I did",
   "audit.byMeSharing": "What I did with my own data",
@@ -218,6 +381,14 @@ export const en = {
   "activity.signedInNewDevice": "There was a sign-in from a new device.",
   "activity.signInFailed": "There was a failed sign-in to your account.",
   "activity.signInChanged": "The way you sign in was changed.",
+  "activity.identityConfirmed": "A code was used to confirm that it's you.",
+  "activity.secondStepOn": "The second sign-in step was turned on.",
+  "activity.secondStepOff": "The second sign-in step was turned off.",
+  "activity.secondStepUndone":
+    "The second sign-in step was turned off with the link from our email.",
+  "activity.secondStepGuessed": "There were many wrong codes for your second sign-in step.",
+  "activity.recoveryCodeUsed": "A recovery code was used.",
+  "activity.recoveryCodesReplaced": "Your recovery codes were replaced with new ones.",
   "activity.signedOut": "There was a sign-out from your account.",
   "activity.deviceSignedOut": "A device was signed out.",
   "activity.signedOutEverywhere": "All devices were signed out.",

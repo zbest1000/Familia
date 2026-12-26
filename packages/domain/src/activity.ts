@@ -10,6 +10,7 @@ const BY_TYPE = {
   "auth.mfa_enrolled": "signInChanged",
   "auth.session_revoked": "deviceSignedOut",
   "auth.recovery_requested": "recoveryRequested",
+  "auth.identity_confirmed": "identityConfirmed",
 
   "user.created": "accountCreated",
   "user.updated": "profileChanged",
@@ -74,10 +75,13 @@ const BY_TYPE = {
   "security.new_device_signin": "signedInNewDevice",
   "security.password_changed": "signInChanged",
   "security.mfa_changed": "signInChanged",
+  "security.recovery_code_used": "recoveryCodeUsed",
+  "security.recovery_codes_replaced": "recoveryCodesReplaced",
+  "security.second_step_guessed": "secondStepGuessed",
   "security.signout_everywhere": "signedOutEverywhere",
 } as const satisfies Record<AuditEventType, string>;
 
-/** More exact, where the entry says what kind of record it was: `type kind`. */
+/** More exact, where the entry says what kind of record or change it was: `type kind`. */
 const BY_KIND = {
   "consent.access_evaluated medications": "medicationsViewed",
   "consent.access_evaluated conditions": "conditionsViewed",
@@ -93,6 +97,9 @@ const BY_KIND = {
   "record.updated condition": "conditionChanged",
   "record.soft_deleted medication": "medicationEnded",
   "record.soft_deleted condition": "conditionEnded",
+  "security.mfa_changed on": "secondStepOn",
+  "security.mfa_changed off": "secondStepOff",
+  "security.mfa_changed undo_link": "secondStepUndone",
 } as const;
 
 export type Activity =
@@ -108,6 +115,7 @@ const TYPES = new Map<string, Activity>(Object.entries(BY_TYPE));
 const KINDS = new Map<string, Activity>(Object.entries(BY_KIND));
 
 const LOOK = "consent.access_evaluated";
+const SECOND_STEP = "security.mfa_changed";
 /** Only family features write these. */
 const FAMILY_ONLY = /^(invite|consent|alert|comanager)\./;
 
@@ -121,6 +129,8 @@ export function activityOf(
   } else if (!familyEnabled && (FAMILY_ONLY.test(eventType) || eventType === "document.shared")) {
     return "featureOff";
   }
-  const kind = eventType === LOOK ? metadata.scope : metadata.kind;
+  let { kind } = metadata;
+  if (eventType === LOOK) kind = metadata.scope;
+  if (eventType === SECOND_STEP) kind = metadata.via ?? toState;
   return KINDS.get(`${eventType} ${String(kind)}`) ?? TYPES.get(eventType) ?? "other";
 }

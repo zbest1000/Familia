@@ -2,18 +2,18 @@
 
 The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 
-| Routes                                             | For                                                        |
-| -------------------------------------------------- | ---------------------------------------------------------- |
-| `/auth/*`                                          | sign-up and sign-in codes, phone tokens, signed-in devices |
-| `/web/auth/*`                                      | the website's session cookie                               |
-| `/users/me`                                        | the signed-in person, and `familyEnabled`                  |
-| `/health/conditions`, `/medications`, `/check-ins` | health records                                             |
-| `/vault/documents`                                 | uploaded documents                                         |
-| `/exports/doctor-packet`                           | PDF summary for a doctor                                   |
-| `/audit`                                           | the person's activity log                                  |
-| `/wearables/*`                                     | wearable samples. No app sends any yet.                    |
-| `/family/*`                                        | invites, relatives, alerts. Only with `FAMILY_ENABLED=1`.  |
-| `/health/live`, `/health/ready`, `/health/startup` | checks for the platform                                    |
+| Routes                                             | For                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `/auth/*`                                          | sign-up and sign-in codes, the second step, phone tokens, signed-in devices |
+| `/web/auth/*`                                      | the website's session cookie                                                |
+| `/users/me`                                        | the signed-in person, and `familyEnabled`                                   |
+| `/health/conditions`, `/medications`, `/check-ins` | health records                                                              |
+| `/vault/documents`                                 | uploaded documents                                                          |
+| `/exports/doctor-packet`                           | PDF summary for a doctor                                                    |
+| `/audit`                                           | the person's activity log                                                   |
+| `/wearables/*`                                     | wearable samples. No app sends any yet.                                     |
+| `/family/*`                                        | invites, relatives, alerts. Only with `FAMILY_ENABLED=1`.                   |
+| `/health/live`, `/health/ready`, `/health/startup` | checks for the platform                                                     |
 
 Not built: export or deletion of all data, push notifications, FHIR import and export.
 
@@ -25,24 +25,25 @@ Not built: export or deletion of all data, push notifications, FHIR import and e
 
 `.env.example` explains them. **Bold** ones are needed in production.
 
-| Setting                                                       | Default                                                                    |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `NODE_ENV`                                                    | anything but `development` or `test` counts as production                  |
-| `PORT`                                                        | 3000                                                                       |
-| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**                 |                                                                            |
-| `REDIS_URL`                                                   | `redis://localhost:6379`                                                   |
-| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**                     |                                                                            |
-| `TRUSTED_PROXY_HOPS`                                          | 0                                                                          |
-| **`JWT_SECRET`**, **`OTP_SECRET`**                            |                                                                            |
-| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`           | 15 minutes, 30 days                                                        |
-| `DEV_PRINT_OTP`                                               | off. Not allowed in production.                                            |
-| **`SES_REGION`**, **`SES_FROM_ADDRESS`**                      | The address only: the name is `APP_NAME`.                                  |
-| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`**          | For SES and S3.                                                            |
-| `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `LOCAL_STORAGE_ROOT` | Files go to a local folder unless region, bucket and AWS keys are all set. |
-| `OCR_QUEUE_NAME`                                              | `ocr-extraction`                                                           |
-| `FAMILY_ENABLED`                                              | off                                                                        |
-| `LOG_LEVEL`                                                   | `info`                                                                     |
-| `MIGRATION_DATABASE_URL`                                      | Migrations and tests only.                                                 |
+| Setting                                                       | Default                                                                       |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `NODE_ENV`                                                    | anything but `development` or `test` counts as production                     |
+| `PORT`                                                        | 3000                                                                          |
+| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**                 |                                                                               |
+| `REDIS_URL`                                                   | `redis://localhost:6379`                                                      |
+| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**                     |                                                                               |
+| `TRUSTED_PROXY_HOPS`                                          | 0                                                                             |
+| **`FIELD_KEYS`**                                              | a new key at each start, outside production. See `packages/crypto/README.md`. |
+| **`JWT_SECRET`**, **`OTP_SECRET`**                            |                                                                               |
+| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`           | 15 minutes, 30 days                                                           |
+| `DEV_PRINT_OTP`                                               | off. Not allowed in production.                                               |
+| **`SES_REGION`**, **`SES_FROM_ADDRESS`**                      | The address only: the name is `APP_NAME`.                                     |
+| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`**          | For SES and S3.                                                               |
+| `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `LOCAL_STORAGE_ROOT` | Files go to a local folder unless region, bucket and AWS keys are all set.    |
+| `OCR_QUEUE_NAME`                                              | `ocr-extraction`                                                              |
+| `FAMILY_ENABLED`                                              | off                                                                           |
+| `LOG_LEVEL`                                                   | `info`                                                                        |
+| `MIGRATION_DATABASE_URL`                                      | Migrations and tests only.                                                    |
 
 The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main README. `ANTHROPIC_API_KEY`, `APNS_*` and `FCM_*` in `.env.example` are not read yet.
 
@@ -66,11 +67,20 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 ## Sign-in codes and logs
 
 - No log line may contain an email address, code, token, email body or health content. The same goes for audit metadata. `tests/logging.test.ts` checks the main flows.
+- An unexpected error leaves one line, `request failed`, with its class and code, the pattern of the route and an ID, which the answer has in `X-Request-Id`. Never add its message, stack or `meta`: they can quote what a person entered.
 - `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
-- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, `WEB_ORIGINS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each. See `.env.example`.
+- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each. See `.env.example`.
 - Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
 - After 30 wrong guesses for one address in a day, its codes have 12 characters instead of eight digits. No response may show this.
 - `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
+- `@RequireFreshAuth()` on a route of a controller with `AuthGuard` needs the person to have proved who they are in the last five minutes. Otherwise it answers 403 `fresh_auth_required`, with `methods` to say how to ask. Use it for anything that hands out a lot of data or changes how someone signs in.
+- With the second step on, the first step returns `{ secondStep: true, challengeId }` and no session. Everything that creates or ends a session, or changes the second step, takes `lockPerson` first. If that takes more than 3 seconds, or no database connection is free, the answer is 503 `try_again`. Do not answer that when the change may have been saved.
+- To end something early, do not write the current time as its expiry: on a server whose clock is behind, that has yet to come. Delete it, set `revokedAt` or `consumedAt`, or use a time long ago.
+- The recovery codes come with the setup, and work only once a code from the app has turned the step on. New codes likewise wait for `POST /auth/totp/recovery-codes/use`. So an answer that gets lost never leaves someone with codes they have not seen: `codeSetId` in the status says which ones work.
+- The email that the step is on has a link that undoes it, for an owner whom someone else locked out. It works for 7 days, once, for that setup only. Only a hash of its token is stored. It ends every session and every emailed code. Anyone who reads the owner's email in that time can use it too, and the setup page says so.
+- After 10 wrong codes from an authenticator app in a week, one code is no longer enough for that person: they enter two in a row, or a recovery code. The owner gets an email about it. Never lock the person out instead, because anyone who reads their email could cause it.
+- Nobody can turn off the second step for someone who lost both the app and the recovery codes. Do not do it by hand in the database without a way to be sure who is asking.
+- `X-Device-Id` and the `__Host-device` cookie only decide whether to send the new-device email. They never give access.
 - `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
 
 ## When something fails

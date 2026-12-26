@@ -5,38 +5,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { FAMILY_WEB, PORTS, WEB } from "../playwright.config";
 
 import { PAGES } from "./pages";
 import { signUp, test } from "./people";
+import { strangers, watch } from "./watch";
 
 const ELSEWHERE = `http://localhost:${PORTS.elsewhere}`;
 const ROOT = join(__dirname, "../../..");
-
-type Refusal = { directive: string; blocked: string };
-
-/** Everything that this context asks for, and all that the policy refuses in it. */
-async function watch(context: BrowserContext): Promise<{ urls: string[]; refused: Refusal[] }> {
-  const urls: string[] = [];
-  const refused: Refusal[] = [];
-  context.on("request", (req) => urls.push(req.url()));
-  context.on("weberror", (err) => refused.push({ directive: "error", blocked: String(err) }));
-  await context.exposeFunction("reportRefusal", (r: Refusal) => void refused.push(r));
-  await context.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (e) => {
-      const report = (window as unknown as { reportRefusal: (r: object) => void }).reportRefusal;
-      report({ directive: e.effectiveDirective, blocked: e.blockedURI || e.sourceFile });
-    });
-  });
-  return { urls, refused };
-}
-
-const strangers = (urls: string[], site: string) =>
-  urls.filter(
-    (url) => new URL(url).origin !== site && !/^(blob:http:\/\/localhost|data:)/.test(url),
-  );
 
 /** Addresses in the page itself, such as preconnect, that need not be a request. */
 const namedOrigins = async (page: Page) =>
@@ -264,7 +242,7 @@ test.describe("the policy", () => {
 
     await page.goto("/health");
     await page.getByRole("button", { name: "Add" }).first().click();
-    await page.getByPlaceholder(/^Name/).fill("Levothyroxine");
+    await page.getByLabel("Name").fill("Levothyroxine");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "Levothyroxine" })).toBeVisible();
 

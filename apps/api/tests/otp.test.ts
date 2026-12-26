@@ -1,8 +1,9 @@
 // Sign-in codes: used once, hard to guess, honest when email fails, and no hint
 // about who has an account.
 
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 
+import { decryptField, encryptField } from "@familia/crypto";
 import { Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -496,12 +497,15 @@ describe("rate limits", () => {
 describe("settings", () => {
   afterEach(stop);
 
+  const FIELD_KEY = randomBytes(32).toString("base64");
+  const SHORT_KEY = randomBytes(31).toString("base64");
   // Each secret has exactly the shortest length allowed.
   const SECRETS = {
     OTP_SECRET: "x".repeat(32),
     JWT_SECRET: "y".repeat(32),
     WEB_PROXY_SECRET: "z".repeat(32),
     WEB_ORIGINS: "https://app.familia.example",
+    FIELD_KEYS: `a:${FIELD_KEY}`,
   };
 
   // Only "development" and "test" are relaxed. A typing mistake must not be.
@@ -519,6 +523,15 @@ describe("settings", () => {
     ["with a short JWT_SECRET", { JWT_SECRET: "x".repeat(31) }, "JWT_SECRET"],
     ["with the example JWT_SECRET", { JWT_SECRET: "change-me-in-prod" }, "JWT_SECRET"],
     ["with the old default JWT_SECRET", { JWT_SECRET: "dev-only-change-me" }, "JWT_SECRET"],
+    ["without FIELD_KEYS", { FIELD_KEYS: "" }, "Refusing to start: FIELD_KEYS"],
+    ["with no FIELD_KEYS at all", { FIELD_KEYS: undefined }, "Refusing to start: FIELD_KEYS"],
+    ["with FIELD_KEYS that are no keys", { FIELD_KEYS: "change-me-in-prod" }, "FIELD_KEYS entry 1"],
+    ["with a short key", { FIELD_KEYS: `a:${SHORT_KEY}` }, "FIELD_KEYS entry 1"],
+    [
+      "with a bad second key",
+      { FIELD_KEYS: `a:${FIELD_KEY},b:${SHORT_KEY}` },
+      "FIELD_KEYS entry 2",
+    ],
     ["without WEB_ORIGINS", { WEB_ORIGINS: "" }, "WEB_ORIGINS"],
     ["with no WEB_ORIGINS at all", { WEB_ORIGINS: undefined }, "WEB_ORIGINS"],
     ["with an empty list of WEB_ORIGINS", { WEB_ORIGINS: " , " }, "WEB_ORIGINS"],
@@ -538,6 +551,15 @@ describe("settings", () => {
     });
   });
 
+  it.each(["development", "test"])("refuses malformed FIELD_KEYS with NODE_ENV=%s", (NODE_ENV) =>
+    expect(start({ NODE_ENV, FIELD_KEYS: `a:${SHORT_KEY}` })).rejects.toThrow("FIELD_KEYS entry 1"),
+  );
+
+  it("encrypts with a key of its own when development has none", async () => {
+    await start({ NODE_ENV: "development", FIELD_KEYS: undefined, SES_REGION: "" });
+    expect(decryptField(encryptField("text", "context"), "context")).toBe("text");
+  });
+
   it.each(["development", "test"])("starts with NODE_ENV=%s and no settings", (NODE_ENV) =>
     start({
       NODE_ENV,
@@ -545,6 +567,7 @@ describe("settings", () => {
       JWT_SECRET: undefined,
       WEB_ORIGINS: undefined,
       WEB_PROXY_SECRET: undefined,
+      FIELD_KEYS: undefined,
       SES_REGION: "",
       DEV_PRINT_OTP: "1",
     }),

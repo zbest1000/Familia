@@ -11,9 +11,10 @@ import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
 
 import { deviceName } from "./device-name";
+import { lockSession } from "./person-lock";
 
 import type { RequestUser } from "./auth.types";
-import type { Session } from "@prisma/client";
+import type { Prisma, Session } from "@prisma/client";
 
 export const WEB_SESSION_MS = 30 * 24 * 60 * 60_000;
 const TOUCH_EVERY_MS = 5 * 60_000;
@@ -97,12 +98,14 @@ export class SessionService {
   /** The same 404 for someone else's session as for one that does not exist. */
   async revoke(user: RequestUser, sessionId: string, ipAddress: string | null): Promise<void> {
     await this.db.$transaction(async (tx) => {
+      await lockSession(tx, user);
       const now = new Date();
       const { count } = await tx.session.updateMany({
         where: { id: sessionId, userId: user.userId, revokedAt: null, expiresAt: { gt: now } },
         data: { revokedAt: now },
       });
       if (count === 0) throw new NotFoundException("no such session");
+      await this.forgetDevice(tx, user, sessionId);
       await this.audit.write(
         {
           eventType: "auth.session_revoked",
@@ -118,6 +121,26 @@ export class SessionService {
         },
         tx,
       );
+    });
+  }
+
+  /**
+   * Whoever signs in again on a device that was signed out from elsewhere is
+   * reported as new, because the person may have ended a stranger's session. Not
+   * for the device in use now, which can have older sessions.
+   */
+  private async forgetDevice(
+    tx: Prisma.TransactionClient,
+    user: RequestUser,
+    sessionId: string,
+  ): Promise<void> {
+    const deviceOf = async (id: string) =>
+      (await tx.session.findUnique({ where: { id } }))?.deviceIdHash ?? null;
+    const deviceIdHash = await deviceOf(sessionId);
+    if (!deviceIdHash || deviceIdHash === (await deviceOf(user.sessionId))) return;
+    await tx.session.updateMany({
+      where: { userId: user.userId, deviceIdHash },
+      data: { deviceIdHash: null },
     });
   }
 }

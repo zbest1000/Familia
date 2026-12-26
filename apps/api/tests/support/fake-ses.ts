@@ -7,6 +7,9 @@ import type { AddressInfo } from "node:net";
 
 export type SentEmail = { from: string; to: string; subject: string; text: string };
 
+/** The code in an email, as the person sees it, or undefined if it has none. */
+export const emailedCode = (text: string) => /^Your code is (\S+)\.$/m.exec(text)?.[1];
+
 type Reply = "ok" | "reject" | "hang";
 
 export type FakeSes = {
@@ -16,7 +19,7 @@ export type FakeSes = {
   requests: SentEmail[];
   /** What to answer from now on. */
   reply: Reply;
-  /** The sign-in or sign-up code in the last email. */
+  /** The code in the last email that has one. Security notices can arrive between. */
   lastCode(): string;
   close(): Promise<void>;
 };
@@ -56,8 +59,11 @@ export async function startFakeSes(): Promise<FakeSes> {
     requests: [],
     reply: "ok",
     lastCode() {
-      const code = /^Your code is (\S+)\.$/m.exec(ses.requests.at(-1)?.text ?? "")?.[1];
-      if (!code) throw new Error("the last email has no code");
+      const code = ses.requests
+        .map(({ text }) => emailedCode(text))
+        .filter(Boolean)
+        .at(-1);
+      if (!code) throw new Error("no email has a code");
       return code;
     },
     async close() {

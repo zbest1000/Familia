@@ -13,6 +13,8 @@ data:
   # they start, so restart all three after a change. Nothing is deleted.
   FAMILY_ENABLED: "0"
 
+  # FIELD_KEYS, for the second sign-in step, is a secret: 02-external-secrets.yaml.
+
   # API
   # Where the web app is served, exactly as in the browser: no path, no final
   # slash. The API accepts the session cookie only from these pages, and does

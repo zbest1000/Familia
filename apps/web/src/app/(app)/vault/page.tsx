@@ -118,17 +118,23 @@ export default function VaultPage() {
             className="text-sm"
           />
           <div className="grid items-end gap-2 sm:grid-cols-2">
-            <select
-              value={kind}
-              onChange={(e) => setKind(e.target.value as typeof kind)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              {KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t("en", `vault.kind.${k}`)}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="document-kind" className="text-sm font-medium">
+                {t("en", "vault.kindLabel")}
+              </label>
+              <select
+                id="document-kind"
+                value={kind}
+                onChange={(e) => setKind(e.target.value as typeof kind)}
+                className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                {KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {t("en", `vault.kind.${k}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="flex flex-col gap-1">
               <label htmlFor="document-title" className="text-sm font-medium">
                 {t("en", "vault.titleLabel")}
@@ -149,7 +155,7 @@ export default function VaultPage() {
             {busy ? "Uploading…" : "Upload"}
           </button>
           {error ? (
-            <Text emphasis="secondary" className="text-sm text-red-600">
+            <Text emphasis="error" className="text-sm">
               {error}
             </Text>
           ) : null}

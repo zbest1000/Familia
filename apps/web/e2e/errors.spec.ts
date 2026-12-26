@@ -85,6 +85,11 @@ test.describe("a page whose data can't be loaded", () => {
       await expect(page.getByText("Loading…")).toHaveCount(0);
       expect(await page.locator("main").innerText()).not.toMatch(EMPTY);
 
+      // Still failing: it says so again, and the keyboard stays where it was.
+      await tryAgain(page).click();
+      await expect(page.getByText(message)).toHaveCount(0);
+      await expect(tryAgain(page)).toBeFocused({ timeout: 15_000 });
+
       await page.unroute(url);
       await tryAgain(page).click();
       await expect(page.getByText(content).first()).toBeVisible();
@@ -100,12 +105,12 @@ test.describe("a page whose data can't be loaded", () => {
       r.request().method() === "GET" ? r.continue() : r.fulfill({ status: 500, body: "{}" }),
     );
     await page.getByRole("button", { name: "Add" }).first().click();
-    await page.getByPlaceholder(/^Name/).fill("Metformin");
+    await page.getByLabel("Name").fill("Metformin");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "medication" })).toBeVisible();
     await expect(page.getByText("Levothyroxine")).toBeVisible();
     // And so does what was typed.
-    await expect(page.getByPlaceholder(/^Name/)).toHaveValue("Metformin");
+    await expect(page.getByLabel("Name")).toHaveValue("Metformin");
   });
 
   test("the activity that is shown stays there when no more can be loaded", async ({ page }) => {

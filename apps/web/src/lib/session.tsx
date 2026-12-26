@@ -12,6 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { api, onUnauthorized } from "@/lib/api";
 import { LoadFailed } from "@/lib/load-failed";
@@ -28,7 +29,7 @@ type Session = {
 
 const SessionContext = createContext<Session | null>(null);
 
-/** Only inside RequireSession, so in every page under (app). */
+/** Only inside RequireSession, so in every page under (app) and (gated). */
 export function useSession(): Session {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useSession needs RequireSession around it");
@@ -39,6 +40,9 @@ export function useSession(): Session {
  * Shows a page only to someone who is signed in. Anyone else goes to the sign-in
  * page once, now or as soon as any later request finds that the session ended,
  * and comes back here afterwards. Pages need no check of their own.
+ *
+ * Browsers keep pages for the Back button as they were, with all their data. So a
+ * page is emptied when it is left, and coming back to it starts with a new check.
  */
 export function RequireSession({
   familyEnabled,
@@ -64,6 +68,11 @@ export function RequireSession({
     [router],
   );
 
+  const load = useCallback(async () => {
+    setFailed(false);
+    await api.me().then(setUser, () => setFailed(true));
+  }, []);
+
   useEffect(() => {
     const stop = onUnauthorized(({ sessionEnded }) => {
       const query = new URLSearchParams({
@@ -72,9 +81,25 @@ export function RequireSession({
       if (sessionEnded) query.set("reason", "signed-out");
       leave(`/signin?${query}`);
     });
-    api.me().then(setUser, () => setFailed(true));
-    return stop;
-  }, [leave]);
+    const onHide = (e: PageTransitionEvent) => {
+      // At once: the browser keeps the page as it is when this returns.
+      if (e.persisted) flushSync(() => setUser(null));
+    };
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      leaving.current = false;
+      setHidden(false);
+      void load();
+    };
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    void load();
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
+      stop();
+    };
+  }, [leave, load]);
 
   const signOut = useCallback(async () => {
     try {
@@ -93,10 +118,7 @@ export function RequireSession({
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       {failed ? (
-        <LoadFailed
-          message={t("en", "session.loadFailed")}
-          onRetry={() => window.location.reload()}
-        />
+        <LoadFailed message={t("en", "session.loadFailed")} onRetry={() => void load()} />
       ) : (
         <Text emphasis="secondary">{t("en", "state.loading")}</Text>
       )}

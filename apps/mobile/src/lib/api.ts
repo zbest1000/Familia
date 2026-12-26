@@ -3,6 +3,7 @@
 
 import { FamiliaClient } from "@familia/sdk";
 import Constants from "expo-constants";
+import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 const baseUrl =
@@ -12,10 +13,12 @@ const baseUrl =
 const ACCESS_KEY = "familia.accessToken";
 const REFRESH_KEY = "familia.refreshToken";
 const USER_KEY = "familia.userId";
+const DEVICE_KEY = "familia.deviceId";
 
 let cachedAccess: string | null = null;
 let cachedRefresh: string | null = null;
 let cachedUserId: string | null = null;
+let cachedDeviceId: string | null = null;
 
 let listeners: Array<(token: string | null) => void> = [];
 
@@ -37,7 +40,24 @@ export async function bootstrapSession(): Promise<{
   cachedAccess = await SecureStore.getItemAsync(ACCESS_KEY);
   cachedRefresh = await SecureStore.getItemAsync(REFRESH_KEY);
   cachedUserId = await SecureStore.getItemAsync(USER_KEY);
+  cachedDeviceId = await deviceId();
   return { accessToken: cachedAccess, userId: cachedUserId };
+}
+
+/**
+ * A random ID that this phone keeps, also after signing out, so that signing in
+ * again is not reported as a new device. Best effort: without one it is.
+ */
+async function deviceId(): Promise<string | null> {
+  try {
+    const kept = await SecureStore.getItemAsync(DEVICE_KEY);
+    if (kept) return kept;
+    const id = randomUUID();
+    await SecureStore.setItemAsync(DEVICE_KEY, id);
+    return id;
+  } catch {
+    return null;
+  }
 }
 
 export async function setSession(args: {
@@ -79,4 +99,5 @@ export function getUserId(): string | null {
 export const api = new FamiliaClient({
   baseUrl,
   getAuthToken: () => cachedAccess,
+  getDeviceId: () => cachedDeviceId,
 });

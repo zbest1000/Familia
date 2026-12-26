@@ -3,6 +3,7 @@ import { Body, Controller, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { RequireFreshAuth } from "../auth/fresh-auth.guard";
 import { requestMeta } from "../common/request-meta";
 
 import { PacketService } from "./packet.service";
@@ -21,6 +22,7 @@ const PacketDto = z.object({
 export class PacketController {
   constructor(private readonly packets: PacketService) {}
 
+  @RequireFreshAuth() // the whole record in one file
   @Post("doctor-packet")
   async generate(
     @CurrentUser() me: RequestUser,

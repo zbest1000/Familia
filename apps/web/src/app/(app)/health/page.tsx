@@ -129,7 +129,7 @@ export default function HealthPage() {
         Your medications and conditions.
       </Text>
       {error ? (
-        <Text role="alert" className="mt-4 text-sm text-red-600">
+        <Text role="alert" emphasis="error" className="mt-4 text-sm">
           {error}
         </Text>
       ) : null}
@@ -148,27 +148,43 @@ export default function HealthPage() {
 
         {showAddMed ? (
           <form onSubmit={onAddMed} className="mt-3 flex flex-col gap-2">
+            <label htmlFor="medication-name" className="text-sm font-medium">
+              {t("en", "health.name")}
+            </label>
             <input
-              placeholder="Name (e.g. Levothyroxine)"
+              id="medication-name"
+              placeholder="e.g. Levothyroxine"
               value={medName}
               onChange={(e) => setMedName(e.target.value)}
               required
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="medication-dose" className="text-sm font-medium">
+              {t("en", "health.dose")}
+            </label>
             <input
-              placeholder="Dose (e.g. 50 mcg)"
+              id="medication-dose"
+              placeholder="e.g. 50 mcg"
               value={medDoseText}
               onChange={(e) => setMedDoseText(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="medication-frequency" className="text-sm font-medium">
+              {t("en", "health.frequency")}
+            </label>
             <input
-              placeholder="Frequency (e.g. once daily)"
+              id="medication-frequency"
+              placeholder="e.g. once daily"
               value={medFrequency}
               onChange={(e) => setMedFrequency(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="medication-reason" className="text-sm font-medium">
+              {t("en", "health.reason")}
+            </label>
             <input
-              placeholder="Why (e.g. Hashimoto's)"
+              id="medication-reason"
+              placeholder="e.g. Hashimoto's"
               value={medReason}
               onChange={(e) => setMedReason(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
@@ -228,14 +244,22 @@ export default function HealthPage() {
 
         {showAddCondition ? (
           <form onSubmit={onAddCondition} className="mt-3 flex flex-col gap-2">
+            <label htmlFor="condition-name" className="text-sm font-medium">
+              {t("en", "health.name")}
+            </label>
             <input
-              placeholder="Name (e.g. Hashimoto's thyroiditis)"
+              id="condition-name"
+              placeholder="e.g. Hashimoto's thyroiditis"
               value={condName}
               onChange={(e) => setCondName(e.target.value)}
               required
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="condition-severity" className="text-sm font-medium">
+              {t("en", "health.severity")}
+            </label>
             <select
+              id="condition-severity"
               value={condSeverity}
               onChange={(e) => setCondSeverity(e.target.value as "mild" | "moderate" | "severe")}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"

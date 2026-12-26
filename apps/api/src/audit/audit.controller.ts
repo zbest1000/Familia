@@ -14,6 +14,13 @@ const QueryDto = z.object({
   scope: z.enum(["mine", "by_me"]).default("mine"),
 });
 
+/**
+ * Nobody knows who entered the wrong codes. The entry names the owner, because this
+ * login may write no other name, but the log must not say that it was them. "What I
+ * did" leaves it out after reading, so a page there can be shorter than the limit.
+ */
+const BY_NOBODY_KNOWN = "security.second_step_guessed";
+
 type AuditTrailEntry = {
   eventId: string;
   eventType: string;
@@ -64,16 +71,20 @@ export class AuditController {
     );
 
     const hasMore = rows.length > q.limit;
-    const items = hasMore ? rows.slice(0, q.limit) : rows;
-    const nextCursor = hasMore ? (items.at(-1)?.eventId ?? null) : null;
+    const entries = hasMore ? rows.slice(0, q.limit) : rows;
+    const nextCursor = hasMore ? (entries.at(-1)?.eventId ?? null) : null;
 
     const sharing = familyEnabled(process.env.FAMILY_ENABLED);
-    return {
-      items: items.map(({ actorUserId, ...item }) => ({
+    const items = entries.map(({ actorUserId, ...item }) => {
+      const known = item.eventType !== BY_NOBODY_KNOWN;
+      return {
         ...item,
-        byMe: actorUserId === me.userId,
-        ...(sharing ? { actorUserId } : {}),
-      })),
+        byMe: known && actorUserId === me.userId,
+        ...(sharing ? { actorUserId: known ? actorUserId : null } : {}),
+      };
+    });
+    return {
+      items: q.scope === "by_me" ? items.filter((item) => item.byMe) : items,
       nextCursor,
     };
   }

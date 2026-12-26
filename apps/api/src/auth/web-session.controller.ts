@@ -4,9 +4,10 @@ import { Throttle } from "@nestjs/throttler";
 import { requestMeta } from "../common/request-meta";
 import { AUTH_RATE_LIMIT } from "../common/throttler.guard";
 
-import { AuthService } from "./auth.service";
+import { AuthService, type SecondStepNeeded } from "./auth.service";
 import { CsrfGuard } from "./csrf.guard";
-import { VerifySigninDto, VerifySignupDto } from "./dto";
+import { setDeviceCookie, webMeta } from "./device";
+import { SecondStepDto, VerifySigninDto, VerifySignupDto } from "./dto";
 import { clearSessionCookie, sessionCookies, setSessionCookie } from "./session-cookie";
 import { SessionService } from "./session.service";
 
@@ -40,10 +41,9 @@ export class WebSessionController {
   ): Promise<{ userId: string }> {
     const dto = VerifySignupDto.parse(body);
     const earlier = sessionCookies(req);
-    const { userId, token } = await this.auth.completeWebSignup(dto, requestMeta(req));
-    await this.end(earlier, req);
-    setSessionCookie(res, token);
-    return { userId };
+    const meta = webMeta(req);
+    const signedIn = await this.auth.completeWebSignup(dto, meta);
+    return this.start(req, res, { ...signedIn, earlier, deviceId: meta.deviceId });
   }
 
   @Throttle({ default: AUTH_RATE_LIMIT })
@@ -53,13 +53,29 @@ export class WebSessionController {
     @Body() body: unknown,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ userId: string }> {
+  ): Promise<{ userId: string } | SecondStepNeeded> {
     const dto = VerifySigninDto.parse(body);
     const earlier = sessionCookies(req);
-    const { userId, token } = await this.auth.completeWebSignin(dto, requestMeta(req));
-    await this.end(earlier, req);
-    setSessionCookie(res, token);
-    return { userId };
+    const meta = webMeta(req);
+    const result = await this.auth.completeWebSignin(dto, meta);
+    // Not signed in yet, so there is no cookie, and an earlier session goes on.
+    if ("secondStep" in result) return result;
+    return this.start(req, res, { ...result, earlier, deviceId: meta.deviceId });
+  }
+
+  @Throttle({ default: AUTH_RATE_LIMIT })
+  @Post("signin/second-step")
+  @HttpCode(200)
+  async finishSignin(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ userId: string }> {
+    const dto = SecondStepDto.parse(body);
+    const earlier = sessionCookies(req);
+    const meta = webMeta(req);
+    const signedIn = await this.auth.finishWebSignin(dto, meta);
+    return this.start(req, res, { ...signedIn, earlier, deviceId: meta.deviceId });
   }
 
   /** Not behind AuthGuard: someone whose session has ended can still sign out. */
@@ -68,6 +84,17 @@ export class WebSessionController {
   async signout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.end(sessionCookies(req), req);
     clearSessionCookie(res);
+  }
+
+  private async start(
+    req: Request,
+    res: Response,
+    args: { userId: string; token: string; earlier: string[]; deviceId: string },
+  ): Promise<{ userId: string }> {
+    await this.end(args.earlier, req);
+    setSessionCookie(res, args.token);
+    setDeviceCookie(res, args.deviceId);
+    return { userId: args.userId };
   }
 
   /** Ends the sessions of these cookies. Those that have already ended are skipped. */
