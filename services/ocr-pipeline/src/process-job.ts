@@ -6,6 +6,7 @@
 
 import { DelayedError, type Job, UnrecoverableError } from "bullmq";
 
+import { isWaiting } from "./documents.js";
 import { errorClass, ReadError } from "./errors.js";
 import { storable } from "./storable.js";
 
@@ -57,8 +58,6 @@ export function createProcessor({
     const owned = { documentId, userId };
 
     try {
-      if (attempt > maxAttempts) throw new ReadError("TooManyAttempts");
-      log.info({ documentId, attempt }, "starting extraction");
       return await readAndStage();
     } catch (err) {
       const failure = { documentId, attempt, errorClass: errorClass(err) };
@@ -68,8 +67,9 @@ export function createProcessor({
         // BullMQ keeps the message in Redis.
         throw new Error(failure.errorClass);
       }
+      let marked: boolean;
       try {
-        await documents.markUnavailable(owned);
+        marked = await documents.markUnavailable(owned);
       } catch (saveErr) {
         // Without this the person would see "not read yet" for ever.
         log.error(
@@ -79,8 +79,16 @@ export function createProcessor({
         await job.moveToDelayed(Date.now() + saveAgainAfterMs, token);
         throw new DelayedError();
       }
+      if (!marked) return alreadyRead();
       log.warn(failure, "document could not be read; marked unavailable");
       throw new UnrecoverableError(failure.errorClass);
+    }
+
+    // The job was delivered twice, or another worker took it over. What that one saved
+    // stays as it is.
+    function alreadyRead() {
+      log.info({ documentId, attempt }, "document no longer waits to be read; nothing changed");
+      return { ok: false, reason: "already_read" };
     }
 
     async function readAndStage() {
@@ -89,6 +97,9 @@ export function createProcessor({
         log.warn({ documentId }, "document not found, skipping");
         return { ok: false, reason: "document_not_found" };
       }
+      if (!isWaiting(doc)) return alreadyRead();
+      if (attempt > maxAttempts) throw new ReadError("TooManyAttempts");
+      log.info({ documentId, attempt }, "starting extraction");
 
       const file = await readDocument(doc.storageKey);
       const result = await read({
@@ -99,7 +110,7 @@ export function createProcessor({
       const hasUseful = storable(result.rawText).trim().length > 0 || result.analytes.length > 0;
 
       if (!hasUseful) {
-        await documents.markUnavailable(owned);
+        if (!(await documents.markUnavailable(owned))) return alreadyRead();
         log.warn({ documentId }, "no usable text extracted; marking unavailable");
         return { ok: false, reason: "no_text" };
       }
@@ -125,12 +136,13 @@ export function createProcessor({
         analytes: result.analytes,
       };
 
-      await documents.stageForReview(owned, {
+      const saved = await documents.stageForReview(owned, {
         kind,
         data,
         modelVersion: result.modelVersion,
         overallConfidence,
       });
+      if (!saved) return alreadyRead();
 
       log.info(
         {

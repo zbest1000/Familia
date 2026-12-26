@@ -16,6 +16,18 @@ export type Extraction = {
   overallConfidence: number;
 };
 
+/**
+ * Only in these states may the worker change a document. In every later one somebody
+ * may have seen or accepted what was read, and a second reading must not touch that.
+ */
+const WAITING = ["ocr_pending", "extraction_unavailable"];
+
+export const isWaiting = (doc: Pick<VaultDocument, "extractionState">): boolean =>
+  WAITING.includes(doc.extractionState);
+
+/** A connection can go silent without closing. Prisma waits for ever by default. */
+const QUERY_LIMIT_SECONDS = 10;
+
 export type OwnedDocument = { documentId: string; userId: string };
 
 export class DocumentStore {
@@ -25,7 +37,7 @@ export class DocumentStore {
     // Without a URL, Prisma would fall back to DATABASE_URL, the API's own login.
     if (!databaseUrl) throw new Error("WORKER_DATABASE_URL is required");
     this.client = new PrismaClient({
-      datasourceUrl: databaseUrl,
+      datasourceUrl: `${databaseUrl}${databaseUrl.includes("?") ? "&" : "?"}socket_timeout=${QUERY_LIMIT_SECONDS}`,
       // Prisma's longer messages quote the query's values, such as scanned text.
       errorFormat: "minimal",
     });
@@ -43,32 +55,38 @@ export class DocumentStore {
     );
   }
 
-  /** Does nothing if the document is gone, or if its text was saved after all. */
-  async markUnavailable({ documentId, userId }: OwnedDocument): Promise<void> {
-    await this.runAs(userId, (tx) =>
+  /** False, and nothing changes, if the document is gone or no longer waits. */
+  async markUnavailable({ documentId, userId }: OwnedDocument): Promise<boolean> {
+    const { count } = await this.runAs(userId, (tx) =>
       tx.vaultDocument.updateMany({
-        where: { id: documentId, userId, extractionState: "ocr_pending" },
+        where: { id: documentId, userId, extractionState: { in: WAITING } },
         data: { extractionState: "extraction_unavailable" },
       }),
     );
+    return count === 1;
   }
 
-  async stageForReview({ documentId, userId }: OwnedDocument, found: Extraction): Promise<void> {
+  /** False, and nothing changes, if the document is gone or no longer waits. */
+  stageForReview({ documentId, userId }: OwnedDocument, found: Extraction): Promise<boolean> {
     // Here, so that nothing the worker writes can miss it.
     const extraction = storable(found);
-    await this.runAs(userId, async (tx) => {
-      await tx.stagedExtraction.upsert({
-        where: { documentId },
-        update: extraction,
-        create: { documentId, ...extraction },
-      });
-      await tx.vaultDocument.update({
-        where: { id: documentId, userId },
+    return this.runAs(userId, async (tx) => {
+      // First, because it also locks the document: nobody can accept it, and no other
+      // worker can save, before this transaction ends.
+      const { count } = await tx.vaultDocument.updateMany({
+        where: { id: documentId, userId, extractionState: { in: WAITING } },
         data: {
           extractionState: "review_pending",
           extractionConfidence: extraction.overallConfidence,
         },
       });
+      if (count === 0) return false;
+      await tx.stagedExtraction.upsert({
+        where: { documentId },
+        update: extraction,
+        create: { documentId, ...extraction },
+      });
+      return true;
     });
   }
 

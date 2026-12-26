@@ -61,9 +61,13 @@ function dependencies(changes: Partial<Dependencies> = {}): Dependencies {
   return {
     documents: {
       find: async ({ documentId }) =>
-        ({ storageKey: documentId, contentType: "image/png" }) as never,
-      markUnavailable: async ({ documentId }) => void states.set(documentId, "unavailable"),
-      stageForReview: async ({ documentId }) => void states.set(documentId, "read"),
+        ({
+          storageKey: documentId,
+          contentType: "image/png",
+          extractionState: "ocr_pending",
+        }) as never,
+      markUnavailable: async ({ documentId }) => Boolean(states.set(documentId, "unavailable")),
+      stageForReview: async ({ documentId }) => Boolean(states.set(documentId, "read")),
     },
     readDocument: async (key) => ({ buffer: Buffer.from(key), contentType: null }),
     read: async () => RESULT,

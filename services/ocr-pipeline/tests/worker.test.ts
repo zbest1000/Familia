@@ -181,6 +181,17 @@ it("ends as failed when Postgres refuses the text on every try", async () => {
   });
 }, 40_000);
 
+it("leaves an accepted review alone when the job is delivered twice", async () => {
+  const id = await upload(picture(), "image/png");
+  const { stagedExtraction } = await endsAs(id, "review_pending");
+  await owner.vaultDocument.update({ where: { id }, data: { extractionState: "review_accepted" } });
+  await queue.add("extract", { documentId: id, userId: user.userId }, { jobId: "again" });
+  await vi.waitFor(async () => expect(await queue.getJobState("again")).toBe("completed"), 20_000);
+  const after = await read(id);
+  expect(after.extractionState).toBe("review_accepted");
+  expect(after.stagedExtraction).toEqual(stagedExtraction);
+}, 40_000);
+
 it("logs document IDs, never a document's text, title or storage key", () => {
   const output = worker.output();
   expect(output).toContain('"documentId"');
