@@ -74,6 +74,10 @@ test("turns the second step on, after confirming by email", async ({ page }, inf
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download the codes" }).click();
+  // With the time, to tell it from an earlier one.
+  expect((await downloading).suggestedFilename()).toMatch(
+    /^familia-recovery-codes-\d{4}-\d\d-\d\d-\d{6}\.txt$/,
+  );
   const file = await readFile(await (await downloading).path(), "utf8");
   for (const code of recoveryCodes) expect(file).toContain(code);
 
@@ -162,7 +166,7 @@ test("replaces the recovery codes, and turns off", async ({ page }, info) => {
   await page.goto("/me/security");
   await expect(page.getByText("Recovery codes left: 6 of 10")).toBeVisible();
   await page.getByRole("button", { name: "Get new recovery codes" }).click();
-  await expect(page.getByText("Your old codes still work")).toBeVisible();
+  await expect(page.getByText("The recovery codes that work now go on working")).toBeVisible();
   const fresh = await page.getByRole("listitem").allTextContents();
   expect(fresh.filter((code) => recoveryCodes.includes(code))).toEqual([]);
   await look(page, "new-codes", info.outputPath.bind(info));
@@ -190,6 +194,7 @@ test("says so when the page cannot load, and in dark mode the QR code stays read
   await page.route("**/api/auth/totp", (route) => route.abort());
   await page.goto("/me/security");
   await expect(page.getByText("We couldn't load this page.")).toBeVisible({ timeout: 15_000 });
+  await look(page, "unsure", info.outputPath.bind(info));
   await page.unroute("**/api/auth/totp");
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload();

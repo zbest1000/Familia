@@ -233,7 +233,10 @@ export class AuthService {
       if ("error" in checked) return checked;
       return this.issueAndCheckDevice(tx, user, { ...meta, secondStep: checked.method }, issue);
     });
-    if ("error" in result) throw new UnauthorizedException(result);
+    if ("error" in result) {
+      if (result.limitReached) this.totp.reportGuesses(user.email);
+      throw new UnauthorizedException({ error: result.error });
+    }
     return this.signedIn(user, meta, result);
   }
 

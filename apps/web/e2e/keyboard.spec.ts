@@ -71,7 +71,16 @@ test("setting up, replacing codes, turning off and signing in", async ({ page })
   await press(page, "Get new recovery codes");
   await expect(page.getByRole("heading", { name: "Your new recovery codes" })).toBeFocused();
   await press(page, "Keep the old codes");
-  await expect(page.locator(":focus")).toContainText("The second step is on, since");
+  await expect(page.locator(":focus")).toContainText("Your old recovery codes still work.");
+
+  await page.route("**/api/auth/totp", (route) => route.abort());
+  await press(page, "Get new recovery codes");
+  await press(page, "Keep the old codes");
+  const unsure = page.locator(":focus");
+  await expect(unsure).toContainText("We can't tell right now", { timeout: 15_000 });
+  await page.unrouteAll();
+  await press(page, "Check again");
+  await expect(page.locator(":focus")).toContainText("Your old recovery codes still work.");
 
   await press(page, "Turn off the second step");
   await expect(page.locator(":focus")).toContainText("Signing in will take only a code");

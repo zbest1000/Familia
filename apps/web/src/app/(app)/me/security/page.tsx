@@ -1,9 +1,8 @@
 "use client";
 
-import { t } from "@familia/copy";
+import { type CopyKey, t } from "@familia/copy";
 import { SecondStepCode, secondStepCodeKind } from "@familia/domain";
 import {
-  isConflict,
   isProblem,
   secondStepProblem,
   type SecondStepSetup,
@@ -20,10 +19,36 @@ import { useRefocus } from "@/lib/refocus";
 // The secret and the recovery codes live only in this page's memory, and are gone
 // when it closes. Never put them in browser storage or in an address.
 //
-// They count only from the last step on, after the person said that they saved the
-// codes. An answer can get lost, so after a failure the page asks the API how things
-// are before it says anything.
-type NewCodes = { setId: string; recoveryCodes: string[] };
+// THE RULE: an answer can get lost after the change was made. So this page says how
+// things are only from the API's answer to that very request, or from a status that
+// it loaded afterwards. With neither, it says that it does not know, shows no status,
+// and tells people to keep everything that may still work. `howItIs` puts a status
+// into words, by comparing IDs and never by assuming that a request worked or failed.
+
+type Codes = { setId: string; recoveryCodes: string[]; before: string | null };
+/** Codes that this page got. `before`: the ID of those that worked until then. */
+type Made = { kind: "setup" | "codes"; id: string; before: string | null };
+/** What we cannot tell: anything at all, how a change went, or if these codes work. */
+type Unsure = "page" | "change" | Made;
+
+const NOT_CHANGED: CopyKey = "secondStep.failed";
+
+/** What a status means for someone who has these codes. */
+function howItIs(now: SecondStepStatus, made: Made): CopyKey {
+  if (made.kind === "setup") {
+    if (!now.on) return "secondStep.setupUnused";
+    return now.codeSetId === made.id ? "secondStep.nowOn" : "secondStep.onElsewhere";
+  }
+  if (!now.on) return "secondStep.codesOff";
+  if (now.codeSetId === made.id) return "secondStep.codesChanged";
+  return now.codeSetId === made.before ? "secondStep.oldCodesKept" : "secondStep.codesElsewhere";
+}
+
+function unsureText(unsure: Unsure): CopyKey {
+  if (unsure === "page") return "secondStep.loadFailed";
+  if (unsure === "change") return "secondStep.unsure";
+  return unsure.kind === "setup" ? "secondStep.unsureSetup" : "secondStep.unsureCodes";
+}
 
 const FEW_CODES = 3;
 const PRIMARY =
@@ -34,39 +59,42 @@ const SECONDARY =
 export default function SecurityPage() {
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
   const { area, refocus } = useRefocus<HTMLElement>();
+  // Null while we do not know. Then no status is shown.
   const [status, setStatus] = useState<SecondStepStatus | null>(null);
+  const [unsure, setUnsure] = useState<Unsure | null>(null);
   const [setup, setSetup] = useState<SecondStepSetup | null>(null);
-  const [newCodes, setNewCodes] = useState<NewCodes | null>(null);
+  const [newCodes, setNewCodes] = useState<Codes | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<CopyKey | null>(null);
 
   /** How things are now, or null if we cannot tell. */
   const load = useCallback(async () => {
     const now = await api.secondStepStatus().catch(() => null);
-    if (now) setStatus(now);
+    setStatus(now);
     return now;
   }, []);
 
   useEffect(() => {
-    void load().then((now) => {
-      if (!now) setMessage(t("en", "secondStep.loadFailed"));
-    });
+    void load().then((now) => setUnsure(now ? null : "page"));
   }, [load]);
 
-  /** Runs one action. `failed` says how things are now. */
+  /** Runs one action. `failed` says how things are after one that got no good answer. */
   async function act(
     action: () => Promise<void>,
-    failed: (now: SecondStepStatus) => string = () => t("en", "secondStep.failed"),
+    failed: (now: SecondStepStatus) => CopyKey = () => NOT_CHANGED,
   ) {
     const opener = document.activeElement;
+    const shown = status;
     setBusy(true);
     setMessage(null);
     try {
       await action();
-    } catch (err) {
+    } catch {
       const now = await load();
-      if (!now) setMessage(t("en", "secondStep.loadFailed"));
-      else setMessage(isConflict(err) ? t("en", "secondStep.changed") : failed(now));
+      if (!now) setUnsure("change");
+      else if (now.on && shown?.on && now.codeSetId !== shown.codeSetId) {
+        setMessage("secondStep.codesElsewhere");
+      } else setMessage(failed(now));
     } finally {
       setBusy(false);
       refocus(opener);
@@ -74,49 +102,92 @@ export default function SecurityPage() {
   }
 
   const onSetUp = () =>
-    act(async () => {
-      const made = await withFreshAuth(() => api.setUpSecondStep());
-      if (made) setSetup(made.result);
-    });
+    act(
+      async () => {
+        const made = await withFreshAuth(() => api.setUpSecondStep());
+        if (made) setSetup(made.result);
+      },
+      (now) => (now.on ? "secondStep.changed" : NOT_CHANGED),
+    );
 
   const onNewCodes = () =>
-    act(async () => {
-      const made = await withFreshAuth(() => api.newRecoveryCodes());
-      if (made) setNewCodes(made.result);
-    });
+    act(
+      async () => {
+        const made = await withFreshAuth(() => api.newRecoveryCodes());
+        const before = status?.codeSetId ?? null;
+        if (made) setNewCodes({ ...made.result, before });
+      },
+      (now) => (now.on ? NOT_CHANGED : "secondStep.changed"),
+    );
 
   const onTurnOff = () =>
     act(
       async () => {
         if (!(await withFreshAuth(() => api.turnOffSecondStep()))) return;
         setStatus({ on: false, turnedOnAt: null, recoveryCodesLeft: 0, codeSetId: null });
-        setMessage(t("en", "secondStep.nowOff"));
+        setMessage("secondStep.nowOff");
       },
-      (now) => t("en", now.on ? "secondStep.stillOn" : "secondStep.nowOff"),
+      (now) => (now.on ? "secondStep.stillOn" : "secondStep.nowOff"),
     );
 
   /** Back to the overview, from a setup or from new codes. */
-  function onLeave(why: string | null) {
+  function onLeave(why: CopyKey | null, stillUnsure: Unsure | null = null) {
     setSetup(null);
     setNewCodes(null);
     setMessage(why);
+    setUnsure(stillUnsure);
     refocus();
-    void load();
   }
 
-  let content: ReactNode = message ? null : (
-    <Text emphasis="secondary">{t("en", "state.loading")}</Text>
-  );
+  /** The API said that these codes work now, so there is nothing to ask. */
+  function onInUse(made: Made, count: number) {
+    const turnedOnAt = made.kind === "setup" ? new Date().toISOString() : status?.turnedOnAt;
+    const now = {
+      on: true,
+      turnedOnAt: turnedOnAt ?? null,
+      recoveryCodesLeft: count,
+      codeSetId: made.id,
+    };
+    setStatus(now);
+    onLeave(howItIs(now, made));
+  }
+
+  async function onCheckAgain() {
+    setBusy(true);
+    const now = await load();
+    setBusy(false);
+    if (now) onLeave(unsure && typeof unsure === "object" ? howItIs(now, unsure) : null);
+    else refocus();
+  }
+
+  const view = { load, onInUse, onLeave };
+  let content: ReactNode = <Text emphasis="secondary">{t("en", "state.loading")}</Text>;
   if (newCodes) {
-    content = <ReplaceCodes {...newCodes} load={load} onLeave={onLeave} />;
+    content = <ReplaceCodes {...view} codes={newCodes} />;
   } else if (setup) {
-    content = <SetUp setup={setup} load={load} onLeave={onLeave} />;
+    content = <SetUp {...view} setup={setup} />;
   } else if (status?.on) {
     content = (
       <TurnedOn status={status} busy={busy} onNewCodes={onNewCodes} onTurnOff={onTurnOff} />
     );
   } else if (status) {
     content = <TurnedOff busy={busy} onSetUp={onSetUp} />;
+  } else if (unsure) {
+    content = (
+      <Card className="flex flex-col items-start gap-3">
+        <Text role="alert" data-focus tabIndex={-1} className="outline-none">
+          {t("en", unsureText(unsure))}
+        </Text>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void onCheckAgain()}
+          className={PRIMARY}
+        >
+          {t("en", "action.checkAgain")}
+        </button>
+      </Card>
+    );
   }
 
   return (
@@ -134,7 +205,7 @@ export default function SecurityPage() {
         {message ? (
           <Card className="mt-4">
             <Text data-focus tabIndex={-1} className="text-sm font-medium outline-none">
-              {message}
+              {t("en", message)}
             </Text>
           </Card>
         ) : null}
@@ -166,16 +237,25 @@ function TurnedOff({ busy, onSetUp }: { busy: boolean; onSetUp: () => Promise<vo
 
 type ViewProps = {
   load: () => Promise<SecondStepStatus | null>;
-  onLeave: (why: string | null) => void;
+  onInUse: (made: Made, count: number) => void;
+  onLeave: (why: CopyKey | null, unsure?: Unsure) => void;
 };
 
+/** Leaves after asking how things are: another tab, or a lost answer, may have changed them. */
+async function leaveWith(made: Made, { load, onLeave }: ViewProps): Promise<void> {
+  const now = await load();
+  if (now) onLeave(howItIs(now, made));
+  else onLeave(null, made);
+}
+
 /** The step turns on with the code from the app, which comes last. */
-function SetUp({ setup, load, onLeave }: ViewProps & { setup: SecondStepSetup }) {
+function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
+  const made: Made = { kind: "setup", id: setup.setupId, before: null };
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const [saved, setSaved] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<CopyKey | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   const entered = SecondStepCode.safeParse(code);
@@ -196,30 +276,34 @@ function SetUp({ setup, load, onLeave }: ViewProps & { setup: SecondStepSetup })
     setError(null);
     try {
       await api.confirmSecondStep({ setupId: setup.setupId, code });
-      return onLeave(t("en", "secondStep.nowOn"));
+      return view.onInUse(made, setup.recoveryCodes.length);
     } catch (err) {
       const problem = await secondStepProblem(err, code);
-      const now = problem === "wrong_code" ? null : await load();
-      if (now?.on) {
-        const mine = now.codeSetId === setup.setupId;
-        return onLeave(t("en", mine ? "secondStep.nowOn" : "secondStep.onElsewhere"));
-      }
-      if (now && problem === "setup_ended") {
-        return onLeave(t("en", "secondStep.problem.setup_ended"));
-      }
       setCode("");
-      if (problem === "wrong_code") setError(t("en", "secondStep.problem.wrong_code"));
-      else setError(t("en", now ? "secondStep.stillOff" : "secondStep.noAnswer"));
+      if (problem === "wrong_code") setError("secondStep.problem.wrong_code");
+      else {
+        const now = await view.load();
+        if (now?.on) return view.onLeave(howItIs(now, made));
+        if (now && problem === "setup_ended") return view.onLeave("secondStep.problem.setup_ended");
+        setError(now ? "secondStep.stillOff" : "secondStep.noAnswer");
+      }
     }
     setBusy(false);
     refocus();
   }
 
+  function onCancel() {
+    setBusy(true);
+    void leaveWith(made, view);
+  }
+
   return (
     <Card>
-      <Text emphasis="secondary" className="text-sm">
-        {t("en", "secondStep.nothingYet")}
-      </Text>
+      {error === "secondStep.noAnswer" ? null : (
+        <Text emphasis="secondary" className="text-sm">
+          {t("en", "secondStep.nothingYet")}
+        </Text>
+      )}
       <Heading level={3} data-focus tabIndex={-1} className="mt-3 outline-none">
         {t("en", "secondStep.scanTitle")}
       </Heading>
@@ -275,14 +359,14 @@ function SetUp({ setup, load, onLeave }: ViewProps & { setup: SecondStepSetup })
         )}
         {error ? (
           <Text role="alert" emphasis="error" className="text-sm">
-            {error}
+            {t("en", error)}
           </Text>
         ) : null}
         <div className="flex gap-3">
           <button type="submit" disabled={busy || !saved || !isAppCode} className={PRIMARY}>
             {t("en", "secondStep.turnOn")}
           </button>
-          <button type="button" disabled={busy} onClick={() => onLeave(null)} className={SECONDARY}>
+          <button type="button" disabled={busy} onClick={onCancel} className={SECONDARY}>
             {t("en", "action.cancel")}
           </button>
         </div>
@@ -292,28 +376,34 @@ function SetUp({ setup, load, onLeave }: ViewProps & { setup: SecondStepSetup })
 }
 
 /** The old codes work until the person has saved these and says so. */
-function ReplaceCodes({ setId, recoveryCodes, load, onLeave }: ViewProps & NewCodes) {
+function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
+  const { setId, recoveryCodes, before } = codes;
+  const made: Made = { kind: "codes", id: setId, before };
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<CopyKey | null>(null);
 
   async function onUse() {
     setBusy(true);
     setError(null);
     try {
       await api.useRecoveryCodes(setId);
-      return onLeave(t("en", "secondStep.codesChanged"));
+      return view.onInUse(made, recoveryCodes.length);
     } catch (err) {
       const ended = await isProblem(err, "codes_ended");
-      const now = await load();
-      if (now?.codeSetId === setId) return onLeave(t("en", "secondStep.codesChanged"));
-      if (now && !now.on) return onLeave(t("en", "secondStep.changed"));
-      if (now && ended) return onLeave(t("en", "secondStep.codesEnded"));
-      setError(t("en", now ? "secondStep.codesNotChanged" : "secondStep.noAnswer"));
+      const now = await view.load();
+      if (now && now.codeSetId !== before) return view.onLeave(howItIs(now, made));
+      if (now && ended) return view.onLeave("secondStep.codesEnded");
+      setError(now ? "secondStep.codesNotChanged" : "secondStep.noAnswerCodes");
     }
     setBusy(false);
     refocus();
+  }
+
+  function onKeep() {
+    setBusy(true);
+    void leaveWith(made, view);
   }
 
   return (
@@ -321,11 +411,13 @@ function ReplaceCodes({ setId, recoveryCodes, load, onLeave }: ViewProps & NewCo
       <Heading level={3} data-focus tabIndex={-1} className="outline-none">
         {t("en", "secondStep.codesTitle")}
       </Heading>
-      <Text className="mt-2 text-sm">{t("en", "secondStep.oldCodesWork")}</Text>
+      {error === "secondStep.noAnswerCodes" ? null : (
+        <Text className="mt-2 text-sm">{t("en", "secondStep.oldCodesWork")}</Text>
+      )}
       <SaveCodes codes={recoveryCodes} saved={saved} onSaved={setSaved} />
       {error ? (
         <Text role="alert" emphasis="error" className="mt-3 text-sm">
-          {error}
+          {t("en", error)}
         </Text>
       ) : null}
       <div ref={area} className="mt-3 flex flex-wrap gap-3">
@@ -338,12 +430,20 @@ function ReplaceCodes({ setId, recoveryCodes, load, onLeave }: ViewProps & NewCo
         >
           {t("en", "secondStep.useCodes")}
         </button>
-        <button type="button" disabled={busy} onClick={() => onLeave(null)} className={SECONDARY}>
+        <button type="button" disabled={busy} onClick={onKeep} className={SECONDARY}>
           {t("en", "secondStep.keepOldCodes")}
         </button>
       </div>
     </Card>
   );
+}
+
+/** The person's own time, such as 2026-12-26-143105. */
+function fileTime(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const day = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())];
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join("");
+  return [...day, time].join("-");
 }
 
 function SaveCodes({
@@ -355,15 +455,18 @@ function SaveCodes({
   saved: boolean;
   onSaved: (saved: boolean) => void;
 }) {
+  // In the file and its name, to tell it from an earlier one.
+  const [madeAt] = useState(() => new Date());
+
   function onDownload() {
     const text = t("en", "secondStep.file", {
-      date: new Date().toLocaleDateString(),
+      date: madeAt.toLocaleString(),
       codes: codes.join("\n"),
     });
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = t("en", "secondStep.fileName");
+    link.download = t("en", "secondStep.fileName", { time: fileTime(madeAt) });
     document.body.append(link);
     link.click();
     link.remove();
@@ -414,9 +517,9 @@ function TurnedOn({
     <Card className="flex flex-col items-start gap-3">
       <Text data-focus tabIndex={-1} className="outline-none">
         <strong>
-          {t("en", "secondStep.on", {
-            date: new Date(status.turnedOnAt ?? "").toLocaleDateString(),
-          })}
+          {status.turnedOnAt
+            ? t("en", "secondStep.on", { date: new Date(status.turnedOnAt).toLocaleDateString() })
+            : t("en", "secondStep.onNoDate")}
         </strong>
       </Text>
       <Text className="text-sm">

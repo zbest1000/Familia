@@ -39,13 +39,18 @@ const GUESSES_COUNT_FOR_MS = 7 * 24 * 60 * MINUTE;
 
 const RECOVERY_CODES = 10;
 
+const LONG_AGO = new Date(0);
+
 const UNDO_TOKEN_BYTES = 32;
 const UNDO_TTL_MS = 7 * 24 * 60 * MINUTE;
 
 export type SecondStepMethod = "authenticator" | "recovery_code";
 /** `sign_in_again`: this sign-in is over, whatever the reason. */
 export type SecondStepError = "wrong_code" | "two_codes_needed" | "sign_in_again";
-export type SecondStepResult = { method: SecondStepMethod } | { error: SecondStepError };
+/** `limitReached`: the caller then calls `reportGuesses`, once this is committed. */
+export type SecondStepResult =
+  | { method: SecondStepMethod }
+  | { error: SecondStepError; limitReached?: boolean };
 
 export type SecondStepStatus = {
   on: boolean;
@@ -199,14 +204,13 @@ export class TotpService {
         if (count === 0) return false; // turned off, or undone, while this waited
         await tx.recoveryCode.deleteMany({ where: { userId } });
         const sessionsEnded = await this.endSessions(tx, userId, null);
-        // Also codes that were emailed already: the thief may have one.
-        const now = new Date();
+        // Also codes that were emailed already: the thief may have one. Not the
+        // time now, which has yet to come on a server whose clock is behind.
         await tx.authChallenge.updateMany({
           where: {
             OR: [{ userId }, { email: found.user.email, purpose: { in: ["signin", "fresh"] } }],
-            expiresAt: { gt: now },
           },
-          data: { expiresAt: now },
+          data: { expiresAt: LONG_AGO },
         });
         await this.record(tx, userId, ipAddress, "security.mfa_changed", {
           states: ["on", "off"],
@@ -325,10 +329,11 @@ export class TotpService {
         : await this.useAppCode(tx, credential, code);
     if (!matches) {
       // Each wrong code adds one, so this is true once.
-      if ((await this.wrongGuesses(tx, userId)) === MAX_SINGLE_CODE_GUESSES) {
-        await this.reportGuesses(tx, userId, args.ipAddress);
-      }
-      return { error: attempt.attempts < MAX_ATTEMPTS ? "wrong_code" : "sign_in_again" };
+      const limitReached = (await this.wrongGuesses(tx, userId)) === MAX_SINGLE_CODE_GUESSES;
+      if (limitReached)
+        await this.record(tx, userId, args.ipAddress, "security.second_step_guessed");
+      const error = attempt.attempts < MAX_ATTEMPTS ? "wrong_code" : "sign_in_again";
+      return { error, limitReached };
     }
 
     await tx.authChallenge.update({ where: { id: attempt.id }, data: { consumedAt: new Date() } });
@@ -389,11 +394,9 @@ export class TotpService {
     return (_sum.attempts ?? 0) - used;
   }
 
-  /** Someone got past the first step, or into a session, and is guessing. */
-  private async reportGuesses(tx: Tx, userId: string, ipAddress: string | null): Promise<void> {
-    await this.record(tx, userId, ipAddress, "security.second_step_guessed");
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
-    this.notify(user?.email ?? null, "guessed");
+  /** Tells the owner that someone got past the first step, or into a session. */
+  reportGuesses(email: string | null): void {
+    this.notify(email, "guessed");
   }
 
   // ─── Helpers ────────────────────────────────────────────────────────────
@@ -436,6 +439,12 @@ export class TotpService {
     const others = { userId, ...(keep && { id: { not: keep } }) };
     const { count } = await tx.session.updateMany({
       where: { ...others, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
+    });
+    // Those that are over by this server's clock may not be by another's, and a
+    // phone's access token can outlast its session.
+    await tx.session.updateMany({
+      where: { ...others, revokedAt: null },
       data: { revokedAt: now },
     });
     // Not the device in use, which can have older sessions.

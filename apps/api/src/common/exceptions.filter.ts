@@ -1,7 +1,12 @@
 import { Catch, type ArgumentsHost, type ExceptionFilter, HttpException } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 
 import type { Response } from "express";
+
+// Prisma waited too long for a free connection, or a transaction ran out of time
+// and was undone. Either way nothing was changed.
+const BUSY = ["P2024", "P2028"];
 
 @Catch()
 export class ZodExceptionFilter implements ExceptionFilter {
@@ -19,6 +24,14 @@ export class ZodExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       res.status(exception.getStatus()).json(exception.getResponse());
+      return;
+    }
+
+    if (
+      exception instanceof Prisma.PrismaClientKnownRequestError &&
+      BUSY.includes(exception.code)
+    ) {
+      res.status(503).json({ error: "try_again" });
       return;
     }
 

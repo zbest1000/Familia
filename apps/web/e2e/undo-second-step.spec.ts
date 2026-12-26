@@ -45,8 +45,7 @@ test("turns the second step off, and the owner can sign in", async ({ page, brow
   await look(owner, "undone", info.outputPath.bind(info));
   // Only in the body of the one request that needs it.
   expect(requests.filter((req) => req.includes(token))).toEqual([]);
-  await owner.reload();
-  await expect(owner.getByText("This link doesn't work any more.")).toBeVisible();
+  await expect(owner.getByText("anything was changed or shared in the meantime")).toBeVisible();
 
   await page.reload();
   await expect(page).toHaveURL(/\/signin/);
@@ -59,13 +58,44 @@ test("turns the second step off, and the owner can sign in", async ({ page, brow
   await context.close();
 });
 
-test("says the same for every link that does not work", async ({ page }, info) => {
-  for (const path of ["/undo-second-step", `/undo-second-step#${"A".repeat(43)}`]) {
-    await page.goto("/signin");
-    await page.goto(path);
-    if (path.includes("#")) await page.getByRole("button", { name: BUTTON }).click();
-    await expect(page.getByText("This link doesn't work any more.")).toBeVisible();
-  }
+test("after reloading, says that nothing has changed, and the link still works", async ({
+  page,
+  browser,
+}, info) => {
+  const email = "undo-reload@example.com";
+  await signUp(page, email);
+  await turnOn(page, email);
+  const link = await undoLink(email);
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "X-Forwarded-For": "10.99.0.2" },
+  });
+  const owner = await context.newPage();
+  await owner.goto(link);
+  await expect(owner.getByRole("button", { name: BUTTON })).toBeVisible();
+  await owner.reload();
+  await expect(owner.getByText("Opening or reloading this page changes nothing.")).toBeVisible();
+  await expect(owner.getByText("doesn't work any more")).toHaveCount(0);
+  await look(owner, "undo-no-link", info.outputPath.bind(info));
+
+  // Both in the same tab, where only the part after the # changes, and again later.
+  await owner.goto(link);
+  await owner.getByRole("button", { name: BUTTON }).click();
+  await expect(owner.getByText("The second step is off, and every device")).toBeVisible();
+  await owner.goto(link);
+  await owner.getByRole("button", { name: BUTTON }).click();
+  await expect(owner.getByText("This link doesn't work any more.")).toBeVisible();
+  await expect(owner.getByText("sign in and look at where you're signed in")).toBeVisible();
+  await expect(owner.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/signin?next=/me/sessions",
+  );
+  await context.close();
+});
+
+test("says that an unknown link does not work", async ({ page }, info) => {
+  await page.goto(`/undo-second-step#${"A".repeat(43)}`);
+  await page.getByRole("button", { name: BUTTON }).click();
+  await expect(page.getByText("This link doesn't work any more.")).toBeVisible();
   await look(page, "undo-ended", info.outputPath.bind(info));
 });
 

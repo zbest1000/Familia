@@ -910,6 +910,23 @@ describe("ending sessions", () => {
     );
     await flow.send("post", "/auth/totp/setup", phone).expect(200);
   });
+
+  it("answers 503 too when so many wait that no database connection is free", async () => {
+    const { email, userId } = await newPerson();
+    const phone = await flow.signInOnPhone(email);
+    const answers = await owner.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+        return Promise.all(
+          Array.from({ length: 40 }, () => flow.send("post", "/auth/totp/setup", phone)),
+        );
+      },
+      { timeout: 25_000 },
+    );
+    const seen = new Set(answers.map((r) => `${r.status} ${JSON.stringify(r.body)}`));
+    expect([...seen]).toEqual(['503 {"error":"try_again"}']);
+    await flow.send("post", "/auth/totp/setup", phone).expect(200);
+  }, 30_000);
 });
 
 describe("the owner", () => {
@@ -936,6 +953,35 @@ describe("the owner", () => {
     const later = await flow.secondStep(await flow.secondStepId(email), appCode(secret));
     expect(later.body).toEqual({ error: "two_codes_needed" });
     expect(await recorded()).toBe(1);
+  });
+
+  it("hears about it only once the wrong code is counted", async () => {
+    const { email, userId, secret } = await protectedPerson();
+    await owner.authChallenge.create({
+      data: { userId, purpose: "second_step", attempts: 9, expiresAt: new Date() },
+    });
+    const id = await flow.secondStepId(email);
+    // Makes each commit that writes to the audit trail slow.
+    await owner.$executeRawUnsafe(`CREATE FUNCTION slow_commit() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NULL; END $$`);
+    await owner.$executeRawUnsafe(`CREATE CONSTRAINT TRIGGER slow_commit
+      AFTER INSERT ON "AuditEntry" DEFERRABLE INITIALLY DEFERRED
+      FOR EACH ROW EXECUTE FUNCTION slow_commit()`);
+    const [wrong = ""] = wrongAppCodes(secret, 1);
+    try {
+      const refused = flow.secondStep(id, wrong).expect(401);
+      const counted = vi.waitFor(
+        async () => {
+          expect(guessEmails(email)).toHaveLength(1);
+          const where = { targetUserId: userId, eventType: "security.second_step_guessed" };
+          return owner.auditEntry.count({ where });
+        },
+        { timeout: 5_000, interval: 10 },
+      );
+      expect((await Promise.all([refused, counted]))[1]).toBe(1);
+    } finally {
+      await owner.$executeRawUnsafe("DROP FUNCTION slow_commit CASCADE");
+    }
   });
 
   it("leaves a trace in the log when the stored secret cannot be read", async () => {

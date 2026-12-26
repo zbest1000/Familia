@@ -90,7 +90,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
         setCode("");
       },
       async (err) =>
-        t("en", (await isEmailUnavailable(err)) ? "auth.codeNotSent" : "secondStep.failed"),
+        t("en", (await isEmailUnavailable(err)) ? "auth.codeNotSent" : "fresh.email.unknown"),
     );
 
   function onSubmit(e: FormEvent) {

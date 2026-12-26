@@ -1,6 +1,7 @@
 // The link in the email "Your second step is on", for an owner who did not turn
 // it on: someone else did, with their own app, and so locked the owner out.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 
 import { PrismaClient } from "@prisma/client";
@@ -20,6 +21,7 @@ import {
 } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
+import type { IncomingMessage, Server } from "node:http";
 
 const DAY = 24 * 60 * 60_000;
 const ENDED = { error: "link_ended" };
@@ -74,6 +76,31 @@ async function lockedOut() {
   await flow.send("get", "/users/me", mine).expect(401);
   const [token = ""] = await tokens(email, 1);
   return { email, userId, thief, token, ...second };
+}
+
+/** Until the function that it returns is called, `X-Clock` moves a request's clock. */
+function clockPerRequest(): () => void {
+  const offset = new AsyncLocalStorage<number>();
+  const server = app.getHttpServer() as Server;
+  const emit = server.emit.bind(server);
+  server.emit = ((event: string, ...args: unknown[]) => {
+    const asked = event === "request" ? (args[0] as IncomingMessage).headers["x-clock"] : 0;
+    return offset.run(Number(asked ?? 0), () => emit(event, ...args));
+  }) as typeof server.emit;
+  const FrozenDate = Date;
+  class RequestDate extends FrozenDate {
+    constructor(...args: [] | [number]) {
+      super(args.length ? args[0] : RequestDate.now());
+    }
+    static override now() {
+      return FrozenDate.now() + (offset.getStore() ?? 0);
+    }
+  }
+  globalThis.Date = RequestDate as DateConstructor;
+  return () => {
+    globalThis.Date = FrozenDate;
+    server.emit = emit;
+  };
 }
 
 const undo = (token: unknown) => flow.send("post", "/auth/totp/undo").send({ token });
@@ -235,6 +262,23 @@ describe("at the same moment as the thief", () => {
     expect(await live(userId)).toBe(0);
   });
 
+  // Two servers run side by side, and their clocks are never quite the same.
+  it.each([-10, 10])("on a server whose clock is %s ms off", async (offset) => {
+    const { email, userId, token } = await lockedOut();
+    const challenge = await flow.emailedCode(email);
+    const run = await race(userId, token, () => {
+      const res = flow.send("post", "/auth/signin/verify").set("X-Clock", String(offset));
+      return res.send(challenge);
+    });
+    const restore = clockPerRequest();
+    try {
+      expect(await run(true)).toEqual([204, 401]);
+    } finally {
+      restore();
+    }
+    expect(await live(userId)).toBe(0);
+  });
+
   it("who turns it off and on again: the newest link still works", async () => {
     const { email, userId, thief, token } = await lockedOut();
     const run = await race(userId, token, () => flow.send("delete", "/auth/totp", thief));
@@ -244,6 +288,14 @@ describe("at the same moment as the thief", () => {
     await undo(newest).expect(204);
     expect(await live(userId)).toBe(0);
   });
+});
+
+it("ends every session, also one that this server's clock takes for over", async () => {
+  const { userId, thief, token } = await lockedOut();
+  await owner.session.updateMany({ where: { userId }, data: { expiresAt: new Date() } });
+  await flow.send("get", "/users/me", thief).expect(200); // its access token still counts
+  await undo(token).expect(204);
+  await refused(thief);
 });
 
 it("makes emailed codes useless that were sent before it", async () => {

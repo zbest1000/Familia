@@ -43,7 +43,8 @@ export const en = {
   "secondStep.problem.two_codes_needed":
     "There have been several wrong codes for this account, so we need two in a row. Enter the code that your app shows now, wait for the next one, and enter that after it. A recovery code works too.",
   "secondStep.problem.sign_in_again": "This sign-in has ended. Enter your email to start again.",
-  "secondStep.problem.unknown": "We couldn't check that code. Try again in a moment.",
+  "secondStep.problem.unknown":
+    "We don't know if that code went through. Try again in a moment. If it's refused then, use a new code.",
   "auth.useAnotherEmail": "Use a different email",
 
   // Confirming that it's you, before something sensitive
@@ -53,6 +54,8 @@ export const en = {
   "fresh.email.send": "Email me a code",
   "fresh.email.wrongCode": "That code didn't work. Try again, or ask for a new one.",
   "fresh.email.again": "Send a new code",
+  "fresh.email.unknown":
+    "We don't know if the email was sent. Send a new code, and use the one from the newest email.",
   "fresh.sending": "Sending…",
   "fresh.checking": "Checking…",
 
@@ -62,7 +65,16 @@ export const en = {
     "Signing in takes a code from your email. You can add a second step: a code from an authenticator app on your phone. Then someone who gets into your email still can't open your health records.",
   "secondStep.loadFailed": "We couldn't load this page. Try again in a moment.",
   "secondStep.failed": "That didn't work. Try again in a moment.",
-  "secondStep.changed": "This has changed on another device. Here's how it is now.",
+  "secondStep.changed":
+    "This has changed in another tab or on another device. Here's how it is now.",
+  "secondStep.unsure":
+    "We can't tell right now if the second step is on. Until you've checked, keep FAMILIA in your authenticator app, and keep your recovery codes.",
+  "secondStep.unsureSetup":
+    "We can't tell right now if the second step is on. Until you've checked, keep the newest FAMILIA entry in your app and the recovery codes you just got.",
+  "secondStep.unsureCodes":
+    "We can't tell right now which recovery codes work. Until you've checked, keep both the old ones and the new ones.",
+  "secondStep.setupUnused":
+    "The second step is off. The app entry and the recovery codes from this setup don't work.",
   "secondStep.off": "The second step is off.",
   "secondStep.need":
     "You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password.",
@@ -89,17 +101,20 @@ export const en = {
   "secondStep.codeLabel": "Six-digit code",
   "secondStep.turnOn": "Turn on",
   "secondStep.problem.setup_ended":
-    "This setup has ended, and the second step is still off. Start again, and use the newest FAMILIA entry in your app.",
+    "This setup has ended, and the second step is still off. The recovery codes from it won't work, even if you saved them. Start again, save the new codes, and use the newest FAMILIA entry in your app.",
   "secondStep.codesTitle": "Your new recovery codes",
-  "secondStep.oldCodesWork": "Your old codes still work until you choose to use these.",
+  "secondStep.oldCodesWork":
+    "The recovery codes that work now go on working until you choose to use these.",
   "secondStep.nowOn":
     "The second step is on, and your other devices are signed out. The recovery codes you saved work now.",
   "secondStep.onElsewhere":
-    "The second step was turned on in another tab or on another device. Use the app entry and the recovery codes from there. The ones from this page don't work.",
+    "The second step is on, but not with the recovery codes from this page. It was changed in another tab or on another device. Use the recovery codes from there, and the newest FAMILIA entry in your app.",
   "secondStep.stillOff":
     "That didn't go through, and the second step is still off. Try again with the code your app shows now.",
   "secondStep.noAnswer":
     "We got no answer, so we don't know yet if that worked. Keep this page open and your codes safe, and try again in a moment.",
+  "secondStep.noAnswerCodes":
+    "We got no answer, so we don't know yet which recovery codes work. Keep both the old ones and the new ones. Leave this page open, and try again in a moment.",
   "secondStep.codesIntro":
     "Each code works once, in place of your app. We show them only here. Save them somewhere safe, away from your phone.",
   "secondStep.download": "Download the codes",
@@ -107,14 +122,20 @@ export const en = {
   "secondStep.useCodes": "Use these codes",
   "secondStep.keepOldCodes": "Keep the old codes",
   "secondStep.codesChanged": "Your new recovery codes work now. The old ones don't.",
+  "secondStep.oldCodesKept": "Your old recovery codes still work. The new ones don't.",
+  "secondStep.codesElsewhere":
+    "Your recovery codes were replaced in another tab or on another device. Only the newest ones, from there, work now.",
+  "secondStep.codesOff":
+    "The second step was turned off in another tab or on another device. No recovery codes work now.",
   "secondStep.codesNotChanged":
     "That didn't go through. Your old codes still work, and the new ones don't yet. Try again.",
   "secondStep.codesEnded":
     "These codes can't be used any more. Get new ones. Until then, the codes you had still work.",
-  "secondStep.fileName": "familia-recovery-codes.txt",
+  "secondStep.fileName": "familia-recovery-codes-{time}.txt",
   "secondStep.file":
-    "FAMILIA recovery codes, {date}\n\nEach code works once, in place of your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n{codes}\n",
+    "FAMILIA recovery codes, made {date}\n\nIf you have more than one of these files, only the codes that you chose to use last work.\nEach code works once, in place of your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n{codes}\n",
   "secondStep.on": "The second step is on, since {date}.",
+  "secondStep.onNoDate": "The second step is on.",
   "secondStep.codesLeft": "Recovery codes left: {count} of 10",
   "secondStep.fewCodes": "You're running low. New codes replace the ones you have.",
   "secondStep.newPhone":
@@ -142,15 +163,22 @@ export const en = {
   "undo.button": "This wasn't me: turn it off",
   "undo.done": "The second step is off, and every device is signed out.",
   "undo.next":
-    "If you haven't changed your email password yet, do that now. Then sign in with a code from your email.",
+    "If you haven't changed your email password yet, do that now. Then sign in with a code from your email, and check if anything was changed or shared in the meantime.",
   "undo.signIn": "Sign in",
-  "undo.ended":
-    "This link doesn't work any more. If you just used it, it has worked, and you can sign in with a code from your email.",
+  "undo.ended": "This link doesn't work any more.",
+  "undo.endedCheck":
+    "If you just pressed the button, it may have worked. To be sure, sign in and look at where you're signed in. Sign out any device you don't know, and check if anything was changed or shared.",
   "undo.endedWhy":
     "A link works once, for 7 days, and only until the second step is turned off or set up again. If you got a newer email from us about the second step, use the link in that one.",
+  "undo.noLink":
+    "Opening or reloading this page changes nothing. To go on, open the link in our email again.",
+  "undo.noLinkWhy":
+    "If you don't know if you already pressed the button, open the link and press it again. That does no harm.",
   "undo.failed": "We couldn't tell if that worked. Try again in a moment.",
 
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
+  "action.checkAgain": "Check again",
+  "action.tryAgain": "Try again",
 
   "vault.tooLarge": "That file is too large. Files can be up to {megabytes} MB.",
   "vault.uploadFailed": "We couldn't upload that file. Try again.",

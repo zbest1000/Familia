@@ -8,7 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useRefocus } from "@/lib/refocus";
 
-type State = "reading" | "ready" | "done" | "ended";
+/** `ended` is only ever the API's answer. Without a token, nobody has asked it. */
+type State = "reading" | "ready" | "noLink" | "done" | "ended";
+
+const TEXTS = {
+  noLink: ["undo.noLink", "undo.noLinkWhy"],
+  done: ["undo.done", "undo.next"],
+  ended: ["undo.ended", "undo.endedCheck", "undo.endedWhy"],
+} as const;
 
 /**
  * Behind the link in the email that the second step is on, for someone who did not
@@ -30,7 +37,7 @@ export default function UndoSecondStepPage() {
         token.current = given;
         window.history.replaceState(null, "", window.location.pathname);
       }
-      setState(token.current ? "ready" : "ended");
+      setState(token.current ? "ready" : "noLink");
     };
     read();
     // Another link opened in this tab changes only the part after the #.
@@ -81,15 +88,22 @@ export default function UndoSecondStepPage() {
           </Text>
         </Card>
       ) : null}
-      {state === "done" || state === "ended" ? (
+      {state === "noLink" || state === "done" || state === "ended" ? (
         <Card className="mt-6 flex flex-col items-start gap-3">
-          <Text data-focus tabIndex={-1} className="outline-none">
-            <strong>{t("en", state === "done" ? "undo.done" : "undo.ended")}</strong>
-          </Text>
-          <Text>{t("en", state === "done" ? "undo.next" : "undo.endedWhy")}</Text>
-          <a href="/signin" className="py-1 underline">
-            {t("en", "undo.signIn")}
-          </a>
+          {TEXTS[state].map((key, i) =>
+            i === 0 ? (
+              <Text key={key} data-focus tabIndex={-1} className="outline-none">
+                <strong>{t("en", key)}</strong>
+              </Text>
+            ) : (
+              <Text key={key}>{t("en", key)}</Text>
+            ),
+          )}
+          {state === "noLink" ? null : (
+            <a href="/signin?next=/me/sessions" className="py-1 underline">
+              {t("en", "undo.signIn")}
+            </a>
+          )}
         </Card>
       ) : null}
     </main>

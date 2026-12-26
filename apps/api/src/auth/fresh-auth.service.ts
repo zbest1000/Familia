@@ -77,7 +77,10 @@ export class FreshAuthService {
       }
       return this.markFresh(tx, me, "email", ipAddress);
     });
-    if (result) throw new BadRequestException(result);
+    if (result) {
+      if (result.limitReached) this.totp.reportGuesses(me.email);
+      throw new BadRequestException({ error: result.error });
+    }
   }
 
   private async markFresh(

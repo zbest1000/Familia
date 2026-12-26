@@ -59,6 +59,11 @@ export function RequireSession({ children }: { children: ReactNode }) {
     [router],
   );
 
+  const load = useCallback(() => {
+    setFailed(false);
+    void api.me().then(setUser, () => setFailed(true));
+  }, []);
+
   useEffect(() => {
     const stop = onUnauthorized(({ sessionEnded }) => {
       const query = new URLSearchParams({
@@ -67,7 +72,6 @@ export function RequireSession({ children }: { children: ReactNode }) {
       if (sessionEnded) query.set("reason", "signed-out");
       leave(`/signin?${query}`);
     });
-    const load = () => void api.me().then(setUser, () => setFailed(true));
     const onHide = (e: PageTransitionEvent) => {
       // At once: the browser keeps the page as it is when this returns.
       if (e.persisted) flushSync(() => setUser(null));
@@ -76,7 +80,6 @@ export function RequireSession({ children }: { children: ReactNode }) {
       if (!e.persisted) return;
       leaving.current = false;
       setHidden(false);
-      setFailed(false);
       load();
     };
     window.addEventListener("pagehide", onHide);
@@ -87,7 +90,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
       window.removeEventListener("pageshow", onShow);
       stop();
     };
-  }, [leave]);
+  }, [leave, load]);
 
   const signOut = useCallback(async () => {
     try {
@@ -105,7 +108,12 @@ export function RequireSession({ children }: { children: ReactNode }) {
     <main className="mx-auto max-w-3xl px-4 py-8">
       {failed ? (
         <Card>
-          <Text emphasis="secondary">{t("en", "session.loadFailed")}</Text>
+          <Text role="alert" emphasis="secondary">
+            {t("en", "session.loadFailed")}
+          </Text>
+          <button type="button" onClick={load} className="mt-3 py-1 text-sm underline">
+            {t("en", "action.tryAgain")}
+          </button>
         </Card>
       ) : (
         <Text emphasis="secondary">{t("en", "state.loading")}</Text>

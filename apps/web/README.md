@@ -25,7 +25,7 @@ The FAMILIA web app — Next.js 15 (App Router), React 19, Tailwind, Radix.
 - `API_INTERNAL_URL`, `WEB_PROXY_SECRET` and `TRUSTED_PROXY_HOPS` are read when the server starts (and `API_STALL_SECONDS`, which has a default), so one build works everywhere. Production does not start if one is missing or wrong. See `.env.example`.
 - The session is an HttpOnly cookie. Keep nothing about it in browser storage. `RequireSession` guards every page under `(app)` and handles sessions that end, so pages need no 401 handling. It also empties a page that the browser keeps for the Back button, and checks again when it comes back.
 - For an action that the API guards with a fresh check, use `useFreshAuth` (`src/lib/fresh-auth.tsx`): it asks for a code and tries again.
-- The authenticator secret and the recovery codes stay in the memory of the page that shows them. Never store them, log them or put them in an address. After a failed request that page asks for the status before it says anything, because the change may have been made.
+- The authenticator secret and the recovery codes stay in the memory of the page that shows them. Never store them, log them or put them in an address. After a failed request the change may have been made. So the page says how things are only from an answer or from a status that it loaded afterwards. With neither, it says that it does not know, and to keep every code that may work.
 - Buttons are disabled while they work, which drops the keyboard focus. Call `refocus` (`src/lib/refocus.ts`) afterwards.
 - The cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but Safari does not: use another browser for local work.
 

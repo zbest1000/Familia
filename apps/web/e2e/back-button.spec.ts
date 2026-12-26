@@ -91,3 +91,18 @@ test("someone who is still signed in finds the page again", async ({ page }) => 
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   await expect(page).toHaveURL(/\/health/);
 });
+
+test("going back without a connection offers to try again", async ({ page }) => {
+  await signUp(page, "back-offline@example.com");
+  await page.goto("/health");
+  await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
+  await watch(page);
+  await page.goto("/signin");
+  await page.context().setOffline(true);
+  await goBack(page, "/health");
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible({ timeout: 15_000 });
+  await page.context().setOffline(false);
+  await again.click();
+  await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
+});
