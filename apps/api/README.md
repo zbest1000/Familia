@@ -100,6 +100,8 @@ pnpm prisma:migrate:dev
 pnpm dev
 ```
 
+If migrating stops with P3009 about `20260427013000_rls_per_user`, that migration failed here before it got a later number. Drop the database and start again, or keep what is in it: `pnpm exec prisma migrate resolve --rolled-back 20260427013000_rls_per_user`, then migrate again.
+
 ## Tests
 
 Tests run against real Postgres and Redis (`pnpm dev:up`). Each test file makes its own database, with its own restricted login users, on the server in `MIGRATION_DATABASE_URL` (the docker-compose server if unset), and drops it afterwards.

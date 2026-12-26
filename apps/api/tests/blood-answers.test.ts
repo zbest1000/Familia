@@ -239,7 +239,10 @@ describe("what someone said about blood", () => {
           eventType: "alert.delivered",
           subjectId: id,
           targetUserId: two.userId,
-          metadata: { relationshipClass: "biological_genetic" },
+          metadata: {
+            relationshipClass: "non_biological",
+            variantKey: "alert.hereditary.nonBiological",
+          },
         },
         {
           ...old,
@@ -252,6 +255,6 @@ describe("what someone said about blood", () => {
     });
     const log = await as(two, "get", "/audit").expect(200);
     expect(log.body.items).toHaveLength(2);
-    expect(log.text).not.toMatch(/relationshipClass|biological/);
+    expect(log.text).not.toMatch(/relationshipClass|variantKey|biological/i);
   });
 });

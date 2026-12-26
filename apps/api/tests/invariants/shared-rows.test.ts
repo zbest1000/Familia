@@ -269,6 +269,28 @@ describe("relatives by blood", () => {
     expect(await agreed(relative)).toEqual([me]);
     expect(await agreed(stranger)).toEqual([]);
   });
+
+  // Two people can be connected in more than one way.
+  it("are not those where either said no on another connection", async () => {
+    await say(me, true);
+    await say(relative, true);
+    for (const [from, to] of [
+      [me, relative],
+      [relative, me],
+    ] as const) {
+      const id = await relate(from, to, "in_law");
+      for (const [biologicalLink, expected] of [
+        [null, [relative]],
+        [true, [relative]],
+        [false, []],
+      ] as const) {
+        await owner.familyRelationship.update({ where: { id }, data: { biologicalLink } });
+        expect(await agreed(me)).toEqual(expected);
+        expect(await agreed(relative)).toEqual(expected.length ? [me] : []);
+      }
+      await owner.familyRelationship.delete({ where: { id } });
+    }
+  });
 });
 
 describe("relatives", () => {

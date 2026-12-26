@@ -235,8 +235,10 @@ BEGIN
 END;
 $$;
 
--- My relatives by blood, where both of us said so. The words of an alert depend on
--- it, so the app must not show it to me: it says what the other person answered.
+-- My relatives by blood, where both of us said so. Two people can be connected in more
+-- than one way: a "no" of either on any of those connections counts. The words of an
+-- alert depend on it, so the app must not show it to me: it says what the other person
+-- answered.
 CREATE FUNCTION app.agreed_blood_relatives() RETURNS SETOF text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -244,7 +246,15 @@ AS $$
   FROM public."FamilyRelationship" mine
   JOIN public."FamilyRelationship" theirs
     ON theirs."userId" = mine."relatedUserId" AND theirs."relatedUserId" = mine."userId"
-  WHERE mine."userId" = app.current_user_id() AND mine."biologicalLink" AND theirs."biologicalLink";
+  WHERE mine."userId" = app.current_user_id() AND mine."biologicalLink" AND theirs."biologicalLink"
+    AND NOT EXISTS (
+      SELECT 1 FROM public."FamilyRelationship" said_no
+      WHERE NOT said_no."biologicalLink"
+        AND (said_no."userId", said_no."relatedUserId") IN (
+          (mine."userId", mine."relatedUserId"),
+          (mine."relatedUserId", mine."userId")
+        )
+    );
 $$;
 
 -- ─── Alerts ───────────────────────────────────────────────────────────
