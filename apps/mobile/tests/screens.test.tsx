@@ -126,8 +126,61 @@ describe("the check-in", () => {
   it("saves no answer that the person did not give", async () => {
     await show(<CheckInScreen />);
     expect(words().match(/Not answered/g)).toHaveLength(4);
+    // With none at all there is nothing to save.
     await press("Save check-in");
-    expect(answers()).toEqual({ cadence: "daily", symptoms: [] });
+    expect(api.submitCheckIn).not.toHaveBeenCalled();
+    expect(words()).toContain("Answer at least one question, or write a note.");
+    await act(async () =>
+      shown.root.findByType("TextInput" as never).props.onChangeText("Slept well"),
+    );
+    expect(words()).not.toContain("Answer at least one question");
+    await press("Save check-in");
+    expect(answers()).toEqual({ symptoms: [], freeText: "Slept well" });
+    // And the next one starts without them.
+    await press("New check-in");
+    expect(shown.root.findByType("TextInput" as never).props.value).toBe("");
+  });
+
+  it("has a pain scale from 0 to 10, where 0 is an answer", async () => {
+    await show(<CheckInScreen />);
+    const labels = shown.root
+      .findAll((node) => String(node.type) === "Pressable")
+      .map((node) => node.props.accessibilityLabel as string | undefined);
+    expect(labels.filter((label) => label?.startsWith("Pain: "))).toEqual([
+      "Pain: 0 – No pain",
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Pain: ${n} of 10`),
+      "Pain: 10 – Worst pain imaginable",
+    ]);
+    expect(labels.filter((label) => label?.startsWith("Energy: "))).toHaveLength(10);
+    // Both ends are explained before anything is chosen.
+    expect(words()).toContain("0 means no pain. 10 means the worst pain imaginable.");
+    const zero = () => shown.root.findByProps({ accessibilityLabel: "Pain: 0 – No pain" });
+    expect(zero().props.accessibilityState.selected).toBe(false);
+    await act(async () => zero().props.onPress());
+    expect(zero().props.accessibilityState.selected).toBe(true);
+    expect(words()).toContain("0 – No pain");
+    await press("Save check-in");
+    expect(answers()).toEqual({ pain: 0, symptoms: [] });
+  });
+
+  it("has answers that are easy to press, and says which one is chosen", async () => {
+    await show(<CheckInScreen />);
+    const button = (label: string) => shown.root.findByProps({ accessibilityLabel: label });
+    const selected = (label: string) => button(label).props.accessibilityState.selected;
+    const heightOf = (style: { height?: number; minHeight?: number }[]) =>
+      Math.max(...style.map((s) => s.height ?? s.minHeight ?? 0));
+    await act(async () => button("Pain: 3 of 10").props.onPress());
+    expect([1, 2, 3, 4].map((n) => selected(`Pain: ${n} of 10`))).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(heightOf(button("Pain: 3 of 10").props.style)).toBeGreaterThanOrEqual(44);
+    expect(heightOf(button("headache").props.style)).toBeGreaterThanOrEqual(44);
+    await act(async () => button("headache").props.onPress());
+    expect(selected("headache")).toBe(true);
+    expect(selected("nausea")).toBe(false);
   });
 
   it("saves the ones that they gave, and an answer can be taken back", async () => {
@@ -140,7 +193,7 @@ describe("the check-in", () => {
     expect(words()).toContain("3/10");
     expect(words().match(/Not answered/g)).toHaveLength(3);
     await press("Save check-in");
-    expect(answers()).toEqual({ cadence: "daily", pain: 3, symptoms: [] });
+    expect(answers()).toEqual({ pain: 3, symptoms: [] });
   });
 });
 

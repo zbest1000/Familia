@@ -294,6 +294,7 @@ export class FamiliaClient {
     physical?: number;
     mental?: number;
     energy?: number;
+    /** From 0, no pain, to 10. The others start at 1. */
     pain?: number;
     symptoms?: string[];
     freeText?: string;

@@ -502,7 +502,8 @@ model CheckIn {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   profileId String
   profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  cadence   String
+  /// Null unless the person said how often they do it.
+  cadence   String?
   scoredAt  DateTime
   physical  Int?
   mental    Int?

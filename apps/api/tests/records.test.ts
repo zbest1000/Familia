@@ -109,7 +109,31 @@ it("refuses to list another user's records and tells that user about the attempt
 
 it("saves check-ins, wearable samples and a doctor packet", async () => {
   await as(a, "post", "/health/check-ins").send({ physical: 7 }).expect(201);
-  expect((await as(a, "get", "/health/check-ins/latest").expect(200)).body.physical).toBe(7);
+  const { body: latest } = await as(a, "get", "/health/check-ins/latest").expect(200);
+  // Nobody said how often they do it.
+  expect(latest).toMatchObject({ physical: 7, cadence: null });
+  await as(a, "post", "/health/check-ins").send({ pain: 1, cadence: "weekly" }).expect(201);
+  expect((await as(a, "get", "/health/check-ins/latest").expect(200)).body.cadence).toBe("weekly");
+  // Nor is one saved that says nothing.
+  for (const nothing of [{}, { symptoms: [] }, { freeText: "  " }, { cadence: "daily" }]) {
+    await as(a, "post", "/health/check-ins").send(nothing).expect(400);
+  }
+  expect((await as(a, "get", "/health/check-ins").expect(200)).body).toHaveLength(2);
+
+  // No pain is an answer, also alone. No answer is not "no pain".
+  expect(latest.pain).toBeNull();
+  for (const pain of [0, 10]) {
+    await as(a, "post", "/health/check-ins").send({ pain }).expect(201);
+    expect((await as(a, "get", "/health/check-ins/latest").expect(200)).body.pain).toBe(pain);
+  }
+  for (const pain of [-1, 11, 2.5]) {
+    await as(a, "post", "/health/check-ins").send({ pain }).expect(400);
+  }
+  for (const other of ["physical", "mental", "energy"]) {
+    await as(a, "post", "/health/check-ins")
+      .send({ [other]: 0 })
+      .expect(400);
+  }
   expect((await as(b, "get", "/health/check-ins").expect(200)).body).toEqual([]);
 
   const sample = {

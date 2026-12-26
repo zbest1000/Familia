@@ -5,15 +5,23 @@ import { z } from "zod";
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 
-export const NewCheckInDto = z.object({
-  cadence: z.enum(["daily", "weekly", "monthly"]).default("daily"),
+const Answers = z.object({
+  cadence: z.enum(["daily", "weekly", "monthly"]).optional(),
   physical: z.int().min(1).max(10).optional(),
   mental: z.int().min(1).max(10).optional(),
   energy: z.int().min(1).max(10).optional(),
-  pain: z.int().min(1).max(10).optional(),
+  pain: z.int().min(0).max(10).optional(),
   symptoms: z.array(z.string().max(60)).max(40).default([]),
   freeText: z.string().max(2000).optional(),
 });
+
+export const NewCheckInDto = Answers.refine(
+  ({ physical, mental, energy, pain, symptoms, freeText }) =>
+    [physical, mental, energy, pain].some((answer) => answer !== undefined) ||
+    symptoms.length > 0 ||
+    Boolean(freeText?.trim()),
+  "a check-in needs an answer or a note",
+);
 export type NewCheckInDto = z.infer<typeof NewCheckInDto>;
 
 @Injectable()
@@ -34,7 +42,7 @@ export class CheckInsService {
         data: {
           userId,
           profileId: profile.id,
-          cadence: dto.cadence,
+          cadence: dto.cadence ?? null,
           scoredAt: new Date(),
           physical: dto.physical ?? null,
           mental: dto.mental ?? null,
@@ -53,7 +61,7 @@ export class CheckInsService {
           targetUserId: userId,
           fromState: null,
           toState: "saved",
-          metadata: { kind: "check_in", cadence: dto.cadence },
+          metadata: { kind: "check_in", ...(dto.cadence ? { cadence: dto.cadence } : {}) },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
           clientIp: meta.clientIp ?? null,

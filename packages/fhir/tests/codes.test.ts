@@ -433,7 +433,14 @@ describe("check-in cadence", () => {
     expect(fromFhirCheckIn(withCadence("Hourly")).cadence).toBeNull();
   });
   it("lists every value", () => {
-    expectComplete(cadenceBoth, CheckIn.shape.cadence.options);
+    expectComplete(cadenceBoth, CheckIn.shape.cadence.unwrap().options);
+  });
+  it("says nothing when nobody chose one, and does not count that as a loss", () => {
+    const resource = toFhirCheckIn({ ...fx.checkIn, cadence: null }, ref);
+    expect(resource.item?.map((i) => i.linkId)).not.toContain("cadence");
+    const imported = fromFhirCheckIn(resource);
+    expect(imported.cadence).toBeNull();
+    expect(imported.losses).toEqual([]);
   });
 });
 

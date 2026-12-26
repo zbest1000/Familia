@@ -90,6 +90,6 @@ export function sampleBundle(region: Region): Bundle {
         }),
       ),
     ],
-    checkIns: vary(fx.checkIn, { cadence: CheckIn.shape.cadence.options }),
+    checkIns: vary(fx.checkIn, { cadence: [...CheckIn.shape.cadence.unwrap().options, null] }),
   });
 }

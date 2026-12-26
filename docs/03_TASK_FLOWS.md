@@ -151,7 +151,7 @@ Twelve end-to-end journeys that cover the MVP. Each flow specifies trigger, prec
 | #   | Action                                                                                                                                                                                          |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | S: Check-in screen. Single-screen layout. C: "30 seconds. How are you today?"                                                                                                                   |
-| 2   | Sliders or chips: Physical 1–10, Mental 1–10, Energy 1–10, Pain 1–10.                                                                                                                           |
+| 2   | Sliders or chips: Physical 1–10, Mental 1–10, Energy 1–10, Pain 0–10 (0 no pain, 10 worst pain imaginable).                                                                                     |
 | 3   | Symptom chips (multi-select): headache, nausea, fatigue, anxious, low mood, joint pain, etc. (~12 default chips).                                                                               |
 | 4   | Free text: optional. Voice input enabled.                                                                                                                                                       |
 | 5   | "Anything you took today that we don't already know about?" Optional med chip add.                                                                                                              |

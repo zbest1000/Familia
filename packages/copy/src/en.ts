@@ -559,6 +559,10 @@ export const en = {
   // Check-in
   "checkin.intro": "30 seconds. How are you today? Leave out what you don't want to answer.",
   "checkin.notAnswered": "Not answered",
+  "checkin.nothing": "Answer at least one question, or write a note.",
+  "checkin.pain.none": "0 – No pain",
+  "checkin.pain.worst": "10 – Worst pain imaginable",
+  "checkin.pain.scale": "0 means no pain. 10 means the worst pain imaginable.",
   "checkin.saved": "Your check-in is saved.",
 
   // Doctor packet
