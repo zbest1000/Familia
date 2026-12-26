@@ -17,6 +17,9 @@ It needs the same storage settings as the API. Without S3 that means the same fo
 - Each document is read in a process of its own (`src/reader.ts`), which gets the file and no passwords. The worker ends it after 5 minutes, and a crash ends nothing else.
 - Reading makes no request to another computer. The English language file comes from the npm package `@tesseract.js-data/eng` (MIT; the data is Tesseract's own, Apache-2.0), variant `4.0.0_best_int`.
 - Of a scanned PDF, the first 20 pages are read.
+- JPEG, PNG, WebP, GIF, TIFF and BMP pictures are read. HEIC and AVIF are not.
+- A picture above 64 million pixels is given up from its header (`PictureTooLarge`), and so is a PDF page that holds one above 36 million. Pictures above 24 million are scaled down to that first.
+- On Linux the reading process may have 800 MB, set with `prlimit`. Above that it crashes, and the other document is read on.
 - A document that cannot be read ends as `extraction_unavailable`, and its job as failed. Broken files and files that take too long are tried once. After a crash, or if storage or Postgres does not answer, it is tried again, at most 3 times in all. A restart of the worker counts as a try.
 - The log names documents by ID and errors by class only, such as `TimeLimit` or `UnreadablePicture`. Messages of errors can quote the document.
 - The tests need Postgres and Redis, like those of the API.

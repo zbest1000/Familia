@@ -46,8 +46,9 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
           resources:
-            # Tesseract is memory-hungry per worker; budget headroom for
-            # rasterized PDFs (canvas + page bitmaps).
+            # Two documents are read at once, each in a process that may have
+            # 800 MB (src/reader.ts). With less than 2Gi here, one large
+            # document could end the pod, and the other document's reading.
             requests:
               cpu: "500m"
               memory: "512Mi"

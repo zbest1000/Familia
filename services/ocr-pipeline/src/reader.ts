@@ -4,7 +4,7 @@
 // processor or crash. A process can be stopped whatever it is doing, and takes
 // nothing else with it. It also gets none of the worker's passwords.
 
-import { fork } from "node:child_process";
+import { type ChildProcess, fork, spawn, type SpawnOptions } from "node:child_process";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,6 +29,23 @@ const READER = fileURLToPath(
 
 const KEPT_VARIABLES = ["PATH", "NODE_ENV", "NODE_OPTIONS"];
 
+/**
+ * What one reading process may have. Two of them and the worker must fit in the 2 GB
+ * of 40-ocr-worker-deployment.yaml. The largest pictures that we accept took 740.
+ */
+export const MEMORY_LIMIT_MB = 800;
+
+/**
+ * On Linux the kernel gives the process no memory above the limit, and it crashes. Its
+ * address space is no measure, because V8 and WebAssembly reserve far more than they use.
+ */
+function startLimited(script: string, options: SpawnOptions): ChildProcess {
+  if (process.platform !== "linux") return fork(script, [], options);
+  const limit = `--data=${MEMORY_LIMIT_MB * 1024 * 1024}`;
+  const command = [process.execPath, ...process.execArgv, script];
+  return spawn("prlimit", [limit, "--", ...command], options);
+}
+
 /** Settles only when the process has ended. Rejects with a ReadError. */
 export function readInOwnProcess(
   file: DocumentFile,
@@ -36,7 +53,7 @@ export function readInOwnProcess(
 ): Promise<ExtractionResult> {
   return new Promise((resolve, reject) => {
     let answer: Answer = { failure: { errorClass: "ReaderCrashed", retry: true } };
-    const child = fork(script, [], {
+    const child = startLimited(script, {
       env: Object.fromEntries(
         Object.entries(process.env).filter(([name]) => KEPT_VARIABLES.includes(name)),
       ),

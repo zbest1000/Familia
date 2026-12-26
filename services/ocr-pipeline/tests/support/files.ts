@@ -1,6 +1,9 @@
 // Files for the tests, made here: synthetic text only.
 
+import { crc32 } from "node:zlib";
+
 import { type Canvas, createCanvas } from "canvas";
+import sharp from "sharp";
 
 export const LINES = ["Lab report", "LDL: 110 mg/dL", "Cholesterol: 195 mg/dL"];
 
@@ -31,4 +34,66 @@ export function scannedPdf(pageCount = 1, lines = LINES): Buffer {
     context.drawImage(page, 0, 0);
   }
   return pdf.toBuffer("application/pdf");
+}
+
+type Kind = "jpeg" | "png" | "webp" | "gif" | "tiff" | "bmp";
+export const KINDS: Kind[] = ["jpeg", "png", "webp", "gif", "tiff", "bmp"];
+
+/** `content` in the middle of a white picture of this size. A BMP ends after its header. */
+export async function sized(
+  kind: Kind,
+  width: number,
+  height: number,
+  content?: Buffer,
+): Promise<Buffer> {
+  if (kind === "bmp") return bmp(width, height);
+  const white = sharp({ create: { width, height, channels: 3, background: "white" } });
+  return (content ? white.composite([{ input: content }]) : white).toFormat(kind).toBuffer();
+}
+
+/** An uncompressed BMP with 24 bits per pixel. Without pixels it is only the header. */
+export function bmp(width: number, height: number, rgb?: Buffer): Buffer {
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const file = Buffer.alloc(54 + (rgb ? row * height : 0), 255);
+  file.fill(0, 0, 54);
+  file.write("BM");
+  file.writeUInt32LE(54, 10);
+  file.writeUInt32LE(40, 14);
+  file.writeInt32LE(width, 18);
+  file.writeInt32LE(height, 22);
+  file.writeUInt16LE(1, 26);
+  file.writeUInt16LE(24, 28);
+  for (let y = 0; rgb && y < height; y++) {
+    rgb.copy(file, 54 + (height - 1 - y) * row, y * width * 3, (y + 1) * width * 3);
+  }
+  return file;
+}
+
+/** The PNG, with another size in its header. */
+export function lyingPng(png: Buffer, width: number, height: number): Buffer {
+  const file = Buffer.from(png);
+  file.writeUInt32BE(width, 16);
+  file.writeUInt32BE(height, 20);
+  file.writeUInt32BE(crc32(file.subarray(12, 29)), 29);
+  return file;
+}
+
+type PdfPicture = { width: number; height: number; filter: string; data: Buffer };
+
+/** One page with one picture on it. */
+export function pdfWith(page: { width: number; height: number }, picture: PdfPicture): Buffer {
+  const content = `q ${page.width} 0 0 ${page.height} 0 0 cm /P Do Q`;
+  const dict = `/Width ${picture.width} /Height ${picture.height} /ColorSpace /DeviceGray`;
+  const parts = [
+    "%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n",
+    "2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj\n",
+    `3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] `,
+    "/Resources <</XObject <</P 5 0 R>>>> /Contents 4 0 R>> endobj\n",
+    `4 0 obj <</Length ${content.length}>> stream\n${content}\nendstream endobj\n`,
+    `5 0 obj <</Type /XObject /Subtype /Image ${dict} /BitsPerComponent 8 `,
+    `/Filter /${picture.filter} /Length ${picture.data.length}>> stream\n`,
+    picture.data,
+    "\nendstream endobj\ntrailer <</Root 1 0 R>>\n",
+  ];
+  return Buffer.concat(parts.map((part) => Buffer.from(part)));
 }

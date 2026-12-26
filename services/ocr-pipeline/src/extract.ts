@@ -24,6 +24,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createWorker, OEM, type Worker } from "tesseract.js";
 
 import { errorClass, ReadError } from "./errors.js";
+import { readablePicture } from "./picture.js";
 import { isRasterizationAvailable, pagesAsPictures } from "./rasterize.js";
 
 export type ExtractionResult = {
@@ -144,7 +145,7 @@ export async function extract(args: {
       modelVersion = "pdfjs-dist@4+tesseract.js@5/eng";
     }
   } else if (isImage) {
-    [rawText = ""] = await readPictures([args.buffer]);
+    [rawText = ""] = await readPictures([await readablePicture(args.buffer)]);
     source = "tesseract";
     modelVersion = "tesseract.js@5/eng";
   } else {

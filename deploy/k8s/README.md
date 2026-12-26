@@ -130,9 +130,8 @@ Deployments roll.
 | ocr-worker | 500m    | 2000m     | 512Mi   | 2Gi       | 1 / 20 (KEDA on `bull:ocr-extraction:wait`) |
 | notifier   | 50m     | 200m      | 64Mi    | 128Mi     | 1 / 5 (KEDA on `bull:notifications:wait`)   |
 
-Tesseract is the memory-hungry one — when it rasterizes a 20-page scan,
-each page bitmap can be 5-10MB. The 2Gi limit is intentionally
-generous; tighten once you have real production data.
+Tesseract is the memory-hungry one. The worker reads two documents at once,
+each in a process that may have 800 MB, so do not set its limit below 2Gi.
 
 ## Hardening notes
 

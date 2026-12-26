@@ -11,13 +11,31 @@
 
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
+import { ReadError } from "./errors.js";
+import { MAX_PIXELS_READ, readablePicture } from "./picture.js";
+
 /** The rest of a longer document is not read. */
 const MAX_PAGES = 20;
 
 // 2x produces ~150 DPI on letter — good for tesseract. A page can claim to be
-// metres wide, so a large one is drawn smaller: 25 million pixels take 100 MB.
+// metres wide, so a large one is drawn smaller.
 const SCALE = 2;
-const MAX_PIXELS = 25_000_000;
+
+/**
+ * For a picture on a page: PDF.js needs far more memory for each pixel than sharp.
+ * A colour scan of an A4 page at 600 dots per inch has 35 million.
+ */
+const MAX_PIXELS_ON_PAGE = 36_000_000;
+
+/** PDF.js leaves a picture above its limit out, and only prints that it did. */
+function watchForLeftOutPictures(): () => boolean {
+  let leftOut = false;
+  // Nothing else reads this process's output.
+  console.log = (message: unknown) => {
+    if (String(message).includes("Image exceeded maximum allowed size")) leftOut = true;
+  };
+  return () => leftOut;
+}
 
 // `any` because the optional dep isn't guaranteed to be installed at compile
 // time. The runtime type matches the documented node-canvas API.
@@ -80,29 +98,32 @@ export async function* pagesAsPictures(buffer: Buffer): AsyncGenerator<Buffer> {
   data.set(buffer);
 
   const factoryInstance = new Factory();
+  const pictureLeftOut = watchForLeftOutPictures();
   const doc = await getDocument({
     data,
     isEvalSupported: false,
     useSystemFonts: false,
     disableFontFace: true,
     CanvasFactory: Factory,
+    maxImageSize: MAX_PIXELS_ON_PAGE,
   }).promise;
 
   try {
     for (let i = 1; i <= Math.min(doc.numPages, MAX_PAGES); i++) {
       const page = await doc.getPage(i);
       const { width, height } = page.getViewport({ scale: 1 });
-      const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS / (width * height)));
+      const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS_READ / (width * height)));
       const viewport = page.getViewport({ scale });
       const canvasAndContext = factoryInstance.create(
         Math.ceil(viewport.width),
         Math.ceil(viewport.height),
       );
       await page.render({ canvasContext: canvasAndContext.context, viewport }).promise;
+      if (pictureLeftOut()) throw new ReadError("PictureTooLarge");
       const png = canvasAndContext.canvas.toBuffer("image/png") as Buffer;
       factoryInstance.destroy(canvasAndContext);
       page.cleanup();
-      yield png;
+      yield await readablePicture(png);
     }
   } finally {
     await doc.destroy();
