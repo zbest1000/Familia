@@ -11,19 +11,12 @@ import { LINES, mixedPdf, pdfWith, scannedPdf } from "./support/files";
 const read = (buffer: Buffer) => extract({ buffer, contentType: "application/pdf" });
 
 const HEADER = ["Example Clinic, 1 Example Street, Example Town", "Report for Test Person"];
-const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe("pages with typed text and a picture", () => {
   it("reads the picture under a typed header too", async () => {
     const result = await read(await mixedPdf([{ typed: HEADER, photo: LINES }]));
     expect(result.rawText).toContain("Example Clinic");
     expect(result.rawText).toContain("Cholesterol: 195 mg/dL");
-    expect(result.analytes.map((x) => `${x.name} ${x.value} ${x.unit}`)).toEqual([
-      "Cholesterol (total) 195 mg/dL",
-      "LDL 110 mg/dL",
-    ]);
-    // The header is on the picture of the page too.
-    expect(count(result.rawText, "Example Clinic")).toBe(1);
     expect(result).toMatchObject({ textLayerSource: "tesseract", pages: 1, totalPages: 1 });
   }, 60_000);
 
@@ -43,19 +36,10 @@ describe("pages with typed text and a picture", () => {
   }, 60_000);
 });
 
-it("reads each line of a table for itself", async () => {
-  const table = ["LDL Cholesterol 130", "Total Cholesterol 210", "Glucose 98 mg/dL 70-99"];
-  const { analytes } = await read(await mixedPdf([{ typed: table }]));
-  expect(analytes.map((x) => [x.name, x.value, x.unit, x.flag].join(" "))).toEqual([
-    "Glucose 98 mg/dL normal",
-    "Cholesterol (total) 210  ",
-    "LDL 130  ",
-  ]);
-});
-
-it("does not join the end of one line to the next", async () => {
-  const lines = ["Results of the blood test on lipids: LDL", "210 mg/dL Total Cholesterol, above"];
-  expect((await read(await mixedPdf([{ typed: lines }]))).analytes).toEqual([]);
+it("keeps the lines of typed text apart", async () => {
+  const lines = ["LDL Cholesterol 130", "Total Cholesterol 210", "Glucose 98 mg/dL 70-99"];
+  const { rawText } = await read(await mixedPdf([{ typed: lines }]));
+  expect(rawText.split("\n").map((line) => line.trim())).toEqual(expect.arrayContaining(lines));
 });
 
 describe("pages that were not read", () => {

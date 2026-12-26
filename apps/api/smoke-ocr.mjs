@@ -105,12 +105,6 @@ if (detail.extraction) {
   console.log(`  textLayerSource: ${e.data?.textLayerSource}`);
   console.log(`  rawTextLength: ${e.data?.rawTextLength}`);
   console.log(`  durationMs: ${e.data?.durationMs}`);
-  console.log("  analytes:");
-  for (const a of e.data?.analytes ?? []) {
-    console.log(
-      `    - ${a.name}: ${a.value}${a.unit ? " " + a.unit : ""} [flag=${a.flag}, conf=${a.confidence}]`,
-    );
-  }
 } else {
   console.log("(no staged extraction)");
 }

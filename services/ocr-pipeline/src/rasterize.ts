@@ -9,12 +9,13 @@
 // Types are intentionally loose: canvas is an optional dep so its types
 // aren't guaranteed to be present at compile time.
 
-import { getDocument, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
-
 import { ReadError } from "./errors.js";
 import { type Document, MIN_USEFUL_TEXT, type Page } from "./pages.js";
+import { openPdf } from "./pdfjs.js";
 import { MAX_PAGES, MAX_PIXELS_READ, readablePicture } from "./picture.js";
-import { hasUnreadPicture } from "./pictures-on-page.js";
+import { hasUnreadPicture, wereDecoded } from "./pictures-on-page.js";
+
+import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 // 2x produces ~150 DPI on letter — good for tesseract. A page can claim to be
 // metres wide, so a large one is drawn smaller.
@@ -25,23 +26,6 @@ const SCALE = 2;
  * A colour scan of an A4 page at 600 dots per inch has 35 million.
  */
 const MAX_PIXELS_ON_PAGE = 36_000_000;
-
-/**
- * PDF.js leaves a picture above its limit out, and only prints that it did. The answer is
- * for the time since the last question.
- */
-function watchForLeftOutPictures(): () => boolean {
-  let leftOut = false;
-  // Nothing else reads this process's output.
-  console.log = (message: unknown) => {
-    if (String(message).includes("Image exceeded maximum allowed size")) leftOut = true;
-  };
-  return () => {
-    const answer = leftOut;
-    leftOut = false;
-    return answer;
-  };
-}
 
 // `any` because the optional dep isn't guaranteed to be installed at compile
 // time. The runtime type matches the documented node-canvas API.
@@ -62,10 +46,10 @@ type CanvasAndContext = {
  * Without enough memory, a drawing is left out without a word. From then on its canvas
  * takes nothing any more, not even another scale.
  */
-function refuseIfBroken(context: Context | null): void {
-  if (!context) return;
+function isBroken(context: Context | null): boolean {
+  if (!context) return false;
   context.setTransform(2, 0, 0, 2, 0, 0);
-  if (context.getTransform().a !== 2) throw new ReadError("PageNotDrawn", { retry: true });
+  return context.getTransform().a !== 2;
 }
 
 let canvasModulePromise: Promise<CanvasModule | null> | null = null;
@@ -87,18 +71,20 @@ async function loadCanvas(): Promise<CanvasModule | null> {
 // example in pdfjs-dist/examples/node/pdf2png.mjs.
 function makeCanvasFactory(canvasMod: CanvasModule) {
   return class NodeCanvasFactory {
+    /** Was one of the canvases broken? PDF.js would not catch an error thrown here. */
+    static wasBroken = false;
     create(width: number, height: number) {
       const c = canvasMod.createCanvas(width, height);
       return { canvas: c, context: c.getContext("2d") };
     }
     reset(canvasAndContext: CanvasAndContext, width: number, height: number) {
-      refuseIfBroken(canvasAndContext.context);
+      NodeCanvasFactory.wasBroken ||= isBroken(canvasAndContext.context);
       canvasAndContext.canvas!.width = width;
       canvasAndContext.canvas!.height = height;
     }
     // PDF.js draws on several canvases for one page, and hands each of them back here.
     destroy(canvasAndContext: CanvasAndContext) {
-      refuseIfBroken(canvasAndContext.context);
+      NodeCanvasFactory.wasBroken ||= isBroken(canvasAndContext.context);
       if (canvasAndContext.canvas) {
         canvasAndContext.canvas.width = 0;
         canvasAndContext.canvas.height = 0;
@@ -129,30 +115,20 @@ export async function readPdf(buffer: Buffer): Promise<Document> {
   const canvasMod = await loadCanvas();
   const Factory = makeCanvasFactory(canvasMod);
 
-  // pdfjs-dist needs a Uint8Array, not a Node Buffer. Slice into a fresh
-  // ArrayBuffer to avoid leaking the parent buffer's larger backing store.
-  const data = new Uint8Array(buffer.byteLength);
-  data.set(buffer);
-
   const factoryInstance = new Factory();
-  const pictureLeftOut = watchForLeftOutPictures();
-  const doc = await getDocument({
-    data,
-    isEvalSupported: false,
-    useSystemFonts: false,
-    disableFontFace: true,
+  const { doc, leftOut } = await openPdf(buffer, {
     CanvasFactory: Factory,
     maxImageSize: MAX_PIXELS_ON_PAGE,
-  }).promise;
+  });
 
   async function isScanned(page: PDFPageProxy, { text, words }: TypedText): Promise<boolean> {
     if (text.replace(/\s+/g, " ").trim().length < MIN_USEFUL_TEXT) return true;
-    pictureLeftOut();
     const operators = await page.getOperatorList();
+    const decoded = await wereDecoded(operators, page);
     const unread = hasUnreadPicture(operators, page.getViewport({ scale: 1 }), words);
     // Frees the pictures of the page.
     page.cleanup();
-    return pictureLeftOut() || unread;
+    return leftOut() !== undefined || !decoded || unread;
   }
 
   async function draw(page: PDFPageProxy): Promise<Buffer> {
@@ -164,37 +140,48 @@ export async function readPdf(buffer: Buffer): Promise<Document> {
       Math.ceil(viewport.width),
       Math.ceil(viewport.height),
     );
-    pictureLeftOut();
+    Factory.wasBroken = false;
     await page.render({ canvasContext: canvasAndContext.context, viewport }).promise;
-    refuseIfBroken(canvasAndContext.context);
-    if (pictureLeftOut()) throw new ReadError("PictureTooLarge");
+    if (Factory.wasBroken || isBroken(canvasAndContext.context)) {
+      throw new ReadError("PageNotDrawn", { retry: true });
+    }
     const png = canvasAndContext.canvas.toBuffer("image/png") as Buffer;
     factoryInstance.destroy(canvasAndContext);
     page.cleanup();
     return readablePicture(png);
   }
 
-  async function* pages(): AsyncGenerator<Page> {
-    let drawn = 0;
+  let drawn = 0;
+  async function read(number: number): Promise<Page> {
+    let typed = "";
+    leftOut();
     try {
-      for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i);
-        const typed = await typedText(page);
-        if (!(await isScanned(page, typed))) {
-          page.cleanup();
-          yield { typed: typed.text };
-        } else if (drawn === MAX_PAGES) {
-          page.cleanup();
-          yield { typed: typed.text, unread: new ReadError("TooManyPages") };
-        } else {
-          drawn++;
-          yield await draw(page).then(
-            (picture): Page => ({ typed: typed.text, picture }),
-            // The other pages can still be read.
-            (unread: unknown): Page => ({ typed: typed.text, unread }),
-          );
-        }
+      const page = await doc.getPage(number);
+      const found = await typedText(page);
+      typed = found.text;
+      const textMissing = leftOut();
+      if (!(await isScanned(page, found))) {
+        page.cleanup();
+        return { typed, unread: textMissing };
       }
+      if (drawn === MAX_PAGES) {
+        page.cleanup();
+        return { typed, unread: new ReadError("TooManyPages") };
+      }
+      drawn++;
+      leftOut();
+      const picture = await draw(page);
+      // What was drawn is worth reading, also when something is missing.
+      return { typed, picture, unread: textMissing ?? leftOut() };
+    } catch (unread) {
+      // The other pages can still be read.
+      return { typed, unread };
+    }
+  }
+
+  async function* pages(): AsyncGenerator<Page> {
+    try {
+      for (let i = 1; i <= doc.numPages; i++) yield await read(i);
     } finally {
       await doc.destroy();
     }

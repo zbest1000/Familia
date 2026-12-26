@@ -255,7 +255,6 @@ const GOOD = {
     totalPages: 1,
     textLayerSource: "tesseract",
     durationMs: 1,
-    analytes: [],
     modelVersion: "test",
   },
 };
@@ -308,12 +307,6 @@ it("cuts a long text before it sends it, and says how long it was", async () => 
   const result = await readInOwnProcess({ buffer, contentType: "application/pdf" });
   expect(result.rawText).toHaveLength(50_000);
   expect(result.rawTextLength).toBeGreaterThan(170_000);
-}, 60_000);
-
-it("leaves out a lab value that is no value", async () => {
-  const buffer = pdfWithText(`LDL: 110 mg/dL TSH: ${"9".repeat(5_000)} and more and more`);
-  const result = await readInOwnProcess({ buffer, contentType: "application/pdf" });
-  expect(result.analytes.map((found) => found.name)).toEqual(["LDL"]);
 }, 60_000);
 
 it.each(["image/png", "application/pdf"])(
