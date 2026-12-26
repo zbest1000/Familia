@@ -14,6 +14,8 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor, type NestExpressApplication } from "@nestjs/platform-express";
 
+import { refuseUnstorableText } from "./storable-text.pipe";
+
 import type { NextFunction, Request, Response } from "express";
 
 function refused(status: number): HttpException {
@@ -47,6 +49,8 @@ function parserStatus(err: unknown): number {
   return err instanceof Error && "status" in err ? Number(err.status) : 500;
 }
 
+type UploadRequest = Request & { file?: { originalname: string; mimetype: string } };
+
 /** Nest's FileInterceptor for one file in a form, with our answers. */
 export function UploadInterceptor(
   field: string,
@@ -54,15 +58,19 @@ export function UploadInterceptor(
 ): Type<NestInterceptor> {
   class Upload extends FileInterceptor(field, options) {
     override async intercept(context: ExecutionContext, next: CallHandler) {
-      const req = context.switchToHttp().getRequest<Request>();
+      const req = context.switchToHttp().getRequest<UploadRequest>();
       // Otherwise the controller would run without a file.
       if (!req.is("multipart/form-data")) throw refused(400);
+      let result;
       try {
         // This reads the form. The controller runs later, so its errors do not come here.
-        return await super.intercept(context, next);
+        result = await super.intercept(context, next);
       } catch (err) {
         throw uploadError(err);
       }
+      // StorableTextPipe does not see the file.
+      refuseUnstorableText([req.file?.originalname, req.file?.mimetype], field);
+      return result;
     }
   }
   return Upload;

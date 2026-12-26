@@ -313,6 +313,16 @@ describe("a NUL character", () => {
     await refusedText("/vault/documents", type, upload(part("other[a]", NUL)));
   });
 
+  // The name becomes the title if none is sent. This one is "a" and half a pair.
+  it.each<[string, string, string?]>([
+    ["name", `filename*=utf-16le''%61%00%3D%D8\r\nContent-Type: text/plain`],
+    ["name, with a title", `filename*=utf-16le''%61%00%3D%D8\r\nContent-Type: text/plain`, "x"],
+  ])("is refused in the %s of a file", async (_name, more, title) => {
+    const start = `--b\r\nContent-Disposition: form-data; name="file"; ${more}`;
+    const body = `${title ? part("title", title) : ""}${start}\r\n\r\nx\r\n--b--\r\n`;
+    await refusedText("/vault/documents", { "Content-Type": FORM_DATA }, body);
+  });
+
   it.each([
     "GET /health/conditions?userId=Zebra%00",
     "GET /health/medications?userId=Zebra%00",

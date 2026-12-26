@@ -16,13 +16,17 @@ const NUL = "\0";
 export class StorableTextPipe implements PipeTransform {
   transform(value: unknown, { type, data }: ArgumentMetadata): unknown {
     // "custom" is what our own code gives a controller, such as the signed-in person.
-    if (type !== "custom" && hasUnstorableText(value)) {
-      const message = "Text has a character that cannot be stored";
-      // `data` is our own name for a parameter. No name that a caller chose goes back.
-      throw new ZodError([{ code: "custom", path: data ? [data] : [], message, input: undefined }]);
-    }
+    // An uploaded file is "custom" too: UploadInterceptor checks its name and type.
+    if (type !== "custom") refuseUnstorableText(value, data);
     return value;
   }
+}
+
+/** `name` goes into the answer, so it must be ours and not one that a caller chose. */
+export function refuseUnstorableText(value: unknown, name?: string): void {
+  if (!hasUnstorableText(value)) return;
+  const message = "Text has a character that cannot be stored";
+  throw new ZodError([{ code: "custom", path: name ? [name] : [], message, input: undefined }]);
 }
 
 /** In any text or name inside `value`. A list and no recursion: it can be very deep. */
