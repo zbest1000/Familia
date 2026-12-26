@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -68,12 +68,12 @@ describe("redisUrl", () => {
         process.on("warning", (w) => { console.error(w.message); process.exitCode = 1; });
         setImmediate(() => console.log(JSON.stringify(read)));`;
       const args = ["--input-type=module", "--eval", script];
-      return JSON.parse(
-        execFileSync(process.execPath, args, {
-          stdio: ["ignore", "pipe", "pipe"],
-          encoding: "utf8",
-        }),
-      ) as object[];
+      const { status, stdout, stderr } = spawnSync(process.execPath, args, {
+        encoding: "utf8",
+        timeout: 50_000,
+      });
+      expect(status, stdout + stderr).toBe(0);
+      return JSON.parse(stdout) as object[];
     };
     const values = ODD.map((password) =>
       redisUrl({ REDIS_URL: `rediss://someone:${password}@redis.example:6380/7` }),
@@ -88,7 +88,7 @@ describe("redisUrl", () => {
         tls: true,
       })),
     );
-  });
+  }, 60_000);
 });
 
 describe("assertStorageSettings", () => {

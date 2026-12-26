@@ -131,7 +131,7 @@ const REACHES: Record<string, number[]> = {
   migrate: [5432],
 };
 
-const SECRET_STORE = "familia-secret-store";
+const STORE_NAME = "familia-secret-store";
 
 /** The sections of the README that take someone through a release. */
 export const RELEASE_SECTIONS = ["First release", "Upgrade to step 1", "Later releases"];
@@ -226,8 +226,8 @@ export function checkManifests(
     ]),
   );
   for (const { label, spec } of ofKind("ExternalSecret")) {
-    if (spec.secretStoreRef?.name !== SECRET_STORE || spec.secretStoreRef.kind !== "SecretStore") {
-      problems.push(`${label}: must read from the SecretStore ${SECRET_STORE}`);
+    if (spec.secretStoreRef?.name !== STORE_NAME || spec.secretStoreRef.kind !== "SecretStore") {
+      problems.push(`${label}: must read from the SecretStore ${STORE_NAME}`);
     }
   }
   const accounts = new Set(ofKind("ServiceAccount").map((a) => a.name));

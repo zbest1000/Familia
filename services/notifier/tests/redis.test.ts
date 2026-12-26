@@ -26,7 +26,7 @@ it("uses all of REDIS_URL, the database number included", async () => {
 
 const SERVICE = fileURLToPath(new URL("..", import.meta.url));
 
-/** The real worker, until it logs `text` or ends. */
+/** The real worker, until it logs `text` or ends. One that does neither is a failure. */
 async function output(env: Record<string, string>, text: string): Promise<string> {
   const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
     cwd: SERVICE,
@@ -40,7 +40,14 @@ async function output(env: Record<string, string>, text: string): Promise<string
   };
   child.stdout.on("data", collect);
   child.stderr.on("data", collect);
+  let hangs = false;
+  const timer = setTimeout(() => {
+    hangs = true;
+    child.kill("SIGKILL");
+  }, 50_000);
   await new Promise((done) => child.once("close", done));
+  clearTimeout(timer);
+  if (hangs) throw new Error(`The worker did not end. It printed:\n${printed}`);
   return printed;
 }
 

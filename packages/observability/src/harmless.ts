@@ -53,16 +53,12 @@ const HARMLESS: Record<string, RegExp> = {
 };
 
 export function harmlessAttributes(attributes: Attributes): Attributes {
-  return Object.fromEntries(
-    Object.entries(attributes).filter(
-      ([name, value]) => Object.hasOwn(HARMLESS, name) && looksRight(value, HARMLESS[name]),
-    ),
-  );
+  return Object.fromEntries(Object.entries(attributes).filter(isHarmless));
 }
 
-function looksRight(value: AttributeValue | undefined, expected: RegExp | undefined): boolean {
+function isHarmless([name, value]: [string, AttributeValue | undefined]): boolean {
   if (typeof value !== "string" && typeof value !== "number") return false;
-  return expected?.test(String(value)) ?? false;
+  return Object.hasOwn(HARMLESS, name) && HARMLESS[name]!.test(String(value));
 }
 
 export const onlyHarmlessAttributes: IAttributesProcessor = { process: harmlessAttributes };

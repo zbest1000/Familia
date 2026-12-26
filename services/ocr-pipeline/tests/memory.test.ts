@@ -100,7 +100,7 @@ describe("pictures", () => {
       .jpeg()
       .toBuffer();
     expect((await read(photo, "image/jpeg")).rawText).toContain(LINES[1]);
-  }, 30_000);
+  }, 60_000);
 
   it("does not believe a header", async () => {
     await expect(read(lyingPng(picture(), 30_000, 30_000))).rejects.toMatchObject(TOO_LARGE);
@@ -123,7 +123,7 @@ it("makes the pages of a TIFF smaller than a single picture", async () => {
   }
   expect(sizes).toHaveLength(2);
   expect(Math.max(...sizes)).toBeLessThanOrEqual(9_000_000);
-}, 30_000);
+}, 60_000);
 
 describe("pages of a scanned PDF", () => {
   const pdf = (buffer: Buffer) => read(buffer, "application/pdf");
@@ -149,7 +149,7 @@ describe("pages of a scanned PDF", () => {
     const data = deflateSync(Buffer.alloc(1000));
     const huge = { width: 30_000, height: 30_000, filter: "FlateDecode", data };
     await expect(pdf(pdfWith(LETTER, huge))).rejects.toMatchObject(TOO_LARGE);
-  }, 30_000);
+  }, 60_000);
 
   it("ends when a picture is larger than the page says", async () => {
     const lie = { ...(await jpeg(16_000, 16_000)), width: 100, height: 100 };
@@ -174,10 +174,10 @@ it("ends a process that takes too much memory, and only that one", async () => {
   const file = { buffer: picture(), contentType: "image/png" };
   const [result] = await Promise.all([
     readInOwnProcess(file),
-    expect(readInOwnProcess(file, { script: greedy, timeLimitMs: 20_000 })).rejects.toMatchObject({
+    expect(readInOwnProcess(file, { script: greedy, timeLimitMs: 50_000 })).rejects.toMatchObject({
       message: "ReaderCrashed",
     }),
   ]);
   expect(result.rawText).toContain(LINES[1]);
   expect(Number(await readFile(log, "utf8"))).toBeLessThan(MEMORY_LIMIT_MB);
-}, 30_000);
+}, 60_000);

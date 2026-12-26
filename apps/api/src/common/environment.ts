@@ -40,8 +40,9 @@ export function wholeNumberSetting(
   { otherwise, min, max }: { otherwise: number; min: number; max: number },
 ): number {
   if (!value) return otherwise;
-  const number = /^\d+$/.test(value) ? Number(value) : NaN;
-  if (!(number >= min && number <= max)) {
+  const number = Number(value);
+  // Written back, it must be the same: not " 900", "0x10" or "9e2".
+  if (!Number.isInteger(number) || String(number) !== value || number < min || number > max) {
     throw new Error(`Refusing to start: ${name} must be a whole number from ${min} to ${max}`);
   }
   return number;

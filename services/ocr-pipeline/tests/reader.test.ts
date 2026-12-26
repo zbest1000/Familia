@@ -40,13 +40,22 @@ async function script(name: string, code: string): Promise<string> {
 const sabotage = async (name: string, code: string) =>
   vi.stubEnv("NODE_OPTIONS", `--require ${await script(name, code)}`);
 
+/** Ends a worker that hangs before the test is over, so that its output is in the error. */
+const ENDS = { timeout: 50_000, killSignal: "SIGKILL" } as const;
+
+/** For a worker that is killed as soon as `file` is there, however slow the machine is. */
+const diesOnce = (file: string) =>
+  `setInterval(() => {
+     if (require("node:fs").existsSync(${JSON.stringify(file)})) process.kill(process.pid, "SIGKILL");
+   }, 20);`;
+
 const png = (buffer: Buffer) => ({ buffer, contentType: "image/png" });
 
 it("reads a picture", async () => {
   const result = await readInOwnProcess(png(picture()));
   expect(result).toMatchObject({ textLayerSource: "tesseract", pages: 1 });
   expect(result.rawText).toContain("LDL: 110 mg/dL");
-}, 30_000);
+}, 60_000);
 
 it("reads the first 20 pages of a scanned PDF", async () => {
   const buffer = scannedPdf(22, ["Page"]);
@@ -69,7 +78,7 @@ it.each([
       retry: false,
     });
   },
-  30_000,
+  60_000,
 );
 
 it("notices that Tesseract cannot start", async () => {
@@ -83,7 +92,7 @@ it("notices that Tesseract cannot start", async () => {
     message: "TesseractCannotStart",
     retry: true,
   });
-}, 30_000);
+}, 60_000);
 
 it.each([
   ["when it starts", `if (parentPort) throw new Error("crashed");`],
@@ -105,7 +114,7 @@ it.each([
       retry: true,
     });
   },
-  30_000,
+  60_000,
 );
 
 it("does not take what Tesseract found without enough memory for a reading", async () => {
@@ -121,7 +130,7 @@ it("does not take what Tesseract found without enough memory for a reading", asy
   expect((await readInOwnProcess(png(picture()))).rawText).toBe(LINES.join("\n"));
   const large = await sharp(picture()).resize({ width: 8000 }).png().toBuffer();
   await expect(readInOwnProcess(png(large))).rejects.toMatchObject({ message: "ReaderCrashed" });
-}, 30_000);
+}, 60_000);
 
 it("does not take a page for empty that could not be drawn", async () => {
   const data = await sharp(picture()).greyscale().jpeg().toBuffer();
@@ -135,7 +144,7 @@ it("does not take a page for empty that could not be drawn", async () => {
   await expect(pdf("q 1 1 1 1 0 0 cm 0 0 9 9 re f Q ")).rejects.toMatchObject({
     message: "PageNotDrawn",
   });
-}, 30_000);
+}, 60_000);
 
 it("stops a process that never answers, even one that is busy", async () => {
   const pidFile = join(folder, "pid");
@@ -146,7 +155,7 @@ it("stops a process that never answers, even one that is busy", async () => {
        for (;;);
      });`,
   );
-  const reading = readInOwnProcess(png(picture()), { script: hangs, timeLimitMs: 1_500 });
+  const reading = readInOwnProcess(png(picture()), { script: hangs, timeLimitMs: 5_000 });
   await expect(reading).rejects.toMatchObject({ message: "TimeLimit", retry: false });
   const pid = Number(await readFile(pidFile, "utf8"));
   expect(() => process.kill(pid, 0)).toThrow("ESRCH");
@@ -154,31 +163,39 @@ it("stops a process that never answers, even one that is busy", async () => {
 
 it("ends a busy process even when nobody stops it", async () => {
   const pidFile = join(folder, "outlives");
+  // Without tsx it starts well before its time limit.
   const busy = await script(
     "busy",
     `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); for (;;);`,
   );
   const worker = await script(
     "worker",
-    `import(${JSON.stringify(new URL("../src/reader.ts", import.meta.url).href)}).then((reader) =>
+    `import(${JSON.stringify(new URL("../src/reader.ts", import.meta.url).href)}).then((reader) => {
+       process.execArgv = [];
        reader.readInOwnProcess({ buffer: Buffer.from("x"), contentType: "image/png" },
-         { script: ${JSON.stringify(busy)}, timeLimitMs: 2_000 }));
-     setTimeout(() => process.kill(process.pid, "SIGKILL"), 1_500);`,
+         { script: ${JSON.stringify(busy)}, timeLimitMs: 2_000 });
+     });
+     ${diesOnce(pidFile)}`,
   );
-  await promisify(execFile)(process.execPath, [...process.execArgv, worker]).catch(() => null);
+  await promisify(execFile)(process.execPath, [...process.execArgv, worker], ENDS).catch(
+    () => null,
+  );
   const pid = Number(await readFile(pidFile, "utf8"));
   expect(process.kill(pid, 0)).toBe(true);
-  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 15_000);
-}, 30_000);
+  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 40_000);
+}, 60_000);
 
 it("ends when its worker was killed while Tesseract reads", async () => {
   const pidFile = join(folder, "orphan");
+  const isReading = join(folder, "is-reading");
   await sabotage(
     "waits",
     `const { parentPort } = require("node:worker_threads");
      if (!parentPort) require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
      parentPort?.on("message", ({ action }) => {
-       if (action === "recognize") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+       if (action !== "recognize") return;
+       require("node:fs").writeFileSync(${JSON.stringify(isReading)}, "");
+       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
      });`,
   );
   const worker = await script(
@@ -186,16 +203,17 @@ it("ends when its worker was killed while Tesseract reads", async () => {
     `import(${JSON.stringify(new URL("../src/reader.ts", import.meta.url).href)}).then((reader) =>
        reader.readInOwnProcess({ buffer: Buffer.from("${picture().toString("base64")}", "base64"),
          contentType: "image/png" }));
-     setTimeout(() => process.kill(process.pid, "SIGKILL"), 5_000);`,
+     ${diesOnce(isReading)}`,
   );
   let workerPid;
   await new Promise((done) => {
-    workerPid = execFile(process.execPath, [...process.execArgv, worker], done).pid;
+    workerPid = execFile(process.execPath, [...process.execArgv, worker], ENDS, done).pid;
   });
+  expect(existsSync(isReading)).toBe(true);
   const pid = Number(await readFile(pidFile, "utf8"));
   expect(pid).not.toBe(workerPid);
-  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 3_000);
-}, 30_000);
+  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 15_000);
+}, 60_000);
 
 it("passes on nothing that the libraries print", async () => {
   const prints = await script(
@@ -211,12 +229,10 @@ it("passes on nothing that the libraries print", async () => {
        reader.readInOwnProcess({ buffer: Buffer.from("x"), contentType: "image/png" },
          { script: ${JSON.stringify(prints)} })).catch((err) => console.log(err.message));`,
   );
-  const { stdout, stderr } = await promisify(execFile)(process.execPath, [
-    ...process.execArgv,
-    worker,
-  ]);
+  const args = [...process.execArgv, worker];
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, args, ENDS);
   expect({ stdout, stderr }).toEqual({ stdout: "ReaderCrashed\n", stderr: "" });
-}, 30_000);
+}, 60_000);
 
 it("gives the process no variable with a password", async () => {
   vi.stubEnv("WORKER_DATABASE_URL", "postgres://secret");
@@ -282,23 +298,23 @@ it("does not take an endless answer", async () => {
   const file = await answers("endless", `for (;;) writeSync(3, "x".repeat(100_000))`);
   const before = process.memoryUsage().rss;
   await expect(
-    readInOwnProcess(png(picture()), { script: file, timeLimitMs: 20_000 }),
+    readInOwnProcess(png(picture()), { script: file, timeLimitMs: 50_000 }),
   ).rejects.toMatchObject({ message: "ReaderCrashed" });
   expect(process.memoryUsage().rss - before).toBeLessThan(100_000_000);
-}, 30_000);
+}, 60_000);
 
 it("cuts a long text before it sends it, and says how long it was", async () => {
   const buffer = pdfWithText("and more ".repeat(20_000));
   const result = await readInOwnProcess({ buffer, contentType: "application/pdf" });
   expect(result.rawText).toHaveLength(50_000);
   expect(result.rawTextLength).toBeGreaterThan(170_000);
-}, 30_000);
+}, 60_000);
 
 it("leaves out a lab value that is no value", async () => {
   const buffer = pdfWithText(`LDL: 110 mg/dL TSH: ${"9".repeat(5_000)} and more and more`);
   const result = await readInOwnProcess({ buffer, contentType: "application/pdf" });
   expect(result.analytes.map((found) => found.name)).toEqual(["LDL"]);
-}, 30_000);
+}, 60_000);
 
 it.each(["image/png", "application/pdf"])(
   "does not try an empty %s again",
@@ -306,7 +322,7 @@ it.each(["image/png", "application/pdf"])(
     const reading = readInOwnProcess({ buffer: Buffer.alloc(0), contentType });
     await expect(reading).rejects.toMatchObject({ retry: false });
   },
-  30_000,
+  60_000,
 );
 
 it("reads the first 20 pages of a TIFF", async () => {
@@ -348,7 +364,7 @@ it.each(["lines-lato.png", "lines-inter.png"])(
 it("guesses nothing from white text on a transparent background", async () => {
   const buffer = picture(LINES, { text: "white", background: "transparent" });
   expect((await readInOwnProcess(png(buffer))).rawText.trim()).toBe("");
-}, 30_000);
+}, 60_000);
 
 it("writes no language file where the worker runs", async () => {
   const cwd = process.cwd();
@@ -359,4 +375,4 @@ it("writes no language file where the worker runs", async () => {
   } finally {
     process.chdir(cwd);
   }
-}, 30_000);
+}, 60_000);

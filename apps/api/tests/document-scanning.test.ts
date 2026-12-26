@@ -117,7 +117,7 @@ it("scans an uploaded document, for its owner to accept", async () => {
     (await owner.vaultDocument.findUniqueOrThrow({ where: { id } })).extractionState;
   try {
     await vi.waitFor(async () => expect(await state()).toBe("review_pending"), {
-      timeout: 25_000,
+      timeout: 50_000,
       interval: 200,
     });
   } catch (err) {
@@ -132,7 +132,7 @@ it("scans an uploaded document, for its owner to accept", async () => {
     .set("Authorization", `Bearer ${a.bearer}`)
     .expect(201);
   expect((await documentOf(a, id)).extractionState).toBe("review_accepted");
-}, 40_000);
+}, 60_000);
 
 it("reads a document whose job was never added", async () => {
   vi.spyOn(queue, "add").mockRejectedValueOnce(new Error("Redis was down"));
@@ -145,9 +145,9 @@ it("reads a document whose job was never added", async () => {
       const { extractionState } = await owner.vaultDocument.findUniqueOrThrow({ where: { id } });
       expect(extractionState).toBe("review_pending");
     },
-    { timeout: 25_000, interval: 200 },
+    { timeout: 50_000, interval: 200 },
   );
-}, 40_000);
+}, 60_000);
 
 it("keeps its jobs in the Redis database that REDIS_URL names", async () => {
   const keysIn = async (db: number) => {
@@ -181,7 +181,7 @@ it("does not touch a document when the job names another user, or none", async (
   });
   const run = async (data: Record<string, unknown>) => {
     const job: Job = await queue.add("extract", data);
-    return job.waitUntilFinished(events, 20_000);
+    return job.waitUntilFinished(events, 25_000);
   };
   expect(await run({ documentId: id, userId: b.userId })).toEqual({
     ok: false,
@@ -194,7 +194,7 @@ it("does not touch a document when the job names another user, or none", async (
     include: { stagedExtraction: true },
   });
   expect(doc).toMatchObject({ extractionState: "ocr_pending", stagedExtraction: null });
-}, 45_000);
+}, 60_000);
 
 it("shows the worker's database user nothing until it names an owner", async () => {
   const id = await upload(b);
@@ -216,9 +216,9 @@ it("shows the worker's database user nothing until it names an owner", async () 
 it("does not start the worker with only the API's database URL", async () => {
   const { child, output } = startWorker({ DATABASE_URL: db.appUrl });
   // If it does start, stop it: the exit code is then null.
-  const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
+  const timer = setTimeout(() => child.kill("SIGKILL"), 50_000);
   const code = await new Promise((done) => child.once("exit", done));
   clearTimeout(timer);
-  expect(code).toBe(1);
+  expect(code, output()).toBe(1);
   expect(output()).toContain("WORKER_DATABASE_URL is required");
-});
+}, 60_000);

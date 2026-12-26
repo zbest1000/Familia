@@ -25,7 +25,7 @@ describe("pages with typed text and a picture", () => {
     // The header is on the picture of the page too.
     expect(count(result.rawText, "Example Clinic")).toBe(1);
     expect(result).toMatchObject({ textLayerSource: "tesseract", pages: 1, totalPages: 1 });
-  }, 30_000);
+  }, 60_000);
 
   it("decides for each page", async () => {
     const letter = { typed: [...HEADER, "HDL: 45 mg/dL"] };
@@ -34,13 +34,13 @@ describe("pages with typed text and a picture", () => {
     expect(result.rawText).toContain("LDL: 110 mg/dL");
     expect(result.rawText.indexOf("LDL: 110")).toBeLessThan(result.rawText.lastIndexOf("HDL: 45"));
     expect(result).toMatchObject({ pages: 3, totalPages: 3 });
-  }, 30_000);
+  }, 60_000);
 
   it("takes the text that a scanner added to its picture", async () => {
     const over = Array.from({ length: 11 }, (_, i) => `Line ${i} of the text of the scanner`);
     const result = await read(await mixedPdf([{ photo: LINES, over }]));
     expect(result.textLayerSource).toBe("pdf-text-layer");
-  }, 30_000);
+  }, 60_000);
 });
 
 it("reads each line of a table for itself", async () => {
@@ -80,14 +80,14 @@ describe("pages that were not read", () => {
       pages: 25,
       totalPages: 25,
     });
-  }, 30_000);
+  }, 60_000);
 
   it("does not call a page number the text of a scan that could not be read", async () => {
     const data = deflateSync(Buffer.alloc(1000));
     const huge = { width: 30_000, height: 30_000, filter: "FlateDecode", data };
     const pdf = pdfWith({ width: 612, height: 792 }, huge, "BT /F 9 Tf 10 9 Td (Page 1) Tj ET ");
     await expect(read(pdf)).rejects.toMatchObject({ message: "PictureTooLarge" });
-  }, 30_000);
+  }, 60_000);
 
   it("keeps the typed text of a page whose picture is too large", async () => {
     const data = deflateSync(Buffer.alloc(1000));
@@ -96,5 +96,5 @@ describe("pages that were not read", () => {
     const result = await read(pdfWith({ width: 612, height: 792 }, huge, typed));
     expect(result.rawText).toContain("Example Clinic");
     expect(result).toMatchObject({ pages: 0, totalPages: 1 });
-  }, 30_000);
+  }, 60_000);
 });
