@@ -32,9 +32,8 @@ spec:
             - -c
             - |
               set -eux
-              # The schema + migrations were copied to /app/prisma in the
-              # API Dockerfile. Use the prisma binary that pnpm deploy
-              # placed in node_modules.
+              # The API image holds the schema, the migrations and the Prisma
+              # CLI. deploy/check-images.sh runs this command in CI.
               cd /app
               ./node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma
           # Migrations connect as the database owner through

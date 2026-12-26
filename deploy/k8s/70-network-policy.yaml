@@ -64,6 +64,41 @@ spec:
         - port: 6379
           protocol: TCP # Redis (TLS via 6379 on Upstash)
 ---
+# Migration Job: no ingress; egress to DNS and Postgres.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: familia-migrate
+  namespace: familia
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: familia-migrate
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - port: 5432
+          protocol: TCP
+---
 # Web: ingress from the nginx controller; egress to DNS + the API.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
