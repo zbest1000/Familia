@@ -47,7 +47,9 @@ COPY services ./services
 COPY tools ./tools
 
 # Install all workspace deps (we need workspace:* links resolved before build)
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+# The pnpm store also keeps the engine that Prisma's install script picked. Images
+# without OpenSSL get another engine, so they must not share this cache.
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store pnpm install --frozen-lockfile
 
 # The worker uses the API's database schema. The build needs the generated
 # client's types.
@@ -59,7 +61,7 @@ RUN pnpm --filter @familia/service-ocr-pipeline... build
 
 # Produce a self-contained deploy directory with only what the worker needs.
 # This is a fresh install, so its Prisma client is not generated yet.
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store \
   pnpm --filter @familia/service-ocr-pipeline deploy --prod /deploy
 
 # Generate the client that ships. Prisma writes it to the node_modules nearest
@@ -67,6 +69,10 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 RUN mkdir -p /deploy/prisma \
   && cp apps/api/prisma/schema.prisma /deploy/prisma/ \
   && pnpm --filter @familia/api exec prisma generate --schema=/deploy/prisma/schema.prisma
+
+# Fail here, not in production, if either engine is for another OpenSSL version
+RUN ls /deploy/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*-openssl-3.0.x \
+  /deploy/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/libquery_engine-*-openssl-3.0.x.so.node
 
 # ───────────────────────── runtime ─────────────────────────
 FROM base AS runtime

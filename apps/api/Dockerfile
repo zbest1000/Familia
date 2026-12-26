@@ -35,7 +35,9 @@ COPY services ./services
 COPY tools ./tools
 
 # Install with frozen lockfile so the build is reproducible
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+# The pnpm store also keeps the engine that Prisma's install script picked. Images
+# without OpenSSL get another engine, so they must not share this cache.
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store pnpm install --frozen-lockfile
 
 # Copy API source after deps so changes here don't bust the install layer
 COPY apps/api ./apps/api
@@ -48,12 +50,16 @@ RUN pnpm --filter @familia/api... build
 
 # Produce a self-contained subtree with only prod deps. This is a fresh install,
 # so its Prisma client is not generated yet.
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store \
   pnpm --filter @familia/api deploy --prod /deploy
 
 # Generate the client that ships. Prisma writes it to the node_modules nearest
 # to the schema, so this must use the copy inside /deploy.
 RUN pnpm --filter @familia/api exec prisma generate --schema=/deploy/prisma/schema.prisma
+
+# Fail here, not in production, if either engine is for another OpenSSL version
+RUN ls /deploy/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*-openssl-3.0.x \
+  /deploy/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/libquery_engine-*-openssl-3.0.x.so.node
 
 # ───────────────────────── runtime ─────────────────────────
 FROM base AS runtime
