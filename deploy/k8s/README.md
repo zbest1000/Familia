@@ -103,6 +103,10 @@ The migration Job uses ttlSecondsAfterFinished=86400, so the previous
 release's Job is auto-cleaned. To run a new one:
 
 ```bash
+# Settings first. Without this a running cluster keeps its old ones, such as
+# FAMILY_ENABLED "0". The pods read them when they are rolled below.
+kubectl apply -f deploy/k8s/01-configmap.yaml
+
 # CI replaces :latest with the new SHA tag in the manifests, then:
 kubectl -n familia delete job familia-migrate --ignore-not-found
 kubectl apply -f deploy/k8s/10-migrate-job.yaml
@@ -119,6 +123,19 @@ kubectl -n familia rollout status deploy/familia-web
 kubectl -n familia rollout status deploy/familia-ocr-worker
 kubectl -n familia rollout status deploy/familia-notifier
 ```
+
+**Stop the API before the migrations of 2026-12-27** (`20261227060000_connect_only`
+and later). The old API can't accept invites on the new database, and the invites that
+it makes carry answers that nobody gave. Before the migration Job:
+
+```bash
+# The autoscaler leaves a deployment with 0 replicas alone.
+kubectl -n familia scale deploy/familia-api --replicas=0
+kubectl -n familia wait --for=delete pod -l app.kubernetes.io/name=familia-api --timeout=120s
+```
+
+Then run the steps above. Applying `20-api-deployment.yaml` starts the new API. Open
+invites end with the migration, so people make new ones.
 
 GitOps users (Argo CD / Flux): point the app at this directory; the
 `PreSync` hook on the migration Job ensures it runs before the

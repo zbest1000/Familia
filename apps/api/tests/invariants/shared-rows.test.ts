@@ -495,7 +495,7 @@ describe("alerts", () => {
     expect(await received(relative)).toEqual([
       {
         alertId: id,
-        type: "general_health_update",
+        type: "update",
         topic: "Topic",
         disclosureMode: "anonymous",
         sentAt: null,
@@ -579,6 +579,46 @@ it("does not let someone make themselves co-manager of another profile", async (
     }),
   );
   await expect(attempt).rejects.toThrow(REFUSED);
+});
+
+describe("alerts", () => {
+  it("cannot be put in the inbox of someone who has no connection on their side", async () => {
+    await relate(me, stranger);
+    const send = (to: string) =>
+      as(me, async (tx) => {
+        const { id } = await tx.alert.create({ data: alertData(me) });
+        await tx.alertRecipient.create({ data: recipientData(id, to) });
+      });
+    await expect(send(stranger)).rejects.toThrow(REFUSED);
+    await send(relative);
+  });
+
+  it("say in the inbox only whether they are urgent, and never that someone is not affected", async () => {
+    const id = await sendAlert(me, relative);
+    await owner.alert.update({ where: { id }, data: { type: "hereditary_risk" } });
+    // As it was once sent.
+    await owner.alertRecipient.updateMany({
+      where: { alertId: id },
+      data: {
+        messageVariantKey: "alert.hereditary.nonBiological",
+        renderedMessage:
+          "Ada Test has shared a health concern they'd like you to know about. They are not suggesting you may be affected.",
+      },
+    });
+    const urgent = await sendAlert(me, relative);
+    await owner.alert.update({ where: { id: urgent }, data: { type: "emergency" } });
+    type Row = { alertId: string; type: string; renderedMessage: string };
+    const inbox = await as(
+      relative,
+      (tx) => tx.$queryRaw<Row[]>`SELECT * FROM app.received_alerts(50)`,
+    );
+    const row = (alertId: string) => inbox.find((r) => r.alertId === alertId);
+    expect(row(id)).toMatchObject({
+      type: "update",
+      renderedMessage: "Ada Test shared a health update they'd like you to know about.",
+    });
+    expect(row(urgent)).toMatchObject({ type: "emergency", renderedMessage: "Message" });
+  });
 });
 
 describe("the audit trail", () => {

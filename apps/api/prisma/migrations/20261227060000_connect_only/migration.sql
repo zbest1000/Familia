@@ -16,11 +16,30 @@ UPDATE "FamilyRelationship" SET "biologicalLink" = NULL, "biologicalConfidence" 
 UPDATE "FamilyInvite" SET "proposedBiologicalLink" = NULL;
 
 -- Both people see what they are to each other, so that says nothing about it either.
+-- Two people can have both the old word and the new one: the new one stays, with what
+-- was chosen in either.
+UPDATE "FamilyRelationship" kept
+SET "doNotAlert" = kept."doNotAlert" OR old."doNotAlert",
+  deceased = kept.deceased OR old.deceased,
+  "deceasedAt" = coalesce(kept."deceasedAt", old."deceasedAt"),
+  notes = nullif(concat_ws(E'\n', kept.notes, old.notes), ''),
+  "createdAt" = least(kept."createdAt", old."createdAt")
+FROM "FamilyRelationship" old
+WHERE old."userId" = kept."userId" AND old."relatedUserId" = kept."relatedUserId"
+  AND old.type = 'biological_' || kept.type;
+DELETE FROM "FamilyRelationship" old
+USING "FamilyRelationship" kept
+WHERE old."userId" = kept."userId" AND old."relatedUserId" = kept."relatedUserId"
+  AND old.type = 'biological_' || kept.type;
 UPDATE "FamilyRelationship" SET type = substr(type, length('biological_') + 1)
 WHERE starts_with(type, 'biological_');
 UPDATE "FamilyInvite"
 SET "proposedRelationship" = substr("proposedRelationship", length('biological_') + 1)
 WHERE starts_with("proposedRelationship", 'biological_');
+
+-- They were made with the old form, and last ten minutes at most.
+UPDATE "FamilyInvite" SET state = 'expired'
+WHERE state IN ('pending', 'consumed_pending_acceptance');
 
 -- ─── Open invites end with the connection ─────────────────────────────
 -- An invite does not say who has its link, so removing someone cannot close the
@@ -30,12 +49,14 @@ ALTER TABLE "FamilyInvite" ADD COLUMN "endedForUserIds" TEXT[] DEFAULT ARRAY[]::
 -- The functions below replace those in 20261227010000_rls_complete, which explains
 -- how they are written.
 
--- As before, without what is not for the person who holds the link.
+-- As before, with the first name of who sent it, and without what is not for the person
+-- who holds the link. The old API called some relatives 'biological_'.
 DROP FUNCTION app.find_family_invite(text);
 CREATE FUNCTION app.find_family_invite(token_hash text)
 RETURNS TABLE (
   id text,
   "senderUserId" text,
+  "senderFirstName" text,
   "proposedRelationship" text,
   state text,
   "expiresAt" timestamp(3)
@@ -54,8 +75,9 @@ BEGIN
     AND i."expiresAt" < timezone('UTC', now());
 
   RETURN QUERY
-    SELECT i.id, i."senderUserId", i."proposedRelationship", i.state, i."expiresAt"
-    FROM public."FamilyInvite" i
+    SELECT i.id, i."senderUserId", trim(u."firstName"),
+      regexp_replace(i."proposedRelationship", '^biological_', ''), i.state, i."expiresAt"
+    FROM public."FamilyInvite" i JOIN public."User" u ON u.id = i."senderUserId"
     WHERE i."tokenHash" = token_hash;
 END;
 $$;
@@ -84,7 +106,9 @@ $$;
 --
 -- relationship is what I am to the sender, and inverse_relationship what the
 -- sender is to me. biological_link is what I say about it, or NULL. It goes in my
--- row, and what the sender said in theirs.
+-- row, and what the sender said in theirs. An invite that the old API made came with
+-- an answer that nobody gave, so that one does not count. Such an invite has the old
+-- word for a relative, or offers to share.
 DROP FUNCTION app.accept_family_invite(text, text, text, text);
 CREATE FUNCTION app.accept_family_invite(
   token_hash text,
@@ -112,10 +136,16 @@ BEGIN
     id, "userId", "relatedUserId", type, "biologicalLink", "biologicalConfidence", visibility,
     "createdAt", "updatedAt"
   )
-  SELECT gen_random_uuid()::text, side.user_id, side.related_id, side.type,
+  SELECT gen_random_uuid()::text, side.user_id, side.related_id,
+    regexp_replace(side.type, '^biological_', ''),
     side.biological, coalesce(side.biological::int, 0), 'visible_only_to_both', utc_now, utc_now
   FROM (VALUES
-    (invite."senderUserId", me, relationship, invite."proposedBiologicalLink"),
+    (
+      invite."senderUserId", me, relationship,
+      CASE WHEN invite."proposedPreset" = 'none'
+        AND NOT starts_with(invite."proposedRelationship", 'biological_')
+        THEN invite."proposedBiologicalLink" END
+    ),
     (me, invite."senderUserId", inverse_relationship, biological_link)
   ) AS side (user_id, related_id, type, biological)
   -- Already connected: only a new answer changes anything.
@@ -216,6 +246,49 @@ AS $$
     ON theirs."userId" = mine."relatedUserId" AND theirs."relatedUserId" = mine."userId"
   WHERE mine."userId" = app.current_user_id() AND mine."biologicalLink" AND theirs."biologicalLink";
 $$;
+
+-- ─── Alerts ───────────────────────────────────────────────────────────
+-- As before, but it says only whether an alert is urgent. That one was about a risk
+-- that can run in families is in its words, for those it is meant for; anyone else
+-- would learn from it that the sender did not say they are related by blood.
+--
+-- Some old alerts told people, for a sender who had not said so, that they are not
+-- affected. What was sent stays as it is, and is no longer shown.
+CREATE OR REPLACE FUNCTION app.received_alerts(max_rows integer)
+RETURNS TABLE (
+  "alertId" text,
+  type text,
+  topic text,
+  "disclosureMode" text,
+  "sentAt" timestamp(3),
+  "renderedMessage" text,
+  state text,
+  "openedAt" timestamp(3),
+  "acknowledgedAt" timestamp(3)
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.id, CASE WHEN a.type = 'emergency' THEN 'emergency' ELSE 'update' END, a.topic,
+    a."disclosureMode", a."sentAt",
+    CASE WHEN r."messageVariantKey" = 'alert.hereditary.nonBiological'
+      THEN split_part(r."renderedMessage", ' has shared a health concern', 1)
+        || ' shared a health update they''d like you to know about.'
+      ELSE r."renderedMessage" END,
+    r.state, r."openedAt", r."acknowledgedAt"
+  FROM public."AlertRecipient" r JOIN public."Alert" a ON a.id = r."alertId"
+  WHERE r."recipientUserId" = app.current_user_id()
+  ORDER BY a."sentAt" DESC NULLS LAST, a.id
+  LIMIT max_rows;
+$$;
+
+-- As before, but the other person must have a connection too. Some old ones are on
+-- one side only, and that person has nothing to remove.
+DROP POLICY alert_recipient_sender_insert ON "AlertRecipient";
+CREATE POLICY alert_recipient_sender_insert ON "AlertRecipient" FOR INSERT TO familia_app
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM "Alert" a WHERE a.id = "AlertRecipient"."alertId")
+    AND "recipientUserId" IN (SELECT id FROM app.relatives())
+  );
 
 REVOKE EXECUTE ON FUNCTION
   app.find_family_invite(text),

@@ -24,6 +24,18 @@ const isByUnknown = ({ eventType, metadata }: AuditTrailEntry) =>
   eventType === "security.second_step_guessed" ||
   (eventType === "security.mfa_changed" && metadata.via === "undo_link");
 
+/**
+ * Entries from before said how two people are related in a way that shows what one of
+ * them said about being related by blood. Entries never change, so it goes here.
+ */
+const withoutBlood = ({ relationshipClass: _class, ...metadata }: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(metadata).map(([key, value]) => [
+      key,
+      typeof value === "string" ? value.replace(/^biological_/, "") : value,
+    ]),
+  );
+
 type AuditTrailEntry = {
   eventId: string;
   eventType: string;
@@ -79,6 +91,7 @@ export class AuditController {
       const byMe = !isByUnknown(entry) && actorUserId === me.userId;
       return {
         ...item,
+        metadata: withoutBlood(item.metadata),
         clientIp: byMe ? item.clientIp : null,
         byMe,
       };

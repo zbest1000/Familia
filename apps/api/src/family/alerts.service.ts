@@ -29,10 +29,14 @@ import type { AuditEventType, RelationshipClass, RelationshipType } from "@famil
 import type { Prisma } from "@prisma/client";
 import type { Queue } from "bullmq";
 
-/** What app.received_alerts() tells a recipient. Never who sent it, or how they are related. */
+/**
+ * What app.received_alerts() tells a recipient. Never who sent it, how they are
+ * related, or that it was about a risk that can run in families: with other words
+ * than those for that, it would show that someone did not say they are related by blood.
+ */
 type ReceivedAlert = {
   alertId: string;
-  type: string;
+  type: "emergency" | "update";
   topic: string;
   disclosureMode: string;
   sentAt: Date | null;
@@ -55,21 +59,19 @@ export class AlertsService {
   ) {}
 
   async send(dto: CreateAlertDto, meta: ReqMeta) {
-    const { created, contentHash, rendered, skipped, senderName } = await this.db.run(
+    const { created, rendered, skipped, senderName } = await this.db.run(
       meta.actorUserId,
       async (tx) => {
         const { rendered, skipped, senderName } = await this.planRecipients(tx, dto, meta);
 
+        // Of what the sender wrote. Not of the words that each one gets: the sender
+        // can read this row, and would learn what the recipient said about blood.
         const contentHash = createHash("sha256")
           .update(
             JSON.stringify({
               type: dto.type,
               topic: dto.topic,
-              recipients: rendered.map((r) => ({
-                rid: r.rid,
-                key: r.variantKey,
-                hash: createHash("sha256").update(r.text).digest("hex"),
-              })),
+              recipients: rendered.map((r) => r.rid),
             }),
           )
           .digest("hex");
@@ -141,7 +143,7 @@ export class AlertsService {
               targetUserId: r.rid,
               fromState: "queued",
               toState: "delivered",
-              metadata: { relationshipClass: r.relationshipClass },
+              metadata: {},
               policyVersion: POLICY_VERSION,
               requestSource: "api",
               clientIp: meta.clientIp ?? null,
@@ -149,7 +151,7 @@ export class AlertsService {
             tx,
           );
         }
-        return { created, contentHash, rendered, skipped, senderName };
+        return { created, rendered, skipped, senderName };
       },
     );
 
@@ -177,7 +179,6 @@ export class AlertsService {
       id: created.id,
       state: created.state,
       sentAt: created.sentAt?.toISOString() ?? null,
-      contentHash,
       // Not the words that each one gets: see variantFor().
       recipients: rendered.map((r) => ({ recipientUserId: r.rid })),
       skipped,
@@ -243,8 +244,17 @@ export class AlertsService {
         userId: meta.actorUserId,
         relatedUserId: { in: filteredRecipientIds },
       },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
-    const relMap = new Map(relationships.map((r) => [r.relatedUserId!, r]));
+    // Only where the other person has a connection too: without one they never agreed
+    // to it, and have nothing to remove.
+    const relatives = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM app.relatives()`;
+    const connected = new Set(relatives.map((row) => row.id));
+    const relMap = new Map(
+      relationships
+        .filter((r) => connected.has(r.relatedUserId ?? ""))
+        .map((r) => [r.relatedUserId, r]),
+    );
     const agreed = await tx.$queryRaw<{ id: string }[]>`
       SELECT * FROM app.agreed_blood_relatives() AS id`;
     const byBlood = new Set(agreed.map((row) => row.id));
@@ -254,11 +264,11 @@ export class AlertsService {
       if (!rel) return { rid, error: "no_relationship" as const };
       if (rel.doNotAlert) return { rid, error: "muted" as const };
       const type = rel.type as RelationshipType;
-      const cls = relationshipClassFor(type, byBlood.has(rid));
+      const cls = relationshipClassFor(dto, type, byBlood.has(rid));
       return {
         rid,
         relationshipClass: cls,
-        variantKey: variantFor(dto, cls),
+        variantKey: selectMessageVariant(dto.type, cls),
         senderLabel:
           dto.disclosureMode === "relationship_only" ? `Your ${whatIAmTo(type)}` : SOMEONE,
       };
@@ -338,48 +348,29 @@ function isIn(text: string, name: string): boolean {
 }
 
 /**
- * The words of an alert must not give away what the recipient does not know:
+ * Decides the words of an alert. `type`: what the recipient is to the sender.
+ * `byBlood`: both people said that they are related by blood.
+ *
+ * The words must not give away what the recipient does not know:
  *
  * - who an alert is from, if it does not say. Then everyone gets the same words, as
- *   some are for a spouse, a child or someone related by blood.
- * - what the sender said about being related by blood. Unless both said yes, or both
- *   know that they are not, as with a step-parent, an alert about a risk that can run
- *   in families gets neutral words, whatever either of them said.
+ *   some are for a spouse, a carer or someone related by blood.
+ * - what the sender said about being related by blood. So `byBlood` counts only for a
+ *   risk that can run in families, and there before everything else. Without it, such
+ *   an alert gets the words of any other update.
  *
  * For the same reason the sender is not told which words were used: they would show
  * what the recipient said.
  */
-function variantFor(
-  { type, disclosureMode }: CreateAlertDto,
-  cls: RelationshipClass,
-): MessageVariantKey {
-  const hidden = disclosureMode === "anonymous" || disclosureMode === "partial";
-  const unclear = type === "hereditary_risk" && !KNOWN_FOR_HEREDITARY.has(cls);
-  if (type !== "emergency" && (hidden || unclear)) return "alert.generalFamily";
-  return selectMessageVariant(type, cls);
-}
-
-const KNOWN_FOR_HEREDITARY = new Set<RelationshipClass>([
-  "biological_genetic",
-  "non_biological_support",
-  "spouse_partner",
-]);
-
-const NOT_BY_BLOOD: readonly RelationshipType[] = [
-  "adoptive_parent",
-  "adopted_child",
-  "step_parent",
-  "step_child",
-  "foster_parent",
-  "foster_child",
-];
-
-/** `type`: what the recipient is to the sender. `byBlood`: both people said so. */
-function relationshipClassFor(type: RelationshipType, byBlood: boolean): RelationshipClass {
+function relationshipClassFor(
+  { type: kind, disclosureMode }: CreateAlertDto,
+  type: RelationshipType,
+  byBlood: boolean,
+): RelationshipClass {
+  if (disclosureMode === "anonymous" || disclosureMode === "partial") return "general_family";
+  if (kind === "hereditary_risk" && byBlood) return "biological_genetic";
   if (type === "spouse" || type === "partner") return "spouse_partner";
   if (type === "caregiver" || type === "guardian") return "caregiver";
-  if (NOT_BY_BLOOD.includes(type)) return "non_biological_support";
-  if (byBlood) return "biological_genetic";
   return "general_family";
 }
 

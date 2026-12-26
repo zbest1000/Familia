@@ -99,13 +99,13 @@ These are vetted patterns for the moments where wording most affects user trust.
 >
 > [Optional personal note from sender appears in a separate card, clearly labeled.]"
 
-Only when both people said that they are related by blood. If that is not known, the message is "[Sender] shared a health update they'd like you to know about.", so that it does not give away an adoption or a donor.
+Only when both people said that they are related by blood, whatever else they are to each other.
 
-### 5.6 Hereditary alert — adopted / non-biological recipient
+### 5.6 Hereditary alert — everyone else
 
-> "[Sender] has shared a health concern they'd like you to be aware of. They are not suggesting you are at inherited risk — they'd appreciate your support.
->
-> [Optional personal note from sender appears in a separate card, clearly labeled.]"
+The words of any other update from that sender, such as "[Sender] shared a health update they'd like you to know about." Nothing else in the app shows the recipient that it was a hereditary alert, since that would tell them that the sender did not say they are related by blood. That can reveal an adoption or a donor.
+
+Never say for the sender that the recipient is not affected: the sender did not say so, and it may be wrong. The sender is told before sending that our message may not say it.
 
 ### 5.7 Spouse / partner — care coordination message
 

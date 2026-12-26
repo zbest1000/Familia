@@ -171,7 +171,7 @@ recipient_delivered → recipient_recalled (sender recalls)
 
 - The push payload contains zero medical content.
 - Each recipient sees the message variant chosen for their relationship class (no leakage across classes).
-- If the alert is `hereditary_risk` and a recipient is not in the biological graph, they receive the support/awareness variant — never the genetic variant.
+- If the alert is `hereditary_risk` and the two did not both say that they are related by blood, the recipient gets the words of any other update — never the genetic variant, and never that they are not affected.
 - A recipient on the sender's "do not alert" list is excluded at the picker stage (never reaches `recipient_pending`).
 - Delivery to recipients in sender's quiet-period skips push but writes inbox.
 

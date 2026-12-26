@@ -27,8 +27,11 @@ beforeAll(async () => {
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
   sender = await createUser(db, "sender@example.com");
   relative = await createUser(db, "relative@example.com");
-  await owner.familyRelationship.create({
-    data: { userId: sender.userId, relatedUserId: relative.userId, type: "cousin" },
+  await owner.familyRelationship.createMany({
+    data: [
+      { userId: sender.userId, relatedUserId: relative.userId, type: "cousin" },
+      { userId: relative.userId, relatedUserId: sender.userId, type: "cousin" },
+    ],
   });
 });
 
@@ -60,7 +63,14 @@ it("creates an invite, shows it before sign-in and lets the other person decline
   const preview = await request(app.getHttpServer())
     .get(`/family/invites/by-token/${token}`)
     .expect(200);
-  expect(preview.body).toMatchObject({ id, proposedRelationship: "cousin" });
+  // The first name of who sent it, and nothing else about them.
+  expect(preview.body).toEqual({
+    id,
+    state: "pending",
+    proposedRelationship: "cousin",
+    senderFirstName: "Test",
+    expiresAt: expect.any(String),
+  });
   await as(relative, "post", `/family/invites/by-token/${token}/decline`).expect(201);
   const list = await as(sender, "get", "/family/invites").expect(200);
   expect(list.body).toContainEqual(expect.objectContaining({ id, state: "declined" }));
@@ -271,6 +281,31 @@ async function pair(name: string, types?: [string, string], blood: [boolean?, bo
 const rename = (user: TestUser, firstName: string, lastName: string | null = null) =>
   owner.user.update({ where: { id: user.userId }, data: { firstName, lastName } });
 
+describe("what each person did", () => {
+  const did = async (user: TestUser, scope: string) =>
+    (await as(user, "get", `/audit?scope=${scope}`).expect(200)).body.items
+      .map((e: { eventType: string }) => e.eventType)
+      .filter((type: string) => /^(invite|comanager)/.test(type));
+
+  it("is in their own log too, once: accepting, declining and removing", async () => {
+    const [one, two] = await pair("own-log");
+    for (const answer of ["decline", "accept"]) {
+      const { token } = (
+        await as(one, "post", "/family/invites").send({ proposedRelationship: "cousin" })
+      ).body;
+      await as(two, "post", `/family/invites/by-token/${token}/${answer}`).expect(201);
+    }
+    const [relationship] = (await as(two, "get", "/family/relationships").expect(200)).body;
+    await as(two, "delete", `/family/relationships/${relationship.id}`).expect(200);
+    const done = ["comanager.removed", "invite.accepted", "invite.declined"];
+    expect(await did(two, "by_me")).toEqual(done);
+    expect(await did(two, "mine")).toEqual(done);
+    // For the other person it is not something that they did.
+    expect((await did(one, "mine")).filter((type: string) => done.includes(type))).toEqual(done);
+    expect((await did(one, "by_me")).filter((type: string) => done.includes(type))).toEqual([]);
+  });
+});
+
 describe("an invite", () => {
   const open = async (user: TestUser, body: object = { proposedRelationship: "sibling" }) =>
     (await as(user, "post", "/family/invites").send(body).expect(201)).body as {
@@ -413,34 +448,49 @@ describe("the words of an alert", () => {
   });
 
   const hereditary = { type: "hereditary_risk", topic: "BRCA1" };
+  const KINDS_OF_RELATIVE: [string, string][] = [
+    ["child", "parent"],
+    ["step_child", "step_parent"],
+    ["adopted_child", "adoptive_parent"],
+    ["foster_parent", "foster_child"],
+    ["spouse", "spouse"],
+    ["partner", "partner"],
+    ["caregiver", "care_recipient"],
+    ["cousin", "cousin"],
+    ["not_said", "not_said"],
+  ];
 
-  it("speak of a shared risk only when both said that they are related by blood", async () => {
-    const texts: string[] = [];
-    for (const [i, blood] of (
-      [[true, true], [true, undefined], [true, false], [undefined, true], [false, false], []] as [
-        boolean?,
-        boolean?,
-      ][]
-    ).entries()) {
-      const [one, two] = await pair(`blood-${i}`, ["child", "parent"], blood);
-      const sent = await send(one, two, hereditary);
-      // The sender is not told which words were chosen, as they give the answer away.
-      expect(Object.keys(sent.body.recipients[0])).toEqual(["recipientUserId"]);
-      const list = await as(one, "get", "/family/alerts").expect(200);
-      expect(list.text + sent.text).not.toMatch(/relationshipClass|variant|biological|genetic/i);
-      const inbox = await as(two, "get", "/family/alerts/inbox").expect(200);
-      texts.push(inbox.body[0].renderedMessage);
-    }
-    expect(texts[0]).toMatch(/genetic counselor/);
-    // The same words for all others, so they say nothing about it either way.
-    expect(new Set(texts.slice(1)).size).toBe(1);
-    expect(texts[1]).toBe("Test shared a health update they'd like you to know about.");
-  });
+  it.each(KINDS_OF_RELATIVE)(
+    "speak of a shared risk when both said yes about blood, also to a %s",
+    async (...types) => {
+      const [one, two] = await pair(`both-yes-${types[0]}`, types, [true, true]);
+      expect(await message(one, two, hereditary)).toBe(
+        "Test shared something that can run in families: BRCA1. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.",
+      );
+    },
+  );
 
-  it("say that a step-parent is not affected, which both know", async () => {
-    const [one, two] = await pair("step", ["step_parent", "step_child"]);
-    expect(await message(one, two, hereditary)).toMatch(/not suggesting you may be affected/);
-  });
+  it.each(KINDS_OF_RELATIVE)(
+    "are those of any other update when they did not both say so, and never say who is not affected, to a %s",
+    async (...types) => {
+      for (const [i, blood] of [
+        [true, undefined],
+        [undefined, true],
+        [false, true],
+        [false, false],
+        [],
+      ].entries()) {
+        const people = await pair(
+          `not-both-${types[0]}-${i}`,
+          types,
+          blood as [boolean?, boolean?],
+        );
+        const update = await message(...people, { topic: "BRCA1" });
+        expect(await message(...people, hereditary)).toBe(update);
+        expect(update).not.toMatch(/affected|suggest|risk|run in|aware/i);
+      }
+    },
+  );
 
   it.each(["anonymous", "partial"])("of an alert sent as '%s' fit any relative", async (mode) => {
     const words = new Set<string>();
@@ -459,6 +509,29 @@ describe("the words of an alert", () => {
     expect([...words]).toEqual([
       "A family member shared a health update they'd like you to know about.",
     ]);
+  });
+
+  it("need a topic that says something", async () => {
+    const [one, two] = await pair("blank-topic", ["cousin", "cousin"]);
+    expect((await send(one, two, { topic: "  " })).status).toBe(400);
+  });
+
+  it("go only to someone connected on both sides, and otherwise say the same as to a stranger", async () => {
+    const [one, two] = await pair("half");
+    const [, stranger] = await pair("half-stranger");
+    // From before both had to agree. The other has nothing to remove.
+    await owner.familyRelationship.create({
+      data: { userId: one.userId, relatedUserId: two.userId, type: "cousin" },
+    });
+    const answers = await Promise.all(
+      [two, stranger].map(async (to) => {
+        const { status, text } = await send(one, to);
+        return [status, text.replaceAll(to.userId, "ID")];
+      }),
+    );
+    expect(answers[0]?.[0]).toBe(403);
+    expect(answers[0]).toEqual(answers[1]);
+    expect((await as(two, "get", "/family/alerts/inbox").expect(200)).body).toEqual([]);
   });
 
   it("can't promise to hide a name that the topic gives away", async () => {

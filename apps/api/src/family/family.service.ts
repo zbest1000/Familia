@@ -27,6 +27,7 @@ const NO_LONGER_OPEN = "this invite is no longer open";
 type InviteForToken = {
   id: string;
   senderUserId: string;
+  senderFirstName: string;
   proposedRelationship: string;
   state: string;
   expiresAt: Date;
@@ -185,22 +186,24 @@ export class FamilyService {
       if (!result?.revoked) throw new NotFoundException();
       const grants = result.revoked;
 
-      // Audit on the originating side.
-      await this.audit.write(
-        {
-          eventType: "comanager.removed", // closest existing event; relationship removal also covers managed cases
-          subjectId: rel.id,
-          actorUserId: meta.actorUserId,
-          targetUserId: otherId ?? meta.actorUserId,
-          fromState: "active",
-          toState: "removed",
-          metadata: { type: rel.type, cascadedGrants: grants.length },
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.clientIp ?? null,
-        },
-        tx,
-      );
+      // In the log of both: what someone does with a connection is about them too.
+      for (const targetUserId of new Set([meta.actorUserId, otherId ?? meta.actorUserId])) {
+        await this.audit.write(
+          {
+            eventType: "comanager.removed", // closest existing event; relationship removal also covers managed cases
+            subjectId: rel.id,
+            actorUserId: meta.actorUserId,
+            targetUserId,
+            fromState: "active",
+            toState: "removed",
+            metadata: { type: rel.type, cascadedGrants: grants.length },
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
       for (const grant of grants) {
         await this.audit.write(
           {
@@ -302,7 +305,8 @@ export class FamilyService {
       id: inv.id,
       state: inv.state,
       proposedRelationship: inv.proposedRelationship,
-      sender: { id: inv.senderUserId },
+      // Nothing else about them. Blank if they have none.
+      senderFirstName: inv.senderFirstName,
       expiresAt: inv.expiresAt.toISOString(),
     }));
   }
@@ -337,21 +341,24 @@ export class FamilyService {
         ) AS accepted`;
       if (!result?.accepted) throw new ConflictException(NO_LONGER_OPEN);
 
-      await this.audit.write(
-        {
-          eventType: "invite.accepted",
-          subjectId: inv.id,
-          actorUserId: meta.actorUserId,
-          targetUserId: inv.senderUserId,
-          fromState: inv.state,
-          toState: "accepted",
-          metadata: { acceptedRelationship: acceptedRel },
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.clientIp ?? null,
-        },
-        tx,
-      );
+      // In the log of both: what someone does with a connection is about them too.
+      for (const targetUserId of new Set([meta.actorUserId, inv.senderUserId])) {
+        await this.audit.write(
+          {
+            eventType: "invite.accepted",
+            subjectId: inv.id,
+            actorUserId: meta.actorUserId,
+            targetUserId,
+            fromState: inv.state,
+            toState: "accepted",
+            metadata: { acceptedRelationship: acceptedRel },
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
 
       return { state: "accepted", relationship: acceptedRel };
     });
@@ -368,21 +375,24 @@ export class FamilyService {
         SELECT app.decline_family_invite(${hashInviteToken(token)}) AS declined`;
       if (!result?.declined) throw new ConflictException(NO_LONGER_OPEN);
 
-      await this.audit.write(
-        {
-          eventType: "invite.declined",
-          subjectId: inv.id,
-          actorUserId: meta.actorUserId,
-          targetUserId: inv.senderUserId,
-          fromState: inv.state,
-          toState: "declined",
-          metadata: {},
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.clientIp ?? null,
-        },
-        tx,
-      );
+      // In the log of both: what someone does with a connection is about them too.
+      for (const targetUserId of new Set([meta.actorUserId, inv.senderUserId])) {
+        await this.audit.write(
+          {
+            eventType: "invite.declined",
+            subjectId: inv.id,
+            actorUserId: meta.actorUserId,
+            targetUserId,
+            fromState: inv.state,
+            toState: "declined",
+            metadata: {},
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
 
       return { state: "declined" };
     });

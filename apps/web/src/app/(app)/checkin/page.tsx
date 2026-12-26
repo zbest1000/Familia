@@ -47,7 +47,7 @@ function Question({
 }) {
   return (
     <div>
-      <div className="flex items-center justify-between gap-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
         <label htmlFor={id}>{label}</label>
         <select
           id={id}
@@ -55,7 +55,7 @@ function Question({
           // 0 is an answer.
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
           aria-describedby={hint ? `${id}-hint` : undefined}
-          className="w-56 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className="w-56 max-w-full rounded-md border border-zinc-300 bg-white px-2 py-2 text-sm"
         >
           <option value="">{t("en", "checkin.notAnswered")}</option>
           {scores.map((score) => (

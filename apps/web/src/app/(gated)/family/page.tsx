@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { RelationshipType } from "@familia/domain";
+import { isForbidden } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
@@ -10,6 +11,8 @@ import { BloodQuestion, saidByBlood, type BloodAnswer } from "@/lib/blood-questi
 import { LoadFailed } from "@/lib/load-failed";
 
 type Relationship = Awaited<ReturnType<typeof api.listRelationships>>[number];
+type Person = NonNullable<Relationship["relatedUser"]>;
+type HasLeft = (person: Person) => Promise<boolean>;
 
 const ALERT_KINDS = [
   "general_health_update",
@@ -34,15 +37,32 @@ export default function FamilyPage() {
   async function refresh() {
     setFailed(false);
     try {
-      setRelationships(await api.listRelationships());
+      const all = await api.listRelationships();
+      setRelationships(all);
+      return all;
     } catch {
       setFailed(true);
+      return null;
     }
   }
 
+  /** An alert was refused. Whether that is because the other person has left. */
+  async function hasLeft({ id, firstName }: Person): Promise<boolean> {
+    setError(null);
+    const all = await refresh();
+    if (!all || all.some((r) => r.relatedUser?.id === id)) return false;
+    setError(t("en", "family.alert.notConnected", { name: firstName }));
+    return true;
+  }
+
   async function onRemove({ id, relatedUser }: Relationship) {
+    const another = relationships?.some(
+      (r) => r.id !== id && relatedUser && r.relatedUser?.id === relatedUser.id,
+    );
     const question = relatedUser
-      ? t("en", "family.removeConfirm", { name: relatedUser.firstName })
+      ? t("en", another ? "family.removeOneConfirm" : "family.removeConfirm", {
+          name: relatedUser.firstName,
+        })
       : t("en", "family.removeEntryConfirm");
     if (!confirm(question)) return;
     setError(null);
@@ -95,13 +115,18 @@ export default function FamilyPage() {
           </Text>
         </Card>
       ) : (
-        <ul className="mt-6 space-y-3">
-          {relationships.map((r) => (
-            <li key={r.id}>
-              <Relative relationship={r} onRemove={() => void onRemove(r)} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mt-6 space-y-3">
+            {relationships.map((r) => (
+              <li key={r.id}>
+                <Relative relationship={r} hasLeft={hasLeft} onRemove={() => void onRemove(r)} />
+              </li>
+            ))}
+          </ul>
+          <Text emphasis="secondary" className="mt-3 text-xs">
+            {t("en", "family.changeBlood")}
+          </Text>
+        </>
       )}
 
       <Invite />
@@ -125,9 +150,11 @@ function Page({ children }: { children: ReactNode }) {
 
 function Relative({
   relationship: r,
+  hasLeft,
   onRemove,
 }: {
   relationship: Relationship;
+  hasLeft: HasLeft;
   onRemove: () => void;
 }) {
   const [writing, setWriting] = useState(false);
@@ -175,31 +202,35 @@ function Relative({
           </button>
         </div>
       </div>
-      {writing && person ? <AlertForm id={r.id} recipientId={person.id} /> : null}
+      {writing && person ? <AlertForm id={r.id} person={person} hasLeft={hasLeft} /> : null}
     </Card>
   );
 }
 
-function AlertForm({ id, recipientId }: { id: string; recipientId: string }) {
+function AlertForm({ id, person, hasLeft }: { id: string; person: Person; hasLeft: HasLeft }) {
   const [kind, setKind] = useState<AlertKind | "">("");
   const [topic, setTopic] = useState("");
-  const [state, setState] = useState<"writing" | "sending" | "sent" | "failed">("writing");
+  const [state, setState] = useState<"writing" | "noTopic" | "sending" | "sent" | "failed">(
+    "writing",
+  );
 
   async function onSend(e: FormEvent) {
     e.preventDefault();
-    if (!kind || !topic.trim()) return;
+    if (!kind) return;
+    if (!topic.trim()) return setState("noTopic");
     setState("sending");
     try {
       await api.sendAlert({
         type: kind,
         topic: topic.trim(),
-        recipientUserIds: [recipientId],
+        recipientUserIds: [person.id],
         disclosureMode: "identified",
       });
       setKind("");
       setTopic("");
       setState("sent");
-    } catch {
+    } catch (err) {
+      if (isForbidden(err) && (await hasLeft(person))) return;
       setState("failed");
     }
   }
@@ -223,6 +254,11 @@ function AlertForm({ id, recipientId }: { id: string; recipientId: string }) {
           </option>
         ))}
       </select>
+      {kind === "hereditary_risk" ? (
+        <Text role="status" className="text-sm">
+          {t("en", "family.alert.hereditary")}
+        </Text>
+      ) : null}
       <label htmlFor={`topic-${id}`} className="text-sm font-medium">
         {t("en", "family.alert.topic")}
       </label>
@@ -231,9 +267,17 @@ function AlertForm({ id, recipientId }: { id: string; recipientId: string }) {
         required
         maxLength={300}
         value={topic}
-        onChange={(e) => setTopic(e.target.value)}
+        onChange={(e) => {
+          setTopic(e.target.value);
+          if (state === "noTopic") setState("writing");
+        }}
         className={FIELD}
       />
+      {state === "noTopic" ? (
+        <Text role="alert" emphasis="error" className="text-sm">
+          {t("en", "family.alert.noTopic")}
+        </Text>
+      ) : null}
       <Text emphasis="secondary" className="text-sm">
         {t("en", "family.alert.whatTheySee")} {t("en", "family.alert.howItArrives")}
       </Text>

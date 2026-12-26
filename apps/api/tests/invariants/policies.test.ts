@@ -31,7 +31,7 @@ const POLICIES = [
     "INSERT",
     "familia_app",
     "-",
-    '((EXISTS ( SELECT 1 FROM "Alert" a WHERE (a.id = "AlertRecipient"."alertId"))) AND (EXISTS ( SELECT 1 FROM "FamilyRelationship" r WHERE (r."relatedUserId" = "AlertRecipient"."recipientUserId"))))',
+    '((EXISTS ( SELECT 1 FROM "Alert" a WHERE (a.id = "AlertRecipient"."alertId"))) AND ("recipientUserId" IN ( SELECT relatives.id FROM app.relatives() relatives(id, "firstName", "lastName"))))',
   ],
   [
     "AlertRecipient",

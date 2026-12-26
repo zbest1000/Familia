@@ -332,10 +332,14 @@ export const en = {
   "family.notConnectedIntro":
     "They left, or never confirmed this, so we don't show a name. You can remove this entry.",
   "family.youSaidByBlood": "You said that you are related by blood. Only you see this.",
+  "family.changeBlood":
+    "To change what you said about being related by blood, remove the person and connect with them again. Only you see your answer.",
   "family.alertsOff": "Your alerts don't go to this person.",
   "family.remove": "Remove",
   "family.removeConfirm":
     "Remove {name}? You will no longer see each other in Family. Invites between you that are still open stop working.",
+  "family.removeOneConfirm":
+    "Remove this connection with {name}? You are connected in another way too, so you will still see each other in Family. Invites between you that are still open stop working.",
   "family.removeEntryConfirm": "Remove this entry?",
   "family.removeFailed": "We couldn't remove this person. Try again.",
   "family.cancel": "Cancel",
@@ -389,17 +393,23 @@ export const en = {
   // An invite, for the person who gets the link
   "invite.title": "Invite",
   "invite.invited": "You've been invited",
-  "invite.intro": `Someone wants to connect with you on ${APP_NAME}.`,
+  "invite.intro": `{name} wants to connect with you on ${APP_NAME}.`,
+  "invite.someone": "Someone",
   "invite.youAre": "They say that you are their {relationship}.",
-  "invite.theyCare": "They say that they care for you.",
+  "invite.theyCare": "They say that they are your caregiver.",
   "invite.notSaid": "They didn't say how you are related.",
+  "invite.other": 'For how you are related, they chose "Other".',
   "invite.endLater": "You can end this connection later, on the Family page.",
   "invite.expires": "This link works until {time}.",
   "invite.accept": "Accept and connect",
   "invite.decline": "Decline",
+  "invite.declineSignedOut":
+    "Don't want to connect? Just close this page. Nothing happens unless you accept.",
   "invite.working": "Working…",
-  "invite.signInFirst": "You'll need to sign in or sign up first. We'll bring you back here.",
+  "invite.signInFirst":
+    "To accept, you'll need to sign in or sign up first. We'll bring you back here.",
   "invite.notValid": "This link isn't valid anymore. Ask the sender for a new one.",
+  "invite.loadFailed": "We couldn't open this invite. Try again in a moment.",
   "invite.ended": "This invite is no longer open. Ask the sender for a new one.",
   "invite.own": "This is your own invite. Send the link to the person you want to connect with.",
   "invite.failed": "We couldn't do that. Try again.",
@@ -415,11 +425,16 @@ export const en = {
   "family.alert.topic": "What is it about?",
   "family.alert.whatTheySee":
     "They will see your name, the topic that you write here, and a short message from us that fits the kind of alert.",
+  // The same for everyone, so that it does not give away what the other person said.
+  "family.alert.hereditary":
+    "Our message only says that it can run in families if you both said you're related by blood. If it matters, tell them yourself.",
   "family.alert.howItArrives":
     "It goes to their inbox here. We don't send notifications yet, so call them if it's urgent.",
   "family.alert.send": "Send",
   "family.alert.sending": "Sending…",
   "family.alert.sent": "Sent. It's in their inbox.",
+  "family.alert.noTopic": "Write what it's about.",
+  "family.alert.notConnected": "You and {name} are no longer connected, so we didn't send it.",
   "family.alert.failed": "We couldn't send the alert. Try again.",
   "alert.nameInTopic":
     "The topic has your name in it. Take it out, or send the alert with your name.",
@@ -442,8 +457,6 @@ export const en = {
   // Hereditary alerts
   "alert.hereditary.biological":
     "{sender} shared something that can run in families: {marker}. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.",
-  "alert.hereditary.nonBiological":
-    "{sender} has shared a health concern they'd like you to know about. They asked us to share this with family for awareness and support — they are not suggesting you may be affected.",
   "alert.spouse":
     "{sender} shared a health update that may be useful for care, planning, or follow-up.",
   "alert.caregiver":
@@ -468,12 +481,12 @@ export const en = {
   "audit.intro":
     "Every time someone reads or changes your records or documents, including you. Signing in and out, and changes to how you sign in, are here too.",
   "audit.introFamily":
-    "Every time someone reads or changes your records or documents, including you. Signing in and out, changes to how you sign in, and family invites and alerts are here too.",
+    "Every time someone reads or changes your records or documents, including you. Signing in and out, changes to how you sign in, and family invites, alerts and connections are here too.",
   "audit.aboutMe": "Everything about my data",
   "audit.byMe": "What I did",
   "audit.byMeFamily": "What I did with my own data",
   "audit.byMeNoteFamily":
-    "Only what you did with your own data. When you do something that involves someone else, like accepting their invite, it's in their log, not here.",
+    "Only what you did: with your own data, and with your family invites, alerts and connections.",
 
   "audit.empty": "No activity yet.",
   "audit.loadFailed": "We couldn't load your activity. Try again in a moment.",

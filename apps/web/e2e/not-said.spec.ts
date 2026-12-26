@@ -119,6 +119,22 @@ test("a check-in with only some answers", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 });
 
+test("the check-in fits a phone at twice the text size", async ({ page }) => {
+  await signUp(page, "big-text@example.com");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/checkin");
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  const right = async (what: string) => {
+    const box = await page.locator(what).first().boundingBox();
+    return (box?.x ?? 0) + (box?.width ?? 0);
+  };
+  const form = await right("main form");
+  for (const id of ["physical", "mental", "energy", "pain"]) {
+    expect(await right(`#${id}`), id).toBeLessThanOrEqual(form + 0.5);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
 test("a pain scale from 0 to 10, where 0 is an answer", async ({ page }) => {
   await signUp(page, "not-said-pain@example.com");
   await page.goto("/checkin");

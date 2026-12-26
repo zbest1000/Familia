@@ -325,7 +325,8 @@ export class FamiliaClient {
     return this.http.post("family/invites", { json: input }).json();
   }
 
-  async listInvites(): Promise<unknown[]> {
+  /** The ones that this person made. */
+  async listInvites(): Promise<Array<{ id: string }>> {
     return this.http.get("family/invites").json();
   }
 
@@ -337,7 +338,8 @@ export class FamiliaClient {
     id: string;
     state: string;
     proposedRelationship: RelationshipType;
-    sender: { id: string };
+    /** Blank if they have none. */
+    senderFirstName: string;
     expiresAt: string;
   }> {
     return this.http.get(`family/invites/by-token/${token}`).json();
@@ -394,7 +396,6 @@ export class FamiliaClient {
     id: string;
     state: string;
     sentAt: string | null;
-    contentHash: string;
     recipients: Array<{ recipientUserId: string }>;
     skipped: Array<{ rid: string; error: string }>;
   }> {
@@ -563,6 +564,11 @@ export async function secondStepProblem(err: unknown, entered: string): Promise<
 /** True if a request was refused with this `error`. */
 export async function isProblem(err: unknown, error: "codes_ended" | "link_ended") {
   return hasStatus(err, 400) && (await errorCode(err.response)) === error;
+}
+
+/** True if a request was refused because the person may not do that, or not any more. */
+export function isForbidden(err: unknown): boolean {
+  return hasStatus(err, 403);
 }
 
 /** True if a request failed because something changed meanwhile, on another device. */

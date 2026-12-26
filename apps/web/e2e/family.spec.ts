@@ -36,12 +36,21 @@ async function invite(page: Page, relationship: string, blood?: string): Promise
 }
 
 /** Two people, connected. The second is the first one's `relationship`. */
-async function connect(page: Page, browser: Browser, name: string, relationship = "Sibling") {
+async function connect(
+  page: Page,
+  browser: Browser,
+  name: string,
+  relationship = "Sibling",
+  blood: [string?, string?] = [],
+) {
   await signUp(page, `${name}@example.com`);
-  const link = await invite(page, relationship);
+  const link = await invite(page, relationship, blood[0]);
   const other = await browser.newPage({ baseURL: WEB });
   await signUp(other, `${name}-other@example.com`, "Grace");
   await other.goto(link);
+  if (blood[1]) {
+    await other.getByLabel("Are you related by blood? (optional)").selectOption(blood[1]);
+  }
   await other.getByRole("button", { name: "Accept and connect" }).click();
   await expect(other.getByRole("heading", { name: "Connected" })).toBeVisible();
   await page.goto("/family");
@@ -108,6 +117,7 @@ test("the invite says what connecting does, and nothing about blood", async ({ p
   const other = await browser.newPage({ baseURL: WEB });
   await other.goto(link);
   await expect(other.getByText("They say that you are their parent.")).toBeVisible();
+  await expect(other.getByText("Ada wants to connect with you")).toBeVisible();
   let words = await main(other);
   expect(words).toContain(NOTHING_SHARED);
   expect(words).not.toMatch(SHARING);
@@ -128,9 +138,15 @@ test("the invite says what connecting does, and nothing about blood", async ({ p
   expect(words).not.toMatch(SHARING);
   await other.goto("/family");
   await expect(other.getByText("Child", { exact: true })).toBeVisible();
-  expect(await main(other)).not.toMatch(/related by blood/);
+  expect(await main(other)).not.toMatch(/You said that you are related by blood/);
   await page.goto("/family");
   await expect(page.getByText("You said that you are related by blood.")).toBeVisible();
+  // How to correct it, also for someone who gave no answer.
+  for (const each of [page, other]) {
+    await expect(
+      each.getByText("To change what you said about being related by blood"),
+    ).toBeVisible();
+  }
   await other.close();
 });
 
@@ -206,6 +222,13 @@ test("an alert says before sending what they get, and is one line in the log", a
   await expect(page.getByText("A family alert was sent.")).toHaveCount(1);
   await expect(page.getByText("An invite was made.")).toHaveCount(1);
   const log = await main(page);
+  await page.getByRole("button", { name: "What I did with my own data" }).click();
+  await expect(page.getByText("Only what you did: with your own data")).toBeVisible();
+  await expect(page.getByText("A family alert was sent.")).toHaveCount(1);
+  await expect(page.getByText("An invite was accepted.")).toHaveCount(0);
+  await other.goto("/audit");
+  await other.getByRole("button", { name: "What I did with my own data" }).click();
+  await expect(other.getByText("An invite was accepted.")).toHaveCount(1);
   expect(log).not.toMatch(/alert was (written|checked|approved)|invite was sent/);
   expect(log).not.toMatch(/shares|sharing/i);
   await other.close();
@@ -280,4 +303,146 @@ test("a visitor who is not signed in comes back to the page after signing in", a
   await expect(page).toHaveURL(`${WEB}/signin?next=%2Ffamily`);
   await signIn(page, "comes-back@example.com", "/signin?next=%2Ffamily");
   await expect(page.getByRole("heading", { name: "Family", exact: true })).toBeVisible();
+});
+
+const AFFECTED =
+  "Ada shared something that can run in families: BRCA1. This may be relevant for your own screening decisions.";
+const NOT_SURE = "Our message only says that it can run in families if you both said";
+
+for (const [relationship, blood, words] of [
+  ["Step-parent", ["Yes", "Yes"], AFFECTED],
+  ["Spouse", ["Yes", "Yes"], AFFECTED],
+  ["Step-parent", ["Yes"], "Ada shared a health update they'd like you to know about."],
+  ["Adopted child", ["No", "No"], "Ada shared a health update they'd like you to know about."],
+  ["Spouse", [], "Ada shared a health update that may be useful for care, planning, or follow-up."],
+] as [string, [string?, string?], string][]) {
+  test(`a risk that can run in families, to a ${relationship.toLowerCase()}, with answers ${blood.join(" and ") || "from nobody"}`, async ({
+    page,
+    browser,
+  }) => {
+    const name = `risk-${relationship.replace(" ", "-")}-${blood.join("-")}`.toLowerCase();
+    const other = await connect(page, browser, name, relationship, blood);
+    await page.getByRole("button", { name: "Send alert" }).click();
+    await page.getByLabel("What kind of alert?").selectOption("Health update");
+    await expect(page.getByText(NOT_SURE)).toHaveCount(0);
+    await page.getByLabel("What kind of alert?").selectOption("Something that can run in families");
+    // The same for everyone: it must not give away what the other person said.
+    await expect(
+      page.getByText(
+        "Our message only says that it can run in families if you both said you're related by blood. If it matters, tell them yourself.",
+      ),
+    ).toBeVisible();
+    await page.getByLabel("What is it about?").fill("BRCA1");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
+    await other.goto("/inbox");
+    await expect(other.getByText(words)).toBeVisible();
+    expect(await main(other)).not.toMatch(/not suggesting|affected/);
+    await other.close();
+  });
+}
+
+test("an alert needs a topic, and says when they are no longer connected", async ({
+  page,
+  browser,
+}) => {
+  const other = await connect(page, browser, "just-removed");
+  await page.getByRole("button", { name: "Send alert" }).click();
+  await page.getByLabel("What kind of alert?").selectOption("Health update");
+  await page.getByLabel("What is it about?").fill("   ");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const alert = page.locator("main").getByRole("alert");
+  await expect(alert).toHaveText("Write what it's about.");
+  await page.getByLabel("What is it about?").fill("Checkup");
+  await expect(alert).toHaveCount(0);
+
+  await other.goto("/family");
+  other.once("dialog", (dialog) => void dialog.accept());
+  await other.getByRole("button", { name: "Remove" }).click();
+  await expect(other.getByRole("heading", { name: "No one here yet" })).toBeVisible();
+  // They did it themselves, so it is in their own log.
+  await other.goto("/audit");
+  await other.getByRole("button", { name: "What I did with my own data" }).click();
+  await expect(other.getByText("A family connection was removed.")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(alert).toHaveText("You and Grace are no longer connected, so we didn't send it.");
+  await expect(page.getByRole("heading", { name: "No one here yet" })).toBeVisible();
+  await other.close();
+});
+
+test("removing one of two connections says that the other stays", async ({ page }) => {
+  await signUp(page, "two-ways@example.com");
+  const one = {
+    biologicalLink: null,
+    visibility: "private",
+    doNotAlert: false,
+    deceased: false,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    relatedUser: { id: "7b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11", firstName: "Grace", lastName: null },
+  };
+  await page.route(/\/api\/family\/relationships$/, (route) =>
+    route.fulfill({
+      json: [
+        { ...one, id: "0b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11", type: "cousin" },
+        { ...one, id: "1b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11", type: "caregiver" },
+      ],
+    }),
+  );
+  await page.goto("/family");
+  let asked = "";
+  page.once("dialog", (dialog) => {
+    asked = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.getByRole("button", { name: "Remove" }).first().click();
+  await expect.poll(() => asked).toContain("You are connected in another way too");
+  expect(asked).toContain("you will still see each other");
+  expect(asked).not.toMatch(/no longer see/);
+});
+
+test("someone without an account can decline by closing the page", async ({ page, browser }) => {
+  await signUp(page, "closes@example.com");
+  const link = await invite(page, "Person I care for");
+  const other = await browser.newPage({ baseURL: WEB });
+  await other.goto(link);
+  await expect(other.getByText("They say that they are your caregiver.")).toBeVisible();
+  await expect(
+    other.getByText(
+      "Don't want to connect? Just close this page. Nothing happens unless you accept.",
+    ),
+  ).toBeVisible();
+  await expect(other.getByRole("button", { name: "Decline" })).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "Accept and connect" })).toBeVisible();
+  await other.close();
+});
+
+test("an invite with a relation that is not in the list says so", async ({ page, browser }) => {
+  await signUp(page, "says-other@example.com");
+  const link = await invite(page, "Other");
+  const other = await browser.newPage({ baseURL: WEB });
+  await other.goto(link);
+  await expect(other.getByText('For how you are related, they chose "Other".')).toBeVisible();
+  await other.close();
+});
+
+test("only a link that is not valid says that it isn't", async ({ page, browser }) => {
+  await signUp(page, "fails-first@example.com");
+  const link = await invite(page, "Sibling");
+  const other = await browser.newPage({ baseURL: WEB });
+  await other.route(/\/api\/family\/invites\/by-token\//, (route) =>
+    route.fulfill({ status: 500, json: { message: "raw" } }),
+  );
+  await other.goto(link);
+  await expect(
+    other.getByText("We couldn't open this invite. Try again in a moment."),
+  ).toBeVisible();
+  await expect(other.getByText("isn't valid")).toHaveCount(0);
+  await other.unrouteAll();
+  await other.getByRole("button", { name: "Try again" }).click();
+  await expect(other.getByText("Ada wants to connect with you")).toBeVisible();
+  await other.goto("/accept/no-such-link");
+  await expect(other.getByText("This link isn't valid anymore.")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await other.close();
 });

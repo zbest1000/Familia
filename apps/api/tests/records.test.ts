@@ -115,7 +115,14 @@ it("saves check-ins, wearable samples and a doctor packet", async () => {
   await as(a, "post", "/health/check-ins").send({ pain: 1, cadence: "weekly" }).expect(201);
   expect((await as(a, "get", "/health/check-ins/latest").expect(200)).body.cadence).toBe("weekly");
   // Nor is one saved that says nothing.
-  for (const nothing of [{}, { symptoms: [] }, { freeText: "  " }, { cadence: "daily" }]) {
+  for (const nothing of [
+    {},
+    { symptoms: [] },
+    { freeText: "  " },
+    { cadence: "daily" },
+    { symptoms: [""] },
+    { symptoms: [" "], pain: 1 },
+  ]) {
     await as(a, "post", "/health/check-ins").send(nothing).expect(400);
   }
   expect((await as(a, "get", "/health/check-ins").expect(200)).body).toHaveLength(2);

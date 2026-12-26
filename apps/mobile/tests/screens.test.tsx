@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useFamilyEnabled } from "../src/lib/family-enabled";
 import { CheckInScreen } from "../src/screens/CheckInScreen";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
@@ -114,6 +115,35 @@ describe("the home screen", () => {
   });
 });
 
+describe("the Family tab", () => {
+  let family: ReturnType<typeof useFamilyEnabled>;
+  function Tabs() {
+    family = useFamilyEnabled();
+    return null;
+  }
+  const ask = () => act(async () => family.ask());
+
+  it("is there unless the server says that it has no family features", async () => {
+    await show(<Tabs />);
+    expect(family.shown).toBe(false); // not known yet
+    api.me.mockRejectedValueOnce(new Error("offline"));
+    await ask();
+    expect(family.shown).toBe(true);
+    // Asked again at the next tab, until there is an answer.
+    await ask();
+    expect(family.shown).toBe(false);
+    await ask();
+    expect(api.me).toHaveBeenCalledTimes(2);
+  });
+
+  it("is there when it has them", async () => {
+    api.me.mockResolvedValue({ ...me, familyEnabled: true });
+    await show(<Tabs />);
+    await ask();
+    expect(family.shown).toBe(true);
+  });
+});
+
 it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
   await show(<FamilyScreen />);
   expect(words()).toContain("You can see your family on the website.");
@@ -161,6 +191,17 @@ describe("the check-in", () => {
     expect(words()).toContain("0 – No pain");
     await press("Save check-in");
     expect(answers()).toEqual({ pain: 0, symptoms: [] });
+  });
+
+  it("lets an answer go under its question when the text is large", async () => {
+    await show(<CheckInScreen />);
+    const rows = shown.root.findAll(
+      (node) =>
+        String(node.type) === "View" &&
+        (node.props.style as { justifyContent?: string })?.justifyContent === "space-between",
+    );
+    expect(rows).toHaveLength(4);
+    for (const row of rows) expect(row.props.style.flexWrap).toBe("wrap");
   });
 
   it("has answers that are easy to press, and says which one is chosen", async () => {

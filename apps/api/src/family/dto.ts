@@ -21,7 +21,7 @@ export type AcceptInviteDto = z.infer<typeof AcceptInviteDto>;
 
 export const CreateAlertDto = z.object({
   type: z.enum(["hereditary_risk", "general_health_update", "wellness_trend", "emergency"]),
-  topic: z.string().min(1).max(300),
+  topic: z.string().trim().min(1).max(300),
   recipientUserIds: z.array(z.uuid()).min(1).max(50),
   disclosureMode: z
     .enum(["anonymous", "relationship_only", "partial", "identified"])

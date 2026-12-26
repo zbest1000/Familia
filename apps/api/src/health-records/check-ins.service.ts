@@ -11,7 +11,7 @@ const Answers = z.object({
   mental: z.int().min(1).max(10).optional(),
   energy: z.int().min(1).max(10).optional(),
   pain: z.int().min(0).max(10).optional(),
-  symptoms: z.array(z.string().max(60)).max(40).default([]),
+  symptoms: z.array(z.string().trim().min(1).max(60)).max(40).default([]),
   freeText: z.string().max(2000).optional(),
 });
 

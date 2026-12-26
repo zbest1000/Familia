@@ -53,7 +53,7 @@ function Question({
 }) {
   return (
     <View style={{ marginTop: space.s4 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.s2 }}>
+      <View style={styles.question}>
         <Text variant="bodySmall">{label}</Text>
         <Text variant="bodySmall" emphasis="secondary">
           {value === undefined ? t("en", "checkin.notAnswered") : (ends[value] ?? `${value}/10`)}
@@ -230,6 +230,13 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
 const MIN_TARGET = 44;
 
 const styles = StyleSheet.create({
+  // The answer goes under the question if both do not fit, as with large text.
+  question: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: space.s2,
+  },
   scores: { flexDirection: "row", flexWrap: "wrap", marginTop: space.s2, gap: space.s1 },
   score: {
     width: MIN_TARGET,

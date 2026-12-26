@@ -32,6 +32,19 @@ it("no message to a relative refers to something that they don't get", () => {
   const used = all.filter(([key]) =>
     /^alert\.(spouse|caregiver|adult|general|emerg|hered)/.test(key),
   );
-  expect(used.length).toBe(7);
+  expect(used.length).toBe(6);
   for (const [key, text] of used) expect(text, key).not.toMatch(/below|attached|read more/i);
+});
+
+it("no text says for someone else that a relative is not affected by a risk", () => {
+  expect(
+    all.filter(([, text]) => /not suggesting|not (be )?affected|not at risk/i.test(text)),
+  ).toEqual([]);
+});
+
+it("every text about an invite says who does what, and to whom", () => {
+  expect(t("en", "invite.theyCare")).toBe("They say that they are your caregiver.");
+  expect(t("en", "invite.other")).not.toMatch(/didn't say/);
+  // What someone does with an invite or a connection is in their own log too.
+  expect(t("en", "audit.byMeNoteFamily")).not.toMatch(/not here|their log/);
 });
