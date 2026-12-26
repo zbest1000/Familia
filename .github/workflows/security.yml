@@ -9,10 +9,16 @@ on:
     # Daily at 04:00 UTC.
     - cron: "0 4 * * *"
 
+permissions:
+  contents: read
+
 jobs:
   secret-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # to list the commits of a pull request
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -20,18 +26,21 @@ jobs:
       - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # It may not write comments. A finding fails the job, and its log says where.
+          GITLEAKS_ENABLE_COMMENTS: "false"
 
   semgrep:
     name: Semgrep
     runs-on: ubuntu-latest
     container:
-      image: returntocorp/semgrep
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # --no-suppress-errors: without it, a scan that breaks off counts as passed.
       # These six rules report every use of helmet(), although it sets the headers that
       # they ask for. apps/api/tests/security-headers.test.ts checks the headers instead.
       - run: >-
-          semgrep ci
+          semgrep ci --no-suppress-errors
           --config p/owasp-top-ten --config p/javascript --config p/typescript --config p/nodejsscan
           --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch
           --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_hsts

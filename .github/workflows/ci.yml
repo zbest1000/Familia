@@ -17,6 +17,9 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
   TURBO_TELEMETRY_DISABLED: "1"
 
+permissions:
+  contents: read
+
 jobs:
   lint-test-build:
     name: Lint, typecheck, test, build
@@ -64,6 +67,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Release files and test suites
+        # deploy/k8s is valid, agrees with itself and is all in its README's steps,
+        # and no test suite is gone. Needs no cluster. See tools/checks.
+        run: pnpm check:repo
+
       - name: Format check
         run: pnpm format:check
 
@@ -101,8 +109,6 @@ jobs:
     name: Build and start container images
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -134,8 +140,6 @@ jobs:
     name: FHIR validator
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
 
     env:
       VALIDATOR_VERSION: 7.0.11
@@ -200,8 +204,6 @@ jobs:
     name: Browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
 
     services:
       postgres:

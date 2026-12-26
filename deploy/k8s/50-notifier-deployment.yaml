@@ -18,6 +18,7 @@ spec:
         app.kubernetes.io/name: familia-notifier
         app.kubernetes.io/component: worker
     spec:
+      automountServiceAccountToken: false # nothing here calls the cluster
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -77,7 +78,6 @@ spec:
   triggers:
     - type: redis
       metadata:
-        addressFromAuthentication: address
         listName: "bull:notifications:wait"
         listLength: "10"
         enableTLS: "true"

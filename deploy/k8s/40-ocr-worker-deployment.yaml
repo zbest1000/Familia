@@ -23,6 +23,7 @@ spec:
         app.kubernetes.io/name: familia-ocr-worker
         app.kubernetes.io/component: worker
     spec:
+      automountServiceAccountToken: false # nothing here calls the cluster
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

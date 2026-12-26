@@ -49,6 +49,14 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
+    # The OpenTelemetry collector: OTEL_EXPORTER_OTLP_ENDPOINT in 01-configmap.yaml.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - port: 4318
+          protocol: TCP
     # External egress to managed services. We can't pin Neon/Upstash IPs;
     # rely on the cluster egress firewall (or a service mesh) to enforce
     # destination allow-lists if needed.
@@ -140,7 +148,7 @@ spec:
         - port: 3000
           protocol: TCP
 ---
-# Workers: no ingress; egress to DNS, Postgres, Redis, S3.
+# Workers: no ingress; egress to DNS, Postgres, Redis, S3, OTel collector.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -162,6 +170,14 @@ spec:
       ports:
         - port: 53
           protocol: UDP
+    # The OpenTelemetry collector: OTEL_EXPORTER_OTLP_ENDPOINT in 01-configmap.yaml.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - port: 4318
+          protocol: TCP
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
@@ -175,4 +191,27 @@ spec:
         - port: 5432
           protocol: TCP
         - port: 6379
+          protocol: TCP
+---
+# cert-manager, if its ClusterIssuer proves the domain over HTTP (HTTP-01): the pods
+# that it starts here for a moment must be reachable through the nginx controller. With
+# DNS-01 no such pod exists, and this does nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: familia-acme-http01
+  namespace: familia
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 8089
           protocol: TCP

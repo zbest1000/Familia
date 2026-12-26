@@ -33,10 +33,16 @@ data:
   # starts, and never sent to the browser.
   API_INTERNAL_URL: "http://familia-api"
 
-  # OCR worker
+  # API and document worker
+  # Empty for Amazon S3. For another S3-compatible service, its https address. The
+  # network policies let pods reach public addresses on port 443 only.
+  S3_ENDPOINT: ""
+
+  # API and document worker: the queue's name
   OCR_QUEUE_NAME: "ocr-extraction"
 
-  # OpenTelemetry — wired in R13
+  # OpenTelemetry. 70-network-policy.yaml lets the API and the workers reach the
+  # collector, by its namespace and port: change both together.
   OTEL_SERVICE_NAMESPACE: "familia"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability:4318"
   OTEL_TRACES_SAMPLER: "parentbased_traceidratio"

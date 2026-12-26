@@ -30,6 +30,7 @@ spec:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: familia-web
+      automountServiceAccountToken: false # nothing here calls the cluster
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

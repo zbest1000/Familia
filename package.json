@@ -19,6 +19,7 @@
     "dev:mobile": "pnpm --filter @familia/mobile start",
     "lint": "node tools/turbo.mjs run lint",
     "test": "node tools/turbo.mjs run test",
+    "check:repo": "pnpm --dir tools/checks test",
     "test:invariants": "node tools/turbo.mjs run test:invariants",
     "typecheck": "node tools/turbo.mjs run typecheck",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,md,json,yml,yaml}\"",

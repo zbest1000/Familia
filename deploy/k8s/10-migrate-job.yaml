@@ -10,8 +10,9 @@ metadata:
   name: familia-migrate
   namespace: familia
   annotations:
-    # Argo CD / Flux: run as a pre-sync hook so it completes before the
-    # Deployment rollout. Bare-kubectl users apply this Job first.
+    # Argo CD only: runs before the rest of a sync, and so before the settings,
+    # Secrets and network policies of the same release. Flux ignores it. See "Argo
+    # CD and Flux" in README.md. With kubectl, apply this Job first.
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
@@ -23,6 +24,7 @@ spec:
         app.kubernetes.io/name: familia-migrate
     spec:
       restartPolicy: Never
+      automountServiceAccountToken: false # nothing here calls the cluster
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

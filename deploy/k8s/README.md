@@ -18,7 +18,7 @@ multi-tenant SaaS deployment behind a load balancer on a managed cluster
         ┌────────────┘       └────────────┐
         │                                 │
    ┌────▼────┐                       ┌────▼────┐
-   │  api    │  ←  HPA (CPU)         │  web    │  ←  HPA (CPU)
+   │  api    │  ←  HPA (CPU, memory) │  web    │  ←  HPA (CPU)
    │ pods x2 │     2-20 replicas     │ pods x2 │     2-10 replicas
    └────┬────┘                       └─────────┘
         │
@@ -38,33 +38,47 @@ multi-tenant SaaS deployment behind a load balancer on a managed cluster
 
 ## Prerequisites in the cluster
 
-| Component                     | Why                                                    | Install                                           |
-| ----------------------------- | ------------------------------------------------------ | ------------------------------------------------- |
-| **NGINX Ingress Controller**  | TLS termination, rate limit, body-size cap             | https://kubernetes.github.io/ingress-nginx/       |
-| **cert-manager**              | Automated Let's Encrypt certs                          | https://cert-manager.io                           |
-| **External Secrets Operator** | Pulls DB/Redis/S3/JWT secrets from your secret backend | https://external-secrets.io                       |
-| **KEDA**                      | Scales workers on Redis queue depth                    | https://keda.sh                                   |
-| **Metrics Server**            | Powers the HPA                                         | https://github.com/kubernetes-sigs/metrics-server |
+| Component                     | Why                                                   | Install                                           |
+| ----------------------------- | ----------------------------------------------------- | ------------------------------------------------- |
+| **NGINX Ingress Controller**  | TLS termination, rate limit, body-size cap            | https://kubernetes.github.io/ingress-nginx/       |
+| **cert-manager**              | Automated Let's Encrypt certs                         | https://cert-manager.io                           |
+| **External Secrets Operator** | 0.16 or later. Pulls secrets from your secret backend | https://external-secrets.io                       |
+| **KEDA**                      | Scales workers on Redis queue depth. See "Not tried"  | https://keda.sh                                   |
+| **Metrics Server**            | Powers the HPA                                        | https://github.com/kubernetes-sigs/metrics-server |
 
 You also need:
 
-- A **`SecretStore`** named `familia-secret-store` in the `familia` namespace pointed at AWS Secrets Manager / GCP Secret Manager / Vault. The keys it must expose match `data[].remoteRef.key` in `02-external-secrets.yaml` (e.g. `familia/prod/database-url`).
-- **Four Postgres login users**, one per connection string. The database owner runs migrations (`familia/prod/migration-database-url`). The other three only get access through a group role, which the `20261227000000_roles` migration creates. After the first migration, run as the owner:
-
-  ```sql
-  CREATE ROLE api_login LOGIN PASSWORD '…' IN ROLE familia_app;       -- database-url
-  CREATE ROLE system_login LOGIN PASSWORD '…' IN ROLE familia_system; -- system-database-url
-  CREATE ROLE worker_login LOGIN PASSWORD '…' IN ROLE familia_worker; -- worker-database-url
-  ```
-
-- **One Secret per workload**, all defined in `02-external-secrets.yaml`: `familia-secrets` (API), `familia-web-secrets`, `familia-ocr-worker-secrets`, `familia-notifier-secrets` and `familia-migration-secrets`. The OCR worker must never receive the API's database URLs.
-- **Three random secrets of at least 32 characters**, such as the output of `openssl rand -base64 48`: `familia/prod/jwt-secret`, `familia/prod/otp-secret` and `familia/prod/web-proxy-secret`. The API and the web server refuse to start with a missing or shorter one. After changing `web-proxy-secret`, restart both: until they agree, all web visitors share one rate limit.
-- **The keys that encrypt single values**, in `familia/prod/field-keys`, such as `k1:` followed by the output of `openssl rand -base64 32`. The API refuses to start without them. Back them up: if they are lost, everyone who uses the second sign-in step is locked out.
-  - _Changing FIELD_KEYS:_ add a new key in two steps, because old and new pods run side by side. First add it at the end (`k1:…,k2:…`) and restart the API, then move it to the front and restart again. Keep the old keys: values encrypted with them are not converted.
+- A **`SecretStore`** named `familia-secret-store` in the `familia` namespace pointed at AWS Secrets Manager / GCP Secret Manager / Vault. It must expose every entry under [Secrets](#secrets).
 - **The web app's address** in `WEB_ORIGINS` (`01-configmap.yaml`). It must match the host in `60-ingress.yaml`, or nobody can sign in on the web.
 - **Family features** are on. `FAMILY_ENABLED: "0"` in `01-configmap.yaml` turns them off. After a change, restart the API, the web server and the notifier.
+- **An address for another S3-compatible service**, only if you do not use Amazon S3: `S3_ENDPOINT` in `01-configmap.yaml`. Outside development, the API and the document worker refuse to start without complete S3 settings.
+- **The OpenTelemetry collector** in the namespace `observability`, on port 4318, or change `OTEL_EXPORTER_OTLP_ENDPOINT` in `01-configmap.yaml` and the port and namespace in `70-network-policy.yaml` together. Without one, nothing else breaks.
 - A **`ClusterIssuer`** named `letsencrypt-prod` for cert-manager.
 - A container registry holding the four images (defaults assume GHCR at `ghcr.io/zbest1000/familia-{api,web,ocr-worker,notifier}`). Replace with your registry in the `image:` fields.
+
+## Secrets
+
+What the secret backend must hold. `02-external-secrets.yaml` says which server gets which: one Secret for each, and the document worker must never receive the API's database URLs.
+
+| Entry                                                                  | What it is                                                                                                                                                               |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `familia/prod/migration-database-url`                                  | Postgres, as the owner of the database. For migrations only.                                                                                                             |
+| `familia/prod/database-url`                                            | Postgres, as `api_login`                                                                                                                                                 |
+| `familia/prod/system-database-url`                                     | Postgres, as `system_login`                                                                                                                                              |
+| `familia/prod/worker-database-url`                                     | Postgres, as `worker_login`                                                                                                                                              |
+| `familia/prod/redis-url`                                               | `rediss://user:password@host:6379`. In the password, write characters such as `/ ? # % @` in their %XX form.                                                             |
+| `familia/prod/redis-address`, `familia/prod/redis-password`            | The same `host:6379` and the same password as it is, without %XX. For KEDA, which cannot read the URL.                                                                   |
+| `familia/prod/jwt-secret`                                              | Signs the phone app's tokens. Random, 32 characters or more.                                                                                                             |
+| `familia/prod/otp-secret`                                              | Protects saved sign-in codes. Random, 32 characters or more.                                                                                                             |
+| `familia/prod/web-proxy-secret`                                        | Proves the web server to the API. Random, 32 characters or more.                                                                                                         |
+| `familia/prod/field-keys`                                              | Encrypts single values, such as the secrets of authenticator apps. **If it is lost, everyone who uses the second sign-in step is locked out: back it up.**               |
+| `familia/prod/s3-region`, `familia/prod/s3-bucket`                     | Where uploaded documents are kept                                                                                                                                        |
+| `familia/prod/aws-access-key-id`, `familia/prod/aws-secret-access-key` | For S3 and SES. In the uploads bucket it must be able to read, write **and delete** objects: the API deletes files that were stored for a document that was never saved. |
+| `familia/prod/ses-region`, `familia/prod/ses-from-address`             | For email. The address only, without a name.                                                                                                                             |
+
+- **Random secrets:** use the output of `openssl rand -base64 48`, a new one for each. The API refuses to start if two of them are the same. After changing `web-proxy-secret`, restart the API and the web server: until they agree, all web visitors share one rate limit.
+- **field-keys:** `k1:` followed by the output of `openssl rand -base64 32`. To change it, add a new key in two steps, because old and new pods run side by side. First add it at the end (`k1:…,k2:…`) and restart the API, then move it to the front and restart again. Keep the old keys: values encrypted with them are not converted.
+- **The three logins** only get access through a group role that the first migration creates. Choose their passwords and save the URLs first, and create the logins after the migration, as in the steps below. Each server refuses to start with the owner, with another server's login, or with a login that has more than one of the roles.
 
 ## Build + push images
 
@@ -81,72 +95,240 @@ docker push ghcr.io/zbest1000/familia-ocr-worker:$TAG
 docker push ghcr.io/zbest1000/familia-notifier:$TAG
 ```
 
-In CI: build all four in parallel matrix, tag with the git SHA, then run a sed/yq pass over the manifests before applying so `:latest` becomes `:$TAG`.
-
-## First-time apply
+Then write the tag into the manifests. With `:latest`, a node may keep running the image that it already has:
 
 ```bash
-# Files are numbered by apply order — kubectl handles them in lexicographic
-# order so a single apply works.
-kubectl apply -f deploy/k8s/
-
-# Verify the migration Job completed before the API pods started taking traffic
-kubectl -n familia wait --for=condition=complete job/familia-migrate --timeout=300s
-
-# Check rollouts
-kubectl -n familia get pods,svc,hpa,scaledobject,ingress
+sed -i -E "s#(ghcr.io/zbest1000/familia-[a-z-]+):latest#\1:$TAG#" deploy/k8s/*.yaml
 ```
 
-## Rolling a new release
+## First release
 
-The migration Job uses ttlSecondsAfterFinished=86400, so the previous
-release's Job is auto-cleaned. To run a new one:
+For a cluster and a database with nothing in them. Do not apply the whole folder at once: the API would start before its database logins can exist, and stop again and again.
+
+**1. Settings, secrets and network rules.** Fill in the [Secrets](#secrets), and the addresses in `01-configmap.yaml` and `60-ingress.yaml`.
+
+```bash
+kubectl apply -f deploy/k8s/00-namespace.yaml
+kubectl apply -f deploy/k8s/01-configmap.yaml \
+              -f deploy/k8s/02-external-secrets.yaml \
+              -f deploy/k8s/70-network-policy.yaml
+kubectl -n familia wait --for=condition=Ready externalsecret --all --timeout=120s
+```
+
+**2. The database.**
+
+```bash
+kubectl apply -f deploy/k8s/10-migrate-job.yaml
+kubectl -n familia wait --for=condition=complete job/familia-migrate --timeout=300s
+```
+
+**3. The logins**, as the owner of the database, with the passwords that are in the three URLs. The owner needs the right to create roles (`CREATEROLE`), for this and for the first migration:
+
+```sql
+CREATE ROLE api_login LOGIN PASSWORD '…' IN ROLE familia_app;       -- database-url
+CREATE ROLE system_login LOGIN PASSWORD '…' IN ROLE familia_system; -- system-database-url
+CREATE ROLE worker_login LOGIN PASSWORD '…' IN ROLE familia_worker; -- worker-database-url
+```
+
+**4. The servers.**
+
+```bash
+kubectl apply -f deploy/k8s/20-api-deployment.yaml \
+              -f deploy/k8s/21-api-service.yaml \
+              -f deploy/k8s/22-api-hpa.yaml \
+              -f deploy/k8s/30-web-deployment.yaml \
+              -f deploy/k8s/40-ocr-worker-deployment.yaml \
+              -f deploy/k8s/41-ocr-worker-keda.yaml \
+              -f deploy/k8s/50-notifier-deployment.yaml \
+              -f deploy/k8s/60-ingress.yaml \
+              -f deploy/k8s/80-pdb.yaml
+```
+
+**5.** [Check it](#check-a-release).
+
+## Upgrade to step 1
+
+From the release before step 1 (commit `fb42eac`) to this one. The app is down from step 4 to step 8. Read all of it first.
+
+**1. Ask the owner.** These are the owner's decisions, not yours:
+
+- **Does anyone have a real account?** Go on only if the answer is no. Two migrations clear old answers that nobody gave knowingly: `20261227060000_connect_only` (whether relatives are related by blood; open invites end too) and `20261227070000_check_in_cadence` (every check-in rhythm that says `daily`). To see the accounts, as the owner of the database: `SELECT id, "createdAt" FROM "User" ORDER BY "createdAt";`
+- **May the old logs be deleted?** The old release could write sign-in codes to them. Delete nothing, here or at a log service, without the owner's yes.
+- **May the live settings change?** `jwt-secret` gets a new value, because the old one may have been seen. People on the phone app then sign in again.
+
+**2. Back up.** Make a copy of the database, for example a Neon branch, or as its owner:
+
+```bash
+pg_dump --format=custom --file=familia-before-step-1.dump "$OWNER_DATABASE_URL"
+kubectl -n familia get deploy -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image'
+```
+
+Restore it once into an empty database, to be sure that it works. Keep the list of images and the old value of `jwt-secret`: [going back](#going-back) needs them.
+
+**3. Add the new secrets.** The old release does not read them, so it keeps running. See [Secrets](#secrets) for what each one is.
+
+- New: `familia/prod/otp-secret`, `familia/prod/field-keys`, `familia/prod/web-proxy-secret`, `familia/prod/system-database-url`, `familia/prod/worker-database-url`, `familia/prod/redis-address`, `familia/prod/redis-password`.
+- `familia/prod/migration-database-url`: the URL that `familia/prod/database-url` has now. That user made the tables, so it owns them.
+- Put your own addresses in `01-configmap.yaml` (`WEB_ORIGINS`) and `60-ingress.yaml`, and [the tag of the new images](#build--push-images) in all files.
+- Check that `external-secrets.io/v1` is in the output of `kubectl api-versions`. If not, upgrade the operator first.
+
+Do not change `database-url` or `jwt-secret` yet: a pod of the old release that restarts would read them.
+
+**4. Stop the old release.** The old API cannot work with the new database, and the invites that it makes carry answers that nobody gave. The autoscaler leaves a deployment with 0 replicas alone. KEDA might not, so its two objects go; step 8 makes them again.
+
+```bash
+kubectl -n familia scale deploy/familia-api deploy/familia-web --replicas=0
+kubectl -n familia wait --for=delete pod -l app.kubernetes.io/name=familia-api --timeout=120s
+```
+
+Documents may still wait to be read. You need not wait for them: the new API gives each one a new turn, about ten minutes after it starts. (Old jobs do not say whose document it is, so the new worker cannot use them.)
+
+```bash
+kubectl -n familia delete scaledobject familia-ocr-worker familia-notifier --ignore-not-found
+kubectl -n familia scale deploy/familia-ocr-worker deploy/familia-notifier --replicas=0
+kubectl -n familia wait --for=delete pod -l app.kubernetes.io/component=worker --timeout=180s
+```
+
+If anyone used the app since step 2, back up again now.
+
+**5. Change the settings.** In the secret backend, set `familia/prod/database-url` to the URL of `api_login`, and `familia/prod/jwt-secret` to a new random value. Then:
+
+```bash
+kubectl apply -f deploy/k8s/00-namespace.yaml
+kubectl apply -f deploy/k8s/01-configmap.yaml \
+              -f deploy/k8s/02-external-secrets.yaml \
+              -f deploy/k8s/70-network-policy.yaml
+# Read the backend now, not within the hour.
+kubectl -n familia annotate externalsecret --all force-sync=$(date +%s) --overwrite
+kubectl -n familia get externalsecret \
+  -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,READ:.status.refreshTime'
+```
+
+Repeat the last command until all six say `True` with a time after your change. The migration waits for ever for a Secret that is missing.
+
+**6. Migrate.**
+
+```bash
+kubectl -n familia delete job familia-migrate --ignore-not-found
+kubectl apply -f deploy/k8s/10-migrate-job.yaml
+kubectl -n familia wait --for=condition=complete job/familia-migrate --timeout=300s
+```
+
+If this does not end well, see [When a migration fails](#when-a-migration-fails).
+
+**7. Create the three logins**, with the SQL in step 3 of the [First release](#first-release).
+
+**8. Start this release.**
+
+```bash
+kubectl apply -f deploy/k8s/20-api-deployment.yaml \
+              -f deploy/k8s/21-api-service.yaml \
+              -f deploy/k8s/22-api-hpa.yaml \
+              -f deploy/k8s/30-web-deployment.yaml \
+              -f deploy/k8s/40-ocr-worker-deployment.yaml \
+              -f deploy/k8s/41-ocr-worker-keda.yaml \
+              -f deploy/k8s/50-notifier-deployment.yaml \
+              -f deploy/k8s/60-ingress.yaml \
+              -f deploy/k8s/80-pdb.yaml
+```
+
+**9.** [Check it](#check-a-release). Then delete the old logs, if the owner said yes in step 1. Keep the backup until the owner says otherwise: it holds health data, so store it like the database.
+
+**Not cleaned up:** files in the bucket that lost their document before this release. The API only deletes files that it has a note about, and it writes those from this release on. To find older ones, compare the bucket with `"storageKey"` in the table `"VaultDocument"`. They may hold health data, so what happens to them is the owner's decision.
+
+### Going back
+
+Until step 6, nothing in the database has changed. Set `database-url` and `jwt-secret` back to their old values, and apply the old files with the old images:
+
+```bash
+git worktree add ../familia-before fb42eac
+# Put the images from step 2 in ../familia-before/deploy/k8s, then:
+kubectl apply -f ../familia-before/deploy/k8s/01-configmap.yaml -f ../familia-before/deploy/k8s/02-external-secrets.yaml
+kubectl -n familia annotate externalsecret --all force-sync=$(date +%s) --overwrite
+kubectl apply -f ../familia-before/deploy/k8s/20-api-deployment.yaml \
+              -f ../familia-before/deploy/k8s/30-web-deployment.yaml \
+              -f ../familia-before/deploy/k8s/40-ocr-worker-deployment.yaml \
+              -f ../familia-before/deploy/k8s/41-ocr-worker-keda.yaml \
+              -f ../familia-before/deploy/k8s/50-notifier-deployment.yaml
+```
+
+The old `02-external-secrets.yaml` says `external-secrets.io/v1beta1`. If the operator no longer has that version, change it to `v1` in the copy.
+
+From step 6 on, the migrations cannot be undone. Stop the new release as in step 4, restore the backup into a **new, empty** database (`pg_restore --no-owner --dbname="$NEW_DATABASE_URL" familia-before-step-1.dump`), set `database-url` to its owner's URL, and go on as above. **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
+
+## Later releases
+
+Read the release notes first: some migrations need the API stopped, as in step 4 above. Back up the database, then:
 
 ```bash
 # Settings first. Without this a running cluster keeps its old ones, such as
 # FAMILY_ENABLED "0". The pods read them when they are rolled below.
-kubectl apply -f deploy/k8s/01-configmap.yaml
+kubectl apply -f deploy/k8s/00-namespace.yaml
+kubectl apply -f deploy/k8s/01-configmap.yaml \
+              -f deploy/k8s/02-external-secrets.yaml \
+              -f deploy/k8s/70-network-policy.yaml
+kubectl -n familia wait --for=condition=Ready externalsecret --all --timeout=120s
 
-# CI replaces :latest with the new SHA tag in the manifests, then:
+# The old Job may still be there: it is removed a day after it ended.
 kubectl -n familia delete job familia-migrate --ignore-not-found
 kubectl apply -f deploy/k8s/10-migrate-job.yaml
 kubectl -n familia wait --for=condition=complete job/familia-migrate --timeout=300s
 
-# Then roll the deployments
 kubectl apply -f deploy/k8s/20-api-deployment.yaml \
+              -f deploy/k8s/21-api-service.yaml \
+              -f deploy/k8s/22-api-hpa.yaml \
               -f deploy/k8s/30-web-deployment.yaml \
               -f deploy/k8s/40-ocr-worker-deployment.yaml \
-              -f deploy/k8s/50-notifier-deployment.yaml
-
-kubectl -n familia rollout status deploy/familia-api
-kubectl -n familia rollout status deploy/familia-web
-kubectl -n familia rollout status deploy/familia-ocr-worker
-kubectl -n familia rollout status deploy/familia-notifier
+              -f deploy/k8s/41-ocr-worker-keda.yaml \
+              -f deploy/k8s/50-notifier-deployment.yaml \
+              -f deploy/k8s/60-ingress.yaml \
+              -f deploy/k8s/80-pdb.yaml
 ```
 
-**Stop the API before the migrations of 2026-12-27** (`20261227060000_connect_only`
-and later). The old API can't accept invites on the new database, and the invites that
-it makes carry answers that nobody gave. Before the migration Job:
+Then [check it](#check-a-release). A change of `01-configmap.yaml` or of a secret alone restarts nothing: use `kubectl -n familia rollout restart deploy`.
+
+## Check a release
 
 ```bash
-# The autoscaler leaves a deployment with 0 replicas alone.
-kubectl -n familia scale deploy/familia-api --replicas=0
-kubectl -n familia wait --for=delete pod -l app.kubernetes.io/name=familia-api --timeout=120s
+kubectl -n familia rollout status deploy/familia-api --timeout=300s
+kubectl -n familia rollout status deploy/familia-web --timeout=300s
+kubectl -n familia rollout status deploy/familia-ocr-worker --timeout=600s
+kubectl -n familia rollout status deploy/familia-notifier --timeout=300s
+kubectl -n familia get pods,hpa,scaledobject,ingress,certificate
+kubectl -n familia logs deploy/familia-api --tail=50
 ```
 
-Then run the steps above. Applying `20-api-deployment.yaml` starts the new API. Open
-invites end with the migration, so people make new ones.
+- A server that refuses its settings stops, and the last line of its log names the setting.
+- Both ScaledObjects must say `READY True`. Otherwise the workers run, but nothing adds more when many documents wait.
+- In the log of the API, `files_left` must not stay above 0. If it does, the storage key cannot delete from the bucket.
+- In a browser: sign up with an address of your own, sign out, sign in, add a medication, and upload a document. It must say "Text read" after a minute.
 
-GitOps users (Argo CD / Flux): point the app at this directory; the
-`PreSync` hook on the migration Job ensures it runs before the
-Deployments roll.
+## When a migration fails
+
+`kubectl -n familia logs job/familia-migrate` says which one and why. Nothing after it has run. Correct the cause, mark that migration as not done, and run the Job again. Marking it needs this repository and the owner's URL:
+
+```bash
+MIGRATION_DATABASE_URL="$OWNER_DATABASE_URL" DATABASE_URL="$OWNER_DATABASE_URL" \
+  pnpm --filter @familia/api exec prisma migrate resolve --rolled-back <name of the migration>
+```
+
+Two that can happen in the upgrade to step 1:
+
+- `20260427013000_rls_per_user`, with the error `P3009`: nothing needs correcting, so mark it and run the Job again. The [API README](../../apps/api/README.md#local) says why it failed. Its other way out, dropping the database, is for a development database only.
+- `20261227020200_normalise_emails`: two accounts have the same address except for capital letters or spaces. The log has their IDs. Which one keeps it is a decision for the owner.
+
+## Argo CD and Flux
+
+- **First release and upgrade to step 1:** by hand, with automatic syncing off. A sync does not stop the old API first, and cannot create the logins.
+- **Argo CD, later:** the `PreSync` hook on the migration Job makes it run before the rest of the sync. It therefore runs with the settings, Secrets and network policies of the release before. If a release changes what the migration needs, sync files 01, 02 and 70 first.
+- **Flux** ignores that hook, and would apply the Job together with the servers. Put the Job in a Kustomization of its own that the one with the servers depends on.
 
 ## Resource budget (per replica)
 
 | Service    | CPU req | CPU limit | Mem req | Mem limit | min/max replicas                            |
 | ---------- | ------- | --------- | ------- | --------- | ------------------------------------------- |
-| api        | 250m    | 1000m     | 256Mi   | 512Mi     | 2 / 20 (CPU HPA)                            |
-| web        | 100m    | 500m      | 128Mi   | 256Mi     | 2 / 10 (CPU HPA)                            |
+| api        | 250m    | 1000m     | 256Mi   | 512Mi     | 2 / 20 (HPA on CPU and memory)              |
+| web        | 100m    | 500m      | 128Mi   | 256Mi     | 2 / 10 (HPA on CPU)                         |
 | ocr-worker | 500m    | 2000m     | 512Mi   | 2Gi       | 1 / 20 (KEDA on `bull:ocr-extraction:wait`) |
 | notifier   | 50m     | 200m      | 64Mi    | 128Mi     | 1 / 5 (KEDA on `bull:notifications:wait`)   |
 
@@ -168,6 +350,14 @@ each in a process that may have 800 MB, so do not set its limit below 2Gi.
   secrets, and it only names them — the values come from your secret
   backend via External Secrets Operator.
 
+- **No cluster token**: the pods do not get one, because nothing in them calls the cluster.
+
+`pnpm check:repo` checks that these files are valid and agree with each other, and that each one is in the release steps above. CI runs it.
+
+## Not tried
+
+No cluster was available. The commands, the network policies, KEDA and External Secrets are written from their documentation and source code. The migrations of the upgrade were tried on a copy of the old database structure with made-up data. Before launch, go through the first release and the upgrade once on a test cluster, and let more than five documents wait to see that KEDA adds a worker.
+
 ## What's missing (next iterations)
 
 - **Service mesh** (Istio / Linkerd) for mTLS between services and
@@ -178,5 +368,4 @@ each in a process that may have 800 MB, so do not set its limit below 2Gi.
 - **Cluster-wide Prometheus + Grafana** stack — annotations are set on
   the API pod (`prometheus.io/scrape`), but the API itself doesn't yet
   expose `/metrics` (R13 wires OTel but not Prom directly).
-- **Vault download SignedURL endpoint** so clients pull from S3
-  directly, offloading bandwidth from the API (R14).
+- **A read-only storage key** for the document worker, which now shares the API's.
