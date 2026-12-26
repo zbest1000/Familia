@@ -572,6 +572,7 @@ const F = ISOLATION_FIXTURES;
 
 /** For every route that takes a record's ID: creates such a record for `owner`. */
 const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
+  "DELETE /auth/sessions/:id": F.Session,
   "GET /health/conditions/:id": F.Condition,
   "PATCH /health/conditions/:id": F.Condition,
   "DELETE /health/conditions/:id": F.Condition,
@@ -615,6 +616,8 @@ const QUERY_AND_BODY_ROUTES: Record<
   // The ID of a sign-in attempt, useless without its code. See sign-in.test.ts.
   "POST /auth/signup/verify": NO_ID,
   "POST /auth/signin/verify": NO_ID,
+  "POST /web/auth/signup/verify": NO_ID,
+  "POST /web/auth/signin/verify": NO_ID,
   "POST /auth/signup/start": NO_ID,
   "POST /auth/signin/start": NO_ID,
   "POST /auth/refresh": NO_ID,
@@ -735,7 +738,7 @@ describe("routes", () => {
 
     // The same request works for B, so A was refused for being A.
     const allowed = await send(b);
-    expect([200, 201]).toContain(allowed.status);
+    expect([200, 201, 204]).toContain(allowed.status);
   });
 
   it("has an entry for every route that reads the query or the body", () => {
