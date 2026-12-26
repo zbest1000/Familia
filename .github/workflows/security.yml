@@ -28,7 +28,17 @@ jobs:
       image: returntocorp/semgrep
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: semgrep ci --config p/owasp-top-ten --config p/javascript --config p/typescript --config p/nodejsscan
+      # These six rules report every use of helmet(), although it sets the headers that
+      # they ask for. apps/api/tests/security-headers.test.ts checks the headers instead.
+      - run: >-
+          semgrep ci
+          --config p/owasp-top-ten --config p/javascript --config p/typescript --config p/nodejsscan
+          --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch
+          --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_hsts
+          --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_ienoopen
+          --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_nosniff
+          --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_x_powered_by
+          --exclude-rule ajinabraham.njsscan.good.good_helmet_checks.helmet_header_xss_filter
         env:
           SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
         continue-on-error: false
