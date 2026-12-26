@@ -10,6 +10,8 @@ import { expect, test } from "@playwright/test";
 
 import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
 
+import { ownWebEnv, webCommand } from "./own-web";
+
 type Answer = { status: number; headers: IncomingMessage["headers"]; body: Buffer };
 type Options = {
   method?: string;
@@ -285,15 +287,9 @@ for (const [name, value] of [
   ["API_STALL_SECONDS", "0"],
 ] as const) {
   test(`does not start with ${name}="${value}"`, async () => {
-    const child = spawn(process.execPath, [".next/standalone/apps/web/server.js"], {
-      env: {
-        NODE_ENV: "production",
-        PATH: process.env.PATH,
-        PORT: String(PORTS.ownWeb),
-        API_INTERNAL_URL: "http://localhost:1",
-        WEB_PROXY_SECRET: "x".repeat(32),
-        [name]: value,
-      },
+    const [node = "", ...args] = webCommand();
+    const child = spawn(node, args, {
+      env: { ...ownWebEnv("http://localhost:1"), [name]: value },
     });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));

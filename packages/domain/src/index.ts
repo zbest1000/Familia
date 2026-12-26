@@ -1,4 +1,5 @@
 export * from "./common.js";
+export * from "./settings.js";
 export * from "./sign-in.js";
 export * from "./user.js";
 export * from "./profile.js";
@@ -9,3 +10,4 @@ export * from "./health.js";
 export * from "./layers.js";
 export * from "./document.js";
 export * from "./audit.js";
+export * from "./activity.js";

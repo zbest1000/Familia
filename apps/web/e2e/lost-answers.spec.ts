@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { APP_NAME } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import {
@@ -94,7 +95,7 @@ const CASES: Record<string, Case> = {
     known: { answer: FAILED, request: FAILED },
     truth: [IS_OFF, IS_OFF],
     unknown: UNSURE,
-    success: "1. Add FAMILIA to your app",
+    success: `1. Add ${APP_NAME} to your app`,
   },
   "turning it on": {
     request: "POST /confirm",

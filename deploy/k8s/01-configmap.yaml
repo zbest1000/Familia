@@ -9,8 +9,13 @@ data:
   NODE_ENV: "production"
   LOG_LEVEL: "info"
 
+  # Family sharing: 1 = on. The API, the web server and the notifier read it when
+  # they start, so restart all three after a change. Nothing is deleted.
+  FAMILY_ENABLED: "0"
+
+  # FIELD_KEYS, for the second sign-in step, is a secret: 02-external-secrets.yaml.
+
   # API
-  API_PORT: "3000"
   # Where the web app is served, exactly as in the browser: no path, no final
   # slash. The API accepts the session cookie only from these pages, and does
   # not start without it.
@@ -24,17 +29,12 @@ data:
   TRUSTED_PROXY_HOPS: "1"
 
   # Web
-  WEB_PORT: "3001"
   # Where the web server reaches the API, inside the cluster. Read when it
   # starts, and never sent to the browser.
   API_INTERNAL_URL: "http://familia-api"
 
   # OCR worker
   OCR_QUEUE_NAME: "ocr-extraction"
-  OCR_MAX_PAGES: "20"
-
-  # Notifier
-  NOTIFIER_QUEUE_NAME: "notifications"
 
   # OpenTelemetry — wired in R13
   OTEL_SERVICE_NAMESPACE: "familia"

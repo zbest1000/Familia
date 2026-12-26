@@ -6,6 +6,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
 
 function deviceLabel({ kind, browser, system }: SessionSummary): string {
@@ -17,13 +18,15 @@ export default function SessionsPage() {
   const { signOut } = useSession();
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       setSessions(await api.listSessions());
     } catch {
-      setMessage(t("en", "sessions.loadFailed"));
+      setFailed(true);
     }
   }, []);
 
@@ -65,7 +68,13 @@ export default function SessionsPage() {
         {message}
       </Text>
 
-      {sessions ? (
+      {failed ? (
+        <LoadFailed
+          className="mt-4"
+          message={t("en", "sessions.loadFailed")}
+          onRetry={() => void load()}
+        />
+      ) : sessions ? (
         <ul className="mt-4 space-y-3">
           {sessions.map((s) => (
             <li key={s.id}>

@@ -24,7 +24,9 @@ export async function createTestApp(
   // The running app never has the owner's URL.
   delete process.env.MIGRATION_DATABASE_URL;
 
-  const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const module = await Test.createTestingModule({
+    imports: [AppModule.forEnvironment()],
+  }).compile();
   const app = module.createNestApplication({ logger });
   configureApp(app);
   try {

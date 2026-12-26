@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 
+import { APP_NAME } from "@familia/copy";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -162,7 +163,7 @@ describe("a phone", () => {
     };
     const { refreshToken } = await flow.signInOnPhone(email, headers);
     await vi.waitFor(() => expect(notices(email)).toHaveLength(1));
-    expect(notices(email)[0]?.text).toContain("Device: FAMILIA app on iPhone");
+    expect(notices(email)[0]?.text).toContain(`Device: ${APP_NAME} app on iPhone`);
     await flow.send("post", "/auth/refresh").send({ refreshToken }).expect(200);
     const newest = await owner.session.findFirstOrThrow({
       where: { userId, revokedAt: null, deviceIdHash: { not: null } },

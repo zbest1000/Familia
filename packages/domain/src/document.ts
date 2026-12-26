@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Confidence, Iso8601, RecordSource, SensitivityTier, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 export const DocumentKind = z.enum([
   "lab_report",

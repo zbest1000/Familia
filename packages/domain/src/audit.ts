@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Iso8601, Uuid } from "./common.js";
+import { z } from "./zod.js";
 
 // Audit log â€” append-only. See docs/05_PERMISSION_MATRIX.md Â§8 and docs/13_API_STATE_MACHINES.md Â§5.
 

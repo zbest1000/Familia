@@ -1,4 +1,5 @@
-import { Module } from "@nestjs/common";
+import { familyEnabled } from "@familia/domain";
+import { type DynamicModule, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerModule } from "@nestjs/throttler";
@@ -27,7 +28,6 @@ import { WearablesModule } from "./wearables/wearables.module";
     HealthModule,
     AuthModule,
     UsersModule,
-    FamilyModule,
     ConsentModule,
     HealthRecordsModule,
     AuditModule,
@@ -43,4 +43,15 @@ import { WearablesModule } from "./wearables/wearables.module";
     },
   ],
 })
-export class AppModule {}
+export class AppModule {
+  /**
+   * The modules above, and those that the settings turn on. By now ConfigModule
+   * has added the .env file to process.env.
+   */
+  static forEnvironment(): DynamicModule {
+    return {
+      module: AppModule,
+      imports: familyEnabled(process.env.FAMILY_ENABLED) ? [FamilyModule] : [],
+    };
+  }
+}

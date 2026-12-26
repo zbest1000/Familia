@@ -7,24 +7,26 @@
 //
 // Engines (open-source, enterprise-grade):
 //   - tesseract.js (Apache-2.0) — Google Tesseract via WASM
-//   - pdf-parse (MIT) — PDF text-layer reader
+//   - pdfjs-dist (Apache-2.0) — PDF text-layer reader
 // See ./extract.ts for the full strategy.
 //
-// Resilience: failures retry per BullMQ defaults; cap of 3 attempts so
-// pathological docs don't loop forever. Document is left in
-// extraction_unavailable on permanent fail so the API can show that
-// state to the user (with a retry option) instead of a perpetual spinner.
+// Resilience: each document is read in a process of its own with a time limit
+// (./reader.ts), at most 3 times. One that cannot be read is left in
+// extraction_unavailable, so the API can show that state to the user instead of
+// a perpetual spinner (./process-job.ts).
 
 // MUST be the first import: starts the OTel SDK before any HTTP/Redis/PG
 // modules load so auto-instrumentation can patch them.
 import "@familia/observability/init";
 
-import { type Job, UnrecoverableError, Worker } from "bullmq";
+import { Worker } from "bullmq";
 import IORedis from "ioredis";
 import pino from "pino";
 
 import { DocumentStore } from "./documents.js";
-import { extract, shutdownExtractor } from "./extract.js";
+import { errorClass, thrownAt } from "./errors.js";
+import { createProcessor, type OcrJob, WORKER_OPTIONS } from "./process-job.js";
+import { readInOwnProcess } from "./reader.js";
 import { readDocument, storageInfo } from "./storage.js";
 
 const log = pino({ name: "ocr-pipeline" });
@@ -32,28 +34,10 @@ const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 // The API reads the same variable: they must agree on the name.
 const QUEUE_NAME = process.env.OCR_QUEUE_NAME ?? "ocr-extraction";
 
-type OcrJob = {
-  documentId: string;
-  /** Who the document belongs to. The worker can reach only this user's documents. */
-  userId: string;
-};
-
-function buildRedisOptions() {
-  const u = new URL(REDIS_URL);
-  return {
-    host: u.hostname,
-    port: Number.parseInt(u.port || "6379", 10),
-    username: u.username || undefined,
-    password: u.password || undefined,
-    maxRetriesPerRequest: null,
-    enableReadyCheck: false,
-    ...(u.protocol === "rediss:" ? { tls: {} } : {}),
-  } as const;
-}
-
 // First, so that a missing URL stops the worker before it takes any job.
 const documents = new DocumentStore(process.env.WORKER_DATABASE_URL);
-const connection = new IORedis(buildRedisOptions());
+// Takes all of the URL: the database number too, and TLS from rediss://.
+const connection = new IORedis(REDIS_URL, { maxRetriesPerRequest: null, enableReadyCheck: false });
 
 connection.on("connect", () =>
   log.info({ tls: REDIS_URL.startsWith("rediss://") }, "redis connected"),
@@ -63,83 +47,15 @@ connection.on("error", (e) => log.warn({ err: e.message }, "redis error"));
 export function startOcrWorker() {
   const worker = new Worker<OcrJob>(
     QUEUE_NAME,
-    async (job: Job<OcrJob>) => {
-      const { documentId, userId } = job.data;
-      log.info({ jobId: job.id, documentId, attempt: job.attemptsMade + 1 }, "starting extraction");
-
-      if (!userId) throw new UnrecoverableError("the job names no owner for the document");
-      const owned = { documentId, userId };
-      const doc = await documents.find(owned);
-      if (!doc) {
-        log.warn({ documentId }, "document not found, skipping");
-        return { ok: false, reason: "document_not_found" };
-      }
-
-      const file = await readDocument(doc.storageKey);
-      const result = await extract({
-        buffer: file.buffer,
-        contentType: doc.contentType || file.contentType || "application/octet-stream",
-      });
-
-      const hasUseful =
-        result.rawText.replace(/\s+/g, " ").trim().length > 0 || result.analytes.length > 0;
-
-      if (!hasUseful) {
-        await documents.markUnavailable(owned);
-        log.warn({ documentId }, "no usable text extracted; marking unavailable");
-        return { ok: false, reason: "no_text" };
-      }
-
-      // Compute an overall confidence: weighted by how many analytes matched
-      // and the source.
-      const baseConfidence = result.textLayerSource === "pdf-text-layer" ? 0.95 : 0.7;
-      const analyteBoost = Math.min(0.05 * result.analytes.length, 0.2);
-      const overallConfidence = Math.min(baseConfidence + analyteBoost, 0.98);
-
-      // Decide a kind for the staged extraction. We default to lab_report
-      // when we matched any analytes; otherwise discharge_summary (closest
-      // generic in our schema). The user can fix in review.
-      const kind = result.analytes.length > 0 ? "lab_report" : "discharge_summary";
-
-      const data = {
-        kind,
-        rawText: result.rawText.slice(0, 50_000), // hard cap to keep JSON sane
-        rawTextLength: result.rawText.length,
-        pages: result.pages,
-        textLayerSource: result.textLayerSource,
-        durationMs: result.durationMs,
-        analytes: result.analytes,
-      };
-
-      await documents.stageForReview(owned, {
-        kind,
-        data,
-        modelVersion: result.modelVersion,
-        overallConfidence,
-      });
-
-      log.info(
-        {
-          jobId: job.id,
-          documentId,
-          source: result.textLayerSource,
-          chars: result.rawText.length,
-          analytes: result.analytes.length,
-          confidence: overallConfidence,
-          ms: result.durationMs,
-        },
-        "extraction complete",
-      );
-      return { ok: true, analytes: result.analytes.length, confidence: overallConfidence };
-    },
-    {
-      connection,
-      concurrency: 2,
-    },
+    createProcessor({ documents, readDocument, read: readInOwnProcess, log }),
+    { connection, ...WORKER_OPTIONS },
   );
 
-  worker.on("failed", (job, err) => {
-    log.warn({ jobId: job?.id, err: err.message, attempt: job?.attemptsMade }, "OCR job failed");
+  worker.on("stalled", (jobId) => {
+    log.warn({ jobId }, "a worker stopped during this job; it will be started again");
+  });
+  worker.on("error", (err) => {
+    log.warn({ errorClass: errorClass(err) }, "queue error");
   });
   worker.on("completed", (job, result) => {
     log.info({ jobId: job.id, result }, "OCR job completed");
@@ -163,19 +79,16 @@ if (isEntry) {
   await documents.open();
   const worker = startOcrWorker();
   log.info({ storage: storageInfo }, "OCR pipeline worker started");
-  // Native engines (leptonica inside tesseract.js, pdfjs internals) can
-  // throw via process.nextTick out of band. Without this guard one bad
-  // document kills the entire worker. Log it and let BullMQ retry the job.
-  process.on("uncaughtException", (err) => {
-    log.error({ err: err.message, stack: err.stack }, "uncaughtException");
-  });
-  process.on("unhandledRejection", (reason) => {
-    log.error({ reason: String(reason) }, "unhandledRejection");
-  });
+  // An error out of band must not end the jobs that are running. Its message can
+  // quote a document, so only its class and where it was thrown are logged.
+  const survive = (err: unknown) => {
+    log.error({ errorClass: errorClass(err), thrownAt: thrownAt(err) }, "unexpected error");
+  };
+  process.on("uncaughtException", survive);
+  process.on("unhandledRejection", survive);
   const shutdown = async (signal: string) => {
     log.info({ signal }, "shutting down");
     await worker.close();
-    await shutdownExtractor();
     await connection.quit();
     await documents.close();
     process.exit(0);

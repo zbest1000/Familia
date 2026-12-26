@@ -5,50 +5,37 @@
 // failures retry per BullMQ defaults, in-app inbox covers the gap.
 //
 // Connection: supports both rediss:// (TLS, used by Upstash) and redis://
-// (plain, used by local Redis or Memurai). ioredis auto-detects from the URL.
+// (plain, used by local Redis or Memurai). ioredis reads all of it from the URL.
 
 // MUST be the first import: starts the OTel SDK before any HTTP/Redis
 // modules load so auto-instrumentation can patch them.
 import "@familia/observability/init";
 
-import { Queue, type RedisOptions, Worker } from "bullmq";
+import { familyEnabled } from "@familia/domain";
+import { Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
 import pino from "pino";
+
+import { dispatch, type NotificationJob } from "./dispatch.js";
 
 const log = pino({ name: "notifier" });
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 
-type NotificationJob = {
-  channel: "push" | "email";
-  recipientUserId: string;
-  copyKey: string;
-  copyVars?: Record<string, string | number>;
-  // No medical content here. See docs/04 §8.
-};
+// Read first, so that a wrong value stops the worker before it takes any job.
+const FAMILY_ENABLED = familyEnabled(process.env.FAMILY_ENABLED);
 
-function buildRedisOptions(): RedisOptions {
-  const u = new URL(REDIS_URL);
-  const opts: RedisOptions = {
-    host: u.hostname,
-    port: Number.parseInt(u.port || "6379", 10),
-    username: u.username || undefined,
-    password: u.password || undefined,
-    maxRetriesPerRequest: null, // BullMQ requirement
-    enableReadyCheck: false,
-  };
-  if (u.protocol === "rediss:") {
-    // TLS (Upstash). Empty object enables default TLS settings.
-    opts.tls = {};
-  }
-  return opts;
-}
-
-const redisOptions = buildRedisOptions();
-const connection = new IORedis(redisOptions);
+// Takes all of the URL: the database number too, and TLS from rediss://.
+const connection = new IORedis(REDIS_URL, {
+  maxRetriesPerRequest: null, // BullMQ requirement
+  enableReadyCheck: false,
+});
 
 connection.on("error", (err) => log.warn({ err: err.message }, "redis error"));
 connection.on("connect", () =>
-  log.info({ host: redisOptions.host, tls: !!redisOptions.tls }, "redis connected"),
+  log.info(
+    { host: connection.options.host, tls: Boolean(connection.options.tls) },
+    "redis connected",
+  ),
 );
 
 export const notificationsQueue = new Queue<NotificationJob>("notifications", {
@@ -68,17 +55,15 @@ export function startNotifierWorker() {
       // Sprint-0: log the dispatch with zero medical content (just channel,
       // recipient, copy key). Real APNs / FCM / SES integrations land in the
       // Phase 2 sprint per docs/10.
-      log.info(
-        {
-          jobId: job.id,
-          channel: job.data.channel,
-          recipientUserId: job.data.recipientUserId,
-          copyKey: job.data.copyKey,
-          attempt: job.attemptsMade + 1,
-        },
-        "dispatching notification",
-      );
-      return { ok: true, dispatchedAt: new Date().toISOString() };
+      const result = dispatch(job.data, {
+        familyEnabled: FAMILY_ENABLED,
+        send: ({ channel, recipientUserId, copyKey }) =>
+          log.info(
+            { jobId: job.id, channel, recipientUserId, copyKey, attempt: job.attemptsMade + 1 },
+            "dispatching notification",
+          ),
+      });
+      return { result, dispatchedAt: new Date().toISOString() };
     },
     {
       connection,

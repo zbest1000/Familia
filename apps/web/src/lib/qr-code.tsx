@@ -12,7 +12,7 @@ export function QrCode({ text, label }: { text: string; label: string }) {
     return { size, path: squares.join("") };
   }, [text]);
   return (
-    // Black on white also in dark mode: many apps can't read it the other way round.
+    // Always black on white: many apps can't read it the other way round.
     <svg
       role="img"
       aria-label={label}

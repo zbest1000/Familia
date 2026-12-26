@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
@@ -11,8 +12,6 @@ export default function PacketPage() {
   const [reason, setReason] = useState("");
   const [includeMedications, setIncludeMeds] = useState(true);
   const [includeConditions, setIncludeConditions] = useState(true);
-  const [includeAllergies, setIncludeAllergies] = useState(true);
-  const [includeRecentEncounters, setIncludeRecentEncounters] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
@@ -28,8 +27,6 @@ export default function PacketPage() {
           reason: reason.trim() || undefined,
           includeMedications,
           includeConditions,
-          includeAllergies,
-          includeRecentEncounters,
         }),
       );
       if (!made) return;
@@ -37,7 +34,7 @@ export default function PacketPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `familia-packet-${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.download = t("en", "packet.fileName", { date: new Date().toISOString().slice(0, 10) });
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -59,7 +56,7 @@ export default function PacketPage() {
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        A one-page printable summary you can hand to a clinician. Built from your records.
+        {t("en", "packet.intro")}
       </Text>
 
       <Card className="mt-6">
@@ -79,14 +76,6 @@ export default function PacketPage() {
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={includeAllergies}
-              onChange={(e) => setIncludeAllergies(e.target.checked)}
-            />
-            Allergies (clinically critical — recommend always)
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
               checked={includeMedications}
               onChange={(e) => setIncludeMeds(e.target.checked)}
             />
@@ -99,14 +88,6 @@ export default function PacketPage() {
               onChange={(e) => setIncludeConditions(e.target.checked)}
             />
             Active conditions
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={includeRecentEncounters}
-              onChange={(e) => setIncludeRecentEncounters(e.target.checked)}
-            />
-            Recent visits
           </label>
 
           {error ? (
@@ -126,7 +107,7 @@ export default function PacketPage() {
         </form>
 
         <Text emphasis="tertiary" className="mt-4 text-xs">
-          Each generation is logged in your audit trail.
+          {t("en", "packet.logged")}
         </Text>
       </Card>
       {freshAuthDialog}

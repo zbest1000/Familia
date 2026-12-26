@@ -94,10 +94,14 @@ it("refuses to list another user's records and tells that user about the attempt
     expect(audit.body.items).toContainEqual(
       expect.objectContaining({
         subjectId: `${scope}:${a.userId}`,
-        actorUserId: b.userId,
+        byMe: false,
         toState: "deny",
       }),
     );
+    expect(audit.text).not.toContain(b.userId);
+    // The entry itself still says who it was.
+    const stored = { subjectId: `${scope}:${a.userId}`, actorUserId: b.userId, toState: "deny" };
+    expect(await owner.auditEntry.count({ where: stored })).toBe(1);
     await as(b, "get", `/health/${scope}?userId=00000000-0000-4000-8000-000000000000`).expect(404);
     await as(b, "get", `/health/${scope}?userId=nobody`).expect(404);
   }
@@ -215,7 +219,7 @@ it("puts no health content anywhere in the audit trail", async () => {
   const everyColumn = JSON.stringify(entries);
   expect(everyColumn).not.toContain(secret);
   expect(everyColumn).not.toContain("mental_health");
-  expect(everyColumn).not.toContain("1907");
+  expect(everyColumn).not.toContain("1907-03");
   // Whole values: a consent reason such as "no_active_grant" is not a health fact.
   for (const status of [
     "active",

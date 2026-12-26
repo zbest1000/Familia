@@ -6,65 +6,85 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 import { RecordMarks } from "@/lib/record-marks";
 import { useSession } from "@/lib/session";
 
+import type { CopyKey } from "@familia/copy";
 import type { Condition, Medication } from "@familia/domain";
 
+const LINKS: [string, CopyKey][] = [
+  ["/health", "nav.health"],
+  ["/vault", "nav.documents"],
+  ["/packet", "nav.packet"],
+  ["/audit", "nav.activity"],
+  ["/me/sessions", "sessions.title"],
+  ["/me/security", "secondStep.title"],
+];
+
+const FAMILY_LINKS: [string, CopyKey][] = [
+  ["/family", "nav.family"],
+  ["/inbox", "nav.inbox"],
+];
+
 export default function HomePage() {
-  const { user: me, signOut } = useSession();
+  const { user: me, familyEnabled, signOut } = useSession();
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [mList, cList] = await Promise.all([api.listMedications(), api.listConditions()]);
-        setMeds(mList);
-        setConditions(cList);
-      } catch {
-        setError("We couldn't load your data right now. Try again in a moment.");
-      }
-    })();
-  }, []);
+  useEffect(() => void load(), []);
+
+  async function load() {
+    setFailed(false);
+    try {
+      const [mList, cList] = await Promise.all([api.listMedications(), api.listConditions()]);
+      setMeds(mList);
+      setConditions(cList);
+    } catch {
+      setFailed(true);
+    }
+  }
 
   async function onSignout() {
     setSignOutFailed(false);
     if (!(await signOut())) setSignOutFailed(true);
   }
 
-  if (error) {
+  if (failed) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
-        <Heading level={1}>Today</Heading>
-        <Card className="mt-6">
-          <Text emphasis="secondary">{error}</Text>
-        </Card>
+        <Heading level={1}>{t("en", "nav.home")}</Heading>
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "home.loadFailed")}
+          onRetry={() => void load()}
+        />
       </main>
     );
   }
   if (!meds || !conditions) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
-        <Heading level={1}>Today</Heading>
+        <Heading level={1}>{t("en", "nav.home")}</Heading>
         <Text emphasis="secondary" className="mt-2">
-          Loading…
+          {t("en", "state.loading")}
         </Text>
       </main>
     );
   }
 
+  const links = familyEnabled ? [...LINKS, ...FAMILY_LINKS] : LINKS;
   const activeMeds = meds.filter(isCurrent);
   const activeConditions = conditions.filter(isCurrent);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex items-baseline justify-between">
-        <Heading level={1}>Hello, {me.firstName}</Heading>
+        <Heading level={1}>{t("en", "home.hello", { name: me.firstName })}</Heading>
         <button onClick={() => void onSignout()} className="text-xs text-zinc-500 underline">
-          Sign out
+          {t("en", "action.signOut")}
         </button>
       </div>
       {signOutFailed ? (
@@ -73,77 +93,43 @@ export default function HomePage() {
         </Text>
       ) : null}
       <Text emphasis="secondary" className="mt-2">
-        Welcome. Here&apos;s where today shows up.
+        {t("en", "home.intro")}
       </Text>
 
       <nav className="mt-6 flex flex-wrap gap-2 text-sm">
-        <a
-          href="/health"
-          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
-        >
-          Health
-        </a>
-        <a
-          href="/family"
-          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
-        >
-          Family
-        </a>
-        <a
-          href="/inbox"
-          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
-        >
-          Inbox
-        </a>
-        <a
-          href="/audit"
-          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
-        >
-          Audit log
-        </a>
-        <a
-          href="/packet"
-          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
-        >
-          Doctor packet
-        </a>
-        <a
-          href="/me/sessions"
-          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
-        >
-          {t("en", "sessions.title")}
-        </a>
-        <a
-          href="/me/security"
-          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
-        >
-          {t("en", "secondStep.title")}
-        </a>
+        {links.map(([href, name]) => (
+          <a
+            key={href}
+            href={href}
+            className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+          >
+            {t("en", name)}
+          </a>
+        ))}
       </nav>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Card>
-          <Heading level={3}>Today&apos;s check-in</Heading>
+          <Heading level={3}>{t("en", "home.checkIn")}</Heading>
           <Text emphasis="secondary" className="mt-1">
-            Take 30 seconds to log how you feel today.
+            {t("en", "home.checkInIntro")}
           </Text>
           <a
             href="/checkin"
             className="mt-3 inline-block rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
           >
-            Start a check-in
+            {t("en", "home.startCheckIn")}
           </a>
         </Card>
 
         <Card>
-          <Heading level={3}>Active medications ({activeMeds.length})</Heading>
+          <Heading level={3}>{t("en", "home.medications", { count: activeMeds.length })}</Heading>
           {activeMeds.length === 0 ? (
             <Text emphasis="secondary" className="mt-1">
-              No active medications.{" "}
+              {t("en", "home.noMedications")}{" "}
               <a className="underline" href="/health">
-                Add one
+                {t("en", "home.add")}
               </a>
-              .
             </Text>
           ) : (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
@@ -159,14 +145,15 @@ export default function HomePage() {
         </Card>
 
         <Card>
-          <Heading level={3}>Active conditions ({activeConditions.length})</Heading>
+          <Heading level={3}>
+            {t("en", "home.conditions", { count: activeConditions.length })}
+          </Heading>
           {activeConditions.length === 0 ? (
             <Text emphasis="secondary" className="mt-1">
-              No active conditions on file.{" "}
+              {t("en", "home.noConditions")}{" "}
               <a className="underline" href="/health">
-                Add one
+                {t("en", "home.add")}
               </a>
-              .
             </Text>
           ) : (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
@@ -180,16 +167,17 @@ export default function HomePage() {
           )}
         </Card>
 
-        <Card>
-          <Heading level={3}>Family</Heading>
-          <Text emphasis="secondary" className="mt-1">
-            Your family. You decide who sees what.{" "}
-            <a className="underline" href="/family">
-              Open Family
-            </a>
-            .
-          </Text>
-        </Card>
+        {familyEnabled ? (
+          <Card>
+            <Heading level={3}>{t("en", "nav.family")}</Heading>
+            <Text emphasis="secondary" className="mt-1">
+              {t("en", "home.family")}{" "}
+              <a className="underline" href="/family">
+                {t("en", "home.openFamily")}
+              </a>
+            </Text>
+          </Card>
+        ) : null}
       </div>
     </main>
   );

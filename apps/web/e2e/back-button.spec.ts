@@ -3,6 +3,9 @@
 
 import { expect, type Page } from "@playwright/test";
 
+import { FAMILY_WEB, WEB } from "../playwright.config";
+
+import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
 import { signUp, startSetup, test, turnOn } from "./people";
 
 // Playwright turns this cache off, and the smaller browser that it uses by default
@@ -11,6 +14,20 @@ test.use({
   channel: "chromium",
   launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
 });
+
+/**
+ * Our pages are answered with `no-store`, so this browser never keeps them. Others
+ * may all the same, as Safari does. Without that header, this one is like them.
+ */
+async function keepPages(page: Page): Promise<void> {
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback();
+    const response = await route.fetch({ maxRedirects: 0 });
+    const { "cache-control": control = "", ...headers } = response.headers();
+    expect(control).toContain("no-store");
+    await route.fulfill({ response, headers });
+  });
+}
 
 type Seen = { fromCache: boolean; text: string };
 
@@ -39,6 +56,7 @@ async function signOutAtHome(page: Page): Promise<void> {
 
 test("the key and the recovery codes do not come back after signing out", async ({ page }) => {
   const email = "back-codes@example.com";
+  await keepPages(page);
   await signUp(page, email);
   const { secret, recoveryCodes } = await startSetup(page, email);
   await watch(page);
@@ -50,6 +68,7 @@ test("the key and the recovery codes do not come back after signing out", async 
 
 test("new recovery codes do not come back either", async ({ page }) => {
   const email = "back-new@example.com";
+  await keepPages(page);
   await signUp(page, email);
   await turnOn(page, email);
   await page.getByRole("button", { name: "Get new recovery codes" }).click();
@@ -61,27 +80,40 @@ test("new recovery codes do not come back either", async ({ page }) => {
   for (const code of codes) expect(text).not.toContain(code);
 });
 
-const PAGES = ["/home", "/health", "/vault", "/packet", "/checkin", "/me/sessions", "/me/security"];
+for (const [name, site, pages] of [
+  ["off", WEB, SIGNED_IN],
+  ["on", FAMILY_WEB, [...SIGNED_IN, ...SIGNED_IN_FAMILY]],
+] as const) {
+  test.describe(`with family features ${name}`, () => {
+    test.use({ baseURL: site });
 
-test("no page behind sign-in shows anything after the session ended", async ({ page }) => {
-  const email = "back-all@example.com";
-  await signUp(page, email, "Zebra");
-  const cookies = await page.context().cookies();
-  for (const path of PAGES) {
-    await page.context().addCookies(cookies);
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await watch(page);
-    await page.goto("/signin?away");
-    // As if it was signed out from another device.
-    await page.context().clearCookies();
-    const { text } = await goBack(page, path);
-    expect(text.trim(), path).toBe("Loading…");
-    await expect(page).toHaveURL(/\/signin/);
-  }
-});
+    test("no page behind sign-in shows anything after the session ended", async ({ page }) => {
+      test.setTimeout(90_000);
+      expect(pages).toEqual(expect.arrayContaining(["/home", "/audit", "/me/security"]));
+      expect(pages.includes("/family") && pages.includes("/inbox")).toBe(name === "on");
+      const email = "back-all@example.com";
+      await keepPages(page);
+      await signUp(page, email, "Zebra");
+      const cookies = await page.context().cookies();
+      for (const path of pages) {
+        await page.context().addCookies(cookies);
+        await page.goto(path);
+        await expect(page).toHaveURL(`${site}${path}`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await watch(page);
+        await page.goto("/signin?away");
+        // As if it was signed out from another device.
+        await page.context().clearCookies();
+        const { text } = await goBack(page, path);
+        expect(text.trim(), path).toBe("Loading…");
+        await expect(page).toHaveURL(/\/signin/);
+      }
+    });
+  });
+}
 
 test("someone who is still signed in finds the page again", async ({ page }) => {
+  await keepPages(page);
   await signUp(page, "back-in@example.com");
   await page.goto("/health");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
@@ -93,6 +125,7 @@ test("someone who is still signed in finds the page again", async ({ page }) => 
 });
 
 test("going back without a connection offers to try again", async ({ page }) => {
+  await keepPages(page);
   await signUp(page, "back-offline@example.com");
   await page.goto("/health");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();

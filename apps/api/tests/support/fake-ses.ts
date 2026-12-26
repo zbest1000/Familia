@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 
 import type { AddressInfo } from "node:net";
 
-export type SentEmail = { to: string; subject: string; text: string };
+export type SentEmail = { from: string; to: string; subject: string; text: string };
 
 /** The code in an email, as the person sees it, or undefined if it has none. */
 export const emailedCode = (text: string) => /^Your code is (\S+)\.$/m.exec(text)?.[1];
@@ -32,6 +32,7 @@ export async function startFakeSes(): Promise<FakeSes> {
       const message = JSON.parse(body);
       const to: string = message.Destination.ToAddresses[0];
       ses.requests.push({
+        from: message.FromEmailAddress,
         to,
         subject: message.Content.Simple.Subject.Data,
         text: message.Content.Simple.Body.Text.Data,
@@ -50,7 +51,7 @@ export async function startFakeSes(): Promise<FakeSes> {
   const ses: FakeSes = {
     env: {
       SES_REGION: "us-east-1",
-      SES_FROM_ADDRESS: "FAMILIA <no-reply@familia.example>",
+      SES_FROM_ADDRESS: "no-reply@familia.example",
       AWS_ACCESS_KEY_ID: "fake",
       AWS_SECRET_ACCESS_KEY: "fake-secret",
       AWS_ENDPOINT_URL_SESV2: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { QueueEvents } from "bullmq";
 import PDFDocument from "pdfkit";
+import IORedis from "ioredis";
 import request from "supertest";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
@@ -23,7 +24,8 @@ import type { Job, Queue } from "bullmq";
 
 type TestUser = Awaited<ReturnType<typeof createUser>>;
 
-const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
+/** Another database than usual: the API and the worker must both use its number. */
+const REDIS_URL = new URL("/5", process.env.REDIS_URL ?? "redis://localhost:6379").href;
 
 let db: TestDb;
 let app: INestApplication;
@@ -31,6 +33,7 @@ let owner: PrismaClient;
 let uploads: string;
 let queue: Queue;
 let events: QueueEvents;
+let redis: IORedis;
 let worker: ReturnType<typeof startWorker>;
 let a: TestUser;
 let b: TestUser;
@@ -38,6 +41,7 @@ let b: TestUser;
 beforeAll(async () => {
   uploads = await mkdtemp(join(tmpdir(), "familia-scanning-"));
   process.env.LOCAL_STORAGE_ROOT = uploads;
+  process.env.REDIS_URL = REDIS_URL;
   // A queue of its own: other workers on this Redis server must not take the jobs.
   process.env.OCR_QUEUE_NAME = `ocr-test-${randomUUID()}`;
   db = await createTestDb();
@@ -46,10 +50,8 @@ beforeAll(async () => {
   a = await createUser(db, "a@example.com");
   b = await createUser(db, "b@example.com");
   queue = app.get<Queue>(OCR_QUEUE_TOKEN, { strict: false });
-  const { hostname, port } = new URL(REDIS_URL);
-  events = new QueueEvents(queue.name, {
-    connection: { host: hostname, port: Number(port || 6379) },
-  });
+  redis = new IORedis(REDIS_URL, { maxRetriesPerRequest: null });
+  events = new QueueEvents(queue.name, { connection: redis });
   await events.waitUntilReady();
   worker = startWorker({
     WORKER_DATABASE_URL: db.workerUrl,
@@ -65,6 +67,7 @@ afterAll(async () => {
     await exited;
   }
   await events?.close();
+  await redis?.quit();
   await queue?.obliterate({ force: true });
   await owner?.$disconnect();
   await app?.close();
@@ -129,6 +132,19 @@ it("scans an uploaded document, for its owner to accept", async () => {
     .expect(201);
   expect((await documentOf(a, id)).extractionState).toBe("review_accepted");
 }, 40_000);
+
+it("keeps its jobs in the Redis database that REDIS_URL names", async () => {
+  const keysIn = async (db: number) => {
+    const other = new IORedis(new URL(`/${db}`, REDIS_URL).href);
+    try {
+      return await other.keys(`bull:${queue.name}:*`);
+    } finally {
+      await other.quit();
+    }
+  };
+  expect(await keysIn(5)).not.toEqual([]);
+  expect(await keysIn(0)).toEqual([]);
+});
 
 it("does not touch a document when the job names another user, or none", async () => {
   const id = randomUUID();

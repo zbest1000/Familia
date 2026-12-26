@@ -187,8 +187,8 @@ test("an open page returns to sign-in at the next action, without a reload", asy
 });
 
 test("a visitor who was not signed in is not told that they were", async ({ page }) => {
-  await page.goto("/family");
-  await expect(page).toHaveURL(`${WEB}/signin?next=%2Ffamily`);
+  await page.goto("/health");
+  await expect(page).toHaveURL(`${WEB}/signin?next=%2Fhealth`);
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByText("You've been signed out.")).toHaveCount(0);
 });

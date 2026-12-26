@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod.js";
 
 export const Uuid = z.uuid();
 export type Uuid = z.infer<typeof Uuid>;

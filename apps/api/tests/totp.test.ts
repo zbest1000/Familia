@@ -1,5 +1,7 @@
 // The second sign-in step: an authenticator app and recovery codes.
 
+import { APP_NAME } from "@familia/copy";
+import { activityOf } from "@familia/domain";
 import { Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -125,10 +127,10 @@ describe("turning on", () => {
     expect(body.secret).toMatch(/^[A-Z2-7]{32}$/);
     const uri = new URL(body.uri);
     expect([uri.protocol, uri.host]).toEqual(["otpauth:", "totp"]);
-    expect(decodeURIComponent(uri.pathname)).toBe(`/FAMILIA:${email}`);
+    expect(decodeURIComponent(uri.pathname)).toBe(`/${APP_NAME}:${email}`);
     expect(Object.fromEntries(uri.searchParams)).toEqual({
       secret: body.secret,
-      issuer: "FAMILIA",
+      issuer: APP_NAME,
       algorithm: "SHA1",
       digits: "6",
       period: "30",
@@ -953,6 +955,40 @@ describe("the owner", () => {
     const later = await flow.secondStep(await flow.secondStepId(email), appCode(secret));
     expect(later.body).toEqual({ error: "two_codes_needed" });
     expect(await recorded()).toBe(1);
+  });
+
+  it("finds all of it in their activity log, in words, and who did it", async () => {
+    const { userId, email, secret, session } = await protectedPerson();
+    await replaceCodes(session);
+    await owner.authChallenge.create({
+      data: { userId, purpose: "second_step", attempts: 9, expiresAt: new Date() },
+    });
+    const [wrong = ""] = wrongAppCodes(secret, 1);
+    await flow.secondStep(await flow.secondStepId(email), wrong).expect(401);
+    await flow.send("delete", "/auth/totp", session).expect(204);
+
+    const read = async (scope: string) => {
+      const { body } = await flow.send("get", `/audit?scope=${scope}`, session).expect(200);
+      type Item = Parameters<typeof activityOf>[0] & { byMe: boolean; clientIp: string | null };
+      return (body.items as Item[]).map((item) => {
+        expect(item).not.toHaveProperty("actorUserId");
+        expect(item.clientIp === null, item.eventType).toBe(!item.byMe);
+        return `${activityOf(item, { familyEnabled: false })} ${item.byMe}`;
+      });
+    };
+    const all = await read("mine");
+    expect(all).toEqual(
+      expect.arrayContaining([
+        "signedIn true",
+        "secondStepOn true",
+        "recoveryCodesReplaced true",
+        "secondStepOff true",
+        // Nobody knows who entered them.
+        "secondStepGuessed false",
+      ]),
+    );
+    expect(all.join()).not.toMatch(/other|featureOff|undefined/);
+    expect(await read("by_me")).not.toContain("secondStepGuessed false");
   });
 
   it("hears about it only once the wrong code is counted", async () => {

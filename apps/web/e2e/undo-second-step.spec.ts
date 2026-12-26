@@ -45,7 +45,9 @@ test("turns the second step off, and the owner can sign in", async ({ page, brow
   await look(owner, "undone", info.outputPath.bind(info));
   // Only in the body of the one request that needs it.
   expect(requests.filter((req) => req.includes(token))).toEqual([]);
-  await expect(owner.getByText("anything was changed or shared in the meantime")).toBeVisible();
+  await expect(
+    owner.getByText("look in your activity log for anything that wasn't you"),
+  ).toBeVisible();
 
   await page.reload();
   await expect(page).toHaveURL(/\/signin/);

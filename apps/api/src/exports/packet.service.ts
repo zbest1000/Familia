@@ -1,11 +1,14 @@
 // Doctor packet PDF generator. Pure server-side render via pdfkit so we
 // don't ship any chrome/puppeteer deps. Per docs/03 Flow 11 — outputs a
-// scannable summary the user can hand to a clinician.
+// scannable summary the user can hand to a doctor.
+//
+// It has no allergies and no visits: the app can't record either yet, and a doctor
+// could read an empty list as "no allergies". It says so instead.
 
 import { Readable } from "node:stream";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { t } from "@familia/copy";
+import { APP_NAME, t } from "@familia/copy";
 import { recordMarks } from "@familia/domain";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import PDFDocument from "pdfkit";
@@ -26,8 +29,6 @@ export type PacketOptions = {
   reason?: string;
   includeMedications?: boolean;
   includeConditions?: boolean;
-  includeAllergies?: boolean;
-  includeRecentEncounters?: boolean;
 };
 
 @Injectable()
@@ -44,7 +45,7 @@ export class PacketService {
       if (!user) throw new NotFoundException("user");
 
       const userId = meta.actorUserId;
-      const [meds, conditions, allergies, encounters] = await Promise.all([
+      const [meds, conditions] = await Promise.all([
         opts.includeMedications !== false
           ? tx.medication.findMany({
               where: { userId, status: LISTED },
@@ -78,45 +79,6 @@ export class PacketService {
               },
             })
           : Promise.resolve([]),
-        opts.includeAllergies !== false
-          ? tx.allergy.findMany({
-              where: {
-                userId: meta.actorUserId,
-                // Whatever its status: a doctor decides whether an old allergy still matters.
-                verificationStatus: NOT_DENIED,
-              },
-              orderBy: [{ status: "asc" }, { allergen: "asc" }],
-              select: {
-                allergen: true,
-                reaction: true,
-                severity: true,
-                status: true,
-                source: true,
-                verificationStatus: true,
-              },
-            })
-          : Promise.resolve([]),
-        opts.includeRecentEncounters !== false
-          ? tx.encounter.findMany({
-              where: {
-                userId: meta.actorUserId,
-                // Visits that did not take place, or not yet.
-                status: { notIn: ["planned", "cancelled", "entered_in_error"] },
-              },
-              orderBy: { startTime: "desc" },
-              take: 8,
-              select: {
-                type: true,
-                source: true,
-                status: true,
-                providerName: true,
-                facilityName: true,
-                startTime: true,
-                startTimePrecision: true,
-                reason: true,
-              },
-            })
-          : Promise.resolve([]),
       ]);
 
       const emptyLines = {
@@ -125,12 +87,6 @@ export class PacketService {
         ),
         conditions: await emptyLine(opts.includeConditions, conditions, () =>
           tx.condition.count({ where: { userId } }),
-        ),
-        allergies: await emptyLine(opts.includeAllergies, allergies, () =>
-          tx.allergy.count({ where: { userId } }),
-        ),
-        encounters: await emptyLine(opts.includeRecentEncounters, encounters, () =>
-          tx.encounter.count({ where: { userId } }),
         ),
       };
 
@@ -149,15 +105,15 @@ export class PacketService {
         },
         tx,
       );
-      return { user, meds, conditions, allergies, encounters, emptyLines };
+      return { user, meds, conditions, emptyLines };
     });
 
     const doc = new PDFDocument({
       size: "LETTER",
       margins: { top: 56, bottom: 56, left: 56, right: 56 },
       info: {
-        Title: "FAMILIA — Patient packet",
-        Author: "FAMILIA",
+        Title: t("en", "packet.documentTitle"),
+        Author: APP_NAME,
         Subject: opts.reason ?? "Health summary",
       },
     });
@@ -194,25 +150,7 @@ export class PacketService {
         onsetDate: Date | null;
         onsetDatePrecision: string;
       }>;
-      allergies: Array<{
-        allergen: string;
-        reaction: string | null;
-        severity: string;
-        status: string;
-        source: string;
-        verificationStatus: string;
-      }>;
-      encounters: Array<{
-        type: string;
-        source: string;
-        status: string;
-        providerName: string | null;
-        facilityName: string | null;
-        startTime: Date | null;
-        startTimePrecision: string;
-        reason: string | null;
-      }>;
-      emptyLines: Record<"meds" | "conditions" | "allergies" | "encounters", string | undefined>;
+      emptyLines: Record<"meds" | "conditions", string | undefined>;
       reason?: string;
     },
   ) {
@@ -221,10 +159,7 @@ export class PacketService {
     // Header.
     doc.fontSize(20).text("Patient health summary", { align: "left" });
     doc.moveDown(0.2);
-    doc
-      .fontSize(10)
-      .fillColor("#666")
-      .text("Generated by FAMILIA — patient-controlled record. Not a clinical document.");
+    doc.fontSize(10).fillColor("#666").text(t("en", "packet.madeWith"));
     doc.fillColor("#000");
     doc.moveDown(1);
 
@@ -240,17 +175,9 @@ export class PacketService {
     }
     doc.moveDown(1);
 
-    // Allergies (top of page — clinically critical).
-    section(doc, "Allergies", args.emptyLines.allergies);
-    for (const a of args.allergies) {
-      let line = `• ${a.allergen}` + (a.severity ? `  (${a.severity})` : "");
-      line += marksOf(a);
-      if (a.status === "inactive") line += `  ·  ${t("en", "record.markedInactive")}`;
-      if (a.status === "resolved") line += `  ·  ${t("en", "record.markedResolved")}`;
-      doc.fontSize(11).text(line);
-      if (a.reaction)
-        doc.fontSize(10).fillColor("#444").text(`     ${a.reaction}`).fillColor("#000");
-    }
+    // Before any list, where a doctor who only looks at the top sees it.
+    doc.fontSize(12).font("Helvetica-Bold").text(t("en", "packet.noAllergyInformation"));
+    doc.font("Helvetica");
     doc.moveDown(0.5);
 
     // Active medications.
@@ -270,21 +197,11 @@ export class PacketService {
     section(doc, "Active conditions", args.emptyLines.conditions);
     for (const c of args.conditions) {
       let line = `• ${c.name}`;
-      if (c.severity) line += `  ·  ${c.severity}`;
+      // Left out if it is not known, as on the website.
+      if (c.severity && c.severity !== "unknown") line += `  ·  ${c.severity}`;
       if (c.onsetDate) line += `  ·  onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`;
       line += marksOf(c);
       doc.fontSize(11).text(line);
-    }
-    doc.moveDown(0.5);
-
-    // Recent encounters.
-    section(doc, "Recent visits", args.emptyLines.encounters);
-    for (const e of args.encounters) {
-      const when = e.startTime ? knownPart(e.startTime, e.startTimePrecision) : "—";
-      const place = [e.providerName, e.facilityName].filter(Boolean).join(", ");
-      const line = `• ${when}  ·  ${e.type}${place ? `  ·  ${place}` : ""}`;
-      doc.fontSize(11).text(line + marksOf(e));
-      if (e.reason) doc.fontSize(10).fillColor("#444").text(`     ${e.reason}`).fillColor("#000");
     }
 
     doc.moveDown(2);
@@ -292,8 +209,10 @@ export class PacketService {
       .fontSize(8)
       .fillColor("#666")
       .text(
-        `Generated ${new Date().toISOString()} · policy ${POLICY_VERSION} · this is a patient-prepared summary, not a clinical record.`,
-        { align: "center" },
+        t("en", "packet.madeOn", { time: new Date().toISOString().slice(0, 16).replace("T", " ") }),
+        {
+          align: "center",
+        },
       )
       .fillColor("#000");
 
@@ -302,8 +221,8 @@ export class PacketService {
 }
 
 /**
- * What a section without entries says. "None on file" can be read as "no
- * allergies", so it is used only when the person has no such record at all.
+ * What a section without entries says. "None on file" can be read as "takes
+ * no medicines", so it is used only when the person has no such record at all.
  */
 async function emptyLine(
   isIncluded: boolean | undefined,

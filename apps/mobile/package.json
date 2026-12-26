@@ -4,10 +4,12 @@
   "private": true,
   "main": "index.js",
   "scripts": {
+    "postinstall": "node -e \"process.env.EAS_BUILD && require('child_process').execSync('pnpm --filter @familia/mobile^... build', { stdio: 'inherit' })\"",
     "start": "expo start",
     "ios": "expo run:ios",
     "android": "expo run:android",
-    "lint": "eslint 'src/**/*.{ts,tsx}'",
+    "lint": "eslint '{src,tests}/**/*.{ts,tsx}' vitest.config.ts",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rm -rf .expo dist"
   },
@@ -38,8 +40,11 @@
     "@familia/eslint-config": "workspace:*",
     "@familia/tsconfig": "workspace:*",
     "@types/react": "~19.2.10",
+    "@types/react-test-renderer": "^19.1.0",
     "eslint": "^8.57.0",
     "eslint-plugin-react-native": "^4.1.0",
-    "typescript": "^5.5.4"
+    "react-test-renderer": "19.2.3",
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.1"
   }
 }

@@ -51,7 +51,7 @@ PLANTED_FILES=(
 SCRATCH=$(mktemp -d)
 
 cleanup() {
-  for container in "${!IMAGES[@]}" migrate postgres redis; do
+  for container in "${!IMAGES[@]}" migrate reader postgres redis; do
     docker rm --force --volumes "${NAME}_$container" >/dev/null 2>&1 || true
   done
   docker volume rm --force "${NAME}_uploads" >/dev/null 2>&1 || true
@@ -231,7 +231,6 @@ wait_for web "reaches the API" refuses_strangers web 3001 /api/auth/sessions
 
 start ocr-worker \
   --volume "${NAME}_uploads:$UPLOADS:ro" \
-  --tmpfs /var/cache/tesseract:uid=1000 \
   --env WORKER_DATABASE_URL="$(database_url familia_worker_dev)" \
   --env REDIS_URL="$REDIS_URL" \
   --env LOCAL_STORAGE_ROOT="$UPLOADS"
@@ -261,6 +260,26 @@ for file in "$UPLOADS/check/upload.txt" "$UPLOADS/new.txt"; do
   fi
 done
 echo "ok: ocr-worker: cannot change uploads"
+
+# A photo that says "Lab report". No network at all: the language file and the rest of
+# Tesseract must be in the image.
+docker run --rm --name "${NAME}_reader" --network none "${LIMITS[@]}" \
+  --entrypoint node "${IMAGES[ocr-worker]}" --input-type=module --eval '
+  import { readInOwnProcess } from "./dist/reader.js";
+  process.execArgv = []; // not for the process that reads the photo
+  const photo = `
+    iVBORw0KGgoAAAANSUhEUgAAAOYAAAAuAQAAAAAUqljPAAAAy0lEQVR42u2UMQrCQBAAJ0fAFBb3
+    Ay0t9QMaf+I3hBRbCP7BxqeYH+gDRCJYWJ4oksglZxmJGlQEG6cd5ljYYz3Hc3JFHX/7Xbt/anN5
+    /eWi1to3p8q108wO0hP/Mg2r1qZFSrqKzSJH7tps7daclyO3idw4rlqlgUAbELlvm/gaLWE7Uh5v
+    zwywDR/bU217NAAt89EGjTUgSTIpHtkNgIlBqtt0lq7eNdw8brX7XpYOXIlVQNBRAXRHeqjwK23J
+    bVa2v/jP3v+q3HAFVBlpHAgTnsYAAAAASUVORK5CYII=`;
+  const { rawText } = await readInOwnProcess({
+    buffer: Buffer.from(photo, "base64"),
+    contentType: "image/png",
+  });
+  if (rawText.trim() !== "Lab report") throw new Error(`read "${rawText.trim()}"`);
+' || { echo "FAILED: ocr-worker cannot read a photo without a network" >&2; exit 1; }
+echo "ok: ocr-worker: reads a photo without a network"
 
 start notifier --env REDIS_URL="$REDIS_URL"
 wait_for notifier "connects to Redis" logged notifier "redis connected"

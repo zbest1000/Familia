@@ -65,22 +65,24 @@ export class CheckInsService {
     });
   }
 
-  async list(userId: string, limit = 30) {
-    return this.db.run(userId, (tx) =>
-      tx.checkIn.findMany({
+  async list(userId: string, limit: number, meta: { clientIp?: string | null }) {
+    return this.db.run(userId, async (tx) => {
+      await this.audit.writeOwnRead(userId, { kind: "check_in" }, meta.clientIp, tx);
+      return tx.checkIn.findMany({
         where: { userId },
         orderBy: { scoredAt: "desc" },
         take: limit,
-      }),
-    );
+      });
+    });
   }
 
-  async latest(userId: string) {
-    return this.db.run(userId, (tx) =>
-      tx.checkIn.findFirst({
+  async latest(userId: string, meta: { clientIp?: string | null }) {
+    return this.db.run(userId, async (tx) => {
+      await this.audit.writeOwnRead(userId, { kind: "check_in" }, meta.clientIp, tx);
+      return tx.checkIn.findFirst({
         where: { userId },
         orderBy: { scoredAt: "desc" },
-      }),
-    );
+      });
+    });
   }
 }

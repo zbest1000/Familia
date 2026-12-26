@@ -1,6 +1,7 @@
 // The second step with the keyboard only. After each step the focus is on what
 // comes next, never back at the top of the page.
 
+import { APP_NAME } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { APP_CODE, appCode, askForCode, control, signUp, test } from "./people";
@@ -39,7 +40,7 @@ test("setting up, replacing codes, turning off and signing in", async ({ page })
   await page.keyboard.type(await control("code", EMAIL));
   await page.keyboard.press("Enter");
 
-  await expect(page.getByRole("heading", { name: "1. Add FAMILIA" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: `1. Add ${APP_NAME}` })).toBeFocused();
   const key = (await page.getByTestId("setup-key").textContent()) ?? "";
   const secret = key.replaceAll(" ", "");
   const [recoveryCode = ""] = await page.getByRole("listitem").allTextContents();
@@ -51,7 +52,7 @@ test("setting up, replacing codes, turning off and signing in", async ({ page })
   await press(page, "Cancel");
   await expect(page.locator(":focus")).toContainText("The second step is off.");
   await press(page, "Set up the second step");
-  await expect(page.getByRole("heading", { name: "1. Add FAMILIA" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: `1. Add ${APP_NAME}` })).toBeFocused();
   const again = ((await page.getByTestId("setup-key").textContent()) ?? "").replaceAll(" ", "");
   expect(again).not.toBe(secret);
   while (!(await page.getByLabel("I saved these").evaluate((el) => el === document.activeElement)))

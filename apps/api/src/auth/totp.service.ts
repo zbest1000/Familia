@@ -4,7 +4,7 @@
 import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { t } from "@familia/copy";
+import { APP_NAME } from "@familia/copy";
 import { decryptField, encryptField, sha256 } from "@familia/crypto";
 import {
   type AuditEventType,
@@ -130,7 +130,7 @@ export class TotpService {
       return { setupId: id, recoveryCodes: await this.addRecoveryCodes(tx, credential, id) };
     });
     const text = base32(secret);
-    const uri = totpUri({ secret: text, issuer: t("en", "app.name"), account: me.email ?? "" });
+    const uri = totpUri({ secret: text, issuer: APP_NAME, account: me.email ?? "" });
     return { ...made, secret: text, uri };
   }
 

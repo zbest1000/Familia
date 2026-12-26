@@ -1,3 +1,7 @@
+// No reports to the makers of Next.js about builds or development. Set here because
+// turbo does not pass the variable on to `next build`.
+process.env.NEXT_TELEMETRY_DISABLED = "1";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -6,6 +10,8 @@ const nextConfig = {
   // with only the runtime deps it actually uses. The Dockerfile copies
   // that subtree (instead of node_modules) for a much smaller runtime image.
   output: "standalone",
+  // Node.js runs it before the server, so nothing imports it.
+  outputFileTracingIncludes: { "/*": ["./preload.mjs"] },
   typedRoutes: true,
   // ESLint runs separately via `pnpm lint` (with the workspace import resolver
   // properly configured). Skipping during `next build` keeps Next from

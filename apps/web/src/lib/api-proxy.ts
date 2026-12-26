@@ -3,6 +3,8 @@
 
 import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
 
+import { familyOn } from "@/lib/family";
+
 const MIN_SECRET_LENGTH = 32;
 
 export type ProxySettings = {
@@ -63,7 +65,6 @@ const ALLOWED = [
   "auth/signup/start",
   "auth/totp", // with auth/totp/undo, which works signed out
   "exports",
-  "family",
   "health/check-ins",
   "health/conditions",
   "health/medications",
@@ -73,13 +74,17 @@ const ALLOWED = [
   "web/auth",
 ];
 
+/** Only while family features are on. Otherwise these are unknown routes too. */
+const ALLOWED_WITH_FAMILY = [...ALLOWED, "family"];
+
 /** The API's path for a request to /api/*, or null if it may not be forwarded. */
 export function apiPath(pathname: string): string | null {
   // Plain segments only. With no dots, percent signs or empty segments, every
   // server reads the path the same way and it cannot climb out.
   const path = /^\/api(\/[A-Za-z0-9_/-]+)$/.exec(pathname)?.[1];
   if (!path || path.includes("//")) return null;
-  return ALLOWED.some((allowed) => `${path}/`.startsWith(`/${allowed}/`)) ? path : null;
+  const routes = familyOn() ? ALLOWED_WITH_FAMILY : ALLOWED;
+  return routes.some((allowed) => `${path}/`.startsWith(`/${allowed}/`)) ? path : null;
 }
 
 /** Whether this is where files are uploaded. */

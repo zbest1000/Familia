@@ -1,7 +1,6 @@
-import { z } from "zod";
-
 import { Iso8601, Uuid } from "./common.js";
 import { DisclosureMode } from "./consent.js";
+import { z } from "./zod.js";
 
 // See docs/13_API_STATE_MACHINES.md Â§3.
 

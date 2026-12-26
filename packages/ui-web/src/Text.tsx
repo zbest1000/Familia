@@ -48,8 +48,8 @@ export function Text({ emphasis = "primary", children, className, ...rest }: Tex
         {
           "text-zinc-900 dark:text-zinc-100": emphasis === "primary",
           "text-zinc-600 dark:text-zinc-400": emphasis === "secondary",
-          "text-zinc-400 dark:text-zinc-500": emphasis === "tertiary",
-          "text-red-700 dark:text-red-400": emphasis === "error",
+          "text-zinc-500": emphasis === "tertiary",
+          "text-red-700": emphasis === "error",
         },
         className,
       )}

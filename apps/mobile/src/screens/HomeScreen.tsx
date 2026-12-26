@@ -7,29 +7,30 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "reac
 
 import { api, clearSession } from "../lib/api";
 
-import type { Medication, User } from "@familia/domain";
+import type { Medication } from "@familia/domain";
 
 export function HomeScreen() {
-  const [me, setMe] = useState<User | null>(null);
+  const [me, setMe] = useState<Awaited<ReturnType<typeof api.me>> | null>(null);
   const [meds, setMeds] = useState<Medication[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [u, m] = await Promise.all([api.me(), api.listMedications()]);
-        setMe(u);
-        setMeds(m);
-      } catch (err) {
-        const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
-        if (status === 401) {
-          await clearSession();
-          return;
-        }
-        setError("Couldn't load your data right now.");
+  useEffect(() => void load(), []);
+
+  async function load() {
+    setFailed(false);
+    try {
+      const [u, m] = await Promise.all([api.me(), api.listMedications()]);
+      setMe(u);
+      setMeds(m);
+    } catch (err) {
+      const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
+      if (status === 401) {
+        await clearSession();
+        return;
       }
-    })();
-  }, []);
+      setFailed(true);
+    }
+  }
 
   async function onSignout() {
     try {
@@ -40,7 +41,7 @@ export function HomeScreen() {
     await clearSession();
   }
 
-  if (!me && !error) {
+  if (!meds && !failed) {
     return (
       <View
         style={{
@@ -55,7 +56,8 @@ export function HomeScreen() {
     );
   }
 
-  const activeMeds = (meds ?? []).filter(isCurrent);
+  // Null if they couldn't be loaded, which must not look like an empty list.
+  const activeMeds = meds?.filter(isCurrent);
 
   return (
     <ScrollView
@@ -65,57 +67,70 @@ export function HomeScreen() {
       <View
         style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
       >
-        <Text variant="h1">{me ? `Hello, ${me.firstName}` : "Today"}</Text>
+        <Text variant="h1">
+          {me ? t("en", "home.hello", { name: me.firstName }) : t("en", "nav.home")}
+        </Text>
         <Pressable onPress={() => void onSignout()}>
           <Text emphasis="tertiary" style={{ textDecorationLine: "underline" }}>
-            Sign out
+            {t("en", "action.signOut")}
           </Text>
         </Pressable>
       </View>
       <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        Welcome. Here&apos;s where today shows up.
+        {t("en", "home.intro")}
       </Text>
 
-      {error ? (
+      {failed ? (
         <Card style={{ marginTop: space.s5 }}>
-          <Text emphasis="secondary">{error}</Text>
+          <Text emphasis="secondary">{t("en", "home.loadFailed")}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void load()}
+            style={{ marginTop: space.s3 }}
+          >
+            <Text style={{ textDecorationLine: "underline" }}>{t("en", "page.tryAgain")}</Text>
+          </Pressable>
         </Card>
       ) : null}
 
       <View style={{ height: space.s5 }} />
 
       <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">Today&apos;s check-in</Text>
+        <Text variant="h3">{t("en", "home.checkIn")}</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          Take 30 seconds to log how you feel today.
+          {t("en", "home.checkInOnPhone")}
         </Text>
       </Card>
 
-      <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">Active medications ({activeMeds.length})</Text>
-        {activeMeds.length === 0 ? (
+      {activeMeds ? (
+        <Card style={{ marginBottom: space.s3 }}>
+          <Text variant="h3">{t("en", "home.medications", { count: activeMeds.length })}</Text>
+          {activeMeds.length === 0 ? (
+            <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
+              {t("en", "home.noMedicationsOnPhone")}
+            </Text>
+          ) : (
+            <View style={{ marginTop: space.s2 }}>
+              {activeMeds.slice(0, 5).map((m) => (
+                <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
+                  • {m.name}
+                  {m.doseText ? `  ·  ${m.doseText}` : ""}
+                  {marksOf(m)}
+                </Text>
+              ))}
+            </View>
+          )}
+        </Card>
+      ) : null}
+
+      {me?.familyEnabled ? (
+        <Card style={{ marginBottom: space.s3 }}>
+          <Text variant="h3">{t("en", "home.alerts")}</Text>
           <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-            No active medications. Add one from the Health tab.
+            {t("en", "home.alertsOnPhone")}
           </Text>
-        ) : (
-          <View style={{ marginTop: space.s2 }}>
-            {activeMeds.slice(0, 5).map((m) => (
-              <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
-                • {m.name}
-                {m.doseText ? `  ·  ${m.doseText}` : ""}
-                {marksOf(m)}
-              </Text>
-            ))}
-          </View>
-        )}
-      </Card>
-
-      <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">Recent alerts</Text>
-        <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          No alerts in your inbox.
-        </Text>
-      </Card>
+        </Card>
+      ) : null}
     </ScrollView>
   );
 }

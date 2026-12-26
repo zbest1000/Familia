@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { Card, Text } from "@familia/ui-web";
+import { Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -15,19 +15,21 @@ import {
 import { flushSync } from "react-dom";
 
 import { api, onUnauthorized } from "@/lib/api";
-import { useRefocus } from "@/lib/refocus";
+import { LoadFailed } from "@/lib/load-failed";
 
 import type { User } from "@familia/domain";
 
 type Session = {
   user: User;
+  /** Whether this site has family features. */
+  familyEnabled: boolean;
   /** Signs out and leaves. False if it failed, and the person is still signed in. */
   signOut: () => Promise<boolean>;
 };
 
 const SessionContext = createContext<Session | null>(null);
 
-/** Only inside RequireSession, so in every page under (app). */
+/** Only inside RequireSession, so in every page under (app) and (gated). */
 export function useSession(): Session {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useSession needs RequireSession around it");
@@ -42,14 +44,19 @@ export function useSession(): Session {
  * Browsers keep pages for the Back button as they were, with all their data. So a
  * page is emptied when it is left, and coming back to it starts with a new check.
  */
-export function RequireSession({ children }: { children: ReactNode }) {
+export function RequireSession({
+  familyEnabled,
+  children,
+}: {
+  familyEnabled: boolean;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [failed, setFailed] = useState(false);
   // Several requests can fail together, but only the first may leave.
   const leaving = useRef(false);
   const [hidden, setHidden] = useState(false);
-  const { area, refocus } = useRefocus<HTMLElement>();
 
   const leave = useCallback(
     (to: string) => {
@@ -105,23 +112,13 @@ export function RequireSession({ children }: { children: ReactNode }) {
   }, [leave]);
 
   if (hidden) return null;
-  if (user) return <SessionContext value={{ user, signOut }}>{children}</SessionContext>;
+  if (user) {
+    return <SessionContext value={{ user, familyEnabled, signOut }}>{children}</SessionContext>;
+  }
   return (
-    <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
+    <main className="mx-auto max-w-3xl px-4 py-8">
       {failed ? (
-        <Card>
-          <Text role="alert" emphasis="secondary">
-            {t("en", "session.loadFailed")}
-          </Text>
-          <button
-            type="button"
-            data-focus
-            onClick={() => void load().then(() => refocus())}
-            className="mt-3 py-1 text-sm underline"
-          >
-            {t("en", "action.tryAgain")}
-          </button>
-        </Card>
+        <LoadFailed message={t("en", "session.loadFailed")} onRetry={() => void load()} />
       ) : (
         <Text emphasis="secondary">{t("en", "state.loading")}</Text>
       )}

@@ -11,6 +11,7 @@
 FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 
 # ───────────────────────── builder ─────────────────────────
@@ -52,6 +53,7 @@ COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
 #   COPY --from=build /repo/apps/web/public ./apps/web/public
 
 ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
     PORT=3001 \
     HOSTNAME=0.0.0.0
 
@@ -62,4 +64,5 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD curl -fsS http://localhost:3001/ || exit 1
 
 ENTRYPOINT ["/usr/bin/tini","--"]
-CMD ["node","apps/web/server.js"]
+# preload.mjs comes with the standalone output. The server does not start without it.
+CMD ["node","--import","./apps/web/preload.mjs","apps/web/server.js"]

@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { PrismaClient } from "@prisma/client";
 import { Queue } from "bullmq";
+import IORedis from "ioredis";
 
 import { appCode } from "./app-code";
 import { createTestDb } from "./db";
@@ -107,12 +108,13 @@ async function main(): Promise<void> {
       api.kill("SIGTERM");
       await exited;
     }
-    const { hostname, port } = new URL(process.env.REDIS_URL ?? "redis://localhost:6379");
-    const queue = new Queue(queueName, {
-      connection: { host: hostname, port: Number(port || 6379) },
+    const redis = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", {
+      maxRetriesPerRequest: null,
     });
+    const queue = new Queue(queueName, { connection: redis });
     await queue.obliterate({ force: true });
     await queue.close();
+    await redis.quit();
     await rm(uploads, { recursive: true, force: true });
     await owner.$disconnect();
     await ses.close();

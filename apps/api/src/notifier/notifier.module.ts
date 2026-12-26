@@ -8,24 +8,14 @@
 
 import { Module, type OnModuleDestroy, type OnModuleInit, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Queue, type RedisOptions } from "bullmq";
+import { Queue } from "bullmq";
 import IORedis from "ioredis";
 
 import { ALERT_QUEUE, NOTIFIER_QUEUE_TOKEN, OCR_QUEUE, OCR_QUEUE_TOKEN } from "./notifier.tokens";
 
-function buildRedisOptions(url: string): RedisOptions {
-  const u = new URL(url);
-  const opts: RedisOptions = {
-    host: u.hostname,
-    port: Number.parseInt(u.port || "6379", 10),
-    username: u.username || undefined,
-    password: u.password || undefined,
-    maxRetriesPerRequest: null,
-    enableReadyCheck: false,
-  };
-  if (u.protocol === "rediss:") opts.tls = {};
-  return opts;
-}
+/** Takes all of the URL: the database number too, and TLS from rediss://. */
+const connect = (url: string) =>
+  new IORedis(url, { maxRetriesPerRequest: null, enableReadyCheck: false });
 
 // Both queues share one Redis connection (BullMQ best-practice).
 let connection: IORedis | null = null;
@@ -41,7 +31,7 @@ let ocrQueue: Queue | null = null;
         const url = config.get<string>("REDIS_URL", "redis://localhost:6379");
         const log = new Logger("NotifierQueue");
         if (!connection) {
-          connection = new IORedis(buildRedisOptions(url));
+          connection = connect(url);
           connection.on("connect", () => log.log(`redis connected (${new URL(url).hostname})`));
           connection.on("error", (e) => log.warn(`redis error: ${e.message}`));
         }
@@ -64,7 +54,7 @@ let ocrQueue: Queue | null = null;
         const url = config.get<string>("REDIS_URL", "redis://localhost:6379");
         const log = new Logger("OcrQueue");
         if (!connection) {
-          connection = new IORedis(buildRedisOptions(url));
+          connection = connect(url);
           connection.on("error", (e) => log.warn(`redis error: ${e.message}`));
         }
         // The worker reads the same variable: they must agree on the name.

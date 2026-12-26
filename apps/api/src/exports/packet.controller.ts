@@ -1,3 +1,4 @@
+import { t } from "@familia/copy";
 import { Body, Controller, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
@@ -14,8 +15,6 @@ const PacketDto = z.object({
   reason: z.string().max(200).optional(),
   includeMedications: z.boolean().optional(),
   includeConditions: z.boolean().optional(),
-  includeAllergies: z.boolean().optional(),
-  includeRecentEncounters: z.boolean().optional(),
 });
 
 @UseGuards(AuthGuard)
@@ -39,7 +38,7 @@ export class PacketController {
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="familia-packet-${new Date().toISOString().slice(0, 10)}.pdf"`,
+      `attachment; filename="${t("en", "packet.fileName", { date: new Date().toISOString().slice(0, 10) })}"`,
     );
     stream.pipe(res);
   }

@@ -1,0 +1,8 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "../../apps/api/prisma/**", "../../apps/api/tests/support/**"]
+    }
+  }
+}

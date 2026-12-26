@@ -244,7 +244,7 @@ export class FamiliaClient {
   }
 
   // ---- Users ----
-  async me(): Promise<User> {
+  async me(): Promise<User & { familyEnabled: boolean }> {
     return this.http.get("users/me").json();
   }
 
@@ -433,8 +433,6 @@ export class FamiliaClient {
     reason?: string;
     includeMedications?: boolean;
     includeConditions?: boolean;
-    includeAllergies?: boolean;
-    includeRecentEncounters?: boolean;
   }): Promise<Blob> {
     return this.http.post("exports/doctor-packet", { json: input ?? {} }).blob();
   }
@@ -518,7 +516,10 @@ export class FamiliaClient {
       eventId: string;
       eventType: string;
       subjectId: string;
-      actorUserId: string | null;
+      /** Whether the user did it. */
+      byMe: boolean;
+      /** Only with family features on. */
+      actorUserId?: string | null;
       targetUserId: string;
       fromState: string | null;
       toState: string | null;

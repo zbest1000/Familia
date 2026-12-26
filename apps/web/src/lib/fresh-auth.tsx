@@ -116,7 +116,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
       ref={dialog}
       aria-labelledby="fresh-title"
       onClose={() => answer(false)}
-      className="w-[calc(100%-2rem)] max-w-md rounded-xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-lg backdrop:bg-black/50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+      className="w-[calc(100%-2rem)] max-w-md rounded-xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-lg backdrop:bg-black/50"
     >
       <Heading level={2} id="fresh-title">
         {t("en", "fresh.title")}
@@ -136,7 +136,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
           data-focus
           disabled={busy}
           onClick={() => void sendCode()}
-          className="mt-4 w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          className="mt-4 w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {t("en", busy ? "fresh.sending" : "fresh.email.send")}
         </button>
@@ -157,12 +157,12 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide dark:border-zinc-700 dark:bg-zinc-900"
+            className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide"
           />
           <button
             type="submit"
             disabled={busy || !complete}
-            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             {t("en", busy ? "fresh.checking" : "action.confirm")}
           </button>

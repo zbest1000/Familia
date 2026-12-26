@@ -1,9 +1,11 @@
 "use client";
 
+import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 
 type InboxItem = {
   alertId: string;
@@ -19,6 +21,7 @@ type InboxItem = {
 
 export default function InboxPage() {
   const [items, setItems] = useState<InboxItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -26,30 +29,34 @@ export default function InboxPage() {
   }, []);
 
   async function load() {
+    setFailed(false);
     try {
       const data = (await api.listAlertInbox()) as InboxItem[];
       setItems(data);
     } catch {
-      setError("Couldn't load your inbox.");
+      setFailed(true);
     }
   }
 
   async function onAck(id: string) {
+    setError(null);
     try {
       await api.acknowledgeAlert(id);
       await load();
     } catch {
-      setError("Couldn't acknowledge.");
+      setError("Couldn't mark it as read. Try again.");
     }
   }
 
-  if (error) {
+  if (failed) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Heading level={1}>Inbox</Heading>
-        <Card className="mt-6">
-          <Text emphasis="secondary">{error}</Text>
-        </Card>
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "inbox.loadFailed")}
+          onRetry={() => void load()}
+        />
       </main>
     );
   }
@@ -75,6 +82,11 @@ export default function InboxPage() {
       <Text emphasis="secondary" className="mt-2">
         Family health updates sent to you. Take what&apos;s useful, leave what isn&apos;t.
       </Text>
+      {error ? (
+        <Text role="alert" emphasis="error" className="mt-4 text-sm">
+          {error}
+        </Text>
+      ) : null}
 
       {items.length === 0 ? (
         <Card className="mt-6">
@@ -94,9 +106,6 @@ export default function InboxPage() {
                 </Text>
               </div>
               <Text className="mt-2">{it.renderedMessage}</Text>
-              <Text emphasis="tertiary" className="mt-2 text-xs">
-                Status: {it.state}
-              </Text>
               {it.state !== "acknowledged" ? (
                 <button
                   onClick={() => void onAck(it.alertId)}

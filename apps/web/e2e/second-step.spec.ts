@@ -2,6 +2,7 @@
 
 import { readFile } from "node:fs/promises";
 
+import { APP_NAME_IN_FILES } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import {
@@ -75,9 +76,9 @@ test("turns the second step on, after confirming by email", async ({ page }, inf
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download the codes" }).click();
   // With the time, to tell it from an earlier one.
-  expect((await downloading).suggestedFilename()).toMatch(
-    /^familia-recovery-codes-\d{4}-\d\d-\d\d-\d{6}\.txt$/,
-  );
+  const name = (await downloading).suggestedFilename();
+  expect(name.startsWith(`${APP_NAME_IN_FILES}-recovery-codes-`)).toBe(true);
+  expect(name).toMatch(/-recovery-codes-\d{4}-\d\d-\d\d-\d{6}\.txt$/);
   const file = await readFile(await (await downloading).path(), "utf8");
   for (const code of recoveryCodes) expect(file).toContain(code);
 
@@ -156,7 +157,7 @@ test("makes a doctor packet after a code from the app", async ({ page }, info) =
   await page.getByRole("button", { name: "Generate PDF" }).click();
   const downloading = page.waitForEvent("download");
   await answerFreshCheck(page, recoveryCodes[2] ?? "");
-  expect((await downloading).suggestedFilename()).toMatch(/^familia-packet-.*\.pdf$/);
+  expect((await downloading).suggestedFilename()).toMatch(/^health-summary-.*\.pdf$/);
 });
 
 test("replaces the recovery codes, and turns off", async ({ page }, info) => {

@@ -59,13 +59,17 @@ export class VaultController {
   }
 
   @Get()
-  async list(@CurrentUser() me: RequestUser) {
-    return this.vault.list(me.userId);
+  async list(@CurrentUser() me: RequestUser, @Req() req: Request) {
+    return this.vault.list(me.userId, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Get(":id")
-  async detail(@CurrentUser() me: RequestUser, @Param("id", new ParseUUIDPipe()) id: string) {
-    return this.vault.getDetail(me.userId, id);
+  async detail(
+    @CurrentUser() me: RequestUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.vault.getDetail(me.userId, id, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Post(":id/extraction/accept")

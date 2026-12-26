@@ -1,3 +1,4 @@
+import { t } from "@familia/copy";
 import { color, radius, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
@@ -24,32 +25,39 @@ const SYMPTOMS = [
   "insomnia",
 ];
 
+/** Undefined until the person answers. */
+type Answer = number | undefined;
+
 function Slider({
   label,
   value,
   onChange,
 }: {
   label: string;
-  value: number;
-  onChange: (n: number) => void;
+  value: Answer;
+  onChange: (answer: Answer) => void;
 }) {
   return (
     <View style={{ marginTop: space.s4 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Text variant="bodySmall">{label}</Text>
         <Text variant="bodySmall" emphasis="secondary">
-          {value}/10
+          {value ? `${value}/10` : t("en", "checkin.notAnswered")}
         </Text>
       </View>
       <View style={{ flexDirection: "row", marginTop: space.s2, gap: space.s1 }}>
         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
           <Pressable
             key={n}
-            onPress={() => onChange(n)}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}: ${n} of 10`}
+            // The same answer again takes it back.
+            onPress={() => onChange(n === value ? undefined : n)}
             style={[
               styles.dot,
               {
-                backgroundColor: n <= value ? color.light.textPrimary : color.light.borderSubtle,
+                backgroundColor:
+                  n <= (value ?? 0) ? color.light.textPrimary : color.light.borderSubtle,
               },
             ]}
           />
@@ -60,10 +68,10 @@ function Slider({
 }
 
 export function CheckInScreen() {
-  const [physical, setPhysical] = useState(6);
-  const [mental, setMental] = useState(6);
-  const [energy, setEnergy] = useState(6);
-  const [pain, setPain] = useState(2);
+  const [physical, setPhysical] = useState<Answer>();
+  const [mental, setMental] = useState<Answer>();
+  const [energy, setEnergy] = useState<Answer>();
+  const [pain, setPain] = useState<Answer>();
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [freeText, setFreeText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,9 +109,7 @@ export function CheckInScreen() {
       >
         <Text variant="h1">Saved</Text>
         <Card style={{ marginTop: space.s4 }}>
-          <Text emphasis="secondary">
-            Logged. We&apos;ll surface patterns in your next weekly summary.
-          </Text>
+          <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
           <Pressable
             onPress={() => setDone(false)}
             style={[styles.primary, { marginTop: space.s4 }]}
@@ -122,7 +128,7 @@ export function CheckInScreen() {
     >
       <Text variant="h1">Today&apos;s check-in</Text>
       <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        30 seconds. How are you today?
+        {t("en", "checkin.intro")}
       </Text>
 
       <Card style={{ marginTop: space.s4 }}>

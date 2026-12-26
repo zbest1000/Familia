@@ -57,14 +57,15 @@ export class WearablesService {
     return { count: samples.length };
   }
 
-  async summary(userId: string, daysBack = 7) {
+  async summary(userId: string, daysBack: number, meta: { clientIp?: string | null }) {
     const since = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
-    const rows = await this.db.run(userId, (tx) =>
-      tx.wearableSample.findMany({
+    const rows = await this.db.run(userId, async (tx) => {
+      await this.audit.writeOwnRead(userId, { kind: "wearable_samples" }, meta.clientIp, tx);
+      return tx.wearableSample.findMany({
         where: { userId, capturedAt: { gte: since } },
         orderBy: { capturedAt: "asc" },
-      }),
-    );
+      });
+    });
 
     const byMetric = new Map<
       string,

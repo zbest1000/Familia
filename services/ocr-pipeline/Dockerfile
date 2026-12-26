@@ -90,13 +90,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/*
 
 # Uploads without S3, shared with the API, which runs as the same user
-RUN install -d -o node -g node -m 0750 /var/familia/uploads /var/cache/tesseract
+RUN install -d -o node -g node -m 0750 /var/familia/uploads
 
 # Pull only the deploy bundle from the builder
 COPY --from=build /deploy /app
 
-# tesseract.js keeps its downloaded language model in the working directory
-WORKDIR /var/cache/tesseract
+WORKDIR /app
 
 # Run as non-root
 USER node
@@ -106,4 +105,4 @@ ENV NODE_ENV=production \
 
 # tini PID 1 → clean signal handling for SIGTERM during pod eviction
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["node", "/app/dist/index.js"]
+CMD ["node", "dist/index.js"]
