@@ -364,7 +364,7 @@ Import sits behind one internal interface so the provider can change without tou
 
 **Working name:** the public name is read from one place in the shared copy package. Internal package names stay `@familia/*`.
 
-**Family [call]:** hide family, invites, alerts and inbox from navigation behind a setting that is off by default. Code and data stay. Accept links show "Sharing is not available yet".
+**Family** (changed by the owner on 2026-12-26): shown by default, as its own part of the app. One setting can still turn it off; the app then says "Sharing is not available yet" on invite links.
 
 ## 10. Errors and edge cases
 
@@ -387,7 +387,7 @@ Import sits behind one internal interface so the provider can change without tou
 
 ## 12. Delivery order
 
-1. Security, sessions, account protection, FHIR mapping and test foundation; hide family
+1. Security, sessions, account protection, FHIR mapping and test foundation; family visible, without sharing
 2. New layout, onboarding, health profile, allergies, vaccines
 3. Checkups
 4. Care team, appointments, medication schedules, wellness reminders
@@ -400,7 +400,7 @@ Each step is releasable to testers with synthetic data. No real health data befo
 
 - A new adult can complete onboarding on a phone browser and see a sourced checkup list in under five minutes.
 - Every item in section 7 works on phone and desktop browsers.
-- The defects in section 6 are fixed, or for family sharing, hidden.
+- The defects in section 6 are fixed. Family is visible and promises no sharing until sharing works.
 - All tests in section 11 pass in CI.
 
 ## 14. Open for the owner
