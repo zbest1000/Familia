@@ -128,6 +128,29 @@ export function contradictsDose({ text, doseAndRate, route }: Dosage): boolean {
   return quantity?.value !== undefined && !readDosage(text, quantity, route);
 }
 
+/**
+ * Whether the text can only be read as another amount than the coded one: "10 mg" beside
+ * 20 mg or 10 g. False if we can't read all of it, or can't compare the two, such as
+ * tablets with milligrams. `contradictsDose` asks a person about those, but a person who
+ * wrote both must not be refused for them.
+ */
+export function statesOtherDose(text: string, value: number, unit: string): boolean {
+  const coded = { value, unit: readUnit(unit) };
+  const tokens = toTokens(text);
+  return tokens.some((_, i) => {
+    const { value: written, unit: word } = readAmount(tokens.slice(i));
+    const amount = { value: written, unit: readUnit(word) };
+    // A number alone can only be meant in the coded unit.
+    if (word === "") amount.unit = coded.unit;
+    const isOther = amount.unit.kind === coded.unit.kind && !isSameAmount(amount, coded);
+    return (
+      isOther &&
+      !Number.isNaN(written) &&
+      Boolean(readDosage(text, { value: written, unit: word }, "any")?.includes("amount"))
+    );
+  });
+}
+
 const NUMBER_WORDS = "one two three four five six seven eight nine ten".split(" ");
 const ARTICLES = ["a", "an"];
 const HALVES = ["half", "½", "1/2"];
@@ -248,7 +271,7 @@ function isSameToken(one: string, other: string): boolean {
 function readDosage(
   text: string | undefined,
   quantity: Quantity,
-  route: Dosage["route"],
+  route: Dosage["route"] | "any",
 ): Part[] | undefined {
   if (isTooLong(text)) return undefined;
   const tokens = toTokens(text);
@@ -277,18 +300,29 @@ function findPhrases(tokens: string[]): Found[] {
   ).map(({ parts, words }) => ({ parts, length: words.length }));
 }
 
-function findRoute(tokens: string[], route: Dosage["route"]): Found[] {
+function findRoute(tokens: string[], route: Dosage["route"] | "any"): Found[] {
   const read = readRoute(tokens);
   if (read)
-    return allowsRoute(route, read.route) ? [{ parts: ["route"], length: read.length }] : [];
-  return tokens[0] === "inject" && allowsInjection(route) ? [{ parts: ["verb"], length: 1 }] : [];
+    return route === "any" || allowsRoute(route, read.route)
+      ? [{ parts: ["route"], length: read.length }]
+      : [];
+  return tokens[0] === "inject" && (route === "any" || allowsInjection(route))
+    ? [{ parts: ["verb"], length: 1 }]
+    : [];
 }
 
-/** The coded amount, if the tokens start with it: "10 mg", "a tablet", "half of a tablet". */
-function findDose(tokens: string[], quantity: Quantity): Found[] {
-  if (quantity.value === undefined || quantity.comparator || isUnitUnclear(quantity)) return [];
-  const words = tokens.slice(0, 5).map((token) => token.toLowerCase());
-  const [first = "", second = "", third = ""] = words;
+type Amount = { value: number; unit: Unit };
+
+function isSameAmount(one: Amount, other: Amount): boolean {
+  const [a, b] = [one.value * one.unit.size, other.value * other.unit.size];
+  return one.unit.kind === other.unit.kind && Math.abs(a - b) <= Math.abs(b) * 1e-9;
+}
+
+/** The amount that the tokens start with. The value is NaN if they start with none. */
+function readAmount(tokens: string[]): { value: number; unit: string; length: number } {
+  const [first = "", second = "", third = ""] = tokens
+    .slice(0, 3)
+    .map((token) => token.toLowerCase());
   let length = 1;
   if (HALVES.includes(first)) {
     if (ARTICLES.includes(second)) length = 2;
@@ -296,14 +330,23 @@ function findDose(tokens: string[], quantity: Quantity): Found[] {
   } else if (second === "-") {
     length = 2; // "10-mg".
   }
+  return { value: readNumber(first), unit: tokens.at(length) ?? "", length: length + 1 };
+}
+
+/** The coded amount, if the tokens start with it: "10 mg", "a tablet", "half of a tablet". */
+function findDose(tokens: string[], quantity: Quantity): Found[] {
+  if (quantity.value === undefined || quantity.comparator || isUnitUnclear(quantity)) return [];
+  const { value, unit, length } = readAmount(tokens);
   const ours = readUnit(quantity.unit ?? quantity.code ?? "");
-  const theirs = readUnit(tokens.at(length) ?? "");
-  const [a, b] = [readNumber(first) * theirs.size, quantity.value * ours.size];
-  const isSame = theirs.kind === ours.kind && Math.abs(a - b) <= Math.abs(b) * 1e-9;
+  const isSame = isSameAmount(
+    { value, unit: readUnit(unit) },
+    { value: quantity.value, unit: ours },
+  );
   if (!isSame) return [];
   // "10 mg tablet" is one tablet. "10 mg tablets" may be more.
-  const isOneOfThem = ours.isMeasure && ["tablet", "capsule"].includes(words.at(length + 1) ?? "");
-  return [{ parts: ["amount"], length: length + (isOneOfThem ? 2 : 1) }];
+  const isOneOfThem =
+    ours.isMeasure && ["tablet", "capsule"].includes(tokens.at(length)?.toLowerCase() ?? "");
+  return [{ parts: ["amount"], length: length + (isOneOfThem ? 1 : 0) }];
 }
 
 /**
