@@ -39,6 +39,11 @@ export const ConfirmTotpDto = z.object({
 });
 export type ConfirmTotpDto = z.infer<typeof ConfirmTotpDto>;
 
+export const UseRecoveryCodesDto = z.object({ setId: z.uuid() });
+
+/** Any text: a link that was cut off gets the same answer as one that has ended. */
+export const UndoSecondStepDto = z.object({ token: z.string() });
+
 /** `totp` also takes a recovery code. */
 export const FreshAuthDto = z.discriminatedUnion("method", [
   z.object({ method: z.literal("totp"), code: SecondStepCode }),

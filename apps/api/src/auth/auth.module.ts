@@ -14,7 +14,7 @@ import { JwtService } from "./jwt.service";
 import { OtpService } from "./otp.service";
 import { SessionService } from "./session.service";
 import { SessionsController } from "./sessions.controller";
-import { TotpController } from "./totp.controller";
+import { TotpController, UndoSecondStepController } from "./totp.controller";
 import { TotpService } from "./totp.service";
 import { WebSessionController } from "./web-session.controller";
 
@@ -25,6 +25,7 @@ import { WebSessionController } from "./web-session.controller";
     WebSessionController,
     SessionsController,
     TotpController,
+    UndoSecondStepController,
     FreshAuthController,
   ],
   providers: [

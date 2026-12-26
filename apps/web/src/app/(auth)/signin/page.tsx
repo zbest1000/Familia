@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { useRefocus } from "@/lib/refocus";
 import { safeNext } from "@/lib/safe-next";
 
 type Mode = "email" | "code" | "secondStep";
@@ -30,6 +31,7 @@ function SignInForm() {
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   async function onSubmitEmail(e: FormEvent) {
     e.preventDefault();
@@ -47,6 +49,7 @@ function SignInForm() {
       );
     } finally {
       setBusy(false);
+      refocus();
     }
   }
 
@@ -68,6 +71,7 @@ function SignInForm() {
       setError("That code didn't work. Try again, or request a new one.");
     } finally {
       setBusy(false);
+      refocus();
     }
   }
 
@@ -80,12 +84,13 @@ function SignInForm() {
       await api.webFinishSignin({ challengeId, code });
       router.push(next);
     } catch (err) {
-      const problem = await secondStepProblem(err);
+      const problem = await secondStepProblem(err, code);
       if (problem === "sign_in_again") startAgain();
       else setCode("");
       setError(t("en", `secondStep.problem.${problem}`));
     } finally {
       setBusy(false);
+      refocus();
     }
   }
 
@@ -94,13 +99,14 @@ function SignInForm() {
     setCode("");
     setChallengeId(null);
     setError(null);
+    refocus();
   }
 
   const secondStep = mode === "secondStep";
   const codeComplete = (secondStep ? SecondStepCode : SignInCode).safeParse(code).success;
 
   return (
-    <main className="mx-auto max-w-md px-4 py-16">
+    <main ref={area} className="mx-auto max-w-md px-4 py-16">
       <Heading level={1}>Welcome back</Heading>
       <Text emphasis="secondary" className="mt-2">
         {secondStep
@@ -122,6 +128,7 @@ function SignInForm() {
             </label>
             <input
               id="email"
+              data-focus
               name="email"
               type="email"
               inputMode="email"
@@ -152,6 +159,7 @@ function SignInForm() {
             </label>
             <input
               id="code"
+              data-focus
               name="code"
               autoCapitalize="characters"
               autoCorrect="off"
@@ -180,7 +188,7 @@ function SignInForm() {
         )}
 
         {error ? (
-          <Text role="alert" emphasis="secondary" className="mt-3 text-sm text-red-600">
+          <Text role="alert" emphasis="error" className="mt-3 text-sm">
             {error}
           </Text>
         ) : null}

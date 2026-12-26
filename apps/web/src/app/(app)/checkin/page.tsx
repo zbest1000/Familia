@@ -154,7 +154,7 @@ export default function CheckInPage() {
           </div>
 
           {error ? (
-            <Text emphasis="secondary" className="text-sm text-red-600">
+            <Text emphasis="error" className="text-sm">
               {error}
             </Text>
           ) : null}

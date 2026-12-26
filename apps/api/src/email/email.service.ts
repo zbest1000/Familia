@@ -12,7 +12,7 @@ import { ConfigService } from "@nestjs/config";
 import { mustBeSafe } from "../common/environment";
 import { webOrigins } from "../common/web-origins";
 
-export type SecondStepChange = "on" | "off" | "codes";
+export type SecondStepChange = "off" | "codes" | "undone" | "guessed";
 
 const CODE_COPY = {
   signup: ["email.signupCode.subject", "email.code.body"],
@@ -21,9 +21,10 @@ const CODE_COPY = {
 } as const;
 
 const SECOND_STEP_COPY = {
-  on: ["email.secondStepOn.subject", "email.secondStepOn.body"],
   off: ["email.secondStepOff.subject", "email.secondStepOff.body"],
   codes: ["email.recoveryCodes.subject", "email.recoveryCodes.body"],
+  undone: ["email.secondStepUndone.subject", "email.secondStepUndone.body"],
+  guessed: ["email.secondStepGuessed.subject", "email.secondStepGuessed.body"],
 } as const;
 
 type SendInput = {
@@ -53,6 +54,7 @@ export class EmailService implements OnModuleInit {
   private ses: SESv2Client | null = null;
   private fromAddress = "";
   private printCodes = false;
+  private website = "";
   private sessionsLink = "";
 
   constructor(private readonly config: ConfigService) {}
@@ -64,7 +66,8 @@ export class EmailService implements OnModuleInit {
       throw new Error("Refusing to start: DEV_PRINT_OTP=1 writes sign-in codes to the logs");
     }
 
-    this.sessionsLink = `${webOrigins(this.config)[0]}/me/sessions`;
+    this.website = webOrigins(this.config)[0] ?? "";
+    this.sessionsLink = `${this.website}/me/sessions`;
 
     const region = this.config.get<string>("SES_REGION", "");
     const accessKeyId = this.config.get<string>("AWS_ACCESS_KEY_ID", "");
@@ -151,7 +154,17 @@ export class EmailService implements OnModuleInit {
     });
   }
 
-  /** The second sign-in step, or its recovery codes, changed. Never throws. */
+  /**
+   * The second step was turned on. The token is in the fragment, which browsers
+   * send to nobody: not in the request, and not in a Referer. Never throws.
+   */
+  async notifySecondStepOn(args: { to: string; undoToken: string }): Promise<void> {
+    await this.notify(args.to, "email.secondStepOn.subject", "email.secondStepOn.body", {
+      undoLink: `${this.website}/undo-second-step#${args.undoToken}`,
+    });
+  }
+
+  /** Something else about the second step that the owner needs to know. Never throws. */
   async notifySecondStep(args: { to: string; change: SecondStepChange }): Promise<void> {
     const [subject, body] = SECOND_STEP_COPY[args.change];
     await this.notify(args.to, subject, body, {});

@@ -10,17 +10,24 @@ CREATE TABLE "TotpCredential" (
   "secretEnc" TEXT NOT NULL,
   "confirmedAt" TIMESTAMP(3),
   "lastUsedStep" INTEGER,
+  -- The recovery codes that work. Others wait until the person has saved them.
+  "codeSetId" TEXT,
+  -- For the link in the email that says it was turned on.
+  "undoTokenHash" TEXT,
+  "undoExpiresAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
   CONSTRAINT "TotpCredential_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX "TotpCredential_userId_key" ON "TotpCredential"("userId");
+CREATE UNIQUE INDEX "TotpCredential_undoTokenHash_key" ON "TotpCredential"("undoTokenHash");
 ALTER TABLE "TotpCredential" ADD CONSTRAINT "TotpCredential_userId_fkey"
   FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 CREATE TABLE "RecoveryCode" (
   "id" TEXT NOT NULL,
   "userId" TEXT NOT NULL,
+  "setId" TEXT NOT NULL,
   "codeHash" TEXT NOT NULL,
   "usedAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

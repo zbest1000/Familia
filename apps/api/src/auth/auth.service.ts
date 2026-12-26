@@ -204,6 +204,11 @@ export class AuthService {
         const challengeId = await this.totp.startSignIn(tx, user.id, meta.ipAddress);
         return { secondStep: true as const, challengeId };
       }
+      // Undoing the second step ends emailed codes, this one too if it was waiting.
+      const stillGood = await tx.authChallenge.count({
+        where: { id: dto.challengeId, expiresAt: { gt: new Date() } },
+      });
+      if (stillGood === 0) throw new UnauthorizedException(INVALID_CODE);
       return this.issueAndCheckDevice(tx, user, meta, issue);
     });
     return "secondStep" in result ? result : this.signedIn(user, meta, result);
@@ -336,10 +341,12 @@ export class AuthService {
 
   async signout(args: { sessionId: string; userId: string; ipAddress?: string | null }) {
     await this.db.$transaction(async (tx) => {
-      await tx.session.update({
-        where: { id: args.sessionId },
+      await lockPerson(tx, args.userId);
+      const { count } = await tx.session.updateMany({
+        where: { id: args.sessionId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      if (count === 0) return; // ended while this waited
       await this.audit.write(
         {
           eventType: "auth.signed_out",

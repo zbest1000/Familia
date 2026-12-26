@@ -9,9 +9,10 @@ import {
   secondStepProblem,
 } from "@familia/sdk";
 import { Heading, Text } from "@familia/ui-web";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useRefocus } from "@/lib/refocus";
 import { useSession } from "@/lib/session";
 
 type Question = { method: FreshAuthMethod; answer: (confirmed: boolean) => void };
@@ -20,7 +21,8 @@ type Question = { method: FreshAuthMethod; answer: (confirmed: boolean) => void 
  * For actions that the API allows only shortly after the person proved who they
  * are. `withFreshAuth` runs one, and if the API refuses, asks for a code and runs
  * it again. It gives null if the person cancels, and throws other errors. Put
- * `freshAuthDialog` anywhere in the page.
+ * `freshAuthDialog` anywhere in the page, and call `refocus` (lib/refocus) at the
+ * end: the control that had the focus was disabled meanwhile.
  */
 export function useFreshAuth(): {
   withFreshAuth: <T>(action: () => Promise<T>) => Promise<{ result: T } | null>;
@@ -50,7 +52,7 @@ export function useFreshAuth(): {
 
 function FreshAuthDialog({ method: firstMethod, answer }: Question) {
   const { user } = useSession();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { area: dialog, refocus } = useRefocus<HTMLDialogElement>();
   const [method, setMethod] = useState(firstMethod);
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -58,7 +60,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
   const [error, setError] = useState<string | null>(null);
 
   // Keeps the focus inside, and makes Escape cancel.
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => dialog.current?.showModal(), [dialog]);
 
   const needsEmail = method === "email" && !challengeId;
   const complete = (method === "totp" ? SecondStepCode : SignInCode).safeParse(code).success;
@@ -77,6 +79,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
       setError(other ? null : await explain(err));
     } finally {
       setBusy(false);
+      refocus();
     }
   }
 
@@ -100,7 +103,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
         answer(true);
       },
       async (err) => {
-        const problem = await secondStepProblem(err);
+        const problem = await secondStepProblem(err, code);
         return method === "email" && problem !== "unknown"
           ? t("en", "fresh.email.wrongCode")
           : t("en", `secondStep.problem.${problem}`);
@@ -130,6 +133,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
       {needsEmail ? (
         <button
           type="button"
+          data-focus
           disabled={busy}
           onClick={() => void sendCode()}
           className="mt-4 w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
@@ -145,6 +149,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
           </label>
           <input
             id="fresh-code"
+            data-focus
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
@@ -165,7 +170,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
       )}
 
       {error ? (
-        <Text role="alert" className="mt-3 text-sm text-red-600">
+        <Text role="alert" emphasis="error" className="mt-3 text-sm">
           {error}
         </Text>
       ) : null}

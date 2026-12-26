@@ -54,6 +54,9 @@ async function main(): Promise<void> {
         const texts = ses.requests.filter((r) => r.to === email).map((r) => r.text);
         return texts.map(emailedCode).filter(Boolean).at(-1) ?? "";
       }
+      if (url.pathname === "/emails") {
+        return JSON.stringify(ses.requests.filter((r) => r.to === email));
+      }
       if (url.pathname === "/guessed") {
         // As after many wrong guesses: the next code is a long one.
         await owner.authChallenge.create({

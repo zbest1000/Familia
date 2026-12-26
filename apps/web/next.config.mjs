@@ -41,6 +41,12 @@ const nextConfig = {
           },
         ],
       },
+      {
+        // Its address holds a secret at first. The page's own requests still say
+        // where they come from, because scripts send Origin in every case.
+        source: "/undo-second-step",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
 };

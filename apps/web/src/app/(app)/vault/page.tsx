@@ -116,7 +116,7 @@ export default function VaultPage() {
             {busy ? "Uploading…" : "Upload"}
           </button>
           {error ? (
-            <Text emphasis="secondary" className="text-sm text-red-600">
+            <Text emphasis="error" className="text-sm">
               {error}
             </Text>
           ) : null}

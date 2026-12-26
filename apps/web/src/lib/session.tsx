@@ -12,6 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { api, onUnauthorized } from "@/lib/api";
 
@@ -36,6 +37,9 @@ export function useSession(): Session {
  * Shows a page only to someone who is signed in. Anyone else goes to the sign-in
  * page once, now or as soon as any later request finds that the session ended,
  * and comes back here afterwards. Pages need no check of their own.
+ *
+ * Browsers keep pages for the Back button as they were, with all their data. So a
+ * page is emptied when it is left, and coming back to it starts with a new check.
  */
 export function RequireSession({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -63,8 +67,26 @@ export function RequireSession({ children }: { children: ReactNode }) {
       if (sessionEnded) query.set("reason", "signed-out");
       leave(`/signin?${query}`);
     });
-    api.me().then(setUser, () => setFailed(true));
-    return stop;
+    const load = () => void api.me().then(setUser, () => setFailed(true));
+    const onHide = (e: PageTransitionEvent) => {
+      // At once: the browser keeps the page as it is when this returns.
+      if (e.persisted) flushSync(() => setUser(null));
+    };
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      leaving.current = false;
+      setHidden(false);
+      setFailed(false);
+      load();
+    };
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    load();
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
+      stop();
+    };
   }, [leave]);
 
   const signOut = useCallback(async () => {

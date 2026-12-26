@@ -48,13 +48,16 @@ model AuthChallenge {
 // The authenticator app of someone who uses the second sign-in step, which is on
 // once this is confirmed. The secret is encrypted.
 model TotpCredential {
-  id           String    @id @default(uuid())
-  userId       String    @unique
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  secretEnc    String
-  confirmedAt  DateTime?
-  lastUsedStep Int? // no code for this 30-second window or an earlier one works again
-  createdAt    DateTime  @default(now())
+  id            String    @id @default(uuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretEnc     String
+  confirmedAt   DateTime?
+  lastUsedStep  Int? // no code for this 30-second window or an earlier one works again
+  codeSetId     String? // the recovery codes that work, by their setId
+  undoTokenHash String?   @unique // for the link in the email that it was turned on
+  undoExpiresAt DateTime?
+  createdAt     DateTime  @default(now())
 }
 
 // Each works once in place of the app. Stored hashed.
@@ -62,6 +65,7 @@ model RecoveryCode {
   id        String    @id @default(uuid())
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  setId     String // codes that were made together
   codeHash  String    @unique
   usedAt    DateTime?
   createdAt DateTime  @default(now())

@@ -111,17 +111,17 @@ it("never logs the code, email body or a condition name", async () => {
 
     // The second step: its secret, its codes and the new-device email.
     const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);
-    const { body: on } = await post(
+    await post(
       "/auth/totp/confirm",
       { setupId: setup.setupId, code: appCode(setup.secret) },
       bearer,
-    ).expect(200);
+    ).expect(204);
     const signin = await post("/auth/signin/start", { email: EMAIL }).expect(200);
     const first = await post("/auth/signin/verify", {
       challengeId: signin.body.challengeId,
       code: ses.lastCode(),
     }).expect(200);
-    const [recovery = ""] = on.recoveryCodes as string[];
+    const [recovery = ""] = setup.recoveryCodes as string[];
     await post("/auth/signin/second-step", {
       challengeId: first.body.challengeId,
       code: recovery,
@@ -129,8 +129,16 @@ it("never logs the code, email body or a condition name", async () => {
     await vi.waitFor(() =>
       expect(ses.requests.filter((r) => r.subject.includes("new device"))).toHaveLength(1),
     );
-    secrets.push(setup.secret, setup.uri, ...(on.recoveryCodes as string[]));
-    secrets.push(...(on.recoveryCodes as string[]).map((c) => c.replaceAll("-", "")));
+    secrets.push(setup.secret, setup.uri, ...(setup.recoveryCodes as string[]));
+    secrets.push(...(setup.recoveryCodes as string[]).map((c) => c.replaceAll("-", "")));
+
+    // The link that undoes it: used, and then refused.
+    const link = ses.requests.map((r) => /undo-second-step#([\w-]+)/.exec(r.text)?.[1]);
+    const token = link.find(Boolean) ?? "";
+    expect(token).toHaveLength(43);
+    secrets.push(token);
+    await post("/auth/totp/undo", { token }).expect(204);
+    await post("/auth/totp/undo", { token }).expect(400);
 
     await post("/auth/signin/start", { email: "zebra-nobody@example.com" }).expect(200);
     // The email service's error names the address.

@@ -98,11 +98,15 @@ export function signInFlow(app: INestApplication, ses: FakeSes) {
   /** Turns the second step on for a session that was just signed in. */
   async function turnOn(as: Credential): Promise<{ secret: string; recoveryCodes: string[] }> {
     const setup = await send("post", "/auth/totp/setup", as).expect(200);
-    const { setupId, secret } = setup.body as { setupId: string; secret: string };
-    const res = await send("post", "/auth/totp/confirm", as)
+    const { setupId, secret, recoveryCodes } = setup.body as {
+      setupId: string;
+      secret: string;
+      recoveryCodes: string[];
+    };
+    await send("post", "/auth/totp/confirm", as)
       .send({ setupId, code: appCode(secret) })
-      .expect(200);
-    return { secret, recoveryCodes: res.body.recoveryCodes };
+      .expect(204);
+    return { secret, recoveryCodes };
   }
 
   return {

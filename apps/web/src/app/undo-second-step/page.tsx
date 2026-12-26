@@ -1,0 +1,97 @@
+"use client";
+
+import { t } from "@familia/copy";
+import { isProblem } from "@familia/sdk";
+import { Card, Heading, Text } from "@familia/ui-web";
+import { useEffect, useRef, useState } from "react";
+
+import { api } from "@/lib/api";
+import { useRefocus } from "@/lib/refocus";
+
+type State = "reading" | "ready" | "done" | "ended";
+
+/**
+ * Behind the link in the email that the second step is on, for someone who did not
+ * turn it on. Works signed out. Opening it changes nothing, because mail programs
+ * open links by themselves: only the button does.
+ */
+export default function UndoSecondStepPage() {
+  const [state, setState] = useState<State>("reading");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
+  // Only here. Never store it, and never put it back in the address.
+  const token = useRef("");
+
+  useEffect(() => {
+    const read = () => {
+      const given = window.location.hash.slice(1);
+      if (given) {
+        token.current = given;
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+      setState(token.current ? "ready" : "ended");
+    };
+    read();
+    // Another link opened in this tab changes only the part after the #.
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+
+  async function onUndo() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.undoSecondStep(token.current);
+      token.current = "";
+      setState("done");
+    } catch (err) {
+      if (await isProblem(err, "link_ended")) setState("ended");
+      else setError(t("en", "undo.failed"));
+    } finally {
+      setBusy(false);
+      refocus();
+    }
+  }
+
+  return (
+    <main ref={area} className="mx-auto max-w-md px-4 py-16">
+      <Heading level={1}>{t("en", "undo.title")}</Heading>
+      {state === "ready" ? (
+        <Card className="mt-6 flex flex-col items-start gap-3">
+          <Text>{t("en", "undo.intro")}</Text>
+          <Text>{t("en", "undo.does")}</Text>
+          <Text>{t("en", "undo.emailFirst")}</Text>
+          <button
+            type="button"
+            data-focus
+            disabled={busy}
+            onClick={() => void onUndo()}
+            className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {t("en", "undo.button")}
+          </button>
+          {error ? (
+            <Text role="alert" emphasis="error" className="text-sm">
+              {error}
+            </Text>
+          ) : null}
+          <Text emphasis="secondary" className="text-sm">
+            {t("en", "undo.wasYou")}
+          </Text>
+        </Card>
+      ) : null}
+      {state === "done" || state === "ended" ? (
+        <Card className="mt-6 flex flex-col items-start gap-3">
+          <Text data-focus tabIndex={-1} className="outline-none">
+            <strong>{t("en", state === "done" ? "undo.done" : "undo.ended")}</strong>
+          </Text>
+          <Text>{t("en", state === "done" ? "undo.next" : "undo.endedWhy")}</Text>
+          <a href="/signin" className="py-1 underline">
+            {t("en", "undo.signIn")}
+          </a>
+        </Card>
+      ) : null}
+    </main>
+  );
+}

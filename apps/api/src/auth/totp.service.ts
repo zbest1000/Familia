@@ -1,11 +1,11 @@
 // The optional second sign-in step: an authenticator app, with recovery codes.
 // Never log or return a secret or a code, except once, to the person who sets it up.
 
-import { createHmac, randomBytes, randomInt } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { t } from "@familia/copy";
-import { decryptField, encryptField } from "@familia/crypto";
+import { decryptField, encryptField, sha256 } from "@familia/crypto";
 import {
   type AuditEventType,
   RECOVERY_CODE_LENGTH,
@@ -13,13 +13,13 @@ import {
   secondStepCodeKind,
   SIGN_IN_CODE_ALPHABET,
 } from "@familia/domain";
-import { BadRequestException, ConflictException, Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, Logger } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
 import { type SecondStepChange, EmailService } from "../email/email.service";
 
-import { lockSession } from "./person-lock";
+import { lockPerson, lockSession } from "./person-lock";
 import { base32, matchingStep, TOTP_SECRET_BYTES, totpUri } from "./totp";
 
 import type { RequestUser } from "./auth.types";
@@ -39,6 +39,9 @@ const GUESSES_COUNT_FOR_MS = 7 * 24 * 60 * MINUTE;
 
 const RECOVERY_CODES = 10;
 
+const UNDO_TOKEN_BYTES = 32;
+const UNDO_TTL_MS = 7 * 24 * 60 * MINUTE;
+
 export type SecondStepMethod = "authenticator" | "recovery_code";
 /** `sign_in_again`: this sign-in is over, whatever the reason. */
 export type SecondStepError = "wrong_code" | "two_codes_needed" | "sign_in_again";
@@ -48,12 +51,23 @@ export type SecondStepStatus = {
   on: boolean;
   turnedOnAt: Date | null;
   recoveryCodesLeft: number;
+  /** `setupId` or `setId` of the codes that work, so a page can tell if its own do. */
+  codeSetId: string | null;
+};
+
+export type SecondStepSetup = {
+  setupId: string;
+  secret: string;
+  uri: string;
+  recoveryCodes: string[];
 };
 
 type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class TotpService {
+  private readonly log = new Logger("TotpService");
+
   constructor(
     private readonly db: SystemDbService,
     private readonly audit: AuditService,
@@ -62,11 +76,14 @@ export class TotpService {
 
   async status(userId: string): Promise<SecondStepStatus> {
     const credential = await this.active(this.db, userId);
-    const left = { userId, usedAt: null };
+    const setId = credential?.codeSetId ?? null;
     return {
       on: credential !== null,
       turnedOnAt: credential?.confirmedAt ?? null,
-      recoveryCodesLeft: credential ? await this.db.recoveryCode.count({ where: left }) : 0,
+      recoveryCodesLeft: setId
+        ? await this.db.recoveryCode.count({ where: { userId, setId, usedAt: null } })
+        : 0,
+      codeSetId: setId,
     };
   }
 
@@ -77,21 +94,24 @@ export class TotpService {
   // ─── Turning on and off ─────────────────────────────────────────────────
 
   /**
-   * Makes a new secret, which does nothing until a code from it is confirmed.
+   * Makes a new secret and its recovery codes, which do nothing until a code from
+   * the app is confirmed. That comes last, so the step is never on before the
+   * person has seen the codes, even if an answer gets lost.
+   *
    * `setupId` proves in that request that the person did this one, and so passed
    * its fresh check.
    */
-  async setup(me: RequestUser): Promise<{ setupId: string; secret: string; uri: string }> {
+  async setup(me: RequestUser): Promise<SecondStepSetup> {
     const secret = randomBytes(TOTP_SECRET_BYTES);
-    const setupId = await this.db.$transaction(async (tx) => {
+    const made = await this.db.$transaction(async (tx) => {
       await lockSession(tx, me);
       if (await this.isOn(tx, me.userId)) throw new ConflictException({ error: "second_step_on" });
 
       const secretEnc = encryptField(secret.toString("base64"), contextFor(me.userId));
-      await tx.totpCredential.upsert({
+      const credential = await tx.totpCredential.upsert({
         where: { userId: me.userId },
         create: { userId: me.userId, secretEnc },
-        update: { secretEnc, lastUsedStep: null },
+        update: { secretEnc },
       });
       // The secrets of earlier setups are gone, so end them.
       await tx.authChallenge.updateMany({
@@ -101,11 +121,12 @@ export class TotpService {
       const { id } = await tx.authChallenge.create({
         data: { userId: me.userId, purpose: "totp_setup", expiresAt: after(SETUP_TTL_MS) },
       });
-      return id;
+      await tx.recoveryCode.deleteMany({ where: { userId: me.userId } });
+      return { setupId: id, recoveryCodes: await this.addRecoveryCodes(tx, credential, id) };
     });
     const text = base32(secret);
     const uri = totpUri({ secret: text, issuer: t("en", "app.name"), account: me.email ?? "" });
-    return { setupId, secret: text, uri };
+    return { ...made, secret: text, uri };
   }
 
   /** Turns the second step on, and signs out everywhere else. */
@@ -113,49 +134,89 @@ export class TotpService {
     me: RequestUser,
     dto: { setupId: string; code: SecondStepCode },
     ipAddress: string | null,
-  ): Promise<{ recoveryCodes: string[] }> {
-    const result = await this.db.$transaction(async (tx) => {
+  ): Promise<void> {
+    const undoToken = randomBytes(UNDO_TOKEN_BYTES).toString("base64url");
+    const error = await this.db.$transaction(async (tx) => {
       await lockSession(tx, me);
       const where = { id: dto.setupId, userId: me.userId, purpose: "totp_setup" };
       const attempts = await this.countAttempt(tx, where);
       const credential = await tx.totpCredential.findUnique({ where: { userId: me.userId } });
       // Returned, not thrown, so that the attempt stays counted.
       if (attempts === null || !credential || credential.confirmedAt) {
-        return { error: "setup_ended" };
+        return "setup_ended";
       }
 
       const step =
         secondStepCodeKind(dto.code) === "recovery"
           ? null
-          : matchingStep(secretOf(credential), dto.code, null);
-      if (step === null) return { error: attempts < MAX_ATTEMPTS ? "wrong_code" : "setup_ended" };
+          : matchingStep(this.secretOf(credential), dto.code, null);
+      if (step === null) return attempts < MAX_ATTEMPTS ? "wrong_code" : "setup_ended";
 
       const now = new Date();
       await tx.authChallenge.update({ where: { id: dto.setupId }, data: { consumedAt: now } });
-      const confirmed = await tx.totpCredential.update({
+      await tx.totpCredential.update({
         where: { userId: me.userId },
-        data: { confirmedAt: now, lastUsedStep: step },
-      });
-      const recoveryCodes = await this.replaceRecoveryCodes(tx, confirmed);
-      const { count: sessionsEnded } = await tx.session.updateMany({
-        where: {
-          userId: me.userId,
-          id: { not: me.sessionId },
-          revokedAt: null,
-          expiresAt: { gt: now },
+        data: {
+          confirmedAt: now,
+          lastUsedStep: step,
+          codeSetId: dto.setupId,
+          undoTokenHash: sha256(undoToken),
+          undoExpiresAt: after(UNDO_TTL_MS),
         },
-        data: { revokedAt: now },
       });
+      const sessionsEnded = await this.endSessions(tx, me.userId, me.sessionId);
       await tx.session.update({ where: { id: me.sessionId }, data: { freshAuthAt: now } });
       await this.record(tx, me.userId, ipAddress, "security.mfa_changed", {
         states: ["off", "on"],
         metadata: { sessionsEnded },
       });
-      return { recoveryCodes };
+      return null;
     });
-    if ("error" in result) throw new BadRequestException(result);
-    this.notify(me, "on");
-    return result;
+    if (error) throw new BadRequestException({ error });
+    if (me.email) void this.email.notifySecondStepOn({ to: me.email, undoToken });
+  }
+
+  /**
+   * Turns the second step off for someone who did not turn it on: a thief with the
+   * emailed code did, and so locked them out. Every session ends, the thief's too.
+   */
+  async undo(token: string, ipAddress: string | null): Promise<void> {
+    const where = {
+      undoTokenHash: sha256(token),
+      undoExpiresAt: { gt: new Date() },
+      confirmedAt: { not: null },
+    };
+    const found = await this.db.totpCredential.findFirst({
+      where,
+      include: { user: { select: { email: true } } },
+    });
+    const undone =
+      found &&
+      (await this.db.$transaction(async (tx) => {
+        const { userId } = found;
+        await lockPerson(tx, userId);
+        const { count } = await tx.totpCredential.deleteMany({ where });
+        if (count === 0) return false; // turned off, or undone, while this waited
+        await tx.recoveryCode.deleteMany({ where: { userId } });
+        const sessionsEnded = await this.endSessions(tx, userId, null);
+        // Also codes that were emailed already: the thief may have one.
+        const now = new Date();
+        await tx.authChallenge.updateMany({
+          where: {
+            OR: [{ userId }, { email: found.user.email, purpose: { in: ["signin", "fresh"] } }],
+            expiresAt: { gt: now },
+          },
+          data: { expiresAt: now },
+        });
+        await this.record(tx, userId, ipAddress, "security.mfa_changed", {
+          states: ["on", "off"],
+          metadata: { via: "undo_link", sessionsEnded },
+        });
+        return true;
+      }));
+    // One answer for every link that does not work.
+    if (!undone) throw new BadRequestException({ error: "link_ended" });
+    this.notify(found.user.email, "undone");
   }
 
   /** Does nothing if it is off already. The caller has checked who is asking. */
@@ -172,23 +233,41 @@ export class TotpService {
       });
       return true;
     });
-    if (changed) this.notify(me, "off");
+    if (changed) this.notify(me.email, "off");
   }
 
-  /** The old codes stop working. The caller has checked who is asking. */
-  async newRecoveryCodes(
-    me: RequestUser,
-    ipAddress: string | null,
-  ): Promise<{ recoveryCodes: string[] }> {
-    const recoveryCodes = await this.db.$transaction(async (tx) => {
+  /**
+   * Makes new codes. The old ones go on working until the person has saved these
+   * and `useRecoveryCodes` switches over. The caller has checked who is asking.
+   */
+  async newRecoveryCodes(me: RequestUser): Promise<{ setId: string; recoveryCodes: string[] }> {
+    return this.db.$transaction(async (tx) => {
       await lockSession(tx, me);
       const credential = await this.active(tx, me.userId);
       if (!credential) throw new ConflictException({ error: "second_step_off" });
-      await this.record(tx, me.userId, ipAddress, "security.recovery_codes_replaced");
-      return this.replaceRecoveryCodes(tx, credential);
+      const setId = randomUUID();
+      await this.deleteOtherCodes(tx, me.userId, credential.codeSetId);
+      return { setId, recoveryCodes: await this.addRecoveryCodes(tx, credential, setId) };
     });
-    this.notify(me, "codes");
-    return { recoveryCodes };
+  }
+
+  /** Does nothing if these codes are in use already, so it can be asked again. */
+  async useRecoveryCodes(me: RequestUser, setId: string, ipAddress: string | null): Promise<void> {
+    const changed = await this.db.$transaction(async (tx) => {
+      await lockSession(tx, me);
+      const { userId } = me;
+      const credential = await this.active(tx, userId);
+      if (credential?.codeSetId === setId) return false;
+      const ready = await tx.recoveryCode.count({
+        where: { userId, setId, createdAt: { gt: after(-SETUP_TTL_MS) } },
+      });
+      if (!credential || ready === 0) throw new BadRequestException({ error: "codes_ended" });
+      await tx.totpCredential.update({ where: { userId }, data: { codeSetId: setId } });
+      await this.deleteOtherCodes(tx, userId, setId);
+      await this.record(tx, userId, ipAddress, "security.recovery_codes_replaced");
+      return true;
+    });
+    if (changed) this.notify(me.email, "codes");
   }
 
   // ─── Checking a code ────────────────────────────────────────────────────
@@ -244,15 +323,20 @@ export class TotpService {
       kind === "recovery"
         ? await this.useRecoveryCode(tx, credential, code, args.ipAddress)
         : await this.useAppCode(tx, credential, code);
-    if (!matches)
+    if (!matches) {
+      // Each wrong code adds one, so this is true once.
+      if ((await this.wrongGuesses(tx, userId)) === MAX_SINGLE_CODE_GUESSES) {
+        await this.reportGuesses(tx, userId, args.ipAddress);
+      }
       return { error: attempt.attempts < MAX_ATTEMPTS ? "wrong_code" : "sign_in_again" };
+    }
 
     await tx.authChallenge.update({ where: { id: attempt.id }, data: { consumedAt: new Date() } });
     return { method: kind === "recovery" ? "recovery_code" : "authenticator" };
   }
 
   private async useAppCode(tx: Tx, credential: TotpCredential, code: string): Promise<boolean> {
-    const step = matchingStep(secretOf(credential), code, credential.lastUsedStep);
+    const step = matchingStep(this.secretOf(credential), code, credential.lastUsedStep);
     if (step === null) return false;
     await tx.totpCredential.update({
       where: { id: credential.id },
@@ -267,13 +351,15 @@ export class TotpService {
     code: string,
     ipAddress: string | null,
   ): Promise<boolean> {
-    const { userId } = credential;
+    const { userId, codeSetId } = credential;
+    if (codeSetId === null) return false;
+    const unused = { userId, setId: codeSetId, usedAt: null };
     const { count } = await tx.recoveryCode.updateMany({
-      where: { userId, codeHash: recoveryCodeHash(credential, code), usedAt: null },
+      where: { ...unused, codeHash: this.recoveryCodeHash(credential, code) },
       data: { usedAt: new Date() },
     });
     if (count !== 1) return false;
-    const left = await tx.recoveryCode.count({ where: { userId, usedAt: null } });
+    const left = await tx.recoveryCode.count({ where: unused });
     await this.record(tx, userId, ipAddress, "security.recovery_code_used", { metadata: { left } });
     return true;
   }
@@ -303,21 +389,80 @@ export class TotpService {
     return (_sum.attempts ?? 0) - used;
   }
 
+  /** Someone got past the first step, or into a session, and is guessing. */
+  private async reportGuesses(tx: Tx, userId: string, ipAddress: string | null): Promise<void> {
+    await this.record(tx, userId, ipAddress, "security.second_step_guessed");
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
+    this.notify(user?.email ?? null, "guessed");
+  }
+
   // ─── Helpers ────────────────────────────────────────────────────────────
 
   private async active(tx: Tx, userId: string): Promise<TotpCredential | null> {
     return tx.totpCredential.findFirst({ where: { userId, confirmedAt: { not: null } } });
   }
 
-  private async replaceRecoveryCodes(tx: Tx, credential: TotpCredential): Promise<string[]> {
+  private async addRecoveryCodes(
+    tx: Tx,
+    credential: TotpCredential,
+    setId: string,
+  ): Promise<string[]> {
     const { userId } = credential;
     const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
-    await tx.recoveryCode.deleteMany({ where: { userId } });
+    const createdAt = new Date();
     await tx.recoveryCode.createMany({
-      data: codes.map((code) => ({ userId, codeHash: recoveryCodeHash(credential, code) })),
+      data: codes.map((code) => ({
+        userId,
+        setId,
+        createdAt,
+        codeHash: this.recoveryCodeHash(credential, code),
+      })),
     });
     // In groups of four, which are easier to copy.
     return codes.map((code) => (code.match(/.{4}/g) ?? []).join("-"));
+  }
+
+  private async deleteOtherCodes(tx: Tx, userId: string, setId: string | null): Promise<void> {
+    await tx.recoveryCode.deleteMany({ where: { userId, NOT: { setId: setId ?? "" } } });
+  }
+
+  /**
+   * Ends the person's sessions, except `keep`, and forgets their devices, so that
+   * whoever signs in there again is reported. Returns how many ended.
+   */
+  private async endSessions(tx: Tx, userId: string, keep: string | null): Promise<number> {
+    const now = new Date();
+    const kept = keep && (await tx.session.findUnique({ where: { id: keep } }));
+    const others = { userId, ...(keep && { id: { not: keep } }) };
+    const { count } = await tx.session.updateMany({
+      where: { ...others, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
+    });
+    // Not the device in use, which can have older sessions.
+    const device = (kept || null)?.deviceIdHash ?? "";
+    await tx.session.updateMany({
+      where: { ...others, NOT: { deviceIdHash: device } },
+      data: { deviceIdHash: null },
+    });
+    return count;
+  }
+
+  private secretOf(credential: TotpCredential): Buffer {
+    let text: string;
+    try {
+      text = decryptField(credential.secretEnc, contextFor(credential.userId));
+    } catch (err) {
+      // Fixed text: the error could hold part of the value.
+      this.log.error("could not decrypt the secret of an authenticator app: check FIELD_KEYS");
+      throw err;
+    }
+    return Buffer.from(text, "base64");
+  }
+
+  // Keyed with the person's own secret, which the database holds only encrypted, so
+  // that a copy of the database is not enough to test a code.
+  private recoveryCodeHash(credential: TotpCredential, code: string): string {
+    return createHmac("sha256", this.secretOf(credential)).update(`recovery:${code}`).digest("hex");
   }
 
   private async record(
@@ -325,7 +470,7 @@ export class TotpService {
     userId: string,
     clientIp: string | null,
     eventType: AuditEventType,
-    more: { states?: [string, string]; metadata?: Record<string, number> } = {},
+    more: { states?: [string, string]; metadata?: Record<string, number | string> } = {},
   ): Promise<void> {
     await this.audit.write(
       {
@@ -345,8 +490,8 @@ export class TotpService {
   }
 
   /** Not awaited: the change is made, whether or not the email can be sent. */
-  private notify(me: RequestUser, change: SecondStepChange): void {
-    if (me.email) void this.email.notifySecondStep({ to: me.email, change });
+  private notify(to: string | null, change: SecondStepChange): void {
+    if (to) void this.email.notifySecondStep({ to, change });
   }
 }
 
@@ -361,15 +506,7 @@ const usable = (where: { id: string; userId: string; purpose: string }) => ({
 
 const contextFor = (userId: string) => `TotpCredential.secretEnc:${userId}`;
 
-const secretOf = (credential: TotpCredential) =>
-  Buffer.from(decryptField(credential.secretEnc, contextFor(credential.userId)), "base64");
-
 function newRecoveryCode(): string {
   const pick = () => SIGN_IN_CODE_ALPHABET.charAt(randomInt(SIGN_IN_CODE_ALPHABET.length));
   return Array.from({ length: RECOVERY_CODE_LENGTH }, pick).join("");
 }
-
-// Keyed with the person's own secret, which the database holds only encrypted, so
-// that a copy of the database is not enough to test a code.
-const recoveryCodeHash = (credential: TotpCredential, code: string) =>
-  createHmac("sha256", secretOf(credential)).update(`recovery:${code}`).digest("hex");

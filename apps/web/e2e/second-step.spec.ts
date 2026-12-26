@@ -4,10 +4,19 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page } from "@playwright/test";
 
-import { askForCode, control, enterCode, signIn, signUp, test } from "./people";
+import {
+  APP_CODE,
+  askForCode,
+  control,
+  enterCode,
+  enterSecondStep,
+  look,
+  signIn,
+  signUp,
+  test,
+} from "./people";
 
 const EMAIL = "grace@example.com";
-const APP_CODE = "Code from your authenticator app";
 
 let secret = "";
 let recoveryCodes: string[] = [];
@@ -18,30 +27,11 @@ const wrongCode = async () => ((await appCode()) === "000000" ? "111111" : "0000
 const stored = (page: Page) =>
   page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
 
-/** At both sizes: nothing may be wider than the screen. */
-async function look(page: Page, name: string, path: (file: string) => string): Promise<void> {
-  for (const [size, width] of [
-    ["phone", 375],
-    ["desktop", 1280],
-  ] as const) {
-    await page.setViewportSize({ width, height: 800 });
-    const content = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(content, `${name} at ${width} px`).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: path(`${name}-${size}.png`), fullPage: true });
-  }
-}
-
 async function answerFreshCheck(page: Page, code: string): Promise<void> {
   const dialog = page.getByRole("dialog", { name: "Confirm it's you" });
   await dialog.getByRole("textbox").fill(code);
   await dialog.getByRole("button", { name: "Confirm" }).click();
   await expect(dialog).toHaveCount(0);
-}
-
-/** On the sign-in page, once it asks for the second step. */
-async function enterSecondStep(page: Page, code: string): Promise<void> {
-  await expect(page.getByLabel(APP_CODE)).toHaveValue("");
-  await enterCode(page, code);
 }
 
 test.describe.configure({ mode: "serial" });
@@ -75,27 +65,29 @@ test("turns the second step on, after confirming by email", async ({ page }, inf
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);
   await look(page, "setup", info.outputPath.bind(info));
 
-  await page.getByLabel("Six-digit code").fill(await wrongCode());
-  await page.getByRole("button", { name: "Turn on" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("That code didn't work.");
-  await look(page, "setup-wrong", info.outputPath.bind(info));
-  await page.getByLabel("Six-digit code").fill(await appCode());
-  await page.getByRole("button", { name: "Turn on" }).click();
-
-  await expect(page.getByText("The second step is on.")).toBeVisible();
   recoveryCodes = await page.getByRole("listitem").allTextContents();
   expect(recoveryCodes).toHaveLength(10);
-  await look(page, "codes", info.outputPath.bind(info));
+  expect(
+    await page.getByRole("link", { name: "Open in your authenticator app" }).getAttribute("href"),
+  ).toContain(`secret=${secret}`);
+  await expect(page.getByText("The link works for 7 days.")).toBeVisible();
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download the codes" }).click();
   const file = await readFile(await (await downloading).path(), "utf8");
   for (const code of recoveryCodes) expect(file).toContain(code);
 
-  const done = page.getByRole("button", { name: "Done" });
-  await expect(done).toBeDisabled();
+  // It cannot be turned on before the codes are saved.
+  const turnOn = page.getByRole("button", { name: "Turn on" });
+  await page.getByLabel("Six-digit code").fill(await wrongCode());
+  await expect(turnOn).toBeDisabled();
   await page.getByLabel("I saved these").check();
-  await done.click();
+  await turnOn.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("That code didn't work.");
+  await look(page, "setup-wrong", info.outputPath.bind(info));
+  await page.getByLabel("Six-digit code").fill(await appCode());
+  await turnOn.click();
+  await expect(page.getByText("The second step is on, and your other devices")).toBeVisible();
   await expect(page.getByText("Recovery codes left: 10 of 10")).toBeVisible();
   await look(page, "on", info.outputPath.bind(info));
   expect(await stored(page)).toEqual([]);
@@ -129,6 +121,8 @@ test("starts again after five wrong codes", async ({ page }, info) => {
   await expect(page.getByText("This sign-in has ended.")).toBeVisible();
   await look(page, "signin-ended", info.outputPath.bind(info));
   await enterCode(page, await askForCode(page, EMAIL));
+  await enterSecondStep(page, "2222-2222-2222-2222-2222");
+  await expect(page.getByText("Check it for typing mistakes.")).toBeVisible();
   await enterSecondStep(page, recoveryCodes[0]?.toLowerCase() ?? "");
   await expect(page.getByRole("heading", { name: "Hello, Grace" })).toBeVisible();
 });
@@ -168,11 +162,18 @@ test("replaces the recovery codes, and turns off", async ({ page }, info) => {
   await page.goto("/me/security");
   await expect(page.getByText("Recovery codes left: 6 of 10")).toBeVisible();
   await page.getByRole("button", { name: "Get new recovery codes" }).click();
-  await expect(page.getByText("Your earlier codes no longer work.")).toBeVisible();
+  await expect(page.getByText("Your old codes still work")).toBeVisible();
   const fresh = await page.getByRole("listitem").allTextContents();
   expect(fresh.filter((code) => recoveryCodes.includes(code))).toEqual([]);
+  await look(page, "new-codes", info.outputPath.bind(info));
+  await page.getByRole("button", { name: "Keep the old codes" }).click();
+  await expect(page.getByText("Recovery codes left: 6 of 10")).toBeVisible();
+
+  await page.getByRole("button", { name: "Get new recovery codes" }).click();
   await page.getByLabel("I saved these").check();
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Use these codes" }).click();
+  await expect(page.getByText("Your new recovery codes work now.")).toBeVisible();
+  await expect(page.getByText("Recovery codes left: 10 of 10")).toBeVisible();
 
   await page.getByRole("button", { name: "Turn off the second step" }).click();
   await look(page, "turn-off", info.outputPath.bind(info));

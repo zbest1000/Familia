@@ -1,19 +1,29 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { SecondStepCode } from "@familia/domain";
-import { isConflict, secondStepProblem, type SecondStepStatus } from "@familia/sdk";
+import { SecondStepCode, secondStepCodeKind } from "@familia/domain";
+import {
+  isConflict,
+  isProblem,
+  secondStepProblem,
+  type SecondStepSetup,
+  type SecondStepStatus,
+} from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { QrCode } from "@/lib/qr-code";
+import { useRefocus } from "@/lib/refocus";
 
 // The secret and the recovery codes live only in this page's memory, and are gone
 // when it closes. Never put them in browser storage or in an address.
-type Setup = { setupId: string; secret: string; uri: string };
-type Codes = { codes: string[]; justTurnedOn: boolean };
+//
+// They count only from the last step on, after the person said that they saved the
+// codes. An answer can get lost, so after a failure the page asks the API how things
+// are before it says anything.
+type NewCodes = { setId: string; recoveryCodes: string[] };
 
 const FEW_CODES = 3;
 const PRIMARY =
@@ -23,33 +33,43 @@ const SECONDARY =
 
 export default function SecurityPage() {
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
+  const { area, refocus } = useRefocus<HTMLElement>();
   const [status, setStatus] = useState<SecondStepStatus | null>(null);
-  const [setup, setSetup] = useState<Setup | null>(null);
-  const [codes, setCodes] = useState<Codes | null>(null);
+  const [setup, setSetup] = useState<SecondStepSetup | null>(null);
+  const [newCodes, setNewCodes] = useState<NewCodes | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  /** How things are now, or null if we cannot tell. */
   const load = useCallback(async () => {
-    try {
-      setStatus(await api.secondStepStatus());
-    } catch {
-      setMessage(t("en", "secondStep.loadFailed"));
-    }
+    const now = await api.secondStepStatus().catch(() => null);
+    if (now) setStatus(now);
+    return now;
   }, []);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void load().then((now) => {
+      if (!now) setMessage(t("en", "secondStep.loadFailed"));
+    });
+  }, [load]);
 
-  /** Runs one action, and shows how things are now if it no longer applies. */
-  async function act(action: () => Promise<void>) {
+  /** Runs one action. `failed` says how things are now. */
+  async function act(
+    action: () => Promise<void>,
+    failed: (now: SecondStepStatus) => string = () => t("en", "secondStep.failed"),
+  ) {
+    const opener = document.activeElement;
     setBusy(true);
     setMessage(null);
     try {
       await action();
     } catch (err) {
-      setMessage(t("en", isConflict(err) ? "secondStep.changed" : "secondStep.failed"));
-      if (isConflict(err)) await load();
+      const now = await load();
+      if (!now) setMessage(t("en", "secondStep.loadFailed"));
+      else setMessage(isConflict(err) ? t("en", "secondStep.changed") : failed(now));
     } finally {
       setBusy(false);
+      refocus(opener);
     }
   }
 
@@ -62,44 +82,35 @@ export default function SecurityPage() {
   const onNewCodes = () =>
     act(async () => {
       const made = await withFreshAuth(() => api.newRecoveryCodes());
-      if (made) setCodes({ codes: made.result.recoveryCodes, justTurnedOn: false });
+      if (made) setNewCodes(made.result);
     });
 
   const onTurnOff = () =>
-    act(async () => {
-      if (!(await withFreshAuth(() => api.turnOffSecondStep()))) return;
-      await load();
-      setMessage(t("en", "secondStep.nowOff"));
-    });
+    act(
+      async () => {
+        if (!(await withFreshAuth(() => api.turnOffSecondStep()))) return;
+        setStatus({ on: false, turnedOnAt: null, recoveryCodesLeft: 0, codeSetId: null });
+        setMessage(t("en", "secondStep.nowOff"));
+      },
+      (now) => t("en", now.on ? "secondStep.stillOn" : "secondStep.nowOff"),
+    );
+
+  /** Back to the overview, from a setup or from new codes. */
+  function onLeave(why: string | null) {
+    setSetup(null);
+    setNewCodes(null);
+    setMessage(why);
+    refocus();
+    void load();
+  }
 
   let content: ReactNode = message ? null : (
     <Text emphasis="secondary">{t("en", "state.loading")}</Text>
   );
-  if (codes) {
-    content = (
-      <RecoveryCodes
-        {...codes}
-        onDone={() => {
-          setCodes(null);
-          void load();
-        }}
-      />
-    );
+  if (newCodes) {
+    content = <ReplaceCodes {...newCodes} load={load} onLeave={onLeave} />;
   } else if (setup) {
-    content = (
-      <ConfirmApp
-        setup={setup}
-        onConfirmed={(recoveryCodes) => {
-          setSetup(null);
-          setCodes({ codes: recoveryCodes, justTurnedOn: true });
-        }}
-        onEnded={(why) => {
-          setSetup(null);
-          setMessage(why);
-          void load();
-        }}
-      />
-    );
+    content = <SetUp setup={setup} load={load} onLeave={onLeave} />;
   } else if (status?.on) {
     content = (
       <TurnedOn status={status} busy={busy} onNewCodes={onNewCodes} onTurnOff={onTurnOff} />
@@ -109,19 +120,25 @@ export default function SecurityPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8">
+    <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
       <div className="flex items-baseline justify-between gap-4">
         <Heading level={1}>{t("en", "secondStep.title")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
+          {t("en", "nav.home")}
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "secondStep.intro")}
       </Text>
-      <Text role="status" className="mt-4 text-sm">
-        {message}
-      </Text>
+      <div role="status">
+        {message ? (
+          <Card className="mt-4">
+            <Text data-focus tabIndex={-1} className="text-sm font-medium outline-none">
+              {message}
+            </Text>
+          </Card>
+        ) : null}
+      </div>
       <div className="mt-4">{content}</div>
       {freshAuthDialog}
     </main>
@@ -131,7 +148,7 @@ export default function SecurityPage() {
 function TurnedOff({ busy, onSetUp }: { busy: boolean; onSetUp: () => Promise<void> }) {
   return (
     <Card className="flex flex-col items-start gap-3">
-      <Text>
+      <Text data-focus tabIndex={-1} className="outline-none">
         <strong>{t("en", "secondStep.off")}</strong>
       </Text>
       <Text emphasis="secondary" className="text-sm">
@@ -147,78 +164,125 @@ function TurnedOff({ busy, onSetUp }: { busy: boolean; onSetUp: () => Promise<vo
   );
 }
 
-function ConfirmApp({
-  setup,
-  onConfirmed,
-  onEnded,
-}: {
-  setup: Setup;
-  onConfirmed: (recoveryCodes: string[]) => void;
-  onEnded: (why: string | null) => void;
-}) {
+type ViewProps = {
+  load: () => Promise<SecondStepStatus | null>;
+  onLeave: (why: string | null) => void;
+};
+
+/** The step turns on with the code from the app, which comes last. */
+function SetUp({ setup, load, onLeave }: ViewProps & { setup: SecondStepSetup }) {
+  const { area, refocus } = useRefocus<HTMLDivElement>();
+  const [saved, setSaved] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const entered = SecondStepCode.safeParse(code);
+  const isAppCode = entered.success && secondStepCodeKind(entered.data) !== "recovery";
+
+  async function onCopy() {
+    try {
+      await navigator.clipboard.writeText(setup.secret);
+      setCopied(t("en", "secondStep.keyCopied"));
+    } catch {
+      setCopied(t("en", "secondStep.keyNotCopied"));
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const { recoveryCodes } = await api.confirmSecondStep({ setupId: setup.setupId, code });
-      onConfirmed(recoveryCodes);
+      await api.confirmSecondStep({ setupId: setup.setupId, code });
+      return onLeave(t("en", "secondStep.nowOn"));
     } catch (err) {
-      const problem = await secondStepProblem(err);
-      if (problem === "setup_ended") return onEnded(t("en", `secondStep.problem.${problem}`));
+      const problem = await secondStepProblem(err, code);
+      const now = problem === "wrong_code" ? null : await load();
+      if (now?.on) {
+        const mine = now.codeSetId === setup.setupId;
+        return onLeave(t("en", mine ? "secondStep.nowOn" : "secondStep.onElsewhere"));
+      }
+      if (now && problem === "setup_ended") {
+        return onLeave(t("en", "secondStep.problem.setup_ended"));
+      }
       setCode("");
-      setError(t("en", `secondStep.problem.${problem}`));
-      setBusy(false);
+      if (problem === "wrong_code") setError(t("en", "secondStep.problem.wrong_code"));
+      else setError(t("en", now ? "secondStep.stillOff" : "secondStep.noAnswer"));
     }
+    setBusy(false);
+    refocus();
   }
 
   return (
     <Card>
-      <Heading level={3}>{t("en", "secondStep.scanTitle")}</Heading>
+      <Text emphasis="secondary" className="text-sm">
+        {t("en", "secondStep.nothingYet")}
+      </Text>
+      <Heading level={3} data-focus tabIndex={-1} className="mt-3 outline-none">
+        {t("en", "secondStep.scanTitle")}
+      </Heading>
       <Text className="mt-2 text-sm">{t("en", "secondStep.scan")}</Text>
       <div className="mt-3">
         <QrCode text={setup.uri} label={t("en", "secondStep.qrLabel")} />
       </div>
-      <Text className="mt-3 text-sm">{t("en", "secondStep.typeKey")}</Text>
+      <a href={setup.uri} className="mt-3 inline-block py-1 text-sm underline">
+        {t("en", "secondStep.openApp")}
+      </a>
+      <Text className="mt-2 text-sm">{t("en", "secondStep.typeKey")}</Text>
       {/* In groups of four, which are easier to copy. Apps ignore the spaces. */}
       <p className="mt-1 break-words font-mono text-sm" data-testid="setup-key">
         {setup.secret.match(/.{1,4}/g)?.join(" ")}
       </p>
+      <button type="button" onClick={() => void onCopy()} className={`mt-2 ${SECONDARY}`}>
+        {t("en", "secondStep.copyKey")}
+      </button>
+      <Text role="status" className="mt-1 text-sm">
+        {copied}
+      </Text>
+
+      <Heading level={3} className="mt-6">
+        {t("en", "secondStep.saveTitle")}
+      </Heading>
+      <SaveCodes codes={setup.recoveryCodes} saved={saved} onSaved={setSaved} />
 
       <Heading level={3} className="mt-6">
         {t("en", "secondStep.codeTitle")}
       </Heading>
-      <form onSubmit={(e) => void onSubmit(e)} className="mt-2 flex flex-col gap-3">
+      <Text className="mt-2 text-sm">{t("en", "secondStep.undoNote")}</Text>
+      <form onSubmit={(e) => void onSubmit(e)} className="mt-3 flex flex-col gap-3">
         <label htmlFor="app-code" className="text-sm font-medium">
           {t("en", "secondStep.codeLabel")}
         </label>
-        <input
-          id="app-code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          required
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          className="w-full max-w-xs rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-widest dark:border-zinc-700 dark:bg-zinc-900"
-        />
+        <div ref={area}>
+          <input
+            id="app-code"
+            data-focus
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            aria-describedby={saved ? undefined : "save-first"}
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            className="w-full max-w-xs rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-widest dark:border-zinc-700 dark:bg-zinc-900"
+          />
+        </div>
+        {saved ? null : (
+          <Text id="save-first" emphasis="secondary" className="text-sm">
+            {t("en", "secondStep.saveFirst")}
+          </Text>
+        )}
         {error ? (
-          <Text role="alert" className="text-sm text-red-600">
+          <Text role="alert" emphasis="error" className="text-sm">
             {error}
           </Text>
         ) : null}
         <div className="flex gap-3">
-          <button
-            type="submit"
-            disabled={busy || !SecondStepCode.safeParse(code).success}
-            className={PRIMARY}
-          >
+          <button type="submit" disabled={busy || !saved || !isAppCode} className={PRIMARY}>
             {t("en", "secondStep.turnOn")}
           </button>
-          <button type="button" disabled={busy} onClick={() => onEnded(null)} className={SECONDARY}>
+          <button type="button" disabled={busy} onClick={() => onLeave(null)} className={SECONDARY}>
             {t("en", "action.cancel")}
           </button>
         </div>
@@ -227,9 +291,70 @@ function ConfirmApp({
   );
 }
 
-function RecoveryCodes({ codes, justTurnedOn, onDone }: Codes & { onDone: () => void }) {
+/** The old codes work until the person has saved these and says so. */
+function ReplaceCodes({ setId, recoveryCodes, load, onLeave }: ViewProps & NewCodes) {
+  const { area, refocus } = useRefocus<HTMLDivElement>();
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
+  async function onUse() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.useRecoveryCodes(setId);
+      return onLeave(t("en", "secondStep.codesChanged"));
+    } catch (err) {
+      const ended = await isProblem(err, "codes_ended");
+      const now = await load();
+      if (now?.codeSetId === setId) return onLeave(t("en", "secondStep.codesChanged"));
+      if (now && !now.on) return onLeave(t("en", "secondStep.changed"));
+      if (now && ended) return onLeave(t("en", "secondStep.codesEnded"));
+      setError(t("en", now ? "secondStep.codesNotChanged" : "secondStep.noAnswer"));
+    }
+    setBusy(false);
+    refocus();
+  }
+
+  return (
+    <Card>
+      <Heading level={3} data-focus tabIndex={-1} className="outline-none">
+        {t("en", "secondStep.codesTitle")}
+      </Heading>
+      <Text className="mt-2 text-sm">{t("en", "secondStep.oldCodesWork")}</Text>
+      <SaveCodes codes={recoveryCodes} saved={saved} onSaved={setSaved} />
+      {error ? (
+        <Text role="alert" emphasis="error" className="mt-3 text-sm">
+          {error}
+        </Text>
+      ) : null}
+      <div ref={area} className="mt-3 flex flex-wrap gap-3">
+        <button
+          type="button"
+          data-focus
+          disabled={busy || !saved}
+          onClick={() => void onUse()}
+          className={PRIMARY}
+        >
+          {t("en", "secondStep.useCodes")}
+        </button>
+        <button type="button" disabled={busy} onClick={() => onLeave(null)} className={SECONDARY}>
+          {t("en", "secondStep.keepOldCodes")}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function SaveCodes({
+  codes,
+  saved,
+  onSaved,
+}: {
+  codes: string[];
+  saved: boolean;
+  onSaved: (saved: boolean) => void;
+}) {
   function onDownload() {
     const text = t("en", "secondStep.file", {
       date: new Date().toLocaleDateString(),
@@ -246,13 +371,7 @@ function RecoveryCodes({ codes, justTurnedOn, onDone }: Codes & { onDone: () => 
   }
 
   return (
-    <Card>
-      <Text role="status" className="text-sm">
-        {t("en", justTurnedOn ? "secondStep.nowOn" : "secondStep.oldCodesEnded")}
-      </Text>
-      <Heading level={3} className="mt-4">
-        {t("en", "secondStep.codesTitle")}
-      </Heading>
+    <>
       <Text className="mt-2 text-sm">{t("en", "secondStep.codesIntro")}</Text>
       <ul className="mt-4 grid gap-x-6 gap-y-2 font-mono text-sm sm:grid-cols-2">
         {codes.map((code) => (
@@ -264,14 +383,11 @@ function RecoveryCodes({ codes, justTurnedOn, onDone }: Codes & { onDone: () => 
       <button type="button" onClick={onDownload} className={`mt-4 ${SECONDARY}`}>
         {t("en", "secondStep.download")}
       </button>
-      <label className="mt-5 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+      <label className="mt-3 flex items-center gap-2 py-2 text-sm">
+        <input type="checkbox" checked={saved} onChange={(e) => onSaved(e.target.checked)} />
         {t("en", "secondStep.savedThese")}
       </label>
-      <button type="button" disabled={!saved} onClick={onDone} className={`mt-3 ${PRIMARY}`}>
-        {t("en", "secondStep.done")}
-      </button>
-    </Card>
+    </>
   );
 }
 
@@ -287,9 +403,16 @@ function TurnedOn({
   onTurnOff: () => Promise<void>;
 }) {
   const [asking, setAsking] = useState(false);
+  const { area, refocus } = useRefocus<HTMLDivElement>();
+
+  function ask(now: boolean) {
+    setAsking(now);
+    refocus();
+  }
+
   return (
     <Card className="flex flex-col items-start gap-3">
-      <Text>
+      <Text data-focus tabIndex={-1} className="outline-none">
         <strong>
           {t("en", "secondStep.on", {
             date: new Date(status.turnedOnAt ?? "").toLocaleDateString(),
@@ -302,37 +425,48 @@ function TurnedOn({
       {status.recoveryCodesLeft <= FEW_CODES ? (
         <Text className="text-sm">{t("en", "secondStep.fewCodes")}</Text>
       ) : null}
+      <Text className="text-sm">{t("en", "secondStep.newPhone")}</Text>
       <button type="button" disabled={busy} onClick={() => void onNewCodes()} className={SECONDARY}>
         {t("en", "secondStep.newCodes")}
       </button>
 
-      {asking ? (
-        <div className="w-full border-t border-zinc-200 pt-3 dark:border-zinc-800">
-          <Text className="text-sm">{t("en", "secondStep.turnOffConfirm")}</Text>
-          <div className="mt-3 flex gap-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onTurnOff()}
-              className={PRIMARY}
-            >
-              {t("en", "secondStep.turnOffYes")}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setAsking(false)}
-              className={SECONDARY}
-            >
-              {t("en", "secondStep.keepOn")}
-            </button>
+      <div ref={area} className="w-full">
+        {asking ? (
+          <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+            <Text data-focus tabIndex={-1} className="text-sm outline-none">
+              {t("en", "secondStep.turnOffConfirm")}
+            </Text>
+            <div className="mt-3 flex gap-3">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onTurnOff()}
+                className={PRIMARY}
+              >
+                {t("en", "secondStep.turnOffYes")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => ask(false)}
+                className={SECONDARY}
+              >
+                {t("en", "secondStep.keepOn")}
+              </button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <button type="button" disabled={busy} onClick={() => setAsking(true)} className={SECONDARY}>
-          {t("en", "secondStep.turnOff")}
-        </button>
-      )}
+        ) : (
+          <button
+            type="button"
+            data-focus
+            disabled={busy}
+            onClick={() => ask(true)}
+            className={SECONDARY}
+          >
+            {t("en", "secondStep.turnOff")}
+          </button>
+        )}
+      </div>
     </Card>
   );
 }

@@ -55,7 +55,7 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
       setMode("code");
     } catch (err) {
       Alert.alert(
-        "Sign-in",
+        t("en", "auth.signin.title"),
         (await isEmailUnavailable(err))
           ? t("en", "auth.codeNotSent")
           : "Couldn't start sign-in. Check the email and try again.",
@@ -78,7 +78,10 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
       }
       await finish(res);
     } catch {
-      Alert.alert("Sign-in", "That code didn't work. Try again, or request a new one.");
+      Alert.alert(
+        t("en", "auth.signin.title"),
+        "That code didn't work. Try again, or request a new one.",
+      );
     } finally {
       setBusy(false);
     }
@@ -90,10 +93,10 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
     try {
       await finish(await api.finishSignin({ challengeId, code }));
     } catch (err) {
-      const problem = await secondStepProblem(err);
+      const problem = await secondStepProblem(err, code);
       if (problem === "sign_in_again") startAgain();
       else setCode("");
-      Alert.alert("Sign-in", t("en", `secondStep.problem.${problem}`));
+      Alert.alert(t("en", "auth.signin.title"), t("en", `secondStep.problem.${problem}`));
     } finally {
       setBusy(false);
     }

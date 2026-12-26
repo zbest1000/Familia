@@ -144,7 +144,11 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     return (await owner.profileCoManager.create({ data })).id;
   },
   RecoveryCode: async (u) =>
-    (await owner.recoveryCode.create({ data: { userId: u.userId, codeHash: secretOf(u) } })).id,
+    (
+      await owner.recoveryCode.create({
+        data: { userId: u.userId, setId: randomUUID(), codeHash: secretOf(u) },
+      })
+    ).id,
   Session: async (u) => {
     const data = { userId: u.userId, refreshTokenHash: secretOf(u), expiresAt: inOneHour() };
     return (await owner.session.create({ data })).id;
@@ -629,6 +633,8 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /auth/signin/second-step": NO_ID,
   "POST /web/auth/signin/second-step": NO_ID,
   "POST /auth/totp/confirm": NO_ID,
+  "POST /auth/totp/recovery-codes/use": NO_ID,
+  "POST /auth/totp/undo": NO_ID,
   "POST /auth/fresh": NO_ID,
   "POST /auth/signup/verify": NO_ID,
   "POST /auth/signin/verify": NO_ID,

@@ -278,6 +278,7 @@ describe("requests from other sites", () => {
       "post /auth/signin/start",
       "post /auth/signin/verify",
       "post /auth/signin/second-step",
+      "post /auth/totp/undo",
       "post /auth/refresh",
     ];
     expect(routes).toEqual(expect.arrayContaining(open));

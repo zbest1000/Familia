@@ -68,7 +68,7 @@ export default function HomePage() {
         </button>
       </div>
       {signOutFailed ? (
-        <Text role="alert" className="mt-1 text-right text-sm text-red-600">
+        <Text role="alert" emphasis="error" className="mt-1 text-right text-sm">
           {t("en", "auth.signOutFailed")}
         </Text>
       ) : null}

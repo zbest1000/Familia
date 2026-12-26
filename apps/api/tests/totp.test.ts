@@ -1,5 +1,6 @@
 // The second sign-in step: an authenticator app and recovery codes.
 
+import { Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +15,7 @@ import {
   type Credential,
   cookiesOf,
   freezeClock,
+  newDeviceId,
   FROM_PAGE,
   sessionCookie,
   type SignInFlow,
@@ -71,6 +73,13 @@ async function protectedPerson() {
   return { ...person, ...second, session };
 }
 
+async function replaceCodes(as: Credential): Promise<string[]> {
+  const { body } = await flow.send("post", "/auth/totp/recovery-codes", as).expect(200);
+  const { setId, recoveryCodes } = body;
+  await flow.send("post", "/auth/totp/recovery-codes/use", as).send({ setId }).expect(204);
+  return recoveryCodes;
+}
+
 const sessionsOf = (userId: string) => owner.session.count({ where: { userId } });
 const status = async (as: Credential) =>
   (await flow.send("get", "/auth/totp", as).expect(200)).body as object;
@@ -109,7 +118,7 @@ describe("turning on", () => {
   it("changes nothing until a code from the app is confirmed", async () => {
     const { email } = await newPerson();
     const phone = await flow.signInOnPhone(email);
-    const off = { on: false, turnedOnAt: null, recoveryCodesLeft: 0 };
+    const off = { on: false, turnedOnAt: null, recoveryCodesLeft: 0, codeSetId: null };
     expect(await status(phone)).toEqual(off);
 
     const { body } = await flow.send("post", "/auth/totp/setup", phone).expect(200);
@@ -135,16 +144,63 @@ describe("turning on", () => {
       .expect(400, { error: "wrong_code" });
     expect(await status(phone)).toEqual(off);
 
+    // The person saves the codes before this, so nothing is lost with the answer.
+    expect(body.recoveryCodes).toHaveLength(10);
     const confirmed = await flow
       .send("post", "/auth/totp/confirm", phone)
       .send({ setupId: body.setupId, code: appCode(body.secret) })
-      .expect(200);
-    expect(Object.keys(confirmed.body)).toEqual(["recoveryCodes"]);
+      .expect(204);
+    expect(confirmed.text).toBe("");
     expect(await status(phone)).toEqual({
       on: true,
       turnedOnAt: expect.any(String),
       recoveryCodesLeft: 10,
+      codeSetId: body.setupId, // so a page can tell that its own codes are the ones
     });
+    const [saved] = body.recoveryCodes;
+    await flow.secondStep(await flow.secondStepId(email), saved).expect(200);
+  });
+
+  it("does not accept the recovery codes of a setup that was not finished", async () => {
+    const { email } = await newPerson();
+    const phone = await flow.signInOnPhone(email);
+    const [old] = (await flow.send("post", "/auth/totp/setup", phone).expect(200)).body
+      .recoveryCodes;
+    const { setupId, secret, recoveryCodes } = (await flow.send("post", "/auth/totp/setup", phone))
+      .body;
+    // Not to turn it on, not as a fresh check, and not to sign in.
+    await flow
+      .send("post", "/auth/totp/confirm", phone)
+      .send({ setupId, code: recoveryCodes[0] })
+      .expect(400);
+    await flow
+      .send("post", "/auth/fresh", phone)
+      .send({ method: "totp", code: recoveryCodes[0] })
+      .expect(403);
+    await flow.signInOnPhone(email);
+    await flow
+      .send("post", "/auth/totp/confirm", phone)
+      .send({ setupId, code: appCode(secret) })
+      .expect(204);
+    await flow.secondStep(await flow.secondStepId(email), old).expect(401);
+  });
+
+  it("forgets the devices that it signs out, and not the one in use", async () => {
+    const { email, userId } = await newPerson();
+    const [mine, stranger] = [newDeviceId(), newDeviceId()].map((id) => ({ "X-Device-Id": id }));
+    await flow.signInOnPhone(email, stranger);
+    const phone = await flow.signInOnPhone(email, mine);
+    const { recoveryCodes } = await flow.turnOn(phone);
+    const reported = () =>
+      owner.auditEntry.count({
+        where: { targetUserId: userId, eventType: "security.new_device_signin" },
+      });
+    const before = await reported();
+    const [first = "", second = ""] = recoveryCodes;
+    await flow.secondStep(await flow.secondStepId(email), first, mine).expect(200);
+    expect(await reported()).toBe(before);
+    await flow.secondStep(await flow.secondStepId(email), second, stranger).expect(200);
+    expect(await reported()).toBe(before + 1);
   });
 
   it("gives a new secret for each setup, and only the last one can be confirmed", async () => {
@@ -155,7 +211,7 @@ describe("turning on", () => {
     const confirm = (setupId: string, secret: string) =>
       flow.send("post", "/auth/totp/confirm", phone).send({ setupId, code: appCode(secret) });
     await confirm(first.setupId, first.secret).expect(400);
-    await confirm(second.setupId, second.secret).expect(200);
+    await confirm(second.setupId, second.secret).expect(204);
   });
 
   it("ends a setup after 5 wrong codes, however they arrive, and lets the person start again", async () => {
@@ -195,7 +251,7 @@ describe("turning on", () => {
     const confirm = () =>
       flow.send("post", "/auth/totp/confirm", phone).send({ setupId, code: appCode(secret) });
     const statuses = (await Promise.all([confirm(), confirm()])).map((r) => r.status);
-    expect(statuses.sort()).toEqual([200, 400]);
+    expect(statuses.sort()).toEqual([204, 400]);
     expect(await status(phone)).toMatchObject({ on: true, recoveryCodesLeft: 10 });
   });
 
@@ -569,13 +625,74 @@ describe("recovery codes", () => {
 
   it("are replaced as a whole by new ones, and never shown again", async () => {
     const { email, recoveryCodes: old, session } = await protectedPerson();
-    const res = await flow.send("post", "/auth/totp/recovery-codes", session).expect(200);
-    const fresh = res.body.recoveryCodes as string[];
+    const fresh = await replaceCodes(session);
     expect(fresh).toHaveLength(10);
     expect(fresh.filter((code) => old.includes(code))).toEqual([]);
     await flow.secondStep(await flow.secondStepId(email), old[0] ?? "").expect(401);
     await flow.secondStep(await flow.secondStepId(email), fresh[0] ?? "").expect(200);
     expect(JSON.stringify(await status(session))).not.toContain(fresh[1]);
+  });
+
+  it("keep working until the person has saved the new ones", async () => {
+    const { email, userId, recoveryCodes: old, session } = await protectedPerson();
+    const enter = async (code = "") =>
+      (await flow.secondStep(await flow.secondStepId(email), code)).status;
+    const make = async () =>
+      (await flow.send("post", "/auth/totp/recovery-codes", session).expect(200)).body as {
+        setId: string;
+        recoveryCodes: string[];
+      };
+    const use = (setId: string) =>
+      flow.send("post", "/auth/totp/recovery-codes/use", session).send({ setId });
+
+    const abandoned = await make();
+    const fresh = await make();
+    expect(await status(session)).toMatchObject({ recoveryCodesLeft: 10 });
+    expect(await enter(fresh.recoveryCodes[0])).toBe(401);
+    expect(await enter(old[0])).toBe(200);
+
+    await use(abandoned.setId).expect(400, { error: "codes_ended" });
+    await use(NOBODY).expect(400, { error: "codes_ended" });
+    expect(await enter(old[1])).toBe(200);
+
+    await use(fresh.setId).expect(204);
+    expect(await status(session)).toMatchObject({ recoveryCodesLeft: 10, codeSetId: fresh.setId });
+    expect(await enter(old[2])).toBe(401);
+    expect(await enter(fresh.recoveryCodes[0])).toBe(200);
+
+    // Sent again because the answer was lost: nothing more happens.
+    await use(fresh.setId).expect(204);
+    expect(await status(session)).toMatchObject({ recoveryCodesLeft: 9 });
+    expect(
+      await owner.auditEntry.count({
+        where: { targetUserId: userId, eventType: "security.recovery_codes_replaced" },
+      }),
+    ).toBe(1);
+  });
+
+  it("switch over once when that is asked twice at the same time", async () => {
+    const { session } = await protectedPerson();
+    const { setId } = (await flow.send("post", "/auth/totp/recovery-codes", session)).body;
+    const use = () =>
+      flow.send("post", "/auth/totp/recovery-codes/use", session).send({ setId }).expect(204);
+    await Promise.all([use(), use()]);
+    expect(await status(session)).toMatchObject({ recoveryCodesLeft: 10, codeSetId: setId });
+  });
+
+  it("cannot be switched to by someone else, or too late", async () => {
+    const [ada, eve] = [await protectedPerson(), await protectedPerson()];
+    const { setId } = (await flow.send("post", "/auth/totp/recovery-codes", ada.session)).body;
+    const use = (as: Credential) =>
+      flow.send("post", "/auth/totp/recovery-codes/use", as).send({ setId });
+    await use(eve.session).expect(400);
+    await owner.recoveryCode.updateMany({
+      where: { setId },
+      data: { createdAt: new Date(Date.now() - 31 * 60_000) },
+    });
+    await use(ada.session).expect(400, { error: "codes_ended" });
+    await flow
+      .secondStep(await flow.secondStepId(ada.email), ada.recoveryCodes[0] ?? "")
+      .expect(200);
   });
 
   it("cannot be made while the second step is off", async () => {
@@ -648,7 +765,7 @@ describe("at the same time as", () => {
       const [a, b] = turnOnFirst
         ? await inOrder(userId, confirm, signIn)
         : await inOrder(userId, signIn, confirm);
-      expect([a.status, b.status]).toEqual([200, 200]);
+      expect([a.status, b.status]).toEqual(turnOnFirst ? [204, 200] : [200, 204]);
       const signedIn = turnOnFirst ? b : a;
       if (turnOnFirst) expect(signedIn.body.secondStep).toBe(true);
       else await isRefused({ bearer: signedIn.body.accessToken });
@@ -708,14 +825,137 @@ describe("at the same time as", () => {
   });
 });
 
+describe("ending sessions", () => {
+  const DEVICE = { "X-Device-Id": newDeviceId() };
+  const idOf = (as: { bearer: string }) =>
+    JSON.parse(Buffer.from(as.bearer.split(".")[1] ?? "", "base64url").toString()).sid as string;
+
+  it("works when two sessions of one device are signed out at the same moment", async () => {
+    const { email } = await newPerson();
+    const me = await flow.signInOnPhone(email);
+    for (let round = 0; round < 15; round++) {
+      const pair = [
+        await flow.signInOnPhone(email, DEVICE),
+        await flow.signInOnPhone(email, DEVICE),
+      ];
+      const ended = await Promise.all(
+        pair.map((s) => flow.send("delete", `/auth/sessions/${idOf(s)}`, me)),
+      );
+      expect(ended.map((r) => r.status)).toEqual([204, 204]);
+      for (const session of pair) await isRefused(session);
+    }
+  });
+
+  // Someone with a stolen session is about to turn it on with their own app.
+  for (const how of ["revoked by the owner", "signed out"] as const) {
+    it(`stops a session that is being ${how} from turning the second step on`, async () => {
+      const { email, userId } = await newPerson();
+      const [mine, stolen] = [await flow.signInOnPhone(email), await flow.signInOnPhone(email)];
+      const { setupId, secret } = (await flow.send("post", "/auth/totp/setup", stolen)).body;
+      const end = () =>
+        how === "signed out"
+          ? flow.send("delete", "/auth/signout", stolen)
+          : flow.send("delete", `/auth/sessions/${idOf(stolen)}`, mine);
+      let results: Promise<number[]> | undefined;
+      await owner.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+          const ending = end().then((r) => r.status);
+          await waitUntilBlocked(owner, 1);
+          const confirming = flow
+            .send("post", "/auth/totp/confirm", stolen)
+            .send({ setupId, code: appCode(secret) })
+            .then((r) => r.status);
+          await waitUntilBlocked(owner, 2);
+          results = Promise.all([ending, confirming]);
+        },
+        { timeout: 10_000 },
+      );
+      expect(await results).toEqual([204, 401]);
+      await works(mine);
+      expect(await status(mine)).toMatchObject({ on: false });
+    });
+  }
+
+  it("does not let a session that has just ended end another", async () => {
+    const { email, userId } = await newPerson();
+    const [mine, stolen] = [await flow.signInOnPhone(email), await flow.signInOnPhone(email)];
+    let ending: Promise<number> | undefined;
+    await owner.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+      ending = flow.send("delete", `/auth/sessions/${idOf(mine)}`, stolen).then((r) => r.status);
+      await waitUntilBlocked(owner, 1);
+      await owner.session.update({ where: { id: idOf(stolen) }, data: { revokedAt: new Date() } });
+    });
+    expect(await ending).toBe(401);
+    await works(mine);
+  });
+
+  it("answers 503 when the person's other requests take too long", async () => {
+    const { email, userId } = await newPerson();
+    const phone = await flow.signInOnPhone(email);
+    const challenge = await flow.emailedCode(email);
+    await owner.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
+        const [setup, signIn] = await Promise.all([
+          flow.send("post", "/auth/totp/setup", phone),
+          flow.send("post", "/auth/signin/verify").send(challenge),
+        ]);
+        for (const res of [setup, signIn]) {
+          expect([res.status, res.body]).toEqual([503, { error: "try_again" }]);
+        }
+      },
+      { timeout: 15_000 },
+    );
+    await flow.send("post", "/auth/totp/setup", phone).expect(200);
+  });
+});
+
 describe("the owner", () => {
+  const guessEmails = (email: string) =>
+    ses.requests.filter((r) => r.to === email && r.subject.includes("Wrong codes"));
+
+  it("hears once that someone with the emailed code keeps entering wrong app codes", async () => {
+    const { email, userId, secret } = await protectedPerson();
+    const recorded = () =>
+      owner.auditEntry.count({
+        where: { targetUserId: userId, eventType: "security.second_step_guessed" },
+      });
+    const codes = wrongAppCodes(secret, 5);
+    const guess = (id: string) =>
+      Promise.all(codes.map((code) => flow.secondStep(id, code).expect(401)));
+    await guess(await flow.secondStepId(email));
+    expect(await recorded()).toBe(0);
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push(await flow.secondStepId(email));
+    await Promise.all(ids.map(guess));
+    expect(await recorded()).toBe(1);
+    await vi.waitFor(() => expect(guessEmails(email)).toHaveLength(1));
+    expect(guessEmails(email)[0]?.text).toContain("someone may be able to read your email");
+    const later = await flow.secondStep(await flow.secondStepId(email), appCode(secret));
+    expect(later.body).toEqual({ error: "two_codes_needed" });
+    expect(await recorded()).toBe(1);
+  });
+
+  it("leaves a trace in the log when the stored secret cannot be read", async () => {
+    const { email, userId, secret } = await protectedPerson();
+    await owner.totpCredential.update({ where: { userId }, data: { secretEnc: "v1.zebra" } });
+    const logged = vi.spyOn(Logger.prototype, "error").mockReturnValue(undefined);
+    await flow.secondStep(await flow.secondStepId(email), appCode(secret)).expect(500);
+    expect(logged.mock.calls).toEqual([
+      ["could not decrypt the secret of an authenticator app: check FIELD_KEYS"],
+    ]);
+    logged.mockRestore();
+  });
+
   const securityEmails = (email: string) =>
     ses.requests.filter((r) => r.to === email && r.subject.includes("second step"));
 
   it("gets an email when it is turned on or off and when codes are replaced", async () => {
     const { email, secret, recoveryCodes, session } = await protectedPerson();
     await vi.waitFor(() => expect(securityEmails(email)).toHaveLength(1));
-    await flow.send("post", "/auth/totp/recovery-codes", session).expect(200);
+    await replaceCodes(session);
     await vi.waitFor(() => expect(securityEmails(email)).toHaveLength(2));
     await flow.send("delete", "/auth/totp", session).expect(204);
     await vi.waitFor(() => expect(securityEmails(email)).toHaveLength(3));
@@ -724,8 +964,15 @@ describe("the owner", () => {
     expect(on?.text).toContain("is now on");
     expect(codes?.text).toContain("new recovery codes");
     expect(off?.text).toContain("is now off");
-    for (const { text } of securityEmails(email)) {
+    // Leads with the link, because the owner may be unable to sign in.
+    expect(on?.text).toMatch(
+      /This wasn't me:\nhttp:\/\/localhost:3001\/undo-second-step#[\w-]{43}\n/,
+    );
+    expect(on?.text).toContain("Change your email password first");
+    for (const { text } of [codes, off] as { text: string }[]) {
       expect(text).toContain("http://localhost:3001/me/sessions");
+    }
+    for (const { text } of securityEmails(email)) {
       for (const hidden of [secret, ...recoveryCodes]) expect(text).not.toContain(hidden);
     }
   });
@@ -746,7 +993,7 @@ describe("the owner", () => {
     const { email, userId, secret, recoveryCodes, session } = await protectedPerson();
     await flow.secondStep(await flow.secondStepId(email), appCode(secret)).expect(200);
     await flow.secondStep(await flow.secondStepId(email), recoveryCodes[0] ?? "").expect(200);
-    await flow.send("post", "/auth/totp/recovery-codes", session).expect(200);
+    await replaceCodes(session);
     await flow.send("delete", "/auth/totp", session).expect(204);
 
     const entries = await owner.auditEntry.findMany({ where: { targetUserId: userId } });

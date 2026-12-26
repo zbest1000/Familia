@@ -30,12 +30,16 @@ export const en = {
   "auth.codeNotSent": "We couldn't send your code. Try again.",
   "auth.signedOut": "You've been signed out.",
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
+  "nav.home": "Home",
+  "auth.signin.title": "Sign-in",
   "auth.secondStep.label": "Code from your authenticator app",
   "auth.secondStep.hint":
     "Enter the six-digit code that your app shows now. If you don't have the app with you, enter one of your recovery codes.",
   // One for each `error` of the API, and "unknown" if there was no answer.
   "secondStep.problem.wrong_code":
     "That code didn't work. Wait for the next one in your app, then try again.",
+  "secondStep.problem.wrong_recovery_code":
+    "That recovery code didn't work. Check it for typing mistakes. Each code works only once.",
   "secondStep.problem.two_codes_needed":
     "There have been several wrong codes for this account, so we need two in a row. Enter the code that your app shows now, wait for the next one, and enter that after it. A recovery code works too.",
   "secondStep.problem.sign_in_again": "This sign-in has ended. Enter your email to start again.",
@@ -66,30 +70,55 @@ export const en = {
   "secondStep.loss":
     "You'll get ten recovery codes, for when you don't have your phone. If you lose both the app and the codes, you won't be able to sign in, and we have no way to let you back in yet. Keep the codes somewhere safe, away from your phone.",
   "secondStep.othersOut": "Turning it on signs out your other devices.",
+  "secondStep.undoNote":
+    "When it's on, we'll email you a link that turns it off again, in case it wasn't you. The link works for 7 days. During that time, anyone who can read your email can turn the second step off. After that, it takes your app or a recovery code.",
   "secondStep.setUp": "Set up the second step",
+  "secondStep.nothingYet": "Nothing changes until the last step.",
   "secondStep.scanTitle": "1. Add FAMILIA to your app",
-  "secondStep.scan": "In your authenticator app, add an account and scan this code.",
+  "secondStep.scan":
+    "In your authenticator app, add an account and scan this code. If the app is on this device, open it from here instead.",
   "secondStep.qrLabel": "QR code for your authenticator app",
-  "secondStep.typeKey": "Can't scan it? Type this key into the app instead:",
-  "secondStep.codeTitle": "2. Enter the code it shows",
+  "secondStep.openApp": "Open in your authenticator app",
+  "secondStep.typeKey": "Can't do either? Type this key into the app:",
+  "secondStep.copyKey": "Copy the key",
+  "secondStep.keyCopied": "Key copied.",
+  "secondStep.keyNotCopied": "We couldn't copy the key. Select it and copy it yourself.",
+  "secondStep.saveTitle": "2. Save your recovery codes",
+  "secondStep.codeTitle": "3. Enter the code your app shows",
+  "secondStep.saveFirst": "Save your recovery codes and tick the box above first.",
   "secondStep.codeLabel": "Six-digit code",
   "secondStep.turnOn": "Turn on",
   "secondStep.problem.setup_ended":
-    "This setup has ended. Start again, and remove the earlier FAMILIA entry from your app.",
-  "secondStep.codesTitle": "Your recovery codes",
-  "secondStep.nowOn": "The second step is on. Your other devices are signed out.",
+    "This setup has ended, and the second step is still off. Start again, and use the newest FAMILIA entry in your app.",
+  "secondStep.codesTitle": "Your new recovery codes",
+  "secondStep.oldCodesWork": "Your old codes still work until you choose to use these.",
+  "secondStep.nowOn":
+    "The second step is on, and your other devices are signed out. The recovery codes you saved work now.",
+  "secondStep.onElsewhere":
+    "The second step was turned on in another tab or on another device. Use the app entry and the recovery codes from there. The ones from this page don't work.",
+  "secondStep.stillOff":
+    "That didn't go through, and the second step is still off. Try again with the code your app shows now.",
+  "secondStep.noAnswer":
+    "We got no answer, so we don't know yet if that worked. Keep this page open and your codes safe, and try again in a moment.",
   "secondStep.codesIntro":
-    "Each code works once, in place of your app. We show them only now. Save them somewhere safe, away from your phone.",
-  "secondStep.oldCodesEnded": "Your earlier codes no longer work.",
+    "Each code works once, in place of your app. We show them only here. Save them somewhere safe, away from your phone.",
   "secondStep.download": "Download the codes",
   "secondStep.savedThese": "I saved these",
-  "secondStep.done": "Done",
+  "secondStep.useCodes": "Use these codes",
+  "secondStep.keepOldCodes": "Keep the old codes",
+  "secondStep.codesChanged": "Your new recovery codes work now. The old ones don't.",
+  "secondStep.codesNotChanged":
+    "That didn't go through. Your old codes still work, and the new ones don't yet. Try again.",
+  "secondStep.codesEnded":
+    "These codes can't be used any more. Get new ones. Until then, the codes you had still work.",
   "secondStep.fileName": "familia-recovery-codes.txt",
   "secondStep.file":
     "FAMILIA recovery codes, {date}\n\nEach code works once, in place of your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n{codes}\n",
   "secondStep.on": "The second step is on, since {date}.",
   "secondStep.codesLeft": "Recovery codes left: {count} of 10",
   "secondStep.fewCodes": "You're running low. New codes replace the ones you have.",
+  "secondStep.newPhone":
+    "Getting a new phone? Turn the second step off, then set it up again with the new one.",
   "secondStep.newCodes": "Get new recovery codes",
   "secondStep.turnOff": "Turn off the second step",
   "secondStep.turnOffConfirm":
@@ -98,6 +127,28 @@ export const en = {
   "secondStep.keepOn": "Keep it on",
   "secondStep.nowOff":
     "The second step is off. You can remove FAMILIA from your authenticator app.",
+  "secondStep.stillOn":
+    "That didn't go through, and the second step is still on. Try again in a moment.",
+
+  // The page behind the link in the email that the second step is on
+  "undo.title": "Turn off the second step",
+  "undo.intro":
+    "Use this if you didn't turn on the second step for signing in to FAMILIA. Someone else may have done it with a code from your email.",
+  "undo.does":
+    "The button below turns the second step off and signs out every device, yours too. You can then sign in with a code from your email.",
+  "undo.emailFirst":
+    "Before you do this, change your email password if you can. Otherwise the same person could sign in again.",
+  "undo.wasYou": "If you turned it on yourself, close this page. Nothing has changed.",
+  "undo.button": "This wasn't me: turn it off",
+  "undo.done": "The second step is off, and every device is signed out.",
+  "undo.next":
+    "If you haven't changed your email password yet, do that now. Then sign in with a code from your email.",
+  "undo.signIn": "Sign in",
+  "undo.ended":
+    "This link doesn't work any more. If you just used it, it has worked, and you can sign in with a code from your email.",
+  "undo.endedWhy":
+    "A link works once, for 7 days, and only until the second step is turned off or set up again. If you got a newer email from us about the second step, use the link in that one.",
+  "undo.failed": "We couldn't tell if that worked. Try again in a moment.",
 
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
 
@@ -132,13 +183,19 @@ export const en = {
     "Your FAMILIA account was signed in to on a device we haven't seen before.\n\nWhen: {time}\nDevice: {device}\n\nIf this was you, there's nothing to do. If it wasn't, you can sign out that device here:\n{link}\n\n— FAMILIA",
   "email.secondStepOn.subject": "Your second step is on",
   "email.secondStepOn.body":
-    "The second step for signing in to FAMILIA is now on. We signed out your other devices.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
+    "The second step for signing in to FAMILIA is now on, and your other devices are signed out. If you did this, there's nothing to do.\n\nThis wasn't me:\n{undoLink}\n\nThat link opens a page where you can turn the second step off and sign out every device. It works for 7 days.\n\nIf this wasn't you, someone may be able to read your email. Change your email password first. If you're still signed in to FAMILIA anywhere, you can also sign out the other devices here:\n{link}\n\n— FAMILIA",
   "email.secondStepOff.subject": "Your second step is off",
   "email.secondStepOff.body":
     "The second step for signing in to FAMILIA is now off. An email code is enough to sign in.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
   "email.recoveryCodes.subject": "New recovery codes for your second step",
   "email.recoveryCodes.body":
     "Your FAMILIA account has new recovery codes. The old ones no longer work.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
+  "email.secondStepUndone.subject": "Your second step was undone",
+  "email.secondStepUndone.body":
+    "Someone used the link in our email \"Your second step is on\". The second step for signing in to FAMILIA is now off, its recovery codes no longer work, and every device is signed out. An email code is enough to sign in.\n\nWhoever turned it on may be able to read your email. Change your email password if you haven't yet.\n\nIf you didn't use the link, someone else who can read your email did. Change your email password first, then sign in and set up the second step again.\n\n— FAMILIA",
+  "email.secondStepGuessed.subject": "Wrong codes for your second step",
+  "email.secondStepGuessed.body":
+    "There have been 10 wrong codes for the second step of signing in to FAMILIA.\n\nIf that was you, there's nothing to do. We'll ask for two codes in a row from your app for a while.\n\nIf it wasn't, someone may be able to read your email, or is using a device where you're signed in. Your second step still protects your account. Change your email password first. Then you can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
   "email.noAccount.subject": "Signing in to FAMILIA",
   "email.noAccount.body":
     "There is no account for this email.\n\nIf you use FAMILIA with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— FAMILIA",

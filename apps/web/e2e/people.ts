@@ -55,3 +55,66 @@ export async function signIn(page: Page, email: string, path = "/signin"): Promi
   await page.goto(path);
   await enterCode(page, await askForCode(page, email));
 }
+
+export const APP_CODE = "Code from your authenticator app";
+
+/** On the sign-in page, once it asks for the second step. */
+export async function enterSecondStep(page: Page, code: string): Promise<void> {
+  await expect(page.getByLabel(APP_CODE)).toHaveValue("");
+  await enterCode(page, code);
+}
+
+/** At both sizes: nothing may be wider than the screen. */
+export async function look(
+  page: Page,
+  name: string,
+  path: (file: string) => string,
+): Promise<void> {
+  for (const [size, width] of [
+    ["phone", 375],
+    ["desktop", 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const content = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(content, `${name} at ${width} px`).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: path(`${name}-${size}.png`), fullPage: true });
+  }
+}
+
+export const appCode = (email: string, secret: string) =>
+  control("app-code", email, { secret, steps: "0" });
+
+export type Setup = { secret: string; recoveryCodes: string[] };
+
+/** Starts a setup, up to the last button: the codes are saved and the code is entered. */
+export async function startSetup(page: Page, email: string): Promise<Setup> {
+  await page.goto("/me/security");
+  await page.getByRole("button", { name: "Set up the second step" }).click();
+  const key = (await page.getByTestId("setup-key").textContent()) ?? "";
+  const secret = key.replaceAll(" ", "");
+  const recoveryCodes = await page.getByRole("listitem").allTextContents();
+  expect(recoveryCodes).toHaveLength(10);
+  await page.getByLabel("I saved these").check();
+  await page.getByLabel("Six-digit code").fill(await appCode(email, secret));
+  return { secret, recoveryCodes };
+}
+
+export async function turnOn(page: Page, email: string): Promise<Setup> {
+  const made = await startSetup(page, email);
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByText("The second step is on, and your other devices")).toBeVisible();
+  return made;
+}
+
+/** The link in the newest email that the second step is on. */
+export async function undoLink(email: string): Promise<string> {
+  const link = async () => {
+    const sent = JSON.parse(await control("emails", email)) as { text: string }[];
+    return sent
+      .flatMap(({ text }) => text.split("\n"))
+      .filter((line) => line.includes("/undo-second-step#"))
+      .at(-1);
+  };
+  await expect.poll(link).toBeTruthy();
+  return (await link()) ?? "";
+}

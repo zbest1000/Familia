@@ -11,6 +11,7 @@ import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
 
 import { deviceName } from "./device-name";
+import { lockSession } from "./person-lock";
 
 import type { RequestUser } from "./auth.types";
 import type { Prisma, Session } from "@prisma/client";
@@ -97,6 +98,7 @@ export class SessionService {
   /** The same 404 for someone else's session as for one that does not exist. */
   async revoke(user: RequestUser, sessionId: string, ipAddress: string | null): Promise<void> {
     await this.db.$transaction(async (tx) => {
+      await lockSession(tx, user);
       const now = new Date();
       const { count } = await tx.session.updateMany({
         where: { id: sessionId, userId: user.userId, revokedAt: null, expiresAt: { gt: now } },
