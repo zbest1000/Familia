@@ -18,7 +18,7 @@ Part 1 is the core for any adult. It should be useful to one person on day one, 
 6. Doctor access
 7. Family tree, family sharing and children's records ([owner's requirements](2026-12-26-family-sharing-requirements.md))
 
-**Changed by the owner on 2026-12-26:** family is a visible feature in its own right, not a hidden later one. Creating or joining a family is part of onboarding (step 2). The tree, sharing choices and children's records get their own design; its place in the order is open.
+**Changed by the owner on 2026-12-26:** family is a visible feature in its own right, not a hidden later one. Creating or joining a family is part of onboarding (step 2). The tree, sharing choices and children's records get their own design; its place in the order is open. The owner also asked for teen accounts connected to a parent or guardian. Until they are designed and legally reviewed, sign-up stays for people of 18 and over.
 
 Platform order (owner's decision): **web first, then phone app, then name.**
 
