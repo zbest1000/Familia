@@ -61,16 +61,28 @@ export function UploadInterceptor(
         // This reads the form. The controller runs later, so its errors do not come here.
         return await super.intercept(context, next);
       } catch (err) {
-        throw uploadError(err, req);
+        throw uploadError(err);
       }
     }
   }
   return Upload;
 }
 
-function uploadError(err: unknown, req: Request): unknown {
-  // Nest gives an error of the form parser its status.
+/**
+ * What the form parser says in an error with no type, code or status: a content type
+ * that it cannot read, and a sender that broke off. Compared exactly, and only here.
+ * tests/upload-errors.test.ts fails if an update changes one.
+ */
+const FORM_PARSER_TEXTS = new Set([
+  "Malformed content type",
+  "Request aborted",
+  "Request closed",
+  "aborted",
+]);
+
+function uploadError(err: unknown): unknown {
+  // Nest gives the parser's other errors their status.
   if (err instanceof HttpException) return refused(err.getStatus());
-  // The sender broke off. Anything else is a fault of ours.
-  return req.complete ? err : refused(400);
+  // Anything else is a fault of ours, also if the sender broke off meanwhile.
+  return err instanceof Error && FORM_PARSER_TEXTS.has(err.message) ? refused(400) : err;
 }

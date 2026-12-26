@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { checkFieldKeys, secretSetting } from "./common/environment";
 import { ZodExceptionFilter } from "./common/exceptions.filter";
 import { readBodies } from "./common/refused-body";
+import { StorableTextPipe } from "./common/storable-text.pipe";
 import { webOrigins } from "./common/web-origins";
 import { trustWebProxy } from "./common/web-proxy";
 
@@ -21,6 +22,7 @@ export function configureApp(app: INestApplication): void {
   app.use(helmet());
   app.use(keepNoCopies);
   app.useGlobalFilters(new ZodExceptionFilter());
+  app.useGlobalPipes(new StorableTextPipe());
   app.enableCors({
     origin: webOrigins(config),
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],

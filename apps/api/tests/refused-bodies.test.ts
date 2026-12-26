@@ -47,9 +47,9 @@ beforeEach(() => {
   logs.length = 0;
 });
 
-const head = (path: string, headers: Record<string, string>) =>
+const head = (route: string, headers: Record<string, string>) =>
   [
-    `POST ${path} HTTP/1.1`,
+    `${route.includes(" ") ? route : `POST ${route}`} HTTP/1.1`,
     "Host: api",
     "Connection: close",
     `Authorization: Bearer ${bearer}`,
@@ -57,13 +57,13 @@ const head = (path: string, headers: Record<string, string>) =>
     "\r\n",
   ].join("\r\n");
 
-/** Byte for byte, because HTTP clients repair or refuse some of these. */
-async function post(path: string, headers: Record<string, string>, body: Buffer | string) {
+/** `route`: "/path", or "GET /path". Byte for byte, because HTTP clients repair or refuse some of these. */
+async function send(route: string, headers: Record<string, string>, body: Buffer | string) {
   const bytes = Buffer.from(body as string);
   const socket = connect(port, "127.0.0.1");
   const chunks: Buffer[] = [];
   socket.on("data", (chunk: Buffer) => chunks.push(chunk));
-  socket.write(head(path, { "Content-Length": String(bytes.length), ...headers }));
+  socket.write(head(route, { "Content-Length": String(bytes.length), ...headers }));
   socket.write(bytes);
   await once(socket, "close");
   const answer = Buffer.concat(chunks).toString();
@@ -72,9 +72,9 @@ async function post(path: string, headers: Record<string, string>, body: Buffer 
 }
 
 /** Breaks off in the middle of the body. */
-async function breakOff(path: string, headers: Record<string, string>, body: string) {
+async function breakOff(route: string, headers: Record<string, string>, body: string) {
   const socket = connect(port, "127.0.0.1");
-  socket.write(head(path, { "Content-Length": "5000", ...headers }) + body);
+  socket.write(head(route, { "Content-Length": "5000", ...headers }) + body);
   await sleep(200);
   socket.destroy();
   await sleep(300);
@@ -119,7 +119,7 @@ describe("any route", () => {
     ["an unknown charset", { "Content-Type": `${JSON_TYPE}; charset=${ZEBRA}` }, good, unsupported],
   ];
   it.each(cases)("refuses a body that is %s", async (_name, headers, body, expected) => {
-    const res = await post("/auth/signin/start", headers, body);
+    const res = await send("/auth/signin/start", headers, body);
     expect([res.status, res.body]).toEqual(expected);
     expect(logs).toEqual([]);
   });
@@ -131,7 +131,7 @@ describe("any route", () => {
     ["a broken content type", { "Content-Type": `${JSON_TYPE}; ${ZEBRA}` }],
     ["a content type that is none", { "Content-Type": `;${ZEBRA}=` }],
   ])("refuses a body with %s", async (_name, headers) => {
-    const res = await post("/auth/signin/start", headers as Record<string, string>, `{${ZEBRA}`);
+    const res = await send("/auth/signin/start", headers as Record<string, string>, `{${ZEBRA}`);
     expect([400, 415]).toContain(res.status);
     expect(res.body).toHaveProperty("error");
     expect(JSON.stringify(res.body)).not.toMatch(/zebra/i);
@@ -164,6 +164,18 @@ describe("uploading a document", () => {
       file() + end,
       [400, { error: "missing_file" }], // the parser does not read it
     ],
+    [
+      "with spaces in the content type",
+      { "Content-Type": "multipart/form-data; boundary = b" },
+      file() + end,
+      invalid,
+    ],
+    [
+      "with a NUL in the headers of the file",
+      { "Content-Type": FORM_DATA },
+      `--b\r\nContent-Disposition: form-data; name="file"; filename="x\0.txt"\r\nContent-Type: text/\0plain\r\n\r\nx\r\n${end}`,
+      invalid,
+    ],
     ["without an end", { "Content-Type": FORM_DATA }, file(), invalid],
     [
       "with a broken part",
@@ -193,7 +205,7 @@ describe("uploading a document", () => {
     ["too large", { "Content-Type": FORM_DATA }, file("x".repeat(25 * MB + 1)) + end, tooLarge],
   ];
   it.each(cases)("refuses a body that is %s", async (_name, headers, body, expected) => {
-    const res = await post("/vault/documents", headers, body);
+    const res = await send("/vault/documents", headers, body);
     expect([res.status, res.body]).toEqual(expected);
     expect(logs).toEqual([]);
   });
@@ -224,8 +236,8 @@ describe("an error of our own that looks like a refused body", () => {
     const token = JSON.stringify({ token: "Z".repeat(43) });
     try {
       for (const res of [
-        await post("/auth/totp/undo", { "Content-Type": JSON_TYPE }, token),
-        await post("/vault/documents", { "Content-Type": FORM_DATA }, `${file()}--b--\r\n`),
+        await send("/auth/totp/undo", { "Content-Type": JSON_TYPE }, token),
+        await send("/vault/documents", { "Content-Type": FORM_DATA }, `${file()}--b--\r\n`),
       ]) {
         expect([res.status, res.body]).toEqual([500, { error: "internal_error" }]);
       }
@@ -241,9 +253,99 @@ describe("an error of our own that looks like a refused body", () => {
   it("is still a logged 500 when the storage fails", async () => {
     const put = vi.spyOn(app.get(StorageService), "put").mockRejectedValue(looks(new Error(ZEBRA)));
     const body = `${file()}--b--\r\n`;
-    const res = await post("/vault/documents", { "Content-Type": FORM_DATA }, body);
+    const res = await send("/vault/documents", { "Content-Type": FORM_DATA }, body);
     put.mockRestore();
     expect(res.status).toBe(500);
     expect(logs.filter((line) => line.includes("request failed"))).toHaveLength(1);
+  });
+});
+
+// Postgres cannot store the character U+0000 in a text.
+describe("a NUL character", () => {
+  const NUL = `${ZEBRA}\0`;
+  const ID = "7b7b7b7b-1111-4222-8333-444455556666";
+  const web = { "X-Requested-With": "familia", Origin: "http://localhost:3001", Authorization: "" };
+
+  const refusedText = async (
+    route: string,
+    headers: Record<string, string> = {},
+    body: Buffer | string = "",
+  ) => {
+    const res = await send(route, headers, body);
+    expect([route, res.status]).toEqual([route, 400]);
+    expect(res.body).toMatchObject({ error: "validation_error", issues: [{ code: "custom" }] });
+    expect(JSON.stringify(res.body)).not.toMatch(/zebra/i);
+    expect(logs).toEqual([]);
+  };
+
+  it.each<[string, object, Record<string, string>?]>([
+    ["/auth/signup/start", { email: NUL }],
+    ["/auth/signup/verify", { challengeId: ID, code: "12345678", firstName: NUL }],
+    ["/auth/signin/start", { email: NUL }],
+    ["/auth/signin/verify", { challengeId: NUL, code: "12345678" }],
+    ["/auth/signin/second-step", { challengeId: ID, code: NUL }],
+    ["/auth/refresh", { refreshToken: NUL }],
+    ["/web/auth/signin/verify", { challengeId: ID, code: NUL }, web],
+    ["/auth/fresh", { method: "totp", code: NUL }],
+    ["/auth/totp/undo", { token: NUL }],
+    ["/health/conditions", { name: NUL }],
+    ["/health/conditions", { name: "x", notes: NUL }],
+    [`PATCH /health/conditions/${ID}`, { notes: NUL }],
+    ["/health/medications", { name: NUL }],
+    [`PATCH /health/medications/${ID}`, { name: NUL }],
+    ["/health/check-ins", { freeText: NUL }],
+    ["/health/check-ins", { symptoms: ["x", NUL] }],
+    ["/health/check-ins", { more: [{ deep: { [NUL]: 1 } }] }],
+    ["/wearables/samples", { samples: [{ rid: NUL }] }],
+    ["/exports/doctor-packet", { reason: NUL }],
+    ["/family/invites", { proposedRelationship: NUL }],
+    ["/family/alerts", { type: "emergency", topic: NUL, recipientUserIds: [ID] }],
+  ])("is refused in JSON: %s %j", async (route, body, headers = {}) => {
+    await refusedText(route, { "Content-Type": JSON_TYPE, ...headers }, JSON.stringify(body));
+  });
+
+  it("is refused in form fields", async () => {
+    const form = `email=${ZEBRA}%00`;
+    await refusedText("/auth/signin/start", { "Content-Type": FORM_TYPE }, form);
+    const upload = (more: string) => `${file()}${more}--b--\r\n`;
+    const type = { "Content-Type": FORM_DATA };
+    await refusedText("/vault/documents", type, upload(part("title", NUL)));
+    await refusedText("/vault/documents", type, upload(part("other[a]", NUL)));
+  });
+
+  it.each([
+    "GET /health/conditions?userId=Zebra%00",
+    "GET /health/medications?userId=Zebra%00",
+    "GET /health/check-ins?limit=1%00",
+    "GET /audit?cursor=Zebra%00",
+    "GET /audit?eventType=Zebra%00",
+    "GET /audit?Zebra%00=1",
+    "GET /family/invites/by-token/Zebra%00",
+    "POST /family/invites/by-token/Zebra%00/decline",
+    "DELETE /auth/sessions/Zebra%00",
+    `GET /vault/documents/Zebra%00`,
+  ])("is refused in the address: %s", async (route) => {
+    await refusedText(route);
+  });
+
+  // Half of a pair, such as a cut emoji. The database refuses it just the same.
+  it("is not the only one: half a character is refused too", async () => {
+    for (const half of ["\\ud83d", "\\udc8a"]) {
+      const body = `{"name": "${ZEBRA}${half}"}`;
+      await refusedText("/health/conditions", { "Content-Type": JSON_TYPE }, body);
+    }
+  });
+
+  it("does not take long to find, however deep the body is", async () => {
+    const depth = 40_000;
+    const body = `{"a":${"[".repeat(depth)}"\\u0000"${"]".repeat(depth)}}`;
+    await refusedText("/auth/signin/start", { "Content-Type": JSON_TYPE }, body);
+  });
+
+  it("leaves other text alone", async () => {
+    const name = "Größe \\u0000 \n 家族 💊";
+    const body = JSON.stringify({ name });
+    const res = await send("/health/conditions", { "Content-Type": JSON_TYPE }, body);
+    expect([res.status, res.body]).toMatchObject([201, { name }]);
   });
 });
