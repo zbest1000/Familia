@@ -45,7 +45,8 @@ export type TestDb = {
   drop(): Promise<void>;
 };
 
-export async function createTestDb(): Promise<TestDb> {
+/** With `schemaPath`, applies the migrations beside that schema instead of all of ours. */
+export async function createTestDb(schemaPath?: string): Promise<TestDb> {
   // Named after the server URL's own database, so it is clear whose it is.
   const base = new URL(SERVER_URL).pathname.slice(1).replace(/\W/g, "_").slice(0, 30);
   const name = `${base}_${RUN_ID}_${randomBytes(4).toString("hex")}`;
@@ -54,7 +55,8 @@ export async function createTestDb(): Promise<TestDb> {
 
   try {
     await onServer((server) => server.$executeRawUnsafe(`CREATE DATABASE "${name}"`));
-    await runPrismaCli(["migrate", "deploy"], ownerUrl);
+    const schema = schemaPath ? ["--schema", schemaPath] : [];
+    await runPrismaCli(["migrate", "deploy", ...schema], ownerUrl);
 
     const createLogin = async (kind: keyof typeof LOGIN_ROLES): Promise<string> => {
       const user = `${name}_${kind}`;
