@@ -124,34 +124,70 @@ it("saves a text after another worker had given the document up", async () => {
   expect(await saved(doc)).toEqual({ state: "review_pending", text: "read after all" });
 });
 
-it("gives up on a silent connection, and works again on a new one", async () => {
-  const { hostname, port } = new URL(db.workerUrl);
-  let silent = false;
+/** A store whose connection can go silent without closing. */
+async function silentStore() {
+  const url = new URL(db.workerUrl);
+  const { hostname, port } = url;
   const sockets: Socket[] = [];
+  const line = { silent: false, silentBefore: "" };
   const proxy: Server = createServer((client) => {
     const server = connect(Number(port), hostname);
     sockets.push(client, server);
-    client.on("data", (data) => !silent && server.write(data));
-    server.on("data", (data) => !silent && client.write(data));
+    client.on("data", (data) => {
+      if (line.silentBefore && data.includes(line.silentBefore)) line.silent = true;
+      if (!line.silent) server.write(data);
+    });
+    server.on("data", (data) => !line.silent && client.write(data));
     for (const socket of [client, server]) socket.on("error", () => {});
   });
   await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
-  const url = new URL(db.workerUrl);
   url.hostname = "127.0.0.1";
   url.port = String((proxy.address() as AddressInfo).port);
   const store = new DocumentStore(url.href);
-  try {
-    const doc = await waiting();
-    expect(await store.find(doc)).not.toBeNull();
-    silent = true;
-    const start = Date.now();
-    await expect(store.find(doc)).rejects.toThrow();
-    expect(Date.now() - start).toBeLessThan(25_000);
-    silent = false;
-    await vi.waitFor(async () => expect(await store.find(doc)).not.toBeNull(), 20_000);
-  } finally {
+  const close = async () => {
     sockets.forEach((socket) => socket.destroy());
     proxy.close();
     await store.close();
+  };
+  return { store, line, close };
+}
+
+it("gives up on a silent connection, and works again on a new one", async () => {
+  const { store, line, close } = await silentStore();
+  try {
+    const doc = await waiting();
+    expect(await store.find(doc)).not.toBeNull();
+    line.silent = true;
+    const start = Date.now();
+    await expect(store.find(doc)).rejects.toThrow();
+    expect(Date.now() - start).toBeLessThan(25_000);
+    line.silent = false;
+    await vi.waitFor(async () => expect(await store.find(doc)).not.toBeNull(), 20_000);
+  } finally {
+    await close();
   }
 }, 60_000);
+
+it("does not keep a document locked when the connection goes silent before the COMMIT", async () => {
+  const { store, line, close } = await silentStore();
+  const found = { kind: "lab_report", modelVersion: "test", overallConfidence: 0.7 };
+  try {
+    const doc = await waiting();
+    line.silentBefore = "COMMIT";
+    await expect(
+      store.stageForReview(doc, { ...found, data: { rawText: "lost" } }),
+    ).rejects.toThrow();
+    expect(line.silent).toBe(true);
+    // The API waits 30 seconds before the next try.
+    await vi.waitFor(
+      async () =>
+        expect(await documents.stageForReview(doc, { ...found, data: { rawText: "saved" } })).toBe(
+          true,
+        ),
+      30_000,
+    );
+    expect(await saved(doc)).toEqual({ state: "review_pending", text: "saved" });
+  } finally {
+    await close();
+  }
+}, 90_000);

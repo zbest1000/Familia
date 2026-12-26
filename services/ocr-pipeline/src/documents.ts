@@ -28,6 +28,12 @@ export const isWaiting = (doc: Pick<VaultDocument, "extractionState">): boolean 
 /** A connection can go silent without closing. Prisma waits for ever by default. */
 const QUERY_LIMIT_SECONDS = 10;
 
+/**
+ * Postgres does not notice a silent connection either, and would keep the document
+ * locked. It ends a transaction of ours that waits this long for its next query.
+ */
+const IDLE_LIMIT = "15s";
+
 export type OwnedDocument = { documentId: string; userId: string };
 
 export class DocumentStore {
@@ -96,7 +102,9 @@ export class DocumentStore {
 
   private runAs<T>(userId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     return this.client.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
+      await tx.$executeRaw`
+        SELECT set_config('app.current_user_id', ${userId}, true),
+               set_config('idle_in_transaction_session_timeout', ${IDLE_LIMIT}, true)`;
       return fn(tx);
     });
   }
