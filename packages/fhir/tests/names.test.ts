@@ -121,6 +121,10 @@ const IN_DOUBT: Array<[string, string]> = [
   ["Urinary tract infection, uncomplicated", "Complicated UTI"],
   ["COPD without acute exacerbation", "Acute exacerbation of COPD"],
   ["Diabetes ruled out, without complications", "T2DM"],
+  ["T2DM with ketoacidosis", "Type 2 diabetes mellitus without complications"],
+  ["T2DM w/ ketoacidosis", "Type 2 diabetes mellitus without complications"],
+  ["Asthma with exacerbation", "Asthma, uncomplicated"],
+  ["UTI with sepsis", "Urinary tract infection, site not specified"],
   ["None", "Diabetes"],
   ["Non diabetic", "Diabetes"],
   ["History of diabetes", "Diabetes"],
@@ -233,6 +237,16 @@ describe("a condition name", () => {
     expect(reviewCondition(coded(one, other))).toEqual([]);
     expect(reviewCondition(coded(other, one))).toEqual([]);
     expect(reviewCondition(coded(undefined, one, other))).toEqual([]);
+  });
+
+  it("asks about a very long name without reading it", () => {
+    const start = performance.now();
+    const long = " non a".repeat(17_000);
+    expect(reviewCondition(coded(long, "Asthma"))).toHaveLength(2);
+    expect(reviewCondition(coded("Asthma", long))).toEqual(["Condition.code.coding[0].display"]);
+    expect(reviewCondition(coded(`${long} b`, long))).toHaveLength(2);
+    expect(reviewCondition(coded("a".repeat(1000), "a".repeat(1000)))).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it("stays quiet about what the user typed, also with a code", () => {
@@ -412,6 +426,9 @@ describe("a severity", () => {
     ["another severity as well", { coding: [MILD], text: "Mild to moderate" }],
     ["serious beside mild", { coding: [MILD], text: "Serious" }],
     ["a question", { coding: [{ ...MILD, display: "Mild" }], text: "Mild?" }],
+    ["a worse end of a range", { coding: [MILD], text: "Mild to extreme" }],
+    ["a grade", { coding: [MILD], text: "mild, grade 4" }],
+    ["a word before it", { coding: [MILD], text: "More than mild" }],
     ["words we cannot read", { coding: [{ ...MILD, display: "Leve" }] }],
     ["a denial", { coding: [{ ...SEVERE, display: "Severe" }], text: "Not severe" }],
     ["a second code that disagrees", { coding: [MILD, SEVERE] }],
@@ -425,6 +442,7 @@ describe("a severity", () => {
     ["the published display", { coding: [{ ...SEVERE, display: "Severe (severity modifier)" }] }],
     ["no words", { coding: [MILD] }],
     ["minor for mild", { coding: [MILD], text: "Minor" }],
+    ["the word severity", { coding: [MILD], text: "Mild severity" }],
   ])("stays quiet about %s", (_what, severity) => {
     expect(review(severity)).toEqual([]);
   });

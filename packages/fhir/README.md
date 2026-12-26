@@ -45,22 +45,30 @@ Only these stay quiet:
 - "not otherwise specified", "NOS", "not elsewhere classified", "NEC" and "unspecified";
 - "non-" as part of a word, if the other name does not have that word, or has it with "non" too: "Non-Hodgkin lymphoma" beside "NHL";
 - "without ..." or "with no ..." after a term that has every word of the other name: "Migraine without aura" beside "Migraine". Not "with no evidence of ..." or "with no reaction ...";
-- the ICD-10 endings "without complication(s)", "uncomplicated", "without esophagitis", "without (acute) exacerbation", "without status asthmaticus" and "site not specified", whatever the other name is ("T2DM"), unless it has what the ending denies ("GERD with esophagitis");
+- the ICD-10 endings "without complication(s)", "uncomplicated", "without esophagitis", "without (acute) exacerbation", "without status asthmaticus" and "site not specified", whatever the other name is ("T2DM"), unless that name has what the ending denies ("Complicated UTI") or any "with ..." of its own ("T2DM with ketoacidosis");
 - "no." before a digit.
 
 A word and its opposite always ask: "non-Hodgkin" beside "Hodgkin", "nonallergic" beside "allergy", "atypical" beside "typical", "inactive" beside "active". So do "hypo-" and "hyper-". Only the prefixes in `namesOpposite` are known. "Non" as a word of its own asks, unless the other name has the same word with "non".
 
 So some published names ask although they agree, for example "Td (adult), not adsorbed", "Encounter for observation for suspected condition ruled out", "Epilepsy, not intractable" or "HER2-negative carcinoma" beside a shorter name, and so do two wordings of one denial. We accept that. A visit whose type is not in our list keeps no name, so any such word in it asks.
 
-This reads English only. A name with no other words beside it, only a code, is kept as it is and not reviewed.
+This reads English only. Names and texts longer than 1,000 characters are not analysed; they ask. A name with no other words beside it, only a code, is kept as it is and not reviewed.
 
 ### Severity, dose and route
 
-The rule for these: quiet needs a positive match. What we cannot read as agreeing, asks.
+The rule for these: quiet needs a positive match. The code lists what is allowed, never what is forbidden, and the whole text must be made of it. Any other word, number or sign asks. The one exception is a severity word in a name, because a name can hold any word.
 
-- **Severity.** The words of a condition's severity must name the one we keep. A severity word in the name, or in any text or display, asks if it differs from the one we keep, also when none is coded: "Severe asthma" coded as mild or not at all. For an allergy this covers its name and every reaction: "severe hives" beside `mild`, or "anaphylaxis" beside `severe`. This includes what a person typed, so our own export of such a record asks too.
-- **Dose** (`src/dose.ts`). Every amount in the text must be the coded dose ("500 mg" beside 0.5 g, "one tab" beside 1 tablet) or part of a plain frequency or duration ("twice daily", "every 8 hours", "for 7 days", "at 8 am"). Any other number, range, fraction or amount word asks: "2 x 10 mg", "every 4-6 hours", and a number of tablets beside milligrams. A unit and a code that differ ask too. A text without a coded dose is kept as it is.
-- **Route** (`src/route.ts`). The words beside a code must name that same route, so words we do not know ask. "Injection" alone names no route. Two codes, or a prescription inside with another route, ask.
+- **Severity.** Every word of a condition's severity must name the one we keep, apart from "severity" and a SNOMED CT ending: "mild, grade 4" asks. A severity word in the name, or in any text or display, asks if it differs from the one we keep, also when none is coded: "Severe asthma" coded as mild or not at all. For an allergy this covers its name and every reaction: "severe hives" beside `mild`, or "anaphylaxis" beside `severe`. This includes what a person typed, so our own export of such a record asks too.
+- **Dose** (`src/dose.ts`). Beside a coded dose, the text may hold each of these once, in any order:
+  - the coded amount in the same unit, converted if needed: "500 mg" beside 0.5 g, "one tab" beside 1 tablet, "10 mg tablet" beside 10 mg;
+  - a frequency ("twice daily", "BID", "every 4-6 hours"), a time ("at 8 am", "at bedtime", "with breakfast") and a duration ("for 7 days");
+  - the coded route, or "by mouth" if none is coded;
+  - "take", "give", "use" or "inject", "with food", "with water" and "as needed".
+
+  So an amount given twice asks, and so do two times ("in the morning and at bedtime"), a rate or total ("per hour", "a day"), "as directed", a number that can be read in two ways ("5.000 mg") and a number of tablets beside milligrams. What a person typed follows the same rule, so our own export of an unusual text, frequency or route asks too. The list is `PHRASES`. Before adding to it, ask whether the phrase can change how much is taken. A text without a coded dose is kept as it is.
+
+- **Unit.** A unit and a code that differ ask. With a digit, a power or a second unit in either ("10\*3 IU", "mg/mL"), they must be identical.
+- **Route** (`src/route.ts`). Every word beside a code must name that same route, or be "route", "via", "by", "use", "into" or "the". "PO/NG" beside oral asks. "Injection" is allowed beside a route that is one, but does not name it. Two codes, or a prescription inside with another route, ask.
 
 ## Rules
 

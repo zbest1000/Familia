@@ -1,5 +1,5 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
-import { disagree, namesOtherSeverity, namesSeverity } from "./doubt.js";
+import { namesOnlySeverity, namesOtherSeverity } from "./doubt.js";
 import {
   SNOMED,
   UNKNOWN_CODING,
@@ -179,8 +179,7 @@ function reviewSeverity(
 ): void {
   if (!severity || !kept) return;
   for (const { path, text } of textsIn("Condition.severity", severity)) {
-    const isNamed = kept !== "unknown" && namesSeverity(text, kept);
-    if (!isNamed || namesOtherSeverity(text, kept) || disagree(text, kept)) {
+    if (kept === "unknown" || !namesOnlySeverity(text, kept)) {
       reportLoss(losses, path, "needs_review");
     }
   }

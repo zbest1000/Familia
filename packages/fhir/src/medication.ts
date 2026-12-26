@@ -1,5 +1,5 @@
 import { buildPeriod, fromPartialDate, periodEnd, toPartialDate } from "./dates.js";
-import { contradictsAmount, hasDose, isSameDose, isUnitUnclear } from "./dose.js";
+import { contradictsDose, hasDose, isSameDose, isUnitUnclear } from "./dose.js";
 import { disagree } from "./doubt.js";
 import {
   assertResourceType,
@@ -249,7 +249,7 @@ function reviewDosages(losses: MappingLoss[], dosage: Dosage | undefined): void 
   if (quantity && isUnitUnclear(quantity)) {
     reportLoss(losses, `${path}.doseAndRate[0].doseQuantity`, "needs_review");
   }
-  if (contradictsAmount(dosage)) reportLoss(losses, `${path}.text`, "needs_review");
+  if (contradictsDose(dosage)) reportLoss(losses, `${path}.text`, "needs_review");
   if (isRouteUnclear(dosage.route)) reportLoss(losses, `${path}.route`, "needs_review");
 }
 

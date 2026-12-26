@@ -97,6 +97,25 @@ export function inPlainWords(value: string | undefined): string {
     .trim();
 }
 
+/** Longer texts are not analysed, so that hostile ones cost no time. They ask. */
+export function isTooLong(text: string | null | undefined): boolean {
+  return (text ?? "").length > 1000;
+}
+
+/**
+ * The words of a short text that must be read whole. Signs that can change the
+ * meaning ("?", "+") stay on their word, so that it matches nothing.
+ */
+export function toPlainWords(text: string | null | undefined): string[] {
+  if (isTooLong(text)) return ["(too long)"];
+  return (text ?? "")
+    .toLowerCase()
+    .replace(/ \((qualifier value|severity modifier)\)$/, "") // SNOMED CT.
+    .replaceAll(".", "")
+    .split(/[\s,;:/()–—-]+/)
+    .filter(Boolean);
+}
+
 export function textConcept(value: string | null | undefined): CodeableConcept | undefined {
   const text = cleanText(value);
   return text ? { text } : undefined;

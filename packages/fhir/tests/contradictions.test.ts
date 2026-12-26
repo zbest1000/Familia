@@ -280,6 +280,23 @@ describe("the dose of a medicine", () => {
       ["78421000", "SubQ"],
       ["34206005", "Intradermal"],
       ["447694001", "As directed"],
+      ["26643006", "PO/NG"],
+      ["26643006", "PO or NG tube"],
+      ["26643006", "by mouth or G-tube"],
+      ["26643006", "PO/PEG"],
+      ["26643006", "PO/SL"],
+      ["26643006", "PO?"],
+      ["26643006", "Nothing by mouth"],
+      ["26643006", "Oral inhalation"],
+      ["26643006", "On the tongue"],
+      ["47625008", "IV push"],
+      ["47625008", "IV/IO"],
+      ["47625008", "IV or intraosseous"],
+      ["47625008", "IV or intrathecal"],
+      ["78421000", "IM, intra-articular"],
+      ["54485002", "intravitreal, eye"],
+      ["6064005", "Into the skin"],
+      ["6064005", "Under the skin"],
     ] as const) {
       expect(review(coded(code, text)), `${code} ${text}`).toHaveLength(1);
     }
@@ -296,9 +313,19 @@ describe("the dose of a medicine", () => {
       ["54471007", "Buccal"],
       ["372464004", "Intradermal injection"],
       ["78421000", "Intramuscular"],
+      ["26643006", "PO - Per os"],
+      ["26643006", "Oral use"],
+      ["26643006", "Via the oral route"],
+      ["37839007", "SL"],
+      ["37839007", "Under the tongue"],
+      ["47625008", "Injection, intravenous"],
+      ["54485002", "Into the eye"],
+      ["447694001", "Respiratory tract route (qualifier value)"],
     ] as const) {
       expect(review(coded(code, text)), `${code} ${text}`).toEqual([]);
     }
+    // Words that name two routes, beside a code we do not know.
+    expect(review({ coding: [{ ...other, display: "By mouth or rectally" }] })).toHaveLength(1);
     // Typed by the user and kept as it is.
     expect(review({ text: "by mouth or rectally" })).toEqual([]);
   });
@@ -336,7 +363,6 @@ describe("the dose of a medicine", () => {
     ["10 mg/kg", 10, "mg"],
     ["10 mg per kg", 10, "mg"],
     ["1 tablet twice daily and 2 at night", 1, "tablet"],
-    ["1 tablet every 4-6 hours", 1, "tablet"],
     ["0,500 mg", 500, "mg"],
     ["1 g", 100, "mg"],
     ["II tablets", 1, "tablet"],
@@ -346,6 +372,61 @@ describe("the dose of a medicine", () => {
     ["1 tablet (10 mg)", 1, "tablet"],
     ["one 10mg tablet twice a day for 5 days", 10, "mg"],
     ["10 mg", 10, ""],
+    // Words that nobody put on a list of forbidden ones.
+    ["a fourth of a tablet", 1, "tablet"],
+    ["an eighth of a tablet", 1, "tablet"],
+    ["part of a tablet", 1, "tablet"],
+    ["1 tablet, doubled at night", 1, "tablet"],
+    ["a fourth of a 10 mg tablet", 10, "mg"],
+    ["10 mg doubled", 10, "mg"],
+    ["10 mg halved", 10, "mg"],
+    ["10 mg tripled", 10, "mg"],
+    ["10 mg and 10 mg", 10, "mg"],
+    ["10 mg, 10 mg", 10, "mg"],
+    ["do not exceed 10 mg daily", 10, "mg"],
+    ["not to exceed 10 mg daily", 10, "mg"],
+    ["under 10 mg", 10, "mg"],
+    ["over 10 mg", 10, "mg"],
+    ["10 mg or higher", 10, "mg"],
+    ["10 mg tapering", 10, "mg"],
+    ["10 mg increased weekly", 10, "mg"],
+    ["10 mg in divided doses", 10, "mg"],
+    ["not 10 mg", 10, "mg"],
+    ["stop 10 mg", 10, "mg"],
+    ["10 units and sliding scale", 10, "unit"],
+    ["10 units per hour", 10, "unit"],
+    ["2 puffs in each nostril", 2, "puff"],
+    ["5.000 mg", 5, "mg"],
+    ["5.000 mg", 5000, "mg"],
+    // Our own: rates, numbers that can be read in two ways, and two of anything.
+    ["10 units every hour", 10, "unit"],
+    ["10 units an hour", 10, "unit"],
+    ["10 units once per hour", 10, "unit"],
+    ["10 mg per day", 10, "mg"],
+    [".5 mg", 5, "mg"],
+    ["daily.5 mg", 0.5, "mg"],
+    ["05 mg", 5, "mg"],
+    ["-10 mg", 10, "mg"],
+    ["１０ mg", 10, "mg"],
+    ["10\u200b0 mg", 10, "mg"],
+    ["10 mg at 8 am and 8 pm", 10, "mg"],
+    ["10 mg in the morning and at bedtime", 10, "mg"],
+    ["10 mg every 8 hours, twice daily", 10, "mg"],
+    ["10 mg as directed", 10, "mg"],
+    ["10 mg?", 10, "mg"],
+    ["10 mg tablets", 10, "mg"],
+    ["10 000 mg", 10, "mg"],
+    ["10 mg/m2", 10, "mg"],
+    ["10mg/5mL", 10, "mg"],
+    ["10 mg down from 20", 10, "mg"],
+    ["10 mg hs", 10, "mg"],
+    ["10 mg total daily in 2 doses", 10, "mg"],
+    ["tablet and a half", 1, "tablet"],
+    ["1 tablet alternating with 2 tablets", 1, "tablet"],
+    ["1 tablet every other day", 1, "tablet"],
+    ["1 double-strength tablet", 1, "tablet"],
+    ["10 mg rectally", 10, "mg"],
+    ["2 drops by mouth into the eye", 2, "drop"],
   ])("asks for a review of the text %j beside %d %s", (text, value, unit) => {
     const dosage = [{ ...quantity(value, unit), text }];
     expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toContain(
@@ -382,6 +463,16 @@ describe("the dose of a medicine", () => {
     ["1 tablet(s) three times a day", 1, "tablet"],
     ["1 sachet", 1, "sachet"],
     ["in the morning", 10, "mg"],
+    ["1 tablet every 4-6 hours", 1, "tablet"],
+    ["1 tablet every 4 to 6 hours as needed", 1, "tablet"],
+    ["10 mg at bedtime", 10, "mg"],
+    ["10 mg once at bedtime", 10, "mg"],
+    ["Give 10 mg PO BID PRN.", 10, "mg"],
+    ["Take one capsule by mouth daily in the morning with food", 1, "capsule"],
+    ["Inject 10 units once daily", 10, "unit"],
+    ["10-mg tablet q8h", 10, "mg"],
+    ["0.125 mg p.o. every day", 0.125, "mg"],
+    ["1 tablet at 20:00 with water", 1, "tablet"],
   ])("does not for the text %j beside %d %s", (text, value, unit) => {
     const dosage = [{ ...quantity(value, unit), text }];
     expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toEqual([]);
@@ -390,11 +481,64 @@ describe("the dose of a medicine", () => {
     ]);
   });
 
+  it("asks about very long texts without reading them", () => {
+    const route = (text: string) => ({
+      coding: [{ system: "http://snomed.info/sct", code: "26643006" }],
+      text,
+    });
+    const start = performance.now();
+    for (const part of ["10 mg ", "1", "1,", "a.", "daily ", "by ", "(", " ", "½"]) {
+      const text = `${part.repeat(100_000)} mouth`;
+      const dosage = [{ ...quantity(10), text, route: route(text) }];
+      const paths = reviewsOf(fromFhirMedication({ ...statement, dosage })).join();
+      expect(paths, part).toContain("dosage[0].text");
+      expect(paths, part).toContain("dosage[0].route");
+      expect(importWith([quantity(10)], dosage).map((l) => l.kind)).toContain("needs_review");
+    }
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  it("asks when the dose text names another route than the coded one", () => {
+    const route = (code: string, display: string): CodeableConcept => ({
+      coding: [{ system: "http://snomed.info/sct", code, display }],
+    });
+    const oral = route("26643006", "Oral route");
+    const under = route("34206005", "Subcutaneous route");
+    const eye = route("54485002", "Ophthalmic route");
+    const asks = (value: number, unit: string, text: string, coded: CodeableConcept) => {
+      const plain = { ...quantity(value, unit), route: coded };
+      const own = reviewsOf(fromFhirMedication({ ...statement, dosage: [{ ...plain, text }] }));
+      const inside = importWith([plain], [{ ...plain, text }]);
+      const isAsked = inside.some((l) => l.kind === "needs_review");
+      expect(own.length > 0, text).toBe(isAsked);
+      return isAsked;
+    };
+    expect(asks(10, "mg", "10 mg by mouth daily", oral)).toBe(false);
+    expect(asks(10, "mg", "10 mg rectally daily", oral)).toBe(true);
+    expect(asks(10, "mg", "10 mg PO/NG", oral)).toBe(true);
+    expect(asks(10, "mg", "Inject 10 mg", oral)).toBe(true);
+    expect(asks(10, "unit", "Inject 10 units subcutaneously at bedtime", under)).toBe(false);
+    expect(asks(10, "unit", "Inject 10 units under the skin once daily", under)).toBe(false);
+    expect(asks(10, "unit", "10 units by mouth", under)).toBe(true);
+    expect(asks(1, "drop", "1 drop into the eye twice daily", eye)).toBe(false);
+    // One drop in each eye is two.
+    expect(asks(1, "drop", "1 drop into the eyes twice daily", eye)).toBe(true);
+    expect(asks(1, "mg", "1 mg by mouth", { text: "Intrathecal" })).toBe(true);
+  });
+
   it.each([
     ["mg", "ug"],
     ["mg", "mL"],
     ["g", "mg"],
     ["tablet", "{capsule}"],
+    // A digit, a power or a multiplier must be the same on both sides.
+    ["IU", "10*6.[iU]"],
+    ["units", "10*3.[U]"],
+    ["10*3 IU", "[iU]"],
+    ["5 mg", "mg"],
+    ["mg", "mg/mL"],
+    ["mg.mL", "mg/mL"],
+    ["m²", "m"],
   ])("asks for a review of a dose with the unit %j and the code %j", (unit, code) => {
     const doseQuantity = { value: 10, unit, system: "http://unitsofmeasure.org", code };
     const dosage = [{ doseAndRate: [{ doseQuantity }] }];
@@ -409,6 +553,9 @@ describe("the dose of a medicine", () => {
     ["ML", "mL"],
     ["tablets", "{tbl}"],
     ["IU", "[iU]"],
+    ["tablet(s)", "{tablet}"],
+    ["10*6.[iU]", "10*6.[iU]"],
+    ["mg/mL", "mg/mL"],
   ])("does not for a dose with the unit %j and the code %j", (unit, code) => {
     const doseQuantity = { value: 10, unit, system: "http://unitsofmeasure.org", code };
     const dosage = [{ doseAndRate: [{ doseQuantity }] }];

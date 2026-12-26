@@ -4,7 +4,7 @@
 // The rule is blunt on purpose. Asking a person too often is acceptable, and
 // missing a denial is not, so think twice before adding an exception.
 
-import { inPlainWords } from "./elements.js";
+import { inPlainWords, isTooLong, toPlainWords } from "./elements.js";
 
 // Whole words.
 const MARKERS =
@@ -31,6 +31,7 @@ function toWords(text: string): string {
     .replace(/\br\/o\b/g, "rule out")
     .replace(/\bh\/o\b/g, "history of")
     .replace(/\bw\/o\b/g, "without")
+    .replace(/\bw\//g, "with ")
     .replace(/[,;:()[\]–—\n]| - /g, " , ")
     .replace(/\?/g, " ? ")
     .replace(/[^\p{L}\p{N},?]+/gu, " ");
@@ -48,6 +49,7 @@ export function castsDoubt(
   own: readonly string[],
   known: readonly string[],
 ): boolean {
+  if (isTooLong(text)) return true;
   const spaced = (value: string) => ` ${inPlainWords(value)} `;
   const rest = own.reduce(
     (words, name) => words.replaceAll(spaced(name), "  "),
@@ -111,6 +113,11 @@ const QUIET_ENDINGS: Array<[ending: RegExp, denied: string]> = [
   [/ site not specified[ ,]*$/, " site "],
 ];
 
+/** Whether one name says "uncomplicated" or the like, and the other "with ..." something. */
+function limitsOther(words: string, other: string): boolean {
+  return other.includes(" with ") && QUIET_ENDINGS.some(([ending]) => ending.test(words));
+}
+
 function dropQuietEnding(words: string, other: string): string {
   const rest = QUIET_ENDINGS.reduce((name, [ending, denied]) => {
     const otherName = other.replace(ending, " ");
@@ -156,10 +163,12 @@ function namesOpposite(words: string, other: string): boolean {
  * may still mean different things: "Not controlled diabetes" and "Not diabetes".
  */
 export function disagree(one: string, other: string): boolean {
+  if (isTooLong(one) || isTooLong(other)) return true;
   const names = [toName(one), toName(other)] as const;
   const [x, y] = [dropQuietEnding(...names), dropQuietEnding(names[1], names[0])];
   const [a, b] = [joinNon(x, y), joinNon(y, x)];
   if (contentOf(a).join(" ") === contentOf(b).join(" ")) return false;
+  if (limitsOther(names[0], names[1]) || limitsOther(names[1], names[0])) return true;
   if (namesOpposite(a, b) || namesOpposite(b, a)) return true;
   return hasMarker(dropLimit(a, b)) || hasMarker(dropLimit(b, a));
 }
@@ -173,10 +182,10 @@ const SEVERITY_WORDS = {
   beyond: ["critical", "fatal", "life threatening"],
 };
 
-/** Whether the words name the severity the record keeps. */
-export function namesSeverity(text: string, kept: keyof typeof SEVERITY_WORDS): boolean {
-  const words = ` ${inPlainWords(text)} `;
-  return SEVERITY_WORDS[kept].some((name) => words.includes(` ${name} `));
+/** Whether every word names the severity the record keeps, or is "severity". */
+export function namesOnlySeverity(text: string, kept: keyof typeof SEVERITY_WORDS): boolean {
+  const others = toPlainWords(text).filter((word) => word !== "severity");
+  return others.length > 0 && others.every((word) => SEVERITY_WORDS[kept].includes(word));
 }
 
 /** Whether the words name a severity other than the one the record keeps. */
