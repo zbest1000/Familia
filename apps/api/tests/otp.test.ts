@@ -506,6 +506,9 @@ describe("settings", () => {
     WEB_PROXY_SECRET: "z".repeat(32),
     WEB_ORIGINS: "https://app.familia.example",
     FIELD_KEYS: `a:${FIELD_KEY}`,
+    REDIS_URL: process.env.REDIS_URL ?? "redis://localhost:6379",
+    S3_REGION: "us-east-1",
+    S3_BUCKET: "documents",
   };
 
   // Only "development" and "test" are relaxed. A typing mistake must not be.

@@ -12,6 +12,7 @@
 import "@familia/observability/init";
 
 import { familyEnabled } from "@familia/domain";
+import { redisUrl } from "@familia/observability";
 import { Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
 import pino from "pino";
@@ -19,9 +20,9 @@ import pino from "pino";
 import { dispatch, type NotificationJob } from "./dispatch.js";
 
 const log = pino({ name: "notifier" });
-const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 
 // Read first, so that a wrong value stops the worker before it takes any job.
+const REDIS_URL = redisUrl(process.env);
 const FAMILY_ENABLED = familyEnabled(process.env.FAMILY_ENABLED);
 
 // Takes all of the URL: the database number too, and TLS from rediss://.
@@ -30,7 +31,10 @@ const connection = new IORedis(REDIS_URL, {
   enableReadyCheck: false,
 });
 
-connection.on("error", (err) => log.warn({ err: err.message }, "redis error"));
+// Only the message of an error: the one for a wrong password holds the password. BullMQ
+// prints all of it for a queue or a worker that has no listener of its own.
+const logRedisError = (err: Error) => log.warn({ err: err.message }, "redis error");
+connection.on("error", logRedisError);
 connection.on("connect", () =>
   log.info(
     { host: connection.options.host, tls: Boolean(connection.options.tls) },
@@ -47,6 +51,8 @@ export const notificationsQueue = new Queue<NotificationJob>("notifications", {
     removeOnFail: { age: 7 * 24 * 3600 }, // keep failures for forensics
   },
 });
+
+notificationsQueue.on("error", logRedisError);
 
 export function startNotifierWorker() {
   const worker = new Worker<NotificationJob>(
@@ -71,6 +77,7 @@ export function startNotifierWorker() {
     },
   );
 
+  worker.on("error", logRedisError);
   worker.on("failed", (job, err) => {
     log.warn(
       { jobId: job?.id, err: err.message, attempt: job?.attemptsMade },

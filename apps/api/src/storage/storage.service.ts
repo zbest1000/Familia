@@ -1,5 +1,6 @@
-// Object storage abstraction: S3 when configured, local FS as the dev
-// default. Lets the rest of the API treat document uploads uniformly.
+// Object storage abstraction: S3 when configured, else a local folder, in development
+// only. Elsewhere the API does not start without S3. Lets the rest of the API treat
+// document uploads uniformly.
 //
 // Resilience: writes are critical — if storage write fails, the API
 // rejects the upload. Reads are cacheable but for now go through to
@@ -16,6 +17,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { assertStorageSettings } from "@familia/observability";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
@@ -36,6 +38,7 @@ export class StorageService implements OnModuleInit {
   constructor(private readonly config: ConfigService) {}
 
   onModuleInit(): void {
+    assertStorageSettings(process.env);
     const region = this.config.get<string>("S3_REGION", "");
     const accessKeyId = this.config.get<string>("AWS_ACCESS_KEY_ID", "");
     const secretAccessKey = this.config.get<string>("AWS_SECRET_ACCESS_KEY", "");

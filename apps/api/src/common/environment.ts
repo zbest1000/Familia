@@ -1,18 +1,18 @@
 import { randomBytes } from "node:crypto";
 
 import { assertFieldKeys } from "@familia/crypto";
+import { mustBeSafe as envMustBeSafe } from "@familia/observability";
 
 import type { ConfigService } from "@nestjs/config";
 
 const MIN_SECRET_LENGTH = 32;
 
-/**
- * True if unsafe settings must stop the app. Only NODE_ENV=development and
- * NODE_ENV=test are relaxed: anything else, such as "prod" or no value at all,
- * may be a live system with a mistake in its settings.
- */
+/** Whoever has one of these must not be able to do what another one allows. */
+const SECRETS = ["JWT_SECRET", "OTP_SECRET", "WEB_PROXY_SECRET"];
+
+/** True if unsafe settings must stop the app: see @familia/observability. */
 export function mustBeSafe(config: ConfigService): boolean {
-  return !["development", "test"].includes(config.get<string>("NODE_ENV") ?? "");
+  return envMustBeSafe({ NODE_ENV: config.get<string>("NODE_ENV") });
 }
 
 /**
@@ -26,7 +26,33 @@ export function secretSetting(config: ConfigService, name: string): string {
       `Refusing to start: ${name} must have at least ${MIN_SECRET_LENGTH} characters`,
     );
   }
+  const same = SECRETS.find((other) => other !== name && config.get<string>(other) === secret);
+  if (mustBeSafe(config) && same) {
+    throw new Error(`Refusing to start: ${name} and ${same} must be different`);
+  }
   return secret || randomBytes(32).toString("hex");
+}
+
+/** A setting that is a whole number, such as a time in seconds: "15m" is refused. */
+export function wholeNumberSetting(
+  value: string | undefined,
+  name: string,
+  { otherwise, min, max }: { otherwise: number; min: number; max: number },
+): number {
+  if (!value) return otherwise;
+  const number = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(number >= min && number <= max)) {
+    throw new Error(`Refusing to start: ${name} must be a whole number from ${min} to ${max}`);
+  }
+  return number;
+}
+
+const LOG_LEVELS = ["trace", "debug", "info", "warn", "error", "fatal", "silent"];
+
+export function logLevelSetting(value: string | undefined): string {
+  if (!value) return "info";
+  if (LOG_LEVELS.includes(value)) return value;
+  throw new Error(`Refusing to start: LOG_LEVEL must be one of ${LOG_LEVELS.join(", ")}`);
 }
 
 /**

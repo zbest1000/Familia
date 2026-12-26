@@ -1,3 +1,7 @@
+import { spawn } from "node:child_process";
+import { createServer, type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -18,4 +22,59 @@ it("uses all of REDIS_URL, the database number included", async () => {
     tls: true,
     maxRetriesPerRequest: null,
   });
+});
+
+const SERVICE = fileURLToPath(new URL("..", import.meta.url));
+
+/** The real worker, until it logs `text` or ends. */
+async function output(env: Record<string, string>, text: string): Promise<string> {
+  const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
+    cwd: SERVICE,
+    env: { PATH: process.env.PATH, ...env },
+  });
+  let printed = "";
+  const collect = (chunk: Buffer) => {
+    printed += chunk.toString();
+    // Not at once, so that whatever follows is seen as well.
+    if (printed.includes(text)) setTimeout(() => child.kill("SIGKILL"), 300);
+  };
+  child.stdout.on("data", collect);
+  child.stderr.on("data", collect);
+  await new Promise((done) => child.once("close", done));
+  return printed;
+}
+
+it.each([
+  ["is not set", {}, "REDIS_URL must be set"],
+  ["is empty", { REDIS_URL: "" }, "REDIS_URL must be set"],
+  [
+    "cannot be read",
+    { REDIS_URL: "redis://default:hunter2/x@localhost:1" },
+    "REDIS_URL must look like",
+  ],
+])("does not start in production when REDIS_URL %s", async (_case, env, message) => {
+  const printed = await output({ NODE_ENV: "production", ...env }, "worker started");
+  expect(printed).toContain(`Refusing to start: ${message}`);
+  expect(printed).not.toContain("worker started");
+  expect(printed).not.toContain("hunter2");
+});
+
+it("never logs the password when Redis refuses it", async () => {
+  const server = createServer((socket) => {
+    socket.on("error", () => {});
+    socket.on("data", (chunk) => {
+      const commands = chunk.toString().match(/^\*\d+/gm) ?? [];
+      socket.write(commands.map(() => "-WRONGPASS invalid username-password pair\r\n").join(""));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const REDIS_URL = `redis://default:hunter2-secret@127.0.0.1:${port}`;
+    const printed = await output({ REDIS_URL }, "WRONGPASS");
+    expect(printed).toContain("WRONGPASS");
+    expect(printed).not.toContain("hunter2");
+  } finally {
+    server.close();
+  }
 });

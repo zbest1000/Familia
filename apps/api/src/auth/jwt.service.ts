@@ -5,7 +5,7 @@ import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import jwt from "jsonwebtoken";
 
-import { secretSetting } from "../common/environment";
+import { secretSetting, wholeNumberSetting } from "../common/environment";
 
 export type AccessTokenPayload = {
   sub: string; // userId
@@ -24,14 +24,14 @@ export class JwtService implements OnModuleInit {
   onModuleInit(): void {
     // In development without one, everyone is signed out when this restarts.
     this.secret = secretSetting(this.config, "JWT_SECRET");
-    this.accessTtlSeconds = Number.parseInt(
-      this.config.get<string>("JWT_ACCESS_TTL_SECONDS", "900"),
-      10,
-    );
-    this.refreshTtlSeconds = Number.parseInt(
-      this.config.get<string>("JWT_REFRESH_TTL_SECONDS", String(60 * 60 * 24 * 30)),
-      10,
-    );
+    this.accessTtlSeconds = this.seconds("JWT_ACCESS_TTL_SECONDS", this.accessTtlSeconds);
+    this.refreshTtlSeconds = this.seconds("JWT_REFRESH_TTL_SECONDS", this.refreshTtlSeconds);
+  }
+
+  /** At most a year. */
+  private seconds(name: string, otherwise: number): number {
+    const value = this.config.get<string>(name);
+    return wholeNumberSetting(value, name, { otherwise, min: 1, max: 60 * 60 * 24 * 365 });
   }
 
   signAccessToken(payload: AccessTokenPayload): string {

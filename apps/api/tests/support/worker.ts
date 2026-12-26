@@ -17,6 +17,7 @@ export function startWorker(env: Record<string, string | undefined>): {
     cwd: WORKER_ROOT,
     env: {
       PATH: process.env.PATH,
+      NODE_ENV: "test",
       REDIS_URL: process.env.REDIS_URL ?? "redis://localhost:6379",
       // Never the real queue: this worker must not take another one's jobs.
       OCR_QUEUE_NAME: "ocr-test-idle",

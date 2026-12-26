@@ -19,6 +19,7 @@
 // modules load so auto-instrumentation can patch them.
 import "@familia/observability/init";
 
+import { assertStorageSettings, redisUrl } from "@familia/observability";
 import { Worker } from "bullmq";
 import IORedis from "ioredis";
 import pino from "pino";
@@ -30,11 +31,12 @@ import { readInOwnProcess } from "./reader.js";
 import { readDocument, storageInfo } from "./storage.js";
 
 const log = pino({ name: "ocr-pipeline" });
-const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
+// These first, so that a wrong setting stops the worker before it takes any job.
+const REDIS_URL = redisUrl(process.env);
+assertStorageSettings(process.env);
 // The API reads the same variable: they must agree on the name.
 const QUEUE_NAME = process.env.OCR_QUEUE_NAME ?? "ocr-extraction";
 
-// First, so that a missing URL stops the worker before it takes any job.
 const documents = new DocumentStore(process.env.WORKER_DATABASE_URL);
 // Takes all of the URL: the database number too, and TLS from rediss://.
 const connection = new IORedis(REDIS_URL, { maxRetriesPerRequest: null, enableReadyCheck: false });

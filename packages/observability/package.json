@@ -22,6 +22,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
     "lint": "eslint 'src/**/*.{ts,tsx}'",
     "clean": "rm -rf dist"
   },
@@ -36,7 +37,10 @@
   "devDependencies": {
     "@familia/eslint-config": "workspace:*",
     "@familia/tsconfig": "workspace:*",
+    "@types/node": "^22.15.0",
     "eslint": "^8.57.0",
-    "typescript": "^5.5.4"
+    "ioredis": "^5.4.1",
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.1"
   }
 }

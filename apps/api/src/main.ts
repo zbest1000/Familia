@@ -9,13 +9,19 @@ import { NestFactory } from "@nestjs/core";
 import pino from "pino";
 
 import { AppModule } from "./app.module";
+import { logLevelSetting, wholeNumberSetting } from "./common/environment";
 import { configureApp } from "./configure-app";
 
-const log = pino({ name: "api", level: process.env.LOG_LEVEL ?? "info" });
+const log = pino({ name: "api" });
 
 async function bootstrap() {
+  log.level = logLevelSetting(process.env.LOG_LEVEL);
+  const port = wholeNumberSetting(process.env.PORT, "PORT", {
+    otherwise: 3000,
+    min: 1,
+    max: 65535,
+  });
   const app = await NestFactory.create(AppModule.forEnvironment(), { bufferLogs: true });
-  const port = Number.parseInt(process.env.PORT ?? "3000", 10);
 
   configureApp(app);
 

@@ -105,6 +105,31 @@ it.each(VARIABLES)("starts with the restricted %s user", async (_variable, kind)
   expect(await start(kind, db)).toBe("started");
 });
 
+// The other two exist and are restricted too, so nothing else would notice.
+it.each([
+  ["DATABASE_URL", "appUrl", "familia_app", "systemUrl"],
+  ["DATABASE_URL", "appUrl", "familia_app", "workerUrl"],
+  ["SYSTEM_DATABASE_URL", "systemUrl", "familia_system", "appUrl"],
+  ["WORKER_DATABASE_URL", "workerUrl", "familia_worker", "appUrl"],
+] as const)("does not start when %s (%s, %s) is the %s", async (variable, kind, group, other) => {
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of keys
+  const message = await start(kind, { ...db, [kind]: db[other] });
+  expect(message).toContain(
+    `${variable} must use a database user that belongs to the role ${group}, and to no other`,
+  );
+  expect(message).not.toContain("postgres://");
+});
+
+it("does not start with one user for everything", async () => {
+  const login = `"${new URL(db.appUrl).username}"`;
+  await owner.$executeRawUnsafe(`GRANT familia_system TO ${login}`);
+  try {
+    expect(await start("appUrl", db)).toContain("and to no other");
+  } finally {
+    await owner.$executeRawUnsafe(`REVOKE familia_system FROM ${login}`);
+  }
+});
+
 it("does not start as the database owner", async () => {
   expect(await start("appUrl", { ...db, appUrl: db.ownerUrl })).toContain("is a superuser");
 });

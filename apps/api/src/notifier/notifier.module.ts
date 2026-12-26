@@ -6,84 +6,90 @@
 // best-effort (we always also write the equivalent record to Postgres
 // for durability — see AlertsService writes to alert_recipients).
 
-import { Module, type OnModuleDestroy, type OnModuleInit, Logger } from "@nestjs/common";
+import { redisUrl } from "@familia/observability";
+import { Inject, Logger, Module, type OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 
 import { ALERT_QUEUE, NOTIFIER_QUEUE_TOKEN, OCR_QUEUE, OCR_QUEUE_TOKEN } from "./notifier.tokens";
 
-/** Takes all of the URL: the database number too, and TLS from rediss://. */
-const connect = (url: string) =>
-  new IORedis(url, { maxRetriesPerRequest: null, enableReadyCheck: false });
+const CONNECTION = "QUEUE_REDIS_CONNECTION";
 
-// Both queues share one Redis connection (BullMQ best-practice).
-let connection: IORedis | null = null;
-let notifierQueue: Queue | null = null;
-let ocrQueue: Queue | null = null;
+/**
+ * Without a listener of its own, BullMQ prints all of a queue's error, and the one for
+ * a wrong password holds the password. The queue also reports the connection's errors.
+ */
+function logErrors(queue: Queue, name: string): Queue {
+  const log = new Logger(name);
+  return queue.on("error", (err) => log.warn(`redis error: ${err.message}`));
+}
 
 @Module({
   providers: [
     {
-      provide: NOTIFIER_QUEUE_TOKEN,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const url = config.get<string>("REDIS_URL", "redis://localhost:6379");
-        const log = new Logger("NotifierQueue");
-        if (!connection) {
-          connection = connect(url);
-          connection.on("connect", () => log.log(`redis connected (${new URL(url).hostname})`));
-          connection.on("error", (e) => log.warn(`redis error: ${e.message}`));
-        }
-        notifierQueue = new Queue(ALERT_QUEUE, {
-          connection,
-          defaultJobOptions: {
-            attempts: 5,
-            backoff: { type: "exponential", delay: 60_000 },
-            removeOnComplete: { age: 24 * 3600, count: 1000 },
-            removeOnFail: { age: 7 * 24 * 3600 },
-          },
+      // Both queues share one Redis connection (BullMQ best-practice).
+      provide: CONNECTION,
+      useFactory: () => {
+        // Takes all of the URL: the database number too, and TLS from rediss://.
+        const url = redisUrl(process.env);
+        const log = new Logger("Redis");
+        const connection = new IORedis(url, {
+          maxRetriesPerRequest: null,
+          enableReadyCheck: false,
         });
-        return notifierQueue;
+        connection.on("connect", () => log.log(`redis connected (${new URL(url).hostname})`));
+        return connection;
       },
     },
     {
+      provide: NOTIFIER_QUEUE_TOKEN,
+      inject: [CONNECTION],
+      useFactory: (connection: IORedis) =>
+        logErrors(
+          new Queue(ALERT_QUEUE, {
+            connection,
+            defaultJobOptions: {
+              attempts: 5,
+              backoff: { type: "exponential", delay: 60_000 },
+              removeOnComplete: { age: 24 * 3600, count: 1000 },
+              removeOnFail: { age: 7 * 24 * 3600 },
+            },
+          }),
+          "NotifierQueue",
+        ),
+    },
+    {
       provide: OCR_QUEUE_TOKEN,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const url = config.get<string>("REDIS_URL", "redis://localhost:6379");
-        const log = new Logger("OcrQueue");
-        if (!connection) {
-          connection = connect(url);
-          connection.on("error", (e) => log.warn(`redis error: ${e.message}`));
-        }
-        // The worker reads the same variable: they must agree on the name.
-        ocrQueue = new Queue(config.get<string>("OCR_QUEUE_NAME", OCR_QUEUE), {
-          connection,
-          defaultJobOptions: {
-            attempts: 3, // OCR is expensive; cap retries
-            backoff: { type: "exponential", delay: 30_000 },
-            removeOnComplete: { age: 24 * 3600, count: 500 },
-            removeOnFail: { age: 7 * 24 * 3600 },
-          },
-        });
-        return ocrQueue;
-      },
+      inject: [CONNECTION, ConfigService],
+      useFactory: (connection: IORedis, config: ConfigService) =>
+        logErrors(
+          // The worker reads the same variable: they must agree on the name.
+          new Queue(config.get<string>("OCR_QUEUE_NAME", OCR_QUEUE), {
+            connection,
+            defaultJobOptions: {
+              attempts: 3, // OCR is expensive; cap retries
+              backoff: { type: "exponential", delay: 30_000 },
+              removeOnComplete: { age: 24 * 3600, count: 500 },
+              removeOnFail: { age: 7 * 24 * 3600 },
+            },
+          }),
+          "OcrQueue",
+        ),
     },
   ],
   exports: [NOTIFIER_QUEUE_TOKEN, OCR_QUEUE_TOKEN],
 })
-export class NotifierModule implements OnModuleInit, OnModuleDestroy {
-  async onModuleInit(): Promise<void> {
-    /* connection initialized in factory */
-  }
+export class NotifierModule implements OnModuleDestroy {
+  constructor(
+    @Inject(CONNECTION) private readonly connection: IORedis,
+    @Inject(NOTIFIER_QUEUE_TOKEN) private readonly notifierQueue: Queue,
+    @Inject(OCR_QUEUE_TOKEN) private readonly ocrQueue: Queue,
+  ) {}
 
   async onModuleDestroy(): Promise<void> {
-    await notifierQueue?.close();
-    await ocrQueue?.close();
-    await connection?.quit();
-    notifierQueue = null;
-    ocrQueue = null;
-    connection = null;
+    await this.notifierQueue.close();
+    await this.ocrQueue.close();
+    await this.connection.quit();
   }
 }
