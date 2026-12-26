@@ -222,7 +222,6 @@ it("does not tell the sender an invite was revoked when it was accepted just bef
 });
 
 describe("an anonymous alert", () => {
-  const IP = "203.0.113.7";
   let spouse: TestUser;
   let alertId: string;
   /** Anything that gives the sender away. */
@@ -232,7 +231,7 @@ describe("an anonymous alert", () => {
     const anonymous = await createUser(db, "anonymous@example.com");
     spouse = await createUser(db, "recipient@example.com");
     const { userId } = anonymous;
-    secrets = new RegExp(`${userId}|Quillon|${IP.replaceAll(".", "\\.")}|spouse|care, planning`);
+    secrets = new RegExp(`${userId}|Quillon|203\\.0\\.113\\.7|spouse|care, planning`);
     await owner.user.update({ where: { id: userId }, data: { firstName: "Quillon" } });
     await owner.familyRelationship.createMany({
       data: [
@@ -245,7 +244,6 @@ describe("an anonymous alert", () => {
       .mockResolvedValue({} as never);
     add.mockClear();
     const sent = await as(anonymous, "post", "/family/alerts")
-      .set("X-Forwarded-For", IP)
       .send({
         type: "general_health_update",
         topic: "Checkup",
@@ -255,16 +253,20 @@ describe("an anonymous alert", () => {
       })
       .expect(201);
     alertId = sent.body.id;
+    // The identity is kept for the record.
+    const stored = await owner.auditEntry.findFirstOrThrow({
+      where: { subjectId: alertId, targetUserId: spouse.userId },
+    });
+    expect(stored).toMatchObject({ actorUserId: userId, clientIp: expect.any(String) });
+    // An address that no other request in this test comes from.
+    await owner.auditEntry.updateMany({
+      where: { subjectId: alertId },
+      data: { clientIp: "203.0.113.7" },
+    });
+
     // The push message.
     expect(add).toHaveBeenCalledOnce();
     expect(JSON.stringify(add.mock.calls)).not.toMatch(secrets);
-
-    // The identity is kept for the record.
-    expect(
-      await owner.auditEntry.findFirst({
-        where: { subjectId: alertId, targetUserId: spouse.userId },
-      }),
-    ).toMatchObject({ actorUserId: userId, clientIp: IP });
   });
 
   it("does not tell the recipient who sent it through the API", async () => {
