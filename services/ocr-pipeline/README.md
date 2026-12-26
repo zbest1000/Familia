@@ -21,7 +21,10 @@ It needs the same storage settings as the API, and `REDIS_URL`. Unless `NODE_ENV
 - Each page of a PDF is read for itself: its typed text, and with Tesseract what is scanned. A page counts as scanned if it has fewer than 40 typed characters, or a large picture where nothing is typed (`src/pictures-on-page.ts`).
 - `VaultDocument.pageCount` is the number of pages of the document. In `StagedExtraction.data`, `pages` is how many of them were read completely, and `totalPages` is `pageCount` again. If `pages` is smaller, the person must be told that the document was not read completely.
 - Text drawn as lines, without a picture or letters, is not noticed on a page with typed text.
-- A lab value has a unit only if one was read, and is "high", "low" or "normal" only by the range printed beside it.
+- A page counts as read only if everything on it was drawn. PDF.js leaves out what it cannot decode and only prints a warning, so any warning that is not known to be harmless counts, and `src/pdfjs.ts` adds warnings for pictures that end too early. It changes PDF.js while loading it, so a new version of `pdfjs-dist` needs a look at that file. The same holds for a photo that is cut off or damaged. What was drawn is read all the same.
+- Not noticed: damage that still decodes and that nothing in the file gives away, in a JPEG, a JPEG 2000 or a picture without compression.
+- Text that is typed and also on the picture of a page can be in the result twice.
+- No lab values are stored. The roadmap says how they can come back.
 - The kind of a document is the one that the person chose.
 - At most 20 pages of a document are read with Tesseract. Of an animated GIF or WebP, the first picture is. The first 50,000 characters of a text are kept.
 - JPEG, PNG, WebP, GIF, TIFF and BMP pictures are read. HEIC and AVIF are not.
@@ -38,5 +41,5 @@ It needs the same storage settings as the API, and `REDIS_URL`. Unless `NODE_ENV
 - **Independent process**. Crashes don't affect the API.
 - **Non-critical**: documents are saved synchronously by the API. Extraction is async — if the worker is down, the user sees that it is saved and waits.
 - **Bounded concurrency** (2 by default) since reading takes much memory and processor time.
-- **No other company is involved**: no Textract and no language model. Fixed rules find possible records in the text, and nothing becomes a record until the person accepts it.
-- **Nothing guessed**: a lab value is stored only as the document states it, and left out when that is unclear (`src/lab-values.ts`). What a reading process answers is checked (`src/answer.ts`). The schemas in `@familia/extraction` are not used yet.
+- **No other company is involved**: no Textract and no language model. Nothing in the text becomes a record.
+- **Nothing guessed**: only the text, the number of pages and the kind that the person chose are stored. What a reading process answers is checked (`src/answer.ts`). The schemas in `@familia/extraction` are not used yet.

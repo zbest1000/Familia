@@ -1,6 +1,7 @@
 // Files for the tests, made here: synthetic text only.
 
-import { crc32 } from "node:zlib";
+import { readFile } from "node:fs/promises";
+import { crc32, deflateSync } from "node:zlib";
 
 import { type Canvas, createCanvas } from "canvas";
 import sharp from "sharp";
@@ -81,27 +82,43 @@ export function lyingPng(png: Buffer, width: number, height: number): Buffer {
   return file;
 }
 
-type PdfPicture = { width: number; height: number; filter: string; data: Buffer };
+type PdfPicture = {
+  width: number;
+  height: number;
+  /** None if the pixels are not compressed. */
+  filter?: string;
+  data: Buffer;
+  /** What else its dictionary says. */
+  more?: string;
+  bits?: number;
+  colours?: "DeviceGray" | "DeviceRGB";
+};
 
 /** One page with one picture on it, drawn after `before`. */
 export function pdfWith(
   page: { width: number; height: number },
   picture: PdfPicture,
   before = "",
+  pageCount = 1,
 ): Buffer {
   const content = `${before}q ${page.width} 0 0 ${page.height} 0 0 cm /P Do Q`;
-  const dict = `/Width ${picture.width} /Height ${picture.height} /ColorSpace /DeviceGray`;
+  const { filter, more = "", bits = 8, colours = "DeviceGray" } = picture;
+  const dict = `/Width ${picture.width} /Height ${picture.height} /ColorSpace /${colours}`;
+  const pages = Array.from({ length: pageCount }, (_, i) => i * 3 + 3);
   const parts = [
     "%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n",
-    "2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj\n",
-    `3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] `,
-    "/Resources <</XObject <</P 5 0 R>> /Font <</F <</Type /Font /Subtype /Type1 ",
-    "/BaseFont /Helvetica>>>>>> /Contents 4 0 R>> endobj\n",
-    `4 0 obj <</Length ${content.length}>> stream\n${content}\nendstream endobj\n`,
-    `5 0 obj <</Type /XObject /Subtype /Image ${dict} /BitsPerComponent 8 `,
-    `/Filter /${picture.filter} /Length ${picture.data.length}>> stream\n`,
-    picture.data,
-    "\nendstream endobj\ntrailer <</Root 1 0 R>>\n",
+    `2 0 obj <</Type /Pages /Kids [${pages.map((n) => `${n} 0 R`).join(" ")}] /Count ${pageCount}>> endobj\n`,
+    ...pages.flatMap((n) => [
+      `${n} 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] `,
+      `/Resources <</XObject <</P ${n + 2} 0 R>> /Font <</F <</Type /Font /Subtype /Type1 `,
+      `/BaseFont /Helvetica>>>>>> /Contents ${n + 1} 0 R>> endobj\n`,
+      `${n + 1} 0 obj <</Length ${content.length}>> stream\n${content}\nendstream endobj\n`,
+      `${n + 2} 0 obj <</Type /XObject /Subtype /Image ${dict} /BitsPerComponent ${bits} `,
+      `${filter ? `/Filter /${filter}` : ""} ${more} /Length ${picture.data.length}>> stream\n`,
+      picture.data,
+      "\nendstream endobj\n",
+    ]),
+    "trailer <</Root 1 0 R>>\n",
   ];
   return Buffer.concat(parts.map((part) => Buffer.from(part)));
 }
@@ -167,4 +184,55 @@ export async function mixedPdf(pages: MixedPage[]): Promise<Buffer> {
   }
   parts.push("trailer <</Root 1 0 R>>\n");
   return Buffer.concat(parts.map((part) => Buffer.from(part)));
+}
+
+/** The picture of the lines as each kind of scan that a PDF can hold. */
+export async function scans(): Promise<Record<string, PdfPicture>> {
+  const { width, height } = draw(LINES);
+  const size = { width, height };
+  const grey = sharp(picture()).greyscale().toColourspace("b-w");
+  const pixels = await grey.clone().raw().toBuffer();
+  const fax = await readFile(new URL("./pictures/lines.fax", import.meta.url));
+  const jpeg = await grey.clone().jpeg().toBuffer();
+  const jp2 = await readFile(new URL("./pictures/lines.jp2", import.meta.url));
+  const columns = `/Columns ${width} /Rows ${height}`;
+  return {
+    JPEG: { ...size, filter: "DCTDecode", data: jpeg },
+    "JPEG 2000": { ...size, filter: "JPXDecode", data: jp2 },
+    Flate: { ...size, filter: "FlateDecode", data: deflateSync(pixels) },
+    "Flate without compression": {
+      ...size,
+      filter: "FlateDecode",
+      data: deflateSync(pixels, { level: 0 }),
+    },
+    "no filter": { ...size, data: pixels },
+    fax: {
+      ...size,
+      filter: "CCITTFaxDecode",
+      data: fax,
+      bits: 1,
+      more: `/DecodeParms <</K -1 ${columns}>>`,
+    },
+    JBIG2: { ...size, filter: "JBIG2Decode", data: jbig2(width, height, fax), bits: 1 },
+  };
+}
+
+/** A JBIG2 page with one region, which is a fax. */
+function jbig2(width: number, height: number, fax: Buffer): Buffer {
+  const segment = (number: number, type: number, data: Buffer) => {
+    const header = Buffer.alloc(11);
+    header.writeUInt32BE(number, 0);
+    header.writeUInt8(type, 4);
+    header.writeUInt8(1, 6);
+    header.writeUInt32BE(data.length, 7);
+    return Buffer.concat([header, data]);
+  };
+  const page = Buffer.alloc(19);
+  const region = Buffer.alloc(18);
+  for (const part of [page, region]) {
+    part.writeUInt32BE(width, 0);
+    part.writeUInt32BE(height, 4);
+  }
+  region.writeUInt8(1, 17);
+  return Buffer.concat([segment(0, 48, page), segment(1, 38, Buffer.concat([region, fax]))]);
 }

@@ -22,7 +22,6 @@ const RESULT: ExtractionResult = {
   totalPages: 1,
   textLayerSource: "tesseract",
   durationMs: 1,
-  analytes: [],
   modelVersion: "test",
 };
 

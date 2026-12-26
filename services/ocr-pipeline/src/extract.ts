@@ -5,7 +5,6 @@
 //     draws the page for Tesseract if it is scanned, or partly so (rasterize.ts).
 //   - Picture → Tesseract directly via tesseract.js (Apache-2.0, WASM port of Google's
 //     Tesseract).
-//   - Lab values are then found in the text by patterns (lab-values.ts).
 //
 // Nothing here may make a request to another computer. The language file comes
 // from an npm package, and PDF.js gets the file's bytes, never an address.
@@ -17,7 +16,6 @@ import { fileURLToPath } from "node:url";
 import { createWorker, OEM, type Worker } from "tesseract.js";
 
 import { errorClass, ReadError } from "./errors.js";
-import { extractAnalytes } from "./lab-values.js";
 import { readAgainAt } from "./large-letters.js";
 import { type Document, MIN_USEFUL_TEXT } from "./pages.js";
 import { pixelsOf, readPictureFile, smaller } from "./picture.js";
@@ -73,24 +71,13 @@ async function startTesseract(): Promise<Worker> {
   ]);
 }
 
-const squeezed = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
-
-/** The typed text is on the picture of the page too. */
-function withoutTyped(read: string, typed: string): string {
-  const known = squeezed(typed);
-  return read
-    .split("\n")
-    .filter((line) => !squeezed(line) || !known.includes(squeezed(line)))
-    .join("\n")
-    .trim();
-}
-
 type Reading = { text: string; pagesRead: number; usedTesseract: boolean };
 
 async function readPages({ pages }: Document): Promise<Reading> {
   const texts: string[] = [];
   let pagesRead = 0;
   let firstFailure: unknown;
+  let foundOnPictures = false;
   // It starts after the first picture is ready, so that the memory for the two does not
   // add up. Most documents have one picture.
   let worker: Worker | undefined;
@@ -99,7 +86,9 @@ async function readPages({ pages }: Document): Promise<Reading> {
     if (picture) {
       worker ??= await startTesseract();
       const read = await readPicture(worker, picture);
-      text = [text, withoutTyped(read, text)].filter(Boolean).join("\n");
+      foundOnPictures ||= read !== "";
+      // Typed text can be there twice, because it is on the picture too.
+      text = [text, read].filter(Boolean).join("\n");
     }
     if (unread) firstFailure ??= unread;
     else pagesRead++;
@@ -107,7 +96,9 @@ async function readPages({ pages }: Document): Promise<Reading> {
   }
   await worker?.terminate();
   const text = texts.filter(Boolean).join("\n\n");
-  if (pagesRead === 0 && firstFailure && text.length < MIN_USEFUL_TEXT) throw firstFailure;
+  if (pagesRead === 0 && firstFailure && !foundOnPictures && text.length < MIN_USEFUL_TEXT) {
+    throw firstFailure;
+  }
   return { text, pagesRead, usedTesseract: worker !== undefined };
 }
 
@@ -133,8 +124,6 @@ export async function extract(args: {
     totalPages: document.totalPages,
     textLayerSource: usedTesseract ? "tesseract" : "pdf-text-layer",
     durationMs: Date.now() - start,
-    // In all of the text, before it is cut.
-    analytes: extractAnalytes(text),
     modelVersion: libraries.filter(Boolean).join("+"),
   };
 }

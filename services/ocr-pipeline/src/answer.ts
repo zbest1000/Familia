@@ -7,16 +7,6 @@ import { MAX_TEXT } from "./storable.js";
 
 const short = z.string().max(500);
 
-const analyte = z.object({
-  name: short,
-  value: short,
-  numericValue: z.number().nullable(),
-  unit: short.nullable(),
-  flag: z.enum(["high", "low", "normal", "unknown"]).nullable(),
-  confidence: z.number().min(0).max(1),
-  matchedPattern: short,
-});
-
 const extractionResult = z.object({
   rawText: z.string().max(MAX_TEXT),
   /** Before the text was cut. */
@@ -26,7 +16,6 @@ const extractionResult = z.object({
   totalPages: z.number().int().nonnegative(),
   textLayerSource: z.enum(["pdf-text-layer", "tesseract", "none"]),
   durationMs: z.number().nonnegative(),
-  analytes: z.array(analyte).max(100),
   modelVersion: short,
 });
 
@@ -41,7 +30,6 @@ const answer = z.union([
   }),
 ]);
 
-export type ExtractedAnalyte = z.infer<typeof analyte>;
 export type ExtractionResult = z.infer<typeof extractionResult>;
 export type Answer = z.infer<typeof answer>;
 

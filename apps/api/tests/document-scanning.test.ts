@@ -126,8 +126,7 @@ it("scans an uploaded document, for its owner to accept", async () => {
   expect(await documentOf(a, id)).toMatchObject({ pagesRead: 1, pageCount: 1, isTextCut: false });
   // Not from the API, which tells nobody what was read until there is a page to check it.
   const { data } = await owner.stagedExtraction.findUniqueOrThrow({ where: { documentId: id } });
-  const names = (data as { analytes: { name: string }[] }).analytes.map((x) => x.name);
-  expect(names).toEqual(expect.arrayContaining(["HbA1c", "Cholesterol (total)"]));
+  expect((data as { rawText: string }).rawText).toContain("HbA1c: 6.7 %");
 
   await http()
     .post(`/vault/documents/${id}/extraction/accept`)

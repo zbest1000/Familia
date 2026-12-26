@@ -55,7 +55,6 @@ const resultWith = (rawText: string): ExtractionResult => ({
   totalPages: 1,
   textLayerSource: "tesseract",
   durationMs: 1,
-  analytes: [],
   modelVersion: "test",
 });
 
@@ -194,20 +193,11 @@ it("does not keep a document locked when the connection goes silent before the C
 }, 90_000);
 
 it.each(["discharge_summary", "imaging_report", "generic_medical", "non_medical"])(
-  "keeps the kind %s that the person chose, also with a lab value in the text",
+  "keeps the kind %s that the person chose",
   async (kind) => {
     const doc = await waiting();
     await owner.vaultDocument.update({ where: { id: doc.documentId }, data: { kind } });
-    const value = {
-      name: "LDL",
-      value: "110",
-      numericValue: 110,
-      unit: null,
-      flag: null,
-      confidence: 0.8,
-      matchedPattern: "LDL",
-    };
-    await processor(async () => ({ ...resultWith("LDL 110"), analytes: [value] }))(jobFor(doc));
+    await processor(async () => resultWith("LDL 110"))(jobFor(doc));
     const { kind: now, stagedExtraction } = await owner.vaultDocument.findUniqueOrThrow({
       where: { id: doc.documentId },
       include: { stagedExtraction: true },
@@ -217,7 +207,7 @@ it.each(["discharge_summary", "imaging_report", "generic_medical", "non_medical"
   },
 );
 
-it("keeps the kind lab_report when no lab value was found", async () => {
+it("keeps the kind lab_report for a text without lab values", async () => {
   const doc = await waiting();
   await processor(async () => resultWith("nothing known"))(jobFor(doc));
   const staged = await owner.stagedExtraction.findUniqueOrThrow({

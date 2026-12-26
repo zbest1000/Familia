@@ -2,7 +2,7 @@
 // header or page number, so having some text says little. This looks for a picture that is
 // large enough to be a scan, in a part of the page where nothing is typed.
 
-import { OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { OPS, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -79,6 +79,31 @@ function pictures(operators: { fnArray: number[]; argsArray: any[] }, page: Matr
     }
   });
   return found;
+}
+
+/** The names under which PDF.js keeps the pictures that one instruction draws. */
+function namesIn(fn: number, args: any): unknown[] {
+  if (fn === OPS.paintImageXObject || fn === OPS.paintImageXObjectRepeat) return [args[0]];
+  if (fn === OPS.paintImageMaskXObject || fn === OPS.paintImageMaskXObjectRepeat) {
+    return [args[0].data];
+  }
+  if (fn === OPS.paintImageMaskXObjectGroup) return args[0].map((x: { data: unknown }) => x.data);
+  return [];
+}
+
+/** Waits for each picture of the page. False if PDF.js could not decode one. */
+export async function wereDecoded(
+  operators: { fnArray: number[]; argsArray: any[] },
+  page: PDFPageProxy,
+): Promise<boolean> {
+  const names = operators.fnArray.flatMap((fn, i) => namesIn(fn, operators.argsArray[i]));
+  const decoded = names
+    .filter((name) => typeof name === "string")
+    .map((name) => {
+      const store = name.startsWith("g_") ? page.commonObjs : page.objs;
+      return new Promise((resolve) => store.get(name, resolve));
+    });
+  return (await Promise.all(decoded)).every(Boolean);
 }
 
 /* eslint-enable @typescript-eslint/no-explicit-any */

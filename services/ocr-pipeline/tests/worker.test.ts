@@ -131,9 +131,11 @@ it("reads photos and scanned PDFs, two at a time, without another computer", asy
   ];
   for (const id of ids) {
     const doc = await endsAs(id, "review_pending");
-    const data = doc.stagedExtraction?.data as { rawText: string; analytes: { name: string }[] };
+    const data = doc.stagedExtraction?.data as { rawText: string };
     expect(data.rawText).toContain("Cholesterol: 195");
-    expect(data.analytes.map((x) => x.name)).toEqual(["Cholesterol (total)", "LDL"]);
+    expect(data.rawText).toContain("LDL: 110 mg/dL");
+    // Lab values are not stored: see the roadmap.
+    expect(Object.keys(data)).not.toContain("analytes");
   }
   expect(network.asked()).toEqual([]);
 }, 60_000);

@@ -35,7 +35,7 @@ export async function readPictureFile(file: Buffer): Promise<Document> {
   // sharp would throw an error of its own.
   if (file.length === 0) throw new ReadError("UnreadablePicture");
   const source = file.toString("latin1", 0, 2) === "BM" ? await bmpAsPng(file) : file;
-  const { format, pages = 1 } = await headerOf(open(source));
+  const { format, pages = 1 } = await headerOf(open(source, 0, "none"));
   const totalPages = format === "tiff" ? pages : 1;
   return { totalPages, pages: readablePictures(source, totalPages) };
 }
@@ -43,12 +43,33 @@ export async function readPictureFile(file: Buffer): Promise<Document> {
 async function* readablePictures(source: Buffer, totalPages: number): AsyncGenerator<Page> {
   const limit = totalPages > 1 ? MAX_PIXELS_PER_PAGE : MAX_PIXELS_READ;
   for (let page = 0; page < Math.min(totalPages, MAX_PAGES); page++) {
-    yield { typed: "", picture: await readablePicture(source, page, limit) };
+    yield await readablePicture(source, page, limit).then(
+      (picture): Page => ({ typed: "", picture }),
+      (unread: unknown): Promise<Page> => whatIsLeft(source, page, limit, unread),
+    );
   }
 }
 
-const open = (file: Buffer, page = 0) =>
-  sharp(file, { page, limitInputPixels: false, failOn: "truncated" });
+/** Of a photo that is cut off or damaged: worth reading, but the page is not read then. */
+async function whatIsLeft(file: Buffer, page: number, limit: number, unread: unknown) {
+  try {
+    const picture = await readablePicture(file, page, limit, "none");
+    const { channels } = await sharp(picture).stats();
+    // What is missing is black. Not worth starting Tesseract for next to nothing.
+    const isEmpty = channels.every(({ min, max, mean }) => min === max || mean < 5);
+    return { typed: "", unread, ...(isEmpty ? {} : { picture }) };
+  } catch {
+    return { typed: "", unread };
+  }
+}
+
+type Strictness = "warning" | "truncated" | "none";
+
+/** Some phones write this one into every photo. The other warnings mean damage. */
+const HARMLESS = /Invalid SOS parameters/;
+
+const open = (file: Buffer, page = 0, failOn: Strictness = "warning") =>
+  sharp(file, { page, limitInputPixels: false, failOn });
 
 /** Reads only the header. */
 const headerOf = (picture: Sharp) =>
@@ -60,8 +81,9 @@ export async function readablePicture(
   file: Buffer,
   page = 0,
   maxPixels = MAX_PIXELS_READ,
+  failOn: Strictness = "warning",
 ): Promise<Buffer> {
-  const picture = open(file, page);
+  const picture = open(file, page, failOn);
   const header = await headerOf(picture);
   if (!KINDS.includes(header.format)) throw new ReadError("UnreadablePicture");
   // The size as seen: a phone held on its side only notes that in the header.
@@ -80,7 +102,10 @@ export async function readablePicture(
       .toColourspace("b-w")
       .png({ compressionLevel: 1 })
       .toBuffer()
-      .catch(() => {
+      .catch((err: unknown) => {
+        if (failOn === "warning" && HARMLESS.test(String(err))) {
+          return readablePicture(file, page, maxPixels, "truncated");
+        }
         throw new ReadError("UnreadablePicture");
       })
   );

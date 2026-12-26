@@ -107,7 +107,7 @@ export function createProcessor({
         contentType: doc.contentType || file.contentType || "application/octet-stream",
       });
 
-      const hasUseful = storable(result.rawText).trim().length > 0 || result.analytes.length > 0;
+      const hasUseful = storable(result.rawText).trim().length > 0;
 
       if (!hasUseful) {
         if (!(await documents.markUnavailable(owned))) return alreadyRead();
@@ -115,11 +115,8 @@ export function createProcessor({
         return { ok: false, reason: "no_text" };
       }
 
-      // Compute an overall confidence: weighted by how many analytes matched
-      // and the source.
-      const baseConfidence = result.textLayerSource === "pdf-text-layer" ? 0.95 : 0.7;
-      const analyteBoost = Math.min(0.05 * result.analytes.length, 0.2);
-      const overallConfidence = Math.min(baseConfidence + analyteBoost, 0.98);
+      // Typed text is as the file has it. Tesseract can misread.
+      const overallConfidence = result.textLayerSource === "pdf-text-layer" ? 0.95 : 0.7;
 
       // The person chose it when they added the document, and knows better than we do.
       const kind = doc.kind;
@@ -132,7 +129,6 @@ export function createProcessor({
         totalPages: result.totalPages,
         textLayerSource: result.textLayerSource,
         durationMs: result.durationMs,
-        analytes: result.analytes,
       };
 
       const saved = await documents.stageForReview(owned, {
@@ -151,13 +147,12 @@ export function createProcessor({
           pages: result.pages,
           totalPages: result.totalPages,
           chars: result.rawTextLength,
-          analytes: result.analytes.length,
           confidence: overallConfidence,
           ms: result.durationMs,
         },
         "extraction complete",
       );
-      return { ok: true, analytes: result.analytes.length, confidence: overallConfidence };
+      return { ok: true, confidence: overallConfidence };
     }
   };
 }
