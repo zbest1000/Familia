@@ -1,6 +1,6 @@
 # @familia/mobile
 
-The FAMILIA mobile app — React Native via Expo (SDK 51), TypeScript, React Navigation.
+The FAMILIA mobile app — React Native via Expo (SDK 57), TypeScript, React Navigation.
 
 ## Sprint-0 status
 
