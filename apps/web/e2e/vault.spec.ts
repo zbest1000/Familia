@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { fromPage, signUp, test } from "./people";
+import { control, fromPage, signUp, test } from "./people";
 
 const MB = 1024 * 1024;
 const TOO_LARGE = "That file is too large. Files can be up to 25 MB.";
@@ -54,4 +54,34 @@ test("shows the same message when a server refuses the size", async ({ page }) =
   await page.locator("input[type=file]").setInputFiles(pdf(Buffer.from("x")));
   await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByText(TOO_LARGE)).toBeVisible();
+});
+
+test("says when only a part of a document was read", async ({ page }) => {
+  const email = "vault3@example.com";
+  await signUp(page, email);
+  const documents: [title: string, read: Record<string, string>, line: RegExp, isWhole: boolean][] =
+    [
+      ["Pages", { pages: "20", of: "22" }, /· Text partly read · 20 of 22 pages read$/, false],
+      ["Page", { pages: "0", of: "1" }, /· the only page was not read completely$/, false],
+      ["Long", { pages: "3", of: "3", length: "50001" }, /· too long to read completely$/, false],
+      ["Whole", { pages: "22", of: "22" }, /· Text read$/, true],
+      ["Older", {}, /· Text read$/, true],
+    ];
+  await page.goto("/vault");
+  for (const [title, read] of documents) {
+    await page.getByLabel("Title (optional)").fill(title);
+    await page.locator("input[type=file]").setInputFiles(pdf(Buffer.from("x")));
+    await page.getByRole("button", { name: "Upload" }).click();
+    await expect(page.getByText(`Uploaded: ${title}`)).toBeVisible();
+    await control("document-read", email, { title, ...read });
+  }
+  await page.reload();
+  for (const [title, , line, isWhole] of documents) {
+    const card = page
+      .locator("div")
+      .filter({ has: page.locator("strong", { hasText: new RegExp(`^${title}$`) }) })
+      .last();
+    await expect(card.getByText("Uploaded")).toHaveText(line);
+    await expect(card.getByText("The file itself is saved whole.")).toHaveCount(isWhole ? 0 : 1);
+  }
 });

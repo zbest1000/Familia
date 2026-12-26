@@ -1,6 +1,6 @@
 "use client";
 
-import { t } from "@familia/copy";
+import { missingText, t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { isTooLarge, MAX_DOCUMENT_BYTES } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
@@ -40,6 +40,22 @@ const STATES: Record<string, CopyKey> = {
   extraction_unavailable: "vault.state.unreadable",
 };
 
+/** The same, when a part of the text was not read. */
+const PARTLY: Record<string, CopyKey> = {
+  review_pending: "vault.state.partlyRead",
+  review_accepted: "vault.state.partlyAccepted",
+  review_rejected: "vault.state.partlyRejected",
+};
+
+/** What was read, and what is missing if that is known. */
+function reading(doc: Doc): { state: string; isPartial: boolean } {
+  const missing = missingText(doc);
+  const partly = PARTLY[doc.extractionState];
+  if (missing && partly) return { state: `${t("en", partly)} · ${missing}`, isPartial: true };
+  const state = t("en", STATES[doc.extractionState] ?? "vault.state.unread");
+  return { state, isPartial: false };
+}
+
 /** The line under the title: how large it is, what file, when, and whether it was read. */
 function describe(doc: Doc): string {
   const kb = Math.round(doc.sizeBytes / 1024);
@@ -51,7 +67,7 @@ function describe(doc: Doc): string {
     size,
     type: t("en", pdf ? "vault.type.pdf" : image ? "vault.type.image" : "vault.type.file"),
     time: new Date(doc.createdAt).toLocaleString(),
-    state: t("en", STATES[doc.extractionState] ?? "vault.state.unread"),
+    state: reading(doc).state,
   });
 }
 
@@ -226,6 +242,11 @@ export default function VaultPage() {
                 <Text emphasis="tertiary" className="text-xs">
                   {describe(d)}
                 </Text>
+                {reading(d).isPartial ? (
+                  <Text emphasis="tertiary" className="text-xs">
+                    {t("en", "vault.savedWhole")}
+                  </Text>
+                ) : null}
               </div>
             </Card>
           ))

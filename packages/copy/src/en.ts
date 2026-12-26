@@ -298,6 +298,16 @@ export const en = {
   "vault.state.accepted": "Text read and accepted",
   "vault.state.rejected": "Text read, not accepted",
   "vault.state.unreadable": "We couldn't read its text",
+  // Instead of the three above, when a part was not read. What is missing comes after it.
+  "vault.state.partlyRead": "Text partly read",
+  "vault.state.partlyAccepted": "Text partly read, accepted",
+  "vault.state.partlyRejected": "Text partly read, not accepted",
+  "vault.pagesRead": "{read} of {total} pages read",
+  // Some of their text may have been read.
+  "vault.noPageRead": "0 of {total} pages read completely",
+  "vault.onlyPageNotRead": "the only page was not read completely",
+  "vault.tooLong": "too long to read completely",
+  "vault.savedWhole": "The file itself is saved whole.",
   "vault.titleLabel": "Title (optional)",
   "vault.fileLabel": "File (a PDF or a photo)",
   "vault.kindLabel": "Kind of document (optional)",

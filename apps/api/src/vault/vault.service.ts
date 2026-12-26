@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { DOCUMENT_TEXT_LIMIT } from "@familia/domain";
 import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
@@ -11,7 +12,7 @@ import { StorageService } from "../storage/storage.service";
 
 import { extractionJob } from "./extraction-job";
 
-import type { VaultDocument } from "@prisma/client";
+import type { Prisma, VaultDocument } from "@prisma/client";
 import type { Queue } from "bullmq";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
@@ -28,6 +29,50 @@ export const ALLOWED_KINDS = [
   "generic_medical",
   "non_medical",
 ] as const;
+
+const DOCUMENT_SELECT = {
+  id: true,
+  kind: true,
+  title: true,
+  contentType: true,
+  sizeBytes: true,
+  extractionState: true,
+  createdAt: true,
+  sensitivity: true,
+  pageCount: true,
+} as const;
+
+/**
+ * Adds how much of each document was read, and nothing else of what was read. Null where
+ * it is not known: the reader did not always count the pages. Only the numbers leave the
+ * database, because the text of all documents together can be large.
+ */
+async function withHowMuchWasRead<T extends { id: string; pageCount: number | null }>(
+  tx: Prisma.TransactionClient,
+  documents: T[],
+) {
+  const ids = documents.map(({ id }) => id);
+  const rows = await tx.$queryRaw<{ id: string; pages: unknown; length: unknown }[]>`
+    SELECT "documentId" AS id, data->'pages' AS pages, data->'rawTextLength' AS length
+    FROM "StagedExtraction" WHERE "documentId" = ANY(${ids})`;
+  const readings = new Map(rows.map((row) => [row.id, row]));
+  return documents.map(({ pageCount, ...document }) => {
+    const { pages, length } = readings.get(document.id) ?? {};
+    // Without the number of pages, "pages" comes from a reader that did not mean this.
+    const isKnown =
+      pageCount !== null &&
+      Number.isInteger(pages) &&
+      Number(pages) >= 0 &&
+      Number(pages) <= pageCount;
+    return {
+      ...document,
+      /** Read completely. They are not always the first ones. */
+      pagesRead: isKnown ? Number(pages) : null,
+      pageCount: isKnown ? pageCount : null,
+      isTextCut: typeof length === "number" ? length > DOCUMENT_TEXT_LIMIT : null,
+    };
+  });
+}
 
 /** The upload library reads the bytes of a name as Latin-1, but browsers send UTF-8. */
 function fileName(asRead: string): string {
@@ -157,54 +202,29 @@ export class VaultService {
   async list(userId: string, meta: Pick<ReqMeta, "clientIp">) {
     return this.db.run(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "document_list" }, meta.clientIp, tx);
-      return tx.vaultDocument.findMany({
+      const documents = await tx.vaultDocument.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          kind: true,
-          title: true,
-          contentType: true,
-          sizeBytes: true,
-          extractionState: true,
-          createdAt: true,
-          sensitivity: true,
-        },
+        select: DOCUMENT_SELECT,
       });
+      return withHowMuchWasRead(tx, documents);
     });
   }
 
   async getDetail(userId: string, id: string, meta: Pick<ReqMeta, "clientIp">) {
-    const doc = await this.db.run(userId, async (tx) => {
+    return this.db.run(userId, async (tx) => {
       const found = await tx.vaultDocument.findUnique({
         where: { id },
-        include: { stagedExtraction: true },
+        select: { ...DOCUMENT_SELECT, userId: true },
       });
       if (!found) throw new NotFoundException();
-      if (found.userId !== userId) throw new ForbiddenException();
+      const { userId: ownerId, ...doc } = found;
+      if (ownerId !== userId) throw new ForbiddenException();
       const what = { kind: "document", subjectId: id } as const;
       await this.audit.writeOwnRead(userId, what, meta.clientIp, tx);
-      return found;
+      const [document] = await withHowMuchWasRead(tx, [doc]);
+      return document;
     });
-    return {
-      id: doc.id,
-      kind: doc.kind,
-      title: doc.title,
-      contentType: doc.contentType,
-      sizeBytes: doc.sizeBytes,
-      extractionState: doc.extractionState,
-      sensitivity: doc.sensitivity,
-      createdAt: doc.createdAt,
-      extraction: doc.stagedExtraction
-        ? {
-            kind: doc.stagedExtraction.kind,
-            modelVersion: doc.stagedExtraction.modelVersion,
-            overallConfidence: doc.stagedExtraction.overallConfidence,
-            data: doc.stagedExtraction.data,
-            createdAt: doc.stagedExtraction.createdAt,
-          }
-        : null,
-    };
   }
 
   async getSignedDownload(userId: string, id: string, meta: ReqMeta) {

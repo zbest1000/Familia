@@ -16,6 +16,7 @@ import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
 
 import type { INestApplication } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import type { Queue } from "bullmq";
 
 type TestUser = Awaited<ReturnType<typeof createUser>>;
@@ -179,6 +180,47 @@ it("keeps documents private to their owner", async () => {
   await as(b, "get", `/vault/documents/${id}`).expect(404);
   await as(b, "get", `/vault/documents/${id}/download`).expect(404);
   expect((await as(b, "get", "/vault/documents").expect(200)).body).toEqual([]);
+});
+
+it("says how much of a document was read, and nothing else of what was read", async () => {
+  const { id } = (await upload(a, "Partly read").expect(201)).body;
+  const marker = "Zebrafever";
+  const show = async () => {
+    const detail = (await as(a, "get", `/vault/documents/${id}`).expect(200)).body;
+    const list = (await as(a, "get", "/vault/documents").expect(200)).body;
+    const listed = list.find((d: { id: string }) => d.id === id);
+    expect(JSON.stringify([detail, listed])).not.toContain(marker);
+    expect(detail).toEqual(listed);
+    const { pagesRead, pageCount, isTextCut } = detail;
+    return [pagesRead, pageCount, isTextCut];
+  };
+  expect(await show()).toEqual([null, null, null]);
+
+  const read = async (data: Prisma.InputJsonObject, pageCount: number | null) => {
+    await owner.vaultDocument.update({
+      where: { id },
+      data: { pageCount, extractionState: "review_pending" },
+    });
+    const all = { data: { rawText: marker, analytes: [{ name: marker }], ...data } };
+    const extraction = { kind: "lab_report", modelVersion: marker, overallConfidence: 0.7, ...all };
+    await owner.stagedExtraction.upsert({
+      where: { documentId: id },
+      update: extraction,
+      create: { documentId: id, ...extraction },
+    });
+    return show();
+  };
+  expect(await read({ pages: 20, totalPages: 22, rawTextLength: 50_000 }, 22)).toEqual([
+    20,
+    22,
+    false,
+  ]);
+  expect(await read({ pages: 0, rawTextLength: 50_001 }, 1)).toEqual([0, 1, true]);
+  // Read before the number of pages was saved: "pages" meant something else then.
+  expect(await read({ pages: 20, rawTextLength: 7 }, null)).toEqual([null, null, false]);
+  for (const odd of [{}, { pages: "20", rawTextLength: "7" }, { pages: 23 }, { pages: 1.5 }]) {
+    expect(await read(odd, 22)).toEqual([null, null, null]);
+  }
 });
 
 it("stores files that only the API's own system user can open", async () => {

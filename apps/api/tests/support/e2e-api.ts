@@ -99,6 +99,26 @@ async function main(): Promise<void> {
           }),
         });
       }
+      if (url.pathname === "/document-read") {
+        // As the document reader saves it. Without "of", as it did before it counted pages.
+        const { searchParams: sent } = url;
+        const where = { user: { email }, title: sent.get("title") ?? "" };
+        const { id } = await owner.vaultDocument.findFirstOrThrow({ where });
+        const pageCount = sent.has("of") ? Number(sent.get("of")) : null;
+        const counts = pageCount === null ? {} : { pages: Number(sent.get("pages")) };
+        const data = { rawText: "x", rawTextLength: Number(sent.get("length") ?? 1), ...counts };
+        await owner.vaultDocument.update({
+          where: { id },
+          data: {
+            pageCount,
+            extractionState: "review_pending",
+            stagedExtraction: {
+              create: { kind: "lab_report", data, modelVersion: "test", overallConfidence: 0.7 },
+            },
+          },
+        });
+        return "";
+      }
       if (url.pathname === "/not-fresh") {
         // As ten minutes after signing in.
         await owner.session.updateMany({

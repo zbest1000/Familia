@@ -53,3 +53,5 @@ Found while building step 1. Each must be done or consciously accepted before re
 - Time limit for background jobs, and an alarm when a document scan or notification worker hangs. A worker that stops is restarted; one that hangs goes unnoticed today.
 - Try one website sign-in in Firefox and Safari.
 - API images built by hand before December 2026 could contain `apps/api/.env`. Replace any secret in that file if such an image was shared.
+- Before any screen shows lab values, clear those that a document reader older than commit `7dbde2a` stored. They can have a wrong number, unit or flag, and nothing in the row says which. Read documents that still wait for review again, and empty `data.analytes` of the others.
+- The doctor PDF for names in Chinese, Arabic, Hebrew and Hindi letters. It leaves a line to write such a name by hand, and is refused for a medication or condition in them. A Chinese font is large, and the other three need letters that are joined or run from right to left.

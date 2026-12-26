@@ -41,6 +41,26 @@ export type FreshAuthInput =
   | { method: "totp"; code: string }
   | { method: "email"; challengeId: string; code: string };
 
+/** A document of the person, without the text that was read from it. */
+export interface StoredDocument {
+  id: string;
+  kind: string;
+  title: string;
+  contentType: string;
+  sizeBytes: number;
+  extractionState: string;
+  createdAt: string;
+  sensitivity: string;
+  /**
+   * How many pages were read completely, and how many there are. They are not always the
+   * first ones. Both are null if it is not known.
+   */
+  pagesRead: number | null;
+  pageCount: number | null;
+  /** Whether it had more text than is kept. Null if it is not known. */
+  isTextCut: boolean | null;
+}
+
 /** The largest document that the API accepts. */
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 
@@ -466,22 +486,11 @@ export class FamiliaClient {
     return this.http.post("vault/documents", { body: fd, timeout: UPLOAD_TIMEOUT_MS }).json();
   }
 
-  async listDocuments(): Promise<
-    Array<{
-      id: string;
-      kind: string;
-      title: string;
-      contentType: string;
-      sizeBytes: number;
-      extractionState: string;
-      createdAt: string;
-      sensitivity: string;
-    }>
-  > {
+  async listDocuments(): Promise<StoredDocument[]> {
     return this.http.get("vault/documents").json();
   }
 
-  async getDocument(id: string): Promise<unknown> {
+  async getDocument(id: string): Promise<StoredDocument> {
     return this.http.get(`vault/documents/${id}`).json();
   }
 
