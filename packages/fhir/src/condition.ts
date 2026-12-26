@@ -1,5 +1,5 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
-import { disagree, namesOtherSeverity } from "./doubt.js";
+import { disagree, namesOtherSeverity, namesSeverity } from "./doubt.js";
 import {
   SNOMED,
   UNKNOWN_CODING,
@@ -154,6 +154,10 @@ export function fromFhirCondition(resource: FhirCondition): Imported<ConditionIn
     note: notes.map((n) => n.text),
   });
   reviewWords(losses, "Condition.code", resource.code, input.name);
+  // The words of the name count too: "Severe asthma" that is coded as mild, or not at all.
+  for (const { path, text } of textsIn("Condition.code", resource.code)) {
+    if (namesOtherSeverity(text, input.severity ?? "")) reportLoss(losses, path, "needs_review");
+  }
   reviewSeverity(losses, resource, input.severity);
   if (!input.name) losses.push({ path: "Condition.code", kind: "missing" });
   if (input.verificationStatus === "entered_in_error") {
@@ -167,7 +171,7 @@ function readResolvedNote(note: Annotation): PartialDate {
   return isMarked ? toPartialDate(note.text.slice(RESOLVED_NOTE_PREFIX.length)) : null;
 }
 
-/** Asks when the words, or a second code, say something other than the code we read. */
+/** Asks unless all words name the severity we read from the code, and no second code differs. */
 function reviewSeverity(
   losses: MappingLoss[],
   { severity }: FhirCondition,
@@ -175,7 +179,8 @@ function reviewSeverity(
 ): void {
   if (!severity || !kept) return;
   for (const { path, text } of textsIn("Condition.severity", severity)) {
-    if (namesOtherSeverity(text, kept) || disagree(text, kept)) {
+    const isNamed = kept !== "unknown" && namesSeverity(text, kept);
+    if (!isNamed || namesOtherSeverity(text, kept) || disagree(text, kept)) {
       reportLoss(losses, path, "needs_review");
     }
   }

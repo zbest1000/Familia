@@ -44,10 +44,11 @@ Only these stay quiet:
 - the same words on both sides, apart from case, punctuation, plurals and a SNOMED CT ending such as "(disorder)";
 - "not otherwise specified", "NOS", "not elsewhere classified", "NEC" and "unspecified";
 - "non-" as part of a word, if the other name does not have that word, or has it with "non" too: "Non-Hodgkin lymphoma" beside "NHL";
-- "without ..." or "with no ..." after a term that has every word of the other name: "Type 2 diabetes mellitus without complications" beside "Type 2 diabetes";
+- "without ..." or "with no ..." after a term that has every word of the other name: "Migraine without aura" beside "Migraine". Not "with no evidence of ..." or "with no reaction ...";
+- the ICD-10 endings "without complication(s)", "uncomplicated", "without esophagitis", "without (acute) exacerbation", "without status asthmaticus" and "site not specified", whatever the other name is ("T2DM"), unless it has what the ending denies ("GERD with esophagitis");
 - "no." before a digit.
 
-A word and its opposite always ask: "non-Hodgkin" beside "Hodgkin", "nonallergic" beside "allergy", "atypical" beside "typical", "inactive" beside "active". Only the prefixes in `namesOpposite` are known, so "hypothyroidism" beside "hyperthyroidism" is not noticed. "Non" as a word of its own asks, unless the other name has the same word with "non".
+A word and its opposite always ask: "non-Hodgkin" beside "Hodgkin", "nonallergic" beside "allergy", "atypical" beside "typical", "inactive" beside "active". So do "hypo-" and "hyper-". Only the prefixes in `namesOpposite` are known. "Non" as a word of its own asks, unless the other name has the same word with "non".
 
 So some published names ask although they agree, for example "Td (adult), not adsorbed", "Encounter for observation for suspected condition ruled out", "Epilepsy, not intractable" or "HER2-negative carcinoma" beside a shorter name, and so do two wordings of one denial. We accept that. A visit whose type is not in our list keeps no name, so any such word in it asks.
 
@@ -55,9 +56,11 @@ This reads English only. A name with no other words beside it, only a code, is k
 
 ### Severity, dose and route
 
-- A severity asks when its words or a second code name another one than we keep, also when only words name it. For an allergy, the words of every reaction count: "severe hives" beside `mild`, or "anaphylaxis" beside `severe`. This includes what a person typed, so our own export of such a record asks too.
-- A dosage asks when its text gives another amount than its coded dose: "20 mg total" beside 10 mg. Tablets beside milligrams cannot be compared.
-- A route asks when its codes or words name two routes, or differ from the prescription inside.
+The rule for these: quiet needs a positive match. What we cannot read as agreeing, asks.
+
+- **Severity.** The words of a condition's severity must name the one we keep. A severity word in the name, or in any text or display, asks if it differs from the one we keep, also when none is coded: "Severe asthma" coded as mild or not at all. For an allergy this covers its name and every reaction: "severe hives" beside `mild`, or "anaphylaxis" beside `severe`. This includes what a person typed, so our own export of such a record asks too.
+- **Dose** (`src/dose.ts`). Every amount in the text must be the coded dose ("500 mg" beside 0.5 g, "one tab" beside 1 tablet) or part of a plain frequency or duration ("twice daily", "every 8 hours", "for 7 days", "at 8 am"). Any other number, range, fraction or amount word asks: "2 x 10 mg", "every 4-6 hours", and a number of tablets beside milligrams. A unit and a code that differ ask too. A text without a coded dose is kept as it is.
+- **Route** (`src/route.ts`). The words beside a code must name that same route, so words we do not know ask. "Injection" alone names no route. Two codes, or a prescription inside with another route, ask.
 
 ## Rules
 

@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { toBundle } from "../src/index.js";
+import {
+  fromFhirAllergy,
+  fromFhirCondition,
+  fromFhirEncounter,
+  fromFhirImmunization,
+  fromFhirMedication,
+  fromFhirPatient,
+  toBundle,
+} from "../src/index.js";
 
 import * as fx from "./fixtures.js";
 import { sampleBundle } from "./sample-bundles.js";
 import { expectValidR4 } from "./schema.js";
 
-import type { BundleInput } from "../src/index.js";
+import type { BundleInput, MappingLoss } from "../src/index.js";
 
 const input: BundleInput = {
   patientId: fx.PATIENT_ID,
@@ -101,4 +109,22 @@ describe("the bundles for the HL7 validator", () => {
     },
     60_000,
   ); // The JSON schema is slow on a bundle this large.
+
+  it.each(["us", "international"] as const)("%s imports without a review", (region) => {
+    const readers = {
+      Condition: fromFhirCondition,
+      MedicationStatement: fromFhirMedication,
+      AllergyIntolerance: fromFhirAllergy,
+      Immunization: fromFhirImmunization,
+      Encounter: fromFhirEncounter,
+      Patient: fromFhirPatient,
+    };
+    const reviews = (sampleBundle(region).entry ?? []).flatMap(({ resource }) => {
+      const read = readers[resource?.resourceType as keyof typeof readers] as
+        | ((r: typeof resource) => { losses: MappingLoss[] })
+        | undefined;
+      return read ? read(resource).losses.filter((l) => l.kind === "needs_review") : [];
+    });
+    expect(reviews).toEqual([]);
+  });
 });

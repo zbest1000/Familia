@@ -1,5 +1,5 @@
 import { buildPeriod, fromPartialDate, periodEnd, toPartialDate } from "./dates.js";
-import { contradictsAmount, hasDose, isSameDose } from "./dose.js";
+import { contradictsAmount, hasDose, isSameDose, isUnitUnclear } from "./dose.js";
 import { disagree } from "./doubt.js";
 import {
   assertResourceType,
@@ -245,6 +245,10 @@ function reviewNames(
 function reviewDosages(losses: MappingLoss[], dosage: Dosage | undefined): void {
   const path = "MedicationStatement.dosage[0]";
   if (!dosage) return;
+  const quantity = dosage.doseAndRate?.[0]?.doseQuantity;
+  if (quantity && isUnitUnclear(quantity)) {
+    reportLoss(losses, `${path}.doseAndRate[0].doseQuantity`, "needs_review");
+  }
   if (contradictsAmount(dosage)) reportLoss(losses, `${path}.text`, "needs_review");
   if (isRouteUnclear(dosage.route)) reportLoss(losses, `${path}.route`, "needs_review");
 }

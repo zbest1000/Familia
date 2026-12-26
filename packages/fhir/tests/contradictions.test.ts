@@ -186,7 +186,11 @@ describe("the dose of a medicine", () => {
     ["value, with text on one side", [{ ...quantity(10), text: "10 mg" }], [quantity(10)]],
     ["value, restated in words", [quantity(10)], [{ ...quantity(10), text: "10 mg" }]],
     ["value, only in words", [quantity(2.5)], [{ text: "Take 2.5mg." }]],
-    ["text, but no value", [{ ...quantity(10), text: "1 tablet" }], [{ text: "1 tablet" }]],
+    [
+      "text, but no value",
+      [{ ...quantity(1, "tablet"), text: "1 tablet" }],
+      [{ text: "1 tablet" }],
+    ],
   ])("does not when the prescription has the same %s", (_what, dosage, instruction) => {
     expect(importWith(dosage, instruction)).toEqual([{ path: PRESCRIPTION, kind: "dropped" }]);
   });
@@ -244,6 +248,7 @@ describe("the dose of a medicine", () => {
     expect(
       asks({ coding: [oral.coding[0]!] }, { coding: [{ ...oral.coding[0]!, display: "PO" }] }),
     ).toBe(false);
+    expect(asks({ text: "By mouth" }, { text: "Not by mouth" })).toBe(true);
     // Two routes in one.
     expect(asks(oral, { coding: [...oral.coding, ...rectal.coding] })).toBe(true);
   });
@@ -263,6 +268,37 @@ describe("the dose of a medicine", () => {
       expect(paths[0]).toMatch(/^MedicationStatement\.dosage\[0\]\.route/);
     }
     expect(review({ coding: [oral], text: "By mouth" })).toEqual([]);
+    // Words that do not name the route of the code, also when we do not know them.
+    const coded = (code: string, text: string) => ({ coding: [{ ...rectal, code }], text });
+    for (const [code, text] of [
+      ["26643006", "Swallow"],
+      ["26643006", "Transdermal patch"],
+      ["26643006", "Buccal"],
+      ["26643006", "Injection"],
+      ["26643006", "Oral injection"],
+      ["78421000", "Injection"],
+      ["78421000", "SubQ"],
+      ["34206005", "Intradermal"],
+      ["447694001", "As directed"],
+    ] as const) {
+      expect(review(coded(code, text)), `${code} ${text}`).toHaveLength(1);
+    }
+    // A code we do not know, with words that do not agree with each other.
+    const other = { ...rectal, code: "1", display: "Intrathecal" };
+    expect(review({ coding: [other], text: "By mouth" })).toHaveLength(1);
+    expect(review({ coding: [other], text: "Intrathecal" })).toEqual([]);
+    for (const [code, text] of [
+      ["34206005", "SubQ"],
+      ["34206005", "sub-q"],
+      ["34206005", "S.C. injection"],
+      ["34206005", "Under the skin"],
+      ["45890007", "Transdermal route (qualifier value)"],
+      ["54471007", "Buccal"],
+      ["372464004", "Intradermal injection"],
+      ["78421000", "Intramuscular"],
+    ] as const) {
+      expect(review(coded(code, text)), `${code} ${text}`).toEqual([]);
+    }
     // Typed by the user and kept as it is.
     expect(review({ text: "by mouth or rectally" })).toEqual([]);
   });
@@ -275,25 +311,107 @@ describe("the dose of a medicine", () => {
     ["10 mcg", 10, "mg"],
     ["10 mL", 10, "mg"],
     ["2 tablets", 1, "tablet"],
+    ["2 tabs", 1, "tablet"],
+    ["2 tablets", 1, "tab"],
+    ["2 capsules", 1, "cap"],
+    ["5-10 mg", 10, "mg"],
+    ["5 to 10 mg", 10, "mg"],
+    ["5 – 10 mg", 10, "mg"],
+    ["1-2 tablets", 2, "tablet"],
+    ["2 x 10 mg", 10, "mg"],
+    ["10 mg x 2", 10, "mg"],
+    ["2 × 10 mg", 10, "mg"],
+    ["two tablets", 1, "tablet"],
+    ["½ tablet", 1, "tablet"],
+    ["1/2 tablet", 1, "tablet"],
+    ["1½ tablets", 0.5, "tablet"],
+    ["1 1/2 tablets", 0.5, "tablet"],
+    ["one and a half tablets", 0.5, "tablet"],
+    ["¼ tablet", 1, "tablet"],
+    ["a tablet", 2, "tablet"],
+    ["a teaspoon", 5, "mL"],
+    ["twenty mg", 10, "mg"],
+    ["10 mg twice", 10, "mg"],
+    ["double dose of 10 mg", 10, "mg"],
+    ["10 mg/kg", 10, "mg"],
+    ["10 mg per kg", 10, "mg"],
+    ["1 tablet twice daily and 2 at night", 1, "tablet"],
+    ["1 tablet every 4-6 hours", 1, "tablet"],
+    ["0,500 mg", 500, "mg"],
+    ["1 g", 100, "mg"],
+    ["II tablets", 1, "tablet"],
+    // A number of tablets says nothing about milligrams that we can check.
+    ["half a tablet", 2.5, "mg"],
+    ["2 tablets", 10, "mg"],
+    ["1 tablet (10 mg)", 1, "tablet"],
+    ["one 10mg tablet twice a day for 5 days", 10, "mg"],
+    ["10 mg", 10, ""],
   ])("asks for a review of the text %j beside %d %s", (text, value, unit) => {
     const dosage = [{ ...quantity(value, unit), text }];
-    expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toEqual([
+    expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toContain(
       "MedicationStatement.dosage[0].text",
-    ]);
+    );
+    // The same in a prescription that has its own coded dose.
+    const reviews = importWith([quantity(value, unit)], dosage).filter(
+      (l) => l.kind === "needs_review",
+    );
+    expect(reviews.map((l) => l.path).join()).toContain(PRESCRIPTION);
   });
 
   it.each([
     ["10 mg", 10, "mg"],
-    ["one 10mg tablet twice a day for 5 days", 10, "mg"],
-    ["half a tablet", 2.5, "mg"],
-    ["2 tablets", 10, "mg"],
+    ["10 mg twice daily", 10, "mg"],
+    ["10mg tablet twice a day for 5 days", 10, "mg"],
+    ["Take 1 tablet by mouth every 8 hours for 7 days", 1, "tablet"],
+    ["one tab daily", 1, "tablet"],
+    ["500 mg", 0.5, "g"],
+    ["0.5 g", 500, "mg"],
     ["1,000 mg", 1000, "mg"],
     ["2,5 mg", 2.5, "mg"],
     ["10.0 milligrams", 10, "mg"],
     ["50 µg", 50, "mcg"],
-    ["1 tablet (10 mg)", 1, "tablet"],
+    ["50 μg", 50, "ug"],
+    ["5 ml", 5, "mL"],
+    ["2 puffs 2 times a day", 2, "puff"],
+    ["two drops at 8 am", 2, "drop"],
+    ["10 units at 8:30 p.m.", 10, "unit"],
+    ["½ tablet", 0.5, "tablet"],
+    ["half a tablet", 0.5, "tablet"],
+    ["1/2 tab", 0.5, "tablet"],
+    ["a capsule every day", 1, "capsule"],
+    ["1 tablet(s) three times a day", 1, "tablet"],
+    ["1 sachet", 1, "sachet"],
+    ["in the morning", 10, "mg"],
   ])("does not for the text %j beside %d %s", (text, value, unit) => {
     const dosage = [{ ...quantity(value, unit), text }];
+    expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toEqual([]);
+    expect(importWith([quantity(value, unit)], dosage)).toEqual([
+      { path: PRESCRIPTION, kind: "dropped" },
+    ]);
+  });
+
+  it.each([
+    ["mg", "ug"],
+    ["mg", "mL"],
+    ["g", "mg"],
+    ["tablet", "{capsule}"],
+  ])("asks for a review of a dose with the unit %j and the code %j", (unit, code) => {
+    const doseQuantity = { value: 10, unit, system: "http://unitsofmeasure.org", code };
+    const dosage = [{ doseAndRate: [{ doseQuantity }] }];
+    // The unit is kept, so what a person must look at is mostly the code.
+    expect(reviewsOf(fromFhirMedication({ ...statement, dosage })).join()).toContain(
+      "MedicationStatement.dosage[0].doseAndRate[0].doseQuantity",
+    );
+  });
+
+  it.each([
+    ["mcg", "ug"],
+    ["ML", "mL"],
+    ["tablets", "{tbl}"],
+    ["IU", "[iU]"],
+  ])("does not for a dose with the unit %j and the code %j", (unit, code) => {
+    const doseQuantity = { value: 10, unit, system: "http://unitsofmeasure.org", code };
+    const dosage = [{ doseAndRate: [{ doseQuantity }] }];
     expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toEqual([]);
   });
 

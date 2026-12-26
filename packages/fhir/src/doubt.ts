@@ -14,7 +14,8 @@ const MARKERS =
   "questionable|questioned|doubt|doubted|doubtful|possible|possibly|probable|probably|presumed|" +
   "likely|unlikely|suspect|suspected|suspicion|uncertain|unsure|unclear|unconfirmed|maybe|may be|" +
   "may have|might|could be|provisional|differential|history|hx|fh|fhx|risk of|" +
-  "risk for|at risk|exposure to|exposed to|screening|screen for";
+  "risk for|at risk|entered in error|removed|tolerate|tolerates|tolerated|tolerating|unable to|" +
+  "concern for|concerning for|suspicious for|nonreactive|exposure to|exposed to|screening|screen for";
 const MARKER_LIST = MARKERS.split("|");
 
 /** Lower-case words between spaces. A question mark is a word, and so is a comma for each break. */
@@ -93,10 +94,29 @@ function dropLimit(words: string, other: string): string {
   const [term, limits, others] = [contentOf(head), contentOf(limit), contentOf(other)];
   const isLimit =
     limits.length > 0 &&
+    // "With no evidence of disease" and "with no reaction" may deny all of it.
+    !limits.some((word) => ["evidence", "reaction"].includes(word)) &&
     others.length > 0 &&
     others.every((word) => term.includes(word) && !limits.includes(word)) &&
     !hasMarker(`${limit} `);
   return isLimit ? `${head} , ${rest.join(" , ")} ` : words;
+}
+
+/** Endings of ICD-10 names that are quiet, unless the other name has what they deny. */
+const QUIET_ENDINGS: Array<[ending: RegExp, denied: string]> = [
+  [/ (without complications?|uncomplicated)[ ,]*$/, "complicat"],
+  [/ without esophagitis[ ,]*$/, "esophagitis"],
+  [/ without (acute )?exacerbation[ ,]*$/, "exacerbat"],
+  [/ without status asthmaticus[ ,]*$/, "asthmaticus"],
+  [/ site not specified[ ,]*$/, " site "],
+];
+
+function dropQuietEnding(words: string, other: string): string {
+  const rest = QUIET_ENDINGS.reduce((name, [ending, denied]) => {
+    const otherName = other.replace(ending, " ");
+    return otherName.includes(denied) ? name : name.replace(ending, " ");
+  }, words);
+  return contentOf(rest).length > 0 ? rest : words;
 }
 
 /** "Non Hodgkin" as one word, if the other name has it with "non" too. */
@@ -109,29 +129,35 @@ function joinNon(words: string, other: string): string {
 /**
  * Whether a word is the other name's word with a prefix that turns it around:
  * "nonallergic" beside "allergic" or "allergy", "atypical" beside "typical".
- * The same first five letters are enough, which asks too often but misses less.
+ * "Hypo-" and "hyper-" are opposites too. The same first five letters are enough,
+ * which asks too often but misses less.
  */
 function namesOpposite(words: string, other: string): boolean {
   const others = contentOf(other);
   const isNamed = (word: string) =>
     others.some((o) => o === word || (word.length >= 5 && o.startsWith(word.slice(0, 5))));
-  return contentOf(words).some((word) =>
-    ["non", "n", "a", "an", "ab", "dis", "il", "im", "in", "ir", "un"].some((prefix) => {
-      const rest = word.slice(prefix.length);
-      // Shorter rests are chance: "and" is not the opposite of "D".
-      const isLongEnough = rest.length >= (prefix === "non" ? 2 : 4);
-      return word.startsWith(prefix) && isLongEnough && isNamed(rest);
-    }),
+  const isHypo = (word: string) =>
+    word.startsWith("hypo") && others.some((o) => o.startsWith(`hyper${word.slice(4, 9)}`));
+  return contentOf(words).some(
+    (word) =>
+      isHypo(word) ||
+      ["non", "n", "a", "an", "ab", "dis", "il", "im", "in", "ir", "un"].some((prefix) => {
+        const rest = word.slice(prefix.length);
+        // Shorter rests are chance: "and" is not the opposite of "D".
+        const isLongEnough = rest.length >= (prefix === "non" ? 2 : 4);
+        return word.startsWith(prefix) && isLongEnough && isNamed(rest);
+      }),
   );
 }
 
 /**
  * Whether two names that differ cannot be trusted to agree, because one of them
- * denies or doubts something, or names the opposite. If both hold a denial, they may still mean different things:
- * "Not controlled diabetes" and "Not diabetes".
+ * denies or doubts something, or names the opposite. If both hold a denial, they
+ * may still mean different things: "Not controlled diabetes" and "Not diabetes".
  */
 export function disagree(one: string, other: string): boolean {
-  const [x, y] = [toName(one), toName(other)];
+  const names = [toName(one), toName(other)] as const;
+  const [x, y] = [dropQuietEnding(...names), dropQuietEnding(names[1], names[0])];
   const [a, b] = [joinNon(x, y), joinNon(y, x)];
   if (contentOf(a).join(" ") === contentOf(b).join(" ")) return false;
   if (namesOpposite(a, b) || namesOpposite(b, a)) return true;
@@ -146,6 +172,12 @@ const SEVERITY_WORDS = {
   anaphylaxis: ["anaphylaxis", "anaphylactic", "anaphylactoid"],
   beyond: ["critical", "fatal", "life threatening"],
 };
+
+/** Whether the words name the severity the record keeps. */
+export function namesSeverity(text: string, kept: keyof typeof SEVERITY_WORDS): boolean {
+  const words = ` ${inPlainWords(text)} `;
+  return SEVERITY_WORDS[kept].some((name) => words.includes(` ${name} `));
+}
 
 /** Whether the words name a severity other than the one the record keeps. */
 export function namesOtherSeverity(text: string | undefined, kept: string): boolean {

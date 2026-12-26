@@ -185,16 +185,21 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
     note: resource.note?.map((n) => n.text),
   });
   reviewWords(losses, "AllergyIntolerance.code", resource.code, allergen);
+  const reviewSeverity = (path: string, concept: CodeableConcept | undefined) => {
+    for (const { path: textPath, text } of textsIn(path, concept)) {
+      if (namesOtherSeverity(text, input.severity)) reportLoss(losses, textPath, "needs_review");
+    }
+  };
+  reviewSeverity("AllergyIntolerance.code", resource.code);
   reactions.forEach((reaction, i) => {
     const path = `AllergyIntolerance.reaction[${i}]`;
     reviewWords(losses, `${path}.substance`, reaction.substance, allergen);
+    reviewSeverity(`${path}.substance`, reaction.substance);
     reaction.manifestation?.forEach((concept, j) => {
       // Its code sets the severity, whatever the words beside it say.
       const name = isAnaphylaxis(concept) ? "Anaphylaxis" : conceptText(concept);
       reviewWords(losses, `${path}.manifestation[${j}]`, concept, name);
-      for (const { path: textPath, text } of textsIn(`${path}.manifestation[${j}]`, concept)) {
-        if (namesOtherSeverity(text, input.severity)) reportLoss(losses, textPath, "needs_review");
-      }
+      reviewSeverity(`${path}.manifestation[${j}]`, concept);
     });
     const { description } = reaction;
     const names = joinTexts(reaction.manifestation?.map(conceptText) ?? [], "; ") ?? "";

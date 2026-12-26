@@ -100,6 +100,27 @@ const IN_DOUBT: Array<[string, string]> = [
   ["Incomplete miscarriage", "Complete miscarriage"],
   ["Irregular heartbeat", "Regular heartbeat"],
   ["Abnormal ECG", "Normal ECG"],
+  ["Peanut allergy entered in error", "Peanut allergy"],
+  ["Peanut allergy (removed)", "Peanut allergy"],
+  ["Tolerates penicillin", "Penicillin"],
+  ["Penicillin tolerated", "Penicillin"],
+  ["Unable to confirm diabetes", "Diabetes"],
+  ["Cannot confirm diabetes", "Diabetes"],
+  ["Concern for sepsis", "Sepsis"],
+  ["Suspicious for melanoma", "Melanoma"],
+  ["Syphilis, non-reactive", "Syphilis"],
+  ["Syphilis nonreactive", "Syphilis"],
+  ["No evidence of cancer", "Cancer"],
+  ["Lung cancer with no evidence of disease", "Lung cancer"],
+  ["Lung cancer without evidence of disease", "Lung cancer"],
+  ["Penicillin allergy with no reaction", "Penicillin allergy"],
+  ["Hypothyroidism", "Hyperthyroidism"],
+  ["Hypotension", "Hypertensive disorder"],
+  // The other side has what the ending denies.
+  ["GERD without esophagitis", "GERD with esophagitis"],
+  ["Urinary tract infection, uncomplicated", "Complicated UTI"],
+  ["COPD without acute exacerbation", "Acute exacerbation of COPD"],
+  ["Diabetes ruled out, without complications", "T2DM"],
   ["None", "Diabetes"],
   ["Non diabetic", "Diabetes"],
   ["History of diabetes", "Diabetes"],
@@ -161,6 +182,15 @@ const ORDINARY: Array<[string, string]> = [
   ["Migraine", "Migraine without aura"],
   ["Epilepsy", "Epilepsy, unspecified, without status epilepticus"],
   ["Asthma, unspecified", "Asthma w/o status asthmaticus"],
+  // Fixed endings of ICD-10 names, whatever the other side is called.
+  ["Type 2 diabetes mellitus without complications", "T2DM"],
+  ["Type 1 diabetes mellitus without complication", "Juvenile diabetes"],
+  ["Gastro-esophageal reflux disease without esophagitis", "GERD"],
+  ["Urinary tract infection, site not specified", "UTI"],
+  ["Asthma, uncomplicated", "Reactive airway disease"],
+  ["Chronic obstructive pulmonary disease without acute exacerbation", "COPD"],
+  ["Emphysema without exacerbation", "COPD"],
+  ["Asthma without status asthmaticus", "Reactive airway disease"],
   // An opposite that the other side does not name, or names in the same way.
   ["Non-insulin-dependent diabetes mellitus", "Type 2 diabetes mellitus"],
   ["Non-Hodgkin lymphoma", "Non-Hodgkin's lymphoma, unspecified"],
@@ -382,6 +412,7 @@ describe("a severity", () => {
     ["another severity as well", { coding: [MILD], text: "Mild to moderate" }],
     ["serious beside mild", { coding: [MILD], text: "Serious" }],
     ["a question", { coding: [{ ...MILD, display: "Mild" }], text: "Mild?" }],
+    ["words we cannot read", { coding: [{ ...MILD, display: "Leve" }] }],
     ["a denial", { coding: [{ ...SEVERE, display: "Severe" }], text: "Not severe" }],
     ["a second code that disagrees", { coding: [MILD, SEVERE] }],
     ["words for a severity whose code we do not know", { text: "Severe" }],
@@ -394,9 +425,45 @@ describe("a severity", () => {
     ["the published display", { coding: [{ ...SEVERE, display: "Severe (severity modifier)" }] }],
     ["no words", { coding: [MILD] }],
     ["minor for mild", { coding: [MILD], text: "Minor" }],
-    ["other words", { coding: [{ ...MILD, display: "Leve" }] }],
   ])("stays quiet about %s", (_what, severity) => {
     expect(review(severity)).toEqual([]);
+  });
+
+  const ICD = "http://hl7.org/fhir/sid/icd-10-cm";
+  const reviewName = (code: CodeableConcept, severity?: CodeableConcept) => {
+    const { severity: _severity, ...rest } = toFhirCondition(fx.condition, ref);
+    return reviewsOf(fromFhirCondition({ ...rest, code, ...(severity && { severity }) }));
+  };
+
+  it("asks when the name of a condition says another one", () => {
+    const mild = { coding: [MILD] };
+    expect(reviewName({ text: "Severe asthma" }, mild)).toEqual(["Condition.code.text"]);
+    // The record would not say "severe" anywhere.
+    const dropped = {
+      text: "Asthma",
+      coding: [{ system: ICD, code: "J45", display: "Severe asthma" }],
+    };
+    expect(reviewName(dropped)).toEqual(["Condition.code.coding[0].display"]);
+    expect(reviewName(dropped, mild)).toHaveLength(1);
+    expect(reviewName({ text: "Severe asthma" })).toHaveLength(1);
+    expect(reviewName({ text: "Mild asthma" }, mild)).toEqual([]);
+    expect(reviewName({ text: "Asthma" }, mild)).toEqual([]);
+  });
+
+  it("asks when the name of an allergy says another one", () => {
+    const reviewCode = (code: CodeableConcept, severity: "mild" | "severe") =>
+      reviewsOf(
+        fromFhirAllergy({
+          ...toFhirAllergy(fx.allergy, ref),
+          code,
+          reaction: [{ ...HIVES, severity }],
+        }),
+      );
+    expect(reviewCode({ text: "Severe peanut allergy" }, "mild")).toHaveLength(1);
+    expect(
+      reviewCode({ text: "Peanut", coding: [{ display: "Severe peanut allergy" }] }, "mild"),
+    ).toHaveLength(1);
+    expect(reviewCode({ text: "Severe peanut allergy" }, "severe")).toEqual([]);
   });
 
   it.each<[string, AllergyIntoleranceReaction]>([
