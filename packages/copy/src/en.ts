@@ -22,6 +22,7 @@ export const en = {
   "state.delayed": "Taking a little longer than usual—we'll post it as soon as it's ready.",
 
   // Signing in
+  "auth.codeSentTo": "Code sent to {email}",
   "auth.codeNotSent": "We couldn't send your code. Try again.",
 
   // Emails

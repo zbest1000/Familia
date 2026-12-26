@@ -1,4 +1,5 @@
 import { t } from "@familia/copy";
+import { SignInCode } from "@familia/domain";
 import { isEmailUnavailable } from "@familia/sdk";
 import { color, fontSize, radius, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
@@ -29,6 +30,7 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
   const [code, setCode] = useState("");
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const codeComplete = SignInCode.safeParse(code).success;
 
   async function onStart() {
     if (!email) return;
@@ -50,7 +52,7 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
   }
 
   async function onVerify() {
-    if (!challengeId || code.length !== 6) return;
+    if (!challengeId || !codeComplete) return;
     setBusy(true);
     try {
       const res = await api.verifySignin({ challengeId, code });
@@ -104,20 +106,21 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
             </>
           ) : (
             <>
-              <Text variant="label">6-digit code sent to {email}</Text>
+              <Text variant="label">{t("en", "auth.codeSentTo", { email })}</Text>
               <TextInput
                 value={code}
-                onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))}
+                onChangeText={setCode}
                 autoComplete="one-time-code"
-                keyboardType="number-pad"
+                autoCapitalize="characters"
+                autoCorrect={false}
                 editable={!busy}
                 style={[styles.input, styles.codeInput]}
-                maxLength={6}
+                maxLength={40}
               />
               <Pressable
-                disabled={busy || code.length !== 6}
+                disabled={busy || !codeComplete}
                 onPress={() => void onVerify()}
-                style={[styles.primary, (busy || code.length !== 6) && styles.primaryDisabled]}
+                style={[styles.primary, (busy || !codeComplete) && styles.primaryDisabled]}
               >
                 {busy ? (
                   <ActivityIndicator color="white" />

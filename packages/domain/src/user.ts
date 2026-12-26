@@ -1,12 +1,13 @@
 import { z } from "zod";
 
 import { Iso8601, Uuid } from "./common.js";
+import { EmailAddress } from "./sign-in.js";
 
 export const SexAtBirth = z.enum(["female", "male", "intersex", "unknown", "prefer_not_to_say"]);
 
 export const User = z.object({
   id: Uuid,
-  email: z.email().nullable(),
+  email: EmailAddress.nullable(),
   phone: z.string().nullable(),
   firstName: z.string().min(1),
   lastName: z.string().min(1).optional(),

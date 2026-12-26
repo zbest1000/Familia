@@ -1,5 +1,6 @@
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { ConflictException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 
 import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
@@ -9,7 +10,6 @@ import { JwtService } from "./jwt.service";
 import { OtpService } from "./otp.service";
 
 import type { VerifySigninDto, VerifySignupDto } from "./dto";
-import type { Prisma } from "@prisma/client";
 
 type SessionTokens = {
   accessToken: string;
@@ -19,6 +19,8 @@ type SessionTokens = {
 
 // One message for every reason, so that a guess learns nothing.
 const INVALID_CODE = "that code is wrong, expired or already used";
+
+const ACCOUNT_EXISTS = "an account with that email already exists; sign in instead";
 
 // "There is no account" messages, per address.
 const MAX_NO_ACCOUNT_EMAILS_PER_HOUR = 3;
@@ -76,22 +78,25 @@ export class AuthService {
   ): Promise<{ userId: string } & SessionTokens> {
     const email = await this.verifyCode(dto, "signup");
     const existing = await this.db.user.findUnique({ where: { email } });
-    if (existing) {
-      throw new ConflictException("an account with that email already exists; sign in instead");
-    }
+    if (existing) throw new ConflictException(ACCOUNT_EXISTS);
 
     // The account, its profile, its first session and their audit entries: all or
     // nothing, so a failure never leaves an account that is only partly set up.
     return this.db.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          email,
-          firstName: dto.firstName,
-          lastName: dto.lastName ?? null,
-          dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
-          timezone: dto.timezone ?? null,
-        },
-      });
+      const user = await tx.user
+        .create({
+          data: {
+            email,
+            firstName: dto.firstName,
+            lastName: dto.lastName ?? null,
+            dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
+            timezone: dto.timezone ?? null,
+          },
+        })
+        .catch((err: unknown) => {
+          // Another sign-up for this address got in after the check above.
+          throw isUniqueViolation(err) ? new ConflictException(ACCOUNT_EXISTS) : err;
+        });
       // The user's own self-profile. createMany because create also reads the new
       // row back, and the sign-in role may not read profiles.
       await tx.profile.createMany({
@@ -282,4 +287,8 @@ export class AuthService {
       accessTtlSeconds: this.jwt.accessTtl,
     };
   }
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 }

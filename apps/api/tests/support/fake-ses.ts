@@ -55,7 +55,7 @@ export async function startFakeSes(): Promise<FakeSes> {
     requests: [],
     reply: "ok",
     lastCode() {
-      const code = /\b\d{6}\b/.exec(ses.requests.at(-1)?.text ?? "")?.[0];
+      const code = /^Your code is (\S+)\.$/m.exec(ses.requests.at(-1)?.text ?? "")?.[1];
       if (!code) throw new Error("the last email has no code");
       return code;
     },

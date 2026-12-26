@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { SignInCode } from "@familia/domain";
 import { isEmailUnavailable } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -152,21 +153,22 @@ function SignUpForm() {
         ) : (
           <form onSubmit={onVerify} className="flex flex-col gap-3">
             <label className="text-sm font-medium" htmlFor="code">
-              6-digit code sent to {email}
+              {t("en", "auth.codeSentTo", { email })}
             </label>
             <input
               id="code"
-              inputMode="numeric"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               autoComplete="one-time-code"
-              pattern="\d{6}"
               required
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              onChange={(e) => setCode(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-widest dark:border-zinc-700 dark:bg-zinc-900"
             />
             <button
               type="submit"
-              disabled={busy || code.length !== 6}
+              disabled={busy || !SignInCode.safeParse(code).success}
               className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
             >
               {busy ? "Verifying…" : "Verify and create account"}

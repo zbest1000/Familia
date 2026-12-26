@@ -17,6 +17,9 @@ datasource db {
 
 // ─── Identity ──────────────────────────────────────────────────────────────
 
+// Emails here and in User are stored normalised (EmailAddress in @familia/domain).
+// The database refuses others, so @unique holds regardless of case.
+//
 // One-time challenge for passwordless OTP (signup or signin). Code is hashed.
 // Sprint 1: SMS/email delivery is logged in dev; SES/Twilio integration TBD.
 model AuthChallenge {
@@ -34,7 +37,7 @@ model AuthChallenge {
 
   @@index([email, purpose, expiresAt])
   @@index([phone, purpose, expiresAt])
-  @@index([createdAt])
+  @@index([email, createdAt])
 }
 
 // One row per active sign-in. Refresh token is stored hashed (sha256).

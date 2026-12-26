@@ -1,6 +1,7 @@
 // Typed FAMILIA API client. Used by apps/web and apps/mobile.
 // Built on ky for HTTP. Hand-rolled until the OpenAPI generation pipeline lands.
 
+import { normalizeSignInCode } from "@familia/domain";
 import ky, { HTTPError, type KyInstance } from "ky";
 
 import type { CheckIn, Condition, Medication, User } from "@familia/domain";
@@ -85,7 +86,7 @@ export class FamiliaClient {
   }
 
   async verifySignup(input: SignupVerifyInput): Promise<SessionTokens> {
-    return this.http.post("auth/signup/verify", { json: input }).json();
+    return this.http.post("auth/signup/verify", { json: withPlainCode(input) }).json();
   }
 
   async startSignin(email: string): Promise<StartChallengeResponse> {
@@ -93,7 +94,7 @@ export class FamiliaClient {
   }
 
   async verifySignin(input: SigninVerifyInput): Promise<SessionTokens> {
-    return this.http.post("auth/signin/verify", { json: input }).json();
+    return this.http.post("auth/signin/verify", { json: withPlainCode(input) }).json();
   }
 
   async refresh(refreshToken: string): Promise<Omit<SessionTokens, "userId">> {
@@ -414,6 +415,11 @@ export async function isEmailUnavailable(err: unknown): Promise<boolean> {
     // A 503 from something else, such as the load balancer.
     return false;
   }
+}
+
+/** People may type a code with spaces, hyphens or lower case letters. */
+function withPlainCode<T extends { code: string }>(input: T): T {
+  return { ...input, code: normalizeSignInCode(input.code) };
 }
 
 function randomUuid(): string {

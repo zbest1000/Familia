@@ -45,8 +45,14 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-async function start(env: Record<string, string>): Promise<void> {
-  Object.assign(process.env, ses.env, env);
+async function start(env: Record<string, string | undefined>): Promise<void> {
+  Object.assign(process.env, ses.env);
+  for (const [name, value] of Object.entries(env)) {
+    // eslint-disable-next-line security/detect-object-injection -- names from this file
+    if (value === undefined) delete process.env[name];
+    // eslint-disable-next-line security/detect-object-injection -- names from this file
+    else process.env[name] = value;
+  }
   app = await createTestApp(db);
   // One listening server for all requests, including parallel ones.
   await app.listen(0, "127.0.0.1");
@@ -104,14 +110,19 @@ describe("codes", () => {
   });
 
   it("blocks after 5 wrong codes even when sent in parallel", async () => {
-    const { challengeId, code } = await startChallenge("signin", KNOWN);
-    const wrong = await Promise.all(
-      wrongCodes(code, 20).map((c) => post("/auth/signin/verify", { challengeId, code: c })),
-    );
-    expect(wrong.map((r) => r.status)).toEqual(Array(20).fill(401));
-    await post("/auth/signin/verify", { challengeId, code }).expect(401);
-    const challenge = await owner.authChallenge.findUniqueOrThrow({ where: { id: challengeId } });
-    expect(challenge).toMatchObject({ attempts: 5, consumedAt: null });
+    for (let round = 0; round < 10; round++) {
+      // Someone new each time: the limit per person comes later.
+      const email = `parallel${round}@example.com`;
+      await createUser(db, email);
+      const { challengeId, code } = await startChallenge("signin", email);
+      const wrong = await Promise.all(
+        wrongCodes(code, 20).map((c) => post("/auth/signin/verify", { challengeId, code: c })),
+      );
+      expect(wrong.map((r) => r.status)).toEqual(Array(20).fill(401));
+      await post("/auth/signin/verify", { challengeId, code }).expect(401);
+      const challenge = await owner.authChallenge.findUniqueOrThrow({ where: { id: challengeId } });
+      expect(challenge).toMatchObject({ attempts: 5, consumedAt: null });
+    }
   });
 
   it("accepts the right code on the fifth attempt", async () => {
@@ -168,6 +179,121 @@ describe("codes", () => {
   });
 });
 
+describe("many wrong codes for one person", () => {
+  beforeAll(() => start({ TRUSTED_PROXY_HOPS: "1" }));
+  afterAll(stop);
+
+  const LONG_CODE = /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/;
+
+  const countAttempts = async (email: string) =>
+    (await owner.authChallenge.aggregate({ where: { email }, _sum: { attempts: true } }))._sum
+      .attempts;
+
+  /** Sends 5 wrong codes to each of `challenges` codes, all at once. */
+  async function guess(email: string, challenges: number): Promise<void> {
+    const guesses = [];
+    for (let i = 0; i < challenges; i++) {
+      const purpose = i % 2 ? "signup" : "signin";
+      const res = await post(`/auth/${purpose}/start`, { email }).expect(200);
+      const { challengeId } = res.body;
+      // No code matches this, so a guess is never right by chance.
+      await owner.authChallenge.update({
+        where: { id: challengeId },
+        data: { codeHash: "00".repeat(32) },
+      });
+      for (const code of ["000000", "111111", "222222", "333333", "444444"]) {
+        guesses.push({ path: `/auth/${purpose}/verify`, challengeId, code });
+      }
+    }
+    const responses = await Promise.all(
+      guesses.map(({ path, ...body }) => post(path, { ...body, firstName: "Mallory" })),
+    );
+    expect(new Set(responses.map((r) => r.status))).toEqual(new Set([401]));
+  }
+
+  it("allows 30 guesses at six-digit codes, however many arrive together", async () => {
+    for (const [round, known] of [true, false, true].entries()) {
+      const email = `guessed${round}@example.com`;
+      if (known) await createUser(db, email);
+      await guess(email, 12);
+      expect(await countAttempts(email)).toBe(30);
+    }
+  });
+
+  it("never blocks the owner: refuses six-digit codes, and sends long ones that work", async () => {
+    const email = "target@example.com";
+    await createUser(db, email);
+    const first = await startChallenge("signin", email);
+    expect(first.code).toMatch(/^\d{6}$/);
+    await guess(email, 6);
+
+    const refused = await post("/auth/signin/verify", first).expect(401);
+    const unknown = { challengeId: "00000000-0000-4000-8000-000000000000", code: "123456" };
+    const usual = await post("/auth/signin/verify", unknown).expect(401);
+    expect(refused.body).toEqual(usual.body);
+
+    for (const type of [
+      (code: string) => code,
+      (code: string) => ` ${code.toLowerCase().replaceAll("-", " ")} `,
+      (code: string) => code.replaceAll("-", ""),
+    ]) {
+      const { challengeId, code } = await startChallenge("signin", email);
+      expect(code).toMatch(LONG_CODE);
+      await post("/auth/signin/verify", { challengeId, code: type(code) }).expect(200);
+    }
+
+    // Guesses at long codes are still limited to 5 for each.
+    const { challengeId, code } = await startChallenge("signin", email);
+    await Promise.all(
+      Array.from({ length: 10 }, () =>
+        post("/auth/signin/verify", { challengeId, code: "AAAA-AAAA-AAAA" }).expect(401),
+      ),
+    );
+    await post("/auth/signin/verify", { challengeId, code }).expect(401);
+    expect((await owner.authChallenge.findUnique({ where: { id: challengeId } }))?.attempts).toBe(
+      5,
+    );
+    await post("/auth/signin/verify", await startChallenge("signin", email)).expect(200);
+  });
+
+  it("does not say that the code is longer, whoever asks", async () => {
+    const [known, unknown, fresh] = ["long@example.com", "nobody-long@example.com", KNOWN];
+    await createUser(db, known);
+    await guess(known, 6);
+    await guess(unknown, 6);
+    const responses = [];
+    for (const email of [known, unknown, fresh]) {
+      const { status, body } = await post("/auth/signin/start", { email });
+      responses.push({ status, body: { ...body, challengeId: "id" } });
+    }
+    expect(responses[1]).toEqual(responses[0]);
+    expect(responses[2]).toEqual(responses[0]);
+    const signup = await startChallenge("signup", unknown);
+    expect(signup.code).toMatch(LONG_CODE);
+  });
+
+  it("goes back to six digits a day later", async () => {
+    const email = "later@example.com";
+    await createUser(db, email);
+    await guess(email, 6);
+    expect((await startChallenge("signin", email)).code).toMatch(LONG_CODE);
+    await owner.authChallenge.updateMany({
+      where: { email },
+      data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) },
+    });
+    expect((await startChallenge("signin", email)).code).toMatch(/^\d{6}$/);
+  });
+
+  it("does not count codes that were right", async () => {
+    const email = "frequent@example.com";
+    await createUser(db, email);
+    for (let i = 0; i < 31; i++) {
+      await post("/auth/signin/verify", await startChallenge("signin", email)).expect(200);
+    }
+    expect((await startChallenge("signin", email)).code).toMatch(/^\d{6}$/);
+  });
+});
+
 describe("starting sign-in", () => {
   const operations: string[] = [];
 
@@ -213,23 +339,25 @@ describe("starting sign-in", () => {
 
   it("sends an unknown address at most 3 messages an hour, and still does the same work", async () => {
     const known = await startSignin(KNOWN);
+    const email = "limit_ed@example.com";
     // The same mailbox, however it is typed.
-    const typed = ["Limit_ed@example.com", "limit_ed@example.com", "LIMIT_ED@example.com"];
-    for (const email of typed) expect((await startSignin(email)).emails[0]?.to).toBe(email);
+    for (const typed of ["Limit_ed@example.com", email, " LIMIT_ED@example.com"]) {
+      expect((await startSignin(typed)).emails[0]?.to).toBe(email);
+    }
 
-    const fourth = await startSignin("limit_ed@example.com");
+    const fourth = await startSignin(email);
     expect(fourth.emails.map((e) => e.to)).toEqual([DISCARDED]);
     expect(fourth.status).toBe(200);
     expect(Object.keys(fourth.body)).toEqual(Object.keys(known.body));
     expect(fourth.operations).toEqual(known.operations);
 
     // Others are not affected, and nor is this address an hour later.
-    expect((await startSignin("limitXed@example.com")).emails[0]?.to).toBe("limitXed@example.com");
+    expect((await startSignin("limitxed@example.com")).emails[0]?.to).toBe("limitxed@example.com");
     await owner.authChallenge.updateMany({
-      where: { email: { in: typed } },
+      where: { email },
       data: { createdAt: new Date(Date.now() - 61 * 60_000) },
     });
-    expect((await startSignin("limit_ed@example.com")).emails[0]?.to).toBe("limit_ed@example.com");
+    expect((await startSignin(email)).emails[0]?.to).toBe(email);
   });
 
   it("keeps the limit when the requests arrive together", async () => {
@@ -303,18 +431,39 @@ describe("rate limits", () => {
 describe("settings", () => {
   afterEach(stop);
 
-  const PRODUCTION = { NODE_ENV: "production", OTP_SECRET: "x".repeat(32) };
+  const SECRETS = { OTP_SECRET: "x".repeat(32), JWT_SECRET: "y".repeat(32) };
 
-  it("starts in production when everything is set", () => start(PRODUCTION));
-
-  it.each([
+  // Only "development" and "test" are relaxed. A typing mistake must not be.
+  const LIVE = ["production", "Production", "prod", "production ", "Development", "", undefined];
+  const UNSAFE: [string, Record<string, string | undefined>, string][] = [
     ["with DEV_PRINT_OTP=1", { DEV_PRINT_OTP: "1" }, "DEV_PRINT_OTP"],
     ["without email configured", { SES_REGION: "" }, "email"],
     ["without a sender address", { SES_FROM_ADDRESS: "" }, "SES_FROM_ADDRESS"],
     ["without OTP_SECRET", { OTP_SECRET: "" }, "OTP_SECRET"],
+    ["with no OTP_SECRET at all", { OTP_SECRET: undefined }, "OTP_SECRET"],
     ["with a short OTP_SECRET", { OTP_SECRET: "x".repeat(31) }, "OTP_SECRET"],
+    ["without JWT_SECRET", { JWT_SECRET: "" }, "JWT_SECRET"],
+    ["with no JWT_SECRET at all", { JWT_SECRET: undefined }, "JWT_SECRET"],
+    ["with the example JWT_SECRET", { JWT_SECRET: "change-me-in-prod" }, "JWT_SECRET"],
+    ["with the old default JWT_SECRET", { JWT_SECRET: "dev-only-change-me" }, "JWT_SECRET"],
     ["with a TRUSTED_PROXY_HOPS that is not a number", { TRUSTED_PROXY_HOPS: "all" }, "HOPS"],
-  ])("refuses to start in production %s", async (_case, env, message) => {
-    await expect(start({ ...PRODUCTION, ...env })).rejects.toThrow(message);
+  ];
+
+  describe.each(LIVE)("with NODE_ENV=%j", (NODE_ENV) => {
+    it("starts when everything is set", () => start({ ...SECRETS, NODE_ENV }));
+
+    it.each(UNSAFE)("refuses to start %s", async (_case, env, message) => {
+      await expect(start({ ...SECRETS, NODE_ENV, ...env })).rejects.toThrow(message);
+    });
   });
+
+  it.each(["development", "test"])("starts with NODE_ENV=%s and no settings", (NODE_ENV) =>
+    start({
+      NODE_ENV,
+      OTP_SECRET: undefined,
+      JWT_SECRET: "change-me-in-prod",
+      SES_REGION: "",
+      DEV_PRINT_OTP: "1",
+    }),
+  );
 });

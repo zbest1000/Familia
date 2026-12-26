@@ -1,15 +1,16 @@
 // Request DTOs validated with zod.
 
+import { EmailAddress, SignInCode } from "@familia/domain";
 import { z } from "zod";
 
 export const StartChallengeDto = z.object({
-  email: z.email(),
+  email: EmailAddress,
 });
 export type StartChallengeDto = z.infer<typeof StartChallengeDto>;
 
 export const VerifySignupDto = z.object({
   challengeId: z.uuid(),
-  code: z.string().regex(/^\d{6}$/),
+  code: SignInCode,
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100).optional(),
   dateOfBirth: z
@@ -22,7 +23,7 @@ export type VerifySignupDto = z.infer<typeof VerifySignupDto>;
 
 export const VerifySigninDto = z.object({
   challengeId: z.uuid(),
-  code: z.string().regex(/^\d{6}$/),
+  code: SignInCode,
 });
 export type VerifySigninDto = z.infer<typeof VerifySigninDto>;
 

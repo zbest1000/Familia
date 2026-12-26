@@ -1,2 +1,2 @@
--- Requests per address in the last hour are counted for every sign-in.
-CREATE INDEX "AuthChallenge_createdAt_idx" ON "AuthChallenge"("createdAt");
+-- Every sign-in counts the recent codes and wrong guesses for its address.
+CREATE INDEX "AuthChallenge_email_createdAt_idx" ON "AuthChallenge"("email", "createdAt");
