@@ -1,5 +1,5 @@
 // The real API for browser tests (apps/web/e2e), with its own test database and
-// a stand-in for the email service. Removes the database when it is stopped.
+// a stand-in for the email service. Removes all of it when it is stopped.
 //
 //   node --import tsx tests/support/e2e-api.ts    after `pnpm --filter @familia/api build`
 //
@@ -8,10 +8,13 @@
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PrismaClient } from "@prisma/client";
+import { Queue } from "bullmq";
 
 import { createTestDb } from "./db";
 import { startFakeSes } from "./fake-ses";
@@ -20,6 +23,10 @@ async function main(): Promise<void> {
   const db = await createTestDb();
   const ses = await startFakeSes();
   const owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+
+  const uploads = await mkdtemp(join(tmpdir(), "familia-e2e-"));
+  // A queue of its own: other workers on this Redis server must not take the jobs.
+  const queueName = `ocr-e2e-${randomBytes(4).toString("hex")}`;
 
   const { MIGRATION_DATABASE_URL: _owner, ...inherited } = process.env;
   const api = spawn(process.execPath, [join(__dirname, "../../dist/main.js")], {
@@ -31,6 +38,8 @@ async function main(): Promise<void> {
       SYSTEM_DATABASE_URL: db.systemUrl,
       JWT_SECRET: randomBytes(32).toString("hex"),
       OTP_SECRET: randomBytes(32).toString("hex"),
+      LOCAL_STORAGE_ROOT: uploads,
+      OCR_QUEUE_NAME: queueName,
     },
     stdio: "inherit",
   });
@@ -51,13 +60,6 @@ async function main(): Promise<void> {
         });
         return "";
       }
-      if (url.pathname === "/addresses") {
-        const user = await owner.user.findUniqueOrThrow({
-          where: { email },
-          include: { sessions: true },
-        });
-        return JSON.stringify(user.sessions.map((s) => s.ipAddress));
-      }
       res.statusCode = 404;
       return "";
     })().then(
@@ -76,6 +78,13 @@ async function main(): Promise<void> {
       api.kill("SIGTERM");
       await exited;
     }
+    const { hostname, port } = new URL(process.env.REDIS_URL ?? "redis://localhost:6379");
+    const queue = new Queue(queueName, {
+      connection: { host: hostname, port: Number(port || 6379) },
+    });
+    await queue.obliterate({ force: true });
+    await queue.close();
+    await rm(uploads, { recursive: true, force: true });
     await owner.$disconnect();
     await ses.close();
     await db.drop();

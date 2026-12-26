@@ -16,6 +16,7 @@ export default function HomePage() {
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -30,7 +31,8 @@ export default function HomePage() {
   }, []);
 
   async function onSignout() {
-    if (!(await signOut())) setError(t("en", "auth.signOutFailed"));
+    setSignOutFailed(false);
+    if (!(await signOut())) setSignOutFailed(true);
   }
 
   if (error) {
@@ -65,6 +67,11 @@ export default function HomePage() {
           Sign out
         </button>
       </div>
+      {signOutFailed ? (
+        <Text role="alert" className="mt-1 text-right text-sm text-red-600">
+          {t("en", "auth.signOutFailed")}
+        </Text>
+      ) : null}
       <Text emphasis="secondary" className="mt-2">
         Welcome. Here&apos;s where today shows up.
       </Text>

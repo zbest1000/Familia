@@ -103,18 +103,27 @@ const sessionOf = (token: string) =>
 const works = (token: string) => withCookie("get", "/users/me", token).expect(200);
 const isRefused = (token: string) => withCookie("get", "/users/me", token).expect(401);
 
+/** Exactly these. Browsers use Max-Age, and Expires says the same for old ones. */
+function expectAttributes(attributes: string[], maxAge: number): void {
+  const expires = attributes.find((a) => a.startsWith("Expires=")) ?? "";
+  expect(attributes.sort()).toEqual([
+    expires,
+    "HttpOnly",
+    `Max-Age=${maxAge}`,
+    "Path=/",
+    "SameSite=Lax",
+    "Secure",
+  ]);
+  const seconds = (Date.parse(expires.slice("Expires=".length)) - Date.now()) / 1000;
+  expect(Math.abs(seconds - maxAge)).toBeLessThan(5);
+}
+
 function expectCleared(res: request.Response): void {
   expect(setCookies(res)).toHaveLength(1);
   const [pair, ...attributes] = (setCookies(res)[0] ?? "").split("; ");
   expect(pair).toBe(`${COOKIE}=`);
   // The same attributes as when it was set, or the browser keeps the old one.
-  expect(attributes.sort()).toEqual([
-    "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
-    "HttpOnly",
-    "Path=/",
-    "SameSite=Lax",
-    "Secure",
-  ]);
+  expectAttributes(attributes, 0);
 }
 
 describe("signing in", () => {
@@ -125,7 +134,7 @@ describe("signing in", () => {
 
     expect(setCookies(res)).toHaveLength(1);
     const [, ...attributes] = (setCookies(res)[0] ?? "").split("; ");
-    expect(attributes.sort()).toEqual(["HttpOnly", "Path=/", "SameSite=Lax", "Secure"]);
+    expectAttributes(attributes, 30 * 24 * 60 * 60);
     expect(Buffer.from(token, "base64url")).toHaveLength(32);
 
     const session = await sessionOf(token);
@@ -137,8 +146,9 @@ describe("signing in", () => {
     await works(token);
   });
 
-  it("makes a new token each time, whatever cookie the browser had", async () => {
+  it("makes a new token each time, and ends the session that the browser had", async () => {
     const first = await signInOnWeb();
+    const elsewhere = await signInOnWeb();
     const challengeId = await startChallenge("signin", "ada@example.com");
     const res = await withCookie("post", "/web/auth/signin/verify", first)
       .set(FROM_PAGE)
@@ -146,6 +156,20 @@ describe("signing in", () => {
       .expect(200);
     expect(tokenOf(res)).not.toBe(first);
     expect((await sessionOf(tokenOf(res))).id).not.toBe((await sessionOf(first)).id);
+    await works(tokenOf(res));
+    await isRefused(first);
+    await works(elsewhere);
+  });
+
+  it("keeps the session that the browser had when the new code is wrong", async () => {
+    const first = await signInOnWeb();
+    const challengeId = await startChallenge("signin", "ada@example.com");
+    const code = lastCode === "00000000" ? "00000001" : "00000000";
+    await withCookie("post", "/web/auth/signin/verify", first)
+      .set(FROM_PAGE)
+      .send({ challengeId, code })
+      .expect(401);
+    await works(first);
   });
 
   it("refuses a sign-in that another site started, and does not use up the code", async () => {
@@ -310,15 +334,16 @@ describe("one kind of credential", () => {
   });
 });
 
+/** As if the session was last used this long ago. */
+async function lastUsed(token: string, ago: number) {
+  const { id } = await sessionOf(token);
+  const at = new Date(Date.now() - ago);
+  const data = { lastSeenAt: at, expiresAt: new Date(at.getTime() + 30 * DAY) };
+  await owner.session.update({ where: { id }, data });
+  return data;
+}
+
 describe("how long a session lasts", () => {
-  /** As if the session was last used this long ago. */
-  async function lastUsed(token: string, ago: number) {
-    const { id } = await sessionOf(token);
-    const at = new Date(Date.now() - ago);
-    const data = { lastSeenAt: at, expiresAt: new Date(at.getTime() + 30 * DAY) };
-    await owner.session.update({ where: { id }, data });
-    return data;
-  }
   const daysLeft = async (token: string) =>
     ((await sessionOf(token)).expiresAt.getTime() - Date.now()) / DAY;
 
@@ -329,7 +354,11 @@ describe("how long a session lasts", () => {
   it("extends to day 59 when used on day 29", async () => {
     const token = await signInOnWeb();
     await lastUsed(token, 29 * DAY);
-    await works(token);
+    const res = await works(token);
+    // The browser's 30 days start again too.
+    expect(setCookies(res)).toHaveLength(1);
+    expect(tokenOf(res)).toBe(token);
+    expectAttributes((setCookies(res)[0] ?? "").split("; ").slice(1), 30 * 24 * 60 * 60);
     // Written after the response, so wait for it.
     await vi.waitFor(async () => expect(await daysLeft(token)).toBeCloseTo(30, 2), 5_000);
   });
@@ -346,7 +375,7 @@ describe("how long a session lasts", () => {
   it("writes the last use at most once every 5 minutes", async () => {
     const token = await signInOnWeb();
     const recent = await lastUsed(token, 4 * 60_000);
-    await works(token);
+    expect(setCookies(await works(token))).toEqual([]);
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await sessionOf(token)).toMatchObject(recent);
 
@@ -375,6 +404,24 @@ describe("how long a session lasts", () => {
 });
 
 describe("signing out", () => {
+  it("only clears the cookie when that request would also have renewed it", async () => {
+    const token = await signInOnWeb();
+    await lastUsed(token, DAY);
+    const { id } = await sessionOf(token);
+    expectCleared(
+      await withCookie("delete", `/auth/sessions/${id}`, token).set(FROM_PAGE).expect(204),
+    );
+  });
+
+  it("is not limited as strictly as signing in", async () => {
+    for (let i = 0; i < 12; i++) {
+      await request(app.getHttpServer())
+        .delete("/web/auth/session")
+        .set({ ...FROM_PAGE, "X-Forwarded-For": "192.0.2.78" })
+        .expect(204);
+    }
+  });
+
   it("ends the session at once and clears the cookie", async () => {
     const token = await signInOnWeb();
     const other = await signInOnWeb();

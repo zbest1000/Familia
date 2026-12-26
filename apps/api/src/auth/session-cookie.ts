@@ -1,9 +1,12 @@
 // The web session cookie. `__Host-` makes browsers insist on Secure, Path=/ and
 // no Domain, so another subdomain can neither read nor replace it.
 //
-// It has no lifetime of its own: the session's 30 days are kept in the database.
+// The database decides when a session ends. The cookie has the same 30 days, so
+// that browsers keep it when they quit, and is sent again on each renewal.
 
 import { BadRequestException } from "@nestjs/common";
+
+import { WEB_SESSION_MS } from "./session.service";
 
 import type { CookieOptions, Request, Response } from "express";
 
@@ -11,11 +14,15 @@ const NAME = "__Host-session";
 const OPTIONS: CookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/" };
 
 export function setSessionCookie(res: Response, token: string): void {
-  res.cookie(NAME, token, OPTIONS);
+  // Instead of a cookie that this response already sets, never next to it.
+  res.removeHeader("Set-Cookie");
+  res.cookie(NAME, token, { ...OPTIONS, maxAge: WEB_SESSION_MS });
 }
 
 export function clearSessionCookie(res: Response): void {
-  res.clearCookie(NAME, OPTIONS);
+  res.removeHeader("Set-Cookie");
+  // Not res.clearCookie(), which leaves out Max-Age.
+  res.cookie(NAME, "", { ...OPTIONS, maxAge: 0 });
 }
 
 /**

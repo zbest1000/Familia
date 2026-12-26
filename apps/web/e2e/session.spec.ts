@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-import { PORTS, WEB } from "../playwright.config";
+import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
 
 import { askForCode, control, enterCode, signIn, signUp, test } from "./people";
 
@@ -50,6 +50,35 @@ test("stays signed in after the page is closed, with nothing in browser storage"
   await reopened.goto("/home");
   await expect(reopened.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
   expect(await stored(reopened)).toEqual([]);
+});
+
+test("stays signed in after the whole browser is closed", async ({ page, context, browser }) => {
+  await signIn(page, EMAIL);
+  await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
+  // What a browser keeps when it quits: cookies with a lifetime, and no others.
+  const kept = (await context.cookies()).filter((cookie) => cookie.expires > 0);
+  await context.close();
+
+  const restarted = await browser.newContext();
+  await restarted.addCookies(kept);
+  const reopened = await restarted.newPage();
+  await reopened.goto("/home");
+  await expect(reopened.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
+  await restarted.close();
+});
+
+test("tells other sites nothing about the page someone came from", async ({ page }) => {
+  const res = await page.goto("/signin?next=/health");
+  // "no-referrer" would hide our own address from ourselves too: with it, some
+  // browsers send "Origin: null", which the API refuses.
+  expect(res?.headers()["referrer-policy"]).toBe("same-origin");
+  await page.evaluate((url) => {
+    const link = Object.assign(document.createElement("a"), { href: url, textContent: "Away" });
+    document.body.append(link);
+  }, OTHER_WEB);
+  const away = page.waitForRequest((req) => req.url() === `${OTHER_WEB}/`);
+  await page.getByRole("link", { name: "Away" }).click();
+  expect((await (await away).allHeaders()).referer).toBeUndefined();
 });
 
 test("removes tokens that an earlier version stored, and nothing else", async ({ page }) => {
@@ -193,7 +222,12 @@ test("says so when signing out fails", async ({ page }) => {
   await page.route("**/api/web/auth/session", (route) => route.abort());
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("You're still signed in.")).toBeVisible();
+  // The page stays, so that they can try again.
+  await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
   await expect(page).toHaveURL(`${WEB}/home`);
+  await page.unroute("**/api/web/auth/session");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(`${WEB}/signin`);
 });
 
 test("accepts both forms of the code", async ({ page }, info) => {

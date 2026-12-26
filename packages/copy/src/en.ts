@@ -30,6 +30,9 @@ export const en = {
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
 
+  "vault.tooLarge": "That file is too large. Files can be up to {megabytes} MB.",
+  "vault.uploadFailed": "We couldn't upload that file. Try again.",
+
   // Where someone is signed in
   "sessions.title": "Signed-in devices",
   "sessions.intro":

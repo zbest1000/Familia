@@ -9,7 +9,15 @@ import { defineConfig } from "@playwright/test";
 // tests do). They make their own database and remove it.
 
 /** Fixed, because the web app's address is part of the API's settings. */
-export const PORTS = { web: 3111, otherWeb: 3112, api: 3113, control: 3114, otherApi: 3115 };
+export const PORTS = {
+  web: 3111,
+  otherWeb: 3112,
+  api: 3113,
+  control: 3114,
+  otherApi: 3115,
+  /** For tests that start a web server themselves. */
+  ownWeb: 3116,
+};
 export const WEB = `http://localhost:${PORTS.web}`;
 /** The same build, with no proxy in front and another API behind it. */
 export const OTHER_WEB = `http://localhost:${PORTS.otherWeb}`;

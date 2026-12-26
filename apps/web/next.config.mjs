@@ -21,11 +21,6 @@ const nextConfig = {
     "@familia/tokens",
     "@familia/ui-web",
   ],
-  experimental: {
-    // For src/middleware.ts, which holds a copy of each /api request. A vault
-    // document may have 25 MB, plus the form around it.
-    middlewareClientMaxBodySize: "26mb",
-  },
   async headers() {
     return [
       {
@@ -33,7 +28,9 @@ const nextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "no-referrer" },
+          // Other sites learn nothing. Not "no-referrer": with it, some browsers
+          // send "Origin: null" from our own pages, and the API refuses that.
+          { key: "Referrer-Policy", value: "same-origin" },
           {
             key: "Strict-Transport-Security",
             value: "max-age=63072000; includeSubDomains; preload",

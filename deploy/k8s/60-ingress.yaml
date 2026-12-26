@@ -11,7 +11,7 @@ metadata:
   namespace: familia
   annotations:
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
-    nginx.ingress.kubernetes.io/proxy-body-size: "20m" # vault uploads
+    nginx.ingress.kubernetes.io/proxy-body-size: "26m" # vault uploads: 25 MB files, plus the form
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
     # Per-IP rate limit at the edge — defense in depth on top of the
@@ -43,7 +43,12 @@ metadata:
   namespace: familia
   annotations:
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
-    nginx.ingress.kubernetes.io/proxy-body-size: "20m" # vault uploads, through /api
+    nginx.ingress.kubernetes.io/proxy-body-size: "26m" # the same uploads, through /api
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # Per-IP limits, as for the API: visitors' API calls come through here.
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
 spec:
   ingressClassName: nginx
   tls:

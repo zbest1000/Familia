@@ -15,7 +15,7 @@ import { deviceName } from "./device-name";
 import type { RequestUser } from "./auth.types";
 import type { Session } from "@prisma/client";
 
-const WEB_SESSION_MS = 30 * 24 * 60 * 60_000;
+export const WEB_SESSION_MS = 30 * 24 * 60 * 60_000;
 const TOUCH_EVERY_MS = 5 * 60_000;
 
 /** When a web session that is used now will end. */
@@ -54,14 +54,19 @@ export class SessionService {
     return session && !session.revokedAt && session.expiresAt > new Date() ? session : null;
   }
 
+  /** Whether `touch` will record a use that happens now. */
+  isDue(session: Session): boolean {
+    return session.lastSeenAt.getTime() <= Date.now() - TOUCH_EVERY_MS;
+  }
+
   /**
    * Records that a session was used, at most once every 5 minutes. A web session
    * then lasts 30 days from now. Best effort: never throws.
    */
   async touch(session: Session): Promise<void> {
+    if (!this.isDue(session)) return;
     const now = new Date();
     const due = new Date(now.getTime() - TOUCH_EVERY_MS);
-    if (session.lastSeenAt > due) return;
     try {
       await this.db.session.updateMany({
         // Checked again, because it may have ended or been renewed meanwhile.

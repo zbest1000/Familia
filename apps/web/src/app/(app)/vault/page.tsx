@@ -1,5 +1,7 @@
 "use client";
 
+import { t } from "@familia/copy";
+import { isTooLarge, MAX_DOCUMENT_BYTES } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -18,6 +20,9 @@ const KINDS = [
   "mental_health",
   "generic_medical",
 ];
+
+const tooLarge = () =>
+  t("en", "vault.tooLarge", { megabytes: String(MAX_DOCUMENT_BYTES / 1024 / 1024) });
 
 export default function VaultPage() {
   const [docs, setDocs] = useState<Doc[] | null>(null);
@@ -44,6 +49,11 @@ export default function VaultPage() {
   async function onUpload(e: FormEvent) {
     e.preventDefault();
     if (!file) return;
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      setError(tooLarge());
+      return;
+    }
+    setError(null);
     setBusy(true);
     try {
       await api.uploadDocument({ file, kind, title: title || undefined });
@@ -51,7 +61,7 @@ export default function VaultPage() {
       setTitle("");
       await load();
     } catch (err) {
-      setError(`Upload failed: ${(err as Error).message}`);
+      setError(isTooLarge(err) ? tooLarge() : t("en", "vault.uploadFailed"));
     } finally {
       setBusy(false);
     }

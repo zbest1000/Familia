@@ -1,11 +1,7 @@
 // Settings and rules for forwarding /api/* to the API. Server only: nothing here
 // may be imported by a page. The forwarding itself is in app/api/[...path].
 
-/**
- * Where middleware.ts puts the X-Forwarded-For that a request arrived with.
- * It always replaces or removes this header, so a visitor cannot set it.
- */
-export const ARRIVED_WITH_HEADER = "x-familia-arrived-with";
+import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -16,6 +12,8 @@ export type ProxySettings = {
   secret: string;
   /** How many proxies in front of this server set X-Forwarded-For. */
   trustedHops: number;
+  /** End a request in which nothing has moved for this long. */
+  stallMs: number;
 };
 
 /**
@@ -38,7 +36,16 @@ export function proxySettings(env: NodeJS.ProcessEnv = process.env): ProxySettin
   if (!/^\d+$/.test(hops)) {
     throw new Error("Refusing to start: TRUSTED_PROXY_HOPS must be a whole number");
   }
-  return { apiUrl: apiUrl.replace(/\/+$/, ""), secret, trustedHops: Number(hops) };
+  const stall = env.API_STALL_SECONDS || "60";
+  if (!/^[1-9]\d{0,3}$/.test(stall)) {
+    throw new Error("Refusing to start: API_STALL_SECONDS must be a whole number, 1 or more");
+  }
+  return {
+    apiUrl: apiUrl.replace(/\/+$/, ""),
+    secret,
+    trustedHops: Number(hops),
+    stallMs: Number(stall) * 1000,
+  };
 }
 
 /**
@@ -73,17 +80,27 @@ export function apiPath(pathname: string): string | null {
   return ALLOWED.some((allowed) => `${path}/`.startsWith(`/${allowed}/`)) ? path : null;
 }
 
+/** Whether this is where files are uploaded. */
+export const isUpload = (method: string, path: string) =>
+  method === "POST" && path === "/vault/documents";
+
+/** The largest body to accept: a file and the form around it, or the API's limit for JSON. */
+export const maxBodyBytes = (upload: boolean) =>
+  upload ? MAX_DOCUMENT_BYTES + 1024 * 1024 : 100 * 1024;
+
 /**
  * The visitor's address: the one that the furthest trusted proxy saw. Each proxy
  * adds the address it saw to the end of X-Forwarded-For, so entries further to
  * the left are only claims. With no proxy it is the connection's own address.
  */
 export function visitorAddress(
-  arrivedWith: string | null,
+  forwardedFor: string | null,
   connection: string | null,
   trustedHops: number,
 ): string | null {
-  const chain = [...(arrivedWith ?? "").split(","), connection ?? ""]
+  // Without the last entry, every count would be off by one, to a mere claim.
+  if (!connection) return null;
+  const chain = [...(forwardedFor ?? "").split(","), connection]
     .map((address) => address.trim())
     .filter(Boolean);
   return chain[Math.max(0, chain.length - 1 - trustedHops)] ?? null;

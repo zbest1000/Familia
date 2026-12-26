@@ -24,7 +24,7 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 ## Sessions
 
 - Phones send bearer tokens. Browsers send the `__Host-session` cookie, which `/web/auth/*` sets. A request with both is refused, and neither kind of token works in place of the other.
-- A web session ends 30 days after its last use. The API keeps that time. The cookie itself has no lifetime.
+- A web session ends 30 days after its last use. The API decides that. The cookie has the same 30 days and is sent again at each renewal, at most every 5 minutes.
 - `AuthGuard` runs `CsrfGuard` for every change made with the cookie: it needs `X-Requested-With: familia` and an `Origin` from `WEB_ORIGINS`. A route that takes the cookie without `AuthGuard` must use `CsrfGuard` itself.
 - The web server forwards only the routes listed in `apps/web/src/lib/api-proxy.ts`. Add a new route there if the website needs it.
 

@@ -26,7 +26,10 @@ const UploadDto = z.object({
   title: z.string().max(200).optional(),
 });
 
-const MAX_BYTES = 25 * 1024 * 1024; // 25 MB; tight enough for sane OCR
+// 25 MB; tight enough for sane OCR. The same as MAX_DOCUMENT_BYTES in the SDK,
+// which the web app checks. Both Ingresses and the web server allow 1 MB more, for
+// the form around the file.
+const MAX_BYTES = 25 * 1024 * 1024;
 
 @UseGuards(AuthGuard)
 @Controller("vault/documents")

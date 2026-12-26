@@ -8,7 +8,7 @@ import {
 
 import { CsrfGuard } from "./csrf.guard";
 import { JwtService } from "./jwt.service";
-import { clearSessionCookie, sessionCookies } from "./session-cookie";
+import { clearSessionCookie, sessionCookies, setSessionCookie } from "./session-cookie";
 import { SessionService } from "./session.service";
 
 import type { AuthedRequest, RequestUser } from "./auth.types";
@@ -69,6 +69,7 @@ export class AuthGuard implements CanActivate {
       // The web app uses this to say "You've been signed out."
       throw new UnauthorizedException({ error: "session_ended" });
     }
+    if (this.sessions.isDue(session)) setSessionCookie(res, token);
     return {
       user: { userId: session.userId, sessionId: session.id, email: session.user.email },
       session,

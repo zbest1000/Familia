@@ -106,7 +106,7 @@ test.describe("with the real API", () => {
           "X-Forwarded-For": `${claim}, ${visitor}`,
           "X-Real-IP": claim,
           Forwarded: `for=${claim}`,
-          "X-Familia-Arrived-With": claim,
+          "X-Familia-Connection": claim,
           "X-Familia-Client-Address": claim,
           "X-Familia-Proxy-Secret": "guess",
         },
@@ -188,14 +188,14 @@ test.describe("with another API, and no proxy in front", () => {
       headers: {
         "X-Forwarded-For": "6.6.6.6, 198.51.100.7",
         "X-Familia-Client-Address": "6.6.6.6",
-        "X-Familia-Arrived-With": "6.6.6.6",
+        "X-Familia-Connection": "6.6.6.6",
       },
     });
     const { headers } = received[0] ?? { headers: {} };
     expect(headers["x-familia-client-address"]).toMatch(/^(::ffff:)?127\.0\.0\.51$/);
     expect(headers["x-familia-proxy-secret"]).toMatch(/.{32}/);
     expect(headers["x-forwarded-for"]).toBeUndefined();
-    expect(headers["x-familia-arrived-with"]).toBeUndefined();
+    expect(headers["x-familia-connection"]).toBeUndefined();
   });
 
   test("does not follow a redirect", async () => {
@@ -209,7 +209,7 @@ test.describe("with another API, and no proxy in front", () => {
     const parts = Array.from({ length: 25 }, () => randomBytes(1024 * 1024));
     const res = await send(OTHER_WEB, "/api/vault/documents", {
       method: "POST",
-      headers: { "Content-Length": String(25 * 1024 * 1024) },
+      headers: { Cookie: "__Host-session=x", "Content-Length": String(25 * 1024 * 1024) },
       body: parts,
     });
     const hash = createHash("sha256");
@@ -224,13 +224,13 @@ test.describe("with another API, and no proxy in front", () => {
     const size = 27 * 1024 * 1024;
     const res = await send(OTHER_WEB, "/api/vault/documents", {
       method: "POST",
-      headers: { "Content-Length": String(size) },
+      headers: { Cookie: "__Host-session=x", "Content-Length": String(size) },
       body: [Buffer.alloc(size)],
     });
     expect(res.status).toBe(413);
     const unknown = await send(OTHER_WEB, "/api/vault/documents", {
       method: "POST",
-      headers: { "Transfer-Encoding": "chunked" },
+      headers: { Cookie: "__Host-session=x", "Transfer-Encoding": "chunked" },
       body: [Buffer.from("x")],
     });
     expect(unknown.status).toBe(411);
@@ -261,13 +261,14 @@ for (const [name, value] of [
   ["API_INTERNAL_URL", "familia-api"],
   ["WEB_PROXY_SECRET", "x".repeat(31)],
   ["TRUSTED_PROXY_HOPS", "all"],
+  ["API_STALL_SECONDS", "0"],
 ] as const) {
   test(`does not start with ${name}="${value}"`, async () => {
     const child = spawn(process.execPath, [".next/standalone/apps/web/server.js"], {
       env: {
         NODE_ENV: "production",
         PATH: process.env.PATH,
-        PORT: "3116",
+        PORT: String(PORTS.ownWeb),
         API_INTERNAL_URL: "http://localhost:1",
         WEB_PROXY_SECRET: "x".repeat(32),
         [name]: value,

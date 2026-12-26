@@ -17,6 +17,9 @@ export type SessionTokens = {
   accessTtlSeconds: number;
 };
 
+/** The largest document that the API accepts. */
+export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
+
 /** One place where the user is signed in. */
 export type SessionSummary = {
   id: string;
@@ -63,6 +66,8 @@ export type FamiliaClientOptions = {
   /** How many times to retry transient failures. */
   retry?: number;
 };
+
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 export class FamiliaClient {
   private readonly http: KyInstance;
@@ -364,7 +369,9 @@ export class FamiliaClient {
     fd.append("file", args.file as Blob, (args.file as File).name ?? "upload");
     if (args.kind) fd.append("kind", args.kind);
     if (args.title) fd.append("title", args.title);
-    return this.http.post("vault/documents", { body: fd }).json();
+    // On a slow connection this takes minutes. The server gives up on uploads that
+    // stop moving.
+    return this.http.post("vault/documents", { body: fd, timeout: UPLOAD_TIMEOUT_MS }).json();
   }
 
   async listDocuments(): Promise<
@@ -461,6 +468,11 @@ export function isUnauthorized(err: unknown): boolean {
 /** True if a request failed because the thing does not exist, or not any more. */
 export function isNotFound(err: unknown): boolean {
   return hasStatus(err, 404);
+}
+
+/** True if a request failed because a file was too large, whichever server said so. */
+export function isTooLarge(err: unknown): boolean {
+  return hasStatus(err, 413);
 }
 
 function hasStatus(err: unknown, status: number): err is HTTPError {
