@@ -16,9 +16,15 @@ const DB_URL = process.env.MIGRATION_DATABASE_URL ?? "";
 const NAME_OK = /familia_(dev|test)/.test(DB_URL);
 const EXPLICIT_OK = process.env.FAMILIA_SEED_OK === "1" || process.env.FAMILIA_SEED_OK === "true";
 if (!NAME_OK && !EXPLICIT_OK) {
+  // Host and database only: the URL holds the owner's password.
+  const target = URL.canParse(DB_URL)
+    ? `${new URL(DB_URL).host}${new URL(DB_URL).pathname}`
+    : DB_URL
+      ? "<not a valid URL>"
+      : "<unset>";
   console.error(
     "Refusing to seed: MIGRATION_DATABASE_URL does not match the dev/test naming convention.\n" +
-      `  Got: ${DB_URL || "<unset>"}\n` +
+      `  Got: ${target}\n` +
       "  To opt in (e.g. Neon's default 'neondb'), set FAMILIA_SEED_OK=1.\n" +
       "  Do NOT set this in production.",
   );

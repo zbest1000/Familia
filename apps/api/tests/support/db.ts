@@ -2,6 +2,7 @@
 //
 // The server comes from MIGRATION_DATABASE_URL (an owner who may create
 // databases and roles), or the docker-compose server if that is not set.
+// vitest.config.ts loads apps/api/.env first.
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -74,7 +75,10 @@ export async function createTestDb(): Promise<TestDb> {
       drop,
     };
   } catch (err) {
-    await drop();
+    // The first error is the useful one, so a failed cleanup must not replace it.
+    await drop().catch((dropErr: unknown) =>
+      console.error(`Could not drop test database ${name}:`, dropErr),
+    );
     throw err;
   }
 }

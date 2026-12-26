@@ -1,8 +1,15 @@
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
 
+import { ConfigModule } from "@nestjs/config";
 import ts from "typescript";
 
 import type { Plugin, ViteUserConfig } from "vitest/config";
+
+// Load apps/api/.env before anything reads MIGRATION_DATABASE_URL, so that the
+// test files and the final cleanup all use the same server. Test processes
+// inherit it. Variables that are already set win, as they do in the app.
+void ConfigModule.forRoot({ envFilePath: join(__dirname, ".env") });
 
 // Lets the cleanup in tests/support/global-setup.ts recognise the databases of
 // this run. Test processes inherit it.

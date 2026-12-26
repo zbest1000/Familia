@@ -18,8 +18,8 @@
 --   1. GRANT each role exactly the access it needs (nothing on ALL TABLES);
 --   2. ENABLE ROW LEVEL SECURITY and add its policies;
 --   3. add the table to the access list in tests/roles.test.ts, which fails
---      for any table it does not know. A forgotten grant is therefore a failed
---      test, not a surprise in production.
+--      for any table it does not know or that lacks row-level security. A
+--      forgotten step is therefore a failed test, not a surprise in production.
 -- The same goes for sequences, if a table ever uses one.
 --
 -- Safe to run again, and safe on a server where the roles already exist: roles
@@ -43,14 +43,18 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- A role that already existed may have been created with more power than it
-  -- should have. Stop rather than grant health data to it.
+  -- A role that already existed may have more power than it should, either
+  -- itself or through another role it belongs to. Stop rather than grant health
+  -- data to it.
   SELECT string_agg(rolname, ', ') INTO unsafe
   FROM pg_roles
   WHERE rolname IN ('familia_app', 'familia_system', 'familia_worker')
-    AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication);
+    AND (
+      rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication
+      OR EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = pg_roles.oid)
+    );
   IF unsafe IS NOT NULL THEN
-    RAISE EXCEPTION 'existing role(s) % must be NOLOGIN with no special attributes', unsafe;
+    RAISE EXCEPTION 'existing role(s) % must be NOLOGIN, with no special attributes and no memberships', unsafe;
   END IF;
 END $$;
 
@@ -62,8 +66,10 @@ GRANT USAGE ON SCHEMA public, app TO familia_app, familia_system, familia_worker
 
 -- ─── familia_app: user data ───────────────────────────────────────────
 -- Nothing on "AuthChallenge" (sign-in codes) or "_prisma_migrations".
+-- No DELETE on "User": it would cascade to the user's audit entries, which no
+-- role may remove.
+GRANT SELECT, INSERT, UPDATE ON "User" TO familia_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
-  "User",
   "Session",
   "Profile",
   "ProfileCoManager",

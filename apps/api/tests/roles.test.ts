@@ -1,9 +1,10 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
+import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/db";
 
 // Who may do what, table by table: S(elect), I(nsert), U(pdate), D(elete).
 // A migration that adds a table must grant access explicitly and add it here.
@@ -26,11 +27,25 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   ProfileCoManager: { app: "SIUD", system: "", worker: "" },
   Session: { app: "SIUD", system: "SIUD", worker: "" },
   StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
-  User: { app: "SIUD", system: "SIU", worker: "" },
+  User: { app: "SIU", system: "SIU", worker: "" },
   VaultDocument: { app: "SIUD", system: "", worker: "SU" },
   WearableSample: { app: "SIUD", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
+
+// Tables that still have no row-level security, so a role with access sees every
+// user's rows. Take a table off this list when its migration closes the gap.
+// The list must be exact: a table that has gained security fails the test too.
+const WITHOUT_ROW_SECURITY = [
+  "Alert",
+  "AlertRecipient",
+  "AuditEntry",
+  "AuthChallenge",
+  "ConsentGrant",
+  "FamilyInvite",
+];
+
+const ROLES_MIGRATION = join(__dirname, "../prisma/migrations/20261227000000_roles/migration.sql");
 
 let db: TestDb;
 let owner: PrismaClient;
@@ -116,7 +131,67 @@ it("closes a table added by a later migration until access is granted", async ()
 });
 
 it("leaves access unchanged when the roles migration runs again", async () => {
-  const file = join(__dirname, "../prisma/migrations/20261227000000_roles/migration.sql");
-  await runPrismaCli(["db", "execute", "--url", db.ownerUrl, "--file", file], db.ownerUrl);
+  await runPrismaCli(
+    ["db", "execute", "--schema", "prisma/schema.prisma", "--file", ROLES_MIGRATION],
+    db.ownerUrl,
+  );
   expect(await readAccess()).toEqual(ACCESS);
+});
+
+it("has row-level security on every table except the listed gaps", async () => {
+  const rows = await owner.$queryRaw<{ name: string }[]>`
+    SELECT relname AS name FROM pg_class
+    WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm', 'f')
+      AND NOT relrowsecurity
+      AND relname <> '_prisma_migrations' -- Prisma's own history; no role can read it`;
+  expect(rows.map((r) => r.name).sort()).toEqual(WITHOUT_ROW_SECURITY);
+});
+
+it("does not let the app remove audit entries by deleting a user", async () => {
+  const { userId } = await createUser(db, "audited@example.com");
+  await owner.auditEntry.create({
+    data: {
+      eventType: "user.created",
+      subjectId: userId,
+      actorUserId: userId,
+      targetUserId: userId,
+      metadata: {},
+      policyVersion: "test",
+      requestSource: "test",
+    },
+  });
+
+  const client = new PrismaClient({ datasourceUrl: db.appUrl });
+  try {
+    // As the user, so that row-level security is not what stops the delete.
+    const deletion = client.$transaction([
+      client.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`,
+      client.$executeRaw`DELETE FROM "User" WHERE id = ${userId}`,
+    ]);
+    await expect(deletion).rejects.toThrow("permission denied for table User");
+  } finally {
+    await client.$disconnect();
+  }
+  expect(await owner.auditEntry.count({ where: { targetUserId: userId } })).toBe(1);
+});
+
+it.each([
+  ["can bypass row-level security", ["ALTER ROLE familia_app BYPASSRLS"]],
+  [
+    "belongs to another role",
+    ["CREATE ROLE t_powerful NOLOGIN", "GRANT t_powerful TO familia_app"],
+  ],
+])("refuses to migrate when an existing role %s", async (_reason, setup) => {
+  const [roleCheck] =
+    /^DO \$\$[\s\S]*?^END \$\$;/m.exec(await readFile(ROLES_MIGRATION, "utf8")) ?? [];
+  if (!roleCheck) throw new Error("role check not found in the migration");
+
+  // The roles are shared by the whole server. The failed check rolls this back,
+  // so no other database ever sees the unsafe role.
+  const attempt = owner.$transaction(async (tx) => {
+    for (const statement of setup) await tx.$executeRawUnsafe(statement);
+    await tx.$executeRawUnsafe(roleCheck);
+    throw new Error("the unsafe role was accepted");
+  });
+  await expect(attempt).rejects.toThrow("existing role(s) familia_app must");
 });

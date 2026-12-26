@@ -1,6 +1,7 @@
-import { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { PrismaService } from "../src/common/prisma.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, type TestDb } from "./support/db";
@@ -9,16 +10,16 @@ import type { INestApplication } from "@nestjs/common";
 
 let db: TestDb;
 let app: INestApplication;
-let appClient: PrismaClient;
+let appClient: PrismaService;
 
 beforeAll(async () => {
   db = await createTestDb();
   app = await createTestApp(db);
-  appClient = new PrismaClient({ datasourceUrl: db.appUrl });
+  // The connection the running app uses, not a separate one with the same URL.
+  appClient = app.get(PrismaService);
 });
 
 afterAll(async () => {
-  await appClient?.$disconnect();
   await app?.close();
   await db?.drop();
 });
