@@ -5,12 +5,16 @@
 import { Readable } from "node:stream";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { t } from "@familia/copy";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import PDFDocument from "pdfkit";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 import { knownPart } from "../health-records/stored-date";
+
+// A doctor must not read something ruled out or withdrawn as something the patient has.
+const NOT_DENIED = { notIn: ["refuted", "entered_in_error"] };
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -45,21 +49,46 @@ export class PacketService {
           : Promise.resolve([]),
         opts.includeConditions !== false
           ? tx.condition.findMany({
-              where: { userId: meta.actorUserId, status: "active" },
+              where: {
+                userId: meta.actorUserId,
+                status: "active",
+                verificationStatus: NOT_DENIED,
+              },
               orderBy: { name: "asc" },
-              select: { name: true, severity: true, onsetDate: true, onsetDatePrecision: true },
+              select: {
+                name: true,
+                verificationStatus: true,
+                severity: true,
+                onsetDate: true,
+                onsetDatePrecision: true,
+              },
             })
           : Promise.resolve([]),
         opts.includeAllergies !== false
           ? tx.allergy.findMany({
-              where: { userId: meta.actorUserId },
+              where: {
+                userId: meta.actorUserId,
+                // Unknown stays in: leaving out an allergy that is still there can do harm.
+                status: { in: ["active", "unknown"] },
+                verificationStatus: NOT_DENIED,
+              },
               orderBy: { allergen: "asc" },
-              select: { allergen: true, reaction: true, severity: true },
+              select: {
+                allergen: true,
+                reaction: true,
+                severity: true,
+                status: true,
+                verificationStatus: true,
+              },
             })
           : Promise.resolve([]),
         opts.includeRecentEncounters !== false
           ? tx.encounter.findMany({
-              where: { userId: meta.actorUserId },
+              where: {
+                userId: meta.actorUserId,
+                // Visits that did not take place, or not yet.
+                status: { notIn: ["planned", "cancelled", "entered_in_error"] },
+              },
               orderBy: { startTime: "desc" },
               take: 8,
               select: {
@@ -125,11 +154,18 @@ export class PacketService {
       }>;
       conditions: Array<{
         name: string;
+        verificationStatus: string;
         severity: string | null;
         onsetDate: Date | null;
         onsetDatePrecision: string;
       }>;
-      allergies: Array<{ allergen: string; reaction: string | null; severity: string }>;
+      allergies: Array<{
+        allergen: string;
+        reaction: string | null;
+        severity: string;
+        status: string;
+        verificationStatus: string;
+      }>;
       encounters: Array<{
         type: string;
         providerName: string | null;
@@ -168,7 +204,10 @@ export class PacketService {
     // Allergies (top of page — clinically critical).
     section(doc, "Allergies", args.allergies.length === 0 ? "None on file." : undefined);
     for (const a of args.allergies) {
-      doc.fontSize(11).text(`• ${a.allergen}` + (a.severity ? `  (${a.severity})` : ""));
+      let line = `• ${a.allergen}` + (a.severity ? `  (${a.severity})` : "");
+      line += unconfirmedMark(a);
+      if (a.status === "unknown") line += `  ·  ${t("en", "record.maybeNotCurrent")}`;
+      doc.fontSize(11).text(line);
       if (a.reaction)
         doc.fontSize(10).fillColor("#444").text(`     ${a.reaction}`).fillColor("#000");
     }
@@ -192,6 +231,7 @@ export class PacketService {
       let line = `• ${c.name}`;
       if (c.severity) line += `  ·  ${c.severity}`;
       if (c.onsetDate) line += `  ·  onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`;
+      line += unconfirmedMark(c);
       doc.fontSize(11).text(line);
     }
     doc.moveDown(0.5);
@@ -217,6 +257,10 @@ export class PacketService {
 
     doc.end();
   }
+}
+
+function unconfirmedMark({ verificationStatus }: { verificationStatus: string }): string {
+  return verificationStatus === "confirmed" ? "" : `  ·  ${t("en", "record.unconfirmed")}`;
 }
 
 function section(doc: PDFKit.PDFDocument, title: string, empty?: string) {

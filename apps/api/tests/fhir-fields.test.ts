@@ -226,8 +226,22 @@ describe("removing a record", () => {
       const record = { status, stopDate: year };
       expect(await removed(MEDICATIONS, record)).toMatchObject(record);
     }
-    const record = { status: "resolved", resolved: year };
-    expect(await removed(CONDITIONS, record)).toMatchObject(record);
+    for (const status of ["resolved", "inactive", "in_remission"]) {
+      expect(await removed(CONDITIONS, { status, resolved: year })).toMatchObject({
+        status: "resolved",
+        resolved: year,
+      });
+    }
+  });
+
+  it("dates the end of an inactive condition that has no end date", async () => {
+    const date = { value: today(), precision: "day" };
+    for (const status of ["inactive", "in_remission"]) {
+      expect(await removed(CONDITIONS, { status })).toMatchObject({
+        status: "resolved",
+        resolved: date,
+      });
+    }
   });
 });
 
@@ -366,11 +380,85 @@ it("prints only the known part of a date in the doctor packet", async () => {
     const lines = text.mock.calls.map(([line]) => line);
     expect(lines).toEqual(
       expect.arrayContaining([
-        "• Testitis  ·  onset 2019",
+        "• Testitis  ·  onset 2019  ·  unconfirmed",
         "• 2020-05  ·  dental",
         "• 2021-02-03  ·  vision",
       ]),
     );
+  } finally {
+    text.mockRestore();
+  }
+});
+
+it("lists only what is current and not denied in the doctor packet", async () => {
+  const user = await createUser(db, "packet@example.com");
+  const shared = { userId: user.userId, profileId: user.profileId, source: "fhir_import" };
+  const verifications = [
+    "unconfirmed",
+    "provisional",
+    "differential",
+    "confirmed",
+    "refuted",
+    "entered_in_error",
+    "unknown",
+  ];
+  const statuses = ["active", "inactive", "resolved", "unknown"];
+  const each = statuses.flatMap((status) =>
+    verifications.map((verificationStatus) => ({ ...shared, status, verificationStatus })),
+  );
+  const nameOf = (r: { status: string; verificationStatus: string }) =>
+    `${r.status}/${r.verificationStatus}`;
+  // Allergies have no provisional or differential.
+  const allergies = each.filter((r) => !/provisional|differential/.test(r.verificationStatus));
+  await owner.allergy.createMany({
+    data: allergies.map((r) => ({
+      ...r,
+      allergen: nameOf(r),
+      allergyType: "drug",
+      severity: "severe",
+    })),
+  });
+  await owner.condition.createMany({ data: each.map((r) => ({ ...r, name: `c:${nameOf(r)}` })) });
+  await owner.medication.createMany({
+    data: ["active", "paused", "completed", "stopped", "unknown"].map((status) => ({
+      ...shared,
+      status,
+      name: `m:${status}`,
+    })),
+  });
+  await owner.encounter.createMany({
+    data: ["finished", "in_progress", "planned", "cancelled", "entered_in_error"].map((status) => ({
+      ...shared,
+      status,
+      type: `v:${status}`,
+    })),
+  });
+
+  const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
+  try {
+    await request(app.getHttpServer())
+      .post("/exports/doctor-packet")
+      .set("Authorization", `Bearer ${user.bearer}`)
+      .send({})
+      .expect(201);
+    const lines = text.mock.calls.map(([line]) => line).filter((line) => line.startsWith("•"));
+    expect(lines).toEqual([
+      "• active/confirmed  (severe)",
+      "• active/unconfirmed  (severe)  ·  unconfirmed",
+      "• active/unknown  (severe)  ·  unconfirmed",
+      // Left in, because leaving out an allergy that is still there can do harm.
+      "• unknown/confirmed  (severe)  ·  may not be current",
+      "• unknown/unconfirmed  (severe)  ·  unconfirmed  ·  may not be current",
+      "• unknown/unknown  (severe)  ·  unconfirmed  ·  may not be current",
+      "• m:active",
+      "• c:active/confirmed",
+      "• c:active/differential  ·  unconfirmed",
+      "• c:active/provisional  ·  unconfirmed",
+      "• c:active/unconfirmed  ·  unconfirmed",
+      "• c:active/unknown  ·  unconfirmed",
+      "• —  ·  v:finished",
+      "• —  ·  v:in_progress",
+    ]);
   } finally {
     text.mockRestore();
   }

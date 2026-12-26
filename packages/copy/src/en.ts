@@ -96,6 +96,12 @@ export const en = {
   "audit.byMeNote":
     "Only what you did with your own data. When you do something that involves someone else, like accepting their invite, it's in their log, not here.",
 
+  // Marks beside a name in a list of records
+  "record.unconfirmed": "unconfirmed",
+  "record.maybeNotCurrent": "may not be current",
+  "record.refuted": "ruled out",
+  "record.enteredInError": "entered by mistake",
+
   // Privacy promise
   "promise.title": "Three things we promise.",
   "promise.line1": "Your data is encrypted and only you decide who sees it.",

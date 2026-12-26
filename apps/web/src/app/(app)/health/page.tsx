@@ -1,5 +1,7 @@
 "use client";
 
+import { t } from "@familia/copy";
+import { isDenied } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -209,7 +211,8 @@ export default function HealthPage() {
       <Card className="mt-4">
         <div className="flex items-center justify-between">
           <Heading level={3}>
-            Conditions ({conditions.filter((c) => c.status === "active").length} active)
+            Conditions ({conditions.filter((c) => c.status === "active" && !isDenied(c)).length}{" "}
+            active)
           </Heading>
           <button
             onClick={() => setShowAddCondition(!showAddCondition)}
@@ -256,7 +259,18 @@ export default function HealthPage() {
               <li key={c.id}>
                 {c.name}
                 {c.severity ? <span className="text-zinc-500"> · {c.severity}</span> : null}
-                {c.status !== "active" ? (
+                {isDenied(c) ? (
+                  <span className="ml-2 text-xs text-zinc-500">
+                    [
+                    {t(
+                      "en",
+                      c.verificationStatus === "refuted"
+                        ? "record.refuted"
+                        : "record.enteredInError",
+                    )}
+                    ]
+                  </span>
+                ) : c.status !== "active" ? (
                   <span className="ml-2 text-xs text-zinc-500">[{c.status}]</span>
                 ) : null}
               </li>

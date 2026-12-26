@@ -1,5 +1,6 @@
 "use client";
 
+import { isDenied } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -75,7 +76,7 @@ export default function HomePage() {
   }
 
   const activeMeds = meds?.filter((m) => m.status === "active") ?? [];
-  const activeConditions = conditions?.filter((c) => c.status === "active") ?? [];
+  const activeConditions = conditions?.filter((c) => c.status === "active" && !isDenied(c)) ?? [];
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">

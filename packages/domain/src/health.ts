@@ -20,6 +20,11 @@ const standardCode = {
   code: z.string().nullable().optional(),
 };
 
+/** What a doctor has ruled out, or a source has withdrawn, is not something the person has. */
+export function isDenied({ verificationStatus }: { verificationStatus: string }): boolean {
+  return verificationStatus === "refuted" || verificationStatus === "entered_in_error";
+}
+
 export const Condition = z.object({
   id: Uuid,
   userId: Uuid,

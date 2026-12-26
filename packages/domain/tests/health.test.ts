@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   Allergy,
+  Condition,
   Immunization,
   PartialDate,
   RECORD_LAYER,
+  isDenied,
   isPartialDateValue,
 } from "../src/index.js";
 
@@ -87,4 +89,10 @@ describe("RECORD_LAYER", () => {
     const journal = Object.entries(RECORD_LAYER).filter(([, layer]) => layer === "daily_journal");
     expect(journal.map(([model]) => model)).toEqual(["CheckIn", "WearableSample"]);
   });
+});
+
+it("treats only a refuted or withdrawn record as denied", () => {
+  const { options } = Condition.shape.verificationStatus.removeDefault();
+  const denied = options.filter((verificationStatus) => isDenied({ verificationStatus }));
+  expect(denied).toEqual(["refuted", "entered_in_error"]);
 });
