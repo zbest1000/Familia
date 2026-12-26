@@ -46,10 +46,14 @@ type Unit = { name: string; kind: string; size: number; isMeasure: boolean };
 function readUnit(unit: string): Unit {
   // One word, also as UCUM writes it: "[iU]" and "{tablet}". With a digit, a power
   // or a second unit it is only the same as itself.
-  const letters = /^[[{]?(\p{L}+)[\]}]?\.?$/u.exec(
-    unit.replace(/[µμ]/g, "u").replace(/\(s\)/i, ""), // The micro sign and the Greek letter.
-  )?.[1];
-  if (!letters) return { name: unit, kind: unit, size: 1, isMeasure: false };
+  const letters = unit
+    .replace(/[µμ]/g, "u") // The micro sign and the Greek letter.
+    .replace(/\(s\)/i, "")
+    .replace(/^[[{]/, "")
+    .replace(/\.$/, "")
+    .replace(/[\]}]$/, "");
+  const hasOnlyLetters = letters !== "" && letters.replace(/\p{L}+/gu, "") === "";
+  if (!hasOnlyLetters) return { name: unit, kind: unit, size: 1, isMeasure: false };
   const word = letters.replace(/(?<=\p{L}{2})s$/iu, "");
   const anyCase = word.toLowerCase();
   const measure = MEASURES.find(
@@ -130,48 +134,84 @@ const HALVES = ["half", "½", "1/2"];
 const DAYPART = "morning|afternoon|evening";
 const MEAL = "breakfast|lunch|dinner";
 
+type Part =
+  | "verb"
+  | "frequency"
+  | "time"
+  | "duration"
+  | "food"
+  | "drink"
+  | "need"
+  | "amount"
+  | "route";
+
 /**
- * Every phrase that may stand beside the amount. A text may hold one of each kind,
- * because two times or two frequencies can mean two doses. Before adding one, ask
- * whether it can change how much is taken: "per hour", "a day" and "as directed" can.
+ * Every phrase that may stand beside the amount, with the parts of a dosage it gives.
+ * A text may give each part once, because two times or two frequencies can mean two
+ * doses. "Nightly" gives both, and so does any frequency other than once a day, so a
+ * time beside it asks. Before adding a phrase, ask whether it can change how much is
+ * taken: "per hour", "a day" and "as directed" can.
  */
 const PHRASES = (
   [
-    ["verb", "take|give|use"],
-    ["frequency", "daily|weekly|bid|tid|qid"],
-    ["frequency", "once|twice daily|weekly"],
-    ["frequency", "once|twice a|per|each|every day|week|month"],
-    ["frequency", "COUNT time|times daily|weekly"],
-    ["frequency", "COUNT time|times a|per|each|every day|week|month"],
-    ["frequency", "every|each day|week|month"],
-    ["frequency", "every|q COUNT h|hr|hrs|hour|hours|day|days|week|weeks|month|months"],
-    ["frequency", "every|q COUNT -|–|to COUNT h|hr|hrs|hour|hours"],
-    ["time", `in the ${DAYPART}`],
-    ["time", `every|each ${DAYPART}|night`],
-    ["time", "nightly"],
-    ["time", "at bedtime|night|noon"],
-    ["time", "once at bedtime|night|noon"],
-    ["time", "at HOUR am|pm"],
-    ["time", "at CLOCK"],
-    ["time", "at CLOCK am|pm"],
-    ["time", `with|before|after ${MEAL}`],
-    ["duration", "for COUNT day|days|week|weeks|month|months"],
-    ["food", "with|before|after food|meals"],
-    ["drink", "with water"],
-    ["need", "prn"],
-    ["need", "as|if|when needed"],
-  ] as const
-).map(([kind, phrase]) => ({ kind, words: phrase.split(" ").map((word) => word.split("|")) }));
+    [["verb"], "take|give|use"],
+    [["frequency"], "daily"],
+    [["frequency"], "once daily"],
+    [["frequency"], "once a|per|each|every day"],
+    [["frequency"], "every|each day"],
+    [["frequency", "time"], "weekly|bid|tid|qid|nightly"],
+    [["frequency", "time"], "once weekly"],
+    [["frequency", "time"], "twice daily|weekly"],
+    [["frequency", "time"], "once|twice a|per|each|every week|month"],
+    [["frequency", "time"], "twice a|per|each|every day"],
+    [["frequency", "time"], "COUNT time|times daily|weekly"],
+    [["frequency", "time"], "COUNT time|times a|per|each|every day|week|month"],
+    [["frequency", "time"], "every|each week|month"],
+    [["frequency", "time"], "every|q COUNT h|hr|hrs|hour|hours|day|days|week|weeks|month|months"],
+    [["frequency", "time"], "every|q COUNT -|–|to COUNT h|hr|hrs|hour|hours"],
+    [["frequency", "time"], `every|each ${DAYPART}|night`],
+    [["frequency", "time"], "once at bedtime|night|noon"],
+    [["time"], `in the ${DAYPART}`],
+    [["time"], "at bedtime|night|noon"],
+    [["time"], "at HOUR am|pm"],
+    [["time"], "at CLOCK"],
+    [["time"], "at CLOCK am|pm"],
+    [["time"], `with|before|after ${MEAL}`],
+    [["duration"], "for COUNT day|days|week|weeks|month|months"],
+    [["food"], "with|before|after food|meals"],
+    [["drink"], "with water"],
+    [["need"], "prn"],
+    [["need"], "as|if|when needed"],
+  ] satisfies Array<[Part[], string]>
+).map(([parts, phrase]) => ({ parts, words: phrase.split(" ").map((word) => word.split("|")) }));
 
-type Part = (typeof PHRASES)[number]["kind"] | "amount" | "route";
-type Found = { part: Part; length: number };
+type Found = { parts: Part[]; length: number };
 
 function isWord(token: string, allowed: string[]): boolean {
   const [first] = allowed;
-  if (first === "COUNT") return /^[1-9]\d?$/.test(token) || NUMBER_WORDS.includes(token);
-  if (first === "HOUR") return /^([1-9]|1[0-2])$/.test(token);
-  if (first === "CLOCK") return /^([01]?\d|2[0-3]):[0-5]\d$/.test(token);
+  if (first === "COUNT") return isWithin(token, 1, 99) || NUMBER_WORDS.includes(token);
+  if (first === "HOUR") return isWithin(token, 1, 12);
+  if (first === "CLOCK") return isClock(token);
   return allowed.includes(token);
+}
+
+/** Whether the text is a whole number in this range, without a zero before it. */
+function isWithin(text: string, min: number, max: number): boolean {
+  const number = Number(text);
+  return Number.isInteger(number) && String(number) === text && number >= min && number <= max;
+}
+
+/** "8:30", "08:30" and "23:59". */
+function isClock(text: string): boolean {
+  const [hour = "", minute = "", ...rest] = text.split(":");
+  const withoutZero = (part: string) =>
+    part.length === 2 && part.startsWith("0") ? part.slice(1) : part;
+  return (
+    rest.length === 0 &&
+    minute.length === 2 &&
+    isWithin(withoutZero(hour), 0, 23) &&
+    isWithin(withoutZero(minute), 0, 59)
+  );
 }
 
 /**
@@ -182,10 +222,12 @@ function toTokens(text: string | undefined): string[] {
   const tokens = (cleanText(text) ?? "").matchAll(
     /1\/2(?![\d/])|\d+:\d+|\d+(?:[.,]\d+)*|\p{L}+(?:\.\p{L}+)*(?:\([sS]\))?|[.,]\d|\S/gu,
   );
-  return [...tokens].map(([token]) =>
+  return [...tokens].map(([token]) => {
+    const [first = ""] = token;
+    const isWritten = first.toLowerCase() !== first.toUpperCase();
     // "P.o." and "tablet(s)".
-    /^\p{L}/u.test(token) ? token.replaceAll(".", "").replace(/\(s\)$/i, "s") : token,
-  );
+    return isWritten ? token.replaceAll(".", "").replace(/\(s\)$/i, "s") : token;
+  });
 }
 
 /** Another letter case is the same only in a unit that we know or a word on our lists. */
@@ -223,8 +265,8 @@ function readDosage(
     // Only the unit needs its letter case.
     const found = [...findPhrases(words), ...findDose(rest, quantity), ...findRoute(words, route)];
     const [longest] = found.sort((a, b) => b.length - a.length);
-    if (!longest || parts.includes(longest.part)) return undefined;
-    parts.push(longest.part);
+    if (!longest || longest.parts.some((part) => parts.includes(part))) return undefined;
+    parts.push(...longest.parts);
     at += longest.length;
   }
   return parts;
@@ -233,13 +275,14 @@ function readDosage(
 function findPhrases(tokens: string[]): Found[] {
   return PHRASES.filter(({ words }) =>
     words.every((allowed, i) => isWord(tokens.at(i) ?? "", allowed)),
-  ).map(({ kind, words }) => ({ part: kind, length: words.length }));
+  ).map(({ parts, words }) => ({ parts, length: words.length }));
 }
 
 function findRoute(tokens: string[], route: Dosage["route"]): Found[] {
   const read = readRoute(tokens);
-  if (read) return allowsRoute(route, read.route) ? [{ part: "route", length: read.length }] : [];
-  return tokens[0] === "inject" && allowsInjection(route) ? [{ part: "verb", length: 1 }] : [];
+  if (read)
+    return allowsRoute(route, read.route) ? [{ parts: ["route"], length: read.length }] : [];
+  return tokens[0] === "inject" && allowsInjection(route) ? [{ parts: ["verb"], length: 1 }] : [];
 }
 
 /** The coded amount, if the tokens start with it: "10 mg", "a tablet", "half of a tablet". */
@@ -261,7 +304,7 @@ function findDose(tokens: string[], quantity: Quantity): Found[] {
   if (!isSame) return [];
   // "10 mg tablet" is one tablet. "10 mg tablets" may be more.
   const isOneOfThem = ours.isMeasure && ["tablet", "capsule"].includes(words.at(length + 1) ?? "");
-  return [{ part: "amount", length: length + (isOneOfThem ? 2 : 1) }];
+  return [{ parts: ["amount"], length: length + (isOneOfThem ? 2 : 1) }];
 }
 
 /**
@@ -273,6 +316,28 @@ function readNumber(text: string): number {
   if (HALVES.includes(text)) return 0.5;
   if (ARTICLES.includes(text)) return 1;
   if (NUMBER_WORDS.includes(text)) return NUMBER_WORDS.indexOf(text) + 1;
-  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text)) return Number(text.replaceAll(",", ""));
-  return /^(0([.,]\d+)?|[1-9]\d*([.,]\d{1,2})?)$/.test(text) ? Number(text.replace(",", ".")) : NaN;
+  const isGrouped = text.includes(",") && hasGroups(text);
+  const [whole = "", decimals = "0", ...rest] = (
+    isGrouped ? text.replaceAll(",", "") : text.replace(",", ".")
+  ).split(".");
+  const isPlain =
+    rest.length === 0 &&
+    isDigits(whole) &&
+    isDigits(decimals) &&
+    (whole === "0" || (!whole.startsWith("0") && (isGrouped || decimals.length <= 2)));
+  return isPlain ? Number(`${whole}.${decimals}`) : NaN;
+}
+
+const isDigits = (text: string) => text !== "" && [...text].every((c) => c >= "0" && c <= "9");
+
+/** "1,000" and "1,000,000.5", but not "10,0000" or "0,500". */
+function hasGroups(text: string): boolean {
+  const [whole = ""] = text.split(".");
+  const [first = "", ...groups] = whole.split(",");
+  return (
+    groups.length > 0 &&
+    first.length <= 3 &&
+    !first.startsWith("0") &&
+    groups.every((group) => group.length === 3)
+  );
 }

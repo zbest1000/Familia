@@ -436,6 +436,31 @@ describe("the dose of a medicine", () => {
     ["1,0000,000 mg", 1000000, "mg"],
     ["10 mg in the morning, nightly", 10, "mg"],
     ["10 mg every morning, nightly", 10, "mg"],
+    // A time beside a frequency other than once a day, and "nightly" beside any.
+    ["10 mg nightly every 6 hours", 10, "mg"],
+    ["10 mg twice daily, nightly", 10, "mg"],
+    ["10 mg weekly, nightly", 10, "mg"],
+    ["10 mg daily, nightly", 10, "mg"],
+    ["10 mg twice daily at bedtime", 10, "mg"],
+    ["10 mg every 6 hours at bedtime", 10, "mg"],
+    ["10 mg at 8 am BID", 10, "mg"],
+    ["10 mg 3 times a day with breakfast", 10, "mg"],
+    ["10 mg once a week at noon", 10, "mg"],
+    ["10 mg daily, every night", 10, "mg"],
+    ["10 mg daily, once at bedtime", 10, "mg"],
+    // Just outside what a count, an hour and a clock time can be.
+    ["10 mg for 0 days", 10, "mg"],
+    ["10 mg for 100 days", 10, "mg"],
+    ["10 mg for 07 days", 10, "mg"],
+    ["10 mg for 1.5 days", 10, "mg"],
+    ["10 mg at 0 am", 10, "mg"],
+    ["10 mg at 13 pm", 10, "mg"],
+    ["10 mg at 24:00", 10, "mg"],
+    ["10 mg at 12:60", 10, "mg"],
+    ["10 mg at 8:5", 10, "mg"],
+    ["10 mg at 008:00", 10, "mg"],
+    ["1,00,000 mg", 100000, "mg"],
+    ["0,000,010 mg", 10, "mg"],
     ["10 mg tablets", 10, "mg"],
     ["10 000 mg", 10, "mg"],
     ["10 mg/m2", 10, "mg"],
@@ -454,11 +479,13 @@ describe("the dose of a medicine", () => {
     expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toContain(
       "MedicationStatement.dosage[0].text",
     );
-    // The same in a prescription that has its own coded dose.
-    const reviews = importWith([quantity(value, unit)], dosage).filter(
-      (l) => l.kind === "needs_review",
-    );
-    expect(reviews.map((l) => l.path).join()).toContain(PRESCRIPTION);
+    // The same in a prescription, with a coded dose of its own and with words only.
+    for (const instruction of [dosage, [{ text }]]) {
+      const reviews = importWith([quantity(value, unit)], instruction).filter(
+        (l) => l.kind === "needs_review",
+      );
+      expect(reviews.map((l) => l.path).join()).toContain(PRESCRIPTION);
+    }
   });
 
   it.each([
@@ -500,6 +527,19 @@ describe("the dose of a medicine", () => {
     ["1 Patch", 1, "patch"],
     ["0.0625 mg", 0.0625, "mg"],
     ["10 mg nightly", 10, "mg"],
+    ["10 mg once daily at bedtime", 10, "mg"],
+    ["10 mg daily in the morning", 10, "mg"],
+    ["10 mg every day at 8 am", 10, "mg"],
+    ["10 mg for 1 day", 10, "mg"],
+    ["10 mg for 99 days", 10, "mg"],
+    ["10 mg at 1 am", 10, "mg"],
+    ["10 mg at 12 pm", 10, "mg"],
+    ["10 mg at 0:00", 10, "mg"],
+    ["10 mg at 8:00", 10, "mg"],
+    ["10 mg at 08:00", 10, "mg"],
+    ["10 mg at 23:59", 10, "mg"],
+    ["1,000.5 mg", 1000.5, "mg"],
+    ["1,000,000 units", 1000000, "unit"],
     ["1 tablet every 4-6 hours", 1, "tablet"],
     ["1 tablet every 4 to 6 hours as needed", 1, "tablet"],
     ["10 mg at bedtime", 10, "mg"],

@@ -105,23 +105,34 @@ function dropLimit(words: string, other: string): string {
 }
 
 /** Endings of ICD-10 names that are quiet, unless the other name has what they deny. */
-const QUIET_ENDINGS: Array<[ending: RegExp, denied: string]> = [
-  [/ (without complications?|uncomplicated)[ ,]*$/, "complicat"],
-  [/ without esophagitis[ ,]*$/, "esophagitis"],
-  [/ without (acute )?exacerbation[ ,]*$/, "exacerbat"],
-  [/ without status asthmaticus[ ,]*$/, "asthmaticus"],
-  [/ site not specified[ ,]*$/, " site "],
+const QUIET_ENDINGS: Array<[denied: string, ...endings: string[]]> = [
+  ["complicat", " without complication", " without complications", " uncomplicated"],
+  ["esophagitis", " without esophagitis"],
+  ["exacerbat", " without exacerbation", " without acute exacerbation"],
+  ["asthmaticus", " without status asthmaticus"],
+  [" site ", " site not specified"],
 ];
+
+/** The words before one of the endings, or undefined if they have none of them. */
+function beforeEnding(words: string, endings: string[]): string | undefined {
+  let name = words;
+  while (name.endsWith(" ") || name.endsWith(",")) name = name.slice(0, -1);
+  const ending = endings.find((text) => name.endsWith(text));
+  return ending && `${name.slice(0, -ending.length)} `;
+}
 
 /** Whether one name says "uncomplicated" or the like, and the other "with ..." something. */
 function limitsOther(words: string, other: string): boolean {
-  return other.includes(" with ") && QUIET_ENDINGS.some(([ending]) => ending.test(words));
+  return (
+    other.includes(" with ") &&
+    QUIET_ENDINGS.some(([, ...endings]) => beforeEnding(words, endings) !== undefined)
+  );
 }
 
 function dropQuietEnding(words: string, other: string): string {
-  const rest = QUIET_ENDINGS.reduce((name, [ending, denied]) => {
-    const otherName = other.replace(ending, " ");
-    return otherName.includes(denied) ? name : name.replace(ending, " ");
+  const rest = QUIET_ENDINGS.reduce((name, [denied, ...endings]) => {
+    const otherName = beforeEnding(other, endings) ?? other;
+    return otherName.includes(denied) ? name : (beforeEnding(name, endings) ?? name);
   }, words);
   return contentOf(rest).length > 0 ? rest : words;
 }
