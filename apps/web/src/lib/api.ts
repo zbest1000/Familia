@@ -10,21 +10,29 @@
 
 import { FamiliaClient } from "@familia/sdk";
 
+import type { User } from "@familia/domain";
+
 type Listener = {
   /** Nobody is signed in, or not any more. */
-  onSignedOut: (why: { sessionEnded: boolean }) => void;
+  onSignedOut: () => void;
   /** Someone else is signed in than the person that this page was opened for. */
   onOtherPerson: () => void;
 };
 let listener: Listener | null = null;
 
-/** Who this page was opened for. Only in memory, and gone with the page. */
+/**
+ * Who this page was opened for. Only in memory, and gone with the page. Set once: it must
+ * never name anyone else while a request of this page could still be sent. Another person
+ * gets a new page, which the browser loads from the start.
+ */
 let person: string | null = null;
 
 export const pagePerson = () => person;
 
-export function setPagePerson(id: string | null): void {
-  person = id;
+/** False if the page was opened for someone else. The first person that it hears of has it. */
+export function isPageOf(id: string): boolean {
+  person ??= id;
+  return person === id;
 }
 
 /** Tells `it` when a request was refused because of who is signed in. One at a time. */
@@ -41,14 +49,44 @@ let waitUntil = 0;
 /** The seconds until another try makes sense, or 0. */
 export const secondsToWait = () => Math.max(0, Math.ceil((waitUntil - Date.now()) / 1000));
 
-export const api = new FamiliaClient({
+const settings = {
   baseUrl: "/api",
   // Shows the API that a request comes from our own pages (its CsrfGuard).
   headers: { "X-Requested-With": "familia" },
   getPerson: pagePerson,
-  onUnauthorized: (why) => listener?.onSignedOut(why),
-  onOtherPerson: () => listener?.onOtherPerson(),
-  onTooMany: (seconds) => {
+  onTooMany: (seconds: number) => {
     waitUntil = Date.now() + seconds * 1000;
   },
+};
+
+export const api = new FamiliaClient({
+  ...settings,
+  onUnauthorized: () => listener?.onSignedOut(),
+  onOtherPerson: () => listener?.onOtherPerson(),
 });
+
+export type SignedIn =
+  | { is: "person"; user: User }
+  | { is: "nobody"; sessionEnded: boolean }
+  /** Not the person that this page was opened for. */
+  | { is: "other" }
+  /** No answer, or none that tells. */
+  | { is: "unknown" };
+
+/**
+ * Asks who is signed in. Without the listener above: whoever asks must first see whether
+ * a newer question was answered already.
+ */
+export async function whoIsSignedIn(): Promise<SignedIn> {
+  let refused: SignedIn = { is: "unknown" };
+  const asking = new FamiliaClient({
+    ...settings,
+    onUnauthorized: ({ sessionEnded }) => (refused = { is: "nobody", sessionEnded }),
+    onOtherPerson: () => (refused = { is: "other" }),
+  });
+  try {
+    return { is: "person", user: await asking.me() };
+  } catch {
+    return refused;
+  }
+}

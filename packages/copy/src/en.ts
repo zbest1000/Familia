@@ -107,8 +107,9 @@ export const en = {
 
   // Signing in
   "auth.codeSentTo": "Code sent to {email}",
+  "auth.checkEmail": "Check the email address and try again.",
   "auth.codeNotSent": "We couldn't send your code. Try again.",
-  "auth.signedOut": "You've been signed out.",
+  "auth.signedOut": "You've been signed out. If you typed something and didn't save it, it's gone.",
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
   "auth.signedOutHereOnly":
     "You're signed out on this phone, but we couldn't reach our server. This phone stays in \"Signed-in devices\" on our website. You can remove it there from another device.",
@@ -142,7 +143,7 @@ export const en = {
   "signup.noName": "Write your first name.",
   "signup.birthDateWrong":
     "Check your date of birth. It has to be a real date, from 1900 until today.",
-  "signup.startFailed": "We couldn't start sign-up. Check the email and try again.",
+  "signup.startFailed": "We couldn't start sign-up. Try again.",
   "signup.change": "Change your details",
   "signup.accountExists": "There is already an account for {email}.",
   "signup.signInInstead": "Sign in instead",
@@ -280,6 +281,7 @@ export const en = {
   "session.otherTitle": "Someone else is signed in on this browser now",
   "session.other":
     "So we closed this page. If something was typed here and not saved yet, it's gone. It wasn't saved for anyone else.",
+  "session.formEmptied": "Someone signed in or out in another tab, so we emptied this form.",
   "session.otherSignIn": "Sign in as yourself",
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
   "action.stillNoAnswer": "Still no answer. Try again in a moment.",

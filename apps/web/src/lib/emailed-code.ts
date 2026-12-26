@@ -5,9 +5,17 @@ import { codeProblem, isEmailUnavailable } from "@familia/sdk";
 import { api } from "@/lib/api";
 import { whyFailed } from "@/lib/why-failed";
 
-/** What to say when a code couldn't be sent. */
-export async function whyNotSent(err: unknown, otherwise: string): Promise<string> {
-  return (await isEmailUnavailable(err)) ? t("en", "auth.codeNotSent") : whyFailed(err, otherwise);
+/**
+ * What to say when a code couldn't be sent. Only an email that the API refused is called
+ * wrong. `again`: they are at the code already, and may have more than one email.
+ */
+export async function whyNotSent(
+  err: unknown,
+  { again, otherwise }: { again: boolean; otherwise: string },
+): Promise<string> {
+  if (await isEmailUnavailable(err)) return t("en", "auth.codeNotSent");
+  if (codeProblem(err) === "refused") return t("en", "auth.checkEmail");
+  return whyFailed(err, again ? t("en", "fresh.email.unknown") : otherwise);
 }
 
 /**

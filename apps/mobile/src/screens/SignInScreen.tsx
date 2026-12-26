@@ -63,7 +63,10 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
         Alert.alert(t("en", "auth.signin.title"), t("en", "auth.newCodeSent", { email }));
       }
     } catch (err) {
-      Alert.alert(t("en", "auth.signin.title"), await whyNotSent(err, t("en", "auth.startFailed")));
+      Alert.alert(
+        t("en", "auth.signin.title"),
+        await whyNotSent(err, { again, otherwise: t("en", "auth.startFailed") }),
+      );
     } finally {
       setBusy(false);
     }

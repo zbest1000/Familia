@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { useRefocus } from "@/lib/refocus";
+import { useSession } from "@/lib/session";
 import { whyFailed } from "@/lib/why-failed";
 
 export default function PacketPage() {
@@ -19,6 +20,7 @@ export default function PacketPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
+  const { shown } = useSession();
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
   const { area, refocus } = useRefocus<HTMLButtonElement>();
 
@@ -44,8 +46,10 @@ export default function PacketPage() {
           includeConditions,
         }),
       );
-      // Or this page is closed, because someone else may be signed in now.
-      if (!made || !area.current) return;
+      if (!made) return;
+      // Someone else may be signed in now. Then this page closes, or is closed already.
+      await shown();
+      if (!area.current) return;
       const blob = made.result;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

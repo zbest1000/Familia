@@ -176,7 +176,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
         </Text>
       ) : null}
 
-      <div className="mt-4 flex justify-between text-sm">
+      <div className="mt-4 flex flex-wrap justify-between gap-x-4 text-sm">
         <button type="button" onClick={() => dialog.current?.close()} className="py-1 underline">
           {t("en", "action.cancel")}
         </button>
