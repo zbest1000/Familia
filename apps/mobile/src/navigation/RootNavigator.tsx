@@ -3,7 +3,8 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
-import { api, bootstrapSession, onAuthChange } from "../lib/api";
+import { bootstrapSession, onAuthChange } from "../lib/api";
+import { useFamilyEnabled } from "../lib/family-enabled";
 import { FamilyScreen } from "../screens/FamilyScreen";
 import { HealthScreen } from "../screens/HealthScreen";
 import { HomeScreen } from "../screens/HomeScreen";
@@ -12,22 +13,17 @@ import { SettingsScreen } from "../screens/SettingsScreen";
 
 import { AuthStack } from "./AuthStack";
 
-// The tabs of docs/02 §2. Family is there only if the server has family features.
+// The tabs of docs/02 §2. Family is there unless the server has no family features.
 
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
-  const [familyEnabled, setFamilyEnabled] = useState(false);
-
-  useEffect(() => {
-    api.me().then(
-      (me) => setFamilyEnabled(me.familyEnabled),
-      () => {}, // The home screen says so when the server can't be reached.
-    );
-  }, []);
+  const family = useFamilyEnabled();
 
   return (
     <Tab.Navigator
+      // Also when the app opens, on the first tab.
+      screenListeners={{ focus: () => void family.ask() }}
       screenOptions={{
         headerStyle: { backgroundColor: color.light.surface0 },
         headerTitleStyle: { color: color.light.textPrimary },
@@ -38,7 +34,7 @@ function MainTabs() {
     >
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Health" component={HealthScreen} />
-      {familyEnabled ? <Tab.Screen name="Family" component={FamilyScreen} /> : null}
+      {family.shown ? <Tab.Screen name="Family" component={FamilyScreen} /> : null}
       <Tab.Screen name="Insights" component={InsightsScreen} />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>

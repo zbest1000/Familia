@@ -1,6 +1,6 @@
 # services/notifier
 
-Worker for the `notifications` queue. It only writes a log line for now: push (APNs / FCM) and email are not built. While `FAMILY_ENABLED` is off, which is the default, it drops notifications about families (`src/dispatch.ts`), including any still in the queue.
+Worker for the `notifications` queue. It only writes a log line for now: push (APNs / FCM) and email are not built. With `FAMILY_ENABLED=0` it drops notifications about families (`src/dispatch.ts`), including any still in the queue.
 
 ## Resilience contract
 

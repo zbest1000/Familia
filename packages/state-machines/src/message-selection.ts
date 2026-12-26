@@ -14,7 +14,6 @@ import type { AlertType, RelationshipClass } from "@familia/domain";
  */
 export type MessageVariantKey =
   | "alert.hereditary.biological"
-  | "alert.hereditary.nonBiological"
   | "alert.spouse"
   | "alert.caregiver"
   | "alert.adultChild"
@@ -27,10 +26,11 @@ export type MessageVariantKey =
  * Pure function. No side effects, no I/O. The contract:
  *
  * 1. For `hereditary_risk` events: biological_genetic recipients get the
- *    biological variant; **everyone else** gets a non-genetic variant.
- *    This is the single most important invariant — if it ever fails, an
- *    adopted relative could receive a genetic-implication message they
- *    shouldn't.
+ *    biological variant; **everyone else** gets the words of any other
+ *    update. This is the single most important invariant — if it ever fails,
+ *    an adopted relative could receive a genetic-implication message they
+ *    shouldn't. Nor is anyone told that they are not affected: the sender
+ *    did not say so, and it may be wrong.
  *
  * 2. For `emergency` events: all recipients get the emergency variant
  *    regardless of relationship.
@@ -45,13 +45,11 @@ export function selectMessageVariant(
     return "alert.emergency";
   }
 
-  if (type === "hereditary_risk") {
-    return recipientClass === "biological_genetic"
-      ? "alert.hereditary.biological"
-      : "alert.hereditary.nonBiological";
+  if (type === "hereditary_risk" && recipientClass === "biological_genetic") {
+    return "alert.hereditary.biological";
   }
 
-  // general_health_update and wellness_trend route by recipient.
+  // Everything else routes by recipient.
   switch (recipientClass) {
     case "biological_genetic":
       return "alert.generalFamily";

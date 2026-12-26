@@ -17,9 +17,8 @@ import type { RecordInput } from "./record.js";
 import type { CheckIn } from "@familia/domain";
 import type { QuestionnaireResponse, QuestionnaireResponseItemAnswer } from "fhir/r4";
 
-/** Cadence and time are null when a response from elsewhere does not have them. */
-export type CheckInInput = Omit<RecordInput<CheckIn>, "cadence" | "scoredAt"> & {
-  cadence: CheckIn["cadence"] | null;
+/** The time is null when a response from elsewhere does not have it. */
+export type CheckInInput = Omit<RecordInput<CheckIn>, "scoredAt"> & {
   scoredAt: string | null;
 };
 
@@ -27,13 +26,15 @@ export type CheckInInput = Omit<RecordInput<CheckIn>, "cadence" | "scoredAt"> & 
 // not published. Never change it, or earlier exports stop being recognised.
 const CHECK_IN_FORM = "urn:uuid:e751b428-a40f-4a40-a16b-df1d91dad0ba";
 
-const CADENCE_TEXT: Record<CheckIn["cadence"], string> = {
+type Cadence = NonNullable<CheckIn["cadence"]>;
+
+const CADENCE_TEXT: Record<Cadence, string> = {
   daily: "Daily",
   weekly: "Weekly",
   monthly: "Monthly",
 };
 
-const CADENCE_FROM_TEXT: Record<string, CheckIn["cadence"]> = {
+const CADENCE_FROM_TEXT: Record<string, Cadence> = {
   Daily: "daily",
   Weekly: "weekly",
   Monthly: "monthly",
@@ -44,7 +45,7 @@ const QUESTIONS = {
   physical: "Physical, from 1 to 10",
   mental: "Mental, from 1 to 10",
   energy: "Energy, from 1 to 10",
-  pain: "Pain, from 1 to 10",
+  pain: "Pain, from 0 (no pain) to 10 (worst pain imaginable)",
   symptoms: "Symptoms",
   freeText: "Notes",
 };
@@ -55,14 +56,20 @@ export function toFhirCheckIn(record: CheckIn, ref: PatientRef): QuestionnaireRe
   return clean({ ...build(record, ref), id: record.id });
 }
 
-function isScore(value: number): boolean {
-  return Number.isInteger(value) && value >= 1 && value <= 10;
+/** The lowest answer to each question. The highest is 10. */
+const LOWEST = { physical: 1, mental: 1, energy: 1, pain: 0 };
+type Score = keyof typeof LOWEST;
+
+function isScore(value: number, question: Score): boolean {
+  return Number.isInteger(value) && value >= LOWEST[question] && value <= 10;
 }
 
-function toScore(value: number | null, field: string): number | undefined {
+function toScore(value: number | null, question: Score): number | undefined {
   if (value === null) return undefined;
-  if (!isScore(value)) {
-    throw new RangeError(`CheckIn.${field} is not a whole number from 1 to 10`);
+  if (!isScore(value, question)) {
+    throw new RangeError(
+      `CheckIn.${question} is not a whole number from ${LOWEST[question]} to 10`,
+    );
   }
   return value;
 }
@@ -100,9 +107,9 @@ export function fromFhirCheckIn(resource: QuestionnaireResponse): Imported<Check
   const items = resource.questionnaire === CHECK_IN_FORM ? resource.item : undefined;
   const answersTo = (question: Question) =>
     items?.find((item) => item.linkId === question)?.answer ?? [];
-  const score = (question: Question) => {
+  const score = (question: Score) => {
     const value = answersTo(question)[0]?.valueInteger;
-    return value !== undefined && isScore(value) ? value : null;
+    return value !== undefined && isScore(value, question) ? value : null;
   };
 
   const input: CheckInInput = {
@@ -119,7 +126,6 @@ export function fromFhirCheckIn(resource: QuestionnaireResponse): Imported<Check
   };
 
   const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF));
-  if (!input.cadence) losses.push({ path: "QuestionnaireResponse.item", kind: "missing" });
   if (!input.scoredAt) losses.push({ path: "QuestionnaireResponse.authored", kind: "missing" });
   if (resource.status === "entered-in-error") {
     losses.push({ path: "QuestionnaireResponse.status", kind: "entered_in_error" });

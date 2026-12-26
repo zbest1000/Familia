@@ -197,7 +197,8 @@ model FamilyRelationship {
   relatedUser            User?     @relation("RelatedUser", fields: [relatedUserId], references: [id], onDelete: SetNull)
   relatedProfileGhostId  String?
   type                   String
-  biologicalLink         Boolean   @default(false)
+  /// What `user` said. Null if they did not. Not for the related user.
+  biologicalLink         Boolean?
   biologicalConfidence   Float     @default(0)
   visibility             String    @default("private")
   doNotAlert             Boolean   @default(false)
@@ -219,7 +220,8 @@ model FamilyInvite {
   recipientUserId             String?
   recipient                   User?    @relation("InviteRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
   proposedRelationship        String
-  proposedBiologicalLink      Boolean
+  /// Null if the sender did not say. Not for the recipient.
+  proposedBiologicalLink      Boolean?
   proposedPreset              String
   proposedReciprocalPreset    String?
   state                       String
@@ -231,6 +233,8 @@ model FamilyInvite {
   acceptedAt                  DateTime?
   declinedAt                  DateTime?
   revokedAt                   DateTime?
+  /// People who can no longer use it, because one of the two removed the other.
+  endedForUserIds             String[]  @default([])
 
   @@index([senderUserId])
   @@index([state, expiresAt])
@@ -498,7 +502,8 @@ model CheckIn {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   profileId String
   profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  cadence   String
+  /// Null unless the person said how often they do it.
+  cadence   String?
   scoredAt  DateTime
   physical  Int?
   mental    Int?

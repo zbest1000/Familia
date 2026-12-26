@@ -235,13 +235,14 @@ export const CheckIn = z.object({
   id: Uuid,
   userId: Uuid,
   profileId: Uuid,
-  cadence: z.enum(["daily", "weekly", "monthly"]),
+  // How often they do it, if they said so. No screen asks.
+  cadence: z.enum(["daily", "weekly", "monthly"]).nullable(),
   scoredAt: Iso8601,
-  // Sliders 1..10 each.
   physical: z.int().min(1).max(10).nullable(),
   mental: z.int().min(1).max(10).nullable(),
   energy: z.int().min(1).max(10).nullable(),
-  pain: z.int().min(1).max(10).nullable(),
+  // 0 is "no pain", an answer. Null is "not answered".
+  pain: z.int().min(0).max(10).nullable(),
   symptoms: z.array(z.string()),
   freeText: z.string().nullable(),
   createdAt: Iso8601,

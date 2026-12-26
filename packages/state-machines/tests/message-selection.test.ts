@@ -71,11 +71,11 @@ describe("selectMessageVariant", () => {
     );
   });
 
-  it("hereditary_risk routes everyone else to the non-biological variant", () => {
+  it("hereditary_risk gives everyone else the words of any other update", () => {
     for (const recipientClass of RECIPIENT_CLASSES) {
       if (recipientClass === "biological_genetic") continue;
       expect(selectMessageVariant("hereditary_risk", recipientClass)).toBe<MessageVariantKey>(
-        "alert.hereditary.nonBiological",
+        selectMessageVariant("general_health_update", recipientClass),
       );
     }
   });
@@ -114,7 +114,6 @@ describe("rendered copy compliance", () => {
   // ground-truth check that copy edits don't accidentally leak genetic
   // implication into the wrong audience.
   const VARIANTS_TO_CHECK: MessageVariantKey[] = [
-    "alert.hereditary.nonBiological",
     "alert.spouse",
     "alert.caregiver",
     "alert.adultChild",

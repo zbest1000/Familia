@@ -62,7 +62,7 @@ You also need:
 - **The keys that encrypt single values**, in `familia/prod/field-keys`, such as `k1:` followed by the output of `openssl rand -base64 32`. The API refuses to start without them. Back them up: if they are lost, everyone who uses the second sign-in step is locked out.
   - _Changing FIELD_KEYS:_ add a new key in two steps, because old and new pods run side by side. First add it at the end (`k1:…,k2:…`) and restart the API, then move it to the front and restart again. Keep the old keys: values encrypted with them are not converted.
 - **The web app's address** in `WEB_ORIGINS` (`01-configmap.yaml`). It must match the host in `60-ingress.yaml`, or nobody can sign in on the web.
-- **Family sharing** is off: `FAMILY_ENABLED` in `01-configmap.yaml`. After a change, restart the API, the web server and the notifier.
+- **Family features** are on. `FAMILY_ENABLED: "0"` in `01-configmap.yaml` turns them off. After a change, restart the API, the web server and the notifier.
 - A **`ClusterIssuer`** named `letsencrypt-prod` for cert-manager.
 - A container registry holding the four images (defaults assume GHCR at `ghcr.io/zbest1000/familia-{api,web,ocr-worker,notifier}`). Replace with your registry in the `image:` fields.
 
@@ -103,6 +103,10 @@ The migration Job uses ttlSecondsAfterFinished=86400, so the previous
 release's Job is auto-cleaned. To run a new one:
 
 ```bash
+# Settings first. Without this a running cluster keeps its old ones, such as
+# FAMILY_ENABLED "0". The pods read them when they are rolled below.
+kubectl apply -f deploy/k8s/01-configmap.yaml
+
 # CI replaces :latest with the new SHA tag in the manifests, then:
 kubectl -n familia delete job familia-migrate --ignore-not-found
 kubectl apply -f deploy/k8s/10-migrate-job.yaml
@@ -119,6 +123,19 @@ kubectl -n familia rollout status deploy/familia-web
 kubectl -n familia rollout status deploy/familia-ocr-worker
 kubectl -n familia rollout status deploy/familia-notifier
 ```
+
+**Stop the API before the migrations of 2026-12-27** (`20261227060000_connect_only`
+and later). The old API can't accept invites on the new database, and the invites that
+it makes carry answers that nobody gave. Before the migration Job:
+
+```bash
+# The autoscaler leaves a deployment with 0 replicas alone.
+kubectl -n familia scale deploy/familia-api --replicas=0
+kubectl -n familia wait --for=delete pod -l app.kubernetes.io/name=familia-api --timeout=120s
+```
+
+Then run the steps above. Applying `20-api-deployment.yaml` starts the new API. Open
+invites end with the migration, so people make new ones.
 
 GitOps users (Argo CD / Flux): point the app at this directory; the
 `PreSync` hook on the migration Job ensures it runs before the

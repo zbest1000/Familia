@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 
 import { test as base, expect, type Page } from "@playwright/test";
 
-import { FAMILY_WEB, PORTS } from "../playwright.config";
+import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
 
 /** Each test is another visitor, so that they do not share a rate limit. */
 export const test = base.extend({
@@ -40,8 +40,8 @@ export async function askForCode(page: Page, email: string): Promise<string> {
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByLabel(`Code sent to ${email}`)).toBeVisible();
-  const family = page.url().startsWith(FAMILY_WEB);
-  return control("code", email, {}, family ? PORTS.familyControl : PORTS.control);
+  const noFamily = page.url().startsWith(NO_FAMILY_WEB);
+  return control("code", email, {}, noFamily ? PORTS.noFamilyControl : PORTS.control);
 }
 
 export async function enterCode(

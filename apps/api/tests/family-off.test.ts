@@ -1,4 +1,4 @@
-// With FAMILY_ENABLED off, which is the default, nothing shows that family
+// Family features are there unless FAMILY_ENABLED turns them off. Off, nothing shows that family
 // features exist, and nothing in the background runs for them.
 
 import { RequestMethod } from "@nestjs/common";
@@ -81,11 +81,11 @@ function send(app: INestApplication, method: string, path: string, bearer?: stri
 }
 
 describe("the setting", () => {
-  it.each([undefined, "", "0", "false"])("is off for %j", async (value) => {
+  it.each(["0", "false"])("is off for %j", async (value) => {
     expect(await withSetting(value, async (app) => hasFamily(app))).toBe(false);
   });
 
-  it.each(["1", "true"])("is on for %j", async (value) => {
+  it.each([undefined, "", "1", "true"])("is on for %j", async (value) => {
     expect(await withSetting(value, async (app) => hasFamily(app))).toBe(true);
   });
 
@@ -96,7 +96,7 @@ describe("the setting", () => {
 
 it("answers every family route as it answers a route that does not exist", async () => {
   expect(ROUTES.length).toBeGreaterThanOrEqual(13);
-  await withSetting(undefined, async (app) => {
+  await withSetting("0", async (app) => {
     for (const bearer of [undefined, sender.bearer]) {
       for (const [method, path] of ROUTES) {
         const unknown = path.replace("/family", "/nothing");
@@ -112,8 +112,8 @@ it("answers every family route as it answers a route that does not exist", async
 
 it("tells the phone app whether to show family features", async () => {
   const me = (app: INestApplication) => send(app, "GET", "/users/me", sender.bearer).expect(200);
-  expect((await withSetting(undefined, me)).body.familyEnabled).toBe(false);
-  expect((await withSetting("1", me)).body.familyEnabled).toBe(true);
+  expect((await withSetting("0", me)).body.familyEnabled).toBe(false);
+  expect((await withSetting(undefined, me)).body.familyEnabled).toBe(true);
 });
 
 it("says in the activity log whether it was the person, and never who else", async () => {
@@ -137,14 +137,14 @@ it("says in the activity log whether it was the person, and never who else", asy
     );
   const expected = { "invite.created": true, "invite.accepted": false, "comanager.removed": false };
 
-  const off = await withSetting(undefined, log);
+  const off = await withSetting("0", log);
   expect(byMe(off)).toEqual(expected);
   expect(off.text).not.toContain(relative.userId);
   expect(off.text).not.toContain("actorUserId");
 
   const on = await withSetting("1", log);
   expect(byMe(on)).toEqual(expected);
-  expect(on.text).toContain(relative.userId);
+  expect(on.text).not.toContain(relative.userId);
 });
 
 it("keeps what is there, and shows it again when the setting is back on", async () => {
@@ -154,7 +154,7 @@ it("keeps what is there, and shows it again when the setting is back on", async 
   const list = (app: INestApplication) =>
     send(app, "GET", "/family/relationships", sender.bearer).then((res) => res);
   expect((await withSetting("1", list)).body).toHaveLength(1);
-  expect((await withSetting(undefined, list)).status).toBe(404);
+  expect((await withSetting("0", list)).status).toBe(404);
   expect((await withSetting("1", list)).body).toEqual([
     expect.objectContaining({ type: "cousin" }),
   ]);

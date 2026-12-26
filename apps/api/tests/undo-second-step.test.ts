@@ -137,15 +137,15 @@ it("turns it off, signs everyone out, and lets the owner in with an emailed code
 });
 
 it.each([
-  ["off", undefined, {}],
-  ["on", "1", { actorUserId: null }],
+  ["off", "0"],
+  ["on", "1"],
 ])(
   "says in their activity log that the link was used, not that they did it (family features %s)",
-  async (_name, family, actor) => {
+  async (_name, family) => {
     const { email, token } = await lockedOut();
     await undo(token).expect(204);
     const owners = await flow.signInOnPhone(email);
-    process.env.FAMILY_ENABLED = family ?? "";
+    process.env.FAMILY_ENABLED = family;
     try {
       const read = async (scope: string) =>
         (await flow.send("get", `/audit?scope=${scope}`, owners).expect(200)).body
@@ -159,7 +159,8 @@ it.each([
         (e) => activityOf(e, { familyEnabled: false }) === "secondStepUndone",
       );
       expect(undone).toHaveLength(1);
-      expect(undone[0]).toMatchObject({ byMe: false, clientIp: null, ...actor });
+      expect(undone[0]).toMatchObject({ byMe: false, clientIp: null });
+      expect(undone[0]).not.toHaveProperty("actorUserId");
       // What was done with a session still says so.
       const on = all.filter((e) => activityOf(e, { familyEnabled: false }) === "secondStepOn");
       expect(on).toEqual([expect.objectContaining({ byMe: true, clientIp: expect.any(String) })]);

@@ -19,36 +19,58 @@ const SYMPTOM_CHIPS = [
   "shortness of breath",
 ];
 
-const ANSWERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: `${n}/10` }));
+
+const PAIN_SCORES = [
+  { value: 0, label: t("en", "checkin.pain.none") },
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ value: n, label: String(n) })),
+  { value: 10, label: t("en", "checkin.pain.worst") },
+];
 
 /** Undefined until the person answers. A slider would always stand somewhere. */
 type Answer = number | undefined;
 
 function Question({
+  id,
   label,
+  hint,
+  scores = SCORES,
   value,
   onChange,
 }: {
+  id: string;
   label: string;
+  hint?: string;
+  scores?: typeof SCORES;
   value: Answer;
   onChange: (answer: Answer) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-3 text-sm">
-      {label}
-      <select
-        value={value ?? ""}
-        onChange={(e) => onChange(Number(e.target.value) || undefined)}
-        className="w-40 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
-      >
-        <option value="">{t("en", "checkin.notAnswered")}</option>
-        {ANSWERS.map((n) => (
-          <option key={n} value={n}>
-            {n}/10
-          </option>
-        ))}
-      </select>
-    </label>
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+        <label htmlFor={id}>{label}</label>
+        <select
+          id={id}
+          value={value ?? ""}
+          // 0 is an answer.
+          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          className="w-56 max-w-full rounded-md border border-zinc-300 bg-white px-2 py-2 text-sm"
+        >
+          <option value="">{t("en", "checkin.notAnswered")}</option>
+          {scores.map((score) => (
+            <option key={score.value} value={score.value}>
+              {score.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {hint ? (
+        <p id={`${id}-hint`} className="mt-1 text-xs text-zinc-600">
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -62,14 +84,22 @@ export default function CheckInPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** They tried to save it with nothing in it. */
+  const [tried, setTried] = useState(false);
+
+  const nothing =
+    [physical, mental, energy, pain].every((answer) => answer === undefined) &&
+    symptoms.length === 0 &&
+    !freeText.trim();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    setTried(nothing);
+    if (nothing) return;
     setBusy(true);
     setError(null);
     try {
       await api.submitCheckIn({
-        cadence: "daily",
         physical,
         mental,
         energy,
@@ -120,10 +150,17 @@ export default function CheckInPage() {
 
       <Card className="mt-6">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <Question label="Physical" value={physical} onChange={setPhysical} />
-          <Question label="Mental" value={mental} onChange={setMental} />
-          <Question label="Energy" value={energy} onChange={setEnergy} />
-          <Question label="Pain" value={pain} onChange={setPain} />
+          <Question id="physical" label="Physical" value={physical} onChange={setPhysical} />
+          <Question id="mental" label="Mental" value={mental} onChange={setMental} />
+          <Question id="energy" label="Energy" value={energy} onChange={setEnergy} />
+          <Question
+            id="pain"
+            label="Pain"
+            hint={t("en", "checkin.pain.scale")}
+            scores={PAIN_SCORES}
+            value={pain}
+            onChange={setPain}
+          />
 
           <div>
             <Text className="text-sm">Anything in particular?</Text>
@@ -132,6 +169,7 @@ export default function CheckInPage() {
                 <button
                   key={s}
                   type="button"
+                  aria-pressed={symptoms.includes(s)}
                   onClick={() => toggleSymptom(s)}
                   className={`rounded-full px-3 py-1 text-xs ${
                     symptoms.includes(s)
@@ -155,8 +193,13 @@ export default function CheckInPage() {
             />
           </div>
 
+          {tried && nothing ? (
+            <Text role="alert" emphasis="error" className="text-sm">
+              {t("en", "checkin.nothing")}
+            </Text>
+          ) : null}
           {error ? (
-            <Text emphasis="error" className="text-sm">
+            <Text role="alert" emphasis="error" className="text-sm">
               {error}
             </Text>
           ) : null}

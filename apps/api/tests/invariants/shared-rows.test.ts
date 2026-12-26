@@ -107,6 +107,7 @@ describe("functions that run as the owner", () => {
     expect(functions.map(({ name, roles }) => [name, ...roles])).toEqual([
       ["accept_family_invite", "familia_app"],
       ["acknowledge_alert", "familia_app"],
+      ["agreed_blood_relatives", "familia_app"],
       ["audit_trail", "familia_app"],
       ["close_family_invite"], // only the other functions run it
       ["decline_family_invite", "familia_app"],
@@ -140,7 +141,7 @@ async function invite(senderUserId: string, proposedPreset = "emergency"): Promi
 
 async function accept(tx: Tx, tokenHash: string): Promise<boolean | undefined> {
   const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
-    SELECT app.accept_family_invite(${tokenHash}, 'cousin', 'cousin', 'test') AS ok`;
+    SELECT app.accept_family_invite(${tokenHash}, 'cousin', 'cousin', NULL) AS ok`;
   return row?.ok;
 }
 
@@ -188,25 +189,33 @@ describe("invites", () => {
     }
   });
 
-  it("share what the sender chose, and nothing that the person accepting asks for", async () => {
+  it("connect two people, and give neither any access", async () => {
     // Every version of the function, so that an older one cannot be left behind.
     const versions = await owner.$queryRaw<{ args: string }[]>`
       SELECT pg_get_function_identity_arguments(oid) AS args FROM pg_proc
       WHERE proname = 'accept_family_invite'`;
     expect(versions.map((v) => v.args)).toEqual([
-      "token_hash text, relationship text, inverse_relationship text, consent_terms_version text",
+      "token_hash text, relationship text, inverse_relationship text, biological_link boolean",
     ]);
     expect(await as(stranger, (tx) => accept(tx, hash))).toBe(true);
-    const mine = { where: { recipientUserId: stranger } };
-    const wider = { scopes: ConsentScope.options, state: "active" };
-    const changed = await as(stranger, (tx) =>
-      tx.consentGrant.updateMany({ ...mine, data: wider }),
+    const both = { in: [me, stranger] };
+    const between = { userId: both, relatedUserId: both };
+    expect(await owner.familyRelationship.count({ where: between })).toBe(2);
+    expect(await owner.consentGrant.count({ where: { grantorUserId: both } })).toBe(0);
+    // Nor can the person accepting write one in the sender's name.
+    const claim = as(stranger, (tx) =>
+      tx.consentGrant.create({
+        data: {
+          grantorUserId: me,
+          recipientUserId: stranger,
+          preset: "custom",
+          scopes: ConsentScope.options,
+          consentTermsVersion: "test",
+          state: "active",
+        },
+      }),
     );
-    expect(changed.count).toBe(0);
-    const given = await owner.consentGrant.findMany(mine);
-    expect(given.map((g) => [g.grantorUserId, g.preset, g.scopes])).toEqual([
-      [me, "emergency", ["emergency_profile"]],
-    ]);
+    await expect(claim).rejects.toThrow(REFUSED);
   });
 
   it.each(Preset.options)("know the same scopes for '%s' as the consent engine", async (preset) => {
@@ -234,6 +243,31 @@ describe("invites", () => {
     await owner.familyInvite.update({ where, data: { state: "pending" } });
     expect(await as(stranger, (tx) => accept(tx, hash))).toBe(true);
     expect(await as(relative, (tx) => accept(tx, hash))).toBe(false);
+  });
+});
+
+describe("relatives by blood", () => {
+  const agreed = async (userId: string) =>
+    (
+      await as(
+        userId,
+        (tx) => tx.$queryRaw<{ id: string }[]>`SELECT * FROM app.agreed_blood_relatives() AS id`,
+      )
+    ).map((row) => row.id);
+  const say = (userId: string, biologicalLink: boolean | null) =>
+    owner.familyRelationship.updateMany({ where: { userId }, data: { biologicalLink } });
+
+  it("are those where both people said so", async () => {
+    await say(me, true);
+    for (const answer of [null, false]) {
+      await say(relative, answer);
+      expect(await agreed(me)).toEqual([]);
+      expect(await agreed(relative)).toEqual([]);
+    }
+    await say(relative, true);
+    expect(await agreed(me)).toEqual([relative]);
+    expect(await agreed(relative)).toEqual([me]);
+    expect(await agreed(stranger)).toEqual([]);
   });
 });
 
@@ -400,10 +434,10 @@ describe("two people changing their relationship at the same moment", () => {
     expect(await activeGrants()).toEqual([]);
     expect(await relationships()).toBe(0);
     expect(accepted).toBe(true);
-    expect(revoked).toHaveLength(2); // the person removing is told about both
+    expect(revoked).toHaveLength(1); // the old one: accepting gave none
   });
 
-  it("starts over when one accepts an invite of the other, who is removing them", async () => {
+  it("keeps them apart when one accepts an invite of the other, who is removing them", async () => {
     await grant(me, relative);
     const hash = await invite(me, "full_record");
     const [revoked, accepted] = await overlap(
@@ -411,10 +445,10 @@ describe("two people changing their relationship at the same moment", () => {
       [relative, (tx) => accept(tx, hash)],
     );
     expect(revoked).toHaveLength(1);
-    expect(accepted).toBe(true);
-    // Access and relationship go together: only what the invite gives.
-    expect(await activeGrants()).toEqual([{ preset: "full_record" }]);
-    expect(await relationships()).toBe(2);
+    // The invite was open when the other person ended it.
+    expect(accepted).toBe(false);
+    expect(await activeGrants()).toEqual([]);
+    expect(await relationships()).toBe(0);
   });
 
   it("lets two people accept each other's invites", async () => {
@@ -461,7 +495,7 @@ describe("alerts", () => {
     expect(await received(relative)).toEqual([
       {
         alertId: id,
-        type: "general_health_update",
+        type: "update",
         topic: "Topic",
         disclosureMode: "anonymous",
         sentAt: null,
@@ -545,6 +579,46 @@ it("does not let someone make themselves co-manager of another profile", async (
     }),
   );
   await expect(attempt).rejects.toThrow(REFUSED);
+});
+
+describe("alerts", () => {
+  it("cannot be put in the inbox of someone who has no connection on their side", async () => {
+    await relate(me, stranger);
+    const send = (to: string) =>
+      as(me, async (tx) => {
+        const { id } = await tx.alert.create({ data: alertData(me) });
+        await tx.alertRecipient.create({ data: recipientData(id, to) });
+      });
+    await expect(send(stranger)).rejects.toThrow(REFUSED);
+    await send(relative);
+  });
+
+  it("say in the inbox only whether they are urgent, and never that someone is not affected", async () => {
+    const id = await sendAlert(me, relative);
+    await owner.alert.update({ where: { id }, data: { type: "hereditary_risk" } });
+    // As it was once sent.
+    await owner.alertRecipient.updateMany({
+      where: { alertId: id },
+      data: {
+        messageVariantKey: "alert.hereditary.nonBiological",
+        renderedMessage:
+          "Ada Test has shared a health concern they'd like you to know about. They are not suggesting you may be affected.",
+      },
+    });
+    const urgent = await sendAlert(me, relative);
+    await owner.alert.update({ where: { id: urgent }, data: { type: "emergency" } });
+    type Row = { alertId: string; type: string; renderedMessage: string };
+    const inbox = await as(
+      relative,
+      (tx) => tx.$queryRaw<Row[]>`SELECT * FROM app.received_alerts(50)`,
+    );
+    const row = (alertId: string) => inbox.find((r) => r.alertId === alertId);
+    expect(row(id)).toMatchObject({
+      type: "update",
+      renderedMessage: "Ada Test shared a health update they'd like you to know about.",
+    });
+    expect(row(urgent)).toMatchObject({ type: "emergency", renderedMessage: "Message" });
+  });
 });
 
 describe("the audit trail", () => {

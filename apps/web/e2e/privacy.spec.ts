@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { expect, type Page } from "@playwright/test";
 
-import { FAMILY_WEB, PORTS, WEB } from "../playwright.config";
+import { NO_FAMILY_WEB, PORTS, WEB } from "../playwright.config";
 
 import { PAGES } from "./pages";
 import { signUp, test } from "./people";
@@ -23,8 +23,8 @@ const namedOrigins = async (page: Page) =>
     .filter((match) => !match.includes(new URL(page.url()).host));
 
 for (const [name, site] of [
-  ["family features off", WEB],
-  ["family features on", FAMILY_WEB],
+  ["family features on", WEB],
+  ["family features off", NO_FAMILY_WEB],
 ] as const) {
   test.describe(`with ${name}`, () => {
     test.use({ baseURL: site });
@@ -151,7 +151,7 @@ test.describe("the policy", () => {
       [416, "GET", script, { Range: "bytes=999999999-" }],
       [405, "POST", script],
       [404, "GET", "/_next/static/none.js"],
-      [307, "GET", "/family"],
+      [307, "GET", `${NO_FAMILY_WEB}/family`],
       [308, "GET", "/signin/"],
       [400, "GET", "/_next/image"],
       // The forwarder: from the API, and its own refusals.
@@ -247,6 +247,7 @@ test.describe("the policy", () => {
     await expect(page.getByRole("listitem").filter({ hasText: "Levothyroxine" })).toBeVisible();
 
     await page.goto("/checkin");
+    await page.getByLabel("Pain").selectOption("0");
     await page.getByRole("button", { name: "Save check-in" }).click();
     await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 

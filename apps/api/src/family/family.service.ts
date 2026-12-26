@@ -13,6 +13,7 @@ import { UserDbService } from "../common/user-db.service";
 import { AcceptInviteDto, CreateInviteDto } from "./dto";
 import { hashInviteToken, issueInviteToken } from "./invite-token";
 
+import type { RelationshipType } from "@familia/domain";
 import type { Prisma } from "@prisma/client";
 
 // previewByToken runs before sign-in, for whoever holds the link. This is no
@@ -26,10 +27,8 @@ const NO_LONGER_OPEN = "this invite is no longer open";
 type InviteForToken = {
   id: string;
   senderUserId: string;
+  senderFirstName: string;
   proposedRelationship: string;
-  proposedBiologicalLink: boolean;
-  proposedPreset: string;
-  proposedReciprocalPreset: string | null;
   state: string;
   expiresAt: Date;
 };
@@ -52,9 +51,8 @@ export class FamilyService {
         data: {
           senderUserId: meta.actorUserId,
           proposedRelationship: dto.proposedRelationship,
-          proposedBiologicalLink: dto.proposedBiologicalLink,
-          proposedPreset: dto.proposedPreset,
-          proposedReciprocalPreset: dto.proposedReciprocalPreset ?? null,
+          proposedBiologicalLink: dto.proposedBiologicalLink ?? null,
+          proposedPreset: "none",
           state: "pending",
           tokenHash: issued.hash,
           expiresAt: issued.expiresAt,
@@ -69,10 +67,7 @@ export class FamilyService {
           targetUserId: meta.actorUserId,
           fromState: null,
           toState: "pending",
-          metadata: {
-            proposedRelationship: dto.proposedRelationship,
-            proposedPreset: dto.proposedPreset,
-          },
+          metadata: { proposedRelationship: dto.proposedRelationship },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
           clientIp: meta.clientIp ?? null,
@@ -100,7 +95,6 @@ export class FamilyService {
         state: created.state,
         expiresAt: created.expiresAt.toISOString(),
         proposedRelationship: created.proposedRelationship,
-        proposedPreset: created.proposedPreset,
         // Plaintext token is returned ONCE here. Only the sender ever sees it
         // again as a hash in the DB.
         token: issued.token,
@@ -116,7 +110,6 @@ export class FamilyService {
         select: {
           id: true,
           proposedRelationship: true,
-          proposedPreset: true,
           state: true,
           createdAt: true,
           expiresAt: true,
@@ -142,6 +135,7 @@ export class FamilyService {
     return rows.map((r) => ({
       id: r.id,
       type: r.type,
+      // What this person said themselves.
       biologicalLink: r.biologicalLink,
       visibility: r.visibility,
       doNotAlert: r.doNotAlert,
@@ -173,9 +167,9 @@ export class FamilyService {
   }
 
   /**
-   * Removes a family relationship for both people, revokes all active consent
-   * grants between them, in either direction, and audits each change. See
-   * docs/05 §13 + docs/13 §2.
+   * Removes a family relationship for both people, ends the open invites of each for
+   * the other, revokes all active consent grants between them, in either direction,
+   * and audits each change. See docs/05 §13 + docs/13 §2.
    */
   async removeRelationship(relationshipId: string, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
@@ -192,22 +186,24 @@ export class FamilyService {
       if (!result?.revoked) throw new NotFoundException();
       const grants = result.revoked;
 
-      // Audit on the originating side.
-      await this.audit.write(
-        {
-          eventType: "comanager.removed", // closest existing event; relationship removal also covers managed cases
-          subjectId: rel.id,
-          actorUserId: meta.actorUserId,
-          targetUserId: otherId ?? meta.actorUserId,
-          fromState: "active",
-          toState: "removed",
-          metadata: { type: rel.type, cascadedGrants: grants.length },
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.clientIp ?? null,
-        },
-        tx,
-      );
+      // In the log of both: what someone does with a connection is about them too.
+      for (const targetUserId of new Set([meta.actorUserId, otherId ?? meta.actorUserId])) {
+        await this.audit.write(
+          {
+            eventType: "comanager.removed", // closest existing event; relationship removal also covers managed cases
+            subjectId: rel.id,
+            actorUserId: meta.actorUserId,
+            targetUserId,
+            fromState: "active",
+            toState: "removed",
+            metadata: { type: rel.type, cascadedGrants: grants.length },
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
       for (const grant of grants) {
         await this.audit.write(
           {
@@ -276,7 +272,7 @@ export class FamilyService {
       }
 
       // Only from the state read above: if the invite was accepted in between,
-      // the other person has access, and the sender must not be told otherwise.
+      // the two are connected, and the sender must not be told otherwise.
       const { count } = await tx.familyInvite.updateMany({
         where: { id: inviteId, state: inv.state },
         data: { state: next, revokedAt: new Date() },
@@ -309,10 +305,8 @@ export class FamilyService {
       id: inv.id,
       state: inv.state,
       proposedRelationship: inv.proposedRelationship,
-      proposedBiologicalLink: inv.proposedBiologicalLink,
-      proposedPreset: inv.proposedPreset,
-      proposedReciprocalPreset: inv.proposedReciprocalPreset,
-      sender: { id: inv.senderUserId },
+      // Nothing else about them. Blank if they have none.
+      senderFirstName: inv.senderFirstName,
       expiresAt: inv.expiresAt.toISOString(),
     }));
   }
@@ -339,29 +333,32 @@ export class FamilyService {
 
       const acceptedRel = dto.acceptedRelationship ?? inv.proposedRelationship;
 
-      // Both sides of the relationship, and the sender's consent grant to me.
+      // Both sides of the relationship.
       const [result] = await tx.$queryRaw<{ accepted: boolean }[]>`
         SELECT app.accept_family_invite(
           ${hashInviteToken(token)}, ${acceptedRel}, ${inverseRelationship(acceptedRel)},
-          ${POLICY_VERSION}
+          ${dto.biologicalLink ?? null}::boolean
         ) AS accepted`;
       if (!result?.accepted) throw new ConflictException(NO_LONGER_OPEN);
 
-      await this.audit.write(
-        {
-          eventType: "invite.accepted",
-          subjectId: inv.id,
-          actorUserId: meta.actorUserId,
-          targetUserId: inv.senderUserId,
-          fromState: inv.state,
-          toState: "accepted",
-          metadata: { acceptedRelationship: acceptedRel, preset: inv.proposedPreset },
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.clientIp ?? null,
-        },
-        tx,
-      );
+      // In the log of both: what someone does with a connection is about them too.
+      for (const targetUserId of new Set([meta.actorUserId, inv.senderUserId])) {
+        await this.audit.write(
+          {
+            eventType: "invite.accepted",
+            subjectId: inv.id,
+            actorUserId: meta.actorUserId,
+            targetUserId,
+            fromState: inv.state,
+            toState: "accepted",
+            metadata: { acceptedRelationship: acceptedRel },
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
 
       return { state: "accepted", relationship: acceptedRel };
     });
@@ -378,21 +375,24 @@ export class FamilyService {
         SELECT app.decline_family_invite(${hashInviteToken(token)}) AS declined`;
       if (!result?.declined) throw new ConflictException(NO_LONGER_OPEN);
 
-      await this.audit.write(
-        {
-          eventType: "invite.declined",
-          subjectId: inv.id,
-          actorUserId: meta.actorUserId,
-          targetUserId: inv.senderUserId,
-          fromState: inv.state,
-          toState: "declined",
-          metadata: {},
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.clientIp ?? null,
-        },
-        tx,
-      );
+      // In the log of both: what someone does with a connection is about them too.
+      for (const targetUserId of new Set([meta.actorUserId, inv.senderUserId])) {
+        await this.audit.write(
+          {
+            eventType: "invite.declined",
+            subjectId: inv.id,
+            actorUserId: meta.actorUserId,
+            targetUserId,
+            fromState: inv.state,
+            toState: "declined",
+            metadata: {},
+            policyVersion: POLICY_VERSION,
+            requestSource: "api",
+            clientIp: meta.clientIp ?? null,
+          },
+          tx,
+        );
+      }
 
       return { state: "declined" };
     });
@@ -425,47 +425,23 @@ export class FamilyService {
   }
 }
 
-// Naive inverse relationship — mostly identity, with the obvious flips.
-function inverseRelationship(t: string): string {
-  switch (t) {
-    case "biological_parent":
-      return "biological_child";
-    case "biological_child":
-      return "biological_parent";
-    case "adoptive_parent":
-      return "adopted_child";
-    case "adopted_child":
-      return "adoptive_parent";
-    case "step_parent":
-      return "step_child";
-    case "step_child":
-      return "step_parent";
-    case "foster_parent":
-      return "foster_child";
-    case "foster_child":
-      return "foster_parent";
-    case "grandparent":
-      return "grandchild";
-    case "grandchild":
-      return "grandparent";
-    case "aunt_uncle":
-      return "niece_nephew";
-    case "niece_nephew":
-      return "aunt_uncle";
-    case "guardian":
-      return "legal_dependent";
-    case "legal_dependent":
-      return "guardian";
-    // Symmetric:
-    case "biological_sibling":
-    case "biological_half_sibling":
-    case "cousin":
-    case "spouse":
-    case "partner":
-    case "caregiver":
-    case "custom":
-      return t;
-    default:
-      return t;
-  }
-}
+const INVERSE = new Map<string, string>(
+  (
+    [
+      ["parent", "child"],
+      ["adoptive_parent", "adopted_child"],
+      ["step_parent", "step_child"],
+      ["foster_parent", "foster_child"],
+      ["grandparent", "grandchild"],
+      ["aunt_uncle", "niece_nephew"],
+      ["guardian", "legal_dependent"],
+      ["caregiver", "care_recipient"],
+    ] satisfies [RelationshipType, RelationshipType][]
+  ).flatMap(([one, other]) => [
+    [one, other],
+    [other, one],
+  ]),
+);
+
+/** What I am to someone who is `type` to me. The same word for all others, such as cousins. */
+export const inverseRelationship = (type: string): string => INVERSE.get(type) ?? type;

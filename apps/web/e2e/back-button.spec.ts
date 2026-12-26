@@ -3,7 +3,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import { FAMILY_WEB, WEB } from "../playwright.config";
+import { NO_FAMILY_WEB, WEB } from "../playwright.config";
 
 import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
 import { signUp, startSetup, test, turnOn } from "./people";
@@ -81,8 +81,8 @@ test("new recovery codes do not come back either", async ({ page }) => {
 });
 
 for (const [name, site, pages] of [
-  ["off", WEB, SIGNED_IN],
-  ["on", FAMILY_WEB, [...SIGNED_IN, ...SIGNED_IN_FAMILY]],
+  ["off", NO_FAMILY_WEB, SIGNED_IN],
+  ["on", WEB, [...SIGNED_IN, ...SIGNED_IN_FAMILY]],
 ] as const) {
   test.describe(`with family features ${name}`, () => {
     test.use({ baseURL: site });

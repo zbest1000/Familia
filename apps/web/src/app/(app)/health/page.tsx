@@ -45,6 +45,21 @@ export default function HealthPage() {
     }
   }
 
+  /** Empty each time: what was cancelled is not an answer. */
+  function showMedForm(show: boolean) {
+    setMedName("");
+    setMedDoseText("");
+    setMedFrequency("");
+    setMedReason("");
+    setShowAddMed(show);
+  }
+
+  function showConditionForm(show: boolean) {
+    setCondName("");
+    setCondSeverity("");
+    setShowAddCondition(show);
+  }
+
   async function onAddMed(e: FormEvent) {
     e.preventDefault();
     if (!medName.trim()) return;
@@ -57,11 +72,7 @@ export default function HealthPage() {
         reason: medReason.trim() || undefined,
         status: "active",
       } as Partial<Medication>);
-      setMedName("");
-      setMedDoseText("");
-      setMedFrequency("");
-      setMedReason("");
-      setShowAddMed(false);
+      showMedForm(false);
       await refresh();
     } catch {
       setError(t("en", "record.addMedicationFailed"));
@@ -79,9 +90,7 @@ export default function HealthPage() {
         severity: SEVERITIES.find((severity) => severity === condSeverity),
         status: "active",
       } as Partial<Condition>);
-      setCondName("");
-      setCondSeverity("");
-      setShowAddCondition(false);
+      showConditionForm(false);
       await refresh();
     } catch {
       setError(t("en", "record.addConditionFailed"));
@@ -144,7 +153,7 @@ export default function HealthPage() {
         <div className="flex items-center justify-between">
           <Heading level={3}>Medications ({meds.filter(isCurrent).length} active)</Heading>
           <button
-            onClick={() => setShowAddMed(!showAddMed)}
+            onClick={() => showMedForm(!showAddMed)}
             className="text-xs text-zinc-500 underline"
           >
             {showAddMed ? "Cancel" : "Add"}
@@ -243,7 +252,7 @@ export default function HealthPage() {
         <div className="flex items-center justify-between">
           <Heading level={3}>Conditions ({conditions.filter(isCurrent).length} active)</Heading>
           <button
-            onClick={() => setShowAddCondition(!showAddCondition)}
+            onClick={() => showConditionForm(!showAddCondition)}
             className="text-xs text-zinc-500 underline"
           >
             {showAddCondition ? "Cancel" : "Add"}

@@ -2,7 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { api } from "@/lib/api";
 import { LoadFailed } from "@/lib/load-failed";
@@ -11,12 +11,9 @@ type InboxItem = {
   alertId: string;
   type: string;
   topic: string;
-  disclosureMode: string;
   sentAt: string | null;
   renderedMessage: string;
   state: string;
-  openedAt: string | null;
-  acknowledgedAt: string | null;
 };
 
 export default function InboxPage() {
@@ -24,63 +21,53 @@ export default function InboxPage() {
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void load();
-  }, []);
+  useEffect(() => void load(), []);
 
   async function load() {
     setFailed(false);
     try {
-      const data = (await api.listAlertInbox()) as InboxItem[];
-      setItems(data);
+      setItems((await api.listAlertInbox()) as InboxItem[]);
     } catch {
       setFailed(true);
     }
   }
 
-  async function onAck(id: string) {
+  async function onRead(id: string) {
     setError(null);
     try {
       await api.acknowledgeAlert(id);
-      await load();
     } catch {
-      setError("Couldn't mark it as read. Try again.");
+      setError(t("en", "inbox.markReadFailed"));
+      return;
     }
+    await load();
   }
 
   if (failed) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <Heading level={1}>Inbox</Heading>
+      <Page>
         <LoadFailed
           className="mt-6"
           message={t("en", "inbox.loadFailed")}
           onRetry={() => void load()}
         />
-      </main>
+      </Page>
     );
   }
   if (!items) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <Heading level={1}>Inbox</Heading>
+      <Page>
         <Text emphasis="secondary" className="mt-2">
-          Loading…
+          {t("en", "state.loading")}
         </Text>
-      </main>
+      </Page>
     );
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
-        <Heading level={1}>Inbox</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
-        </a>
-      </div>
+    <Page>
       <Text emphasis="secondary" className="mt-2">
-        Family health updates sent to you. Take what&apos;s useful, leave what isn&apos;t.
+        {t("en", "inbox.intro")}
       </Text>
       {error ? (
         <Text role="alert" emphasis="error" className="mt-4 text-sm">
@@ -90,34 +77,61 @@ export default function InboxPage() {
 
       {items.length === 0 ? (
         <Card className="mt-6">
-          <Text emphasis="secondary">No alerts in your inbox.</Text>
+          <Heading level={3}>{t("en", "inbox.empty")}</Heading>
+          <Text emphasis="secondary" className="mt-1">
+            {t("en", "inbox.emptyIntro")}
+          </Text>
+          <a href="/family" className="mt-3 inline-block text-sm underline">
+            {t("en", "home.openFamily")}
+          </a>
         </Card>
       ) : (
-        <div className="mt-6 space-y-3">
+        <ul className="mt-6 space-y-3">
           {items.map((it) => (
-            <Card key={it.alertId}>
-              <div className="flex items-baseline justify-between">
-                <Text>
-                  <strong className="capitalize">{it.type.replace(/_/g, " ")}</strong>{" "}
-                  <span className="text-zinc-500">— {it.topic}</span>
+            <li key={it.alertId}>
+              <Card>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <Text emphasis="secondary" className="text-xs">
+                    {t(
+                      "en",
+                      it.type === "emergency" ? "inbox.kind.emergency" : "inbox.kind.update",
+                    )}
+                  </Text>
+                  <Text emphasis="tertiary" className="text-xs">
+                    {it.sentAt ? new Date(it.sentAt).toLocaleString() : ""}
+                  </Text>
+                </div>
+                <Text className="mt-1 break-words">
+                  <strong>{it.topic}</strong>
                 </Text>
-                <Text emphasis="tertiary" className="text-xs">
-                  {it.sentAt ? new Date(it.sentAt).toLocaleString() : ""}
-                </Text>
-              </div>
-              <Text className="mt-2">{it.renderedMessage}</Text>
-              {it.state !== "acknowledged" ? (
-                <button
-                  onClick={() => void onAck(it.alertId)}
-                  className="mt-3 rounded-md border border-zinc-300 px-3 py-1.5 text-xs dark:border-zinc-700"
-                >
-                  Mark as read
-                </button>
-              ) : null}
-            </Card>
+                <Text className="mt-1 break-words">{it.renderedMessage}</Text>
+                {it.state !== "acknowledged" ? (
+                  <button
+                    onClick={() => void onRead(it.alertId)}
+                    className="mt-3 rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                  >
+                    {t("en", "inbox.markRead")}
+                  </button>
+                ) : null}
+              </Card>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
+    </Page>
+  );
+}
+
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex items-baseline justify-between">
+        <Heading level={1}>{t("en", "nav.inbox")}</Heading>
+        <a href="/home" className="text-xs text-zinc-500 underline">
+          {t("en", "nav.home")}
+        </a>
+      </div>
+      {children}
     </main>
   );
 }

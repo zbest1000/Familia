@@ -414,9 +414,37 @@ describe("check-in", () => {
     );
   });
 
-  it.each([0, 11, 2.5])("refuses to export the score %s", (pain) => {
+  it.each(["physical", "mental", "energy"])("refuses to export %s outside 1 to 10", (field) => {
+    for (const score of [0, 11, 2.5]) {
+      expect(() => toFhirCheckIn({ ...fx.checkIn, [field]: score }, ref)).toThrow(
+        `CheckIn.${field} is not a whole number from 1 to 10`,
+      );
+    }
+    const resource = toFhirCheckIn({ ...fx.checkIn, [field]: 1 }, ref);
+    const item = resource.item?.find((i) => i.linkId === field);
+    if (item) item.answer = [{ valueInteger: 0 }];
+    expect(fromFhirCheckIn(resource)).toMatchObject({ [field]: null });
+  });
+
+  it.each([0, 10])("keeps the pain score %s", (pain) => {
+    const resource = toFhirCheckIn({ ...fx.checkIn, pain }, ref);
+    const item = resource.item?.find((i) => i.linkId === "pain");
+    expect(item).toMatchObject({
+      text: "Pain, from 0 (no pain) to 10 (worst pain imaginable)",
+      answer: [{ valueInteger: pain }],
+    });
+    expect(fromFhirCheckIn(resource)).toMatchObject({ pain, losses: [] });
+  });
+
+  it("does not export pain that was not answered as 0", () => {
+    const resource = toFhirCheckIn({ ...fx.checkIn, pain: null }, ref);
+    expect(resource.item?.map((i) => i.linkId)).not.toContain("pain");
+    expect(fromFhirCheckIn(resource).pain).toBeNull();
+  });
+
+  it.each([-1, 11, 2.5])("refuses to export the pain score %s", (pain) => {
     expect(() => toFhirCheckIn({ ...fx.checkIn, pain }, ref)).toThrow(
-      "CheckIn.pain is not a whole number from 1 to 10",
+      "CheckIn.pain is not a whole number from 0 to 10",
     );
   });
 

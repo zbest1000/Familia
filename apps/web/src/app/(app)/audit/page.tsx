@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { activityOf } from "@familia/domain";
+import { activityOf, oneForEach } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState } from "react";
 
@@ -50,7 +50,7 @@ export default function AuditPage() {
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        {t("en", familyEnabled ? "audit.introSharing" : "audit.intro")}
+        {t("en", familyEnabled ? "audit.introFamily" : "audit.intro")}
       </Text>
 
       <div className="mt-4 flex gap-2 text-sm">
@@ -72,12 +72,12 @@ export default function AuditPage() {
               : "border border-zinc-300 dark:border-zinc-700"
           }`}
         >
-          {t("en", familyEnabled ? "audit.byMeSharing" : "audit.byMe")}
+          {t("en", familyEnabled ? "audit.byMeFamily" : "audit.byMe")}
         </button>
       </div>
       {familyEnabled && scope === "by_me" ? (
         <Text emphasis="secondary" className="mt-3 text-sm">
-          {t("en", "audit.byMeNoteSharing")}
+          {t("en", "audit.byMeNoteFamily")}
         </Text>
       ) : null}
 
@@ -105,7 +105,7 @@ export default function AuditPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((it) => (
+              {oneForEach(items).map((it) => (
                 <tr key={it.eventId} className="border-b border-zinc-100 dark:border-zinc-800">
                   <td className="py-2 pr-3 align-top text-xs text-zinc-500">
                     {new Date(it.createdAt).toLocaleString()}

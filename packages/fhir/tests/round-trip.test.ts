@@ -212,11 +212,11 @@ const encounters: fc.Arbitrary<Encounter> = fc
 const score = fc.option(fc.integer({ min: 1, max: 10 }));
 const checkIns: fc.Arbitrary<CheckIn> = fc
   .record({
-    cadence: fc.constantFrom(...(["daily", "weekly", "monthly"] as const)),
+    cadence: fc.option(fc.constantFrom(...(["daily", "weekly", "monthly"] as const))),
     physical: score,
     mental: score,
     energy: score,
-    pain: score,
+    pain: fc.option(fc.integer({ min: 0, max: 10 })),
     symptoms: fc.array(text, { maxLength: 4 }),
     freeText: maybeText,
   })

@@ -13,18 +13,16 @@ import { useSession } from "@/lib/session";
 import type { CopyKey } from "@familia/copy";
 import type { Condition, Medication } from "@familia/domain";
 
-const LINKS: [string, CopyKey][] = [
+/** The third: whether it is only there with family features. */
+const LINKS: [string, CopyKey, "family"?][] = [
   ["/health", "nav.health"],
   ["/vault", "nav.documents"],
+  ["/family", "nav.family", "family"],
+  ["/inbox", "nav.inbox", "family"],
   ["/packet", "nav.packet"],
   ["/audit", "nav.activity"],
   ["/me/sessions", "sessions.title"],
   ["/me/security", "secondStep.title"],
-];
-
-const FAMILY_LINKS: [string, CopyKey][] = [
-  ["/family", "nav.family"],
-  ["/inbox", "nav.inbox"],
 ];
 
 export default function HomePage() {
@@ -75,7 +73,7 @@ export default function HomePage() {
     );
   }
 
-  const links = familyEnabled ? [...LINKS, ...FAMILY_LINKS] : LINKS;
+  const links = LINKS.filter(([, , needs]) => !needs || familyEnabled);
   const activeMeds = meds.filter(isCurrent);
   const activeConditions = conditions.filter(isCurrent);
 

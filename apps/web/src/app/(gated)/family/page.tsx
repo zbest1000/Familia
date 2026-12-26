@@ -1,163 +1,105 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { RelationshipType } from "@familia/domain";
+import { isForbidden } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "@/lib/api";
+import { BloodQuestion, saidByBlood, type BloodAnswer } from "@/lib/blood-question";
 import { LoadFailed } from "@/lib/load-failed";
 
 type Relationship = Awaited<ReturnType<typeof api.listRelationships>>[number];
+type Person = NonNullable<Relationship["relatedUser"]>;
+type HasLeft = (person: Person) => Promise<boolean>;
 
-const RELATIONSHIP_OPTIONS = [
-  "biological_parent",
-  "biological_child",
-  "biological_sibling",
-  "biological_half_sibling",
-  "spouse",
-  "partner",
-  "adoptive_parent",
-  "adopted_child",
-  "step_parent",
-  "step_child",
-  "guardian",
-  "caregiver",
-  "cousin",
-  "aunt_uncle",
-  "niece_nephew",
-  "grandparent",
-  "grandchild",
-  "custom",
-];
+const ALERT_KINDS = [
+  "general_health_update",
+  "hereditary_risk",
+  "wellness_trend",
+  "emergency",
+] as const;
+type AlertKind = (typeof ALERT_KINDS)[number];
 
-const PRESETS = [
-  { value: "none", label: "No data" },
-  { value: "emergency", label: "Emergency profile only" },
-  { value: "care_bundle", label: "Care bundle" },
-  { value: "full_record", label: "Full record" },
-];
+const FIELD = "rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm";
+const MAIN_BUTTON =
+  "rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const BUTTON = "rounded-md border border-zinc-300 px-3 py-2 text-sm";
 
 export default function FamilyPage() {
   const [relationships, setRelationships] = useState<Relationship[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Invite form
-  const [showInvite, setShowInvite] = useState(false);
-  const [inviteRel, setInviteRel] = useState("biological_sibling");
-  const [inviteBio, setInviteBio] = useState(true);
-  const [invitePreset, setInvitePreset] = useState("care_bundle");
-  const [inviteToken, setInviteToken] = useState<string | null>(null);
-  const [inviteBusy, setInviteBusy] = useState(false);
-
-  // Alert form
-  const [showAlertFor, setShowAlertFor] = useState<string | null>(null);
-  const [alertType, setAlertType] = useState<
-    "hereditary_risk" | "general_health_update" | "wellness_trend" | "emergency"
-  >("general_health_update");
-  const [alertTopic, setAlertTopic] = useState("");
-  const [alertBusy, setAlertBusy] = useState(false);
-  const [alertResult, setAlertResult] = useState<{ text: string } | null>(null);
-
-  useEffect(() => {
-    void refresh();
-  }, []);
+  useEffect(() => void refresh(), []);
 
   async function refresh() {
     setFailed(false);
     try {
-      const rels = await api.listRelationships();
-      setRelationships(rels);
+      const all = await api.listRelationships();
+      setRelationships(all);
+      return all;
     } catch {
       setFailed(true);
+      return null;
     }
   }
 
-  async function onCreateInvite(e: FormEvent) {
-    e.preventDefault();
-    setInviteBusy(true);
+  /** An alert was refused. Whether that is because the other person has left. */
+  async function hasLeft({ id, firstName }: Person): Promise<boolean> {
     setError(null);
-    try {
-      const inv = await api.createInvite({
-        proposedRelationship: inviteRel,
-        proposedBiologicalLink: inviteBio,
-        proposedPreset: invitePreset,
-      });
-      setInviteToken(inv.token);
-    } catch {
-      setError("Couldn't create invite.");
-    } finally {
-      setInviteBusy(false);
-    }
+    const all = await refresh();
+    if (!all || all.some((r) => r.relatedUser?.id === id)) return false;
+    setError(t("en", "family.alert.notConnected", { name: firstName }));
+    return true;
   }
 
-  async function onSendAlert(e: FormEvent, recipientId: string | undefined) {
-    e.preventDefault();
-    if (!recipientId || !alertTopic.trim()) return;
-    setAlertBusy(true);
-    setError(null);
-    setAlertResult(null);
-    try {
-      const res = await api.sendAlert({
-        type: alertType,
-        topic: alertTopic.trim(),
-        recipientUserIds: [recipientId],
-        disclosureMode: "identified",
-      });
-      const r = res.recipients[0];
-      setAlertResult({ text: r?.text ?? "" });
-      setAlertTopic("");
-    } catch {
-      setError("Couldn't send the alert. Try again.");
-    } finally {
-      setAlertBusy(false);
-    }
-  }
-
-  async function onRemove(id: string) {
-    if (!confirm("Remove this relationship? Any active sharing will be revoked.")) return;
+  async function onRemove({ id, relatedUser }: Relationship) {
+    const another = relationships?.some(
+      (r) => r.id !== id && relatedUser && r.relatedUser?.id === relatedUser.id,
+    );
+    const question = relatedUser
+      ? t("en", another ? "family.removeOneConfirm" : "family.removeConfirm", {
+          name: relatedUser.firstName,
+        })
+      : t("en", "family.removeEntryConfirm");
+    if (!confirm(question)) return;
     setError(null);
     try {
       await api.removeRelationship(id);
-      await refresh();
     } catch {
-      setError("Couldn't remove relationship.");
+      setError(t("en", "family.removeFailed"));
+      return;
     }
+    await refresh();
   }
 
   if (failed) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <Heading level={1}>Family</Heading>
+      <Page>
         <LoadFailed
           className="mt-6"
           message={t("en", "family.loadFailed")}
           onRetry={() => void refresh()}
         />
-      </main>
+      </Page>
     );
   }
   if (!relationships) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <Heading level={1}>Family</Heading>
+      <Page>
         <Text emphasis="secondary" className="mt-2">
-          Loading…
+          {t("en", "state.loading")}
         </Text>
-      </main>
+      </Page>
     );
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
-        <Heading level={1}>Family</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
-        </a>
-      </div>
+    <Page>
       <Text emphasis="secondary" className="mt-2">
-        Your family. You decide who sees what.
+        {t("en", "family.intro")}
       </Text>
       {error ? (
         <Text role="alert" emphasis="error" className="mt-4 text-sm">
@@ -167,184 +109,300 @@ export default function FamilyPage() {
 
       {relationships.length === 0 ? (
         <Card className="mt-6">
-          <Heading level={3}>No relatives in your tree yet</Heading>
+          <Heading level={3}>{t("en", "family.empty")}</Heading>
           <Text emphasis="secondary" className="mt-1">
-            You can add anyone — biological, adopted, step, chosen — and decide who sees what.
+            {t("en", "family.emptyIntro")}
           </Text>
         </Card>
       ) : (
-        <div className="mt-6 space-y-3">
-          {relationships.map((r) => (
-            <Card key={r.id}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Text>
-                    <strong>{r.relatedUser?.firstName ?? "Unknown"}</strong>{" "}
-                    {r.relatedUser?.lastName ?? ""}{" "}
-                    <span className="text-zinc-500">
-                      — {r.type.replace(/_/g, " ")}
-                      {r.biologicalLink ? " · biological" : ""}
-                    </span>
-                  </Text>
-                  {r.doNotAlert ? (
-                    <Text emphasis="tertiary" className="text-xs">
-                      Alerts muted from you to them
-                    </Text>
-                  ) : null}
-                </div>
-                <div className="flex gap-2">
-                  {/* Nobody to alert if the other person is no longer linked to this one. */}
-                  <button
-                    disabled={!r.relatedUser}
-                    onClick={() => {
-                      setShowAlertFor(showAlertFor === r.id ? null : r.id);
-                      setAlertResult(null);
-                    }}
-                    className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    {showAlertFor === r.id ? "Cancel" : "Send alert"}
-                  </button>
-                  <button
-                    onClick={() => void onRemove(r.id)}
-                    className="rounded-md border border-zinc-300 px-3 py-1.5 text-xs dark:border-zinc-700"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-
-              {showAlertFor === r.id ? (
-                <form
-                  onSubmit={(e) => onSendAlert(e, r.relatedUser?.id)}
-                  className="mt-3 flex flex-col gap-2"
-                >
-                  <select
-                    value={alertType}
-                    onChange={(e) => setAlertType(e.target.value as typeof alertType)}
-                    className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-                  >
-                    <option value="general_health_update">General health update</option>
-                    <option value="hereditary_risk">Hereditary risk</option>
-                    <option value="wellness_trend">Wellness trend</option>
-                    <option value="emergency">Emergency</option>
-                  </select>
-                  <input
-                    placeholder="Short topic (what's this about?)"
-                    value={alertTopic}
-                    onChange={(e) => setAlertTopic(e.target.value)}
-                    className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                  <button
-                    type="submit"
-                    disabled={alertBusy || !alertTopic.trim()}
-                    className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    {alertBusy ? "Sending…" : "Send"}
-                  </button>
-                  {alertResult ? (
-                    <div className="mt-2 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-800">
-                      <Text emphasis="tertiary" className="text-xs">
-                        What they see:
-                      </Text>
-                      <Text className="mt-1">{alertResult.text}</Text>
-                    </div>
-                  ) : null}
-                </form>
-              ) : null}
-            </Card>
-          ))}
-        </div>
+        <>
+          <ul className="mt-6 space-y-3">
+            {relationships.map((r) => (
+              <li key={r.id}>
+                <Relative relationship={r} hasLeft={hasLeft} onRemove={() => void onRemove(r)} />
+              </li>
+            ))}
+          </ul>
+          <Text emphasis="secondary" className="mt-3 text-xs">
+            {t("en", "family.changeBlood")}
+          </Text>
+        </>
       )}
 
-      <Card className="mt-6">
-        <div className="flex items-center justify-between">
-          <Heading level={3}>Invite a relative</Heading>
-          <button
-            onClick={() => {
-              setShowInvite(!showInvite);
-              setInviteToken(null);
-            }}
-            className="text-xs text-zinc-500 underline"
-          >
-            {showInvite ? "Cancel" : "Generate invite"}
+      <Invite />
+    </Page>
+  );
+}
+
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex items-baseline justify-between">
+        <Heading level={1}>{t("en", "nav.family")}</Heading>
+        <a href="/home" className="text-xs text-zinc-500 underline">
+          {t("en", "nav.home")}
+        </a>
+      </div>
+      {children}
+    </main>
+  );
+}
+
+function Relative({
+  relationship: r,
+  hasLeft,
+  onRemove,
+}: {
+  relationship: Relationship;
+  hasLeft: HasLeft;
+  onRemove: () => void;
+}) {
+  const [writing, setWriting] = useState(false);
+  // No name: the other person left, or never had this relationship on their side.
+  const person = r.relatedUser;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48 break-words">
+          <Text>
+            <strong>
+              {person
+                ? [person.firstName, person.lastName].filter(Boolean).join(" ")
+                : t("en", "family.notConnected")}
+            </strong>
+          </Text>
+          {r.type === "not_said" ? null : (
+            <Text emphasis="secondary" className="text-sm">
+              {t("en", `relationship.${r.type}`)}
+            </Text>
+          )}
+          {r.biologicalLink ? (
+            <Text emphasis="secondary" className="text-xs">
+              {t("en", "family.youSaidByBlood")}
+            </Text>
+          ) : null}
+          {!person ? (
+            <Text emphasis="secondary" className="text-xs">
+              {t("en", "family.notConnectedIntro")}
+            </Text>
+          ) : r.doNotAlert ? (
+            <Text emphasis="secondary" className="text-xs">
+              {t("en", "family.alertsOff")}
+            </Text>
+          ) : null}
+        </div>
+        <div className="flex gap-2">
+          {person && !r.doNotAlert ? (
+            <button onClick={() => setWriting(!writing)} className={BUTTON}>
+              {t("en", writing ? "family.cancel" : "family.alert.open")}
+            </button>
+          ) : null}
+          <button onClick={onRemove} className={BUTTON}>
+            {t("en", "family.remove")}
           </button>
         </div>
+      </div>
+      {writing && person ? <AlertForm id={r.id} person={person} hasLeft={hasLeft} /> : null}
+    </Card>
+  );
+}
 
-        {showInvite && !inviteToken ? (
-          <form onSubmit={onCreateInvite} className="mt-3 flex flex-col gap-3">
-            <label htmlFor="invite-relationship" className="text-sm font-medium">
-              Relationship
-            </label>
-            <select
-              id="invite-relationship"
-              value={inviteRel}
-              onChange={(e) => setInviteRel(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              {RELATIONSHIP_OPTIONS.map((r) => (
-                <option key={r} value={r}>
-                  {r.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={inviteBio}
-                onChange={(e) => setInviteBio(e.target.checked)}
-              />
-              Biological link (matters for hereditary alerts)
-            </label>
-            <label htmlFor="invite-preset" className="text-sm font-medium">
-              What you propose to share
-            </label>
-            <select
-              id="invite-preset"
-              value={invitePreset}
-              onChange={(e) => setInvitePreset(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              {PRESETS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              disabled={inviteBusy}
-              className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {inviteBusy ? "Generating…" : "Generate single-use link"}
-            </button>
-          </form>
-        ) : null}
+function AlertForm({ id, person, hasLeft }: { id: string; person: Person; hasLeft: HasLeft }) {
+  const [kind, setKind] = useState<AlertKind | "">("");
+  const [topic, setTopic] = useState("");
+  const [state, setState] = useState<"writing" | "noTopic" | "sending" | "sent" | "failed">(
+    "writing",
+  );
 
-        {inviteToken ? (
-          <div className="mt-3 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-800">
-            <Text className="break-all">
-              <strong>Send this link.</strong> It expires in 10 minutes and can be used once.
-            </Text>
-            <Text emphasis="tertiary" className="mt-2 break-all font-mono text-xs">
-              {typeof window !== "undefined"
-                ? `${window.location.origin}/accept/${inviteToken}`
-                : `/accept/${inviteToken}`}
-            </Text>
-            <button
-              onClick={() => {
-                if (typeof navigator !== "undefined" && navigator.clipboard) {
-                  void navigator.clipboard.writeText(
-                    `${window.location.origin}/accept/${inviteToken}`,
-                  );
-                }
-              }}
-              className="mt-2 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700"
-            >
-              Copy link
-            </button>
-          </div>
-        ) : null}
-      </Card>
-    </main>
+  async function onSend(e: FormEvent) {
+    e.preventDefault();
+    if (!kind) return;
+    if (!topic.trim()) return setState("noTopic");
+    setState("sending");
+    try {
+      await api.sendAlert({
+        type: kind,
+        topic: topic.trim(),
+        recipientUserIds: [person.id],
+        disclosureMode: "identified",
+      });
+      setKind("");
+      setTopic("");
+      setState("sent");
+    } catch (err) {
+      if (isForbidden(err) && (await hasLeft(person))) return;
+      setState("failed");
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void onSend(e)} className="mt-4 flex flex-col gap-2">
+      <label htmlFor={`kind-${id}`} className="text-sm font-medium">
+        {t("en", "family.alert.kind")}
+      </label>
+      <select
+        id={`kind-${id}`}
+        required
+        value={kind}
+        onChange={(e) => setKind(e.target.value as AlertKind | "")}
+        className={FIELD}
+      >
+        <option value="">{t("en", "family.invite.choose")}</option>
+        {ALERT_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {t("en", `alertKind.${k}`)}
+          </option>
+        ))}
+      </select>
+      {kind === "hereditary_risk" ? (
+        <Text role="status" className="text-sm">
+          {t("en", "family.alert.hereditary")}
+        </Text>
+      ) : null}
+      <label htmlFor={`topic-${id}`} className="text-sm font-medium">
+        {t("en", "family.alert.topic")}
+      </label>
+      <input
+        id={`topic-${id}`}
+        required
+        maxLength={300}
+        value={topic}
+        onChange={(e) => {
+          setTopic(e.target.value);
+          if (state === "noTopic") setState("writing");
+        }}
+        className={FIELD}
+      />
+      {state === "noTopic" ? (
+        <Text role="alert" emphasis="error" className="text-sm">
+          {t("en", "family.alert.noTopic")}
+        </Text>
+      ) : null}
+      <Text emphasis="secondary" className="text-sm">
+        {t("en", "family.alert.whatTheySee")} {t("en", "family.alert.howItArrives")}
+      </Text>
+      <button type="submit" disabled={state === "sending"} className={MAIN_BUTTON}>
+        {t("en", state === "sending" ? "family.alert.sending" : "family.alert.send")}
+      </button>
+      {state === "failed" ? (
+        <Text role="alert" emphasis="error" className="text-sm">
+          {t("en", "family.alert.failed")}
+        </Text>
+      ) : null}
+      {state === "sent" ? (
+        <Text role="status" className="text-sm">
+          {t("en", "family.alert.sent")}
+        </Text>
+      ) : null}
+    </form>
+  );
+}
+
+function Invite() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card className="mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Heading level={3}>{t("en", "family.invite")}</Heading>
+        <button onClick={() => setOpen(!open)} className={BUTTON}>
+          {t("en", open ? "family.cancel" : "family.invite.open")}
+        </button>
+      </div>
+      <Text emphasis="secondary" className="mt-2 text-sm">
+        {t("en", "family.connecting")}
+      </Text>
+      {/* A new form each time, so that it starts empty. */}
+      {open ? <InviteForm /> : null}
+    </Card>
+  );
+}
+
+function InviteForm() {
+  const [relationship, setRelationship] = useState<RelationshipType | "">("");
+  const [blood, setBlood] = useState<BloodAnswer>("");
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
+
+  async function onCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!relationship) return;
+    setBusy(true);
+    setFailed(false);
+    const proposedBiologicalLink = saidByBlood(blood);
+    try {
+      const { token } = await api.createInvite({
+        proposedRelationship: relationship,
+        ...(proposedBiologicalLink === undefined ? {} : { proposedBiologicalLink }),
+      });
+      setLink(`${window.location.origin}/accept/${token}`);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCopy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  if (link) {
+    return (
+      <div className="mt-4 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-sm">
+        <Text>{t("en", "family.invite.linkIntro")}</Text>
+        <Text className="mt-2 break-all font-mono text-xs">{link}</Text>
+        <button onClick={() => void onCopy(link)} className={`mt-3 ${BUTTON}`}>
+          {t("en", "family.invite.copy")}
+        </button>
+        {copied === null ? null : (
+          <Text role="status" className="mt-2">
+            {t("en", copied ? "family.invite.copied" : "family.invite.copyFailed")}
+          </Text>
+        )}
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={(e) => void onCreate(e)} className="mt-4 flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <label htmlFor="invite-relationship" className="text-sm font-medium">
+          {t("en", "family.invite.relationship")}
+        </label>
+        <select
+          id="invite-relationship"
+          required
+          aria-describedby="invite-relationship-hint"
+          value={relationship}
+          onChange={(e) => setRelationship(e.target.value as RelationshipType | "")}
+          className={FIELD}
+        >
+          <option value="">{t("en", "family.invite.choose")}</option>
+          {RelationshipType.options.map((type) => (
+            <option key={type} value={type}>
+              {t("en", `relationship.${type}`)}
+            </option>
+          ))}
+        </select>
+        <Text id="invite-relationship-hint" emphasis="secondary" className="text-xs">
+          {t("en", "family.invite.relationshipHint")}
+        </Text>
+      </div>
+      <BloodQuestion value={blood} onChange={setBlood} />
+      {failed ? (
+        <Text role="alert" emphasis="error" className="text-sm">
+          {t("en", "family.invite.failed")}
+        </Text>
+      ) : null}
+      <button type="submit" disabled={busy} className={MAIN_BUTTON}>
+        {t("en", busy ? "family.invite.making" : "family.invite.makeLink")}
+      </button>
+    </form>
   );
 }

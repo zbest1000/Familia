@@ -4,7 +4,7 @@
 import { normalizeSignInCode, secondStepCodeKind } from "@familia/domain";
 import ky, { HTTPError, type KyInstance } from "ky";
 
-import type { CheckIn, Condition, Medication, User } from "@familia/domain";
+import type { CheckIn, Condition, Medication, RelationshipType, User } from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
 
@@ -294,6 +294,7 @@ export class FamiliaClient {
     physical?: number;
     mental?: number;
     energy?: number;
+    /** From 0, no pain, to 10. The others start at 1. */
     pain?: number;
     symptoms?: string[];
     freeText?: string;
@@ -312,22 +313,20 @@ export class FamiliaClient {
 
   // ---- Family invites ----
   async createInvite(input: {
-    proposedRelationship: string;
+    proposedRelationship: RelationshipType;
     proposedBiologicalLink?: boolean;
-    proposedPreset?: string;
-    proposedReciprocalPreset?: string;
   }): Promise<{
     id: string;
     state: string;
     expiresAt: string;
-    proposedRelationship: string;
-    proposedPreset: string;
+    proposedRelationship: RelationshipType;
     token: string;
   }> {
     return this.http.post("family/invites", { json: input }).json();
   }
 
-  async listInvites(): Promise<unknown[]> {
+  /** The ones that this person made. */
+  async listInvites(): Promise<Array<{ id: string }>> {
     return this.http.get("family/invites").json();
   }
 
@@ -335,14 +334,21 @@ export class FamiliaClient {
     return this.http.delete(`family/invites/${id}`).json();
   }
 
-  async previewInvite(token: string): Promise<unknown> {
+  async previewInvite(token: string): Promise<{
+    id: string;
+    state: string;
+    proposedRelationship: RelationshipType;
+    /** Blank if they have none. */
+    senderFirstName: string;
+    expiresAt: string;
+  }> {
     return this.http.get(`family/invites/by-token/${token}`).json();
   }
 
   async acceptInvite(
     token: string,
-    input?: { acceptedRelationship?: string },
-  ): Promise<{ state: string; relationship: string }> {
+    input?: { acceptedRelationship?: RelationshipType; biologicalLink?: boolean },
+  ): Promise<{ state: string; relationship: RelationshipType }> {
     return this.http.post(`family/invites/by-token/${token}/accept`, { json: input ?? {} }).json();
   }
 
@@ -354,8 +360,9 @@ export class FamiliaClient {
   async listRelationships(): Promise<
     Array<{
       id: string;
-      type: string;
-      biologicalLink: boolean;
+      type: RelationshipType;
+      /** What this person said themselves, or null. */
+      biologicalLink: boolean | null;
       visibility: string;
       doNotAlert: boolean;
       deceased: boolean;
@@ -389,13 +396,7 @@ export class FamiliaClient {
     id: string;
     state: string;
     sentAt: string | null;
-    contentHash: string;
-    recipients: Array<{
-      recipientUserId: string;
-      relationshipClass: string;
-      variantKey: string;
-      text: string;
-    }>;
+    recipients: Array<{ recipientUserId: string }>;
     skipped: Array<{ rid: string; error: string }>;
   }> {
     return this.http.post("family/alerts", { json: input }).json();
@@ -411,21 +412,6 @@ export class FamiliaClient {
 
   async acknowledgeAlert(id: string): Promise<{ ok: true }> {
     return this.http.post(`family/alerts/${id}/ack`, { json: {} }).json();
-  }
-
-  async previewAlert(input: Parameters<this["sendAlert"]>[0]): Promise<{
-    type: string;
-    topic: string;
-    disclosureMode: string;
-    recipients: Array<{
-      recipientUserId: string;
-      relationshipClass: string;
-      variantKey: string;
-      text: string;
-    }>;
-    skipped: Array<{ rid: string; error: string }>;
-  }> {
-    return this.http.post("family/alerts/preview", { json: input }).json();
   }
 
   /** POST /exports/doctor-packet — returns a Blob (PDF). */
@@ -518,8 +504,6 @@ export class FamiliaClient {
       subjectId: string;
       /** Whether the user did it. */
       byMe: boolean;
-      /** Only with family features on. */
-      actorUserId?: string | null;
       targetUserId: string;
       fromState: string | null;
       toState: string | null;
@@ -580,6 +564,11 @@ export async function secondStepProblem(err: unknown, entered: string): Promise<
 /** True if a request was refused with this `error`. */
 export async function isProblem(err: unknown, error: "codes_ended" | "link_ended") {
   return hasStatus(err, 400) && (await errorCode(err.response)) === error;
+}
+
+/** True if a request was refused because the person may not do that, or not any more. */
+export function isForbidden(err: unknown): boolean {
+  return hasStatus(err, 403);
 }
 
 /** True if a request failed because something changed meanwhile, on another device. */

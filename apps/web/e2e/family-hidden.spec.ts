@@ -1,9 +1,9 @@
-// The website with FAMILY_ENABLED off, which is the default, and on.
+// The website with FAMILY_ENABLED off. family.spec.ts has it on, which is the default.
 
 import { en } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
-import { FAMILY_WEB, WEB } from "../playwright.config";
+import { NO_FAMILY_WEB } from "../playwright.config";
 
 import { PAGES } from "./pages";
 import { signIn, signUp, test } from "./people";
@@ -36,6 +36,8 @@ const call = (page: Page, method: string, path: string) =>
   );
 
 test.describe("off", () => {
+  test.use({ baseURL: NO_FAMILY_WEB });
+
   test("no page says anything about family, sharing or an inbox", async ({ page }) => {
     test.setTimeout(60_000);
     const check = async (path: string) => {
@@ -87,17 +89,17 @@ test.describe("off", () => {
       expect(res.headers().location).toBe("/home");
       expect(res.headers()["cache-control"]).toContain("no-store");
       await page.goto(path);
-      await expect(page).toHaveURL(`${WEB}/signin?next=%2Fhome`);
+      await expect(page).toHaveURL(`${NO_FAMILY_WEB}/signin?next=%2Fhome`);
     }
     await signUp(page, "redirected@example.com");
     for (const path of ["/family", "/inbox"]) {
       await page.goto(path);
-      await expect(page).toHaveURL(`${WEB}/home`);
+      await expect(page).toHaveURL(`${NO_FAMILY_WEB}/home`);
       await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
     }
     // And from an old link through the sign-in page.
     await signIn(page, "redirected@example.com", "/signin?next=/family");
-    await expect(page).toHaveURL(`${WEB}/home`);
+    await expect(page).toHaveURL(`${NO_FAMILY_WEB}/home`);
   });
 
   test("an invite link says that sharing is not available, and asks nothing", async ({ page }) => {
@@ -158,48 +160,5 @@ test.describe("off", () => {
     await expect(page.getByRole("button", { name: "Everything about my data" })).toBeVisible();
     await page.getByRole("button", { name: "What I did", exact: true }).click();
     await expect(page.getByText("their log")).toHaveCount(0);
-  });
-});
-
-test.describe("on", () => {
-  test.use({ baseURL: FAMILY_WEB });
-
-  test("home links to family and inbox, and an invite can be accepted", async ({
-    page,
-    browser,
-  }) => {
-    await signUp(page, "sender@example.com");
-    for (const name of ["Family", "Inbox"]) {
-      await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
-    }
-    await page.goto("/inbox");
-    await expect(page.getByText("No alerts in your inbox.")).toBeVisible();
-    await page.goto("/audit");
-    await expect(page.getByRole("button", { name: "What I did with my own data" })).toBeVisible();
-
-    await page.goto("/family");
-    await expect(page.getByRole("heading", { name: "Family", exact: true })).toBeVisible();
-    const token = await page.evaluate(async () => {
-      const res = await fetch("/api/family/invites", {
-        method: "POST",
-        headers: { "X-Requested-With": "familia", "Content-Type": "application/json" },
-        body: JSON.stringify({ proposedRelationship: "cousin" }),
-      });
-      return ((await res.json()) as { token: string }).token;
-    });
-
-    const other = await browser.newPage({ baseURL: FAMILY_WEB });
-    await signUp(other, "invited@example.com", "Grace");
-    await other.goto(`/accept/${token}`);
-    await other.getByRole("button", { name: "Accept and connect" }).click();
-    await expect(other.getByRole("heading", { name: "Connected" })).toBeVisible();
-    await other.close();
-  });
-
-  test("a visitor who is not signed in comes back to the page after signing in", async ({
-    page,
-  }) => {
-    await page.goto("/family");
-    await expect(page).toHaveURL(`${FAMILY_WEB}/signin?next=%2Ffamily`);
   });
 });

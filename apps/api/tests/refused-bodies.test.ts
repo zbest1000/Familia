@@ -30,8 +30,6 @@ let bearer: string;
 const logs: string[] = [];
 
 beforeAll(async () => {
-  // The family routes are among those tested here, and exist only with it.
-  process.env.FAMILY_ENABLED = "1";
   db = await createTestDb();
   const record = (...args: unknown[]) => void logs.push(args.map(String).join(" "));
   app = await createTestApp(db, { log: record, warn: record, error: record, fatal: record });
