@@ -18,6 +18,8 @@ Part 1 is the core for any adult. It should be useful to one person on day one, 
 6. Doctor access
 7. Family tree, family sharing and children's records ([owner's requirements](2026-12-26-family-sharing-requirements.md))
 
+**Changed by the owner on 2026-12-26:** family is a visible feature in its own right, not a hidden later one. Creating or joining a family is part of onboarding (step 2). The tree, sharing choices and children's records get their own design; its place in the order is open.
+
 Platform order (owner's decision): **web first, then phone app, then name.**
 
 - The web app must work well in phone browsers.
@@ -320,6 +322,8 @@ The owner pointed to [HL7 FHIR](https://hl7.org/fhir/), the standard hospitals u
 Every FHIR status field with a fixed list of allowed values has a tested mapping. An unknown value is kept as unknown and never guessed.
 
 **Record import (part 2) direction.** Not a part 1 dependency. The owner supplied the candidates; their claims below are not yet verified.
+
+**Epic is one way in, never the only one** (owner, 2026-12-26). A record can come from any hospital system, an aggregator, a health plan, Apple Health or Google's Health Connect, or a document that the person uploads, which works in any country. All of them end in the same record, with its source shown, the same check of whose record it is, and the same confirmation by the person. Nothing outside the Epic connector may depend on Epic: not the tables, the screens or the wording. "Epic first" is only the building order, and the part 2 design must include at least one route besides it.
 
 | Route                             | Candidates                                  | Fit                                                                                                                                                                                                                               |
 | --------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

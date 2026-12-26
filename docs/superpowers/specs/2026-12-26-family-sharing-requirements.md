@@ -1,12 +1,14 @@
-# Family tree and sharing: requirements for part 7
+# Family: requirements
 
-Status: owner's request of 2026-12-26 plus proposals. Not designed or approved yet. Items marked **[call]** are proposals to confirm in the part 7 design.
+Status: owner's requests of 2026-12-26 plus proposals. Not designed or approved yet. Items marked **[call]** are proposals to confirm in the design. The owner moved family forward: it was part 7, and now starts with onboarding in step 2 of part 1.
 
 ## What the owner asked for
 
 1. A family tree that shows how people are related.
 2. Each user chooses what to disclose about their health or life, to the whole family or to each member individually.
 3. Name and age are not part of that choice. **[call]** Read as: people who are connected always see each other's name and age; everything else is a choice.
+4. **Family is a feature in its own right and is not hidden** (later the same day). This replaces the decision to hide it until part 7.
+5. Onboarding lets a user create a family or join one, with a link or by scanning a code. **[call]** The code is a QR code that holds the same link. Joining and creating can both be skipped, and done later.
 
 ## Sharing rules
 
@@ -46,4 +48,4 @@ Status: owner's request of 2026-12-26 plus proposals. Not designed or approved y
 
 ## What exists already
 
-The database has two-way relationships, a biological-link mark, relatives without accounts, deceased status, and sharing grants per person with presets and expiry. There is no tree screen, no "all family" setting and no per-category choice screen. Step 1 keeps this code, repairs its access rules and hides it until part 7.
+The database has two-way relationships, a biological-link mark, relatives without accounts, deceased status, and sharing grants per person with presets and expiry. There is no tree screen, no "all family" setting and no per-category choice screen. There is also no family as a group: people are only connected in pairs, through an email invite. Step 1 keeps this code, repairs its access rules and shows it. Until sharing choices work, an invite only connects two people and offers no sharing.
