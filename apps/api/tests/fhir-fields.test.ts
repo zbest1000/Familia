@@ -373,13 +373,20 @@ describe("changing a part of a record", () => {
 
   describe("never leaves two doses that disagree, or none", () => {
     const TEN_MG = { doseText: "10 mg", doseValue: 10, doseUnit: "mg" };
+    const TABLETS = { doseText: "two tablets" };
     const doseOf = ({ doseText, doseValue, doseUnit }: Record<string, unknown>) => ({
       doseText,
       doseValue,
       doseUnit,
     });
-    const add = async (dose: object) =>
-      (await send("post", MEDICATIONS, { name: "Testol", ...dose }).expect(201)).body;
+    /** Straight into the database, because an import can bring doses that we refuse. */
+    const add = async (dose: object) => {
+      const { userId, profileId } = a;
+      const { id } = await owner.medication.create({
+        data: { userId, profileId, name: "Testol", status: "active", source: "manual", ...dose },
+      });
+      return (await send("get", `${MEDICATIONS}/${id}`).expect(200)).body;
+    };
 
     /** What a doctor reads in the packet, and another system in the export. */
     async function asSent(id: string) {
@@ -479,6 +486,20 @@ describe("changing a part of a record", () => {
       ["a text and only a number", { doseText: "two tablets" }, { doseValue: 10 }, "doseValue"],
       ["no dose and only a unit", {}, { doseUnit: "mg" }, "doseUnit"],
       ["a number and an empty unit", {}, { doseValue: 10, doseUnit: " " }, "doseValue"],
+      ["another text with only a number", TEN_MG, { ...TABLETS, doseValue: 20 }, "doseValue"],
+      ["another text with only a unit", TEN_MG, { ...TABLETS, doseUnit: "mg" }, "doseUnit"],
+      [
+        "a text and a coded dose that differ",
+        TEN_MG,
+        { doseText: "10 mg", doseValue: 20, doseUnit: "mg" },
+        "doseText",
+      ],
+      [
+        "a text and a coded dose that differ a thousandfold",
+        {},
+        { doseText: "10 mg", doseValue: 10, doseUnit: "g" },
+        "doseText",
+      ],
       ["10 mg without its unit", TEN_MG, { doseUnit: "" }, "doseUnit"],
       ["the only text made empty", { doseText: "two tablets" }, { doseText: " " }, "doseText"],
     ])("refuses %s", async (_what, before, change, field) => {
@@ -489,6 +510,19 @@ describe("changing a part of a record", () => {
       expect(body.issues).toHaveLength(1);
       const { body: now } = await send("get", `${MEDICATIONS}/${saved.id}`).expect(200);
       expect(now).toEqual(saved);
+    });
+
+    it.each<[string, object, string]>([
+      ["only a number", { doseValue: 10 }, "doseValue"],
+      ["only a unit", { doseUnit: "mg" }, "doseUnit"],
+      ["a text and only a number", { ...TABLETS, doseValue: 10 }, "doseValue"],
+      ["a text and only a unit", { ...TABLETS, doseUnit: "mg" }, "doseUnit"],
+      ["two doses that differ", { ...TEN_MG, doseValue: 20 }, "doseText"],
+    ])("refuses a new medicine with %s", async (_what, dose, field) => {
+      const name = `Testol ${field} ${JSON.stringify(dose)}`;
+      const { body } = await send("post", MEDICATIONS, { name, ...dose }).expect(400);
+      expect(body).toMatchObject({ error: "validation_error", issues: [{ path: [field] }] });
+      expect(await owner.medication.count({ where: { name } })).toBe(0);
     });
 
     it("two changes at the same time", async () => {
