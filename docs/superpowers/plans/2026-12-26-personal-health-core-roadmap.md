@@ -1,6 +1,6 @@
 # Personal Health Core: Build Roadmap
 
-Part 1 is six separately releasable steps. Each gets its own detailed plan, written when the step before it is finished, so it is based on real code. Step 1 is ready: [foundation plan](2026-12-26-step-1-foundation.md).
+Part 1 is six separately releasable steps. Each gets its own detailed plan, written when the step before it is finished, so it is based on real code. Step 1: [foundation plan](2026-12-26-step-1-foundation.md). Step 2: [design](../specs/2026-12-26-step-2-shell-profile-family-design.md) and [plan](2026-12-26-step-2-shell-profile-family.md), built after step 1 passes its final review.
 
 Spec: [design](../specs/2026-12-26-personal-health-core-design.md). Rules: [research](../research/2026-12-26-health-information-sharing.md).
 
@@ -15,7 +15,7 @@ Spec: [design](../specs/2026-12-26-personal-health-core-design.md). Rules: [rese
 
 Steps run in order, except that 3 and 5 can run side by side after 2.
 
-**Family** is visible from step 1 (owner, 2026-12-26). Creating or joining a family by link or QR code belongs to onboarding in step 2, after its design is approved. See the [family requirements](../specs/2026-12-26-family-sharing-requirements.md).
+**Family** is visible from step 1 (owner, 2026-12-26). Creating and joining a family by link or QR code is part 2b of step 2. The family tree, sharing choices and teen accounts get their own design; the designer suggests right after part 1. See the [family requirements](../specs/2026-12-26-family-sharing-requirements.md).
 
 ## Needed from the owner
 
