@@ -31,16 +31,27 @@ declare -A IMAGES=(
 )
 LIMITS=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges)
 
-# Files that must never reach an image, as patterns for find
+# Files that must never reach an image: patterns for find, in any letter case
 PRIVATE_FILES=(
   '.env*' '*.pem' '*.key' '*.crt' '*.p12' '*.pfx' '*.p8' '*.jks' '*.keystore'
-  '*service*account*.json' 'pc-api-key.json' '*.db' '*.db-*' '*.sqlite*' '*.rdb'
+  '*service*account*.json' 'pc-api-key.json' 'google-services.json'
+  'GoogleService-Info.plist' '*.db' '*.db-*' '*.sqlite*' '*.rdb'
+)
+# Real names of such files, to plant
+PLANTED_FILES=(
+  .env .env.local .env.example .envrc
+  server.pem server.key server.crt Server.KEY cert.p12 cert.pfx AuthKey_ABC123.p8
+  release.jks release.keystore Upload.JKS Upload.KeyStore
+  service-account.json service_account_prod.json serviceAccount.json
+  serviceAccountKey.json familia-serviceAccount.json SERVICE-ACCOUNT.JSON
+  pc-api-key.json google-services.json GoogleService-Info.plist
+  local.db local.db-journal local.sqlite local.sqlite3 dump.rdb
 )
 
 SCRATCH=$(mktemp -d)
 
 cleanup() {
-  for container in "${!IMAGES[@]}" postgres redis; do
+  for container in "${!IMAGES[@]}" migrate postgres redis; do
     docker rm --force --volumes "${NAME}_$container" >/dev/null 2>&1 || true
   done
   docker volume rm --force "${NAME}_uploads" >/dev/null 2>&1 || true
@@ -83,7 +94,7 @@ migrate() {
   local command
   command=$(migrate_command)
   [[ $command == *"migrate deploy"* ]] || { echo "FAILED: no command in $MIGRATE_JOB" >&2; exit 1; }
-  docker run --rm --network "$NAME" "${LIMITS[@]}" \
+  docker run --rm --name "${NAME}_migrate" --network "$NAME" "${LIMITS[@]}" \
     --env MIGRATION_DATABASE_URL="$(database_url familia)" \
     --env DATABASE_URL="$(database_url familia_app_dev)" \
     --entrypoint sh "${IMAGES[api]}" -c "$command" ||
@@ -101,27 +112,25 @@ create_logins() {
 # packages may ship test keys
 private_files_in() {
   local names=() pattern
-  for pattern in "${PRIVATE_FILES[@]}"; do names+=(-o -name "$pattern"); done
+  for pattern in "${PRIVATE_FILES[@]}"; do names+=(-o -iname "$pattern"); done
   "$@" \( -not -path '*/node_modules/*' -o -path '*/@familia+*' \) \
     \( -name tests -o -name '*.test.*' "${names[@]}" \)
 }
 
 # Plants private files at three depths and checks that Docker leaves them out.
 check_dockerignore() {
-  local folder pattern found
+  local folder name found
   cp "$ROOT/.dockerignore" "$SCRATCH/"
   for folder in . apps/api packages/crypto/src/deep; do
     mkdir -p "$SCRATCH/$folder"
     touch "$SCRATCH/$folder/kept.ts"
-    for pattern in "${PRIVATE_FILES[@]}"; do
-      touch "$SCRATCH/$folder/${pattern//\*/}" "$SCRATCH/$folder/${pattern//\*/x}"
-    done
+    for name in "${PLANTED_FILES[@]}"; do touch "$SCRATCH/$folder/$name"; done
   done
   docker buildx build --quiet --output "type=local,dest=$SCRATCH/tmp/out" --file - "$SCRATCH" \
     >/dev/null <<<$'FROM scratch\nCOPY . /'
   [[ $(find "$SCRATCH/tmp/out" -name kept.ts | wc -l) -eq 3 ]] ||
     { echo "FAILED: .dockerignore leaves out source files" >&2; exit 1; }
-  found=$(private_files_in find "$SCRATCH/tmp/out")
+  found=$(cd "$SCRATCH/tmp/out" && find . -type f -not -name kept.ts -not -name .dockerignore)
   [[ -z $found ]] || { echo "FAILED: .dockerignore lets in $found" >&2; exit 1; }
   echo "ok: .dockerignore: keeps private files out"
 }

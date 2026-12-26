@@ -20,16 +20,19 @@ initial idea docs/
 # Settings and secrets, in every folder: a pattern without **/ matches the root only
 # deploy/check-images.sh plants files with these names and checks they stay out.
 **/.env*
-**/*.pem
-**/*.key
-**/*.crt
-**/*.p12
-**/*.pfx
-**/*.p8
-**/*.jks
-**/*.keystore
-**/*service*account*.json
+# In any letter case, as Docker's patterns are case-sensitive
+**/*.[pP][eE][mM]
+**/*.[kK][eE][yY]
+**/*.[cC][rR][tT]
+**/*.[pP]12
+**/*.[pP][fF][xX]
+**/*.[pP]8
+**/*.[jJ][kK][sS]
+**/*.[kK][eE][yY][sS][tT][oO][rR][eE]
+**/*[sS][eE][rR][vV][iI][cC][eE]*[aA][cC][cC][oO][uU][nN][tT]*.[jJ][sS][oO][nN]
 **/pc-api-key.json
+**/google-services.json
+**/GoogleService-Info.plist
 **/.vercel/
 **/.netlify/
 **/local.properties

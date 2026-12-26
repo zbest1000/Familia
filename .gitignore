@@ -46,10 +46,17 @@ desktop.ini
 !*.env.example
 
 # Secrets
-*.pem
-*.key
-*.crt
-*.p12
+.envrc
+# In any letter case
+*.[pP][eE][mM]
+*.[kK][eE][yY]
+*.[cC][rR][tT]
+*.[pP]12
+*.[pP][fF][xX]
+*.[pP]8
+*.[jJ][kK][sS]
+*.[kK][eE][yY][sS][tT][oO][rR][eE]
+*[sS][eE][rR][vV][iI][cC][eE]*[aA][cC][cC][oO][uU][nN][tT]*.[jJ][sS][oO][nN]
 
 # Mobile
 ios/Pods/
@@ -58,11 +65,8 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
-*.jks
-*.keystore
 # EAS submit credentials
 apps/mobile/pc-api-key.json
-apps/mobile/AuthKey_*.p8
 
 # Web
 .vercel
