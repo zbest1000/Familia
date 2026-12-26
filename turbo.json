@@ -39,6 +39,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "../../services/ocr-pipeline/src/**",
+        "../../services/notifier/src/**",
         "../../tools/seed/src/**"
       ],
       "dependsOn": ["^build", "@familia/api#prisma:generate"],
