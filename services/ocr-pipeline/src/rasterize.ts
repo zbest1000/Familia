@@ -39,10 +39,25 @@ function watchForLeftOutPictures(): () => boolean {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- optional dependency, no types
 type CanvasModule = any;
 
+type Context = {
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  getTransform(): { a: number };
+};
+
 type CanvasAndContext = {
   canvas: { width: number; height: number } | null;
-  context: unknown;
+  context: Context | null;
 };
+
+/**
+ * Without enough memory, a drawing is left out without a word. From then on its canvas
+ * takes nothing any more, not even another scale.
+ */
+function refuseIfBroken(context: Context | null): void {
+  if (!context) return;
+  context.setTransform(2, 0, 0, 2, 0, 0);
+  if (context.getTransform().a !== 2) throw new ReadError("PageNotDrawn", { retry: true });
+}
 
 let canvasModulePromise: Promise<CanvasModule | null> | null = null;
 async function loadCanvas(): Promise<CanvasModule | null> {
@@ -72,10 +87,13 @@ function makeCanvasFactory(canvasMod: CanvasModule) {
       return { canvas: c, context: c.getContext("2d") };
     }
     reset(canvasAndContext: CanvasAndContext, width: number, height: number) {
+      refuseIfBroken(canvasAndContext.context);
       canvasAndContext.canvas!.width = width;
       canvasAndContext.canvas!.height = height;
     }
+    // PDF.js draws on several canvases for one page, and hands each of them back here.
     destroy(canvasAndContext: CanvasAndContext) {
+      refuseIfBroken(canvasAndContext.context);
       if (canvasAndContext.canvas) {
         canvasAndContext.canvas.width = 0;
         canvasAndContext.canvas.height = 0;
@@ -116,6 +134,7 @@ export async function* pagesAsPictures(buffer: Buffer): AsyncGenerator<Buffer> {
         Math.ceil(viewport.height),
       );
       await page.render({ canvasContext: canvasAndContext.context, viewport }).promise;
+      refuseIfBroken(canvasAndContext.context);
       if (pictureLeftOut()) throw new ReadError("PictureTooLarge");
       const png = canvasAndContext.canvas.toBuffer("image/png") as Buffer;
       factoryInstance.destroy(canvasAndContext);

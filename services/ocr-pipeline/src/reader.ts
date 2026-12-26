@@ -32,7 +32,9 @@ const KEPT_VARIABLES = ["PATH", "NODE_ENV", "NODE_OPTIONS"];
 
 /**
  * What one reading process may have. Two of them and the worker must fit in the 2 GB
- * of 40-ocr-worker-deployment.yaml. The largest pictures that we accept took 740.
+ * of 40-ocr-worker-deployment.yaml. The largest pictures that we accept need 660.
+ * Tesseract and canvas do not say when they get no more: see tesseract-thread.ts and
+ * rasterize.ts.
  */
 export const MEMORY_LIMIT_MB = 800;
 

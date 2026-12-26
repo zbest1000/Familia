@@ -83,9 +83,13 @@ export function lyingPng(png: Buffer, width: number, height: number): Buffer {
 
 type PdfPicture = { width: number; height: number; filter: string; data: Buffer };
 
-/** One page with one picture on it. */
-export function pdfWith(page: { width: number; height: number }, picture: PdfPicture): Buffer {
-  const content = `q ${page.width} 0 0 ${page.height} 0 0 cm /P Do Q`;
+/** One page with one picture on it, drawn after `before`. */
+export function pdfWith(
+  page: { width: number; height: number },
+  picture: PdfPicture,
+  before = "",
+): Buffer {
+  const content = `${before}q ${page.width} 0 0 ${page.height} 0 0 cm /P Do Q`;
   const dict = `/Width ${picture.width} /Height ${picture.height} /ColorSpace /DeviceGray`;
   const parts = [
     "%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n",

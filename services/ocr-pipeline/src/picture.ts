@@ -70,6 +70,7 @@ export async function readablePicture(
       // Text as bright as its background, such as red on green, is lost. In colour, large
       // pages went above the memory limit.
       .greyscale()
+      .toColourspace("b-w")
       .png({ compressionLevel: 1 })
       .toBuffer()
       .catch(() => {
@@ -77,6 +78,15 @@ export async function readablePicture(
       })
   );
 }
+
+/** Of a PNG, which is what this file makes. */
+export const pixelsOf = (png: Buffer): number => png.readUInt32BE(16) * png.readUInt32BE(20);
+
+export const smaller = (png: Buffer, scale: number): Promise<Buffer> =>
+  sharp(png, { limitInputPixels: false })
+    .resize({ width: Math.max(1, Math.round(png.readUInt32BE(16) * scale)) })
+    .png({ compressionLevel: 1 })
+    .toBuffer();
 
 function refuseIfTooLarge(width: number, height: number): void {
   if (width * height > MAX_PIXELS) throw new ReadError("PictureTooLarge");

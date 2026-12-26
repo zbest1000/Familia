@@ -21,11 +21,12 @@ It needs the same storage settings as the API. Without S3 that means the same fo
 - Of a scanned PDF or a TIFF, the first 20 pages are read. Of an animated GIF or WebP, the first picture is. The first 50,000 characters of a text are kept.
 - JPEG, PNG, WebP, GIF, TIFF and BMP pictures are read. HEIC and AVIF are not.
 - A picture above 64 million pixels is given up from its header (`PictureTooLarge`), and so is a PDF page that holds one above 36 million. Pictures above 24 million are scaled down to that first, and the pages of a TIFF to 9 million.
+- Tesseract misreads letters that are some hundred pixels high. If all words of a picture are that large, or nothing was found on a large one, it is made smaller and read again (`src/large-letters.ts`).
 - Text as bright as its background, such as red on green, is not found: pictures are read in grey.
-- On Linux the reading process may have 800 MB, set with `prlimit`. Above that it crashes, and the other document is read on. It may also use 10 minutes of processor time, which ends one whose worker was killed.
+- On Linux the reading process may have 800 MB, set with `prlimit`. Above that it crashes, and the other document is read on. Tesseract and canvas would go on without the memory and leave text out, so `src/tesseract-thread.ts` and `src/rasterize.ts` watch for that. It may also use 10 minutes of processor time, which ends one whose worker was killed.
 - A document that cannot be read ends as `extraction_unavailable`, and its job as failed. Broken files and files that take too long are tried once. After a crash, or if storage or Postgres does not answer, it is tried again, at most 3 times in all. A restart of the worker counts as a try.
 - The log names documents by ID and errors by class only, such as `TimeLimit` or `UnreadablePicture`. Messages of errors can quote the document.
-- The tests need Postgres and Redis, like those of the API.
+- The tests need Postgres and Redis, like those of the API. They draw text with one font, from `pdfjs-dist`, whatever the machine has.
 
 ## Resilience contract
 

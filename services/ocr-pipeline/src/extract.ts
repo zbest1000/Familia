@@ -18,13 +18,15 @@
 // 90/10 case for common lab markers.
 
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { dirname, extname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createWorker, OEM, type Worker } from "tesseract.js";
 
 import { errorClass, ReadError } from "./errors.js";
-import { readablePictures } from "./picture.js";
+import { readAgainAt } from "./large-letters.js";
+import { pixelsOf, readablePictures, smaller } from "./picture.js";
 import { isRasterizationAvailable, pagesAsPictures } from "./rasterize.js";
 import { MAX_TEXT } from "./storable.js";
 
@@ -37,8 +39,27 @@ const LANGUAGE_FOLDER = dirname(
   ),
 );
 
-// By default tesseract.js also works out the place of each word.
-const TEXT_ONLY = { text: true, blocks: false, hocr: false, tsv: false };
+// .ts under tsx, .js when built
+const THREAD = fileURLToPath(
+  new URL(`./tesseract-thread${extname(import.meta.url)}`, import.meta.url),
+);
+
+/** The text, and a table with the size of each word. */
+const OUTPUT = { text: true, blocks: false, hocr: false, tsv: true };
+
+/** At most 3 times: smaller each time, while its letters are too large to be read well. */
+async function readPicture(worker: Worker, picture: Buffer): Promise<string> {
+  let text = "";
+  for (let time = 1; ; time++) {
+    const { data } = await worker.recognize(picture, {}, OUTPUT).catch(() => {
+      throw new ReadError("UnreadablePicture");
+    });
+    text = data.text.trim() || text;
+    const scale = readAgainAt(data.tsv ?? "", pixelsOf(picture));
+    if (scale === null || time === 3) return text;
+    picture = await smaller(picture, scale);
+  }
+}
 
 /** Reads the pictures one after another. */
 async function readPictures(pictures: AsyncGenerator<Buffer>): Promise<string[]> {
@@ -53,6 +74,7 @@ async function readPictures(pictures: AsyncGenerator<Buffer>): Promise<string[]>
   });
   const worker: Worker = await Promise.race([
     createWorker("eng", OEM.LSTM_ONLY, {
+      workerPath: THREAD,
       langPath: LANGUAGE_FOLDER,
       cacheMethod: "none",
       errorHandler: () => cannotStart(),
@@ -61,10 +83,7 @@ async function readPictures(pictures: AsyncGenerator<Buffer>): Promise<string[]>
   ]);
   const texts: string[] = [];
   while (!next.done) {
-    const result = await worker.recognize(next.value, {}, TEXT_ONLY).catch(() => {
-      throw new ReadError("UnreadablePicture");
-    });
-    texts.push(result.data.text);
+    texts.push(await readPicture(worker, next.value));
     next = await pictures.next();
   }
   await worker.terminate();
