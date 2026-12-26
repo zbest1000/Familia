@@ -113,7 +113,7 @@ pnpm prisma:migrate:dev
 pnpm dev
 ```
 
-If migrating stops with P3009 about `20260427013000_rls_per_user`, that migration failed here before it got a later number. Drop the database and start again, or keep what is in it: `pnpm exec prisma migrate resolve --rolled-back 20260427013000_rls_per_user`, then migrate again.
+If migrating stops with P3009 about `20260427013000_rls_per_user`, that migration failed here before it got a later number. Drop the database and start again, or keep what is in it: `pnpm prisma migrate resolve --rolled-back 20260427013000_rls_per_user`, then migrate again.
 
 Recreate a development or test database that ran this branch's migrations on or before 26 December 2026. `20261227020000_scrub_audit_names`, `20261227060000_connect_only` and `20261227080000_document_sweep` were corrected in place that day. `prisma migrate deploy` does not run them again, but still reports success.
 

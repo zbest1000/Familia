@@ -1,4 +1,5 @@
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { TEXT_LIMITS } from "@familia/domain";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
 
@@ -13,7 +14,7 @@ const Answers = z.object({
   energy: z.int().min(1).max(10).optional(),
   pain: z.int().min(0).max(10).optional(),
   symptoms: z.array(visibleText(60)).max(40).default([]),
-  freeText: z.string().max(2000).optional(),
+  freeText: z.string().max(TEXT_LIMITS.checkInNote).optional(),
 });
 
 export const NewCheckInDto = Answers.refine(

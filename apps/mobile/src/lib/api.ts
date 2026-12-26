@@ -96,19 +96,23 @@ export async function clearSession(): Promise<void> {
 /**
  * Ends the session at the API too, so that the list of signed-in devices no longer has
  * this phone. An access token works for 15 minutes, so an older one is renewed first.
- * Signs out here in any case.
+ * Signs out here in any case. False if the API could not be told, so that the list still
+ * has this phone.
  */
-export async function signOut(): Promise<void> {
+export async function signOut(): Promise<boolean> {
+  let told = true;
   try {
     await api.signout().catch(async (err: unknown) => {
       if (!isUnauthorized(err) || !cachedRefresh) throw err;
       cachedAccess = (await api.refresh(cachedRefresh)).accessToken;
       await api.signout();
     });
-  } catch {
-    // Offline, or it had ended already.
+  } catch (err) {
+    // Refused although it could be renewed: it had ended already.
+    told = isUnauthorized(err) && cachedRefresh !== null;
   }
   await clearSession();
+  return told;
 }
 
 export function getAccessToken(): string | null {

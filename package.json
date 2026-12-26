@@ -9,22 +9,23 @@
     "pnpm": ">=9.0.0"
   },
   "scripts": {
-    "build": "node tools/turbo.mjs run build",
-    "dev": "node tools/turbo.mjs run dev --parallel",
+    "turbo": "node tools/no-reports.mjs turbo",
+    "build": "node tools/no-reports.mjs turbo run build",
+    "dev": "node tools/no-reports.mjs turbo run dev --parallel",
     "dev:up": "docker compose -f docker-compose.yml up -d",
     "dev:down": "docker compose -f docker-compose.yml down",
     "dev:seed": "pnpm --filter @familia/seed-tool seed",
     "dev:api": "pnpm --filter @familia/api dev",
     "dev:web": "pnpm --filter @familia/web dev",
     "dev:mobile": "pnpm --filter @familia/mobile start",
-    "lint": "node tools/turbo.mjs run lint",
-    "test": "node tools/turbo.mjs run test",
+    "lint": "node tools/no-reports.mjs turbo run lint",
+    "test": "node tools/no-reports.mjs turbo run test",
     "check:repo": "pnpm --dir tools/checks test",
-    "test:invariants": "node tools/turbo.mjs run test:invariants",
-    "typecheck": "node tools/turbo.mjs run typecheck",
+    "test:invariants": "node tools/no-reports.mjs turbo run test:invariants",
+    "typecheck": "node tools/no-reports.mjs turbo run typecheck",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,md,json,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,md,json,yml,yaml}\"",
-    "clean": "node tools/turbo.mjs run clean && rm -rf node_modules"
+    "clean": "node tools/no-reports.mjs turbo run clean && rm -rf node_modules"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

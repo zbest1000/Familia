@@ -110,6 +110,8 @@ export const en = {
   "auth.codeNotSent": "We couldn't send your code. Try again.",
   "auth.signedOut": "You've been signed out.",
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
+  "auth.signedOutHereOnly":
+    "You're signed out on this phone, but we couldn't reach our server. This phone stays in \"Signed-in devices\" on our website. You can remove it there from another device.",
   "auth.signin.title": "Sign-in",
   "auth.secondStep.label": "Code from your authenticator app",
   "auth.secondStep.hint":

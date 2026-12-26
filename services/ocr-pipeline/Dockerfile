@@ -68,7 +68,7 @@ RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store \
 # to the schema, so the schema must sit inside /deploy.
 RUN mkdir -p /deploy/prisma \
   && cp apps/api/prisma/schema.prisma /deploy/prisma/ \
-  && pnpm --filter @familia/api exec prisma generate --schema=/deploy/prisma/schema.prisma
+  && pnpm --filter @familia/api prisma generate --schema=/deploy/prisma/schema.prisma
 
 # Fail here, not in production, if either engine is for another OpenSSL version
 RUN ls /deploy/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*-openssl-3.0.x \

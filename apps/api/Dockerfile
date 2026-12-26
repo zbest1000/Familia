@@ -55,7 +55,7 @@ RUN --mount=type=cache,id=pnpm-openssl,target=/pnpm/store \
 
 # Generate the client that ships. Prisma writes it to the node_modules nearest
 # to the schema, so this must use the copy inside /deploy.
-RUN pnpm --filter @familia/api exec prisma generate --schema=/deploy/prisma/schema.prisma
+RUN pnpm --filter @familia/api prisma generate --schema=/deploy/prisma/schema.prisma
 
 # Fail here, not in production, if either engine is for another OpenSSL version
 RUN ls /deploy/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*-openssl-3.0.x \
@@ -74,7 +74,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Includes prisma/ (schema + migrations) and the Prisma CLI for the migration Job
 COPY --from=build /deploy ./
 
+# CHECKPOINT_DISABLE: the migration Job starts Prisma, which would report to its maker
 ENV NODE_ENV=production \
+    CHECKPOINT_DISABLE=1 \
     PORT=3000 \
     NODE_OPTIONS="--enable-source-maps"
 

@@ -1,3 +1,4 @@
+import { Alert } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,11 +10,12 @@ import { SignUpScreen } from "../src/screens/SignUpScreen";
 
 import type { ReactElement, ReactNode } from "react";
 
-const { api, clearSession } = vi.hoisted(() => ({
+const { api, clearSession, signOut } = vi.hoisted(() => ({
   api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
   clearSession: vi.fn(async () => {}),
+  signOut: vi.fn(),
 }));
-vi.mock("../src/lib/api", () => ({ api, clearSession, setSession: vi.fn(), signOut: vi.fn() }));
+vi.mock("../src/lib/api", () => ({ api, clearSession, setSession: vi.fn(), signOut }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -68,6 +70,17 @@ afterEach(async () => {
 });
 
 describe("the home screen", () => {
+  it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
+    const said = vi.spyOn(Alert, "alert");
+    await show(<HomeScreen />);
+    signOut.mockResolvedValue(true);
+    await press("Sign out");
+    expect(said).not.toHaveBeenCalled();
+    signOut.mockResolvedValue(false);
+    await press("Sign out");
+    expect(said).toHaveBeenCalledWith("Sign out", expect.stringMatching(/"Signed-in devices"/));
+  });
+
   it("lists the medications", async () => {
     await show(<HomeScreen />);
     expect(words()).toContain("Hello, Ada");

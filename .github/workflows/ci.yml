@@ -89,7 +89,7 @@ jobs:
           # Migrations run as the owner. Prisma needs both variables to be set.
           DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
-        run: pnpm --filter @familia/api exec prisma migrate deploy
+        run: pnpm --filter @familia/api prisma migrate deploy
 
       - name: Test
         env:

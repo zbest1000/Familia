@@ -12,10 +12,11 @@
     "lint": "eslint 'src/**/*.{ts,tsx}'",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rimraf dist tsconfig.build.tsbuildinfo",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate:dev": "prisma migrate dev",
-    "prisma:migrate:deploy": "prisma migrate deploy",
-    "prisma:studio": "prisma studio"
+    "prisma": "node ../../tools/no-reports.mjs prisma",
+    "prisma:generate": "pnpm prisma generate",
+    "prisma:migrate:dev": "pnpm prisma migrate dev",
+    "prisma:migrate:deploy": "pnpm prisma migrate deploy",
+    "prisma:studio": "pnpm prisma studio"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.658.0",

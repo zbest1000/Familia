@@ -5,9 +5,10 @@
   "main": "index.js",
   "scripts": {
     "postinstall": "node -e \"process.env.EAS_BUILD && require('child_process').execSync('pnpm --filter @familia/mobile^... build', { stdio: 'inherit' })\"",
-    "start": "expo start",
-    "ios": "expo run:ios",
-    "android": "expo run:android",
+    "expo": "node ../../tools/no-reports.mjs expo",
+    "start": "pnpm expo start",
+    "ios": "pnpm expo run:ios",
+    "android": "pnpm expo run:android",
     "lint": "eslint '{src,tests}/**/*.{ts,tsx}' vitest.config.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
