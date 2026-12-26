@@ -84,8 +84,8 @@ it("reads choices as the page shows them", async () => {
       `${FIELD} /FT /Ch /Ff 393216 /T (own) ${options} /V (Something else)`,
     ]),
   );
-  expect(rawText).toContain("\nBlood group B\n");
-  expect(rawText).toContain("Blood group A, Latex");
+  expect(rawText).toContain("\none: Blood group B\n");
+  expect(rawText).toContain("\ntwo: Blood group A, Latex\n");
   expect(rawText).toContain("Something else");
 });
 
@@ -104,7 +104,7 @@ it("names the boxes that are ticked, and no others", async () => {
     ),
   );
   expect(rawText).toContain("Diabetes: Yes");
-  expect(rawText).toContain("Smoker: Yes");
+  expect(rawText).toContain("x1 (Smoker): Yes");
   expect(rawText).toContain("Pregnant: Not now");
   for (const none of ["Epilepsy", "Heart", "Yes, now"]) expect(rawText).not.toContain(none);
 });
@@ -145,4 +145,82 @@ it("does not call a page read with a value that it cannot get", async () => {
     more: ["<</Length 6>> stream\n<xdp/>\nendstream"],
   });
   expect(await read(other)).toMatchObject(NOT_READ);
+});
+
+/** The lines after the printed text. */
+const linesOf = async (buffer: Buffer) => {
+  const { rawText } = await read(buffer);
+  return rawText
+    .slice(rawText.indexOf(PRINTED) + PRINTED.length)
+    .trim()
+    .split("\n");
+};
+
+it("keeps equal answers with their own questions", async () => {
+  const answers = {
+    Allergies: "None",
+    Medication: "None",
+    Reactions: "Penicillin",
+    Operations: "None",
+  };
+  const fields = Object.entries(answers).map(
+    ([name, value]) => `${TEXT} /T (${name}) /V (${value})`,
+  );
+  expect(await linesOf(form(fields))).toEqual([
+    "Allergies: None",
+    "Medication: None",
+    "Reactions: Penicillin",
+    "Operations: None",
+  ]);
+});
+
+it("keeps boxes apart whose tooltips are only Yes and No", async () => {
+  const box = (name: string, tip: string, state: string) =>
+    `${BOX} /T (${name}) /TU (${tip}) /V /${state} /AS /${state} /AP <</N <</On 6 0 R /Off 6 0 R>>>>`;
+  const boxes = ["Smoker", "Diabetes", "Pregnant"].flatMap((name, i) => [
+    box(`${name} 1`, "Yes", i === 1 ? "Off" : "On"),
+    box(`${name} 2`, "No", i === 1 ? "On" : "Off"),
+  ]);
+  expect(await linesOf(form(boxes))).toEqual([
+    "Smoker 1 (Yes): On",
+    "Diabetes 2 (No): On",
+    "Pregnant 1 (Yes): On",
+  ]);
+});
+
+it("keeps ten equal answers, with and without names", async () => {
+  const ten = Array.from({ length: 10 }, (_, i) => i);
+  const named = ten.map((i) => `${TEXT} /T (Text${i}) /V (None)`);
+  expect(await linesOf(form(named))).toEqual(ten.map((i) => `Text${i}: None`));
+  const same = ten.map((i) => `${TEXT} /T (Text${i}) /TU (Details) /V (None)`);
+  expect(await linesOf(form(same))).toEqual(ten.map(() => "Details: None"));
+  const nameless = ten.map(() => `${TEXT} /V (None)`);
+  expect(await linesOf(form(nameless))).toEqual(ten.map(() => "Field without a name: None"));
+});
+
+it("says once what one field says in two places", async () => {
+  const twice = [`${FIELD} /Parent 20 0 R`, `${FIELD} /Parent 20 0 R`];
+  const more = ["<</FT /Tx /T (Name) /V (Alex)>>"];
+  expect(await linesOf(form(twice, { more }))).toEqual(["Name: Alex"]);
+});
+
+it("does not say which box of a group is ticked when the file does not", async () => {
+  const kids = ["Yes", "No"].map((tip) => `${FIELD} /Parent 20 0 R /TU (${tip})`);
+  const more = ["<</FT /Btn /Ff 32768 /T (Pregnant) /V /1>>"];
+  expect(await linesOf(form(kids, { more }))).toEqual(["Pregnant: 1"]);
+});
+
+it("goes from top to bottom, then from left to right", async () => {
+  const at = (name: string, x: number, y: number) =>
+    `${TEXT} /T (${name}) /V (None) /Rect [${x} ${y} ${x + 90} ${y + 20}]`;
+  const fields = [at("d", 20, 300), at("b", 200, 503), at("c", 400, 498), at("a", 20, 500)];
+  const lines = await linesOf(form(fields));
+  expect(lines).toEqual(["a: None", "b: None", "c: None", "d: None"]);
+});
+
+it("shows which lines go on with an answer or a note", async () => {
+  const lines = await linesOf(
+    form([`${TEXT} /T (a) /V (Aspirin\\nIbuprofen)`, "/Subtype /Text /Contents (Rash)"]),
+  );
+  expect(lines).toEqual(["a: Aspirin", "  Ibuprofen", "Note: Rash"]);
 });
