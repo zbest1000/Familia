@@ -9,6 +9,8 @@ import { t } from "@familia/copy";
 import { Injectable, Logger, ServiceUnavailableException, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
+import { mustBeSafe } from "../common/environment";
+
 type SendInput = {
   to: string;
   subject: string;
@@ -40,9 +42,9 @@ export class EmailService implements OnModuleInit {
   constructor(private readonly config: ConfigService) {}
 
   onModuleInit(): void {
-    const production = this.config.get<string>("NODE_ENV") === "production";
+    const live = mustBeSafe(this.config);
     this.printCodes = this.config.get<string>("DEV_PRINT_OTP") === "1";
-    if (production && this.printCodes) {
+    if (live && this.printCodes) {
       throw new Error("Refusing to start: DEV_PRINT_OTP=1 writes sign-in codes to the logs");
     }
 
@@ -55,7 +57,7 @@ export class EmailService implements OnModuleInit {
     const isDummy = accessKeyId === "test" && secretAccessKey === "test";
     if (region && accessKeyId && secretAccessKey && !isDummy && this.fromAddress) {
       this.ses = new SESv2Client({ region, credentials: { accessKeyId, secretAccessKey } });
-    } else if (production) {
+    } else if (live) {
       throw new Error(
         "Refusing to start: email is not configured, so nobody could sign in. Set SES_REGION, SES_FROM_ADDRESS, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY",
       );
@@ -104,7 +106,8 @@ export class EmailService implements OnModuleInit {
     await this.send({
       to: args.to,
       subject: t("en", subject),
-      text: t("en", "email.code.body", { code: args.code }),
+      // Long codes in groups of four, which are easier to copy.
+      text: t("en", "email.code.body", { code: args.code.replace(/(.{4})(?=.{4})/g, "$1-") }),
     });
   }
 

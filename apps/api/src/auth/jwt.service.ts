@@ -5,11 +5,17 @@ import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import jwt from "jsonwebtoken";
 
+import { mustBeSafe } from "../common/environment";
+
 export type AccessTokenPayload = {
   sub: string; // userId
   sid: string; // sessionId
   email: string | null;
 };
+
+const DEV_SECRET = "dev-only-change-me";
+// Anyone can read these: here, and in .env.example.
+const PUBLIC_SECRETS = [DEV_SECRET, "change-me-in-prod"];
 
 @Injectable()
 export class JwtService implements OnModuleInit {
@@ -20,9 +26,9 @@ export class JwtService implements OnModuleInit {
   constructor(private readonly config: ConfigService) {}
 
   onModuleInit(): void {
-    const secret = this.config.get<string>("JWT_SECRET", "dev-only-change-me");
-    if (this.config.get<string>("NODE_ENV") === "production" && secret === "dev-only-change-me") {
-      throw new Error("Refusing to start: JWT_SECRET is the dev placeholder in production");
+    const secret = this.config.get<string>("JWT_SECRET") || DEV_SECRET;
+    if (mustBeSafe(this.config) && PUBLIC_SECRETS.includes(secret)) {
+      throw new Error("Refusing to start: JWT_SECRET is missing or is an example value");
     }
     this.secret = secret;
     this.accessTtlSeconds = Number.parseInt(
