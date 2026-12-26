@@ -237,6 +237,27 @@ test.describe("with another API, and no proxy in front", () => {
     expect(received).toEqual([]);
   });
 
+  // 418 is from the API above, so the upload was sent on.
+  for (const [cookie, status] of [
+    ["__Host-session=x", 418],
+    ["a=1; __Host-session=x; b=2", 418],
+    ["a=1;__Host-session=x", 418],
+    ["__Host-session=", 401],
+    ["__Host-session=; a=1", 401],
+    ["not__Host-session=x", 401],
+    ["a=__Host-session=x", 401],
+    ["", 401],
+  ] as const) {
+    test(`answers ${status} to an upload with the cookies "${cookie}"`, async () => {
+      const res = await send(OTHER_WEB, "/api/vault/documents", {
+        method: "POST",
+        headers: { Cookie: cookie, "Content-Length": "1" },
+        body: [Buffer.from("x")],
+      });
+      expect(res.status).toBe(status);
+    });
+  }
+
   test("sends a download as it arrives", async () => {
     const res = await fetch(`${OTHER_WEB}/api/exports/x?reply=file`);
     const reader = res.body?.getReader();

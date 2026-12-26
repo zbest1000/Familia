@@ -48,6 +48,14 @@ const fail = (status: number, error: string) =>
 /** How long the visitor says the body is. Node.js has already refused anything but a number. */
 const declaredBytes = (req: NextRequest) => Number(req.headers.get("content-length") ?? 0);
 
+const SESSION_COOKIE = "__Host-session=";
+
+const hasSessionCookie = (req: NextRequest) =>
+  (req.headers.get("cookie") ?? "")
+    .split(";")
+    .map((cookie) => cookie.trim())
+    .some((cookie) => cookie.startsWith(SESSION_COOKIE) && cookie !== SESSION_COOKIE);
+
 /** The reason to refuse a request, from its headers alone: its body is still unread. */
 function refusal(req: NextRequest, path: string): Response | null {
   // Next.js would drop the body.
@@ -57,7 +65,7 @@ function refusal(req: NextRequest, path: string): Response | null {
   }
   const upload = isUpload(req.method, path);
   // Only a guess at whether they are signed in, but it stops most strangers here.
-  if (upload && !/(?:^|;\s*)__Host-session=[^;\s]/.test(req.headers.get("cookie") ?? "")) {
+  if (upload && !hasSessionCookie(req)) {
     return fail(401, "not_signed_in");
   }
   // Browsers always say how long a body is.

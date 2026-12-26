@@ -13,7 +13,7 @@ import { Logger } from "@nestjs/common";
 import type { NextFunction, Request, Response } from "express";
 
 const ADDRESS_HEADER = "x-familia-client-address";
-const SECRET_HEADER = "x-familia-proxy-secret";
+const PROXY_PROOF_HEADER = "x-familia-proxy-secret";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
@@ -24,10 +24,10 @@ export function trustWebProxy(secret: string) {
   let warned = false;
 
   return (req: Request, _res: Response, next: NextFunction): void => {
-    const given = req.get(SECRET_HEADER);
+    const given = req.get(PROXY_PROOF_HEADER);
     const address = req.get(ADDRESS_HEADER) ?? "";
     // Nothing later may read or log them.
-    delete req.headers[SECRET_HEADER];
+    delete req.headers[PROXY_PROOF_HEADER];
     delete req.headers[ADDRESS_HEADER];
 
     if (given !== undefined) {

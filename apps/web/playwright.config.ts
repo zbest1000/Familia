@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { defineConfig } from "@playwright/test";
 
 // Browser tests against the real API and the server that ships. Build both first:
@@ -22,7 +24,8 @@ export const WEB = `http://localhost:${PORTS.web}`;
 /** The same build, with no proxy in front and another API behind it. */
 export const OTHER_WEB = `http://localhost:${PORTS.otherWeb}`;
 
-const SECRET = "browser-tests-only-not-a-real-secret";
+/** New for each run. The API and the web servers below must have the same one. */
+const proxySecret = randomBytes(32).toString("hex");
 const START_WEB =
   "mkdir -p .next/standalone/apps/web/.next/static && " +
   "cp -R .next/static/. .next/standalone/apps/web/.next/static/ && " +
@@ -46,7 +49,7 @@ export default defineConfig({
         PORT: String(PORTS.api),
         CONTROL_PORT: String(PORTS.control),
         WEB_ORIGINS: WEB,
-        WEB_PROXY_SECRET: SECRET,
+        WEB_PROXY_SECRET: proxySecret,
         LOG_LEVEL: "warn",
       },
     },
@@ -56,7 +59,7 @@ export default defineConfig({
       env: {
         PORT: String(PORTS.web),
         API_INTERNAL_URL: `http://localhost:${PORTS.api}`,
-        WEB_PROXY_SECRET: SECRET,
+        WEB_PROXY_SECRET: proxySecret,
         // As behind an Ingress. See `test` in e2e/people.ts.
         TRUSTED_PROXY_HOPS: "1",
       },
@@ -67,7 +70,7 @@ export default defineConfig({
       env: {
         PORT: String(PORTS.otherWeb),
         API_INTERNAL_URL: `http://localhost:${PORTS.otherApi}/base/`,
-        WEB_PROXY_SECRET: SECRET,
+        WEB_PROXY_SECRET: proxySecret,
         TRUSTED_PROXY_HOPS: "0",
       },
     },
