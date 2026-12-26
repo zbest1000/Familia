@@ -384,8 +384,8 @@ it("prints only the known part of a date in the doctor packet", async () => {
     expect(lines).toEqual(
       expect.arrayContaining([
         "• Testitis  ·  onset 2019  ·  reported by patient",
-        "• 2020-05  ·  dental",
-        "• 2021-02-03  ·  vision",
+        "• 2020-05  ·  dental  ·  reported by patient",
+        "• 2021-02-03  ·  vision  ·  reported by patient",
       ]),
     );
   } finally {
@@ -445,20 +445,32 @@ it("lists only what is current and not denied in the doctor packet", async () =>
       .send({})
       .expect(201);
     const lines = text.mock.calls.map(([line]) => line).filter((line) => line.startsWith("•"));
+    // Every allergy that is not denied is there: a doctor decides whether it still matters.
     expect(lines).toEqual([
       "• active/confirmed  (severe)",
       "• active/unconfirmed  (severe)  ·  unconfirmed",
       "• active/unknown  (severe)  ·  confirmation not stated",
-      // Left in, because leaving out an allergy that is still there can do harm.
-      "• unknown/confirmed  (severe)  ·  may not be current",
-      "• unknown/unconfirmed  (severe)  ·  unconfirmed  ·  may not be current",
-      "• unknown/unknown  (severe)  ·  confirmation not stated  ·  may not be current",
+      "• inactive/confirmed  (severe)  ·  marked inactive",
+      "• inactive/unconfirmed  (severe)  ·  unconfirmed  ·  marked inactive",
+      "• inactive/unknown  (severe)  ·  confirmation not stated  ·  marked inactive",
+      "• resolved/confirmed  (severe)  ·  marked resolved",
+      "• resolved/unconfirmed  (severe)  ·  unconfirmed  ·  marked resolved",
+      "• resolved/unknown  (severe)  ·  confirmation not stated  ·  marked resolved",
+      "• unknown/confirmed  (severe)  ·  status not stated",
+      "• unknown/unconfirmed  (severe)  ·  unconfirmed  ·  status not stated",
+      "• unknown/unknown  (severe)  ·  confirmation not stated  ·  status not stated",
       "• m:active",
+      "• m:unknown  ·  status not stated",
       "• c:active/confirmed",
       "• c:active/differential  ·  one of several possible diagnoses",
       "• c:active/provisional  ·  provisional diagnosis",
       "• c:active/unconfirmed  ·  unconfirmed",
       "• c:active/unknown  ·  confirmation not stated",
+      "• c:unknown/confirmed  ·  status not stated",
+      "• c:unknown/differential  ·  one of several possible diagnoses  ·  status not stated",
+      "• c:unknown/provisional  ·  provisional diagnosis  ·  status not stated",
+      "• c:unknown/unconfirmed  ·  unconfirmed  ·  status not stated",
+      "• c:unknown/unknown  ·  confirmation not stated  ·  status not stated",
       "• —  ·  v:finished",
       "• —  ·  v:in_progress",
     ]);
@@ -564,7 +576,8 @@ describe("the sections of the doctor packet", () => {
     [
       "not current",
       {
-        allergy: { status: "resolved" },
+        // An allergy that has ended is still printed, so only a denied one leaves nothing.
+        allergy: { status: "resolved", verificationStatus: "refuted" },
         condition: { status: "in_remission" },
         medication: { status: "paused" },
         encounter: { status: "planned" },
@@ -581,14 +594,20 @@ describe("the sections of the doctor packet", () => {
       const user = await createUser(db, `packet-${source}@example.com`);
       await addOneOfEach(user, source, {});
       const sections = await printed(user);
-      return [...(sections.Allergies ?? []), ...(sections["Active conditions"] ?? [])];
+      return SECTIONS.map((title) => sections[title]?.[0]);
     };
-    expect(await marks("manual")).toEqual([
-      "• x  (mild)  ·  reported by patient",
-      "• x  ·  reported by patient",
-    ]);
-    for (const source of ["fhir_import", "ocr_extracted_reviewed"]) {
-      expect(await marks(source)).toEqual(["• x  (mild)  ·  unconfirmed", "• x  ·  unconfirmed"]);
-    }
+    const lines = (mark: string, other = mark) => [
+      `• x  (mild)${mark}`,
+      `• x${other}`,
+      `• x${mark}`,
+      `• —  ·  x${other}`,
+    ];
+    expect(await marks("manual")).toEqual(lines("  ·  reported by patient"));
+    expect(await marks("ocr_extracted_pending")).toEqual(
+      lines("  ·  read from a document, not checked"),
+    );
+    // Medicines and visits do not say whether they are confirmed.
+    expect(await marks("fhir_import")).toEqual(lines("  ·  unconfirmed", ""));
+    expect(await marks("ocr_extracted_reviewed")).toEqual(lines("  ·  unconfirmed", ""));
   });
 });

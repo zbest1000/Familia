@@ -25,6 +25,54 @@ export function isDenied({ verificationStatus }: { verificationStatus: string })
   return verificationStatus === "refuted" || verificationStatus === "entered_in_error";
 }
 
+/** What to list as current. A status nobody stated counts, and is marked. */
+export function isCurrent(record: {
+  status: string;
+  verificationStatus?: string | undefined;
+}): boolean {
+  const { status, verificationStatus = "" } = record;
+  return ["active", "unknown"].includes(status) && !isDenied({ verificationStatus });
+}
+
+export type RecordMark =
+  | "notChecked"
+  | "reportedByPatient"
+  | "unconfirmed"
+  | "provisional"
+  | "differential"
+  | "confirmationNotStated"
+  | "statusNotStated";
+
+/** What a reader must know about a record before relying on it. */
+export function recordMarks(record: {
+  source: string;
+  status: string;
+  /** Medicines and visits have none. */
+  verificationStatus?: string | undefined;
+}): RecordMark[] {
+  const isStatusStated = record.status !== "unknown";
+  return [...confirmationMarks(record), ...(isStatusStated ? [] : ["statusNotStated" as const])];
+}
+
+function confirmationMarks({
+  source,
+  verificationStatus,
+}: Parameters<typeof recordMarks>[0]): RecordMark[] {
+  if (source === "ocr_extracted_pending") return ["notChecked"];
+  if (verificationStatus === "confirmed") return [];
+  if (source === "manual") return ["reportedByPatient"];
+  switch (verificationStatus) {
+    case undefined:
+      return [];
+    case "unconfirmed":
+    case "provisional":
+    case "differential":
+      return [verificationStatus];
+    default:
+      return ["confirmationNotStated"];
+  }
+}
+
 export const Condition = z.object({
   id: Uuid,
   userId: Uuid,

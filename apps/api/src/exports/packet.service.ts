@@ -5,7 +5,8 @@
 import { Readable } from "node:stream";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { t, type CopyKey } from "@familia/copy";
+import { t } from "@familia/copy";
+import { recordMarks } from "@familia/domain";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import PDFDocument from "pdfkit";
 
@@ -15,6 +16,9 @@ import { knownPart } from "../health-records/stored-date";
 
 // A doctor must not read something ruled out or withdrawn as something the patient has.
 const NOT_DENIED = { notIn: ["refuted", "entered_in_error"] };
+
+// "Unknown" is listed and marked, because the record may well be current.
+const LISTED = { in: ["active", "unknown"] };
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -43,21 +47,29 @@ export class PacketService {
       const [meds, conditions, allergies, encounters] = await Promise.all([
         opts.includeMedications !== false
           ? tx.medication.findMany({
-              where: { userId: meta.actorUserId, status: "active" },
-              orderBy: { name: "asc" },
-              select: { name: true, doseText: true, frequencyText: true, reason: true },
+              where: { userId, status: LISTED },
+              orderBy: [{ status: "asc" }, { name: "asc" }],
+              select: {
+                name: true,
+                source: true,
+                status: true,
+                doseText: true,
+                frequencyText: true,
+                reason: true,
+              },
             })
           : Promise.resolve([]),
         opts.includeConditions !== false
           ? tx.condition.findMany({
               where: {
                 userId: meta.actorUserId,
-                status: "active",
+                status: LISTED,
                 verificationStatus: NOT_DENIED,
               },
-              orderBy: { name: "asc" },
+              orderBy: [{ status: "asc" }, { name: "asc" }],
               select: {
                 name: true,
+                status: true,
                 source: true,
                 verificationStatus: true,
                 severity: true,
@@ -70,11 +82,10 @@ export class PacketService {
           ? tx.allergy.findMany({
               where: {
                 userId: meta.actorUserId,
-                // Unknown stays in: leaving out an allergy that is still there can do harm.
-                status: { in: ["active", "unknown"] },
+                // Whatever its status: a doctor decides whether an old allergy still matters.
                 verificationStatus: NOT_DENIED,
               },
-              orderBy: { allergen: "asc" },
+              orderBy: [{ status: "asc" }, { allergen: "asc" }],
               select: {
                 allergen: true,
                 reaction: true,
@@ -96,6 +107,8 @@ export class PacketService {
               take: 8,
               select: {
                 type: true,
+                source: true,
+                status: true,
                 providerName: true,
                 facilityName: true,
                 startTime: true,
@@ -166,6 +179,8 @@ export class PacketService {
       };
       meds: Array<{
         name: string;
+        source: string;
+        status: string;
         doseText: string | null;
         frequencyText: string | null;
         reason: string | null;
@@ -173,6 +188,7 @@ export class PacketService {
       conditions: Array<{
         name: string;
         source: string;
+        status: string;
         verificationStatus: string;
         severity: string | null;
         onsetDate: Date | null;
@@ -188,6 +204,8 @@ export class PacketService {
       }>;
       encounters: Array<{
         type: string;
+        source: string;
+        status: string;
         providerName: string | null;
         facilityName: string | null;
         startTime: Date | null;
@@ -226,8 +244,9 @@ export class PacketService {
     section(doc, "Allergies", args.emptyLines.allergies);
     for (const a of args.allergies) {
       let line = `• ${a.allergen}` + (a.severity ? `  (${a.severity})` : "");
-      line += confirmationMark(a);
-      if (a.status === "unknown") line += `  ·  ${t("en", "record.maybeNotCurrent")}`;
+      line += marksOf(a);
+      if (a.status === "inactive") line += `  ·  ${t("en", "record.markedInactive")}`;
+      if (a.status === "resolved") line += `  ·  ${t("en", "record.markedResolved")}`;
       doc.fontSize(11).text(line);
       if (a.reaction)
         doc.fontSize(10).fillColor("#444").text(`     ${a.reaction}`).fillColor("#000");
@@ -240,6 +259,7 @@ export class PacketService {
       let line = `• ${m.name}`;
       if (m.doseText) line += `  ·  ${m.doseText}`;
       if (m.frequencyText) line += `  ·  ${m.frequencyText}`;
+      line += marksOf(m);
       doc.fontSize(11).text(line);
       if (m.reason)
         doc.fontSize(10).fillColor("#444").text(`     for ${m.reason}`).fillColor("#000");
@@ -252,7 +272,7 @@ export class PacketService {
       let line = `• ${c.name}`;
       if (c.severity) line += `  ·  ${c.severity}`;
       if (c.onsetDate) line += `  ·  onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`;
-      line += confirmationMark(c);
+      line += marksOf(c);
       doc.fontSize(11).text(line);
     }
     doc.moveDown(0.5);
@@ -262,7 +282,8 @@ export class PacketService {
     for (const e of args.encounters) {
       const when = e.startTime ? knownPart(e.startTime, e.startTimePrecision) : "—";
       const place = [e.providerName, e.facilityName].filter(Boolean).join(", ");
-      doc.fontSize(11).text(`• ${when}  ·  ${e.type}${place ? `  ·  ${place}` : ""}`);
+      const line = `• ${when}  ·  ${e.type}${place ? `  ·  ${place}` : ""}`;
+      doc.fontSize(11).text(line + marksOf(e));
       if (e.reason) doc.fontSize(10).fillColor("#444").text(`     ${e.reason}`).fillColor("#000");
     }
 
@@ -294,20 +315,10 @@ async function emptyLine(
   return t("en", (await countAll()) > 0 ? "packet.nothingCurrent" : "packet.nothingOnFile");
 }
 
-const MARKS = new Map<string, CopyKey>([
-  ["unconfirmed", "record.unconfirmed"],
-  ["provisional", "record.provisional"],
-  ["differential", "record.differential"],
-]);
-
-/** Whose word it is, or how sure the source was, unless the record is confirmed. */
-function confirmationMark(record: { source: string; verificationStatus: string }): string {
-  if (record.verificationStatus === "confirmed") return "";
-  const mark =
-    record.source === "manual"
-      ? "record.reportedByPatient"
-      : (MARKS.get(record.verificationStatus) ?? "record.confirmationNotStated");
-  return `  ·  ${t("en", mark)}`;
+function marksOf(record: Parameters<typeof recordMarks>[0]): string {
+  return recordMarks(record)
+    .map((mark) => `  ·  ${t("en", `record.${mark}`)}`)
+    .join("");
 }
 
 function section(doc: PDFKit.PDFDocument, title: string, empty?: string) {

@@ -103,11 +103,16 @@ export const en = {
 
   // Marks beside a name in a list of records
   "record.reportedByPatient": "reported by patient",
+  // The same mark on the person's own screens.
+  "record.reportedByYou": "added by you",
+  "record.notChecked": "read from a document, not checked",
   "record.provisional": "provisional diagnosis",
   "record.differential": "one of several possible diagnoses",
   "record.confirmationNotStated": "confirmation not stated",
   "record.unconfirmed": "unconfirmed",
-  "record.maybeNotCurrent": "may not be current",
+  "record.statusNotStated": "status not stated",
+  "record.markedInactive": "marked inactive",
+  "record.markedResolved": "marked resolved",
   "record.refuted": "ruled out",
   "record.enteredInError": "entered by mistake",
 

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api, clearSession, getAccessToken } from "@/lib/api";
+import { RecordMarks } from "@/lib/record-marks";
 
 import type { Condition, Medication } from "@familia/domain";
 
@@ -189,7 +190,8 @@ export default function HealthPage() {
                 <span>
                   {m.name}
                   {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
-                  {m.status !== "active" ? (
+                  <RecordMarks record={m} />
+                  {m.status !== "active" && m.status !== "unknown" ? (
                     <span className="ml-2 text-xs text-zinc-500">[{m.status}]</span>
                   ) : null}
                 </span>
@@ -259,6 +261,7 @@ export default function HealthPage() {
               <li key={c.id}>
                 {c.name}
                 {c.severity ? <span className="text-zinc-500"> · {c.severity}</span> : null}
+                {isDenied(c) ? null : <RecordMarks record={c} />}
                 {isDenied(c) ? (
                   <span className="ml-2 text-xs text-zinc-500">
                     [
@@ -270,7 +273,7 @@ export default function HealthPage() {
                     )}
                     ]
                   </span>
-                ) : c.status !== "active" ? (
+                ) : c.status !== "active" && c.status !== "unknown" ? (
                   <span className="ml-2 text-xs text-zinc-500">[{c.status}]</span>
                 ) : null}
               </li>

@@ -1,11 +1,12 @@
 "use client";
 
-import { isDenied } from "@familia/domain";
+import { isCurrent } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { api, clearSession, getAccessToken } from "@/lib/api";
+import { RecordMarks } from "@/lib/record-marks";
 
 import type { Condition, Medication, User } from "@familia/domain";
 
@@ -75,8 +76,8 @@ export default function HomePage() {
     );
   }
 
-  const activeMeds = meds?.filter((m) => m.status === "active") ?? [];
-  const activeConditions = conditions?.filter((c) => c.status === "active" && !isDenied(c)) ?? [];
+  const activeMeds = meds?.filter(isCurrent) ?? [];
+  const activeConditions = conditions?.filter(isCurrent) ?? [];
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
@@ -153,6 +154,7 @@ export default function HomePage() {
                 <li key={m.id}>
                   {m.name}
                   {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
+                  <RecordMarks record={m} />
                 </li>
               ))}
             </ul>
@@ -172,7 +174,10 @@ export default function HomePage() {
           ) : (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
               {activeConditions.slice(0, 5).map((c) => (
-                <li key={c.id}>{c.name}</li>
+                <li key={c.id}>
+                  {c.name}
+                  <RecordMarks record={c} />
+                </li>
               ))}
             </ul>
           )}

@@ -6,8 +6,10 @@ import {
   Immunization,
   PartialDate,
   RECORD_LAYER,
+  isCurrent,
   isDenied,
   isPartialDateValue,
+  recordMarks,
 } from "../src/index.js";
 
 describe("PartialDate", () => {
@@ -95,4 +97,28 @@ it("treats only a refuted or withdrawn record as denied", () => {
   const { options } = Condition.shape.verificationStatus.removeDefault();
   const denied = options.filter((verificationStatus) => isDenied({ verificationStatus }));
   expect(denied).toEqual(["refuted", "entered_in_error"]);
+});
+
+it("lists as current what is active or does not say, unless denied", () => {
+  const { options } = Condition.shape.status;
+  expect(options.filter((status) => isCurrent({ status }))).toEqual(["active", "unknown"]);
+  expect(isCurrent({ status: "active", verificationStatus: "refuted" })).toBe(false);
+  expect(isCurrent({ status: "active", verificationStatus: "unconfirmed" })).toBe(true);
+});
+
+it.each([
+  ["manual", "active", "unconfirmed", ["reportedByPatient"]],
+  ["manual", "unknown", undefined, ["reportedByPatient", "statusNotStated"]],
+  ["manual", "active", "confirmed", []],
+  ["fhir_import", "active", "unconfirmed", ["unconfirmed"]],
+  ["fhir_import", "active", "provisional", ["provisional"]],
+  ["fhir_import", "active", "differential", ["differential"]],
+  ["fhir_import", "active", "unknown", ["confirmationNotStated"]],
+  ["fhir_import", "active", "confirmed", []],
+  ["fhir_import", "unknown", undefined, ["statusNotStated"]],
+  ["ocr_extracted_pending", "active", "unconfirmed", ["notChecked"]],
+  ["ocr_extracted_pending", "active", undefined, ["notChecked"]],
+  ["ocr_extracted_reviewed", "active", undefined, []],
+] as const)("marks a record from %s, %s and %s", (source, status, verificationStatus, marks) => {
+  expect(recordMarks({ source, status, verificationStatus })).toEqual(marks);
 });
