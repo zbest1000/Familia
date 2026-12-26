@@ -27,6 +27,7 @@
     "@familia/crypto": "workspace:*",
     "@familia/domain": "workspace:*",
     "@familia/extraction": "workspace:*",
+    "@familia/fhir": "workspace:*",
     "@familia/observability": "workspace:*",
     "@familia/state-machines": "workspace:*",
     "@nestjs/common": "^11.2.15",

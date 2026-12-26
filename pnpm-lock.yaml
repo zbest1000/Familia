@@ -55,6 +55,9 @@ importers:
       '@familia/extraction':
         specifier: workspace:*
         version: link:../../packages/extraction
+      '@familia/fhir':
+        specifier: workspace:*
+        version: link:../../packages/fhir
       '@familia/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -523,6 +526,9 @@ importers:
       fast-check:
         specifier: ^3.22.0
         version: 3.23.2
+      tsx:
+        specifier: ^4.19.1
+        version: 4.21.0
       typescript:
         specifier: ^5.5.4
         version: 5.9.3

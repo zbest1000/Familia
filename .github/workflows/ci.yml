@@ -126,3 +126,69 @@ jobs:
 
       - name: Start images
         run: deploy/check-images.sh
+
+  fhir-validator:
+    name: FHIR validator
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    env:
+      VALIDATOR_VERSION: 7.0.11
+      VALIDATOR_SHA256: db028266d7aab261abd72b586aa24e9846600e67f5337439d04a1e2d312ba4ec
+      US_CORE_VERSION: 6.1.0
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Use Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Use Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Write sample bundles
+        # Synthetic records only: one bundle for the US and one for elsewhere,
+        # with every type of record. Allergies and vaccines with an unknown
+        # status are known to be invalid and left out; tests/sample-bundles.ts
+        # in the package says why.
+        run: |
+          pnpm --filter "@familia/fhir..." build
+          pnpm --filter @familia/fhir sample-bundles "$RUNNER_TEMP/bundles"
+
+      - name: Download the HL7 validator
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/validator_cli.jar" \
+            "https://github.com/hapifhir/org.hl7.fhir.core/releases/download/$VALIDATOR_VERSION/validator_cli.jar"
+          echo "$VALIDATOR_SHA256  $RUNNER_TEMP/validator_cli.jar" | sha256sum --check
+
+      - name: Cache FHIR packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.fhir/packages
+          key: fhir-packages-${{ env.VALIDATOR_VERSION }}-us-core-${{ env.US_CORE_VERSION }}
+
+      - name: Validate
+        # Errors fail the job; warnings are only printed. "-tx n/a": no
+        # terminology server, so SNOMED CT, LOINC and similar codes are not
+        # looked up, and the result does not depend on another service.
+        run: |
+          java -jar "$RUNNER_TEMP/validator_cli.jar" \
+            "$RUNNER_TEMP/bundles/us.json" "$RUNNER_TEMP/bundles/international.json" \
+            -version 4.0.1 -ig "hl7.fhir.us.core#$US_CORE_VERSION" -tx n/a

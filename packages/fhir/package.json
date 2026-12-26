@@ -21,7 +21,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "eslint 'src/**/*.{ts,tsx}'",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "sample-bundles": "tsx tests/write-sample-bundles.ts"
   },
   "dependencies": {
     "@familia/domain": "workspace:*",
@@ -34,6 +35,7 @@
     "ajv": "^8.17.1",
     "eslint": "^8.57.0",
     "fast-check": "^3.22.0",
+    "tsx": "^4.19.1",
     "typescript": "^5.5.4",
     "vitest": "^2.1.1"
   }

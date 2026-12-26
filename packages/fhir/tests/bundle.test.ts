@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toBundle } from "../src/index.js";
 
 import * as fx from "./fixtures.js";
+import { sampleBundle } from "./sample-bundles.js";
 import { expectValidR4 } from "./schema.js";
 
 import type { BundleInput } from "../src/index.js";
@@ -77,4 +78,27 @@ describe("toBundle", () => {
     const record = { ...fx.condition, id: "1" };
     expect(() => toBundle({ ...input, conditions: [record] })).toThrow("not a UUID");
   });
+});
+
+describe("the bundles for the HL7 validator", () => {
+  it.each(["us", "international"] as const)(
+    "%s has every type of record",
+    (region) => {
+      const bundle = sampleBundle(region);
+      expectValidR4(bundle);
+      expect(new Set(bundle.entry?.map((e) => e.resource?.resourceType))).toEqual(
+        new Set([
+          "Patient",
+          "Condition",
+          "MedicationStatement",
+          "AllergyIntolerance",
+          "Immunization",
+          "Encounter",
+          "QuestionnaireResponse",
+        ]),
+      );
+      expect(JSON.stringify(bundle).includes("/us/core/")).toBe(region === "us");
+    },
+    60_000,
+  ); // The JSON schema is slow on a bundle this large.
 });
