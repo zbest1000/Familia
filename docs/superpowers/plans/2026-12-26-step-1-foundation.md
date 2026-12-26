@@ -6,7 +6,7 @@
 
 **Architecture:** Every user-data query runs inside one transaction that first sets the user ID, over a restricted Postgres role. Sign-in uses a second, narrow role. The web app uses an opaque cookie session through a same-origin path; mobile keeps bearer tokens. FHIR conversion lives in a pure shared package.
 
-**Tech Stack:** NestJS 10, Prisma 5.22, Postgres 16, Next.js 14, Vitest 2, Playwright, `otplib`, `ajv`, `@types/fhir`.
+**Tech Stack:** NestJS 10, Prisma 5.22, Postgres 16, Next.js 15.5 (upgraded from 14 in Task 1b), Vitest 2, Playwright, `otplib`, `ajv`, `@types/fhir`.
 
 **Spec:** `docs/superpowers/specs/2026-12-26-personal-health-core-design.md` (sections 6, 8, 9)
 
@@ -35,6 +35,7 @@
 - `prisma migrate deploy` fails on an empty database: `20260427013000_rls_per_user` alters `WearableSample`, which `20260427021704_wearable_samples` creates later.
 - With migrations applied in a working order and the current `PrismaService` approach, a restricted role sees **no** rows and the owner role sees **everyone's**. Setting the ID and querying in the same transaction returned only the user's rows.
 - `pnpm typecheck` fails until `prisma generate` runs. `pnpm test` fails in packages with no tests. `pnpm lint` fails: packages have no ESLint config, and `apps/api` alone has 124 errors, nearly all auto-fixable import order. 118 files are unformatted.
+- The first real CI run (2026-12-26, commit `3347542`) passed gitleaks and Semgrep. It failed the format check, and the dependency audit reported 9 critical and 130 high advisories. Lint, types, build and tests were skipped after the format failure.
 
 ---
 
@@ -60,6 +61,23 @@
 - [ ] **Step 8: CI.** Add a `prisma migrate deploy` step against the CI Postgres before tests.
 - [ ] **Step 9: Verify from a clean clone** in a temporary folder: install, then all five commands. Expected: exit 0 each.
 - [ ] **Step 10: Commit** `fix: make migrations and repository checks work from a clean clone`.
+
+### Task 1b: Patched dependencies
+
+**Files:**
+
+- Modify: `apps/{web,api,mobile}/package.json`, root `package.json` (`pnpm.overrides`), `pnpm-lock.yaml`, and code the upgrades break
+
+**Interfaces:**
+
+- Produces: `pnpm audit --prod --audit-level high` exits 0. Next.js is at least 15.5.28.
+
+- [ ] **Step 1: Record the failure.** Run the audit. Expected: exit 1. Save the package list for comparison.
+- [ ] **Step 2: Web.** Upgrade Next.js from 14.2.13 to the newest 15.5.x, following its official upgrade guide. Dynamic route `params` are now asynchronous (`accept/[token]`). Build, then open every page at 375px and 1280px and check the browser console is clean.
+- [ ] **Step 3: API.** Update direct packages first, then use an override only where a parent pins an old version (`multer` >= 2.5.0, `proxy-addr` >= 2.0.8, `body-parser` >= 1.20.9). `zod` needs >= 4.6.6, a major upgrade: follow its migration guide in `packages/domain` and every API schema, and check error responses keep their shape. Test a document upload and an oversized upload.
+- [ ] **Step 4: Mobile.** Most remaining findings come from Expo 51's build tools. Upgrade Expo one SDK at a time to a release that clears them. Type check, and bundle with `expo export`.
+- [ ] **Step 5: Run** the audit and all Task 1 commands. Expected: exit 0. If an advisory has no compatible fix, stop and bring it to the owner; do not lower the audit level or ignore it silently.
+- [ ] **Step 6: Commit** each app separately, `fix: upgrade <app> dependencies with known vulnerabilities`.
 
 ### Task 2: Test harness against real Postgres
 
