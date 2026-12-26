@@ -379,7 +379,7 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
             {t("en", error)}
           </Text>
         ) : null}
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button type="submit" disabled={busy || !saved || !isAppCode} className={PRIMARY}>
             {t("en", "secondStep.turnOn")}
           </button>
@@ -554,7 +554,7 @@ function TurnedOn({
             <Text data-focus tabIndex={-1} className="text-sm outline-none">
               {t("en", "secondStep.turnOffConfirm")}
             </Text>
-            <div className="mt-3 flex gap-3">
+            <div className="mt-3 flex flex-wrap gap-3">
               <button
                 type="button"
                 disabled={busy}

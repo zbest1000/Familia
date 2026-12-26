@@ -23,7 +23,7 @@ const standardCode = {
 // The "active" default belongs to creation only. Zod applies defaults inside
 // `.partial()` too, so an update schema carrying it would reset the status.
 const MedicationFields = z.object({
-  name: visibleText(200),
+  name: visibleText(TEXT_LIMITS.medicationName),
   genericName: z.string().max(200).optional(),
   ...standardCode,
   doseValue: z.number().nonnegative().optional(),
@@ -48,7 +48,7 @@ export const UpdateMedicationDto = MedicationFields.partial();
 export type UpdateMedicationDto = z.infer<typeof UpdateMedicationDto>;
 
 const ConditionFields = z.object({
-  name: visibleText(200),
+  name: visibleText(TEXT_LIMITS.conditionName),
   ...standardCode,
   status: z.enum(["active", "inactive", "resolved", "in_remission", "unknown"]),
   onset: DateInput,

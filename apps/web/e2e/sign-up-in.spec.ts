@@ -96,6 +96,32 @@ test.describe("signing up", () => {
     await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
   });
 
+  test("without a connection, does not blame the email", async ({ page }) => {
+    const email = "no-connection@example.com";
+    for (const path of ["/signup", "/signin"]) {
+      await page.goto(path);
+      if (path === "/signup") await page.getByLabel("First name").fill("Ada");
+      await page.getByLabel("Email").fill(email);
+      const start = `**/api/auth${path}/start`;
+      await page.route(start, (route) => route.abort());
+      await button(page, "Send code").click();
+      await expect(alert(page)).toContainText("Try again.", SLOW);
+      await expect(alert(page)).not.toContainText(/email/i);
+      await page.unroute(start);
+      await askForCode(page, email);
+      await page.route(start, (route) => route.abort());
+      await button(page, "Send a new code").click();
+      await expect(alert(page)).toContainText("We don't know if the email was sent.", SLOW);
+      await page.unroute(start);
+    }
+    // Only when it is the email.
+    await page.goto("/signup");
+    await page.getByLabel("First name").fill("Ada");
+    await page.getByLabel("Email").fill("ada@example");
+    await button(page, "Send code").click();
+    await expect(alert(page)).toHaveText("Check the email address and try again.");
+  });
+
   test("says that there is an account already, and leads to sign-in", async ({ page }) => {
     const email = "has-account@example.com";
     await signUp(page, email);

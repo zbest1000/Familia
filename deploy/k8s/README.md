@@ -345,7 +345,7 @@ kubectl -n familia logs deploy/familia-api --tail=50
 
 ```bash
 MIGRATION_DATABASE_URL="$OWNER_DATABASE_URL" DATABASE_URL="$OWNER_DATABASE_URL" \
-  pnpm --filter @familia/api exec prisma migrate resolve --rolled-back <name of the migration>
+  pnpm --filter @familia/api prisma migrate resolve --rolled-back <name of the migration>
 ```
 
 Two that can happen in the upgrade to step 1:

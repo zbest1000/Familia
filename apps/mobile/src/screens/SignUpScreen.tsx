@@ -59,7 +59,10 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
       setMode("code");
       if (again) Alert.alert(t("en", "signup.onPhone"), t("en", "auth.newCodeSent", { email }));
     } catch (err) {
-      Alert.alert(t("en", "signup.onPhone"), await whyNotSent(err, t("en", "signup.startFailed")));
+      Alert.alert(
+        t("en", "signup.onPhone"),
+        await whyNotSent(err, { again, otherwise: t("en", "signup.startFailed") }),
+      );
     } finally {
       setBusy(false);
     }

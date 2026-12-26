@@ -128,6 +128,24 @@ it.each(FORMS)("signing %s can send a new code", async (_, screen) => {
   expect(lastSaid()).toBe("We sent a new code to ada@example.com.");
 });
 
+it.each(FORMS)("signing %s blames the email only when it is the email", async (_, screen) => {
+  await show(screen);
+  if (screen === signUp) await type("First name", "Ada");
+  await type("Email", "ada@example.com");
+  const offline = () => Promise.reject(new TypeError("offline"));
+  reply = offline;
+  await press("Send code");
+  expect(lastSaid()).toMatch(/^We couldn't start sign-(in|up)\. Try again\.$/);
+  reply = () => json(400);
+  await press("Send code");
+  expect(lastSaid()).toBe("Check the email address and try again.");
+  reply = () => json(200, { challengeId: "c" });
+  await press("Send code");
+  reply = offline;
+  await press("Send a new code");
+  expect(lastSaid()).toContain("We don't know if the email was sent.");
+});
+
 it("signing up says that there is an account already", async () => {
   await askForCode(signUp);
   reply = () => json(409);

@@ -3,7 +3,7 @@ import { isCurrent, recordMarks } from "@familia/domain";
 import { color, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { api, clearSession, signOut } from "../lib/api";
 import { whyFailed } from "../lib/why-failed";
@@ -32,6 +32,12 @@ export function HomeScreen() {
       }
       setFailed(whyFailed(err, t("en", "home.loadFailed")));
     }
+  }
+
+  async function onSignOut() {
+    if (await signOut()) return;
+    // Over the sign-in screen, which is there by now.
+    Alert.alert(t("en", "action.signOut"), t("en", "auth.signedOutHereOnly"));
   }
 
   if (!meds && !failed) {
@@ -63,7 +69,7 @@ export function HomeScreen() {
         <Text variant="h1">
           {me ? t("en", "home.hello", { name: me.firstName }) : t("en", "nav.home")}
         </Text>
-        <Pressable accessibilityRole="button" onPress={() => void signOut()}>
+        <Pressable accessibilityRole="button" onPress={() => void onSignOut()}>
           <Text emphasis="secondary" style={{ textDecorationLine: "underline" }}>
             {t("en", "action.signOut")}
           </Text>

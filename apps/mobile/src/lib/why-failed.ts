@@ -10,9 +10,14 @@ export function whyFailed(err: unknown, otherwise: string): string {
   return seconds === null ? otherwise : t("en", "wait.seconds", { seconds });
 }
 
-/** When a code couldn't be sent. */
-export async function whyNotSent(err: unknown, otherwise: string): Promise<string> {
-  return (await isEmailUnavailable(err)) ? t("en", "auth.codeNotSent") : whyFailed(err, otherwise);
+/** When a code couldn't be sent. `again`: they are at the code already. */
+export async function whyNotSent(
+  err: unknown,
+  { again, otherwise }: { again: boolean; otherwise: string },
+): Promise<string> {
+  if (await isEmailUnavailable(err)) return t("en", "auth.codeNotSent");
+  if (codeProblem(err) === "refused") return t("en", "auth.checkEmail");
+  return whyFailed(err, again ? t("en", "fresh.email.unknown") : otherwise);
 }
 
 /** When signing in or up failed. Only a code that the API refused is called wrong. */

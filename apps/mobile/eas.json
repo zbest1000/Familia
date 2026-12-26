@@ -17,6 +17,7 @@
         "gradleCommand": ":app:assembleDebug"
       },
       "env": {
+        "EXPO_NO_TELEMETRY": "1",
         "EXPO_PUBLIC_API_BASE_URL": "http://localhost:3000",
         "EXPO_PUBLIC_ENV": "development"
       }
@@ -34,6 +35,7 @@
         "autoIncrement": true
       },
       "env": {
+        "EXPO_NO_TELEMETRY": "1",
         "EXPO_PUBLIC_API_BASE_URL": "https://api-staging.familia.example.com",
         "EXPO_PUBLIC_ENV": "preview"
       }
@@ -51,6 +53,7 @@
         "autoIncrement": "versionCode"
       },
       "env": {
+        "EXPO_NO_TELEMETRY": "1",
         "EXPO_PUBLIC_API_BASE_URL": "https://api.familia.example.com",
         "EXPO_PUBLIC_ENV": "production"
       }

@@ -148,7 +148,7 @@ pnpm --filter @familia/web exec playwright install chromium   # once
 pnpm --filter @familia/web test:e2e       # real browser, API and production build
 ```
 
-CI runs all of them. The scripts in `package.json` turn off Turborepo's reports to its maker. If you run `turbo` directly, set `TURBO_TELEMETRY_DISABLED=1` yourself.
+CI runs all of them. Next.js, Turborepo, Expo and Prisma do not report to their makers when you start them with these commands, or with `pnpm turbo`, `pnpm expo` in `apps/mobile` and `pnpm prisma` in `apps/api`. `pnpm exec` and `npx` go around that.
 
 ## Settings
 

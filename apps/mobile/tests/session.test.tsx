@@ -89,6 +89,31 @@ describe("signing out", () => {
     expect(session.getAccessToken()).toBeNull();
   });
 
+  it("says whether the API knows", async () => {
+    const told = async (reply: (path: string) => Response) => {
+      store.kept = new Map([
+        ["familia.accessToken", "old"],
+        ["familia.refreshToken", "refresh"],
+      ]);
+      answer(reply);
+      await session.bootstrapSession();
+      const result = await session.signOut();
+      expect(session.getAccessToken()).toBeNull();
+      return result;
+    };
+    expect(await told(() => new Response(null, { status: 204 }))).toBe(true);
+    // It had ended already.
+    expect(await told(() => json(401))).toBe(true);
+    // Offline.
+    const offline = () => {
+      throw new TypeError("Network request failed");
+    };
+    expect(await told(offline)).toBe(false);
+    expect(await told(() => json(500))).toBe(false);
+    // Too old, and the connection goes away before it can be renewed.
+    expect(await told((path) => (path === "/auth/refresh" ? offline() : json(401)))).toBe(false);
+  });
+
   it("signs out here in any case", async () => {
     answer(() => json(401));
     await session.bootstrapSession();

@@ -36,6 +36,9 @@ late: EAS reads `app.config.js` before it. It works in a clean copy, but
 # Install once
 npm install -g eas-cli@latest
 
+# Once in each terminal: no reports to Expo from the commands on this page
+export DISABLE_EAS_ANALYTICS=1 EXPO_NO_TELEMETRY=1
+
 # Sign in to your Expo account (or create one)
 eas login
 
@@ -159,5 +162,7 @@ jobs:
       - run: eas build --profile preview --platform ios --non-interactive
         working-directory: apps/mobile
         env:
+          DISABLE_EAS_ANALYTICS: "1"
+          EXPO_NO_TELEMETRY: "1"
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 ```

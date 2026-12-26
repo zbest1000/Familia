@@ -1,4 +1,4 @@
-import { RelationshipType } from "@familia/domain";
+import { RelationshipType, TEXT_LIMITS } from "@familia/domain";
 import { z } from "zod";
 
 import { visibleText } from "../common/visible-text";
@@ -23,7 +23,7 @@ export type AcceptInviteDto = z.infer<typeof AcceptInviteDto>;
 
 export const CreateAlertDto = z.object({
   type: z.enum(["hereditary_risk", "general_health_update", "wellness_trend", "emergency"]),
-  topic: visibleText(300),
+  topic: visibleText(TEXT_LIMITS.alertTopic),
   recipientUserIds: z.array(z.uuid()).min(1).max(50),
   disclosureMode: z
     .enum(["anonymous", "relationship_only", "partial", "identified"])

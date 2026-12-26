@@ -54,7 +54,7 @@ function SignInForm() {
       setMode("code");
       setSentAgain(again);
     } catch (err) {
-      setError(await whyNotSent(err, t("en", "auth.startFailed")));
+      setError(await whyNotSent(err, { again, otherwise: t("en", "auth.startFailed") }));
     } finally {
       setBusy(false);
       refocus();

@@ -87,7 +87,7 @@ function SignUpForm() {
       setMode("code");
       setSentAgain(again);
     } catch (err) {
-      setError(await whyNotSent(err, t("en", "signup.startFailed")));
+      setError(await whyNotSent(err, { again, otherwise: t("en", "signup.startFailed") }));
     } finally {
       setBusy(false);
       refocus();
