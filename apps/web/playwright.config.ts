@@ -39,7 +39,7 @@ const proxySecret = randomBytes(32).toString("hex");
 const START_WEB =
   "mkdir -p .next/standalone/apps/web/.next/static && " +
   "cp -R .next/static/. .next/standalone/apps/web/.next/static/ && " +
-  "exec node .next/standalone/apps/web/server.js";
+  "exec node --import ./.next/standalone/apps/web/preload.mjs .next/standalone/apps/web/server.js";
 
 /** The real API with a database of its own. */
 const apiServer = (port: number, controlPort: number, origin: string, env = {}) => ({

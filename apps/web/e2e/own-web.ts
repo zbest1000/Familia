@@ -10,22 +10,57 @@ import { PORTS } from "../playwright.config";
 import type { Server as HttpServer } from "node:http";
 import type { AddressInfo, Server } from "node:net";
 
-export async function startWeb(api: Server, stallSeconds: number): Promise<ChildProcess> {
+const STANDALONE = "./.next/standalone/apps/web";
+
+/** Modules, as text, that Node.js runs before or after the site's own preload.mjs. */
+export type Preloads = { before?: string; after?: string };
+
+/** The command that runs the server that ships, as in the Dockerfile. */
+export function webCommand({ before, after }: Preloads = {}): string[] {
+  const inline = (code?: string) =>
+    code ? ["--import", `data:text/javascript,${encodeURIComponent(code)}`] : [];
+  return [
+    process.execPath,
+    ...inline(before),
+    "--import",
+    `${STANDALONE}/preload.mjs`,
+    ...inline(after),
+    `${STANDALONE}/server.js`,
+  ];
+}
+
+export const ownWebEnv = (api: string) => ({
+  NODE_ENV: "production" as const,
+  PATH: process.env.PATH,
+  PORT: String(PORTS.ownWeb),
+  API_INTERNAL_URL: api,
+  WEB_PROXY_SECRET: "x".repeat(32),
+});
+
+/** Resolves when the first page is answered with `status`. */
+export async function startWeb(
+  api: Server,
+  stallSeconds: number,
+  preloads: Preloads = {},
+  status = 200,
+): Promise<ChildProcess> {
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
-  const web = spawn(process.execPath, [".next/standalone/apps/web/server.js"], {
+  const [node = "", ...args] = webCommand(preloads);
+  const web = spawn(node, args, {
     env: {
-      NODE_ENV: "production",
-      PATH: process.env.PATH,
-      PORT: String(PORTS.ownWeb),
-      API_INTERNAL_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
-      WEB_PROXY_SECRET: "x".repeat(32),
+      ...ownWebEnv(`http://127.0.0.1:${(api.address() as AddressInfo).port}`),
       API_STALL_SECONDS: String(stallSeconds),
     },
     stdio: "ignore",
   });
-  await expect
-    .poll(async () => (await fetch(`http://127.0.0.1:${PORTS.ownWeb}/`).catch(() => null))?.status)
-    .toBe(200);
+  const answer = async () =>
+    (await fetch(`http://127.0.0.1:${PORTS.ownWeb}/`).catch(() => null))?.status;
+  try {
+    await expect.poll(answer).toBe(status);
+  } catch (err) {
+    await stopWeb(api, web);
+    throw err;
+  }
   return web;
 }
 

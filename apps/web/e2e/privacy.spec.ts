@@ -160,6 +160,42 @@ test.describe("the policy", () => {
     });
   });
 
+  test("is on every other kind of answer too", async ({ page }) => {
+    const { html } = await policyOf(page, "/signin");
+    const [script = ""] = /\/_next\/static\/[^"]+\.js/.exec(html) ?? [];
+    const [style = ""] = /\/_next\/static\/[^"]+\.css/.exec(html) ?? [];
+    expect([script, style]).not.toContain("");
+    const all: [number, string, string, Record<string, string>?][] = [
+      [200, "GET", script],
+      [200, "GET", style],
+      [200, "GET", "/favicon.ico"],
+      [206, "GET", script, { Range: "bytes=0-3" }],
+      [416, "GET", script, { Range: "bytes=999999999-" }],
+      [405, "POST", script],
+      [404, "GET", "/_next/static/none.js"],
+      [307, "GET", "/family"],
+      [308, "GET", "/signin/"],
+      [400, "GET", "/_next/image"],
+      // The forwarder: from the API, and its own refusals.
+      [401, "GET", "/api/users/me"],
+      [403, "POST", "/api/web/auth/signin/verify"],
+      [404, "GET", "/api/nothing"],
+      [405, "PUT", "/api/users/me"],
+    ];
+    for (const [status, method, path, headers = {}] of all) {
+      const what = `${method} ${path}`;
+      const res = await page.request.fetch(path, { method, headers, maxRedirects: 0 });
+      expect(res.status(), what).toBe(status);
+      const policies = res.headersArray().filter(({ name }) => /^content-security/i.test(name));
+      expect(policies, what).toHaveLength(1);
+      expect(policies[0]?.value, what).toMatch(/^default-src 'self'; script-src 'self' 'nonce-/);
+      // Next.js leaves the other headers out of its own redirects, which have no content.
+      if (status < 300 || status > 399) {
+        expect(res.headers()["x-content-type-options"], what).toBe("nosniff");
+      }
+    }
+  });
+
   test("stops everything that could tell another site something", async ({ page, context }) => {
     const { refused } = await watch(context);
     await page.route("https://tracker.example/**", (route) => {
@@ -241,7 +277,7 @@ test.describe("the policy", () => {
       .locator("input[type=file]")
       .setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("x") });
     await page.getByRole("button", { name: "Upload" }).click();
-    await expect(page.getByText("application/pdf")).toBeVisible();
+    await expect(page.getByText("less than 1 KB PDF")).toBeVisible();
 
     await page.goto("/packet");
     const packet = page.waitForEvent("download");

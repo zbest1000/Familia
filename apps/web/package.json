@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "build": "next build",
-    "dev": "next dev -p 3001",
-    "start": "next start -p 3001",
-    "lint": "eslint '{src,e2e}/**/*.{ts,tsx}' playwright.config.ts",
+    "dev": "node --import ./preload.mjs node_modules/next/dist/bin/next dev -p 3001",
+    "start": "node --import ./preload.mjs node_modules/next/dist/bin/next start -p 3001",
+    "lint": "eslint '{src,e2e}/**/*.{ts,tsx}' playwright.config.ts preload.mjs",
     "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
     "test:e2e": "playwright test --trace off",
     "clean": "rm -rf .next out"

@@ -64,4 +64,5 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD curl -fsS http://localhost:3001/ || exit 1
 
 ENTRYPOINT ["/usr/bin/tini","--"]
-CMD ["node","apps/web/server.js"]
+# preload.mjs comes with the standalone output. The server does not start without it.
+CMD ["node","--import","./apps/web/preload.mjs","apps/web/server.js"]

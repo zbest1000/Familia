@@ -10,6 +10,8 @@ const nextConfig = {
   // with only the runtime deps it actually uses. The Dockerfile copies
   // that subtree (instead of node_modules) for a much smaller runtime image.
   output: "standalone",
+  // Node.js runs it before the server, so nothing imports it.
+  outputFileTracingIncludes: { "/*": ["./preload.mjs"] },
   typedRoutes: true,
   // ESLint runs separately via `pnpm lint` (with the workspace import resolver
   // properly configured). Skipping during `next build` keeps Next from
