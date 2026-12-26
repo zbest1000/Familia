@@ -16,7 +16,8 @@ void ConfigModule.forRoot({ envFilePath: join(__dirname, ".env") });
 process.env.TEST_RUN_ID = randomBytes(4).toString("hex");
 
 // Nest injects dependencies by the parameter types that TypeScript writes out
-// as decorator metadata. Vitest's own transform (esbuild) drops them, so every
+// as decorator metadata. Vitest's own transform (Oxc) supports that only in part:
+// https://vite.dev/guide/features#emitdecoratormetadata. Where it falls short, an
 // injected service would be undefined. Compile with TypeScript, as the build does.
 const typescriptWithDecoratorMetadata: Plugin = {
   name: "typescript-with-decorator-metadata",
@@ -44,7 +45,7 @@ const typescriptWithDecoratorMetadata: Plugin = {
 };
 
 const config: ViteUserConfig = {
-  esbuild: false,
+  oxc: false,
   plugins: [typescriptWithDecoratorMetadata],
   test: {
     environment: "node",
@@ -54,7 +55,7 @@ const config: ViteUserConfig = {
     hookTimeout: 60_000,
     testTimeout: 15_000,
     pool: "forks",
-    poolOptions: { forks: { minForks: 1, maxForks: 2 } },
+    maxWorkers: 2,
     env: {
       JWT_SECRET: randomBytes(32).toString("hex"),
       OTP_SECRET: randomBytes(32).toString("hex"),
