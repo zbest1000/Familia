@@ -53,7 +53,7 @@ export function aMedication(overrides: Partial<Medication> = {}): Medication {
     route: "oral",
     frequencyText: "once daily",
     status: "active",
-    startDate: { precision: "year", value: "2018", raw: "2018" },
+    startDate: { value: "2018", precision: "year" },
     stopDate: null,
     prescriber: null,
     pharmacy: null,

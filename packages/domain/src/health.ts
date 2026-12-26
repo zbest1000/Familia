@@ -1,9 +1,23 @@
 import { z } from "zod";
 
-import { ApproxDate, Iso8601, RecordSource, SensitivityTier, Uuid } from "./common.js";
+import { Iso8601, PartialDate, RecordSource, SensitivityTier, Uuid } from "./common.js";
 
 // Slim shapes for the most-used health record categories.
 // Full schemas live in apps/api/prisma/schema.prisma.
+
+// Where an imported record came from. Empty for records typed in the app.
+const importedFrom = {
+  sourceSystem: z.string().nullable().optional(),
+  sourceRecordId: z.string().nullable().optional(),
+  sourceUpdatedAt: Iso8601.nullable().optional(),
+  // The FHIR resource exactly as received. Never returned by list endpoints.
+  fhirOriginal: z.record(z.string(), z.unknown()).nullable().optional(),
+};
+
+const standardCode = {
+  codeSystem: z.string().nullable().optional(),
+  code: z.string().nullable().optional(),
+};
 
 export const Condition = z.object({
   id: Uuid,
@@ -13,12 +27,25 @@ export const Condition = z.object({
   codeSystem: z.string().nullable(),
   code: z.string().nullable(),
   status: z.enum(["active", "resolved", "in_remission", "unknown"]),
-  onset: ApproxDate.nullable(),
-  resolved: ApproxDate.nullable(),
+  // "unconfirmed" is what a user reports; "unknown" is an import that did not say.
+  verificationStatus: z
+    .enum([
+      "unconfirmed",
+      "provisional",
+      "differential",
+      "confirmed",
+      "refuted",
+      "entered_in_error",
+      "unknown",
+    ])
+    .default("unconfirmed"),
+  onset: PartialDate,
+  resolved: PartialDate,
   severity: z.enum(["mild", "moderate", "severe", "unknown"]).nullable(),
   source: RecordSource,
   sensitivity: SensitivityTier.default("standard"),
   notes: z.string().nullable(),
+  ...importedFrom,
   createdAt: Iso8601,
   updatedAt: Iso8601,
 });
@@ -30,20 +57,22 @@ export const Medication = z.object({
   profileId: Uuid,
   name: z.string(),
   genericName: z.string().nullable(),
+  ...standardCode,
   doseValue: z.number().nullable(),
   doseUnit: z.string().nullable(),
   doseText: z.string().nullable(),
   route: z.string().nullable(),
   frequencyText: z.string().nullable(),
   status: z.enum(["active", "paused", "completed", "unknown"]),
-  startDate: ApproxDate.nullable(),
-  stopDate: ApproxDate.nullable(),
+  startDate: PartialDate,
+  stopDate: PartialDate,
   prescriber: z.string().nullable(),
   pharmacy: z.string().nullable(),
   reason: z.string().nullable(),
   source: RecordSource,
   sensitivity: SensitivityTier.default("standard"),
   notes: z.string().nullable(),
+  ...importedFrom,
   createdAt: Iso8601,
   updatedAt: Iso8601,
 });
@@ -54,16 +83,46 @@ export const Allergy = z.object({
   userId: Uuid,
   profileId: Uuid,
   allergen: z.string(),
+  ...standardCode,
+  status: z.enum(["active", "inactive", "resolved", "unknown"]).default("active"),
+  verificationStatus: z
+    .enum(["unconfirmed", "confirmed", "refuted", "entered_in_error", "unknown"])
+    .default("unconfirmed"),
   allergyType: z.enum(["drug", "food", "environment", "other"]),
   reaction: z.string().nullable(),
   severity: z.enum(["mild", "moderate", "severe", "anaphylaxis", "unknown"]),
-  firstObserved: ApproxDate.nullable(),
+  firstObserved: PartialDate,
   source: RecordSource,
+  sensitivity: SensitivityTier.default("standard"),
   notes: z.string().nullable(),
+  ...importedFrom,
   createdAt: Iso8601,
   updatedAt: Iso8601,
 });
 export type Allergy = z.infer<typeof Allergy>;
+
+export const Immunization = z.object({
+  id: Uuid,
+  userId: Uuid,
+  profileId: Uuid,
+  name: z.string(),
+  ...standardCode,
+  status: z.enum(["completed", "not_done", "entered_in_error", "unknown"]).default("completed"),
+  administeredAt: PartialDate,
+  lotNumber: z.string().nullable(),
+  notes: z.string().nullable(),
+  source: RecordSource,
+  sensitivity: SensitivityTier.default("standard"),
+  ...importedFrom,
+  createdAt: Iso8601,
+  updatedAt: Iso8601,
+});
+export type Immunization = z.infer<typeof Immunization>;
+
+// How much of a stored visit time is known. The parts that are not known are
+// filled with the start of the period and must not be shown or exported.
+export const VisitTimePrecision = z.enum(["year", "month", "day", "time"]);
+export type VisitTimePrecision = z.infer<typeof VisitTimePrecision>;
 
 export const Encounter = z.object({
   id: Uuid,
@@ -82,14 +141,33 @@ export const Encounter = z.object({
     "therapy",
     "other",
   ]),
+  ...standardCode,
+  status: z
+    .enum([
+      "planned",
+      "arrived",
+      "triaged",
+      "in_progress",
+      "on_leave",
+      "finished",
+      "cancelled",
+      "entered_in_error",
+      "unknown",
+    ])
+    .default("finished"),
+  setting: z.enum(["clinic", "emergency", "hospital", "virtual", "unknown"]).default("unknown"),
   providerName: z.string().nullable(),
   facilityName: z.string().nullable(),
+  location: z.string().nullable().optional(),
   startTime: Iso8601.nullable(),
+  startTimePrecision: VisitTimePrecision.default("time"),
   endTime: Iso8601.nullable(),
+  endTimePrecision: VisitTimePrecision.default("time"),
   reason: z.string().nullable(),
   notes: z.string().nullable(),
   source: RecordSource,
   sensitivity: SensitivityTier.default("standard"),
+  ...importedFrom,
   createdAt: Iso8601,
   updatedAt: Iso8601,
 });

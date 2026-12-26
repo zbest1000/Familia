@@ -9,3 +9,4 @@ out/
 coverage/
 pnpm-lock.yaml
 **/CHANGELOG.md
+packages/fhir/tests/schema/fhir.schema.json

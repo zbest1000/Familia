@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+
+import { toBundle } from "../src/index.js";
+
+import * as fx from "./fixtures.js";
+import { expectValidR4 } from "./schema.js";
+
+import type { BundleInput } from "../src/index.js";
+
+const input: BundleInput = {
+  patientId: fx.PATIENT_ID,
+  patient: fx.patient,
+  conditions: [fx.condition],
+  medications: [fx.medication],
+  allergies: [fx.allergy],
+  immunizations: [fx.immunization],
+  encounters: [fx.encounter],
+  checkIns: [fx.checkIn],
+  timestamp: "2026-02-03T04:05:06.789Z",
+};
+
+function referencesIn(value: unknown): string[] {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, item]) =>
+    key === "reference" && typeof item === "string" ? [item] : referencesIn(item),
+  );
+}
+
+describe("toBundle", () => {
+  const bundle = toBundle(input);
+
+  it("is a valid collection with every record, the patient first", () => {
+    expectValidR4(bundle);
+    expect(bundle.type).toBe("collection");
+    expect(bundle.entry?.map((e) => e.resource?.resourceType)).toEqual([
+      "Patient",
+      "Condition",
+      "MedicationStatement",
+      "AllergyIntolerance",
+      "Immunization",
+      "Encounter",
+      "QuestionnaireResponse",
+    ]);
+  });
+
+  it("has unique fullUrls, and references that resolve inside the bundle", () => {
+    const urls = bundle.entry?.map((e) => e.fullUrl) ?? [];
+    expect(new Set(urls).size).toBe(7);
+    for (const entry of bundle.entry ?? []) {
+      const contained = (entry.resource as { contained?: Array<{ id: string }> }).contained ?? [];
+      const known = [...urls, ...contained.map((r) => `#${r.id}`)];
+      for (const reference of referencesIn(entry.resource)) expect(known).toContain(reference);
+    }
+    expect(referencesIn(bundle)).toContain(`urn:uuid:${fx.PATIENT_ID}`);
+  });
+
+  it("exports a person with no records", () => {
+    const empty = toBundle({ patientId: fx.PATIENT_ID, patient: fx.patient });
+    expectValidR4(empty);
+    expect(empty.entry).toHaveLength(1);
+    expect(empty).not.toHaveProperty("timestamp");
+  });
+
+  it("refuses two records with the same id", () => {
+    expect(() => toBundle({ ...input, conditions: [fx.condition, fx.condition] })).toThrow(
+      "same id",
+    );
+  });
+
+  it("refuses a record that belongs to someone else", () => {
+    const other = { ...fx.condition, profileId: "0b8f4c1e-5a53-4a53-9d3c-000000000000" };
+    expect(() => toBundle({ ...input, conditions: [other] })).toThrow("another profile");
+  });
+
+  it("refuses an id that cannot form a fullUrl", () => {
+    const record = { ...fx.condition, id: "1" };
+    expect(() => toBundle({ ...input, conditions: [record] })).toThrow("not a UUID");
+  });
+});

@@ -1,0 +1,169 @@
+import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
+import {
+  SNOMED,
+  UNKNOWN_CODING,
+  assertResourceType,
+  clean,
+  codeIn,
+  fromCode,
+  fromCodedConcept,
+  fromMeta,
+  fromNotes,
+  patientReference,
+  toCode,
+  toCodedConcept,
+  toMeta,
+  toNotes,
+} from "./elements.js";
+import { findLosses } from "./losses.js";
+
+import type { PatientRef } from "./elements.js";
+import type { Imported, MappingLoss } from "./losses.js";
+import type { RecordInput } from "./record.js";
+import type { Condition, PartialDate } from "@familia/domain";
+import type { Annotation, Coding, Condition as FhirCondition } from "fhir/r4";
+
+export type ConditionInput = RecordInput<Condition>;
+
+const CLINICAL = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+const VERIFICATION = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+const CATEGORY = "http://terminology.hl7.org/CodeSystem/condition-category";
+
+const STATUS_CODE: Record<Condition["status"], string | undefined> = {
+  active: "active",
+  resolved: "resolved",
+  in_remission: "remission",
+  unknown: undefined,
+};
+
+// FHIR defines recurrence and relapse as kinds of active. "Inactive" could mean
+// resolved or in remission, so it stays unknown.
+const STATUS_FROM_CODE: Record<string, Condition["status"]> = {
+  active: "active",
+  recurrence: "active",
+  relapse: "active",
+  remission: "in_remission",
+  resolved: "resolved",
+};
+
+const VERIFICATION_CODE: Record<Condition["verificationStatus"], string | undefined> = {
+  unconfirmed: "unconfirmed",
+  provisional: "provisional",
+  differential: "differential",
+  confirmed: "confirmed",
+  refuted: "refuted",
+  entered_in_error: "entered-in-error",
+  unknown: undefined,
+};
+
+const VERIFICATION_FROM_CODE: Record<string, Condition["verificationStatus"]> = {
+  unconfirmed: "unconfirmed",
+  provisional: "provisional",
+  differential: "differential",
+  confirmed: "confirmed",
+  refuted: "refuted",
+  "entered-in-error": "entered_in_error",
+};
+
+type Severity = NonNullable<Condition["severity"]>;
+
+const SEVERITY_CODING: Record<Severity, Coding> = {
+  mild: { system: SNOMED, code: "255604002", display: "Mild" },
+  moderate: { system: SNOMED, code: "6736007", display: "Moderate" },
+  severe: { system: SNOMED, code: "24484000", display: "Severe" },
+  unknown: UNKNOWN_CODING,
+};
+
+const SEVERITY_FROM_CODE: Record<string, Severity> = {
+  "255604002": "mild",
+  "6736007": "moderate",
+  "24484000": "severe",
+};
+
+// FHIR allows an end date only on a condition that has ended. For any other
+// status the date the user entered travels as a note, marked by its id.
+const RESOLVED_NOTE_ID = "resolved-date";
+const RESOLVED_NOTE_PREFIX = "Resolved date entered: ";
+
+export function toFhirCondition(record: Condition, ref: PatientRef): FhirCondition {
+  return clean({
+    ...build(record, ref),
+    id: record.id,
+    recordedDate: fromTimestamp(record.createdAt),
+  });
+}
+
+function build(input: ConditionInput, ref: PatientRef): FhirCondition {
+  const isError = input.verificationStatus === "entered_in_error";
+  const status = toCode(STATUS_CODE, input.status, "Condition.status");
+  const verification = toCode(
+    VERIFICATION_CODE,
+    input.verificationStatus,
+    "Condition.verificationStatus",
+  );
+  const resolved = fromPartialDate(input.resolved);
+  const hasEnded = !isError && (input.status === "resolved" || input.status === "in_remission");
+  const notes: Annotation[] = toNotes(input.notes);
+  if (resolved && !hasEnded) {
+    notes.push({ id: RESOLVED_NOTE_ID, text: `${RESOLVED_NOTE_PREFIX}${resolved}` });
+  }
+
+  return clean<FhirCondition>({
+    resourceType: "Condition",
+    meta: toMeta(input.sensitivity, "us-core-condition-problems-health-concerns"),
+    // FHIR forbids a clinical status on a record entered in error.
+    clinicalStatus:
+      status && !isError ? { coding: [{ system: CLINICAL, code: status }] } : undefined,
+    verificationStatus: verification
+      ? { coding: [{ system: VERIFICATION, code: verification }] }
+      : undefined,
+    category: [{ coding: [{ system: CATEGORY, code: "problem-list-item" }] }],
+    severity: input.severity
+      ? { coding: [toCode(SEVERITY_CODING, input.severity, "Condition.severity")] }
+      : undefined,
+    code: toCodedConcept(input),
+    subject: patientReference(ref),
+    onsetDateTime: fromPartialDate(input.onset),
+    abatementDateTime: hasEnded ? resolved : undefined,
+    note: notes,
+  });
+}
+
+export function fromFhirCondition(resource: FhirCondition): Imported<ConditionInput> {
+  assertResourceType(resource, "Condition");
+  const notes = resource.note ?? [];
+  const dateNote = notes.find((n) => readResolvedNote(n) !== null);
+  const input: ConditionInput = {
+    ...fromCodedConcept(resource.code),
+    status: fromCode(STATUS_FROM_CODE, codeIn(resource.clinicalStatus, CLINICAL)) ?? "unknown",
+    verificationStatus:
+      fromCode(VERIFICATION_FROM_CODE, codeIn(resource.verificationStatus, VERIFICATION)) ??
+      "unknown",
+    onset: toPartialDate(resource.onsetDateTime),
+    resolved:
+      toPartialDate(resource.abatementDateTime) ?? (dateNote ? readResolvedNote(dateNote) : null),
+    severity: readSeverity(resource),
+    sensitivity: fromMeta(resource.meta),
+    notes: fromNotes(notes.filter((n) => n !== dateNote)),
+  };
+
+  const losses: MappingLoss[] = findLosses(resource, build(input, { patientId: "" }), [
+    input.name,
+    ...notes.map((n) => n.text),
+  ]);
+  if (!input.name) losses.push({ path: "Condition.code", kind: "missing" });
+  if (input.verificationStatus === "entered_in_error") {
+    losses.push({ path: "Condition.verificationStatus", kind: "entered_in_error" });
+  }
+  return { ...input, losses };
+}
+
+function readResolvedNote(note: Annotation): PartialDate {
+  const isMarked = note.id === RESOLVED_NOTE_ID && note.text.startsWith(RESOLVED_NOTE_PREFIX);
+  return isMarked ? toPartialDate(note.text.slice(RESOLVED_NOTE_PREFIX.length)) : null;
+}
+
+function readSeverity({ severity }: FhirCondition): Condition["severity"] {
+  if (!severity) return null;
+  return fromCode(SEVERITY_FROM_CODE, codeIn(severity, SNOMED)) ?? "unknown";
+}
