@@ -118,7 +118,7 @@ Per [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md) recommendations:
 
 | Layer                   | Choice                                                                                                                  |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Mobile                  | React Native (RN 0.74+), TypeScript, Expo (managed workflow for MVP)                                                    |
+| Mobile                  | React Native (RN 0.86+), TypeScript, Expo (managed workflow for MVP)                                                    |
 | Web                     | Next.js 15, React 19, TypeScript, Tailwind, Radix UI / shadcn                                                           |
 | Backend                 | Node 22, NestJS, TypeScript, PostgreSQL via Prisma or Drizzle, Redis, BullMQ for jobs                                   |
 | Time-series             | TimescaleDB (Postgres extension)                                                                                        |
@@ -266,3 +266,10 @@ These are listed in [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md) but are also relev
 - Storybook vs Ladle for component stories (pick one Sprint 1)
 
 Decisions made early are easy to live with. Decisions delayed multiply.
+
+## Dependency exceptions
+
+Both live under `pnpm` in the root `package.json`. Review them at every Next.js upgrade.
+
+- `overrides: next>postcss`: Next 15.5 pins a postcss release with a known vulnerability. Remove the override once Next ships a patched one.
+- `packageExtensions: next`: adds `@types/react` as a peer, so the web app uses its own React types and not the phone app's.

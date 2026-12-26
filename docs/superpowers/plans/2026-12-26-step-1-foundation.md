@@ -6,13 +6,13 @@
 
 **Architecture:** Every user-data query runs inside one transaction that first sets the user ID, over a restricted Postgres role. Sign-in uses a second, narrow role. The web app uses an opaque cookie session through a same-origin path; mobile keeps bearer tokens. FHIR conversion lives in a pure shared package.
 
-**Tech Stack:** NestJS 10, Prisma 5.22, Postgres 16, Next.js 15.5 (upgraded from 14 in Task 1b), Vitest 2, Playwright, `otplib`, `ajv`, `@types/fhir`.
+**Tech Stack:** NestJS 11, Prisma 5.22, Postgres 16, Next.js 15.5 (upgraded from 14 in Task 1b), Vitest 2, Playwright, `otplib`, `ajv`, `@types/fhir`.
 
 **Spec:** `docs/superpowers/specs/2026-12-26-personal-health-core-design.md` (sections 6, 8, 9)
 
 ## Global Constraints
 
-- Node >= 20.10, pnpm 9.12.0. Internal package names stay `@familia/*`.
+- Node >= 22.15 (raised in Task 1b), pnpm 9.12.0. Internal package names stay `@familia/*`.
 - No sign-in codes, tokens, email bodies or health content in logs or audit metadata, except the local-development code setting in Task 5.
 - Missing user context fails closed: zero rows, never all rows.
 - Mobile code must keep compiling and signing in with bearer tokens.
