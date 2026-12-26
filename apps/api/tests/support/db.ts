@@ -119,6 +119,18 @@ export async function createUser(
   };
 }
 
+/** Waits until `count` queries in this database wait for a lock. For testing races. */
+export async function waitUntilBlocked(owner: PrismaClient, count: number): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const [row] = await owner.$queryRaw<{ waiting: number }[]>`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    if (row && row.waiting >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`fewer than ${count} queries are waiting for a lock`);
+}
+
 /** Removes anything this test run did not clean up itself. Returns the names. */
 export async function dropLeftoverTestDbs(): Promise<string[]> {
   const rows = await onServer(

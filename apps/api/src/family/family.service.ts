@@ -1,4 +1,4 @@
-import { POLICY_VERSION, presetScopes } from "@familia/consent-engine";
+import { POLICY_VERSION } from "@familia/consent-engine";
 import { invite as inviteFsm } from "@familia/state-machines";
 import {
   ConflictException,
@@ -185,12 +185,12 @@ export class FamilyService {
         throw new ForbiddenException("you can only remove your own relationships");
       }
       const otherId = rel.relatedUserId;
-      const [result] = await tx.$queryRaw<{ revoked: string[] | null }[]>`
+      const [result] = await tx.$queryRaw<{ revoked: { id: string; state: string }[] | null }[]>`
         SELECT app.remove_family_relationship(${rel.id}, ${inverseRelationship(rel.type)})
           AS revoked`;
       // It was removed since it was read above, for example by a double click.
       if (!result?.revoked) throw new NotFoundException();
-      const grantIds = result.revoked;
+      const grants = result.revoked;
 
       // Audit on the originating side.
       await this.audit.write(
@@ -201,21 +201,21 @@ export class FamilyService {
           targetUserId: otherId ?? meta.actorUserId,
           fromState: "active",
           toState: "removed",
-          metadata: { type: rel.type, cascadedGrants: grantIds.length },
+          metadata: { type: rel.type, cascadedGrants: grants.length },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
           clientIp: meta.clientIp ?? null,
         },
         tx,
       );
-      for (const grantId of grantIds) {
+      for (const grant of grants) {
         await this.audit.write(
           {
             eventType: "consent.revoked",
-            subjectId: grantId,
+            subjectId: grant.id,
             actorUserId: meta.actorUserId,
             targetUserId: otherId ?? meta.actorUserId,
-            fromState: "active",
+            fromState: grant.state,
             toState: "revoked",
             metadata: { reason: "relationship_removed" },
             policyVersion: POLICY_VERSION,
@@ -226,7 +226,7 @@ export class FamilyService {
         );
       }
 
-      return { ok: true, revokedGrants: grantIds.length };
+      return { ok: true, revokedGrants: grants.length };
     });
   }
 
@@ -275,10 +275,13 @@ export class FamilyService {
         throw new ConflictException(`cannot revoke from state ${inv.state}`);
       }
 
-      const updated = await tx.familyInvite.update({
-        where: { id: inviteId },
+      // Only from the state read above: if the invite was accepted in between,
+      // the other person has access, and the sender must not be told otherwise.
+      const { count } = await tx.familyInvite.updateMany({
+        where: { id: inviteId, state: inv.state },
         data: { state: next, revokedAt: new Date() },
       });
+      if (count === 0) throw new ConflictException("this invite was answered a moment ago");
 
       await this.audit.write(
         {
@@ -287,7 +290,7 @@ export class FamilyService {
           actorUserId: meta.actorUserId,
           targetUserId: meta.actorUserId,
           fromState: inv.state,
-          toState: updated.state,
+          toState: next,
           metadata: {},
           policyVersion: POLICY_VERSION,
           requestSource: "api",
@@ -295,7 +298,7 @@ export class FamilyService {
         },
         tx,
       );
-      return { state: updated.state };
+      return { state: next };
     });
   }
 
@@ -337,11 +340,10 @@ export class FamilyService {
       const acceptedRel = dto.acceptedRelationship ?? inv.proposedRelationship;
 
       // Both sides of the relationship, and the sender's consent grant to me.
-      const scopes = presetScopes(inv.proposedPreset as never);
       const [result] = await tx.$queryRaw<{ accepted: boolean }[]>`
         SELECT app.accept_family_invite(
           ${hashInviteToken(token)}, ${acceptedRel}, ${inverseRelationship(acceptedRel)},
-          ${scopes}, ${POLICY_VERSION}
+          ${POLICY_VERSION}
         ) AS accepted`;
       if (!result?.accepted) throw new ConflictException(NO_LONGER_OPEN);
 

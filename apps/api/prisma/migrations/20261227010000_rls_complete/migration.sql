@@ -16,6 +16,20 @@ CREATE POLICY consent_grant_grantor ON "ConsentGrant" TO familia_app
 CREATE POLICY consent_grant_recipient_select ON "ConsentGrant" FOR SELECT TO familia_app
   USING ("recipientUserId" = app.current_user_id());
 
+-- A policy sees only the new row, so it cannot stop the grantor from handing an
+-- existing grant to somebody else.
+CREATE FUNCTION app.keep_grant_recipient() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  RAISE EXCEPTION 'the recipient of a consent grant cannot be changed'
+    USING ERRCODE = 'check_violation';
+END;
+$$;
+CREATE TRIGGER consent_grant_keep_recipient BEFORE UPDATE ON "ConsentGrant"
+  FOR EACH ROW WHEN (NEW."recipientUserId" IS DISTINCT FROM OLD."recipientUserId")
+  EXECUTE FUNCTION app.keep_grant_recipient();
+
 -- ─── Family ───────────────────────────────────────────────────────────
 -- The person who holds the link uses the functions below instead.
 ALTER TABLE "FamilyInvite" ENABLE ROW LEVEL SECURITY;
@@ -36,8 +50,10 @@ CREATE POLICY profile_comanager_self ON "ProfileCoManager" FOR SELECT TO familia
   USING ("userId" = app.current_user_id());
 
 -- ─── Alerts ───────────────────────────────────────────────────────────
--- An alert can hold a private note, and may be sent anonymously, so recipients
--- do not see this row. app.received_alerts() gives them what the inbox shows.
+-- Only the sender sees these rows. An alert can hold a private note and may be
+-- anonymous, and the recipient's row says how the two are related, which can
+-- name the sender: most people have one spouse. app.received_alerts() gives the
+-- recipient what the inbox shows.
 ALTER TABLE "Alert" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY alert_sender ON "Alert" TO familia_app
   USING ("senderUserId" = app.current_user_id());
@@ -46,13 +62,10 @@ CREATE POLICY alert_sender ON "Alert" TO familia_app
 -- they find only my own alerts and relatives. Those policies do not refer back
 -- to this table, so there is no recursion.
 ALTER TABLE "AlertRecipient" ENABLE ROW LEVEL SECURITY;
-CREATE POLICY alert_recipient_select ON "AlertRecipient" FOR SELECT TO familia_app
-  USING (
-    "recipientUserId" = app.current_user_id()
-    OR EXISTS (SELECT 1 FROM "Alert" a WHERE a.id = "AlertRecipient"."alertId")
-  );
--- Being the recipient is not enough to add a row: that would let anyone add
--- themselves to another person's alert and read it.
+CREATE POLICY alert_recipient_sender_select ON "AlertRecipient" FOR SELECT TO familia_app
+  USING (EXISTS (SELECT 1 FROM "Alert" a WHERE a.id = "AlertRecipient"."alertId"));
+-- Recipients cannot add themselves to someone's alert, and senders reach only
+-- their own relatives.
 CREATE POLICY alert_recipient_sender_insert ON "AlertRecipient" FOR INSERT TO familia_app
   WITH CHECK (
     EXISTS (SELECT 1 FROM "Alert" a WHERE a.id = "AlertRecipient"."alertId")
@@ -63,11 +76,15 @@ CREATE POLICY alert_recipient_sender_insert ON "AlertRecipient" FOR INSERT TO fa
   );
 
 -- ─── Audit trail ──────────────────────────────────────────────────────
--- People read what was done to them, and write what they did. The grants allow
--- no role to change or remove an entry.
+-- People write what they did, and read here only what they did to themselves.
+-- They read what others did to them through app.audit_trail(), because a policy
+-- cannot hide a column: the row holds the other person's IP address, and who
+-- sent an anonymous alert. The grants allow no role to change or remove an entry.
 ALTER TABLE "AuditEntry" ENABLE ROW LEVEL SECURITY;
-CREATE POLICY audit_entry_target_select ON "AuditEntry" FOR SELECT TO familia_app
-  USING ("targetUserId" = app.current_user_id());
+CREATE POLICY audit_entry_self_select ON "AuditEntry" FOR SELECT TO familia_app
+  USING (
+    "targetUserId" = app.current_user_id() AND "actorUserId" = app.current_user_id()
+  );
 CREATE POLICY audit_entry_actor_insert ON "AuditEntry" FOR INSERT TO familia_app
   WITH CHECK ("actorUserId" = app.current_user_id());
 -- Sign-up, sign-in and sign-out are recorded before a user is set. They are
@@ -80,6 +97,30 @@ CREATE POLICY audit_entry_system_insert ON "AuditEntry" FOR INSERT TO familia_sy
 -- inside them: each one checks app.current_user_id() itself. Each has a fixed
 -- search_path and full table names, so a caller cannot swap in other tables.
 -- Prisma stores times without a zone, in UTC.
+
+-- What each preset shares. The same list as presetScopes() in
+-- packages/consent-engine, which a test compares it with. It is here so that the
+-- database, not the person accepting an invite, decides what they may see.
+CREATE FUNCTION app.preset_scopes(preset text) RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE preset
+    WHEN 'emergency' THEN ARRAY['emergency_profile']
+    WHEN 'care_bundle' THEN ARRAY[
+      'emergency_profile', 'encounters', 'labs', 'imaging', 'procedures', 'immunizations',
+      'dental', 'vision', 'wearables_aggregate', 'check_ins_aggregate', 'documents_general',
+      'conditions', 'medications', 'allergies'
+    ]
+    WHEN 'full_record' THEN ARRAY[
+      'emergency_profile', 'conditions', 'medications', 'allergies', 'immunizations',
+      'encounters', 'labs', 'procedures', 'imaging', 'dental', 'vision', 'lifestyle',
+      'wearables_aggregate', 'wearables_raw', 'documents_general', 'check_ins_aggregate',
+      'reproductive', 'sexual', 'controlled_substances', 'substance_use',
+      'family_relationship_status'
+    ]
+    ELSE ARRAY[]::text[]
+  END;
+$$;
 
 -- The invite for a token's hash. Needs the exact hash, so it cannot be used to
 -- list invites. The caller may be signed out, but some user ID must be set.
@@ -151,13 +192,11 @@ $$;
 -- access that the sender proposed. False if it was not open to me.
 --
 -- relationship is what I am to the sender, and inverse_relationship what the
--- sender is to me. preset_scopes are the scopes of the preset in the invite.
--- The API's own code supplies both, and the preset itself comes from the invite.
+-- sender is to me. What I may see comes from the invite, never from the caller.
 CREATE FUNCTION app.accept_family_invite(
   token_hash text,
   relationship text,
   inverse_relationship text,
-  preset_scopes text[],
   consent_terms_version text
 ) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -174,11 +213,11 @@ BEGIN
 
   INSERT INTO public."FamilyRelationship" (
     id, "userId", "relatedUserId", type, "biologicalLink", "biologicalConfidence", visibility,
-    "updatedAt"
+    "createdAt", "updatedAt"
   )
   SELECT gen_random_uuid()::text, side.user_id, side.related_id, side.type,
     invite."proposedBiologicalLink", invite."proposedBiologicalLink"::int, 'visible_to_family',
-    utc_now
+    utc_now, utc_now
   FROM (VALUES
     (invite."senderUserId", me, relationship),
     (me, invite."senderUserId", inverse_relationship)
@@ -188,10 +227,11 @@ BEGIN
   IF invite."proposedPreset" <> 'none' THEN
     INSERT INTO public."ConsentGrant" (
       id, "grantorUserId", "recipientUserId", preset, scopes, purposes, "consentTermsVersion",
-      "validFrom", state, "updatedAt"
+      "validFrom", state, "createdAt", "updatedAt"
     ) VALUES (
-      gen_random_uuid()::text, invite."senderUserId", me, invite."proposedPreset", preset_scopes,
-      ARRAY['read'], consent_terms_version, utc_now, 'active', utc_now
+      gen_random_uuid()::text, invite."senderUserId", me, invite."proposedPreset",
+      app.preset_scopes(invite."proposedPreset"), ARRAY['read'], consent_terms_version,
+      utc_now, 'active', utc_now, utc_now
     );
   END IF;
   RETURN true;
@@ -216,25 +256,36 @@ AS $$
     );
 $$;
 
--- Ends one of my relationships, for both people, and revokes every active grant
--- between us. Returns the IDs of those grants, or NULL, with nothing changed, if
--- the relationship is not mine.
+-- Ends one of my relationships, for both people, and revokes every grant between
+-- us that is not already over. Returns those grants, with the state each had, or
+-- NULL, with nothing changed, if the relationship is not mine or already gone.
 --
 -- inverse_type is what the other person calls the relationship. Two people can
 -- be related in more than one way: the others stay, but once I have none left,
 -- so does the other person.
 CREATE FUNCTION app.remove_family_relationship(relationship_id text, inverse_type text)
-RETURNS text[]
+RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   me text := app.current_user_id();
   other text;
-  revoked text[];
+  revoked jsonb;
 BEGIN
-  DELETE FROM public."FamilyRelationship"
-  WHERE id = relationship_id AND "userId" = me
-  RETURNING "relatedUserId" INTO other;
+  SELECT "relatedUserId" INTO other FROM public."FamilyRelationship"
+  WHERE id = relationship_id AND "userId" = me;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  -- Both people may do this at once. Locking in one order keeps each of them
+  -- from holding the row that the other waits for.
+  PERFORM 1 FROM public."FamilyRelationship"
+  WHERE ("userId" = me AND "relatedUserId" = other)
+    OR ("userId" = other AND "relatedUserId" = me)
+  ORDER BY id FOR UPDATE;
+
+  DELETE FROM public."FamilyRelationship" WHERE id = relationship_id AND "userId" = me;
   IF NOT FOUND THEN
     RETURN NULL;
   END IF;
@@ -249,34 +300,105 @@ BEGIN
       )
     );
 
-  WITH ended AS (
-    UPDATE public."ConsentGrant"
-    SET state = 'revoked', "updatedAt" = timezone('UTC', now())
-    WHERE state = 'active'
+  WITH between_us AS (
+    SELECT id, state FROM public."ConsentGrant"
+    WHERE state NOT IN ('expired', 'revoked', 'superseded', 'declined')
       AND (
         ("grantorUserId" = me AND "recipientUserId" = other)
         OR ("grantorUserId" = other AND "recipientUserId" = me)
       )
-    RETURNING id
+    ORDER BY id FOR UPDATE
+  ), ended AS (
+    UPDATE public."ConsentGrant" g
+    SET state = 'revoked', "updatedAt" = timezone('UTC', now())
+    FROM between_us
+    WHERE g.id = between_us.id
+    RETURNING g.id, between_us.state
   )
-  SELECT coalesce(array_agg(id), '{}') INTO revoked FROM ended;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'state', state)), '[]') INTO revoked
+  FROM ended;
   RETURN revoked;
 END;
 $$;
 
--- What the inbox shows of the alerts I received. It leaves out who sent them
--- and the private note.
-CREATE FUNCTION app.received_alerts(alert_ids text[])
-RETURNS TABLE (id text, type text, topic text, "disclosureMode" text, "sentAt" timestamp(3))
+-- What the inbox shows of the alerts I received, newest first. It leaves out who
+-- sent them, how we are related, and the private note.
+CREATE FUNCTION app.received_alerts(max_rows integer)
+RETURNS TABLE (
+  "alertId" text,
+  type text,
+  topic text,
+  "disclosureMode" text,
+  "sentAt" timestamp(3),
+  "renderedMessage" text,
+  state text,
+  "openedAt" timestamp(3),
+  "acknowledgedAt" timestamp(3)
+)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT a.id, a.type, a.topic, a."disclosureMode", a."sentAt"
-  FROM public."Alert" a
-  WHERE a.id = ANY (alert_ids)
-    AND EXISTS (
-      SELECT 1 FROM public."AlertRecipient" r
-      WHERE r."alertId" = a.id AND r."recipientUserId" = app.current_user_id()
-    );
+  SELECT a.id, a.type, a.topic, a."disclosureMode", a."sentAt", r."renderedMessage", r.state,
+    r."openedAt", r."acknowledgedAt"
+  FROM public."AlertRecipient" r JOIN public."Alert" a ON a.id = r."alertId"
+  WHERE r."recipientUserId" = app.current_user_id()
+  ORDER BY a."sentAt" DESC NULLS LAST, a.id
+  LIMIT max_rows;
+$$;
+
+-- Audit entries about me, newest first, starting after a given entry.
+--
+-- Another person's IP address is never shown. Who sent an alert is shown only if
+-- they chose to be identified; the details go too, as they say how we are
+-- related. If the alert is gone, its sender stays hidden.
+CREATE FUNCTION app.audit_trail(
+  only_by_me boolean,
+  only_event_type text,
+  after_event_id text,
+  max_rows integer
+) RETURNS TABLE (
+  "eventId" text,
+  "eventType" text,
+  "subjectId" text,
+  "actorUserId" text,
+  "targetUserId" text,
+  "fromState" text,
+  "toState" text,
+  metadata jsonb,
+  "policyVersion" text,
+  "requestSource" text,
+  "clientIp" text,
+  "createdAt" timestamp(3)
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT e."eventId", e."eventType", e."subjectId",
+    CASE WHEN NOT hidden.sender THEN e."actorUserId" END,
+    e."targetUserId", e."fromState", e."toState",
+    CASE WHEN hidden.sender THEN '{}' ELSE e.metadata END,
+    e."policyVersion", e."requestSource",
+    CASE WHEN e."actorUserId" = app.current_user_id() THEN e."clientIp" END,
+    e."createdAt"
+  FROM public."AuditEntry" e
+  CROSS JOIN LATERAL (
+    SELECT e."eventType" LIKE 'alert.%'
+      AND e."actorUserId" IS DISTINCT FROM app.current_user_id()
+      AND NOT EXISTS (
+        SELECT 1 FROM public."Alert" a
+        WHERE a.id = e."subjectId" AND a."disclosureMode" = 'identified'
+      ) AS sender
+  ) hidden
+  WHERE e."targetUserId" = app.current_user_id()
+    AND (NOT only_by_me OR e."actorUserId" = app.current_user_id())
+    AND (only_event_type IS NULL OR e."eventType" = only_event_type)
+    AND (
+      after_event_id IS NULL
+      OR (e."createdAt", e."eventId") < (
+        SELECT c."createdAt", c."eventId" FROM public."AuditEntry" c
+        WHERE c."eventId" = after_event_id AND c."targetUserId" = app.current_user_id()
+      )
+    )
+  ORDER BY e."createdAt" DESC, e."eventId" DESC
+  LIMIT max_rows;
 $$;
 
 -- Marks an alert that I received as read. Returns its state before that, or
@@ -309,18 +431,20 @@ REVOKE EXECUTE ON FUNCTION
   app.find_family_invite(text),
   app.close_family_invite(text, text),
   app.decline_family_invite(text),
-  app.accept_family_invite(text, text, text, text[], text),
+  app.accept_family_invite(text, text, text, text),
   app.relatives(),
   app.remove_family_relationship(text, text),
-  app.received_alerts(text[]),
+  app.received_alerts(integer),
+  app.audit_trail(boolean, text, text, integer),
   app.acknowledge_alert(text)
 FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   app.find_family_invite(text),
   app.decline_family_invite(text),
-  app.accept_family_invite(text, text, text, text[], text),
+  app.accept_family_invite(text, text, text, text),
   app.relatives(),
   app.remove_family_relationship(text, text),
-  app.received_alerts(text[]),
+  app.received_alerts(integer),
+  app.audit_trail(boolean, text, text, integer),
   app.acknowledge_alert(text)
 TO familia_app;

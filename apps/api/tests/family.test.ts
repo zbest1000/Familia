@@ -1,13 +1,14 @@
 // The family flows over HTTP, with the restricted database users.
 
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UserDbService } from "../src/common/user-db.service";
 import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, createUser, type TestDb } from "./support/db";
+import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -196,4 +197,107 @@ it("lets only one of two people use the same link", async () => {
       where: { userId: sender.userId, relatedUserId: { in: people.map((p) => p.userId) } },
     }),
   ).toBe(1);
+});
+
+it("does not tell the sender an invite was revoked when it was accepted just before", async () => {
+  const guest = await createUser(db, "guest@example.com");
+  const body = { proposedRelationship: "cousin", proposedPreset: "emergency" };
+  const { id, token } = (await as(sender, "post", "/family/invites").send(body).expect(201)).body;
+
+  // The guest has accepted, but the change is not saved yet when the sender revokes.
+  const { revoke } = await owner.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.current_user_id', ${guest.userId}, true)`;
+    const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
+      SELECT app.accept_family_invite("tokenHash", 'cousin', 'cousin', 'test') AS ok
+      FROM "FamilyInvite" WHERE id = ${id}`;
+    expect(row?.ok).toBe(true);
+    const revoke = as(sender, "delete", `/family/invites/${id}`).then((res) => res.status);
+    await waitUntilBlocked(owner, 1);
+    return { revoke };
+  });
+  expect(await revoke).toBe(409);
+  expect((await owner.familyInvite.findUniqueOrThrow({ where: { id } })).state).toBe("accepted");
+  expect(await owner.auditEntry.count({ where: { subjectId: id, toState: "revoked" } })).toBe(0);
+  await as(guest, "post", `/family/invites/by-token/${token}/accept`).expect(404);
+});
+
+describe("an anonymous alert", () => {
+  const IP = "203.0.113.7";
+  let spouse: TestUser;
+  let alertId: string;
+  /** Anything that gives the sender away. */
+  let secrets: RegExp;
+
+  beforeAll(async () => {
+    const anonymous = await createUser(db, "anonymous@example.com");
+    spouse = await createUser(db, "recipient@example.com");
+    const { userId } = anonymous;
+    secrets = new RegExp(`${userId}|Quillon|${IP.replaceAll(".", "\\.")}|spouse|care, planning`);
+    await owner.user.update({ where: { id: userId }, data: { firstName: "Quillon" } });
+    await owner.familyRelationship.createMany({
+      data: [
+        { userId, relatedUserId: spouse.userId, type: "spouse" },
+        { userId: spouse.userId, relatedUserId: userId, type: "spouse" },
+      ],
+    });
+    const add = vi
+      .spyOn(app.get<Queue>(NOTIFIER_QUEUE_TOKEN, { strict: false }), "add")
+      .mockResolvedValue({} as never);
+    add.mockClear();
+    const sent = await as(anonymous, "post", "/family/alerts")
+      .set("X-Forwarded-For", IP)
+      .send({
+        type: "general_health_update",
+        topic: "Checkup",
+        personalNote: "Quillon here",
+        recipientUserIds: [spouse.userId],
+        disclosureMode: "anonymous",
+      })
+      .expect(201);
+    alertId = sent.body.id;
+    // The push message.
+    expect(add).toHaveBeenCalledOnce();
+    expect(JSON.stringify(add.mock.calls)).not.toMatch(secrets);
+
+    // The identity is kept for the record.
+    expect(
+      await owner.auditEntry.findFirst({
+        where: { subjectId: alertId, targetUserId: spouse.userId },
+      }),
+    ).toMatchObject({ actorUserId: userId, clientIp: IP });
+  });
+
+  it("does not tell the recipient who sent it through the API", async () => {
+    const inbox = await as(spouse, "get", "/family/alerts/inbox").expect(200);
+    expect(inbox.body).toEqual([expect.objectContaining({ alertId })]);
+    expect(inbox.text).not.toMatch(secrets);
+
+    await as(spouse, "post", `/family/alerts/${alertId}/ack`).expect(201);
+    const all = await as(spouse, "get", "/audit").expect(200);
+    expect(all.body.items).toHaveLength(2); // delivered and acknowledged
+    const first = all.body.items[0].eventId;
+    for (const query of ["", "?scope=by_me", "?eventType=alert.delivered", `?cursor=${first}`]) {
+      const page = await as(spouse, "get", `/audit${query}`).expect(200);
+      expect(page.body.items.length).toBeGreaterThan(0);
+      expect(page.text).not.toMatch(secrets);
+    }
+  });
+
+  it("does not tell the recipient who sent it through the database", async () => {
+    // Where the recipient may see their own relative, whoever sent the alert.
+    const family: string[] = ["FamilyRelationship"];
+    const forbidden: string[] = ["AuthChallenge", "Session"];
+    const read = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
+      app.get(UserDbService).run(spouse.userId, fn);
+    for (const model of Object.values(Prisma.ModelName)) {
+      if (family.includes(model) || forbidden.includes(model)) continue;
+      const rows = await read((tx) => tx.$queryRawUnsafe(`SELECT * FROM "${model}"`));
+      expect(JSON.stringify(rows), model).not.toMatch(secrets);
+    }
+    for (const call of ["received_alerts(50)", "audit_trail(false, NULL, NULL, 50)"]) {
+      const rows = await read((tx) => tx.$queryRawUnsafe<object[]>(`SELECT * FROM app.${call}`));
+      expect(rows.length).toBeGreaterThan(0);
+      expect(JSON.stringify(rows), call).not.toMatch(secrets);
+    }
+  });
 });

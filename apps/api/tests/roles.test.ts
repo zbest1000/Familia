@@ -193,6 +193,7 @@ it("gives the sign-in role policies only for the actions it uses", async () => {
     SELECT tablename AS table, cmd AS action FROM pg_policies
     WHERE roles = ARRAY['familia_system']::name[] ORDER BY tablename, cmd`;
   expect(rows.map((r) => `${r.table} ${r.action}`)).toEqual([
+    "AuditEntry INSERT",
     "AuthChallenge INSERT",
     "AuthChallenge SELECT",
     "AuthChallenge UPDATE",

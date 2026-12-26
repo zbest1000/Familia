@@ -25,13 +25,17 @@ import type {
 import type { Prisma } from "@prisma/client";
 import type { Queue } from "bullmq";
 
-/** What app.received_alerts() tells a recipient about an alert. */
+/** What app.received_alerts() tells a recipient. Never who sent it, or how they are related. */
 type ReceivedAlert = {
-  id: string;
+  alertId: string;
   type: string;
   topic: string;
   disclosureMode: string;
   sentAt: Date | null;
+  renderedMessage: string;
+  state: string;
+  openedAt: Date | null;
+  acknowledgedAt: Date | null;
 };
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
@@ -226,35 +230,10 @@ export class AlertsService {
   }
 
   async inbox(meta: ReqMeta) {
-    return this.db.run(meta.actorUserId, async (tx) => {
-      const rows = await tx.alertRecipient.findMany({
-        where: { recipientUserId: meta.actorUserId },
-        orderBy: { id: "desc" },
-        take: 50,
-      });
-      // Recipients cannot read the sender's alert itself, only this part of it.
-      const alerts = await tx.$queryRaw<ReceivedAlert[]>`
-        SELECT * FROM app.received_alerts(${rows.map((r) => r.alertId)})`;
-      const byId = new Map(alerts.map((alert) => [alert.id, alert]));
-
-      return rows.flatMap((r) => {
-        const alert = byId.get(r.alertId);
-        if (!alert) return []; // deleted between the two queries
-        return {
-          alertId: r.alertId,
-          type: alert.type,
-          topic: alert.topic,
-          disclosureMode: alert.disclosureMode,
-          sentAt: alert.sentAt,
-          relationshipClass: r.relationshipClass,
-          messageVariantKey: r.messageVariantKey,
-          renderedMessage: r.renderedMessage,
-          state: r.state,
-          openedAt: r.openedAt,
-          acknowledgedAt: r.acknowledgedAt,
-        };
-      });
-    });
+    return this.db.run(
+      meta.actorUserId,
+      (tx) => tx.$queryRaw<ReceivedAlert[]>`SELECT * FROM app.received_alerts(50)`,
+    );
   }
 
   // Shared planner used by both preview() and send(). Looks up relationships,
@@ -281,7 +260,11 @@ export class AlertsService {
       if (!rel) return { rid, error: "no_relationship" as const };
       if (rel.doNotAlert) return { rid, error: "muted" as const };
       const cls = relationshipClassFor(rel.type as RelationshipType, rel.biologicalLink);
-      const variant = selectMessageVariant(dto.type as AlertType, cls);
+      // Some messages are worded for a spouse, caregiver or child, which would
+      // tell the recipient who an anonymous alert is from.
+      const messageClass =
+        dto.disclosureMode === "anonymous" && cls !== "biological_genetic" ? "general_family" : cls;
+      const variant = selectMessageVariant(dto.type as AlertType, messageClass);
       const senderLabel =
         dto.disclosureMode === "anonymous"
           ? "A family member"

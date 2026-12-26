@@ -3,12 +3,15 @@
 
 import { randomUUID } from "node:crypto";
 
+import { presetScopes } from "@familia/consent-engine";
+import { ConsentScope, ConsentState, Preset } from "@familia/domain";
+import { consent } from "@familia/state-machines";
 import { ConfigService } from "@nestjs/config";
 import { type Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { UserDbService } from "../../src/common/user-db.service";
-import { createTestDb, createUser, type TestDb } from "../support/db";
+import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "../support/db";
 
 type Tx = Prisma.TransactionClient;
 
@@ -51,8 +54,12 @@ async function relate(userId: string, relatedUserId: string, type = "cousin"): P
   return (await owner.familyRelationship.create({ data: { userId, relatedUserId, type } })).id;
 }
 
-async function grant(grantorUserId: string, recipientUserId: string): Promise<string> {
-  const data = { preset: "emergency", consentTermsVersion: "test", state: "active" };
+async function grant(
+  grantorUserId: string,
+  recipientUserId: string,
+  state = "active",
+): Promise<string> {
+  const data = { preset: "emergency", consentTermsVersion: "test", state };
   const created = await owner.consentGrant.create({
     data: { ...data, grantorUserId, recipientUserId, scopes: ["emergency_profile"] },
   });
@@ -100,6 +107,7 @@ describe("functions that run as the owner", () => {
     expect(functions.map(({ name, roles }) => [name, ...roles])).toEqual([
       ["accept_family_invite", "familia_app"],
       ["acknowledge_alert", "familia_app"],
+      ["audit_trail", "familia_app"],
       ["close_family_invite"], // only the other functions run it
       ["decline_family_invite", "familia_app"],
       ["find_family_invite", "familia_app"],
@@ -136,7 +144,7 @@ describe("invites", () => {
   const accept = async (tx: Tx, tokenHash: string) => {
     const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
       SELECT app.accept_family_invite(
-        ${tokenHash}, 'cousin', 'cousin', ARRAY['emergency_profile'], 'test') AS ok`;
+        ${tokenHash}, 'cousin', 'cousin', 'test') AS ok`;
     return row?.ok;
   };
   const decline = async (tx: Tx, tokenHash: string) => {
@@ -164,6 +172,33 @@ describe("invites", () => {
     } finally {
       await client.$disconnect();
     }
+  });
+
+  it("share what the sender chose, and nothing that the person accepting asks for", async () => {
+    // Every version of the function, so that an older one cannot be left behind.
+    const versions = await owner.$queryRaw<{ args: string }[]>`
+      SELECT pg_get_function_identity_arguments(oid) AS args FROM pg_proc
+      WHERE proname = 'accept_family_invite'`;
+    expect(versions.map((v) => v.args)).toEqual([
+      "token_hash text, relationship text, inverse_relationship text, consent_terms_version text",
+    ]);
+    expect(await as(stranger, (tx) => accept(tx, hash))).toBe(true);
+    const mine = { where: { recipientUserId: stranger } };
+    const wider = { scopes: ConsentScope.options, state: "active" };
+    const changed = await as(stranger, (tx) =>
+      tx.consentGrant.updateMany({ ...mine, data: wider }),
+    );
+    expect(changed.count).toBe(0);
+    const given = await owner.consentGrant.findMany(mine);
+    expect(given.map((g) => [g.grantorUserId, g.preset, g.scopes])).toEqual([
+      [me, "emergency", ["emergency_profile"]],
+    ]);
+  });
+
+  it.each(Preset.options)("know the same scopes for '%s' as the consent engine", async (preset) => {
+    const [row] = await owner.$queryRaw<{ scopes: string[] }[]>`
+      SELECT app.preset_scopes(${preset}) AS scopes`;
+    expect(row?.scopes).toEqual(presetScopes(preset));
   });
 
   it("cannot be answered by the sender, too late, or twice", async () => {
@@ -223,13 +258,32 @@ describe("removing a relationship", () => {
   const remove = async (userId: string, id: string, inverse = "cousin") => {
     const [row] = await as(
       userId,
-      (tx) => tx.$queryRaw<{ revoked: string[] | null }[]>`
+      (tx) => tx.$queryRaw<{ revoked: { id: string; state: string }[] | null }[]>`
         SELECT app.remove_family_relationship(${id}, ${inverse}) AS revoked`,
     );
     return row?.revoked;
   };
   const relationshipsBetweenUs = () =>
     owner.familyRelationship.count({ where: { userId: { in: [me, relative] } } });
+
+  /** Locks a row until the returned function is called. */
+  async function holdRelationship(id: string): Promise<() => Promise<void>> {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let done: Promise<void> = Promise.resolve();
+    await new Promise<void>((locked, reject) => {
+      done = owner.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "FamilyRelationship" WHERE id = ${id} FOR UPDATE`;
+        locked();
+        await released;
+      });
+      done.catch(reject);
+    });
+    return async () => {
+      release();
+      await done;
+    };
+  }
 
   it("is refused to anyone but its owner, even the relative it names", async () => {
     await grant(me, relative);
@@ -245,10 +299,48 @@ describe("removing a relationship", () => {
     const between = [await grant(me, relative), await grant(relative, me)];
     const other = await grant(me, stranger);
     const revoked = await remove(me, myRelationshipId);
-    expect(revoked?.sort()).toEqual(between.sort());
+    expect(revoked?.map((g) => g.id).sort()).toEqual(between.sort());
     expect(await relationshipsBetweenUs()).toBe(0);
     const { state } = await owner.consentGrant.findUniqueOrThrow({ where: { id: other } });
     expect(state).toBe("active");
+  });
+
+  it("revokes every grant that is not already over", async () => {
+    const states = new Map<string, string>();
+    for (const state of ConsentState.options) states.set(await grant(relative, me, state), state);
+    const open = [...states].filter(
+      ([, state]) => !consent.TERMINAL_CONSENT_STATES.has(state as never),
+    );
+    expect(open.map(([, state]) => state)).toEqual(["proposed", "active", "paused"]);
+
+    const revoked = await remove(me, myRelationshipId);
+    expect(new Map(revoked?.map((g) => [g.id, g.state]))).toEqual(new Map(open));
+    for (const [id, state] of states) {
+      const now = await owner.consentGrant.findUniqueOrThrow({ where: { id } });
+      expect(now.state).toBe(
+        consent.TERMINAL_CONSENT_STATES.has(state as never) ? state : "revoked",
+      );
+    }
+  });
+
+  it("works when both people do it at the same moment", async () => {
+    const mine = myRelationshipId;
+    const { id: theirs } = await owner.familyRelationship.findFirstOrThrow({
+      where: { userId: relative },
+    });
+    // Let each person take their own row before either reaches the other's. If
+    // they locked the rows in that order, each would then wait for the other.
+    const releaseMine = await holdRelationship(mine);
+    const releaseTheirs = await holdRelationship(theirs);
+    const both = Promise.allSettled([remove(me, mine), remove(relative, theirs)]);
+    await waitUntilBlocked(owner, 2);
+    await releaseMine();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await releaseTheirs();
+
+    const results = await both;
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(await relationshipsBetweenUs()).toBe(0);
   });
 
   it("keeps a second relationship, and removes everything with the last one", async () => {
@@ -263,8 +355,8 @@ describe("removing a relationship", () => {
 });
 
 describe("alerts", () => {
-  const received = (userId: string, alertId: string) =>
-    as(userId, (tx) => tx.$queryRaw<object[]>`SELECT * FROM app.received_alerts(${[alertId]})`);
+  const received = (userId: string) =>
+    as(userId, (tx) => tx.$queryRaw<object[]>`SELECT * FROM app.received_alerts(50)`);
   const acknowledge = async (userId: string, alertId: string) => {
     const [row] = await as(
       userId,
@@ -276,17 +368,23 @@ describe("alerts", () => {
 
   it("show a recipient the topic, but not the sender or the private note", async () => {
     const id = await sendAlert(me, relative);
-    expect(await received(relative, id)).toEqual([
+    expect(await received(relative)).toEqual([
       {
-        id,
+        alertId: id,
         type: "general_health_update",
         topic: "Topic",
         disclosureMode: "anonymous",
         sentAt: null,
+        renderedMessage: "Message",
+        state: "delivered",
+        openedAt: null,
+        acknowledgedAt: null,
       },
     ]);
     expect(await as(relative, (tx) => tx.alert.findMany())).toEqual([]);
-    expect(await received(stranger, id)).toEqual([]);
+    // This row says how the sender is related to them.
+    expect(await as(relative, (tx) => tx.alertRecipient.findMany())).toEqual([]);
+    expect(await received(stranger)).toEqual([]);
   });
 
   it("can be acknowledged by the recipient only", async () => {
@@ -327,7 +425,7 @@ describe("alerts", () => {
       tx.alertRecipient.updateMany({ data: { alertId: secret } }),
     );
     expect(redirect.count).toBe(0);
-    expect(await received(stranger, secret)).toEqual([]);
+    expect(await received(stranger)).toHaveLength(1); // the one sent to them;
   });
 });
 
@@ -341,6 +439,14 @@ it("lets the recipient of a consent grant read it, but not change it", async () 
   expect((await as(me, (tx) => tx.consentGrant.updateMany({ where, data }))).count).toBe(1);
 });
 
+it("does not let the grantor hand an existing consent grant to someone else", async () => {
+  const id = await grant(me, relative);
+  const handOver = as(me, (tx) =>
+    tx.consentGrant.update({ where: { id }, data: { recipientUserId: stranger } }),
+  );
+  await expect(handOver).rejects.toThrow("recipient of a consent grant cannot be changed");
+});
+
 it("does not let someone make themselves co-manager of another profile", async () => {
   const { id: profileId } = await owner.profile.findFirstOrThrow({ where: { ownerUserId: me } });
   const attempt = as(stranger, (tx) =>
@@ -351,22 +457,72 @@ it("does not let someone make themselves co-manager of another profile", async (
   await expect(attempt).rejects.toThrow(REFUSED);
 });
 
-it("shows audit entries to the target, and records only the real actor", async () => {
-  const entry = (actorUserId: string, targetUserId: string) => ({
-    eventType: "consent.access_evaluated",
-    subjectId: "test",
+describe("the audit trail", () => {
+  type Trail = { actorUserId: string | null; clientIp: string | null; metadata: object }[];
+  const trail = (userId: string, onlyByMe = false) =>
+    as(
+      userId,
+      (tx) => tx.$queryRaw<Trail>`SELECT * FROM app.audit_trail(${onlyByMe}, NULL, NULL, 50)`,
+    );
+  const entry = (actorUserId: string, targetUserId: string, subjectId = "test") => ({
+    eventType: subjectId === "test" ? "consent.access_evaluated" : "alert.delivered",
+    subjectId,
     actorUserId,
     targetUserId,
-    metadata: {},
+    metadata: { relationshipClass: "spouse_partner" },
     policyVersion: "test",
     requestSource: "test",
+    clientIp: "203.0.113.7",
   });
-  await as(stranger, (tx) => tx.auditEntry.createMany({ data: entry(stranger, me) }));
-  expect(await as(me, (tx) => tx.auditEntry.count())).toBe(1);
-  expect(await as(stranger, (tx) => tx.auditEntry.count())).toBe(0);
 
-  const forged = as(stranger, (tx) => tx.auditEntry.createMany({ data: entry(me, me) }));
-  await expect(forged).rejects.toThrow(REFUSED);
+  it("shows the target who did something, but not from which address", async () => {
+    await as(stranger, (tx) => tx.auditEntry.createMany({ data: entry(stranger, me) }));
+    expect(await trail(me)).toEqual([
+      expect.objectContaining({ actorUserId: stranger, clientIp: null }),
+    ]);
+    expect(await trail(me, true)).toEqual([]);
+    expect(await trail(stranger)).toEqual([]);
+    // Not through the table either, which would show the address.
+    expect(await as(me, (tx) => tx.auditEntry.count())).toBe(0);
+    expect(await as(stranger, (tx) => tx.auditEntry.count())).toBe(0);
+  });
+
+  it("shows people their own address", async () => {
+    await as(me, (tx) => tx.auditEntry.createMany({ data: entry(me, me) }));
+    const own = [expect.objectContaining({ actorUserId: me, clientIp: "203.0.113.7" })];
+    expect(await trail(me)).toEqual(own);
+    expect(await trail(me, true)).toEqual(own);
+  });
+
+  it.each([
+    ["anonymous", true],
+    ["relationship_only", true],
+    ["partial", true],
+    ["identified", false],
+  ])("for an alert sent as '%s', hides the sender: %s", async (disclosureMode, hidden) => {
+    const id = await sendAlert(me, relative);
+    await owner.alert.update({ where: { id }, data: { disclosureMode } });
+    await as(me, (tx) => tx.auditEntry.createMany({ data: entry(me, relative, id) }));
+    const [seen] = await trail(relative);
+    expect(seen).toMatchObject(
+      hidden
+        ? { actorUserId: null, metadata: {}, clientIp: null }
+        : { actorUserId: me, metadata: { relationshipClass: "spouse_partner" }, clientIp: null },
+    );
+    // The stored entry keeps everything.
+    expect(await owner.auditEntry.findFirst({ where: { subjectId: id } })).toMatchObject({
+      actorUserId: me,
+      clientIp: "203.0.113.7",
+    });
+    // Deleting the alert must not reveal who sent it.
+    await owner.alert.delete({ where: { id } });
+    expect((await trail(relative))[0]?.actorUserId).toBeNull();
+  });
+
+  it("records only the real actor", async () => {
+    const forged = as(stranger, (tx) => tx.auditEntry.createMany({ data: entry(me, me) }));
+    await expect(forged).rejects.toThrow(REFUSED);
+  });
 });
 
 it("keeps the sign-in user out of the audit trail, except to add entries", async () => {

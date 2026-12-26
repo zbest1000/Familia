@@ -15,7 +15,7 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 
 - A signed-in user: `UserDbService.run(userId, (tx) => …)`. It is the only way to query. Row-level security limits each query to that user's rows, and no user means no rows.
 - Steps that involve another person's rows, such as accepting an invite or reading a relative's name: a function in the `app` schema (`SELECT … FROM app.relatives()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
-- A new table needs a fixture, and a new route with an `:id` needs a line, in `tests/invariants/isolation.test.ts`. The tests fail until both are there.
+- The tests in `tests/invariants` fail until every new table has a fixture, every new or changed policy is in the reviewed list, and every route that takes an ID, a query or a body has an entry. A new ID field in an existing query or body is not noticed, so add its check by hand.
 - Before a user is known (`auth/`) and the readiness check (`health/`): `SystemDbService`. ESLint and Nest modules keep it out of the rest of the API.
 - The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to.
 - Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
