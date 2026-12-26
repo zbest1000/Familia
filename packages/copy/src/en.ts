@@ -89,6 +89,13 @@ export const en = {
   "empty.wearables":
     "No connected devices yet. We can pull data from Apple Health, Google Health Connect, and more.",
 
+  // Audit log
+  "audit.intro": "Every read of your data, every share, every change.",
+  "audit.aboutMe": "Everything about my data",
+  "audit.byMe": "What I did with my own data",
+  "audit.byMeNote":
+    "Only what you did with your own data. When you do something that involves someone else, like accepting their invite, it's in their log, not here.",
+
   // Privacy promise
   "promise.title": "Three things we promise.",
   "promise.line1": "Your data is encrypted and only you decide who sees it.",

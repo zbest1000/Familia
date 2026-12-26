@@ -98,9 +98,9 @@ export default function FamilyPage() {
     }
   }
 
-  async function onSendAlert(e: FormEvent, recipientId: string) {
+  async function onSendAlert(e: FormEvent, recipientId: string | undefined) {
     e.preventDefault();
-    if (!alertTopic.trim()) return;
+    if (!recipientId || !alertTopic.trim()) return;
     setAlertBusy(true);
     setAlertResult(null);
     try {
@@ -191,12 +191,14 @@ export default function FamilyPage() {
                   ) : null}
                 </div>
                 <div className="flex gap-2">
+                  {/* Nobody to alert if the other person is no longer linked to this one. */}
                   <button
+                    disabled={!r.relatedUser}
                     onClick={() => {
                       setShowAlertFor(showAlertFor === r.id ? null : r.id);
                       setAlertResult(null);
                     }}
-                    className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
                   >
                     {showAlertFor === r.id ? "Cancel" : "Send alert"}
                   </button>
@@ -211,7 +213,7 @@ export default function FamilyPage() {
 
               {showAlertFor === r.id ? (
                 <form
-                  onSubmit={(e) => onSendAlert(e, r.relatedUser!.id)}
+                  onSubmit={(e) => onSendAlert(e, r.relatedUser?.id)}
                   className="mt-3 flex flex-col gap-2"
                 >
                   <select

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -53,7 +54,7 @@ export default function AuditPage() {
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        Every read of your data, every share, every change. Nothing is hidden.
+        {t("en", "audit.intro")}
       </Text>
 
       <div className="mt-4 flex gap-2 text-sm">
@@ -65,7 +66,7 @@ export default function AuditPage() {
               : "border border-zinc-300 dark:border-zinc-700"
           }`}
         >
-          About my data (privacy view)
+          {t("en", "audit.aboutMe")}
         </button>
         <button
           onClick={() => setScope("by_me")}
@@ -75,9 +76,14 @@ export default function AuditPage() {
               : "border border-zinc-300 dark:border-zinc-700"
           }`}
         >
-          What I did (transparency view)
+          {t("en", "audit.byMe")}
         </button>
       </div>
+      {scope === "by_me" ? (
+        <Text emphasis="secondary" className="mt-3 text-sm">
+          {t("en", "audit.byMeNote")}
+        </Text>
+      ) : null}
 
       {error ? (
         <Card className="mt-6">

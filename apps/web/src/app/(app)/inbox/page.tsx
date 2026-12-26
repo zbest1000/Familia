@@ -12,8 +12,6 @@ type InboxItem = {
   topic: string;
   disclosureMode: string;
   sentAt: string | null;
-  relationshipClass: string;
-  messageVariantKey: string;
   renderedMessage: string;
   state: string;
   openedAt: string | null;
@@ -106,7 +104,7 @@ export default function InboxPage() {
               </div>
               <Text className="mt-2">{it.renderedMessage}</Text>
               <Text emphasis="tertiary" className="mt-2 text-xs">
-                Variant: <code>{it.messageVariantKey}</code> · status: {it.state}
+                Status: {it.state}
               </Text>
               {it.state !== "acknowledged" ? (
                 <button
