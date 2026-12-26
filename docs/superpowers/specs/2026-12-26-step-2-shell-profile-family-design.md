@@ -73,11 +73,12 @@ Two stages with visible progress: **Your account** (steps 1 to 4) and **Your hea
 - The account is created when step 3 is accepted, not before **[call]**. Until then only the confirmed email exists, and it expires after 30 minutes. Leaving earlier leaves nothing behind.
 - **Under 18:** the app says that it is for adults for now, and saves nothing. The date cannot be changed within the same sign-up. The question is neutral: it does not hint at the age needed.
 - **Country:** the full list. Only countries on the allowed list can sign up, starting with the US. For others the app says it is not open there yet, and saves nothing. It is prefilled from nothing; the person chooses.
-- **Country later:** can be changed in Me to any country, because people move and travel **[call]**. It sets date format and usual units, and replaces the fixed `us` region in the FHIR mapping. Units can be changed separately. Stored values are never converted.
-- **Consent** is stored per kind with its version and time. A new version is asked again at next sign-in. Texts are marked as drafts until a privacy lawyer has approved them, and production refuses to start with a draft text.
-- **Withdrawing** health data consent, in Me, takes one step and a confirmation. Health screens close, nothing new can be saved, and the person leaves their families. They can agree again, or ask for deletion. Deletion itself arrives in step 6 and must exist before real users.
+- **Country later:** can be changed in Me to any country, because people move and travel **[call]**. It sets date format and usual units, and replaces the fixed `us` region in the FHIR mapping. Units can be changed separately. Stored values are never converted. The allowed list is checked once, when the account is completed: someone who moves later keeps their records.
+- **Consent** is stored per kind with its version and time. Each new version is marked as needing agreement again or not. If it does, the API says so at once and the website shows that step on the next request, without signing the person out; the phone app sends them to the website. Other changes only show a notice. Texts are marked as drafts until a privacy lawyer has approved them. The app refuses to start with a draft outside development, except with one explicit "testers only, made-up data" setting, which shows a permanent banner and is never set in the production configuration.
+- **Withdrawing** health data consent, in Me, takes one step and a confirmation. Health screens close, nothing new can be saved, and the person leaves their families. They can agree again, or ask for deletion through the support address. Deletion inside the app arrives in step 6 and must exist before real users.
 - The API enforces all of this, not only the pages: without a birth date, country and current consent, it refuses health and family requests with one clear reason.
-- **Accounts that exist already** go through steps 2 and 3 at next sign-in, filled with what is known.
+- **Accounts that exist already** go through steps 2 and 3 at next sign-in, filled with what is known. If the answer is under 18 or a closed country, the account becomes **restricted**: no health or family pages, only sign-in security, sign out and support. Nothing is deleted, and the birth date is not kept, only that the account is restricted. Download and deletion join in step 6, as the part 1 design requires.
+- **Support address:** one required setting, shown in Me and wherever this design says "support". The link carries no health information. The app refuses to start without it outside development. The owner supplies the address.
 
 ### 5.2 Your health
 
@@ -93,16 +94,17 @@ Seven short screens. Each says why it is asked, and has **Skip** and **Finish la
 | 6   | Cancer and genes | Whether they have had cancer, and which; a known high-risk gene result such as BRCA or Lynch                                             |
 | 7   | Family history   | Breast, ovarian or colorectal cancer in a parent, sibling or child: which relative, which cancer, age if known. Or "None that I know of" |
 
-- **Not answered, "I don't know", "I'd rather not say" and "no" are four different answers** and are stored apart. Skipping stores nothing.
+- **Not answered, "I don't know", "I'd rather not say" and "no" are four different answers** and are stored apart. Skipping stores no answer.
 - "No known allergies" is a dated statement by the person. The doctor PDF shows it as that. Adding an allergy ends it. The same goes for "I take none" and "None that I know of".
 - Organs are prefilled only on screen. They are stored when the person continues.
 - Family history here is the person's own note about relatives. It is not linked to accounts or to the Family pages, and no family member can see it.
 - Gene results and cancer history are marked sensitive.
+- These answers stay in the health profile. The app never creates a condition from them; it offers "Add this to your conditions too". The doctor PDF includes smoking and family history, and offers cancer and gene answers one by one, like other sensitive items.
 - Everything can be answered or changed later in Me.
 
 ### 5.3 Last screen and leaving early
 
-The last screen offers the second sign-in step, then opens Home. "Finish later" goes to Home, which shows "Finish setting up" with the number of screens done, on any device. The person can dismiss it; Me still has the questions. Going back keeps what was typed.
+The last screen offers the second sign-in step, then opens Home. "Finish later" goes to Home, which shows "Finish setting up" with the number of screens answered, on any device. Which screens were seen is stored apart from the answers, so continuing opens the first screen not seen yet, then the skipped ones. The person can dismiss it; Me still has the questions. Going back keeps what was typed.
 
 ## 6. Families
 
@@ -119,7 +121,7 @@ The approved rules, made exact:
 Someone without an account sees step 2, signs up, and returns to the family at the Family step of sign-up. The other choices there remain. Someone who declines or leaves the page has shared nothing.
 
 - **Link:** works for 7 days, for any number of people. The creator can switch it off or replace it at once; the old one then stops. The creator can show it again while it works, so the server keeps it encrypted, plus a one-way fingerprint for look-up.
-- **Keeping it out of logs:** the secret is in the part of the address after `#`, which browsers do not send to servers. The page sends it in the request body and clears it from the address bar **[call]**.
+- **Keeping it out of logs:** the secret is in the part of the address after `#`, which browsers do not send to servers. The page sends it in the request body and clears it from the address bar **[call]**. During sign-up it is kept in that browser tab only (session storage), because phones reload a page when someone switches to their mail. It is removed when used, declined, skipped or signed out. If it is lost, the Family step asks for the link again.
 - An unknown, old, replaced or switched-off link gives the same message. Attempts are rate limited.
 - **Scanning:** most people scan with their phone's own camera, which opens the link. "Join a family" can also scan on the website, with the camera asked for only after a tap, and the picture never leaves the device. A pasted link works too. Only our own family links are accepted.
 - **Requests** wait 30 days. The person can cancel. Declined: they see "not accepted", nobody else is told, and they cannot ask again with that link. A link that ends does not end requests already made.
@@ -134,22 +136,24 @@ Someone without an account sees step 2, signs up, and returns to the family at t
 - **Removing:** the creator can remove a member. The link is replaced, so that they cannot return with it.
 - **Creator leaving [owner to confirm]:** they first choose a member, who must accept, or they close the family. The last member who leaves closes it. If a creator's account is deleted or withdrawn from families, the member who has been there longest takes over and is told.
 - **Changing birth date or name** in Me changes what families see.
+- **When two people no longer share any family**, what they said about each other is deleted and any sharing grants between them end, in the same step. The fact that they were once in a family together is kept only so that blocking still works, and nobody can see it after 30 days.
 
 ### 6.3 Blocking a person [owner to confirm]
 
 Joining connects someone with everyone, so a person must be able to keep out someone who has hurt them. The app has no blocking today.
 
 - Anyone can block a person they are or were connected with. The other person is not told.
-- **Two people with a block between them never see each other in a family**, in either direction: not the name, the age, the member count, or a "no longer in this family" line.
-- The person who blocked is told privately if the other one joins the same family, and can leave.
-- If the creator blocked the person who asks, the request says so. The person who asks sees the creator's name before asking, so they can decide too.
-- Limit that the app states: other members may still mention either of them.
+- **Two people with a block between them do not see each other in a family**, in either direction: not the name, the age, or a "no longer in this family" line.
+- The person who blocked is told privately if the other one joins the same family. They are also warned before they ask to join a family that the other one is in.
+- **Exception: the creator and a member always see each other's name**, because the creator decides who is in the family. The age is still hidden. If the creator blocked the person who asks, the request says so.
+- The preview of a link is the same for everyone and shows the true number of people. Inside a family no total is shown, so that a hidden person does not stand out.
+- Limits that the app states before blocking: other members may still mention either of them, and someone who compares the number in the link with the names may notice that a person is missing.
 
 ### 6.4 What replaces today's family pages
 
 - **Families replace one-to-one invites [call].** A connection means being in at least one family together. There is one way to connect, not two.
-- Existing two-way connections become a family of two, named "Family", created by whoever sent the invite. One-sided old entries stay as private notes. Open one-to-one invites end, and their links say so. Existing sharing grants stay in the database and keep giving no access.
-- **Alerts** go to chosen people from the person's families. Nobody is chosen in advance. The rules for what an alert says do not change.
+- Existing two-way connections become a proposed family of two, named "Family", created by whoever sent the invite. Nobody agreed to show their age, so it starts only when both have completed their account and agreed; either can decline. One-sided old entries stay as private notes. Open one-to-one invites end, and their links say so. Existing sharing grants stay in the database and keep giving no access.
+- **Alerts** go to chosen people from the person's families. Nobody is chosen in advance. Sharing a family without a block is enough to send one. Wording that names a relationship is used only when both people said the same; otherwise it is "a family member". Muting becomes a setting per person that needs no relationship.
 - The setting that turns family features off still works: the Family tab, the sign-up step and the API paths all disappear.
 
 ## 7. Records
@@ -157,8 +161,8 @@ Joining connects someone with everyone, so a person must be able to keep out som
 - **Lists** for conditions, medications, allergies, vaccines and visits, with current and past separated. Each opens a page with everything known, its source and marks.
 - **Add and edit** use the same form. Name is the only required field, plus the type for allergies. Everything else starts empty or at "Not answered". Status is asked, not assumed: "Do you have this now?" with "Not sure".
 - **Dates** can be a year, a month or a day, or unknown.
-- **Remove** asks first and says that it cannot be undone. The activity log keeps that something was removed, never what.
-- Records confirmed by a clinician or read from a document show their source. Editing one keeps the original beside it and marks the record as changed by the person.
+- **Remove** asks first, says that it cannot be undone, and deletes the record. Today, removing a condition only marks it as resolved, so it would come back under "past". Records removed that way and not edited since are deleted once, when this ships. The activity log keeps that something was removed, never what.
+- Records confirmed by a clinician or read from a document show their source. The first edit of one keeps its original values and marks the record as "changed by you". No history screen. Nothing creates such records before step 6, so tests use prepared ones.
 - Text typed in any form, the check-in and the doctor PDF survives moving inside the app. It is kept in memory only, never in browser storage, and closing the tab warns first.
 
 ### Sensitive records
@@ -171,20 +175,20 @@ Joining connects someone with everyone, so a person must be able to keep out som
 
 ## 8. Data
 
-| Data                              | Holds                                                                                               |
-| --------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `User`                            | Country added. Birth date and country required for use, not by the table                            |
-| `HealthProfile`                   | One per profile: the answers of 5.2, each with its state and date; dated "none" statements          |
-| `FamilyHistoryEntry`              | Relative, condition, age if known                                                                   |
-| `ConsentRecord`                   | Kind, version, accepted and withdrawn times                                                         |
-| `Family`, `FamilyMember`          | Name, creator; who, since when, until when                                                          |
-| `FamilyLink`, `FamilyJoinRequest` | Encrypted link, fingerprint, expiry, switched off; who asked, state, times                          |
-| `FamilyRelationship` (kept)       | What one person says about another, and the private blood relation. No longer the connection itself |
-| `PersonBlock`                     | Who blocked whom                                                                                    |
+| Data                              | Holds                                                                                                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `User`                            | Country added. Birth date and country required for use, not by the table                                                         |
+| `HealthProfile`                   | One per profile: the answers of 5.2, each with its state and date; dated "none" statements; screens seen, apart from the answers |
+| `FamilyHistoryEntry`              | Relative, condition, age if known                                                                                                |
+| `ConsentRecord`                   | Kind, version, accepted and withdrawn times                                                                                      |
+| `Family`, `FamilyMember`          | Name, creator; who, since when, until when                                                                                       |
+| `FamilyLink`, `FamilyJoinRequest` | Encrypted link, fingerprint, expiry, switched off; who asked, state, times                                                       |
+| `FamilyRelationship` (kept)       | What one person says about another, and the private blood relation. No longer the connection itself                              |
+| `PersonBlock`                     | Who blocked whom                                                                                                                 |
 
 - Every new table has database rules and the isolation tests of step 1. Seeing another person's name and age goes through one narrow database function that applies membership and blocks. The API cannot read another person's user row.
 - Functions that change membership or blocks use the same locking as today's relationship functions.
-- FHIR: allergies, vaccines and visits are mapped already. New are family history (FamilyMemberHistory), smoking, height and weight (Observation), and "no known allergies" (AllergyIntolerance). No type is finished until it converts both ways without loss. Families are not exported.
+- FHIR: allergies, vaccines and visits are mapped already. New are family history (FamilyMemberHistory), smoking, height and weight (Observation), "no known allergies" (AllergyIntolerance), and the other screening answers (QuestionnaireResponse). No type is finished until it converts both ways without loss. Families are not exported.
 - Health answers, family names and links never appear in logs or in the activity log.
 
 ## 9. Errors and edge cases
@@ -216,7 +220,7 @@ Each part is reviewed, combined and usable before the next.
 
 - Browser, at 375px and desktop, by keyboard and at 200% text size: the whole sign-up; skipping everything; leaving and continuing on another device; arriving by link without an account; creating, asking, approving, leaving; scanning a code from a test camera; editing and removing each record type.
 - API against real Postgres: no name or age is readable before approval, after leaving, across families or through a block; every state of a link and a request; two actions at the same moment.
-- Under 18, closed country, missing or old consent: refused on every health and family route, checked by listing the routes.
+- Unfinished and restricted accounts, and missing or withdrawn consent: refused on every health and family route, checked by listing the routes. Under 18 and a closed country are refused at sign-up. Moving to a closed country later changes nothing.
 - No family link secret in logs, addresses sent to a server, or the activity log.
 - The word list: matches, near misses, and that turning it off is kept.
 - WCAG 2.2 AA on every new page.
@@ -232,7 +236,8 @@ Each part is reviewed, combined and usable before the next.
 
 1. **Blocking** (6.3): hide the two people from each other, as described?
 2. **Creator leaving** (6.2): hand over to someone who accepts, or close the family?
-3. Before real users: legal texts, account deletion (step 6), and whether anyone else has a real account today.
+3. **Support address** (5.1): which email address should people write to? Needed before testers use step 2.
+4. Before real users: legal texts, account deletion (step 6), and whether anyone else has a real account today.
 
 ## 15. Left to the builder
 
