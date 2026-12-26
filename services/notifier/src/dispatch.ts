@@ -6,19 +6,22 @@ export type NotificationJob = {
   // No medical content here. See docs/04 §8.
 };
 
-/** Notifications that only make sense with family features. */
-const FAMILY_COPY = ["push.alertReceived", "push.twoKeyApproval", "push.consentExpiring"];
+/**
+ * Notifications that have nothing to do with family features. A new kind is not
+ * sent while those are off until it is added here.
+ */
+const NOT_ABOUT_FAMILY = ["push.documentReady", "push.weeklySummary", "push.securityEvent"];
 
 /**
- * Sends a notification, or drops it if it belongs to family features and they are
- * off: a job can still be in the queue from before. What it was about is kept in
+ * Sends a notification. While family features are off, it drops every kind that may
+ * belong to them: a job can still be in the queue from before. What it was about is kept in
  * the database.
  */
 export function dispatch(
   job: NotificationJob,
   { familyEnabled, send }: { familyEnabled: boolean; send: (job: NotificationJob) => void },
 ): "sent" | "dropped" {
-  if (!familyEnabled && FAMILY_COPY.includes(job.copyKey)) return "dropped";
+  if (!familyEnabled && !NOT_ABOUT_FAMILY.includes(job.copyKey)) return "dropped";
   send(job);
   return "sent";
 }

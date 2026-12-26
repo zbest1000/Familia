@@ -6,7 +6,7 @@
 import { notificationsQueue } from "./index.js";
 
 const recipientUserId = process.argv[2] ?? "smoke-recipient";
-const copyKey = process.argv[3] ?? "push.alertReceived";
+const copyKey = process.argv[3] ?? "push.documentReady";
 
 const job = await notificationsQueue.add(
   "test",
@@ -14,7 +14,6 @@ const job = await notificationsQueue.add(
     channel: "push",
     recipientUserId,
     copyKey,
-    copyVars: { sender: "Smoke Test" },
   },
   { jobId: `smoke-${Date.now()}` },
 );

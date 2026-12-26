@@ -38,22 +38,10 @@ type OcrJob = {
   userId: string;
 };
 
-function buildRedisOptions() {
-  const u = new URL(REDIS_URL);
-  return {
-    host: u.hostname,
-    port: Number.parseInt(u.port || "6379", 10),
-    username: u.username || undefined,
-    password: u.password || undefined,
-    maxRetriesPerRequest: null,
-    enableReadyCheck: false,
-    ...(u.protocol === "rediss:" ? { tls: {} } : {}),
-  } as const;
-}
-
 // First, so that a missing URL stops the worker before it takes any job.
 const documents = new DocumentStore(process.env.WORKER_DATABASE_URL);
-const connection = new IORedis(buildRedisOptions());
+// Takes all of the URL: the database number too, and TLS from rediss://.
+const connection = new IORedis(REDIS_URL, { maxRetriesPerRequest: null, enableReadyCheck: false });
 
 connection.on("connect", () =>
   log.info({ tls: REDIS_URL.startsWith("rediss://") }, "redis connected"),

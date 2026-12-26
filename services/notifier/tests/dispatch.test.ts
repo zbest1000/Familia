@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { dispatch, type NotificationJob } from "../src/dispatch.js";
@@ -25,8 +27,24 @@ describe("dispatch", () => {
     expect(run(copyKey, true)).toEqual({ result: "sent", sent: 1 });
   });
 
-  it("sends everything else either way", () => {
-    expect(run("push.documentReady", false)).toEqual({ result: "sent", sent: 1 });
-    expect(run("push.documentReady", true)).toEqual({ result: "sent", sent: 1 });
+  it.each(["push.documentReady", "push.weeklySummary", "push.securityEvent"])(
+    "sends %s either way",
+    (copyKey) => {
+      expect(run(copyKey, false)).toEqual({ result: "sent", sent: 1 });
+      expect(run(copyKey, true)).toEqual({ result: "sent", sent: 1 });
+    },
+  );
+
+  it("drops a kind that it doesn't know while family features are off", () => {
+    for (const copyKey of ["push.addedLater", "", "constructor"]) {
+      expect(run(copyKey, false)).toEqual({ result: "dropped", sent: 0 });
+      expect(run(copyKey, true)).toEqual({ result: "sent", sent: 1 });
+    }
+  });
+
+  it("the command for a test message uses a kind that is not about family", () => {
+    const source = readFileSync(new URL("../src/enqueue.ts", import.meta.url), "utf8");
+    const [, byDefault = ""] = /\?\? "(push\.\w+)"/.exec(source) ?? [];
+    expect(run(byDefault, false).result).toBe("sent");
   });
 });
