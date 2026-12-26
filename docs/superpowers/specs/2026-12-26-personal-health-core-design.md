@@ -215,6 +215,7 @@ The app holds far more than a doctor needs. Every record type belongs to exactly
 
 - The journal never goes to a doctor by default. The user can add a **journal summary** for a chosen period, such as "Pain recorded on 6 of 14 days, highest 7 of 10", and can add single entries as "tell my doctor".
 - A summary counts and quotes. It never interprets.
+- Pain is recorded from 0 ("No pain") to 10 ("Worst pain imaginable"), with both ends labelled wherever it is asked. 0 is an answer, and is kept apart from "Not answered" (owner, 2026-12-26).
 - "Download my data" includes both layers, clearly separated.
 
 Part 3 builds the flow calendar and the daily pregnancy check-in (how you feel, pains, symptoms) on this journal. Answers matching a clinician-approved list of urgent warning signs show clear advice to contact a provider or emergency services straight away. That list and its wording need clinical and regulatory review.
