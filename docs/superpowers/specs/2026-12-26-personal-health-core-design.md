@@ -321,6 +321,8 @@ Every FHIR status field with a fixed list of allowed values has a tested mapping
 
 **Record import (part 2) direction.** Not a part 1 dependency. The owner supplied the candidates; their claims below are not yet verified.
 
+**Epic is one way in, never the only one** (owner, 2026-12-26). A record can come from any hospital system, an aggregator, a health plan, Apple Health or Google's Health Connect, or a document that the person uploads, which works in any country. All of them end in the same record, with its source shown, the same check of whose record it is, and the same confirmation by the person. Nothing outside the Epic connector may depend on Epic: not the tables, the screens or the wording. "Epic first" is only the building order, and the part 2 design must include at least one route besides it.
+
 | Route                             | Candidates                                  | Fit                                                                                                                                                                                                                               |
 | --------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Aggregator with patient consent   | Fasten Connect, Flexpa                      | Second [call]. One connection covers many hospitals. Flexpa also lists health plans, which could later fill in insurance and claims                                                                                               |
