@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activityOf, type ActivitySource } from "../src/activity.js";
+import { activityOf, type ActivitySource, oneForEach } from "../src/activity.js";
 import { AuditEventType } from "../src/audit.js";
 
 const of = (entry: Partial<ActivitySource>, familyEnabled = false) =>
@@ -68,5 +68,37 @@ describe("activityOf", () => {
       expect(of({ eventType: "record.updated", metadata: { kind } })).toBe("recordChanged");
       expect(of({ eventType: "record.soft_deleted", metadata: { kind } })).toBe("recordEnded");
     }
+  });
+});
+
+describe("oneForEach", () => {
+  const entry = (eventType: string, subjectId = "a") => ({ eventType, subjectId });
+
+  it("keeps one entry for an alert or an invite that took several steps", () => {
+    // Written in one moment, so they can come in any order.
+    const steps = ["alert.approved", "alert.sent", "alert.created", "alert.previewed"];
+    expect(oneForEach(steps.map((type) => entry(type)))).toEqual([entry("alert.sent")]);
+    expect(oneForEach(["invite.sent", "invite.created"].map((type) => entry(type)))).toEqual([
+      entry("invite.created"),
+    ]);
+  });
+
+  it("keeps the last step of an alert that was not sent", () => {
+    const steps = [entry("alert.previewed"), entry("alert.created")];
+    expect(oneForEach(steps)).toEqual([entry("alert.previewed")]);
+  });
+
+  it("keeps everything else, in the same order", () => {
+    const others = [
+      entry("alert.acknowledged"),
+      entry("alert.delivered"),
+      entry("alert.sent", "b"),
+      entry("invite.accepted", "c"),
+      entry("invite.created", "c"),
+      entry("invite.created", "d"),
+      entry("record.read"),
+      entry("record.read"),
+    ];
+    expect(oneForEach(others)).toEqual(others);
   });
 });

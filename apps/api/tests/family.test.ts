@@ -22,7 +22,6 @@ let sender: TestUser;
 let relative: TestUser;
 
 beforeAll(async () => {
-  process.env.FAMILY_ENABLED = "1";
   db = await createTestDb();
   app = await createTestApp(db);
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
@@ -123,9 +122,8 @@ it("links two people who accept an invite, and unlinks both when one of them lea
   await owner.user.update({ where: { id: parent.userId }, data: { firstName: "Pat" } });
   await owner.user.update({ where: { id: child.userId }, data: { firstName: "Chris" } });
   const proposal = {
-    proposedRelationship: "biological_child",
+    proposedRelationship: "child",
     proposedBiologicalLink: true,
-    proposedPreset: "emergency",
   };
   const { id, token } = (await as(parent, "post", "/family/invites").send(proposal).expect(201))
     .body;
@@ -133,7 +131,7 @@ it("links two people who accept an invite, and unlinks both when one of them lea
   const accept = `/family/invites/by-token/${token}/accept`;
   await as(parent, "post", accept).expect(409);
   const accepted = await as(child, "post", accept).expect(201);
-  expect(accepted.body).toEqual({ state: "accepted", relationship: "biological_child" });
+  expect(accepted.body).toEqual({ state: "accepted", relationship: "child" });
   // The link works once.
   await as(relative, "post", accept).expect(404);
   expect(await owner.familyInvite.findUniqueOrThrow({ where: { id } })).toMatchObject({
@@ -147,25 +145,27 @@ it("links two people who accept an invite, and unlinks both when one of them lea
     (await as(user, "get", "/family/relationships").expect(200)).body;
   const [mine] = await relationshipsOf(parent);
   // The name only: no email address, and nothing else from the account.
-  expect(mine).toMatchObject({ type: "biological_child", biologicalLink: true });
+  expect(mine).toMatchObject({ type: "child", biologicalLink: true });
   expect(mine.relatedUser).toEqual({ id: child.userId, firstName: "Chris", lastName: null });
   const [theirs] = await relationshipsOf(child);
-  expect(theirs).toMatchObject({ type: "biological_parent", biologicalLink: true });
+  // Not what the parent said about blood, which the child may not know.
+  expect(theirs).toMatchObject({ type: "parent", biologicalLink: null });
   expect(theirs.relatedUser).toEqual({ id: parent.userId, firstName: "Pat", lastName: null });
 
-  const grants = (await as(parent, "get", "/family/grants").expect(200)).body;
-  expect(grants).toEqual([
-    expect.objectContaining({
+  // Connecting shares nothing.
+  expect((await as(parent, "get", "/family/grants").expect(200)).body).toEqual([]);
+
+  // The child leaves, which also ends what was chosen before sharing was put off.
+  await owner.consentGrant.create({
+    data: {
+      grantorUserId: parent.userId,
       recipientUserId: child.userId,
       preset: "emergency",
       scopes: ["emergency_profile"],
-      purposes: ["read"],
+      consentTermsVersion: "test",
       state: "active",
-    }),
-  ]);
-  expect(Math.abs(Date.now() - Date.parse(grants[0].validFrom))).toBeLessThan(60_000);
-
-  // The child leaves, which also ends the access that the parent gave.
+    },
+  });
   const removed = await as(child, "delete", `/family/relationships/${theirs.id}`).expect(200);
   expect(removed.body).toEqual({ ok: true, revokedGrants: 1 });
   expect(await relationshipsOf(parent)).toEqual([]);
@@ -202,14 +202,14 @@ it("lets only one of two people use the same link", async () => {
 
 it("does not tell the sender an invite was revoked when it was accepted just before", async () => {
   const guest = await createUser(db, "guest@example.com");
-  const body = { proposedRelationship: "cousin", proposedPreset: "emergency" };
+  const body = { proposedRelationship: "cousin" };
   const { id, token } = (await as(sender, "post", "/family/invites").send(body).expect(201)).body;
 
   // The guest has accepted, but the change is not saved yet when the sender revokes.
   const { revoke } = await owner.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.current_user_id', ${guest.userId}, true)`;
     const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
-      SELECT app.accept_family_invite("tokenHash", 'cousin', 'cousin', 'test') AS ok
+      SELECT app.accept_family_invite("tokenHash", 'cousin', 'cousin', NULL) AS ok
       FROM "FamilyInvite" WHERE id = ${id}`;
     expect(row?.ok).toBe(true);
     const revoke = as(sender, "delete", `/family/invites/${id}`).then((res) => res.status);
@@ -223,7 +223,7 @@ it("does not tell the sender an invite was revoked when it was accepted just bef
 });
 
 it("does not tell the sender an invite was answered when it had just expired", async () => {
-  const body = { proposedRelationship: "cousin", proposedPreset: "emergency" };
+  const body = { proposedRelationship: "cousin" };
   const { id } = (await as(sender, "post", "/family/invites").send(body).expect(201)).body;
   await owner.familyInvite.update({ where: { id }, data: { expiresAt: new Date(0) } });
 
@@ -239,6 +239,242 @@ it("does not tell the sender an invite was answered when it had just expired", a
   const { status, body: answer } = await revoke;
   expect(status).toBe(409);
   expect(answer.message).toBe("this invite is no longer open");
+});
+
+/** Two new people. With `types`, connected: what the second is to the first, and back. */
+async function pair(name: string, types?: [string, string], blood: [boolean?, boolean?] = []) {
+  const one = await createUser(db, `${name}-one@example.com`);
+  const two = await createUser(db, `${name}-two@example.com`);
+  if (types) {
+    await owner.familyRelationship.createMany({
+      data: [
+        {
+          userId: one.userId,
+          relatedUserId: two.userId,
+          type: types[0],
+          biologicalLink: blood[0] ?? null,
+        },
+        {
+          userId: two.userId,
+          relatedUserId: one.userId,
+          type: types[1],
+          biologicalLink: blood[1] ?? null,
+        },
+      ],
+    });
+  }
+  return [one, two] as const;
+}
+
+const rename = (user: TestUser, firstName: string, lastName: string | null = null) =>
+  owner.user.update({ where: { id: user.userId }, data: { firstName, lastName } });
+
+describe("an invite", () => {
+  const open = async (user: TestUser, body: object = { proposedRelationship: "sibling" }) =>
+    (await as(user, "post", "/family/invites").send(body).expect(201)).body as {
+      id: string;
+      token: string;
+    };
+  const accept = (user: TestUser, token: string, body = {}) =>
+    as(user, "post", `/family/invites/by-token/${token}/accept`).send(body);
+
+  it("offers no sharing, and is refused with any", async () => {
+    for (const more of [
+      { proposedPreset: "care_bundle" },
+      { proposedPreset: "none" },
+      { proposedReciprocalPreset: "full_record" },
+    ]) {
+      await as(sender, "post", "/family/invites")
+        .send({ proposedRelationship: "sibling", ...more })
+        .expect(400);
+    }
+    const { token } = await open(sender);
+    await accept(relative, token, { acceptedPreset: "emergency" }).expect(400);
+    const preview = await request(app.getHttpServer())
+      .get(`/family/invites/by-token/${token}`)
+      .expect(200);
+    const list = await as(sender, "get", "/family/invites").expect(200);
+    expect(preview.text + list.text).not.toMatch(/preset/i);
+  });
+
+  it("from before gives no access either, whatever it proposed", async () => {
+    const [one, two] = await pair("old-invite");
+    const { id, token } = await open(one);
+    await owner.familyInvite.update({
+      where: { id },
+      data: { proposedPreset: "full_record", proposedReciprocalPreset: "care_bundle" },
+    });
+    await accept(two, token).expect(201);
+    expect(
+      await owner.consentGrant.count({
+        where: { grantorUserId: { in: [one.userId, two.userId] } },
+      }),
+    ).toBe(0);
+  });
+
+  it("tells nobody what the other person said about blood", async () => {
+    const [one, two] = await pair("private-blood");
+    const { token } = await open(one, {
+      proposedRelationship: "parent",
+      proposedBiologicalLink: false,
+    });
+    const preview = await request(app.getHttpServer())
+      .get(`/family/invites/by-token/${token}`)
+      .expect(200);
+    expect(preview.text).not.toMatch(/biological/i);
+    const accepted = await accept(two, token, { biologicalLink: true }).expect(201);
+    expect(accepted.text).not.toMatch(/biological/i);
+    const linkOf = async (user: TestUser) =>
+      (await as(user, "get", "/family/relationships").expect(200)).body[0].biologicalLink;
+    expect(await linkOf(one)).toBe(false);
+    expect(await linkOf(two)).toBe(true);
+    for (const user of [one, two]) {
+      const log = await as(user, "get", "/audit").expect(200);
+      expect(log.text).not.toMatch(/biological/i);
+    }
+  });
+
+  it("saves no answer about blood that nobody gave", async () => {
+    const [one, two] = await pair("no-blood");
+    const { token } = await open(one);
+    await accept(two, token).expect(201);
+    const rows = await owner.familyRelationship.findMany({
+      where: { userId: { in: [one.userId, two.userId] } },
+    });
+    expect(rows.map((r) => r.biologicalLink)).toEqual([null, null]);
+  });
+
+  it("says who cares for whom", async () => {
+    const [one, two] = await pair("care");
+    const { token } = await open(one, { proposedRelationship: "caregiver" });
+    await accept(two, token).expect(201);
+    const [theirs] = (await as(two, "get", "/family/relationships").expect(200)).body;
+    expect(theirs.type).toBe("care_recipient");
+  });
+
+  it.each(["the sender", "the other person"])(
+    "that is still open ends for two people when %s removes the other",
+    async (who) => {
+      const [one, two] = await pair(`ended-${who.length}`, ["sibling", "sibling"]);
+      const third = await createUser(db, `ended-${who.length}-three@example.com`);
+      const [mine, theirs, forThird] = [await open(one), await open(two), await open(one)];
+      const remover = who === "the sender" ? one : two;
+      const [relationship] = (await as(remover, "get", "/family/relationships").expect(200)).body;
+      await as(remover, "delete", `/family/relationships/${relationship.id}`).expect(200);
+
+      await accept(two, mine.token).expect(409);
+      await accept(one, theirs.token).expect(409);
+      expect(
+        await owner.familyRelationship.count({
+          where: { userId: { in: [one.userId, two.userId] } },
+        }),
+      ).toBe(0);
+      // For anyone else the sender may have given a link to, nothing changed.
+      await accept(third, forThird.token).expect(201);
+      // And the two can start again.
+      await accept(two, (await open(one)).token).expect(201);
+    },
+  );
+});
+
+describe("the words of an alert", () => {
+  async function send(from: TestUser, to: TestUser, more: object = {}) {
+    const alert = { type: "general_health_update", topic: "Checkup", ...more };
+    return as(from, "post", "/family/alerts").send({ ...alert, recipientUserIds: [to.userId] });
+  }
+  async function message(from: TestUser, to: TestUser, more: object = {}): Promise<string> {
+    expect((await send(from, to, more)).status).toBe(201);
+    const inbox = await as(to, "get", "/family/alerts/inbox").expect(200);
+    return inbox.body[0].renderedMessage;
+  }
+
+  it("always say who it is from, even without a name", async () => {
+    const [one, two] = await pair("nameless", ["cousin", "cousin"]);
+    await rename(one, "  ");
+    expect(await message(one, two)).toMatch(/^A family member shared/);
+    await rename(one, " Ada ", " ");
+    expect(await message(one, two)).toMatch(/^Ada shared/);
+    expect(await message(one, two, { disclosureMode: "partial" })).toMatch(/^A family member /);
+  });
+
+  it("call the sender what they are to the recipient, not the other way round", async () => {
+    const [one, two] = await pair("direction", ["parent", "child"]);
+    const more = { type: "emergency", disclosureMode: "relationship_only" };
+    expect(await message(one, two, more)).toMatch(/^Your child /);
+    expect(await message(two, one, more)).toMatch(/^Your parent /);
+  });
+
+  it("do not stop someone whose name is also a medical word", async () => {
+    const [one, two] = await pair("lynch", ["cousin", "cousin"]);
+    await rename(one, "Ada", "Lynch");
+    expect(await message(one, two)).toMatch(/^Ada Lynch shared/);
+  });
+
+  const hereditary = { type: "hereditary_risk", topic: "BRCA1" };
+
+  it("speak of a shared risk only when both said that they are related by blood", async () => {
+    const texts: string[] = [];
+    for (const [i, blood] of (
+      [[true, true], [true, undefined], [true, false], [undefined, true], [false, false], []] as [
+        boolean?,
+        boolean?,
+      ][]
+    ).entries()) {
+      const [one, two] = await pair(`blood-${i}`, ["child", "parent"], blood);
+      const sent = await send(one, two, hereditary);
+      // The sender is not told which words were chosen, as they give the answer away.
+      expect(Object.keys(sent.body.recipients[0])).toEqual(["recipientUserId"]);
+      const list = await as(one, "get", "/family/alerts").expect(200);
+      expect(list.text + sent.text).not.toMatch(/relationshipClass|variant|biological|genetic/i);
+      const inbox = await as(two, "get", "/family/alerts/inbox").expect(200);
+      texts.push(inbox.body[0].renderedMessage);
+    }
+    expect(texts[0]).toMatch(/genetic counselor/);
+    // The same words for all others, so they say nothing about it either way.
+    expect(new Set(texts.slice(1)).size).toBe(1);
+    expect(texts[1]).toBe("Test shared a health update they'd like you to know about.");
+  });
+
+  it("say that a step-parent is not affected, which both know", async () => {
+    const [one, two] = await pair("step", ["step_parent", "step_child"]);
+    expect(await message(one, two, hereditary)).toMatch(/not suggesting you may be affected/);
+  });
+
+  it.each(["anonymous", "partial"])("of an alert sent as '%s' fit any relative", async (mode) => {
+    const words = new Set<string>();
+    for (const [i, types] of (
+      [
+        ["spouse", "spouse"],
+        ["child", "parent"],
+        ["caregiver", "care_recipient"],
+        ["cousin", "cousin"],
+      ] as [string, string][]
+    ).entries()) {
+      const [one, two] = await pair(`${mode}-${i}`, types, [true, true]);
+      words.add(await message(one, two, { ...hereditary, disclosureMode: mode }));
+      words.add(await message(one, two, { disclosureMode: mode }));
+    }
+    expect([...words]).toEqual([
+      "A family member shared a health update they'd like you to know about.",
+    ]);
+  });
+
+  it("can't promise to hide a name that the topic gives away", async () => {
+    const [one, two] = await pair("named-topic", ["cousin", "cousin"]);
+    await rename(one, "Quillon", "Ray");
+    for (const disclosureMode of ["anonymous", "partial", "relationship_only"]) {
+      for (const topic of ["quillon's surgery", "Surgery (RAY)"]) {
+        const refused = await send(one, two, { topic, disclosureMode });
+        expect(refused.status).toBe(400);
+        expect(refused.body.message).toBe(
+          "The topic has your name in it. Take it out, or send the alert with your name.",
+        );
+      }
+      expect((await send(one, two, { topic: "X-ray", disclosureMode })).status).toBe(400);
+      expect((await send(one, two, { topic: "Array", disclosureMode })).status).toBe(201);
+    }
+    expect((await send(one, two, { topic: "Quillon's surgery" })).status).toBe(201);
+  });
 });
 
 describe("an anonymous alert", () => {

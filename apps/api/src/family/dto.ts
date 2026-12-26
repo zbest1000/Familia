@@ -1,42 +1,21 @@
+import { RelationshipType } from "@familia/domain";
 import { z } from "zod";
 
-const RelationshipType = z.enum([
-  "biological_parent",
-  "biological_child",
-  "biological_sibling",
-  "biological_half_sibling",
-  "cousin",
-  "aunt_uncle",
-  "niece_nephew",
-  "grandparent",
-  "grandchild",
-  "spouse",
-  "partner",
-  "adoptive_parent",
-  "adopted_child",
-  "step_parent",
-  "step_child",
-  "foster_parent",
-  "foster_child",
-  "guardian",
-  "legal_dependent",
-  "caregiver",
-  "custom",
-]);
-
-const Preset = z.enum(["none", "emergency", "care_bundle", "full_record", "custom"]);
-
-export const CreateInviteDto = z.object({
+// An invite connects two people and nothing more, so neither side can send a sharing
+// preset. Strict, because someone who asks for one must not think that they got it.
+export const CreateInviteDto = z.strictObject({
+  /** What the other person is to the sender. */
   proposedRelationship: RelationshipType,
-  proposedBiologicalLink: z.boolean().default(false),
-  proposedPreset: Preset.default("none"),
-  proposedReciprocalPreset: Preset.optional(),
+  /** Left out by someone who is not sure, or would rather not say. */
+  proposedBiologicalLink: z.boolean().optional(),
 });
 export type CreateInviteDto = z.infer<typeof CreateInviteDto>;
 
-export const AcceptInviteDto = z.object({
+export const AcceptInviteDto = z.strictObject({
   // Recipient may pin down the relationship if it doesn't match what was proposed.
   acceptedRelationship: RelationshipType.optional(),
+  /** What the recipient says themselves. They are not told what the sender said. */
+  biologicalLink: z.boolean().optional(),
 });
 export type AcceptInviteDto = z.infer<typeof AcceptInviteDto>;
 

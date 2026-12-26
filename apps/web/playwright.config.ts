@@ -22,17 +22,17 @@ export const PORTS = {
   otherApi: FIRST_PORT + 4,
   /** For tests that start a web server themselves. */
   ownWeb: FIRST_PORT + 5,
-  familyWeb: FIRST_PORT + 6,
-  familyApi: FIRST_PORT + 7,
-  familyControl: FIRST_PORT + 8,
+  noFamilyWeb: FIRST_PORT + 6,
+  noFamilyApi: FIRST_PORT + 7,
+  noFamilyControl: FIRST_PORT + 8,
   /** Another site, for the tests that must not reach one. */
   elsewhere: FIRST_PORT + 9,
 };
 export const WEB = `http://localhost:${PORTS.web}`;
 /** The same build, with no proxy in front and another API behind it. */
 export const OTHER_WEB = `http://localhost:${PORTS.otherWeb}`;
-/** The same build again, with an API of its own, and FAMILY_ENABLED on in both. */
-export const FAMILY_WEB = `http://localhost:${PORTS.familyWeb}`;
+/** The same build again, with an API of its own, and family features off in both. */
+export const NO_FAMILY_WEB = `http://localhost:${PORTS.noFamilyWeb}`;
 
 /** New for each run. The API and the web servers below must have the same one. */
 const proxySecret = randomBytes(32).toString("hex");
@@ -74,14 +74,14 @@ export default defineConfig({
   // TRUSTED_PROXY_HOPS is 1 as behind an Ingress. See `test` in e2e/people.ts.
   webServer: [
     apiServer(PORTS.api, PORTS.control, WEB),
-    apiServer(PORTS.familyApi, PORTS.familyControl, FAMILY_WEB, { FAMILY_ENABLED: "1" }),
+    apiServer(PORTS.noFamilyApi, PORTS.noFamilyControl, NO_FAMILY_WEB, { FAMILY_ENABLED: "0" }),
     webServer(PORTS.web, `http://localhost:${PORTS.api}`, { TRUSTED_PROXY_HOPS: "1" }),
     webServer(PORTS.otherWeb, `http://localhost:${PORTS.otherApi}/base/`, {
       TRUSTED_PROXY_HOPS: "0",
     }),
-    webServer(PORTS.familyWeb, `http://localhost:${PORTS.familyApi}`, {
+    webServer(PORTS.noFamilyWeb, `http://localhost:${PORTS.noFamilyApi}`, {
       TRUSTED_PROXY_HOPS: "1",
-      FAMILY_ENABLED: "1",
+      FAMILY_ENABLED: "0",
     }),
   ],
 });

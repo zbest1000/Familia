@@ -29,7 +29,6 @@ let owner: PrismaClient;
 let signedOut: PrismaClient;
 
 beforeAll(async () => {
-  process.env.FAMILY_ENABLED = "1";
   db = await createTestDb();
   app = await createTestApp(db);
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });

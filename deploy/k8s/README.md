@@ -62,7 +62,7 @@ You also need:
 - **The keys that encrypt single values**, in `familia/prod/field-keys`, such as `k1:` followed by the output of `openssl rand -base64 32`. The API refuses to start without them. Back them up: if they are lost, everyone who uses the second sign-in step is locked out.
   - _Changing FIELD_KEYS:_ add a new key in two steps, because old and new pods run side by side. First add it at the end (`k1:…,k2:…`) and restart the API, then move it to the front and restart again. Keep the old keys: values encrypted with them are not converted.
 - **The web app's address** in `WEB_ORIGINS` (`01-configmap.yaml`). It must match the host in `60-ingress.yaml`, or nobody can sign in on the web.
-- **Family sharing** is off: `FAMILY_ENABLED` in `01-configmap.yaml`. After a change, restart the API, the web server and the notifier.
+- **Family features** are on. `FAMILY_ENABLED: "0"` in `01-configmap.yaml` turns them off. After a change, restart the API, the web server and the notifier.
 - A **`ClusterIssuer`** named `letsencrypt-prod` for cert-manager.
 - A container registry holding the four images (defaults assume GHCR at `ghcr.io/zbest1000/familia-{api,web,ocr-worker,notifier}`). Replace with your registry in the `image:` fields.
 

@@ -12,14 +12,14 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/exports/doctor-packet`                           | PDF summary for a doctor                                                    |
 | `/audit`                                           | the person's activity log                                                   |
 | `/wearables/*`                                     | wearable samples. No app sends any yet.                                     |
-| `/family/*`                                        | invites, relatives, alerts. Only with `FAMILY_ENABLED=1`.                   |
+| `/family/*`                                        | invites, relatives, alerts. Not with `FAMILY_ENABLED=0`.                    |
 | `/health/live`, `/health/ready`, `/health/startup` | checks for the platform                                                     |
 
 Not built: export or deletion of all data, push notifications, FHIR import and export.
 
 ## Family features
 
-`AppModule.forEnvironment()` adds `FamilyModule` only when `FAMILY_ENABLED` is 1. Off, which is the default, its routes get the same 404 as any unknown route, signed in or not. Put anything new for families in that module, so that the setting covers it. Nothing is deleted while it is off. `ConsentService` finds no grants yet, so nobody can read another person's records either way. When it does, it must ignore them while the setting is off. Set it to the same value for the web server and the notifier, and restart all three.
+`AppModule.forEnvironment()` adds `FamilyModule` unless `FAMILY_ENABLED` is 0. Off, its routes get the same 404 as any unknown route, signed in or not. Put anything new for families in that module, so that the setting covers it. Nothing is deleted while it is off. `ConsentService` finds no grants yet, so nobody can read another person's records either way. When it does, it must ignore them while the setting is off. Set it to the same value for the web server and the notifier, and restart all three.
 
 ## Settings
 
@@ -41,7 +41,7 @@ Not built: export or deletion of all data, push notifications, FHIR import and e
 | **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`**          | For SES and S3.                                                               |
 | `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `LOCAL_STORAGE_ROOT` | Files go to a local folder unless region, bucket and AWS keys are all set.    |
 | `OCR_QUEUE_NAME`                                              | `ocr-extraction`                                                              |
-| `FAMILY_ENABLED`                                              | off                                                                           |
+| `FAMILY_ENABLED`                                              | on                                                                            |
 | `LOG_LEVEL`                                                   | `info`                                                                        |
 | `MIGRATION_DATABASE_URL`                                      | Migrations and tests only.                                                    |
 

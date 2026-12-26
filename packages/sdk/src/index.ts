@@ -4,7 +4,7 @@
 import { normalizeSignInCode, secondStepCodeKind } from "@familia/domain";
 import ky, { HTTPError, type KyInstance } from "ky";
 
-import type { CheckIn, Condition, Medication, User } from "@familia/domain";
+import type { CheckIn, Condition, Medication, RelationshipType, User } from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
 
@@ -312,16 +312,13 @@ export class FamiliaClient {
 
   // ---- Family invites ----
   async createInvite(input: {
-    proposedRelationship: string;
+    proposedRelationship: RelationshipType;
     proposedBiologicalLink?: boolean;
-    proposedPreset?: string;
-    proposedReciprocalPreset?: string;
   }): Promise<{
     id: string;
     state: string;
     expiresAt: string;
-    proposedRelationship: string;
-    proposedPreset: string;
+    proposedRelationship: RelationshipType;
     token: string;
   }> {
     return this.http.post("family/invites", { json: input }).json();
@@ -335,14 +332,20 @@ export class FamiliaClient {
     return this.http.delete(`family/invites/${id}`).json();
   }
 
-  async previewInvite(token: string): Promise<unknown> {
+  async previewInvite(token: string): Promise<{
+    id: string;
+    state: string;
+    proposedRelationship: RelationshipType;
+    sender: { id: string };
+    expiresAt: string;
+  }> {
     return this.http.get(`family/invites/by-token/${token}`).json();
   }
 
   async acceptInvite(
     token: string,
-    input?: { acceptedRelationship?: string },
-  ): Promise<{ state: string; relationship: string }> {
+    input?: { acceptedRelationship?: RelationshipType; biologicalLink?: boolean },
+  ): Promise<{ state: string; relationship: RelationshipType }> {
     return this.http.post(`family/invites/by-token/${token}/accept`, { json: input ?? {} }).json();
   }
 
@@ -354,8 +357,9 @@ export class FamiliaClient {
   async listRelationships(): Promise<
     Array<{
       id: string;
-      type: string;
-      biologicalLink: boolean;
+      type: RelationshipType;
+      /** What this person said themselves, or null. */
+      biologicalLink: boolean | null;
       visibility: string;
       doNotAlert: boolean;
       deceased: boolean;
@@ -390,12 +394,7 @@ export class FamiliaClient {
     state: string;
     sentAt: string | null;
     contentHash: string;
-    recipients: Array<{
-      recipientUserId: string;
-      relationshipClass: string;
-      variantKey: string;
-      text: string;
-    }>;
+    recipients: Array<{ recipientUserId: string }>;
     skipped: Array<{ rid: string; error: string }>;
   }> {
     return this.http.post("family/alerts", { json: input }).json();
@@ -411,21 +410,6 @@ export class FamiliaClient {
 
   async acknowledgeAlert(id: string): Promise<{ ok: true }> {
     return this.http.post(`family/alerts/${id}/ack`, { json: {} }).json();
-  }
-
-  async previewAlert(input: Parameters<this["sendAlert"]>[0]): Promise<{
-    type: string;
-    topic: string;
-    disclosureMode: string;
-    recipients: Array<{
-      recipientUserId: string;
-      relationshipClass: string;
-      variantKey: string;
-      text: string;
-    }>;
-    skipped: Array<{ rid: string; error: string }>;
-  }> {
-    return this.http.post("family/alerts/preview", { json: input }).json();
   }
 
   /** POST /exports/doctor-packet — returns a Blob (PDF). */

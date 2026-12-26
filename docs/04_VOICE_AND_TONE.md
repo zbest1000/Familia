@@ -73,6 +73,8 @@ Tone shifts by moment. Same voice, different register.
 
 ## 5. Copy library — sensitive moments
 
+5.1 to 5.4 and 5.12 are for when people can choose what to share. Until then the app does not use them.
+
 These are vetted patterns for the moments where wording most affects user trust. Not literal — adaptable.
 
 ### 5.1 First sharing of any kind
@@ -93,9 +95,11 @@ These are vetted patterns for the moments where wording most affects user trust.
 
 ### 5.5 Hereditary alert — biological recipient
 
-> "[Sender, your relationship, e.g., your sister] has shared that they have been confirmed [marker / condition]. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.
+> "[Sender, your relationship, e.g., your sister] shared something that can run in families: [marker / condition]. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.
 >
 > [Optional personal note from sender appears in a separate card, clearly labeled.]"
+
+Only when both people said that they are related by blood. If that is not known, the message is "[Sender] shared a health update they'd like you to know about.", so that it does not give away an adoption or a donor.
 
 ### 5.6 Hereditary alert — adopted / non-biological recipient
 
@@ -105,7 +109,7 @@ These are vetted patterns for the moments where wording most affects user trust.
 
 ### 5.7 Spouse / partner — care coordination message
 
-> "[Sender] shared a health update that may be useful for care, planning, or follow-up. They've included specifics below."
+> "[Sender] shared a health update that may be useful for care, planning, or follow-up."
 
 ### 5.8 Caregiver — action-oriented message
 
@@ -113,7 +117,7 @@ These are vetted patterns for the moments where wording most affects user trust.
 
 ### 5.9 Adult child — family awareness message
 
-> "Your [parent / mother / father] shared a health update they'd like you to know about. Read more if you'd like."
+> "Your [parent / mother / father] shared a health update they'd like you to know about."
 
 ### 5.10 Clinician (export packet cover note)
 

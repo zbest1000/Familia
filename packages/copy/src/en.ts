@@ -74,15 +74,16 @@ export const en = {
   "home.conditions": "Current conditions ({count})",
   "home.noConditions": "None yet.",
   "home.add": "Add one",
-  "home.family": "Your family. You decide who sees what.",
+  "home.family": "Connect with relatives, and send each other family alerts.",
   "home.openFamily": "Open Family",
-  "home.alerts": "Recent alerts",
+  "home.alerts": "Family alerts",
   "home.alertsOnPhone": "You can see your alerts on the website.",
   "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
   "home.checkInOnPhone": "You can do your check-in on the website.",
 
   // Phone app: family
-  "family.onPhone": "You can see your family on the website.",
+  "family.onPhone":
+    "You can see your family on the website. You can also invite a relative there. Connecting doesn't share health records.",
 
   // Phone app: health
   "health.onPhone": "You can see your health records, and add to them, on the website.",
@@ -320,59 +321,158 @@ export const en = {
   // Family features are off
   "share.notAvailable": "Sharing is not available yet.",
   "share.notAvailableTitle": "Invite",
-  "share.inviteIntro": `Someone wants to connect with you on ${APP_NAME}.`,
 
+  // Family
+  "family.intro": "The people you are connected with.",
+  "family.connecting":
+    "When you connect, you see each other's name in Family and can send each other family alerts. Connecting shares no health records.",
+  "family.empty": "No one here yet",
+  "family.emptyIntro": "Make an invite below and send the link to a relative.",
+  "family.notConnected": "Someone who isn't connected to you",
+  "family.notConnectedIntro":
+    "They left, or never confirmed this, so we don't show a name. You can remove this entry.",
+  "family.youSaidByBlood": "You said that you are related by blood. Only you see this.",
+  "family.alertsOff": "Your alerts don't go to this person.",
+  "family.remove": "Remove",
+  "family.removeConfirm":
+    "Remove {name}? You will no longer see each other in Family. Invites between you that are still open stop working.",
+  "family.removeEntryConfirm": "Remove this entry?",
+  "family.removeFailed": "We couldn't remove this person. Try again.",
+  "family.cancel": "Cancel",
+
+  "family.invite": "Invite a relative",
+  "family.invite.open": "Make an invite",
+  "family.invite.relationship": "They are my…",
+  "family.invite.choose": "Choose one",
+  "family.invite.relationshipHint": "The other person sees what you choose here.",
+  "family.invite.makeLink": "Make a link",
+  "family.invite.making": "Making a link…",
+  "family.invite.failed": "We couldn't make an invite. Try again.",
+  "family.invite.linkIntro":
+    "Send this link to one person. It works once, for the next 10 minutes. Whoever opens it can connect with you.",
+  "family.invite.copy": "Copy link",
+  "family.invite.copied": "Copied.",
+  "family.invite.copyFailed": "We couldn't copy it. Select the link and copy it.",
+
+  "family.blood": "Are you related by blood? (optional)",
+  "family.blood.yes": "Yes",
+  "family.blood.no": "No",
+  "family.blood.notSaid": "Not sure, or rather not say",
+  "family.blood.hint":
+    "Only you see this answer. If you both say yes, alerts between you about something that can run in families say that it may matter for the other person too.",
+
+  // What one person is to another. After "They are my…", and in lists.
+  "relationship.parent": "Parent",
+  "relationship.child": "Child",
+  "relationship.sibling": "Sibling",
+  "relationship.half_sibling": "Half sibling",
+  "relationship.cousin": "Cousin",
+  "relationship.aunt_uncle": "Aunt or uncle",
+  "relationship.niece_nephew": "Niece or nephew",
+  "relationship.grandparent": "Grandparent",
+  "relationship.grandchild": "Grandchild",
+  "relationship.spouse": "Spouse",
+  "relationship.partner": "Partner",
+  "relationship.adoptive_parent": "Adoptive parent",
+  "relationship.adopted_child": "Adopted child",
+  "relationship.step_parent": "Step-parent",
+  "relationship.step_child": "Stepchild",
+  "relationship.foster_parent": "Foster parent",
+  "relationship.foster_child": "Foster child",
+  "relationship.guardian": "Guardian",
+  "relationship.legal_dependent": "Dependent",
+  "relationship.caregiver": "Caregiver",
+  "relationship.care_recipient": "Person I care for",
+  "relationship.custom": "Other",
+  "relationship.not_said": "Rather not say",
+
+  // An invite, for the person who gets the link
+  "invite.title": "Invite",
+  "invite.invited": "You've been invited",
+  "invite.intro": `Someone wants to connect with you on ${APP_NAME}.`,
+  "invite.youAre": "They say that you are their {relationship}.",
+  "invite.theyCare": "They say that they care for you.",
+  "invite.notSaid": "They didn't say how you are related.",
   "invite.endLater": "You can end this connection later, on the Family page.",
+  "invite.expires": "This link works until {time}.",
+  "invite.accept": "Accept and connect",
+  "invite.decline": "Decline",
+  "invite.working": "Working…",
+  "invite.signInFirst": "You'll need to sign in or sign up first. We'll bring you back here.",
+  "invite.notValid": "This link isn't valid anymore. Ask the sender for a new one.",
+  "invite.ended": "This invite is no longer open. Ask the sender for a new one.",
+  "invite.own": "This is your own invite. Send the link to the person you want to connect with.",
+  "invite.failed": "We couldn't do that. Try again.",
+  "invite.connected": "Connected",
+  "invite.connectedIntro":
+    "You can now see each other's name in Family. No health records are shared.",
+  "invite.declined": "Declined",
+  "invite.declinedIntro": "You are not connected. The sender can see that the invite was declined.",
 
-  // Sharing — see Voice & Tone §5
-  "share.firstShare":
-    "Sharing means {person} will be able to see what's listed below — and only that — until you change it. Updates you make stay current. You can revoke any time.",
-  "share.emergency":
-    "{person} will be able to see your allergies, current medications, major conditions, blood type, and emergency contacts. They won't see anything else. This stays accurate as you update — you don't need to re-share.",
-  "share.mentalHealth":
-    "Mental health entries are private by default. Sharing them is a separate decision, made one entry at a time. {person} will see the entries you select — nothing more, nothing later. We'll ask again if you choose to share more.",
-  "share.hrt":
-    "Hormone-related entries are private by default. Sharing them is a separate decision. {person} will see only what you select. We won't surface this in shared summaries unless you tell us to.",
+  // Writing a family alert
+  "family.alert.open": "Send alert",
+  "family.alert.kind": "What kind of alert?",
+  "family.alert.topic": "What is it about?",
+  "family.alert.whatTheySee":
+    "They will see your name, the topic that you write here, and a short message from us that fits the kind of alert.",
+  "family.alert.howItArrives":
+    "It goes to their inbox here. We don't send notifications yet, so call them if it's urgent.",
+  "family.alert.send": "Send",
+  "family.alert.sending": "Sending…",
+  "family.alert.sent": "Sent. It's in their inbox.",
+  "family.alert.failed": "We couldn't send the alert. Try again.",
+  "alert.nameInTopic":
+    "The topic has your name in it. Take it out, or send the alert with your name.",
+  "alertKind.general_health_update": "Health update",
+  "alertKind.hereditary_risk": "Something that can run in families",
+  "alertKind.wellness_trend": "How I'm doing lately",
+  "alertKind.emergency": "Emergency",
+
+  // Inbox
+  "inbox.intro": "Family alerts sent to you. Take what's useful, leave what isn't.",
+  "inbox.empty": "No alerts yet",
+  "inbox.emptyIntro":
+    "When someone you're connected with sends you a family alert, you'll find it here.",
+  "inbox.markRead": "Mark as read",
+  "inbox.markReadFailed": "We couldn't mark it as read. Try again.",
+  // Not that it can run in families: only the message says so, to those it is for.
+  "inbox.kind.update": "Health update",
+  "inbox.kind.emergency": "Marked as urgent",
 
   // Hereditary alerts
   "alert.hereditary.biological":
-    "{sender} has shared that they have been confirmed {marker}. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.",
+    "{sender} shared something that can run in families: {marker}. This may be relevant for your own screening decisions. This is not a diagnosis. Consider a conversation with a genetic counselor or your doctor.",
   "alert.hereditary.nonBiological":
     "{sender} has shared a health concern they'd like you to know about. They asked us to share this with family for awareness and support — they are not suggesting you may be affected.",
   "alert.spouse":
-    "{sender} shared a health update that may be useful for care, planning, or follow-up. They've included specifics below.",
+    "{sender} shared a health update that may be useful for care, planning, or follow-up.",
   "alert.caregiver":
     "{sender} shared a health update that may need follow-up, monitoring, or care coordination.",
-  "alert.adultChild":
-    "Your {parentRel} shared a health update they'd like you to know about. Read more if you'd like.",
+  "alert.adultChild": "Your {parentRel} shared a health update they'd like you to know about.",
   "alert.minorChild":
     "Someone in your family shared a health update for you to know about. Talk to a parent or guardian if you have questions.",
   "alert.clinician":
     "{sender} shared a structured summary of recent health updates for clinical review. Source documents are attached.",
   "alert.generalFamily": "{sender} shared a health update they'd like you to know about.",
-  "alert.emergency": "{sender} marked this as urgent. They asked us to let you know immediately.",
-
-  // Quiet revocation
-  "revocation.recipientNotice": "{user}'s access settings changed.",
+  "alert.emergency": "{sender} marked this as urgent.",
 
   // Push payloads — never include medical content
   "push.alertReceived": "{sender} sent you a family health update.",
   "push.twoKeyApproval": "{otherGuardian} needs your approval on a change to {profile}.",
   "push.documentReady": "Your scan is ready to review.",
   "push.weeklySummary": "Your week is ready.",
-  "push.consentExpiring": "An access grant to {person} expires in 7 days.",
   "push.securityEvent": "Sign-in from a new device. Review now.",
 
-  // Activity log. The keys with "sharing" are for when family features are on.
+  // Activity log. The keys with "family" are for when family features are on.
   "audit.title": "Activity log",
   "audit.intro":
     "Every time someone reads or changes your records or documents, including you. Signing in and out, and changes to how you sign in, are here too.",
-  "audit.introSharing":
-    "Every time someone reads, changes or shares your records or documents, including you. Signing in and out, and changes to how you sign in, are here too.",
+  "audit.introFamily":
+    "Every time someone reads or changes your records or documents, including you. Signing in and out, changes to how you sign in, and family invites and alerts are here too.",
   "audit.aboutMe": "Everything about my data",
   "audit.byMe": "What I did",
-  "audit.byMeSharing": "What I did with my own data",
-  "audit.byMeNoteSharing":
+  "audit.byMeFamily": "What I did with my own data",
+  "audit.byMeNoteFamily":
     "Only what you did with your own data. When you do something that involves someone else, like accepting their invite, it's in their log, not here.",
 
   "audit.empty": "No activity yet.",
@@ -439,12 +539,12 @@ export const en = {
   "activity.inviteDeclined": "An invite was declined.",
   "activity.inviteExpired": "An invite expired.",
   "activity.inviteCancelled": "An invite was cancelled.",
-  "activity.accessGiven": "Someone was given access to records.",
-  "activity.accessChanged": "Someone's access to records was changed.",
-  "activity.accessPaused": "Someone's access to records was paused.",
-  "activity.accessResumed": "Someone's access to records was turned on again.",
-  "activity.accessEnded": "Someone's access to records was ended.",
-  "activity.accessExpired": "Someone's access to records ended on its date.",
+  "activity.accessGiven": "A choice about sharing was saved.",
+  "activity.accessChanged": "A choice about sharing was changed.",
+  "activity.accessPaused": "A choice about sharing was paused.",
+  "activity.accessResumed": "A choice about sharing was turned on again.",
+  "activity.accessEnded": "An old choice about sharing was ended. It never let anyone see records.",
+  "activity.accessExpired": "A choice about sharing ended on its date.",
   "activity.alertWritten": "A family alert was written.",
   "activity.alertPreviewed": "A family alert was checked before sending.",
   "activity.alertApproved": "A family alert was approved for sending.",

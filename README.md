@@ -22,7 +22,7 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 
 The second step is optional. It is turned on, turned off and given new recovery codes on the website only, but the phone app asks for it too once it is on. A summary for a doctor also needs a new code when the last one is more than five minutes old.
 
-Family sharing (invites, relatives, alerts) is built but **off**. `FAMILY_ENABLED=1` turns it on, for the API, the web server and the notifier together. While it is off its API routes do not exist, `/family` and `/inbox` lead to the home page, invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again. Old entries about sharing stay in the activity log.
+Family features are on: you can invite a relative with a link, connect with them, and send each other family alerts, which arrive in an inbox. **Connecting shares no health records**: relatives see each other's name, what they are to each other, and the alerts they send. Each person can say whether they are related by blood; nobody else is shown the answer. Inviting and alerts are on the website only. `FAMILY_ENABLED=0` turns it all off, for the API, the web server and the notifier together. Then its API routes do not exist, `/family` and `/inbox` lead to the home page, invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again.
 
 ## What is not built
 
@@ -35,6 +35,8 @@ Family sharing (invites, relatives, alerts) is built but **off**. `FAMILY_ENABLE
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
 - Staying signed in on the phone. The app does not renew its session, so people have to sign in again after about 15 minutes.
 - Opening an uploaded document again on the website. The API can give a link to it, but only with S3 storage.
+- Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.
+- Families as a group, a family tree, and creating or joining a family when you sign up.
 - Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.
 - Importing from hospitals, Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton. `packages/fhir` converts records to and from FHIR and has no screen.
 - Summaries, insights and reminders.

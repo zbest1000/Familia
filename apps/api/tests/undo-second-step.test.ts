@@ -137,7 +137,7 @@ it("turns it off, signs everyone out, and lets the owner in with an emailed code
 });
 
 it.each([
-  ["off", undefined, {}],
+  ["off", "0", {}],
   ["on", "1", { actorUserId: null }],
 ])(
   "says in their activity log that the link was used, not that they did it (family features %s)",
@@ -145,7 +145,7 @@ it.each([
     const { email, token } = await lockedOut();
     await undo(token).expect(204);
     const owners = await flow.signInOnPhone(email);
-    process.env.FAMILY_ENABLED = family ?? "";
+    process.env.FAMILY_ENABLED = family;
     try {
       const read = async (scope: string) =>
         (await flow.send("get", `/audit?scope=${scope}`, owners).expect(200)).body

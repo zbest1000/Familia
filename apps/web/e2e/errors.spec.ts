@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 
 import { expect, type Page } from "@playwright/test";
 
-import { FAMILY_WEB, PORTS } from "../playwright.config";
+import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
 
 import { startWeb, stopWeb } from "./own-web";
 import { signUp, test } from "./people";
@@ -26,7 +26,7 @@ test.describe("a page that the server can't make", () => {
   const BREAK = `
     import { subscribe } from "node:diagnostics_channel";
     subscribe("http.server.request.start", ({ request }) => {
-      process.env.FAMILY_ENABLED = request.headers["x-break"] === "page" ? "broken" : "";
+      process.env.FAMILY_ENABLED = request.headers["x-break"] === "page" ? "broken" : "0";
       if (request.headers["x-break"] === "layout") delete request.headers["x-familia-policy"];
     });`;
 
@@ -134,11 +134,9 @@ test.describe("a page whose data can't be loaded", () => {
 });
 
 test.describe("with family features on", () => {
-  test.use({ baseURL: FAMILY_WEB });
-
   for (const [path, route, message, content] of [
-    ["/family", "family/relationships", "We couldn't load your family.", "No relatives in"],
-    ["/inbox", "family/alerts/inbox", "We couldn't load your inbox.", "No alerts in"],
+    ["/family", "family/relationships", "We couldn't load your family.", "No one here yet"],
+    ["/inbox", "family/alerts/inbox", "We couldn't load your inbox.", "No alerts yet"],
   ] as const) {
     test(`${path} says that it couldn't load, and can try again`, async ({ page }) => {
       await signUp(page, `family-fails${path.length}@example.com`);
@@ -154,8 +152,8 @@ test.describe("with family features on", () => {
   }
 });
 
-test("an invite link leads on to the home page while sharing is off", async ({ page }) => {
-  await page.goto("/accept/x");
+test("an invite link leads on to the home page while family features are off", async ({ page }) => {
+  await page.goto(`${NO_FAMILY_WEB}/accept/x`);
   await page.getByRole("link", { name: "Go to the home page" }).click();
   await expect(page).toHaveURL(/\/signin\?next=%2Fhome$/);
 });

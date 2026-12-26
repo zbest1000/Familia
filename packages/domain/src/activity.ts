@@ -134,3 +134,21 @@ export function activityOf(
   if (eventType === SECOND_STEP) kind = metadata.via ?? toState;
   return KINDS.get(`${eventType} ${String(kind)}`) ?? TYPES.get(eventType) ?? "other";
 }
+
+/** Written together, in one moment. The last one is what a person did. */
+const STEPS: readonly (readonly string[])[] = [
+  ["alert.created", "alert.previewed", "alert.approved", "alert.queued", "alert.sent"],
+  ["invite.sent", "invite.created"], // it only makes a link, which the person sends
+];
+
+/** The entries without the steps in between, so that one alert reads as one alert. */
+export function oneForEach<T extends { eventType: string; subjectId: string }>(entries: T[]): T[] {
+  const steps = (entry: T) => STEPS.find((all) => all.includes(entry.eventType));
+  const step = (entry: T) => steps(entry)?.indexOf(entry.eventType) ?? -1;
+  const key = (entry: T) => `${steps(entry)?.[0]} ${entry.subjectId}`;
+  const last = new Map<string, number>();
+  for (const entry of entries) {
+    last.set(key(entry), Math.max(step(entry), last.get(key(entry)) ?? -1));
+  }
+  return entries.filter((entry) => step(entry) === last.get(key(entry)));
+}
