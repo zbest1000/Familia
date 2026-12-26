@@ -41,22 +41,38 @@ export function toPrintable(value: string | null | undefined): { text: string; m
   return { text, missing: [...new Set(text)].filter((character) => !canShow(character)) };
 }
 
-/** The text as the packet can show it. Otherwise answers with the field and characters. */
-export function printable(field: PacketField, value: string | null | undefined): string {
+/**
+ * The text as the packet can show it. Otherwise answers with the field and characters,
+ * and with the name of the `entry` in a list, so that the person can find it.
+ */
+export function printable(
+  field: PacketField,
+  value: string | null | undefined,
+  entry?: string,
+): string {
   const { text, missing } = toPrintable(value);
   if (missing.length === 0) return text;
   // Only to the person whose text it is. Never log it.
   const characters = missing.slice(0, 10).join(" ");
-  const message = t("en", "packet.unprintable", {
+  const message = t("en", messageFor(field), {
     characters,
     field: t("en", `packet.field.${field}`),
+    entry: entry ?? "",
   });
   throw new UnprocessableEntityException({
     error: "packet_unprintable_text",
     field,
     characters,
+    ...(entry !== undefined && { entry }),
     message,
   });
+}
+
+function messageFor(field: PacketField) {
+  if (field === "reason") return "packet.unprintableReason";
+  if (field.startsWith("medication.")) return "packet.unprintableMedication";
+  if (field === "condition.name") return "packet.unprintableCondition";
+  return "packet.unprintable";
 }
 
 function canShow(character: string): boolean {

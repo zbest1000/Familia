@@ -61,17 +61,22 @@ AS $$
   SELECT EXISTS (SELECT 1 FROM requeued);
 $$;
 
--- Tells the person that their document could not be read: after 5 more turns that came to
--- nothing, or if its job has waited for a day. The worker still reads it if it gets to it.
-CREATE FUNCTION app.give_up_on_document(document_id text) RETURNS boolean
+-- Tells the person that their document could not be read: if its job was added more than a
+-- day ago, or if it has none after 5 more turns. The worker still reads it if it gets to it.
+-- "job_added_ms" is when the job it has now was added, as the queue says it, or NULL.
+CREATE FUNCTION app.give_up_on_document(document_id text, job_added_ms double precision)
+RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
   WITH given_up AS (
     UPDATE public."VaultDocument" d
     SET "extractionState" = 'extraction_unavailable', "updatedAt" = timezone('UTC', now())
     WHERE d.id = document_id AND d."extractionState" = 'ocr_pending'
-      AND app.waiting_since(d) < timezone('UTC', now())
-        - CASE WHEN d."requeueCount" >= 5 THEN interval '10 minutes' ELSE interval '1 day' END
+      AND CASE WHEN job_added_ms IS NULL
+        THEN d."requeueCount" >= 5
+          AND app.waiting_since(d) < timezone('UTC', now()) - interval '10 minutes'
+        ELSE to_timestamp(job_added_ms / 1000) < now() - interval '1 day'
+      END
     RETURNING 1
   )
   SELECT EXISTS (SELECT 1 FROM given_up);
@@ -108,14 +113,14 @@ REVOKE EXECUTE ON FUNCTION
   app.waiting_since(public."VaultDocument"),
   app.waiting_documents(text, integer),
   app.requeue_document(text),
-  app.give_up_on_document(text),
+  app.give_up_on_document(text, double precision),
   app.abandoned_uploads(integer),
   app.forget_upload(text)
 FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   app.waiting_documents(text, integer),
   app.requeue_document(text),
-  app.give_up_on_document(text),
+  app.give_up_on_document(text, double precision),
   app.abandoned_uploads(integer),
   app.forget_upload(text)
 TO familia_system;

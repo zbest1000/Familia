@@ -26,7 +26,7 @@ import type { INestApplication } from "@nestjs/common";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const NOTHING = { requeued: 0, gaveUp: 0, filesDeleted: 0, filesLeft: 0 };
+const NOTHING = { requeued: 0, gaveUp: 0, failed: 0, filesDeleted: 0, filesLeft: 0 };
 
 let db: TestDb;
 let app: INestApplication;
@@ -112,8 +112,13 @@ async function withoutJob(ageMs: number, more: object = {}): Promise<string> {
 const letTimePass = (id: string, ms = 11 * MINUTE) =>
   owner.vaultDocument.update({ where: { id }, data: { requeuedAt: ago(ms) } });
 
-const addJob = (id: string, data: object = { documentId: id, userId: user.userId }) =>
-  queue.add("extract", data, { jobId: `ocr-${id}` });
+/** The job of a document, as if it had been added `ageMs` ago. */
+const addJob = (id: string, ageMs = 0) =>
+  queue.add(
+    "extract",
+    { documentId: id, userId: user.userId },
+    { jobId: `ocr-${id}`, timestamp: Date.now() - ageMs },
+  );
 
 /** Lets a worker take every job, and end it with `result`. */
 async function work(result: () => Promise<unknown>): Promise<void> {
@@ -215,14 +220,50 @@ describe("a document that waits to be read", () => {
   });
 
   it("is shown as not read if its job has waited for a day", async () => {
-    const id = await withoutJob(23 * HOUR);
-    await addJob(id);
+    const early = await withoutJob(25 * HOUR);
+    await addJob(early, 23 * HOUR);
     expect(await sweep.run()).toEqual(NOTHING);
-    await owner.vaultDocument.update({ where: { id }, data: { createdAt: ago(25 * HOUR) } });
+    const id = await withoutJob(26 * HOUR);
+    await addJob(id, 25 * HOUR);
     expect(await sweep.run()).toEqual({ ...NOTHING, gaveUp: 1 });
     expect((await documentOf(id)).extractionState).toBe("extraction_unavailable");
     // The worker still reads it if it gets to it.
     expect(await (await queue.getJob(`ocr-${id}`))?.getState()).toBe("waiting");
+  });
+
+  it.each([
+    ["first", { createdAt: ago(30 * 24 * HOUR) }],
+    ["last", { requeueCount: 5, requeuedAt: ago(11 * MINUTE) }],
+    ["last, a day ago,", { requeueCount: 5, requeuedAt: ago(25 * HOUR) }],
+  ])("has a day from when its job was added, also on its %s turn", async (_which, state) => {
+    const id = await withoutJob(48 * HOUR, state);
+    await addJob(id);
+    expect(await sweep.run()).toEqual(NOTHING);
+    expect((await documentOf(id)).extractionState).toBe("ocr_pending");
+    await (await queue.getJob(`ocr-${id}`))?.remove();
+    await addJob(id, 25 * HOUR);
+    expect(await sweep.run()).toEqual({ ...NOTHING, gaveUp: 1 });
+  });
+
+  it("gets its turn after others that fail", async () => {
+    const ids = await Promise.all(Array.from({ length: 4 }, () => withoutJob(HOUR)));
+    const [noAnswer, notSaved, ...others] = ids.sort();
+    const getJob = queue.getJob.bind(queue);
+    vi.spyOn(queue, "getJob").mockImplementation((id) =>
+      id === `ocr-${noAnswer}` ? Promise.reject(new Error(id)) : getJob(id),
+    );
+    const add = queue.add.bind(queue);
+    vi.spyOn(queue, "add").mockImplementation((name, data, options) =>
+      data.documentId === notSaved ? Promise.reject(new Error(notSaved)) : add(name, data, options),
+    );
+    const log = vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+    expect(await sweep.run()).toEqual({ ...NOTHING, requeued: 2, failed: 2 });
+    for (const id of others) expect(await getJob(`ocr-${id}`)).toBeDefined();
+    expect(warn).not.toHaveBeenCalled();
+    expect(log.mock.calls).toEqual([
+      ["requeued=2 gave_up=0 failed=2 files_deleted=0 files_left=0"],
+    ]);
   });
 
   it("loses no turn while Redis is down, and is not given up for that", async () => {
@@ -281,7 +322,9 @@ describe("a stored file", () => {
     expect(await files()).toEqual([]);
     expect(await owner.pendingUpload.count()).toBe(0);
     // Counts only
-    expect(log.mock.calls).toEqual([["requeued=0 gave_up=0 files_deleted=1 files_left=0"]]);
+    expect(log.mock.calls).toEqual([
+      ["requeued=0 gave_up=0 failed=0 files_deleted=1 files_left=0"],
+    ]);
   });
 
   it("is tried again if it can't be deleted", async () => {

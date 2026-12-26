@@ -28,7 +28,14 @@ const PAGE = 100;
 const REDIS_TIMEOUT_MS = 5_000;
 
 type Waiting = { id: string; userId: string };
-type Counts = { requeued: number; gaveUp: number; filesDeleted: number; filesLeft: number };
+type Counts = {
+  requeued: number;
+  gaveUp: number;
+  /** Documents that the sweep could do nothing for. They have their turn next time. */
+  failed: number;
+  filesDeleted: number;
+  filesLeft: number;
+};
 
 @Injectable()
 export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -64,12 +71,12 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
 
   /** Never throws: whatever failed has its turn again next time. */
   async run(): Promise<Counts> {
-    const counts: Counts = { requeued: 0, gaveUp: 0, filesDeleted: 0, filesLeft: 0 };
+    const counts: Counts = { requeued: 0, gaveUp: 0, failed: 0, filesDeleted: 0, filesLeft: 0 };
     await this.attempt("documents", () => this.sweepDocuments(counts));
     await this.attempt("files", () => this.sweepFiles(counts));
     if (Object.values(counts).some((count) => count > 0)) {
       this.log.log(
-        `requeued=${counts.requeued} gave_up=${counts.gaveUp} ` +
+        `requeued=${counts.requeued} gave_up=${counts.gaveUp} failed=${counts.failed} ` +
           `files_deleted=${counts.filesDeleted} files_left=${counts.filesLeft}`,
       );
     }
@@ -93,7 +100,13 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
         SELECT * FROM app.waiting_documents(${after}, ${PAGE}::int)`;
       for (const document of page) {
         if (this.stopped) return;
-        await this.sweepDocument(document, counts);
+        try {
+          await this.sweepDocument(document, counts);
+        } catch (err) {
+          // The next ones would each wait for it too. Any other error is about this one.
+          if (err instanceof NoAnswerFromRedis) throw err;
+          counts.failed += 1;
+        }
       }
       const last = page.at(-1);
       if (!last || page.length < PAGE) return;
@@ -118,9 +131,10 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
         return;
       }
     }
-    // It has had all its turns, or its job waits. Only the database knows for how long.
+    // It has had all its turns, or its job has waited too long. The database decides.
+    const jobAddedAt = isOver ? null : job.timestamp;
     const [row] = await this.db.$queryRaw<{ done: boolean }[]>`
-      SELECT app.give_up_on_document(${document.id}) AS done`;
+      SELECT app.give_up_on_document(${document.id}, ${jobAddedAt}::double precision) AS done`;
     if (row?.done) counts.gaveUp += 1;
   }
 

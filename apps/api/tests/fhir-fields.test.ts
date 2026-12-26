@@ -208,6 +208,7 @@ describe("changing a part of a record", () => {
   const code = { codeSystem: "http://example.org/codes", code: "1" };
   const noCode = { codeSystem: null, code: null };
   const noDose = { doseValue: null, doseUnit: null };
+  const planned = { value: "2090", precision: "year" };
 
   it.each<[string, string, object, object, object]>([
     [
@@ -230,6 +231,34 @@ describe("changing a part of a record", () => {
       { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
       { doseValue: 20 },
       { doseText: null, doseValue: 20, doseUnit: "mg" },
+    ],
+    [
+      "keeps the coded dose when a blank text comes",
+      MEDICATIONS,
+      { doseValue: 10, doseUnit: "mg" },
+      { doseText: " \u200b" },
+      { doseValue: 10, doseUnit: "mg" },
+    ],
+    [
+      "keeps the coded dose when only the spaces around its text change",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseText: "10 mg " },
+      { doseValue: 10, doseUnit: "mg" },
+    ],
+    [
+      "keeps the text when only a unit comes",
+      MEDICATIONS,
+      { doseText: "two tablets" },
+      { doseUnit: "mg" },
+      { doseText: "two tablets", doseUnit: "mg" },
+    ],
+    [
+      "clears the text when a number comes with another unit",
+      MEDICATIONS,
+      { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
+      { doseValue: 10, doseUnit: "g" },
+      { doseText: null, doseValue: 10, doseUnit: "g" },
     ],
     [
       "keeps both when nothing about the dose changes",
@@ -255,9 +284,51 @@ describe("changing a part of a record", () => {
     [
       "keeps the planned stop date of a paused medicine",
       MEDICATIONS,
+      { status: "paused", stopDate: planned },
+      { status: "active" },
+      { status: "active", stopDate: planned },
+    ],
+    [
+      "clears a stop date that has passed when a paused medicine is taken again",
+      MEDICATIONS,
       { status: "paused", stopDate: year },
       { status: "active" },
-      { status: "active", stopDate: year },
+      { status: "active", stopDate: null },
+    ],
+    [
+      "keeps the planned stop date of a stopped medicine that is taken again",
+      MEDICATIONS,
+      { status: "stopped", stopDate: planned },
+      { status: "active" },
+      { status: "active", stopDate: planned },
+    ],
+    [
+      "keeps the planned end of a condition that is back",
+      CONDITIONS,
+      { status: "in_remission", resolved: planned },
+      { status: "active" },
+      { status: "active", resolved: planned },
+    ],
+    [
+      "ends a medicine today that was to end later",
+      MEDICATIONS,
+      { status: "active", stopDate: planned },
+      { status: "stopped" },
+      { status: "stopped", stopDate: { value: today(), precision: "day" } },
+    ],
+    [
+      "ends a condition today that was to end later",
+      CONDITIONS,
+      { status: "active", resolved: planned },
+      { status: "resolved" },
+      { status: "resolved", resolved: { value: today(), precision: "day" } },
+    ],
+    [
+      "gives no end date to what ends without one",
+      MEDICATIONS,
+      { status: "active" },
+      { status: "stopped" },
+      { status: "stopped", stopDate: null },
     ],
     [
       "clears the end of a condition that is back",
@@ -269,9 +340,23 @@ describe("changing a part of a record", () => {
     [
       "clears the code of another medicine",
       MEDICATIONS,
-      { name: "Testol", ...code },
+      { name: "Testol", genericName: "testolum", ...code },
       { name: "Testrin" },
-      { name: "Testrin", ...noCode },
+      { name: "Testrin", genericName: null, ...noCode },
+    ],
+    [
+      "takes the generic name that comes with another medicine",
+      MEDICATIONS,
+      { name: "Testol", genericName: "testolum" },
+      { name: "Testrin", genericName: "testrinum" },
+      { name: "Testrin", genericName: "testrinum" },
+    ],
+    [
+      "keeps the generic name with the same name",
+      MEDICATIONS,
+      { name: "Testol", genericName: "testolum" },
+      { name: "Testol", notes: "n" },
+      { name: "Testol", genericName: "testolum" },
     ],
     [
       "clears the code of another condition",
@@ -341,6 +426,21 @@ describe("removing a record", () => {
         status: "resolved",
         resolved: year,
       });
+    }
+  });
+
+  it("ends today what was to end later", async () => {
+    const date = { value: today(), precision: "day" };
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    for (const later of [tomorrow, "2090-01", "2090"]) {
+      expect(await removed(MEDICATIONS, { stopDate: later })).toMatchObject({ stopDate: date });
+      expect(await removed(CONDITIONS, { resolved: later })).toMatchObject({ resolved: date });
+    }
+    // This year and month have begun, so they may well be right.
+    for (const now of [today(), today().slice(0, 7), today().slice(0, 4)]) {
+      const kept = { value: now };
+      expect(await removed(MEDICATIONS, { stopDate: now })).toMatchObject({ stopDate: kept });
+      expect(await removed(CONDITIONS, { resolved: now })).toMatchObject({ resolved: kept });
     }
   });
 
@@ -612,8 +712,10 @@ describe("the sections of the doctor packet", () => {
       const lines = text.mock.calls.map(([line]) => line);
       const starts = SECTIONS.map((title) => lines.indexOf(title));
       expect(starts).not.toContain(-1);
-      // The footer is the last line.
-      const ends = [...starts.slice(1), lines.length - 1];
+      // After the lists come this line and the foot of the page.
+      const end = lines.findIndex((line) => line.startsWith("Made on "));
+      expect(end).toBeGreaterThan(0);
+      const ends = [...starts.slice(1), end];
       return Object.fromEntries(
         SECTIONS.map((title, i) => [title, lines.slice(Number(starts.at(i)) + 1, ends.at(i))]),
       );

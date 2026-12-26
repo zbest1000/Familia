@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
-import { textOfPdf } from "./support/pdf";
+import { pagesOfPdf, textOfPdf } from "./support/pdf";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
@@ -109,16 +109,17 @@ describe("the doctor packet", () => {
     ["condition", "name", "Test 🩺", "🩺"],
   ] as const)("is refused for a %s with a %s of %s", async (kind, field, value, characters) => {
     const user = await person({ firstName: "Maya" });
-    await add[kind](user, { [field]: value });
+    const { name: entry } = await add[kind](user, { [field]: value });
     const { body } = await ask(user).expect(422);
     expect(body).toEqual({
       error: "packet_unprintable_text",
       field: `${kind}.${field}`,
       characters,
-      message: t("en", "packet.unprintable", {
-        characters,
-        field: t("en", `packet.field.${kind}.${field}` as CopyKey),
-      }),
+      entry,
+      message:
+        `The packet can't show these characters: ${characters}. ` +
+        `They are in ${t("en", `packet.field.${kind}.${field}` as CopyKey)}: "${entry}". ` +
+        `To make the packet without it, leave out your ${kind}s.`,
     });
     // No packet was made, so the log does not say so.
     const entries = { eventType: "export.generated", targetUserId: user.userId };
@@ -130,7 +131,14 @@ describe("the doctor packet", () => {
   it("is refused for a reason that it can't show", async () => {
     const user = await person({ firstName: "Maya" });
     const { body } = await ask(user, { reason: "体检" }).expect(422);
-    expect(body).toMatchObject({ error: "packet_unprintable_text", field: "reason" });
+    expect(body).toEqual({
+      error: "packet_unprintable_text",
+      field: "reason",
+      characters: "体 检",
+      message:
+        "The packet can't show these characters: 体 检. They are in the reason for this packet. " +
+        "Write it in Latin, Greek or Cyrillic letters, or leave it empty.",
+    });
   });
 
   // They could not change it, and would never get a packet.
@@ -138,6 +146,45 @@ describe("the doctor packet", () => {
     const text = await read(await person({ firstName: "芳", lastName: "Wang" }));
     expect(text).toContain(t("en", "packet.nameByHand"));
     expect(text).not.toContain("Wang");
+  });
+
+  it("says on every page whose it is, and which page", async () => {
+    const user = await person({ firstName: "Zoë", lastName: "Testova" });
+    const pages = async () => pagesOfPdf((await ask(user).expect(201)).body as Buffer);
+    expect((await pages())[0]).toMatch(/ Zoë Testova Page 1 of 1$/);
+
+    await owner.user.update({
+      where: { id: user.userId },
+      data: { dateOfBirth: new Date("1980-02-03") },
+    });
+    // Of different heights, so that a break comes at every place in one.
+    for (let i = 0; i < 100; i++) {
+      const name = `Medicine ${i} ${"long name ".repeat(i % 5 === 0 ? 14 : 1)}(end)`;
+      await add.medication(user, { name, reason: `reason ${i}.` });
+    }
+    await add.condition(user, { name: "Testitis" });
+    const all = await pages();
+    expect(all.length).toBeGreaterThan(3);
+    all.forEach((page, i) => {
+      const line = `Zoë Testova · Date of birth: 1980-02-03 Page ${i + 1} of ${all.length}`;
+      expect(page.endsWith(line), page.slice(-120)).toBe(true);
+      // Each entry is whole on the page where it begins.
+      const starts = page.match(/• Medicine \d+ /g) ?? [];
+      const ends = page.match(/reason \d+\./g) ?? [];
+      expect(ends.map((s) => s.match(/\d+/)?.[0])).toEqual(starts.map((s) => s.match(/\d+/)?.[0]));
+      if (i > 0) expect(page).toMatch(/^(• Medicine|Current conditions •|Made on)/);
+    });
+    expect(all.join(" ").match(/• Medicine/g)).toHaveLength(100);
+  });
+
+  it("has room on every page for a name that it can't show, and for a long one", async () => {
+    const user = await person({ firstName: "芳", lastName: "Wang" });
+    expect(await read(user)).toMatch(/ Name: _+ Page 1 of 1$/);
+    const long = "Maximiliana ".repeat(8).trim();
+    const other = await person({ firstName: long, lastName: long });
+    const [page, ...more] = await pagesOfPdf((await ask(other).expect(201)).body as Buffer);
+    expect(more).toEqual([]);
+    expect(page?.match(/Maximiliana/g)).toHaveLength(32);
   });
 
   it("prints a dose that came as a number and a unit", async () => {

@@ -3,13 +3,14 @@ import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/commo
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
+import { isVisible } from "../common/visible-text";
 import { ConsentService } from "../consent/consent.service";
 
 import { auditedRead } from "./audited-read";
 import { NewMedicationDto, UpdateMedicationDto } from "./dto";
-import { NO_CODE, stripUndef } from "./partial-change";
+import { endWhenBack, endWhenOver, endWhenRemoved, NO_CODE, stripUndef } from "./partial-change";
 import { MEDICATION_SELECT, toMedication } from "./record-rows";
-import { toStoredDate, today } from "./stored-date";
+import { toStoredDate } from "./stored-date";
 
 import type { Prisma } from "@prisma/client";
 
@@ -114,6 +115,7 @@ export class MedicationsService {
           userId: true,
           name: true,
           status: true,
+          stopDate: true,
           doseText: true,
           doseValue: true,
           doseUnit: true,
@@ -186,10 +188,9 @@ export class MedicationsService {
       }
       // No deletedAt column on Medication yet — for now mark status=completed,
       // a future schema addition will introduce a real soft-delete column.
-      // A medicine that has already ended keeps how it did, and any keeps the end date
-      // that somebody gave.
+      // A medicine that has already ended keeps how it did.
       if (existing.status !== "completed" && existing.status !== "stopped") {
-        const stopDate = toStoredDate(existing.stopDate ? undefined : today());
+        const stopDate = endWhenRemoved(existing.stopDate);
         await tx.medication.update({
           where: { id },
           select: { id: true },
@@ -237,6 +238,7 @@ export class MedicationsService {
 type Existing = {
   name: string;
   status: string;
+  stopDate: Date | null;
   doseText: string | null;
   doseValue: number | null;
   doseUnit: string | null;
@@ -247,17 +249,32 @@ type Existing = {
  * say something else than what was changed: an export would send both.
  */
 function outdatedBy(dto: UpdateMedicationDto, existing: Existing) {
-  const changes = (key: "name" | "doseText" | "doseValue" | "doseUnit") =>
-    // eslint-disable-next-line security/detect-object-injection -- a fixed set of keys
-    dto[key] !== undefined && dto[key] !== existing[key];
-  const isTakenAgain =
-    (dto.status === "active" || dto.status === "paused") &&
-    existing.status !== "active" &&
-    existing.status !== "paused";
+  const newStatus = dto.status !== existing.status && dto.status;
+  const wasOver = existing.status !== "active" && existing.status !== "paused";
+  const outdatedEnd =
+    ((newStatus === "active" || (newStatus === "paused" && wasOver)) &&
+      endWhenBack(existing.stopDate)) ||
+    ((newStatus === "completed" || newStatus === "stopped") && endWhenOver(existing.stopDate));
   return {
-    ...(changes("name") && NO_CODE),
-    ...(changes("doseText") && { doseValue: null, doseUnit: null }),
-    ...((changes("doseValue") || changes("doseUnit")) && { doseText: null }),
-    ...(isTakenAgain && { stopDate: null, stopDatePrecision: "day" }),
+    ...(dto.name !== undefined && dto.name !== existing.name && { ...NO_CODE, genericName: null }),
+    ...outdatedDose(dto, existing),
+    ...(outdatedEnd && {
+      stopDate: outdatedEnd.date,
+      stopDatePrecision: outdatedEnd.precision,
+    }),
+  };
+}
+
+/** Never takes a dose away unless `dto` brings another one: a blank text or a unit is none. */
+function outdatedDose({ doseText, doseValue, doseUnit }: UpdateMedicationDto, existing: Existing) {
+  const isOtherText =
+    doseText !== undefined && isVisible(doseText) && doseText.trim() !== existing.doseText?.trim();
+  const isOtherNumber =
+    doseValue !== undefined &&
+    (doseValue !== existing.doseValue ||
+      (doseUnit !== undefined && doseUnit !== existing.doseUnit));
+  return {
+    ...(isOtherText && { doseValue: null, doseUnit: null }),
+    ...(isOtherNumber && { doseText: null }),
   };
 }
