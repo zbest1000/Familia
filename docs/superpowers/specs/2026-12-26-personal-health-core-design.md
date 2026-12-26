@@ -1,6 +1,6 @@
 # Personal Health Core (Part 1): Design
 
-Status: draft, awaiting owner approval. Items marked **[call]** were decided by the designer, not the owner.
+Status: **approved by the owner on 2026-12-26.** Sections 7.8 and 7.9 and the rules in section 8 marked "added after approval" came from the owner's message approving the design and the research it asked for. Items marked **[call]** were decided by the designer, not the owner.
 
 ## 1. Intent
 
@@ -77,6 +77,9 @@ Defects part 1 must fix:
 - Per-user database rules (row-level security) set the user ID in a different transaction from the query they are meant to protect.
 - Web sign-in is lost when the tab closes, because tokens are in `sessionStorage`.
 - Accepting an OCR result creates no records.
+- A new database cannot be created: two migrations run in the wrong order.
+- The activity log stores condition and medication names.
+- The project's own lint, format, type and test checks fail on a clean checkout, apart from the GitHub billing block.
 - The notifier logs messages and does not send them.
 - Family sharing always denies access.
 
@@ -190,6 +193,29 @@ The page shows when it was last updated and "Entered by the patient, not verifie
 - After OCR, the user reviews each found value beside the document and can edit, accept or reject it. Only accepted values become results, linked to the document. Accepting twice does not create duplicates.
 - The app shows the report's own range. It does not judge a value itself.
 
+### 7.8 Two layers: health record and daily journal (added after approval)
+
+The app holds far more than a doctor needs. Every record type belongs to exactly one layer:
+
+| Layer             | Contains                                                                                                                                           | Who sees it                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Health record** | Conditions, medications, allergies, vaccines, visits, results, documents, checkups; later, pregnancy facts such as due date and confirmed readings | The user, and the doctor summary, except sensitive items unless chosen |
+| **Daily journal** | Check-ins, moods, pains, symptoms, habits, water, dose marks; later, the flow calendar and daily pregnancy check-ins                               | The user only, unless they add it                                      |
+
+- The journal never goes to a doctor by default. The user can add a **journal summary** for a chosen period, such as "Pain recorded on 6 of 14 days, highest 7 of 10", and can add single entries as "tell my doctor".
+- A summary counts and quotes. It never interprets.
+- "Download my data" includes both layers, clearly separated.
+
+Part 3 builds the flow calendar and the daily pregnancy check-in (how you feel, pains, symptoms) on this journal. Answers matching a clinician-approved list of urgent warning signs show clear advice to contact a provider or emergency services straight away. That list and its wording need clinical and regulatory review.
+
+### 7.9 Wellness reminders (added after approval)
+
+- Ready-made reminders to walk, stand, stretch and drink water, plus custom ones. All are off until the user turns them on.
+- Each has days, a start and end time, and either fixed times or an interval of at least 30 minutes, with quiet hours (default 9 pm to 8 am) and a pause for today.
+- A tap records it in the journal. Water can count glasses against a goal the user sets; the app does not prescribe an amount.
+- No streaks, scores or guilt wording. If a reminder is ignored for 7 days, the app asks once whether to keep it.
+- They use the same reminder system as medication but are always lower priority. They are never sent by email.
+
 ## 8. Privacy and security
 
 **Sensitive categories:** sexual health, reproductive, mental health, substance use. Users can mark any record sensitive. When adding a condition, medication, visit, result or document, a small built-in word list turns the sensitive setting **on** for likely matches (for example HIV, depression, sertraline), visibly, and the user can change it **[call]**. The list is a helper and will miss things, so the setting is always shown. Sensitive records are hidden behind a generic label in Home and Timeline, and excluded by default from the emergency card and doctor PDF.
@@ -206,6 +232,10 @@ Required work, completed before any other part 1 feature is released:
 6. **Download and delete:** an export in the FHIR format (section 9) plus documents. Deletion starts a 30-day recovery period. During it, reminders and the emergency QR page stop at once, all sessions end, and signing in offers only "restore" or "download". Afterwards records, files, queued jobs and the user's audit entries are permanently removed. Backups expire within 35 days more. A minimal record that a deletion happened is kept without identity. Counsel confirms the periods **[call]**.
 7. **Account protection [call]:** an optional second step at sign-in (passkey or authenticator app, with recovery codes), offered during onboarding; an email when a new device signs in; and a fresh check (code or second step) within 5 minutes before export, deletion, changing email, or turning on emergency access without sign-in. This replaces the mandatory multi-factor rule in `docs/08_TRUST_AND_SAFETY.md` for part 1.
 8. **Vendors [call]:** any service that touches health data (database, queue, storage, email, monitoring) must be one that offers a HIPAA business associate agreement, even though a consumer app may not be legally covered by HIPAA. This avoids moving hosts when hospital import and doctor access arrive.
+
+9. **Consent (added after approval):** a separate health-data privacy policy linked from the homepage; versioned, timestamped consent before health data is collected; a separate, specific consent before anything is shared outside the app; withdrawal as easy as giving it.
+10. **No trackers (added after approval):** no advertising, analytics or session-recording code from other companies on any page. The browser is told to block connections to anything but our own services, and a test enforces it.
+11. **Honest claims (added after approval):** the app explains that HIPAA generally does not cover data once a user brings it into an app, and that a court can order data to be handed over.
 
 The existing audit log covers every new create, change, delete, export and emergency page view. Audit entries hold IDs, not health content.
 
@@ -326,7 +356,7 @@ Import sits behind one internal interface so the provider can change without tou
 1. Security, sessions, account protection, FHIR mapping and test foundation; hide family
 2. New layout, onboarding, health profile, allergies, vaccines
 3. Checkups
-4. Care team, appointments, medication schedules, reminders
+4. Care team, appointments, medication schedules, wellness reminders
 5. Emergency card and insurance
 6. Results review, timeline, final Home, export and deletion
 
@@ -336,7 +366,7 @@ Each step is releasable to testers with synthetic data. No real health data befo
 
 - A new adult can complete onboarding on a phone browser and see a sourced checkup list in under five minutes.
 - Every item in section 7 works on phone and desktop browsers.
-- The six defects in section 6 are fixed, or for family sharing, hidden.
+- The defects in section 6 are fixed, or for family sharing, hidden.
 - All tests in section 11 pass in CI.
 
 ## 14. Open for the owner

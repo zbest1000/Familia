@@ -1,0 +1,31 @@
+# Personal Health Core: Build Roadmap
+
+Part 1 is six separately releasable steps. Each gets its own detailed plan, written when the step before it is finished, so it is based on real code. Step 1 is ready: [foundation plan](2026-12-26-step-1-foundation.md).
+
+Spec: [design](../specs/2026-12-26-personal-health-core-design.md). Rules: [research](../research/2026-12-26-health-information-sharing.md).
+
+| Step                           | A person can now…                                                                                  | Main work                                                                                                                               | Spec               | Finished when                                                               |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------- |
+| **1. Foundation**              | Sign in and stay signed in safely; protect the account with a second step                          | Working checks, database isolation, clean logs, cookie sessions, second step, FHIR mapping, family hidden                               | 6, 8, 9            | User A cannot reach user B's data in any table, proven by tests             |
+| **2. Shell and profile**       | Join on a phone, answer health questions, record allergies, vaccines and visits                    | New navigation, consent and separate health-data policy, onboarding, `HealthProfile`, family history, record screens, sensitive marking | 7, 7.1, 8          | Onboarding takes under five minutes at 375px                                |
+| **3. Checkups**                | See what is due and why                                                                            | `packages/checkups` rules and schedule, checkup screens, opt-in sexual health section, clinician review status                          | 7.2                | Every rule has boundary tests; unreviewed rules cannot appear in production |
+| **4. Daily life**              | Track medication and appointments; get reminders to walk, stand and drink water                    | Care team, appointments, dose schedules, wellness reminders, journal, web push, email                                                   | 7.3, 7.4, 7.8, 7.9 | No duplicate or late sends across restarts and clock changes                |
+| **5. Emergency and insurance** | Open the emergency card offline; show an insurance card                                            | Emergency card, device access, QR page, insurance plans, member ID encryption                                                           | 7.5, 7.6           | Card opens with the network off; a disabled QR stops working at once        |
+| **6. Whole picture**           | See one timeline, accept scanned results, hand a doctor a clear summary, take or delete their data | Results review, timeline, final Home, doctor summary with optional journal summary, FHIR export, deletion                               | 7, 7.7, 7.8, 8     | Export passes the HL7 validator; deletion leaves nothing behind             |
+
+Steps run in order, except that 3 and 5 can run side by side after 2.
+
+## Needed from the owner
+
+| What                                                                       | Needed before                          |
+| -------------------------------------------------------------------------- | -------------------------------------- |
+| Fix GitHub billing, so automated checks run                                | Step 1 is merged                       |
+| Confirm no one else has a real account                                     | Step 1 is deployed                     |
+| Clinician to approve checkup rules                                         | Step 3 is released (start looking now) |
+| Privacy lawyer: policies, consent wording, state laws, legal-demand policy | Any real user                          |
+| Verified sending domain for email                                          | Step 4 is released                     |
+| Independent security test                                                  | Any real user                          |
+
+## After part 1
+
+Phone app, then hospital import (part 2), then cycle and pregnancy (part 3), including the flow calendar and daily pregnancy check-in on the step 4 journal.
