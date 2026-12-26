@@ -1,4 +1,4 @@
-import { PartialDate } from "@familia/domain";
+import { PartialDate, TEXT_LIMITS } from "@familia/domain";
 import { z } from "zod";
 
 // How much of a date is known, or null when it is not known. Older clients send
@@ -26,15 +26,15 @@ const MedicationFields = z.object({
   ...standardCode,
   doseValue: z.number().nonnegative().optional(),
   doseUnit: z.string().max(20).optional(),
-  doseText: z.string().max(60).optional(),
+  doseText: z.string().max(TEXT_LIMITS.dose).optional(),
   route: z.string().max(40).optional(),
-  frequencyText: z.string().max(120).optional(),
+  frequencyText: z.string().max(TEXT_LIMITS.frequency).optional(),
   status: z.enum(["active", "paused", "completed", "stopped", "unknown"]),
   startDate: DateInput,
   stopDate: DateInput,
   prescriber: z.string().max(120).optional(),
   pharmacy: z.string().max(120).optional(),
-  reason: z.string().max(300).optional(),
+  reason: z.string().max(TEXT_LIMITS.medicationReason).optional(),
   notes: z.string().max(2000).optional(),
 });
 export const NewMedicationDto = MedicationFields.extend({

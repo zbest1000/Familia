@@ -1,3 +1,4 @@
+import { TEXT_LIMITS } from "@familia/domain";
 import {
   BadRequestException,
   Body,
@@ -24,7 +25,7 @@ import type { Request } from "express";
 
 const UploadDto = z.object({
   kind: z.enum(ALLOWED_KINDS).default("generic_medical"),
-  title: z.string().max(200).optional(),
+  title: z.string().max(TEXT_LIMITS.documentTitle).optional(),
 });
 
 // 25 MB; tight enough for sane OCR. The same as MAX_DOCUMENT_BYTES in the SDK,

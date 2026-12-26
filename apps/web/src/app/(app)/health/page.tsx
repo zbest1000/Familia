@@ -1,13 +1,17 @@
 "use client";
 
-import { t } from "@familia/copy";
-import { isCurrent, isDenied } from "@familia/domain";
+import { doseOf, t } from "@familia/copy";
+import { isCurrent, isDenied, TEXT_LIMITS } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
 import { RecordMarks } from "@/lib/record-marks";
+import { useRefocus } from "@/lib/refocus";
+import { Said } from "@/lib/said";
+import { whyFailed } from "@/lib/why-failed";
 
 import type { Condition, Medication } from "@familia/domain";
 
@@ -19,6 +23,10 @@ export default function HealthPage() {
   const [failed, setFailed] = useState(false);
   /** A change that couldn't be saved. The records stay on the page. */
   const [error, setError] = useState<string | null>(null);
+  /** The change that was just saved. */
+  const [said, setSaid] = useState<string | null>(null);
+  const [problem, setProblem] = useState<FieldProblem | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   const [showAddMed, setShowAddMed] = useState(false);
   const [medName, setMedName] = useState("");
@@ -45,67 +53,130 @@ export default function HealthPage() {
     }
   }
 
+  /** False if a field can't be saved as it is. Then the person is taken there. */
+  function allRight(fields: Parameters<typeof findProblem>[0]): boolean {
+    const found = findProblem(fields);
+    setError(null);
+    setSaid(null);
+    setProblem(found);
+    if (found) goToProblem(found);
+    return !found;
+  }
+
+  /** Runs a change, and says how it went. */
+  async function save(change: () => Promise<unknown>, done: string, failed: string) {
+    const opener = document.activeElement;
+    setError(null);
+    setSaid(null);
+    try {
+      await change();
+    } catch (err) {
+      setError(whyFailed(err, failed));
+      refocus(opener);
+      return;
+    }
+    setSaid(done);
+    refocus();
+    await refresh();
+  }
+
   /** Empty each time: what was cancelled is not an answer. */
   function showMedForm(show: boolean) {
     setMedName("");
     setMedDoseText("");
     setMedFrequency("");
     setMedReason("");
+    setProblem(null);
     setShowAddMed(show);
   }
 
   function showConditionForm(show: boolean) {
     setCondName("");
     setCondSeverity("");
+    setProblem(null);
     setShowAddCondition(show);
   }
 
-  async function onAddMed(e: FormEvent) {
+  function onAddMed(e: FormEvent) {
     e.preventDefault();
-    if (!medName.trim()) return;
-    setError(null);
-    try {
-      await api.addMedication({
-        name: medName.trim(),
-        doseText: medDoseText.trim() || undefined,
-        frequencyText: medFrequency.trim() || undefined,
-        reason: medReason.trim() || undefined,
-        status: "active",
-      } as Partial<Medication>);
-      showMedForm(false);
-      await refresh();
-    } catch {
-      setError(t("en", "record.addMedicationFailed"));
-    }
+    const fields = [
+      {
+        id: "medication-name",
+        label: t("en", "health.name"),
+        value: medName,
+        limit: TEXT_LIMITS.medicationName,
+        needed: t("en", "health.noName"),
+      },
+      {
+        id: "medication-dose",
+        label: t("en", "health.dose"),
+        value: medDoseText,
+        limit: TEXT_LIMITS.dose,
+      },
+      {
+        id: "medication-frequency",
+        label: t("en", "health.frequency"),
+        value: medFrequency,
+        limit: TEXT_LIMITS.frequency,
+      },
+      {
+        id: "medication-reason",
+        label: t("en", "health.reason"),
+        value: medReason,
+        limit: TEXT_LIMITS.medicationReason,
+      },
+    ];
+    if (!allRight(fields)) return;
+    const name = medName.trim();
+    void save(
+      async () => {
+        await api.addMedication({
+          name,
+          doseText: medDoseText.trim() || undefined,
+          frequencyText: medFrequency.trim() || undefined,
+          reason: medReason.trim() || undefined,
+          status: "active",
+        } as Partial<Medication>);
+        showMedForm(false);
+      },
+      t("en", "health.added", { name }),
+      t("en", "record.addMedicationFailed"),
+    );
   }
 
-  async function onAddCondition(e: FormEvent) {
+  function onAddCondition(e: FormEvent) {
     e.preventDefault();
-    if (!condName.trim()) return;
-    setError(null);
-    try {
-      await api.addCondition({
-        name: condName.trim(),
-        // Undefined for "Not sure" too: neither says anything about the condition.
-        severity: SEVERITIES.find((severity) => severity === condSeverity),
-        status: "active",
-      } as Partial<Condition>);
-      showConditionForm(false);
-      await refresh();
-    } catch {
-      setError(t("en", "record.addConditionFailed"));
-    }
+    const field = {
+      id: "condition-name",
+      label: t("en", "health.name"),
+      value: condName,
+      limit: TEXT_LIMITS.conditionName,
+      needed: t("en", "health.noName"),
+    };
+    if (!allRight([field])) return;
+    const name = condName.trim();
+    void save(
+      async () => {
+        await api.addCondition({
+          name,
+          // Undefined for "Not sure" too: neither says anything about the condition.
+          severity: SEVERITIES.find((severity) => severity === condSeverity),
+          status: "active",
+        } as Partial<Condition>);
+        showConditionForm(false);
+      },
+      t("en", "health.added", { name }),
+      t("en", "record.addConditionFailed"),
+    );
   }
 
-  async function onDeleteMed(id: string) {
+  function onComplete({ id, name }: Medication) {
     if (!confirm("Mark this medication as completed?")) return;
-    setError(null);
-    try {
-      await api.deleteMedication(id);
-      await refresh();
-    } catch {
-      setError(t("en", "record.changeMedicationFailed"));
-    }
+    void save(
+      () => api.deleteMedication(id),
+      t("en", "health.completed", { name }),
+      t("en", "record.changeMedicationFailed"),
+    );
   }
 
   if (failed) {
@@ -132,8 +203,8 @@ export default function HealthPage() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+    <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>Health</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
@@ -147,10 +218,11 @@ export default function HealthPage() {
           {error}
         </Text>
       ) : null}
+      <Said>{said}</Said>
 
       {/* Medications */}
       <Card className="mt-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
           <Heading level={3}>Medications ({meds.filter(isCurrent).length} active)</Heading>
           <button
             onClick={() => showMedForm(!showAddMed)}
@@ -161,47 +233,39 @@ export default function HealthPage() {
         </div>
 
         {showAddMed ? (
-          <form onSubmit={onAddMed} className="mt-3 flex flex-col gap-2">
-            <label htmlFor="medication-name" className="text-sm font-medium">
-              {t("en", "health.name")}
-            </label>
-            <input
+          <form onSubmit={onAddMed} className="mt-3 flex flex-col gap-3">
+            <Field
               id="medication-name"
+              label={t("en", "health.name")}
               placeholder="e.g. Levothyroxine"
               value={medName}
-              onChange={(e) => setMedName(e.target.value)}
+              onChange={setMedName}
               required
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              problem={problem}
             />
-            <label htmlFor="medication-dose" className="text-sm font-medium">
-              {t("en", "health.dose")}
-            </label>
-            <input
+            <Field
               id="medication-dose"
+              label={t("en", "health.dose")}
               placeholder="e.g. 50 mcg"
               value={medDoseText}
-              onChange={(e) => setMedDoseText(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              onChange={setMedDoseText}
+              problem={problem}
             />
-            <label htmlFor="medication-frequency" className="text-sm font-medium">
-              {t("en", "health.frequency")}
-            </label>
-            <input
+            <Field
               id="medication-frequency"
+              label={t("en", "health.frequency")}
               placeholder="e.g. once daily"
               value={medFrequency}
-              onChange={(e) => setMedFrequency(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              onChange={setMedFrequency}
+              problem={problem}
             />
-            <label htmlFor="medication-reason" className="text-sm font-medium">
-              {t("en", "health.reason")}
-            </label>
-            <input
+            <Field
               id="medication-reason"
+              label={t("en", "health.reason")}
               placeholder="e.g. Hashimoto's"
               value={medReason}
-              onChange={(e) => setMedReason(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              onChange={setMedReason}
+              problem={problem}
             />
             <button
               type="submit"
@@ -219,10 +283,10 @@ export default function HealthPage() {
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
             {meds.map((m) => (
-              <li key={m.id} className="flex items-center justify-between">
-                <span>
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                <span className="min-w-0 break-words">
                   {m.name}
-                  {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
+                  {doseOf(m) ? <span className="text-zinc-500"> · {doseOf(m)}</span> : null}
                   {m.frequencyText ? (
                     <span className="text-zinc-500"> · {m.frequencyText}</span>
                   ) : null}
@@ -234,10 +298,7 @@ export default function HealthPage() {
                   ) : null}
                 </span>
                 {m.status === "active" ? (
-                  <button
-                    onClick={() => void onDeleteMed(m.id)}
-                    className="text-xs text-zinc-500 underline"
-                  >
+                  <button onClick={() => onComplete(m)} className="text-xs text-zinc-500 underline">
                     Mark as completed
                   </button>
                 ) : null}
@@ -249,7 +310,7 @@ export default function HealthPage() {
 
       {/* Conditions */}
       <Card className="mt-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
           <Heading level={3}>Conditions ({conditions.filter(isCurrent).length} active)</Heading>
           <button
             onClick={() => showConditionForm(!showAddCondition)}
@@ -260,17 +321,15 @@ export default function HealthPage() {
         </div>
 
         {showAddCondition ? (
-          <form onSubmit={onAddCondition} className="mt-3 flex flex-col gap-2">
-            <label htmlFor="condition-name" className="text-sm font-medium">
-              {t("en", "health.name")}
-            </label>
-            <input
+          <form onSubmit={onAddCondition} className="mt-3 flex flex-col gap-3">
+            <Field
               id="condition-name"
+              label={t("en", "health.name")}
               placeholder="e.g. Hashimoto's thyroiditis"
               value={condName}
-              onChange={(e) => setCondName(e.target.value)}
+              onChange={setCondName}
               required
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              problem={problem}
             />
             <label htmlFor="condition-severity" className="text-sm font-medium">
               {t("en", "health.severity")}
@@ -305,7 +364,7 @@ export default function HealthPage() {
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
             {conditions.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="break-words">
                 {c.name}
                 {c.severity && c.severity !== "unknown" ? (
                   <span className="text-zinc-500">

@@ -1,21 +1,33 @@
 // Request DTOs validated with zod.
 
-import { EmailAddress, SecondStepCode, SignInCode } from "@familia/domain";
+import {
+  EmailAddress,
+  isBirthDate,
+  SecondStepCode,
+  SignInCode,
+  TEXT_LIMITS,
+} from "@familia/domain";
 import { z } from "zod";
+
+import { visibleText } from "../common/visible-text";
 
 export const StartChallengeDto = z.object({
   email: EmailAddress,
 });
 export type StartChallengeDto = z.infer<typeof StartChallengeDto>;
 
+/** The date where it is latest: for some people it is tomorrow already. */
+const latestToday = () => new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+
+/** Checked before the code is used, so that a mistake here does not cost it. */
 export const VerifySignupDto = z.object({
   challengeId: z.uuid(),
   code: SignInCode,
-  firstName: z.string().min(1).max(100),
-  lastName: z.string().min(1).max(100).optional(),
+  firstName: visibleText(TEXT_LIMITS.personName),
+  lastName: visibleText(TEXT_LIMITS.personName).optional(),
   dateOfBirth: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((date) => isBirthDate(date, latestToday()), "not a possible date of birth")
     .optional(),
   timezone: z.string().optional(),
 });

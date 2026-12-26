@@ -10,7 +10,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: APP_NAME,
+  // Each page gives its own title, in a layout of its own because pages run in the browser.
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: t("en", "landing.intro"),
   robots: { index: false, follow: false }, // pre-launch
 };

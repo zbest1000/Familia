@@ -43,11 +43,25 @@ test("the name is written in one place in everything that runs", () => {
 const withoutComments = (code: string) =>
   code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
 
-test("the name is in the title of every page, and on the first one", async ({ page }) => {
-  for (const path of [...PAGES, "/no-such-page"]) {
-    await page.goto(path);
-    await expect(page, path).toHaveTitle(APP_NAME);
-  }
+test("each page has its own title, with the name in it, and the first one has the name", async ({
+  page,
+}) => {
+  const visit = async (paths: string[]) => {
+    const titles: Record<string, string> = {};
+    for (const path of paths) {
+      const res = await page.request.get(path, { failOnStatusCode: false });
+      titles[path] = /<title>([^<]*)<\/title>/.exec(await res.text())?.[1] ?? "";
+      expect(titles[path], path).toContain(APP_NAME);
+    }
+    return titles;
+  };
+  const titles = await visit([...PAGES, "/no-such-page"]);
+  expect(titles["/"]).toBe(APP_NAME);
+  expect(titles["/health"]).toBe(`Health · ${APP_NAME}`);
+  expect(new Set(Object.values(titles)).size).toBe(PAGES.length + 1);
+  // As the browser shows it.
+  await page.goto("/signin");
+  await expect(page).toHaveTitle(`Sign in · ${APP_NAME}`);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(APP_NAME);
 });

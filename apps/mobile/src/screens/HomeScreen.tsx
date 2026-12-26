@@ -1,4 +1,4 @@
-import { t } from "@familia/copy";
+import { doseOf, t } from "@familia/copy";
 import { isCurrent, recordMarks } from "@familia/domain";
 import { color, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
@@ -114,7 +114,7 @@ export function HomeScreen() {
               {activeMeds.slice(0, 5).map((m) => (
                 <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
                   • {m.name}
-                  {m.doseText ? `  ·  ${m.doseText}` : ""}
+                  {doseOf(m) ? `  ·  ${doseOf(m)}` : ""}
                   {marksOf(m)}
                 </Text>
               ))}

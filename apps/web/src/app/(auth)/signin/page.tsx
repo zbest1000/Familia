@@ -2,15 +2,17 @@
 
 import { t } from "@familia/copy";
 import { SecondStepCode, SignInCode } from "@familia/domain";
-import { isEmailUnavailable, secondStepProblem } from "@familia/sdk";
+import { secondStepProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { whyNotSent, whyRefused, workedAnyway } from "@/lib/emailed-code";
 import { useRefocus } from "@/lib/refocus";
 import { safeNext } from "@/lib/safe-next";
 import { EmptiedForm, goOnSignedIn } from "@/lib/session";
+import { whyFailed } from "@/lib/why-failed";
 
 type Mode = "email" | "code" | "secondStep";
 
@@ -33,22 +35,26 @@ function SignInForm() {
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sentAgain, setSentAgain] = useState(false);
   const { area, refocus } = useRefocus<HTMLElement>();
 
-  async function onSubmitEmail(e: FormEvent) {
+  function onSubmitEmail(e: FormEvent) {
     e.preventDefault();
+    void sendCode(false);
+  }
+
+  async function sendCode(again: boolean) {
     setError(null);
+    setSentAgain(false);
     setBusy(true);
     try {
       const res = await api.startSignin(email);
       setChallengeId(res.challengeId);
+      setCode("");
       setMode("code");
+      setSentAgain(again);
     } catch (err) {
-      setError(
-        (await isEmailUnavailable(err))
-          ? t("en", "auth.codeNotSent")
-          : "We couldn't start sign-in. Try again.",
-      );
+      setError(await whyNotSent(err, t("en", "auth.startFailed")));
     } finally {
       setBusy(false);
       refocus();
@@ -59,6 +65,7 @@ function SignInForm() {
     e.preventDefault();
     if (!challengeId) return;
     setError(null);
+    setSentAgain(false);
     setBusy(true);
     try {
       const res = await api.webVerifySignin({ challengeId, code });
@@ -69,8 +76,9 @@ function SignInForm() {
         return;
       }
       goOnSignedIn(next);
-    } catch {
-      setError("That code didn't work. Try again, or request a new one.");
+    } catch (err) {
+      if (await workedAnyway(err, email)) return goOnSignedIn(next);
+      setError(whyRefused(err));
     } finally {
       setBusy(false);
       refocus();
@@ -86,10 +94,11 @@ function SignInForm() {
       await api.webFinishSignin({ challengeId, code });
       goOnSignedIn(next);
     } catch (err) {
+      if (await workedAnyway(err, email)) return goOnSignedIn(next);
       const problem = await secondStepProblem(err, code);
       if (problem === "sign_in_again") startAgain();
       else setCode("");
-      setError(t("en", `secondStep.problem.${problem}`));
+      setError(whyFailed(err, t("en", `secondStep.problem.${problem}`)));
     } finally {
       setBusy(false);
       refocus();
@@ -101,6 +110,7 @@ function SignInForm() {
     setCode("");
     setChallengeId(null);
     setError(null);
+    setSentAgain(false);
     refocus();
   }
 
@@ -138,7 +148,7 @@ function SignInForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
             <button
               type="submit"
@@ -154,7 +164,7 @@ function SignInForm() {
             onSubmit={secondStep ? onSubmitSecondStep : onSubmitCode}
             className="flex flex-col gap-3"
           >
-            <label htmlFor="code" className="text-sm font-medium">
+            <label htmlFor="code" className="break-words text-sm font-medium">
               {secondStep
                 ? t("en", "auth.secondStep.label")
                 : t("en", "auth.codeSentTo", { email })}
@@ -170,7 +180,7 @@ function SignInForm() {
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide dark:border-zinc-700 dark:bg-zinc-900"
             />
             <button
               type="submit"
@@ -179,13 +189,24 @@ function SignInForm() {
             >
               {busy ? "Verifying…" : "Verify and sign in"}
             </button>
-            <button
-              type="button"
-              onClick={startAgain}
-              className="mt-1 text-xs text-zinc-500 underline"
-            >
-              {t("en", "auth.useAnotherEmail")}
-            </button>
+            <div className="flex flex-wrap justify-between gap-x-4 text-sm">
+              <button type="button" onClick={startAgain} className="py-1 underline">
+                {t("en", "auth.useAnotherEmail")}
+              </button>
+              {secondStep ? null : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void sendCode(true)}
+                  className="py-1 underline disabled:opacity-50"
+                >
+                  {t("en", "auth.sendNewCode")}
+                </button>
+              )}
+            </div>
+            <Text role="status" className="break-words text-sm">
+              {sentAgain ? t("en", "auth.newCodeSent", { email }) : null}
+            </Text>
           </form>
         )}
 

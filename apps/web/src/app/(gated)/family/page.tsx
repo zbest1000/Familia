@@ -1,14 +1,18 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { RelationshipType } from "@familia/domain";
-import { isForbidden } from "@familia/sdk";
+import { RelationshipType, TEXT_LIMITS } from "@familia/domain";
+import { isConflict, isForbidden, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
 import { BloodQuestion, saidByBlood, type BloodAnswer } from "@/lib/blood-question";
+import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
+import { useRefocus } from "@/lib/refocus";
+import { Said } from "@/lib/said";
+import { whyFailed } from "@/lib/why-failed";
 
 type Relationship = Awaited<ReturnType<typeof api.listRelationships>>[number];
 type Person = NonNullable<Relationship["relatedUser"]>;
@@ -22,7 +26,7 @@ const ALERT_KINDS = [
 ] as const;
 type AlertKind = (typeof ALERT_KINDS)[number];
 
-const FIELD = "rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm";
+const FIELD = "w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm";
 const MAIN_BUTTON =
   "rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const BUTTON = "rounded-md border border-zinc-300 px-3 py-2 text-sm";
@@ -31,6 +35,8 @@ export default function FamilyPage() {
   const [relationships, setRelationships] = useState<Relationship[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   useEffect(() => void refresh(), []);
 
@@ -49,9 +55,11 @@ export default function FamilyPage() {
   /** An alert was refused. Whether that is because the other person has left. */
   async function hasLeft({ id, firstName }: Person): Promise<boolean> {
     setError(null);
+    setSaid(null);
     const all = await refresh();
     if (!all || all.some((r) => r.relatedUser?.id === id)) return false;
     setError(t("en", "family.alert.notConnected", { name: firstName }));
+    refocus();
     return true;
   }
 
@@ -66,12 +74,19 @@ export default function FamilyPage() {
       : t("en", "family.removeEntryConfirm");
     if (!confirm(question)) return;
     setError(null);
+    setSaid(null);
     try {
       await api.removeRelationship(id);
-    } catch {
-      setError(t("en", "family.removeFailed"));
+    } catch (err) {
+      setError(whyFailed(err, t("en", "family.removeFailed")));
       return;
     }
+    setSaid(
+      relatedUser
+        ? t("en", "family.removed", { name: relatedUser.firstName })
+        : t("en", "family.entryRemoved"),
+    );
+    refocus();
     await refresh();
   }
 
@@ -97,15 +112,12 @@ export default function FamilyPage() {
   }
 
   return (
-    <Page>
+    <Page ref={area}>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "family.intro")}
       </Text>
-      {error ? (
-        <Text role="alert" emphasis="error" className="mt-4 text-sm">
-          {error}
-        </Text>
-      ) : null}
+      <Said failed>{error}</Said>
+      <Said>{said}</Said>
 
       {relationships.length === 0 ? (
         <Card className="mt-6">
@@ -129,15 +141,15 @@ export default function FamilyPage() {
         </>
       )}
 
-      <Invite />
+      <Invite onAnswered={() => void refresh()} />
     </Page>
   );
 }
 
-function Page({ children }: { children: ReactNode }) {
+function Page({ ref, children }: { ref?: Ref<HTMLElement>; children: ReactNode }) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+    <main ref={ref} className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>{t("en", "nav.family")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           {t("en", "nav.home")}
@@ -158,6 +170,8 @@ function Relative({
   onRemove: () => void;
 }) {
   const [writing, setWriting] = useState(false);
+  /** Then there is nothing left to cancel. */
+  const [sent, setSent] = useState(false);
   // No name: the other person left, or never had this relationship on their side.
   const person = r.relatedUser;
   return (
@@ -191,10 +205,19 @@ function Relative({
             </Text>
           ) : null}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {person && !r.doNotAlert ? (
-            <button onClick={() => setWriting(!writing)} className={BUTTON}>
-              {t("en", writing ? "family.cancel" : "family.alert.open")}
+            <button
+              onClick={() => {
+                setWriting(!writing);
+                setSent(false);
+              }}
+              className={BUTTON}
+            >
+              {t(
+                "en",
+                !writing ? "family.alert.open" : sent ? "family.alert.close" : "family.cancel",
+              )}
             </button>
           ) : null}
           <button onClick={onRemove} className={BUTTON}>
@@ -202,23 +225,57 @@ function Relative({
           </button>
         </div>
       </div>
-      {writing && person ? <AlertForm id={r.id} person={person} hasLeft={hasLeft} /> : null}
+      {writing && person ? (
+        <AlertForm id={r.id} person={person} hasLeft={hasLeft} onSent={setSent} />
+      ) : null}
     </Card>
   );
 }
 
-function AlertForm({ id, person, hasLeft }: { id: string; person: Person; hasLeft: HasLeft }) {
+function AlertForm({
+  id,
+  person,
+  hasLeft,
+  onSent,
+}: {
+  id: string;
+  person: Person;
+  hasLeft: HasLeft;
+  /** False again when they start to write another one. */
+  onSent: (sent: boolean) => void;
+}) {
   const [kind, setKind] = useState<AlertKind | "">("");
   const [topic, setTopic] = useState("");
-  const [state, setState] = useState<"writing" | "noTopic" | "sending" | "sent" | "failed">(
-    "writing",
-  );
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<FieldProblem | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const { area, refocus } = useRefocus<HTMLFormElement>();
+
+  function onEdit() {
+    setProblem(null);
+    setSaid(null);
+    onSent(false);
+  }
 
   async function onSend(e: FormEvent) {
     e.preventDefault();
     if (!kind) return;
-    if (!topic.trim()) return setState("noTopic");
-    setState("sending");
+    const found = findProblem([
+      {
+        id: `topic-${id}`,
+        label: t("en", "family.alert.topic"),
+        value: topic,
+        limit: TEXT_LIMITS.alertTopic,
+        needed: t("en", "family.alert.noTopic"),
+      },
+    ]);
+    setError(null);
+    setSaid(null);
+    setProblem(found);
+    if (found) return goToProblem(found);
+    const opener = document.activeElement;
+    setBusy(true);
     try {
       await api.sendAlert({
         type: kind,
@@ -228,15 +285,20 @@ function AlertForm({ id, person, hasLeft }: { id: string; person: Person; hasLef
       });
       setKind("");
       setTopic("");
-      setState("sent");
+      setSaid(t("en", "family.alert.sent"));
+      onSent(true);
+      refocus();
     } catch (err) {
       if (isForbidden(err) && (await hasLeft(person))) return;
-      setState("failed");
+      setError(whyFailed(err, t("en", "family.alert.failed")));
+      refocus(opener);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={(e) => void onSend(e)} className="mt-4 flex flex-col gap-2">
+    <form ref={area} onSubmit={(e) => void onSend(e)} className="mt-4 flex flex-col gap-2">
       <label htmlFor={`kind-${id}`} className="text-sm font-medium">
         {t("en", "family.alert.kind")}
       </label>
@@ -244,7 +306,10 @@ function AlertForm({ id, person, hasLeft }: { id: string; person: Person; hasLef
         id={`kind-${id}`}
         required
         value={kind}
-        onChange={(e) => setKind(e.target.value as AlertKind | "")}
+        onChange={(e) => {
+          setKind(e.target.value as AlertKind | "");
+          onEdit();
+        }}
         className={FIELD}
       >
         <option value="">{t("en", "family.invite.choose")}</option>
@@ -259,88 +324,113 @@ function AlertForm({ id, person, hasLeft }: { id: string; person: Person; hasLef
           {t("en", "family.alert.hereditary")}
         </Text>
       ) : null}
-      <label htmlFor={`topic-${id}`} className="text-sm font-medium">
-        {t("en", "family.alert.topic")}
-      </label>
-      <input
+      <Field
         id={`topic-${id}`}
+        label={t("en", "family.alert.topic")}
         required
-        maxLength={300}
         value={topic}
-        onChange={(e) => {
-          setTopic(e.target.value);
-          if (state === "noTopic") setState("writing");
+        onChange={(text) => {
+          setTopic(text);
+          onEdit();
         }}
-        className={FIELD}
+        problem={problem}
       />
-      {state === "noTopic" ? (
-        <Text role="alert" emphasis="error" className="text-sm">
-          {t("en", "family.alert.noTopic")}
-        </Text>
-      ) : null}
       <Text emphasis="secondary" className="text-sm">
         {t("en", "family.alert.whatTheySee")} {t("en", "family.alert.howItArrives")}
       </Text>
-      <button type="submit" disabled={state === "sending"} className={MAIN_BUTTON}>
-        {t("en", state === "sending" ? "family.alert.sending" : "family.alert.send")}
+      <button type="submit" disabled={busy} className={MAIN_BUTTON}>
+        {t("en", busy ? "family.alert.sending" : "family.alert.send")}
       </button>
-      {state === "failed" ? (
+      {error ? (
         <Text role="alert" emphasis="error" className="text-sm">
-          {t("en", "family.alert.failed")}
+          {error}
         </Text>
       ) : null}
-      {state === "sent" ? (
-        <Text role="status" className="text-sm">
-          {t("en", "family.alert.sent")}
-        </Text>
-      ) : null}
+      <Said className="">{said}</Said>
     </form>
   );
 }
 
-function Invite() {
-  const [open, setOpen] = useState(false);
+function Invite({ onAnswered }: { onAnswered: () => void }) {
+  const [step, setStep] = useState<"closed" | "asking" | "link">("closed");
+  const [said, setSaid] = useState<string | null>(null);
+  const { area, refocus } = useRefocus<HTMLDivElement>();
+
+  function onClose(why: string | null) {
+    setStep("closed");
+    setSaid(why);
+    refocus();
+  }
+
   return (
     <Card className="mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Heading level={3}>{t("en", "family.invite")}</Heading>
-        <button onClick={() => setOpen(!open)} className={BUTTON}>
-          {t("en", open ? "family.cancel" : "family.invite.open")}
-        </button>
+      <div ref={area}>
+        {/* First, so that it gets the focus before the button does. */}
+        <Said className="mb-3">{said}</Said>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Heading level={3}>{t("en", "family.invite")}</Heading>
+          {/* With a link, "Cancel" could mean the link too. The form has its own buttons. */}
+          {step === "link" ? null : (
+            <button
+              data-focus
+              onClick={() => {
+                setStep(step === "closed" ? "asking" : "closed");
+                setSaid(null);
+              }}
+              className={BUTTON}
+            >
+              {t("en", step === "closed" ? "family.invite.open" : "family.cancel")}
+            </button>
+          )}
+        </div>
+        <Text emphasis="secondary" className="mt-2 text-sm">
+          {t("en", "family.connecting")}
+        </Text>
+        {/* A new form each time, so that it starts empty. */}
+        {step === "closed" ? null : (
+          <InviteForm onMade={() => setStep("link")} onClose={onClose} onAnswered={onAnswered} />
+        )}
       </div>
-      <Text emphasis="secondary" className="mt-2 text-sm">
-        {t("en", "family.connecting")}
-      </Text>
-      {/* A new form each time, so that it starts empty. */}
-      {open ? <InviteForm /> : null}
     </Card>
   );
 }
 
-function InviteForm() {
+type InviteFormProps = {
+  onMade: () => void;
+  /** With what to say, if there is anything. */
+  onClose: (why: string | null) => void;
+  /** Someone may be connected now. */
+  onAnswered: () => void;
+};
+
+function InviteForm({ onMade, onClose, onAnswered }: InviteFormProps) {
   const [relationship, setRelationship] = useState<RelationshipType | "">("");
   const [blood, setBlood] = useState<BloodAnswer>("");
-  const [link, setLink] = useState<string | null>(null);
+  const [invite, setInvite] = useState<{ id: string; link: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean | null>(null);
+  const { area, refocus } = useRefocus<HTMLDivElement>();
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
     if (!relationship) return;
+    const opener = document.activeElement;
     setBusy(true);
-    setFailed(false);
+    setError(null);
     const proposedBiologicalLink = saidByBlood(blood);
     try {
-      const { token } = await api.createInvite({
+      const { id, token } = await api.createInvite({
         proposedRelationship: relationship,
         ...(proposedBiologicalLink === undefined ? {} : { proposedBiologicalLink }),
       });
-      setLink(`${window.location.origin}/accept/${token}`);
-    } catch {
-      setFailed(true);
+      setInvite({ id, link: `${window.location.origin}/accept/${token}` });
+      onMade();
+    } catch (err) {
+      setError(whyFailed(err, t("en", "family.invite.failed")));
     } finally {
       setBusy(false);
+      refocus(opener);
     }
   }
 
@@ -353,14 +443,52 @@ function InviteForm() {
     }
   }
 
-  if (link) {
+  async function onRevoke(id: string) {
+    const opener = document.activeElement;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.revokeInvite(id);
+      onClose(t("en", "family.invite.cancelled"));
+    } catch (err) {
+      if (isConflict(err) || isNotFound(err)) {
+        onClose(t("en", "family.invite.over"));
+        onAnswered();
+        return;
+      }
+      // Without an answer we don't know, so this must not sound as if the link had ended.
+      setError(whyFailed(err, t("en", "family.invite.cancelFailed")));
+      setBusy(false);
+      refocus(opener);
+    }
+  }
+
+  if (invite) {
     return (
-      <div className="mt-4 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-sm">
-        <Text>{t("en", "family.invite.linkIntro")}</Text>
-        <Text className="mt-2 break-all font-mono text-xs">{link}</Text>
-        <button onClick={() => void onCopy(link)} className={`mt-3 ${BUTTON}`}>
-          {t("en", "family.invite.copy")}
-        </button>
+      <div
+        ref={area}
+        className="mt-4 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+      >
+        <Text role="status" data-focus tabIndex={-1} className="outline-none">
+          {t("en", "family.invite.linkIntro")}
+        </Text>
+        <Text className="mt-2 break-all font-mono text-xs">{invite.link}</Text>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button onClick={() => void onCopy(invite.link)} className={BUTTON}>
+            {t("en", "family.invite.copy")}
+          </button>
+          <button onClick={() => onClose(null)} className={BUTTON}>
+            {t("en", "family.invite.done")}
+          </button>
+          <button disabled={busy} onClick={() => void onRevoke(invite.id)} className={BUTTON}>
+            {t("en", busy ? "family.invite.cancelling" : "family.invite.cancel")}
+          </button>
+        </div>
+        {error ? (
+          <Text role="alert" emphasis="error" className="mt-2">
+            {error}
+          </Text>
+        ) : null}
         {copied === null ? null : (
           <Text role="status" className="mt-2">
             {t("en", copied ? "family.invite.copied" : "family.invite.copyFailed")}
@@ -395,9 +523,9 @@ function InviteForm() {
         </Text>
       </div>
       <BloodQuestion value={blood} onChange={setBlood} />
-      {failed ? (
+      {error ? (
         <Text role="alert" emphasis="error" className="text-sm">
-          {t("en", "family.invite.failed")}
+          {error}
         </Text>
       ) : null}
       <button type="submit" disabled={busy} className={MAIN_BUTTON}>

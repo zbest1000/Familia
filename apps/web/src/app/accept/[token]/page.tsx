@@ -5,6 +5,12 @@ import { familyOn } from "@/lib/family";
 
 import { AcceptInvite } from "./accept-invite";
 
+import type { Metadata } from "next";
+
+export const generateMetadata = (): Metadata => ({
+  title: t("en", familyOn() ? "invite.title" : "share.notAvailableTitle"),
+});
+
 export default function AcceptInvitePage() {
   if (familyOn()) return <AcceptInvite />;
   return (

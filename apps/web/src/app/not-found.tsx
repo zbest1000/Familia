@@ -1,6 +1,10 @@
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: t("en", "page.notFoundTitle") };
+
 // The one in Next.js has styles in the page, which the policy does not allow.
 export default function NotFound() {
   return (

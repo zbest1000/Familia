@@ -35,6 +35,12 @@ export function onRefused(it: Listener): () => void {
   };
 }
 
+/** Until when the API asked to wait, after too many requests. In milliseconds. */
+let waitUntil = 0;
+
+/** The seconds until another try makes sense, or 0. */
+export const secondsToWait = () => Math.max(0, Math.ceil((waitUntil - Date.now()) / 1000));
+
 export const api = new FamiliaClient({
   baseUrl: "/api",
   // Shows the API that a request comes from our own pages (its CsrfGuard).
@@ -42,4 +48,7 @@ export const api = new FamiliaClient({
   getPerson: pagePerson,
   onUnauthorized: (why) => listener?.onSignedOut(why),
   onOtherPerson: () => listener?.onOtherPerson(),
+  onTooMany: (seconds) => {
+    waitUntil = Date.now() + seconds * 1000;
+  },
 });

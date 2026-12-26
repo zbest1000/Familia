@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { QrCode } from "@/lib/qr-code";
 import { useRefocus } from "@/lib/refocus";
+import { TooMany } from "@/lib/too-many";
 
 // The secret and the recovery codes live only in this page's memory, and are gone
 // when it closes. Never put them in browser storage or in an address.
@@ -190,6 +191,7 @@ export default function SecurityPage() {
         <Text role="alert" data-focus tabIndex={-1} className="outline-none">
           {t("en", unsureText(unsure))}
         </Text>
+        <TooMany />
         <button
           type="button"
           disabled={busy}
@@ -207,7 +209,7 @@ export default function SecurityPage() {
 
   return (
     <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>{t("en", "secondStep.title")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           {t("en", "nav.home")}
@@ -493,9 +495,7 @@ function SaveCodes({
       <Text className="mt-2 text-sm">{t("en", "secondStep.codesIntro")}</Text>
       <ul className="mt-4 grid gap-x-6 gap-y-2 font-mono text-sm sm:grid-cols-2">
         {codes.map((code) => (
-          <li key={code} className="whitespace-nowrap">
-            {code}
-          </li>
+          <li key={code}>{code}</li>
         ))}
       </ul>
       <button type="button" onClick={onDownload} className={`mt-4 ${SECONDARY}`}>

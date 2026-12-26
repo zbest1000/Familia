@@ -1,12 +1,16 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { TEXT_LIMITS } from "@familia/domain";
+import { packetProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { useRefocus } from "@/lib/refocus";
+import { whyFailed } from "@/lib/why-failed";
 
 export default function PacketPage() {
   const [reason, setReason] = useState("");
@@ -14,13 +18,24 @@ export default function PacketPage() {
   const [includeConditions, setIncludeConditions] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<FieldProblem | null>(null);
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
   const { area, refocus } = useRefocus<HTMLButtonElement>();
 
   async function onGenerate(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError(null);
+    const found = findProblem([
+      {
+        id: "reason",
+        label: t("en", "packet.reason"),
+        value: reason,
+        limit: TEXT_LIMITS.packetReason,
+      },
+    ]);
+    setProblem(found);
+    if (found) return goToProblem(found);
+    setBusy(true);
     try {
       const made = await withFreshAuth(() =>
         api.generateDoctorPacket({
@@ -40,8 +55,8 @@ export default function PacketPage() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    } catch {
-      setError("Couldn't generate the packet. Try again.");
+    } catch (err) {
+      setError((await packetProblem(err)) ?? whyFailed(err, t("en", "packet.failed")));
     } finally {
       setBusy(false);
       refocus(area.current);
@@ -50,7 +65,7 @@ export default function PacketPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>Doctor packet</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
@@ -61,26 +76,24 @@ export default function PacketPage() {
       </Text>
 
       <Card className="mt-6">
-        <form onSubmit={onGenerate} className="flex flex-col gap-3">
-          <label className="text-sm font-medium" htmlFor="reason">
-            Reason / specialty (optional)
-          </label>
-          <input
+        <form onSubmit={(e) => void onGenerate(e)} className="flex flex-col gap-3">
+          <Field
             id="reason"
+            label={t("en", "packet.reason")}
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={setReason}
             placeholder="e.g. Cardiology — follow-up"
-            className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            problem={problem}
           />
 
-          <Text className="mt-3 text-sm">Include sections:</Text>
+          <Text className="mt-3 text-sm">{t("en", "packet.sections")}</Text>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={includeMedications}
               onChange={(e) => setIncludeMeds(e.target.checked)}
             />
-            Active medications
+            {t("en", "packet.medications")}
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -88,11 +101,11 @@ export default function PacketPage() {
               checked={includeConditions}
               onChange={(e) => setIncludeConditions(e.target.checked)}
             />
-            Active conditions
+            {t("en", "packet.conditions")}
           </label>
 
           {error ? (
-            <Text emphasis="error" className="text-sm">
+            <Text role="alert" emphasis="error" className="break-words text-sm">
               {error}
             </Text>
           ) : null}

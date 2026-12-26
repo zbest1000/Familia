@@ -51,6 +51,9 @@ const medication = {
   status: "active",
   source: "manual",
   doseText: null,
+  doseValue: null,
+  doseUnit: null,
+  route: null,
 };
 /** Everything a person could take for "I have none of these". */
 const EMPTY = /none yet|\bno \w+|\(0\)/i;
@@ -70,6 +73,13 @@ describe("the home screen", () => {
     expect(words()).toContain("Hello, Ada");
     expect(words()).toContain("Current medications (1)");
     expect(words()).toContain("Levothyroxine");
+  });
+
+  it("shows a dose that is only a number, a unit and a route", async () => {
+    const coded = { ...medication, doseValue: 10, doseUnit: "mg", route: "oral" };
+    api.listMedications.mockResolvedValue([coded]);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Levothyroxine  ·  10 mg · oral");
   });
 
   it("says that there are none only when that is so", async () => {

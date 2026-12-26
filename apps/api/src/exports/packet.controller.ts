@@ -1,4 +1,5 @@
 import { t } from "@familia/copy";
+import { TEXT_LIMITS } from "@familia/domain";
 import { Body, Controller, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
@@ -12,7 +13,7 @@ import type { RequestUser } from "../auth/auth.types";
 import type { Request, Response } from "express";
 
 const PacketDto = z.object({
-  reason: z.string().max(200).optional(),
+  reason: z.string().max(TEXT_LIMITS.packetReason).optional(),
   includeMedications: z.boolean().optional(),
   includeConditions: z.boolean().optional(),
 });

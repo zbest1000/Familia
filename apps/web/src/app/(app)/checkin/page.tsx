@@ -1,10 +1,14 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { TEXT_LIMITS } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
+import { useRefocus } from "@/lib/refocus";
+import { whyFailed } from "@/lib/why-failed";
 
 const SYMPTOM_CHIPS = [
   "headache",
@@ -84,6 +88,8 @@ export default function CheckInPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<FieldProblem | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
   /** They tried to save it with nothing in it. */
   const [tried, setTried] = useState(false);
 
@@ -95,9 +101,20 @@ export default function CheckInPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setTried(nothing);
-    if (nothing) return;
-    setBusy(true);
     setError(null);
+    const found = findProblem([
+      {
+        id: "note",
+        label: t("en", "checkin.note"),
+        value: freeText,
+        limit: TEXT_LIMITS.checkInNote,
+      },
+    ]);
+    setProblem(found);
+    if (found) goToProblem(found);
+    if (nothing || found) return;
+    const opener = document.activeElement;
+    setBusy(true);
     try {
       await api.submitCheckIn({
         physical,
@@ -108,10 +125,11 @@ export default function CheckInPage() {
         freeText: freeText.trim() || undefined,
       });
       setDone(true);
-    } catch {
-      setError("Couldn't save. Try again in a moment.");
+    } catch (err) {
+      setError(whyFailed(err, t("en", "checkin.failed")));
     } finally {
       setBusy(false);
+      refocus(opener);
     }
   }
 
@@ -121,9 +139,11 @@ export default function CheckInPage() {
 
   if (done) {
     return (
-      <main className="mx-auto max-w-md px-4 py-12">
-        <Heading level={1}>Saved</Heading>
-        <Card className="mt-6">
+      <main ref={area} className="mx-auto max-w-md px-4 py-12">
+        <Heading level={1} data-focus tabIndex={-1} className="outline-none">
+          {t("en", "checkin.savedTitle")}
+        </Heading>
+        <Card role="status" className="mt-6">
           <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
           <a
             href="/home"
@@ -137,9 +157,9 @@ export default function CheckInPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
-        <Heading level={1}>Today&apos;s check-in</Heading>
+    <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <Heading level={1}>{t("en", "checkin.title")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
         </a>
@@ -149,7 +169,7 @@ export default function CheckInPage() {
       </Text>
 
       <Card className="mt-6">
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
           <Question id="physical" label="Physical" value={physical} onChange={setPhysical} />
           <Question id="mental" label="Mental" value={mental} onChange={setMental} />
           <Question id="energy" label="Energy" value={energy} onChange={setEnergy} />
@@ -183,15 +203,14 @@ export default function CheckInPage() {
             </div>
           </div>
 
-          <div>
-            <Text className="text-sm">Anything else (optional)</Text>
-            <textarea
-              value={freeText}
-              onChange={(e) => setFreeText(e.target.value)}
-              rows={3}
-              className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            />
-          </div>
+          <Field
+            id="note"
+            label={t("en", "checkin.note")}
+            rows={3}
+            value={freeText}
+            onChange={setFreeText}
+            problem={problem}
+          />
 
           {tried && nothing ? (
             <Text role="alert" emphasis="error" className="text-sm">

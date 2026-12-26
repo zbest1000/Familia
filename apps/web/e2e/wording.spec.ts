@@ -53,8 +53,8 @@ test("the doctor packet offers only what the app can record", async ({ page }) =
   await signUp(page, "packet-choices@example.com");
   await page.goto("/packet");
   await expect(page.getByRole("checkbox")).toHaveCount(2);
-  await expect(page.getByLabel("Active medications")).toBeChecked();
-  await expect(page.getByLabel("Active conditions")).toBeChecked();
+  await expect(page.getByLabel("Current medications")).toBeChecked();
+  await expect(page.getByLabel("Current conditions")).toBeChecked();
 });
 
 test("each field has a label that stays when something is typed", async ({ page }) => {
