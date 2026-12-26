@@ -1,4 +1,13 @@
-import { Allergy, CheckIn, Condition, Encounter, Immunization, Medication } from "@familia/domain";
+import {
+  Allergy,
+  CheckIn,
+  Condition,
+  Encounter,
+  Immunization,
+  Medication,
+  SensitivityTier,
+  User,
+} from "@familia/domain";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -20,7 +29,7 @@ import {
 
 import * as fx from "./fixtures.js";
 
-import type { AllergyIntoleranceReaction, CodeableConcept, Coding } from "fhir/r4";
+import type { AllergyIntoleranceReaction, CodeableConcept, Coding, Extension } from "fhir/r4";
 
 // Every fixed list of values, written out by hand from the FHIR R4 and US Core
 // pages. Do not derive these from the mappers: a swapped pair in a mapper still
@@ -428,15 +437,30 @@ describe("check-in cadence", () => {
 
 describe("sex at birth, US form", () => {
   const BIRTH_SEX = "http://hl7.org/fhir/us/core/StructureDefinition/us-core-birthsex";
-  it.each([
-    ["female", "F"],
-    ["male", "M"],
-    ["intersex", "OTH"],
-    ["unknown", "UNK"],
-    ["prefer_not_to_say", "UNK"],
-  ] as const)("exports %s as %s", (sexAtBirth, code) => {
+  // Two answers have no code of their own, so their words go with the code.
+  const inWords = (valueString: string) => ({
+    extension: [{ url: "http://hl7.org/fhir/StructureDefinition/originalText", valueString }],
+  });
+  const forms = [
+    ["female", { url: BIRTH_SEX, valueCode: "F" }],
+    ["male", { url: BIRTH_SEX, valueCode: "M" }],
+    ["intersex", { url: BIRTH_SEX, valueCode: "OTH", _valueCode: inWords("Intersex") }],
+    ["unknown", { url: BIRTH_SEX, valueCode: "UNK" }],
+    [
+      "prefer_not_to_say",
+      { url: BIRTH_SEX, valueCode: "UNK", _valueCode: inWords("Prefer not to say") },
+    ],
+  ] as const;
+  it.each(forms)("exports %s in full", (sexAtBirth, form) => {
     const { extension } = toFhirPatient({ ...fx.patient, sexAtBirth }, ref);
-    expect(extension?.find((e) => e.url === BIRTH_SEX)?.valueCode).toBe(code);
+    expect(extension?.filter((e) => e.url === BIRTH_SEX)).toEqual([form]);
+  });
+  it.each(forms)("imports %s", (sexAtBirth, form) => {
+    const extension = structuredClone([form]) as unknown as Extension[];
+    expect(fromFhirPatient({ resourceType: "Patient", extension }).sexAtBirth).toBe(sexAtBirth);
+  });
+  it("lists every value", () => {
+    expectComplete(forms, User.shape.sexAtBirth.unwrap().options);
   });
   it.each([
     ["F", "female"],
@@ -477,6 +501,27 @@ describe("sex at birth, international form", () => {
     const extension = [extensionFor(value)];
     expect(fromFhirPatient({ resourceType: "Patient", extension }).sexAtBirth).toBe(sexAtBirth);
   });
+  it("lists every value", () => {
+    expectComplete(forms, User.shape.sexAtBirth.unwrap().options);
+  });
+  it.each([
+    ["a code we do not map", concept(GENDER, "other")],
+    ["only words we do not map", { text: "Undetermined" }],
+  ])("imports %s as unknown, for review", (_name, value) => {
+    const extension = [{ url: "http://example.org/other" }, extensionFor(value)];
+    const imported = fromFhirPatient({ resourceType: "Patient", extension });
+    expect(imported.sexAtBirth).toBe("unknown");
+    const about = imported.losses.filter((l) => l.path.startsWith("Patient.extension[1]"));
+    expect(about.length).toBeGreaterThan(0);
+    expect(about.every((l) => l.kind === "needs_review")).toBe(true);
+  });
+  it.each(forms)("does not ask for a review of %s", (_sex, value) => {
+    const { losses } = fromFhirPatient({
+      resourceType: "Patient",
+      extension: [extensionFor(value)],
+    });
+    expect(losses.map((l) => l.kind)).not.toContain("needs_review");
+  });
   it("does not read another kind of recorded sex or gender as sex at birth", () => {
     const extension = [extensionFor(concept(GENDER, "female"), "46098-0")];
     const imported = fromFhirPatient({ resourceType: "Patient", extension });
@@ -488,11 +533,15 @@ describe("sex at birth, international form", () => {
 describe("sensitivity", () => {
   const system = "http://terminology.hl7.org/CodeSystem/v3-Confidentiality";
   const resource = toFhirCondition(fx.condition, ref);
-  it.each([
+  const labels = [
     ["standard", NONE],
     ["sensitive", [{ system, code: "R" }]],
     ["highly_sensitive", [{ system, code: "V" }]],
-  ] as const)("exports %s", (sensitivity, security) => {
+  ] as const;
+  it("lists every value", () => {
+    expectComplete(labels, SensitivityTier.options);
+  });
+  it.each(labels)("exports %s", (sensitivity, security) => {
     const { meta } = toFhirCondition({ ...fx.condition, sensitivity }, ref);
     expect(meta?.security).toEqual(security);
   });

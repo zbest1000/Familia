@@ -19,7 +19,14 @@ import {
 
 import * as fx from "./fixtures.js";
 
-import type { Dosage, MedicationRequest } from "fhir/r4";
+import type {
+  AllergyIntolerance,
+  CodeableConcept,
+  Condition,
+  Dosage,
+  Encounter,
+  MedicationRequest,
+} from "fhir/r4";
 
 const { ref } = fx;
 const medication = toFhirMedication(fx.medication, ref);
@@ -32,13 +39,13 @@ describe("repeated list items", () => {
 
   it("reports the second of two identical dosages", () => {
     expect(dosageLosses([tenMg, tenMg])).toEqual([
-      { path: "MedicationStatement.dosage[1]", kind: "dropped" },
+      { path: "MedicationStatement.dosage[1]", kind: "needs_review" },
     ]);
   });
 
   it("reports a second dosage that is part of the first", () => {
     expect(dosageLosses([{ ...tenMg, route: { text: "by mouth" } }, tenMg])).toEqual([
-      { path: "MedicationStatement.dosage[1]", kind: "dropped" },
+      { path: "MedicationStatement.dosage[1]", kind: "needs_review" },
     ]);
   });
 
@@ -50,8 +57,15 @@ describe("repeated list items", () => {
     });
     expect(imported.losses).toContainEqual({
       path: "MedicationStatement.dosage[1]",
-      kind: "dropped",
+      kind: "needs_review",
     });
+  });
+
+  it("asks for a review of a second dose inside one dosage", () => {
+    const doses = [10, 20].map((value) => ({ doseQuantity: { value, unit: "mg" } }));
+    expect(dosageLosses([{ doseAndRate: doses }])).toEqual([
+      { path: "MedicationStatement.dosage[0].doseAndRate[1]", kind: "needs_review" },
+    ]);
   });
 
   it("does not report notes and reasons that were merged into one text", () => {
@@ -223,6 +237,19 @@ describe("elements that change what a record means", () => {
     expect(lossesFor("active")).toContainEqual({ path, kind: "changed" });
   });
 
+  it.each([
+    ["proposal", "needs_review"],
+    ["plan", "needs_review"],
+    ["original-order", "changed"],
+  ] as const)("reports the prescription intent %s as %s", (intent, kind) => {
+    const [request, ...others] = medication.contained ?? [];
+    const contained = [{ ...(request as MedicationRequest), intent }, ...others];
+    expect(fromFhirMedication({ ...medication, contained }).losses).toContainEqual({
+      path: "MedicationStatement.contained[0].intent",
+      kind,
+    });
+  });
+
   it("does not ask for a review of a flag that changes nothing", () => {
     const { losses } = importDosages([{ text: "x", asNeededBoolean: false }]);
     expect(losses).toContainEqual({
@@ -235,5 +262,125 @@ describe("elements that change what a record means", () => {
     expect(
       fromFhirPatient({ ...toFhirPatient(fx.patient, ref), deceasedBoolean: true }).losses,
     ).toContainEqual(review("Patient.deceasedBoolean"));
+  });
+});
+
+describe("statuses in ordinary records", () => {
+  const CLINICAL = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+  const reviewsOf = (imported: { losses: Array<{ path: string; kind: string }> }) =>
+    imported.losses.filter((l) => l.kind === "needs_review").map((l) => l.path);
+
+  // The shape of condition-duodenal-ulcer in US Core 6.1.0.
+  const ulcer: Condition = {
+    resourceType: "Condition",
+    clinicalStatus: {
+      coding: [{ system: CLINICAL, code: "active", display: "Active" }],
+      text: "Active",
+    },
+    verificationStatus: {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+          code: "confirmed",
+          display: "Confirmed",
+        },
+      ],
+      text: "Confirmed",
+    },
+    code: {
+      coding: [
+        {
+          system: "http://snomed.info/sct",
+          version: "http://snomed.info/sct/731000124108",
+          code: "51868009",
+          display: "Ulcer of duodenum (disorder)",
+        },
+      ],
+      text: "Active Duodenal Ulcer",
+    },
+    subject: { reference: "Patient/example" },
+  };
+
+  // The shape of allergyintolerance-example in FHIR R4.
+  const cashew: AllergyIntolerance = {
+    resourceType: "AllergyIntolerance",
+    clinicalStatus: {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+          code: "active",
+          display: "Active",
+        },
+      ],
+    },
+    verificationStatus: {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+          code: "confirmed",
+          display: "Confirmed",
+        },
+      ],
+    },
+    type: "allergy",
+    category: ["food"],
+    criticality: "high",
+    code: {
+      coding: [{ system: "http://snomed.info/sct", code: "227493005", display: "Cashew nuts" }],
+    },
+    patient: { reference: "Patient/example" },
+    onsetDateTime: "2004",
+    reaction: [{ manifestation: [{ text: "Urticaria" }], onset: "2004", severity: "moderate" }],
+  };
+
+  it("need no review in the published US Core condition", () => {
+    expect(reviewsOf(fromFhirCondition(ulcer))).toEqual([]);
+  });
+
+  it("need no review in the published R4 allergy", () => {
+    expect(reviewsOf(fromFhirAllergy(cashew))).toEqual([]);
+  });
+
+  const withStatus = (clinicalStatus: CodeableConcept) =>
+    reviewsOf(fromFhirCondition({ ...ulcer, clinicalStatus }));
+  const active = { system: CLINICAL, code: "active" };
+
+  it("need no review for a version, or for text that repeats the code", () => {
+    expect(withStatus({ coding: [{ ...active, version: "4.0.1" }], text: "ACTIVE" })).toEqual([]);
+    const coding = [{ ...active, display: "Aktiv" }];
+    expect(withStatus({ coding, text: "Aktiv" })).toEqual([]);
+  });
+
+  it("need a review when the text says something else", () => {
+    const coding = [{ ...active, display: "Active" }];
+    expect(withStatus({ coding, text: "Active, but ruled out by Dr. Example" })).toEqual([
+      "Condition.clinicalStatus.text",
+    ]);
+  });
+
+  it("need a review when the code changed, even if the text repeats it", () => {
+    const coding = [{ system: CLINICAL, code: "relapse", display: "Relapse" }];
+    expect(withStatus({ coding, text: "Relapse" })).toContain(
+      "Condition.clinicalStatus.coding[0].code",
+    );
+  });
+
+  it("need a review for a second code that disagrees", () => {
+    const coding = [active, { system: CLINICAL, code: "resolved" }];
+    expect(withStatus({ coding })).toEqual(["Condition.clinicalStatus.coding[1]"]);
+  });
+
+  it("need no review when they belong to a part of a visit", () => {
+    const visit: Encounter = {
+      ...toFhirEncounter(fx.encounter, ref),
+      location: [{ location: { display: "Room 4" }, status: "completed" }],
+      statusHistory: [{ status: "arrived", period: { start: "2025-03-04" } }],
+    };
+    const imported = fromFhirEncounter(visit);
+    expect(reviewsOf(imported)).toEqual([]);
+    expect(imported.losses).toEqual([
+      { path: "Encounter.location[0].status", kind: "dropped" },
+      { path: "Encounter.statusHistory", kind: "dropped" },
+    ]);
   });
 });

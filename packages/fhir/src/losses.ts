@@ -5,6 +5,7 @@
 import { cleanText } from "./elements.js";
 
 import type { PatientRef } from "./elements.js";
+import type { CodeableConcept } from "fhir/r4";
 
 export type MappingLoss = {
   /** Where in the resource, for example "Condition.code.coding[1]". */
@@ -53,28 +54,34 @@ const PATIENT_LINKS = new Set(["subject", "patient"]);
 const TEXT_KEYS = new Set(["text", "display", "given"]);
 
 // Elements that FHIR marks as changing the meaning of what contains them, and
-// the parts of a dosage that say when not to take a medicine.
-const CHANGES_MEANING = new Set([
-  "modifierExtension",
-  "implicitRules",
-  "status",
-  "clinicalStatus",
-  "verificationStatus",
-  "doNotPerform",
-  "comparator",
-  "asNeededBoolean",
-  "asNeededCodeableConcept",
-  "isSubpotent",
-  "active",
-  "deceasedBoolean",
-  "deceasedDateTime",
-  "link",
-]);
-const DOSAGE_TIMING = /\.(dosage|dosageInstruction)\[\d+\]\.timing\b/;
+// the parts of a dosage that say when not to take a medicine. A status counts
+// only where a mapper reads it: on the resource itself, or on a contained
+// prescription or dispensing.
+const CHANGES_MEANING = [
+  /\.(modifierExtension|implicitRules)\b/,
+  /^\w+\.(status$|clinicalStatus\b|verificationStatus\b)/,
+  /^MedicationStatement\.contained\[\d+\]\.(status|intent|doNotPerform)$/,
+  /\.(dosage|dosageInstruction)\[\d+\]\.(timing|asNeededBoolean|asNeededCodeableConcept)\b/,
+  /\.comparator$/,
+  /^Immunization\.isSubpotent$/,
+  /^Patient\.(active|deceasedBoolean|deceasedDateTime|link)\b/,
+];
+
+// Leaving out a dose without a word can make the total look too small.
+const DOSES = [
+  /^MedicationStatement\.dosage$/,
+  /^MedicationStatement\.dosage\[\d+\]$/,
+  /^MedicationStatement\.dosage\[\d+\]\.doseAndRate\[\d+\]$/,
+];
+
+const CODED_STATUSES = new Set(["clinicalStatus", "verificationStatus"]);
 
 type Texts = ReadonlyArray<string | null | undefined>;
-type Kept = ReadonlySet<string>;
+/** Texts the record kept elsewhere, and paths that only repeat a kept status code. */
+type Kept = { texts: ReadonlySet<string>; repeats: ReadonlySet<string> };
 type Comparison = { losses: MappingLoss[]; values: number };
+
+const NOTHING_KEPT: Kept = { texts: new Set(), repeats: new Set() };
 
 /**
  * Compares a resource with the same record converted back to FHIR. Texts that
@@ -91,18 +98,22 @@ export function findLosses(
   const losses = Object.entries(source)
     .filter(([key]) => !NOT_COMPARED.has(key) && !PATIENT_LINKS.has(key))
     .flatMap(([key, value]) => {
-      const kept = new Set(
+      const path = `${type}.${key}`;
+      const keptHere = new Set(
         texts
           .get(key)
           ?.map(cleanText)
           .filter((t) => t !== undefined),
       );
-      return compare(value, targets.get(key), `${type}.${key}`, kept as Kept).losses;
+      const repeats = CODED_STATUSES.has(key)
+        ? findRepeats(value as CodeableConcept, targets.get(key) as CodeableConcept, path)
+        : new Set<string>();
+      return compare(value, targets.get(key), path, { texts: keptHere, repeats }).losses;
     });
 
   const { security } = source.meta ?? {};
   losses.push(
-    ...compare(security, rebuilt.meta?.security, `${type}.meta.security`, new Set()).losses,
+    ...compare(security, rebuilt.meta?.security, `${type}.meta.security`, NOTHING_KEPT).losses,
     ...findOtherSubjects(source),
   );
   // The source says its text holds something that the fields do not.
@@ -110,6 +121,38 @@ export function findLosses(
     losses.push({ path: `${type}.text`, kind: "needs_review" });
   }
   return losses;
+}
+
+/**
+ * When a status code was kept, its display and version add nothing, and neither
+ * does a text with the same words. Text that says something else still counts.
+ */
+function findRepeats(
+  source: CodeableConcept | undefined,
+  rebuilt: CodeableConcept | undefined,
+  path: string,
+): Set<string> {
+  const repeats = new Set<string>();
+  const keptCode = rebuilt?.coding?.[0];
+  if (!keptCode?.code) return repeats;
+  source?.coding?.forEach((coding, i) => {
+    if (coding.system !== keptCode.system || coding.code !== keptCode.code) return;
+    for (const key of ["display", "version", "userSelected"]) {
+      repeats.add(`${path}.coding[${i}].${key}`);
+    }
+    const text = inPlainWords(source.text);
+    if (text === inPlainWords(coding.code) || text === inPlainWords(coding.display)) {
+      repeats.add(`${path}.text`);
+    }
+  });
+  return repeats;
+}
+
+function inPlainWords(value: string | undefined): string | undefined {
+  return cleanText(value)
+    ?.toLowerCase()
+    .replace(/[-_\s]+/g, " ")
+    .trim();
 }
 
 function findOtherSubjects(source: Resource): MappingLoss[] {
@@ -146,7 +189,9 @@ function compare(source: unknown, rebuilt: unknown, path: string, kept: Kept): C
   // Name a wholly lost element once instead of listing everything inside it.
   const isWhollyLost = rebuilt === undefined && result.losses.length === result.values;
   if (!isWhollyLost || result.values === 0) return result;
-  const needsReview = result.losses.some((l) => l.kind === "needs_review");
+  const needsReview =
+    result.losses.some((l) => l.kind === "needs_review") ||
+    DOSES.some((pattern) => pattern.test(path));
   return { losses: [{ path, kind: needsReview ? "needs_review" : "dropped" }], values: 1 };
 }
 
@@ -187,27 +232,30 @@ function keptCount(comparison: Comparison): number {
 
 function compareValue(source: unknown, rebuilt: unknown, path: string, kept: Kept): MappingLoss[] {
   if (source === rebuilt) return [];
-  const elements = path.split(".").map((element) => element.replace(/\[\d+\]$/, ""));
-  const key = elements.at(-1) ?? "";
+  const key = path.slice(path.lastIndexOf(".") + 1).replace(/\[\d+\]$/, "");
   if (typeof source === "string") {
     const text = cleanText(source);
     if (text === rebuilt) return [];
-    if (text !== undefined && TEXT_KEYS.has(key) && kept.has(text)) return [];
+    if (text !== undefined && TEXT_KEYS.has(key) && kept.texts.has(text)) return [];
     // Contained resources are renamed on export; what they hold is compared separately.
     if (key === "reference" && source.startsWith("#") && String(rebuilt).startsWith("#")) return [];
   }
-  // A flag with its usual value says the same as no flag, and a prescription
-  // that is or was in use adds nothing to the medicine's own status.
-  const isUsual =
-    source === (key === "active") ||
-    (/\.contained\[\d+\]\.status$/.test(path) && (source === "active" || source === "completed"));
   if (
-    !isUsual &&
-    (elements.some((element) => CHANGES_MEANING.has(element)) || DOSAGE_TIMING.test(path))
+    CHANGES_MEANING.some((pattern) => pattern.test(path)) &&
+    !kept.repeats.has(path) &&
+    !isUsual(source, path)
   ) {
     return [{ path, kind: "needs_review" }];
   }
   return [{ path, kind: rebuilt === undefined ? "dropped" : "changed" }];
+}
+
+/** A value that says the same as leaving the element out. */
+function isUsual(value: unknown, path: string): boolean {
+  if (typeof value === "boolean") return value === path.endsWith(".active");
+  if (/\.contained\[\d+\]\.status$/.test(path)) return value === "active" || value === "completed";
+  // The kinds of order differ only in who placed it. A plan is not an order.
+  return path.endsWith(".intent") && String(value).endsWith("order");
 }
 
 function merge(parts: Comparison[]): Comparison {

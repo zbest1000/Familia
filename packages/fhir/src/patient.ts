@@ -194,6 +194,12 @@ export function fromFhirPatient(resource: Patient): Imported<PatientInput> {
   // The importer matches people itself, so identifiers are not a loss.
   const { identifier: _identifier, ...compared } = resource;
   const losses: MappingLoss[] = findLosses(compared, rebuilt, { name: name?.given });
+  // The person did answer; we could not read the answer.
+  const recorded = findRecordedSex(resource);
+  if (recorded && !matchRecordedSex(recorded)) {
+    const path = `Patient.extension[${resource.extension?.indexOf(recorded)}]`;
+    for (const loss of losses) if (loss.path.startsWith(path)) loss.kind = "needs_review";
+  }
   if (!input.firstName && !input.lastName && !input.displayName) {
     losses.push({ path: "Patient.name", kind: "missing" });
   }
@@ -220,20 +226,30 @@ function readBirthSex(resource: Patient): User["sexAtBirth"] {
 }
 
 function readRecordedSex(resource: Patient): User["sexAtBirth"] {
-  const part = (extension: Extension, url: string) =>
-    extension.extension?.find((e) => e.url === url)?.valueCodeableConcept;
-  const recorded = resource.extension?.find(
-    (e) => e.url === RECORDED_SEX && codeIn(part(e, "type"), LOINC) === SEX_ASSIGNED_AT_BIRTH,
+  const recorded = findRecordedSex(resource);
+  return recorded ? (matchRecordedSex(recorded) ?? "unknown") : null;
+}
+
+function findRecordedSex(resource: Patient): Extension | undefined {
+  return resource.extension?.find(
+    (e) =>
+      e.url === RECORDED_SEX && codeIn(readConcept(e, "type"), LOINC) === SEX_ASSIGNED_AT_BIRTH,
   );
-  if (!recorded) return null;
-  const value = part(recorded, "value");
+}
+
+function matchRecordedSex(recorded: Extension): SexAtBirth | undefined {
+  const value = readConcept(recorded, "value");
   const match = Object.entries(RECORDED_SEX_VALUE).find(([, mapped]) => {
     const coding = mapped.coding?.[0];
     return coding?.system
       ? codeIn(value, coding.system) === coding.code
       : value?.text === mapped.text;
   });
-  return (match?.[0] as SexAtBirth | undefined) ?? "unknown";
+  return match?.[0] as SexAtBirth | undefined;
+}
+
+function readConcept(extension: Extension, url: string): CodeableConcept | undefined {
+  return extension.extension?.find((e) => e.url === url)?.valueCodeableConcept;
 }
 
 function readGenderIdentity(resource: Patient): string | null {

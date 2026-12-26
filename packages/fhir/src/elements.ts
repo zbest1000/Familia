@@ -174,9 +174,10 @@ export function toMeta(
   usCoreProfile?: string,
 ): Meta | undefined {
   const code = toCode(CONFIDENTIALITY_CODE, sensitivity ?? "standard", "sensitivity");
+  // Checked for every record, so a missing region never passes as international.
+  const isUs = toCode(IS_US, region, "region");
   return {
-    profile:
-      usCoreProfile && toCode(IS_US, region, "region") ? [usCoreUrl(usCoreProfile)] : undefined,
+    profile: isUs && usCoreProfile ? [usCoreUrl(usCoreProfile)] : undefined,
     security: code ? [{ system: CONFIDENTIALITY, code }] : undefined,
   };
 }

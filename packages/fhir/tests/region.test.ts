@@ -73,9 +73,19 @@ describe("region", () => {
     }
   });
 
-  it("refuses a region it does not know", () => {
-    const ref = { patientId: fx.PATIENT_ID } as never;
-    expect(() => toFhirPatient(fx.patient, ref)).toThrow("region has no FHIR mapping");
+  const allergyWithoutProfile = (ref: PatientRef) =>
+    toFhirAllergy({ ...fx.allergy, status: "unknown" }, ref);
+  const vaccineWithoutProfile = (ref: PatientRef) =>
+    toFhirImmunization({ ...fx.immunization, status: "unknown" }, ref);
+  it.each([
+    ...exports.map(([name, build]) => [name, build] as const),
+    ["allergy with no profile", allergyWithoutProfile] as const,
+    ["immunization with no profile", vaccineWithoutProfile] as const,
+  ])("refuses a missing or unknown region for a %s", (_name, build) => {
+    for (const region of [undefined, "eu", "toString"]) {
+      const ref = { patientId: fx.PATIENT_ID, region } as never;
+      expect(() => build(ref)).toThrow("region has no FHIR mapping");
+    }
   });
 
   it("reports two different answers for sex at birth", () => {
