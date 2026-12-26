@@ -249,7 +249,7 @@ describe("removing a record", () => {
 });
 
 it("never returns or logs the imported FHIR resource", async () => {
-  const secret = "Zebrafever";
+  const marker = "Zebrafever";
   const { userId, profileId } = a;
   const imported = {
     userId,
@@ -260,7 +260,7 @@ it("never returns or logs the imported FHIR resource", async () => {
     sourceSystem: "https://hospital.example.org",
     sourceRecordId: "c-1",
     sourceUpdatedAt: utc("2026-01-02"),
-    fhirOriginal: { note: [{ text: secret }] },
+    fhirOriginal: { note: [{ text: marker }] },
   };
   const written: string[] = [];
   const spies = [process.stdout, process.stderr].map((stream) =>
@@ -289,22 +289,22 @@ it("never returns or logs the imported FHIR resource", async () => {
       const detail = await send("get", one).expect(200);
       const changed = await send("patch", one, { notes: "x" }).expect(200);
       // Cannot be written through the API either.
-      const sneaky = { name: "x", fhirOriginal: { a: secret }, sourceSystem: "x" };
+      const sneaky = { name: "x", fhirOriginal: { a: marker }, sourceSystem: "x" };
       const created = await send("post", path, sneaky).expect(201);
       expect(created.body.sourceSystem).toBeNull();
       const removed = await send("delete", one).expect(200);
       for (const { text } of [list, detail, changed, created, removed]) {
         expect(text).not.toContain("fhirOriginal");
-        expect(text).not.toContain(secret);
+        expect(text).not.toContain(marker);
       }
     }
     await send("post", "/exports/doctor-packet", {}).expect(201);
   } finally {
     for (const spy of spies) spy.mockRestore();
   }
-  expect(written.join("")).not.toContain(secret);
+  expect(written.join("")).not.toContain(marker);
   const audit = await owner.auditEntry.findMany({ where: { targetUserId: userId } });
-  expect(JSON.stringify(audit)).not.toContain(secret);
+  expect(JSON.stringify(audit)).not.toContain(marker);
 });
 
 it("keeps one row for each record of a source, and any number typed by hand", async () => {
@@ -353,25 +353,12 @@ it("keeps one row for each record of a source, and any number typed by hand", as
 it("prints only the known part of a date in the doctor packet", async () => {
   const { userId, profileId } = b;
   const shared = { userId, profileId, source: "manual" };
-  await owner.condition.create({
-    data: {
-      ...shared,
-      name: "Testitis",
-      status: "active",
-      onsetDate: utc("2019-01-01"),
-      onsetDatePrecision: "year",
-    },
-  });
-  await owner.encounter.createMany({
+  await owner.condition.createMany({
     data: [
-      {
-        ...shared,
-        type: "dental",
-        startTime: utc("2020-05-01"),
-        startTimePrecision: "month",
-      },
-      { ...shared, type: "vision", startTime: new Date("2021-02-03T09:30:00Z") },
-    ],
+      { name: "Testitis", onsetDate: utc("2019-01-01"), onsetDatePrecision: "year" },
+      { name: "Testosis", onsetDate: utc("2020-05-01"), onsetDatePrecision: "month" },
+      { name: "Testemia", onsetDate: utc("2021-02-03"), onsetDatePrecision: "day" },
+    ].map((condition) => ({ ...shared, ...condition, status: "active" })),
   });
   const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
   try {
@@ -384,8 +371,8 @@ it("prints only the known part of a date in the doctor packet", async () => {
     expect(lines).toEqual(
       expect.arrayContaining([
         "• Testitis  ·  onset 2019  ·  reported by patient",
-        "• 2020-05  ·  dental  ·  reported by patient",
-        "• 2021-02-03  ·  vision  ·  reported by patient",
+        "• Testosis  ·  onset 2020-05  ·  reported by patient",
+        "• Testemia  ·  onset 2021-02-03  ·  reported by patient",
       ]),
     );
   } finally {
@@ -393,7 +380,7 @@ it("prints only the known part of a date in the doctor packet", async () => {
   }
 });
 
-it("lists only what is current and not denied in the doctor packet", async () => {
+it("lists only what is current and not denied in the doctor packet, and no allergies or visits", async () => {
   const user = await createUser(db, "packet@example.com");
   const shared = { userId: user.userId, profileId: user.profileId, source: "fhir_import" };
   const verifications = [
@@ -445,20 +432,7 @@ it("lists only what is current and not denied in the doctor packet", async () =>
       .send({})
       .expect(201);
     const lines = text.mock.calls.map(([line]) => line).filter((line) => line.startsWith("•"));
-    // Every allergy that is not denied is there: a doctor decides whether it still matters.
     expect(lines).toEqual([
-      "• active/confirmed  (severe)",
-      "• active/unconfirmed  (severe)  ·  unconfirmed",
-      "• active/unknown  (severe)  ·  confirmation not stated",
-      "• inactive/confirmed  (severe)  ·  marked inactive",
-      "• inactive/unconfirmed  (severe)  ·  unconfirmed  ·  marked inactive",
-      "• inactive/unknown  (severe)  ·  confirmation not stated  ·  marked inactive",
-      "• resolved/confirmed  (severe)  ·  marked resolved",
-      "• resolved/unconfirmed  (severe)  ·  unconfirmed  ·  marked resolved",
-      "• resolved/unknown  (severe)  ·  confirmation not stated  ·  marked resolved",
-      "• unknown/confirmed  (severe)  ·  status not stated",
-      "• unknown/unconfirmed  (severe)  ·  unconfirmed  ·  status not stated",
-      "• unknown/unknown  (severe)  ·  confirmation not stated  ·  status not stated",
       "• m:active",
       "• m:unknown  ·  status not stated",
       "• c:active/confirmed",
@@ -471,8 +445,6 @@ it("lists only what is current and not denied in the doctor packet", async () =>
       "• c:unknown/provisional  ·  provisional diagnosis  ·  status not stated",
       "• c:unknown/unconfirmed  ·  unconfirmed  ·  status not stated",
       "• c:unknown/unknown  ·  confirmation not stated  ·  status not stated",
-      "• —  ·  v:finished",
-      "• —  ·  v:in_progress",
     ]);
   } finally {
     text.mockRestore();
@@ -480,13 +452,8 @@ it("lists only what is current and not denied in the doctor packet", async () =>
 });
 
 describe("the sections of the doctor packet", () => {
-  const SECTIONS = ["Allergies", "Active medications", "Active conditions", "Recent visits"];
-  const LEFT_OUT = {
-    includeAllergies: false,
-    includeMedications: false,
-    includeConditions: false,
-    includeRecentEncounters: false,
-  };
+  const SECTIONS = ["Active medications", "Active conditions"];
+  const LEFT_OUT = { includeMedications: false, includeConditions: false };
 
   /** What is printed under each heading. */
   async function printed(user: TestUser, body: object = {}) {
@@ -517,20 +484,46 @@ describe("the sections of the doctor packet", () => {
   async function addOneOfEach(
     user: TestUser,
     source: string,
-    values: { allergy?: object; condition?: object; medication?: object; encounter?: object },
+    values: { condition?: object; medication?: object },
   ) {
     const shared = { userId: user.userId, profileId: user.profileId, source };
-    await owner.allergy.create({
-      data: { ...shared, allergen: "x", allergyType: "food", severity: "mild", ...values.allergy },
-    });
     await owner.condition.create({
       data: { ...shared, name: "x", status: "active", ...values.condition },
     });
     await owner.medication.create({
       data: { ...shared, name: "x", status: "active", ...values.medication },
     });
-    await owner.encounter.create({ data: { ...shared, type: "x", ...values.encounter } });
   }
+
+  // The app can't record either, so an empty list could be read as "no allergies".
+  it("leave out allergies and visits, and tell the doctor to ask about allergies", async () => {
+    const user = await createUser(db, "packet-no-allergies@example.com");
+    const shared = { userId: user.userId, profileId: user.profileId, source: "manual" };
+    await owner.allergy.create({
+      data: { ...shared, allergen: "peanut-x", allergyType: "food", severity: "severe" },
+    });
+    await owner.encounter.create({ data: { ...shared, type: "visit-x" } });
+    const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
+    try {
+      await request(app.getHttpServer())
+        .post("/exports/doctor-packet")
+        .set("X-Forwarded-For", nextAddress())
+        .set("Authorization", `Bearer ${user.bearer}`)
+        // As a client from before this change would ask.
+        .send({ includeAllergies: true, includeRecentEncounters: true })
+        .expect(201);
+      const lines = text.mock.calls.map(([line]) => line);
+      expect(lines.join("\n")).not.toMatch(/peanut-x|visit-x|visits/);
+      const about = lines.filter((line) => /allerg/i.test(line));
+      expect(about).toEqual([
+        "This summary has no information about allergies. Please ask the patient.",
+      ]);
+      // Above everything that is listed.
+      expect(lines.indexOf(about[0] ?? "")).toBeLessThan(lines.indexOf("Active medications"));
+    } finally {
+      text.mockRestore();
+    }
+  });
 
   it("say nothing is on file only when that is so", async () => {
     const user = await createUser(db, "packet-empty@example.com");
@@ -556,33 +549,17 @@ describe("the sections of the doctor packet", () => {
 
   it.each([
     [
-      "refuted or did not happen",
-      {
-        allergy: { verificationStatus: "refuted" },
-        condition: { verificationStatus: "refuted" },
-        medication: { status: "stopped" },
-        encounter: { status: "cancelled" },
-      },
+      "refuted or stopped",
+      { condition: { verificationStatus: "refuted" }, medication: { status: "stopped" } },
     ],
     [
-      "entered in error",
+      "entered in error or completed",
       {
-        allergy: { verificationStatus: "entered_in_error" },
         condition: { verificationStatus: "entered_in_error" },
         medication: { status: "completed" },
-        encounter: { status: "entered_in_error" },
       },
     ],
-    [
-      "not current",
-      {
-        // An allergy that has ended is still printed, so only a denied one leaves nothing.
-        allergy: { status: "resolved", verificationStatus: "refuted" },
-        condition: { status: "in_remission" },
-        medication: { status: "paused" },
-        encounter: { status: "planned" },
-      },
-    ],
+    ["not current", { condition: { status: "in_remission" }, medication: { status: "paused" } }],
   ])("do not say that nothing is on file when all records are %s", async (what, values) => {
     const user = await createUser(db, `packet-${what.replaceAll(" ", "-")}@example.com`);
     await addOneOfEach(user, "fhir_import", values);
@@ -596,17 +573,12 @@ describe("the sections of the doctor packet", () => {
       const sections = await printed(user);
       return SECTIONS.map((title) => sections[title]?.[0]);
     };
-    const lines = (mark: string, other = mark) => [
-      `• x  (mild)${mark}`,
-      `• x${other}`,
-      `• x${mark}`,
-      `• —  ·  x${other}`,
-    ];
+    const lines = (mark: string, other = mark) => [`• x${other}`, `• x${mark}`];
     expect(await marks("manual")).toEqual(lines("  ·  reported by patient"));
     expect(await marks("ocr_extracted_pending")).toEqual(
       lines("  ·  read from a document, not checked"),
     );
-    // Medicines and visits do not say whether they are confirmed.
+    // Medicines do not say whether they are confirmed.
     expect(await marks("fhir_import")).toEqual(lines("  ·  unconfirmed", ""));
     expect(await marks("ocr_extracted_reviewed")).toEqual(lines("  ·  unconfirmed", ""));
   });

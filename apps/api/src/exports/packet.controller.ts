@@ -14,8 +14,6 @@ const PacketDto = z.object({
   reason: z.string().max(200).optional(),
   includeMedications: z.boolean().optional(),
   includeConditions: z.boolean().optional(),
-  includeAllergies: z.boolean().optional(),
-  includeRecentEncounters: z.boolean().optional(),
 });
 
 @UseGuards(AuthGuard)

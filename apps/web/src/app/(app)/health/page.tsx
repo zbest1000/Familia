@@ -6,6 +6,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 import { RecordMarks } from "@/lib/record-marks";
 
 import type { Condition, Medication } from "@familia/domain";
@@ -13,6 +14,8 @@ import type { Condition, Medication } from "@familia/domain";
 export default function HealthPage() {
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  /** A change that couldn't be saved. The records stay on the page. */
   const [error, setError] = useState<string | null>(null);
 
   const [showAddMed, setShowAddMed] = useState(false);
@@ -30,18 +33,20 @@ export default function HealthPage() {
   }, []);
 
   async function refresh() {
+    setFailed(false);
     try {
       const [m, c] = await Promise.all([api.listMedications(), api.listConditions()]);
       setMeds(m);
       setConditions(c);
     } catch {
-      setError("Couldn't load your records.");
+      setFailed(true);
     }
   }
 
   async function onAddMed(e: FormEvent) {
     e.preventDefault();
     if (!medName.trim()) return;
+    setError(null);
     try {
       await api.addMedication({
         name: medName.trim(),
@@ -56,13 +61,14 @@ export default function HealthPage() {
       setShowAddMed(false);
       await refresh();
     } catch {
-      setError("Couldn't add medication.");
+      setError(t("en", "record.addMedicationFailed"));
     }
   }
 
   async function onAddCondition(e: FormEvent) {
     e.preventDefault();
     if (!condName.trim()) return;
+    setError(null);
     try {
       await api.addCondition({
         name: condName.trim(),
@@ -73,27 +79,30 @@ export default function HealthPage() {
       setShowAddCondition(false);
       await refresh();
     } catch {
-      setError("Couldn't add condition.");
+      setError(t("en", "record.addConditionFailed"));
     }
   }
 
   async function onDeleteMed(id: string) {
     if (!confirm("Mark this medication as completed?")) return;
+    setError(null);
     try {
       await api.deleteMedication(id);
       await refresh();
     } catch {
-      setError("Couldn't update medication.");
+      setError(t("en", "record.changeMedicationFailed"));
     }
   }
 
-  if (error) {
+  if (failed) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Heading level={1}>Health</Heading>
-        <Card className="mt-6">
-          <Text emphasis="secondary">{error}</Text>
-        </Card>
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "health.loadFailed")}
+          onRetry={() => void refresh()}
+        />
       </main>
     );
   }
@@ -117,8 +126,13 @@ export default function HealthPage() {
         </a>
       </div>
       <Text emphasis="secondary" className="mt-2">
-        Your conditions, medications, and records.
+        Your medications and conditions.
       </Text>
+      {error ? (
+        <Text role="alert" className="mt-4 text-sm text-red-600">
+          {error}
+        </Text>
+      ) : null}
 
       {/* Medications */}
       <Card className="mt-6">
@@ -181,7 +195,9 @@ export default function HealthPage() {
                   {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
                   <RecordMarks record={m} />
                   {m.status !== "active" && m.status !== "unknown" ? (
-                    <span className="ml-2 text-xs text-zinc-500">[{m.status}]</span>
+                    <span className="ml-2 text-xs text-zinc-500">
+                      [{t("en", `record.status.${m.status}`)}]
+                    </span>
                   ) : null}
                 </span>
                 {m.status === "active" ? (
@@ -189,7 +205,7 @@ export default function HealthPage() {
                     onClick={() => void onDeleteMed(m.id)}
                     className="text-xs text-zinc-500 underline"
                   >
-                    Mark completed
+                    Mark as completed
                   </button>
                 ) : null}
               </li>
@@ -239,14 +255,19 @@ export default function HealthPage() {
 
         {conditions.length === 0 ? (
           <Text emphasis="secondary" className="mt-2">
-            No conditions yet. Add anything you&apos;ve been diagnosed with — past or present.
+            {t("en", "health.noConditions")}
           </Text>
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
             {conditions.map((c) => (
               <li key={c.id}>
                 {c.name}
-                {c.severity ? <span className="text-zinc-500"> · {c.severity}</span> : null}
+                {c.severity && c.severity !== "unknown" ? (
+                  <span className="text-zinc-500">
+                    {" · "}
+                    {t("en", `record.severity.${c.severity}`)}
+                  </span>
+                ) : null}
                 {isDenied(c) ? null : <RecordMarks record={c} />}
                 {isDenied(c) ? (
                   <span className="ml-2 text-xs text-zinc-500">
@@ -260,7 +281,9 @@ export default function HealthPage() {
                     ]
                   </span>
                 ) : c.status !== "active" && c.status !== "unknown" ? (
-                  <span className="ml-2 text-xs text-zinc-500">[{c.status}]</span>
+                  <span className="ml-2 text-xs text-zinc-500">
+                    [{t("en", `record.status.${c.status}`)}]
+                  </span>
                 ) : null}
               </li>
             ))}

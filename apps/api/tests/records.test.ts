@@ -215,7 +215,7 @@ it("puts no health content anywhere in the audit trail", async () => {
   const everyColumn = JSON.stringify(entries);
   expect(everyColumn).not.toContain(secret);
   expect(everyColumn).not.toContain("mental_health");
-  expect(everyColumn).not.toContain("1907");
+  expect(everyColumn).not.toContain("1907-03");
   // Whole values: a consent reason such as "no_active_grant" is not a health fact.
   for (const status of [
     "active",

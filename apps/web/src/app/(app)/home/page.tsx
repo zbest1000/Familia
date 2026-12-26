@@ -6,6 +6,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 import { RecordMarks } from "@/lib/record-marks";
 import { useSession } from "@/lib/session";
 
@@ -29,33 +30,36 @@ export default function HomePage() {
   const { user: me, familyEnabled, signOut } = useSession();
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [mList, cList] = await Promise.all([api.listMedications(), api.listConditions()]);
-        setMeds(mList);
-        setConditions(cList);
-      } catch {
-        setError(t("en", "home.loadFailed"));
-      }
-    })();
-  }, []);
+  useEffect(() => void load(), []);
+
+  async function load() {
+    setFailed(false);
+    try {
+      const [mList, cList] = await Promise.all([api.listMedications(), api.listConditions()]);
+      setMeds(mList);
+      setConditions(cList);
+    } catch {
+      setFailed(true);
+    }
+  }
 
   async function onSignout() {
     setSignOutFailed(false);
     if (!(await signOut())) setSignOutFailed(true);
   }
 
-  if (error) {
+  if (failed) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Heading level={1}>{t("en", "nav.home")}</Heading>
-        <Card className="mt-6">
-          <Text emphasis="secondary">{error}</Text>
-        </Card>
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "home.loadFailed")}
+          onRetry={() => void load()}
+        />
       </main>
     );
   }

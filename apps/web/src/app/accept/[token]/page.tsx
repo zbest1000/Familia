@@ -12,6 +12,9 @@ export default function AcceptInvitePage() {
       <Heading level={1}>{t("en", "share.notAvailableTitle")}</Heading>
       <Card className="mt-6">
         <Text emphasis="secondary">{t("en", "share.notAvailable")}</Text>
+        <a href="/home" className="mt-4 inline-block text-sm underline">
+          {t("en", "page.goHome")}
+        </a>
       </Card>
     </main>
   );

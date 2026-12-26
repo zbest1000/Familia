@@ -38,6 +38,12 @@ export const en = {
   "page.failed": "We couldn't show this page. Try again in a moment.",
   "page.tryAgain": "Try again",
   "page.goHome": "Go to the home page",
+  // Adding one always makes it a current one
+  "health.noConditions": "No conditions yet. Add the ones that you have now.",
+  "health.loadFailed": "We couldn't load your records. Try again in a moment.",
+  "vault.loadFailed": "We couldn't load your documents. Try again in a moment.",
+  "family.loadFailed": "We couldn't load your family. Try again in a moment.",
+  "inbox.loadFailed": "We couldn't load your inbox. Try again in a moment.",
 
   // Home
   "nav.home": "Home",
@@ -61,12 +67,15 @@ export const en = {
   "home.family": "Your family. You decide who sees what.",
   "home.openFamily": "Open Family",
   "home.alerts": "Recent alerts",
-  "home.noAlerts": "No alerts in your inbox.",
+  "home.alertsOnPhone": "You can see your alerts on the website.",
   "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
   "home.checkInOnPhone": "You can do your check-in on the website.",
 
+  // Phone app: family
+  "family.onPhone": "You can see your family on the website.",
+
   // Phone app: health
-  "health.onPhone": "You can see and change your health records on the website.",
+  "health.onPhone": "You can see your health records, and add to them, on the website.",
 
   // Phone app: insights
   "insights.notAvailable": "Summaries of your health are not available yet.",
@@ -90,8 +99,29 @@ export const en = {
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
 
   "vault.intro":
-    "Lab reports, prescriptions, discharge summaries, anything you want to keep. Only you can see them.",
+    "Lab reports, prescriptions, discharge summaries, anything you want to keep. Other people who use the app can't see them.",
   "vault.tooLarge": "That file is too large. Files can be up to {megabytes} MB.",
+  "vault.empty": "No documents yet. Upload a PDF, or a photo of a document.",
+  "vault.uploaded": "{size} {type} · Uploaded {time} · {state}",
+  "vault.lessThanOneKb": "less than 1 KB",
+  "vault.type.pdf": "PDF",
+  "vault.type.image": "image",
+  "vault.type.file": "file",
+  "vault.state.unread": "Text not read yet",
+  "vault.state.read": "Text read",
+  "vault.state.accepted": "Text read and accepted",
+  "vault.state.rejected": "Text read, not accepted",
+  "vault.state.unreadable": "We couldn't read its text",
+  "vault.kind.lab_report": "Lab report",
+  "vault.kind.imaging_report": "Scan or X-ray report",
+  "vault.kind.discharge_summary": "Hospital discharge summary",
+  "vault.kind.prescription": "Prescription",
+  "vault.kind.insurance": "Insurance",
+  "vault.kind.dental": "Dental",
+  "vault.kind.vision": "Eye care",
+  "vault.kind.mental_health": "Mental health",
+  "vault.kind.generic_medical": "Other medical document",
+  "vault.kind.non_medical": "Not medical",
   "vault.uploadFailed": "We couldn't upload that file. Try again.",
 
   // Where someone is signed in
@@ -120,6 +150,8 @@ export const en = {
   "share.notAvailable": "Sharing is not available yet.",
   "share.notAvailableTitle": "Invite",
   "share.inviteIntro": `Someone wants to connect with you on ${APP_NAME}.`,
+
+  "invite.endLater": "You can end this connection later, on the Family page.",
 
   // Sharing — see Voice & Tone §5
   "share.firstShare":
@@ -160,26 +192,12 @@ export const en = {
   "push.consentExpiring": "An access grant to {person} expires in 7 days.",
   "push.securityEvent": "Sign-in from a new device. Review now.",
 
-  // Empty states
-  "empty.home":
-    "Welcome. Here's where today shows up. Start with a check-in or add something to your profile.",
-  "empty.conditions":
-    "No conditions yet. Add anything you've been diagnosed with — past or present.",
-  "empty.medications":
-    "No medications yet. Add what you take — including supplements and over-the-counter.",
-  "empty.vault": "No documents yet. Snap a lab report or upload a PDF to start your record.",
-  "empty.family":
-    "No relatives in your tree yet. You can add anyone — biological, adopted, step, chosen — and decide who sees what.",
-  "empty.insights":
-    "Not enough data yet. After about a week of check-ins, summaries will appear here.",
-  "empty.audit": "No activity yet. We'll log everything — every read, every share, every change.",
-  "empty.wearables":
-    "No connected devices yet. We can pull data from Apple Health, Google Health Connect, and more.",
-
   // Activity log. The keys with "sharing" are for when family features are on.
   "audit.title": "Activity log",
-  "audit.intro": "Every time your data is read or changed.",
-  "audit.introSharing": "Every read of your data, every share, every change.",
+  "audit.intro":
+    "Every time someone reads or changes your records or documents, including you. Signing in and out is here too.",
+  "audit.introSharing":
+    "Every time someone reads, changes or shares your records or documents, including you. Signing in and out is here too.",
   "audit.aboutMe": "Everything about my data",
   "audit.byMe": "What I did",
   "audit.byMeSharing": "What I did with my own data",
@@ -190,9 +208,71 @@ export const en = {
   "audit.loadFailed": "We couldn't load your activity. Try again in a moment.",
   "audit.loadMore": "Load more",
   "audit.when": "When",
-  "audit.event": "Event",
-  "audit.change": "Change",
-  "audit.record": "Record",
+  "audit.what": "What happened",
+
+  // One for each name in packages/domain/src/activity.ts
+  "activity.other": "Something else happened in your account.",
+  "activity.featureOff": "A feature that is now turned off was used.",
+  "activity.signedIn": "There was a sign-in to your account.",
+  "activity.signedInNewDevice": "There was a sign-in from a new device.",
+  "activity.signInFailed": "There was a failed sign-in to your account.",
+  "activity.signInChanged": "The way you sign in was changed.",
+  "activity.signedOut": "There was a sign-out from your account.",
+  "activity.deviceSignedOut": "A device was signed out.",
+  "activity.signedOutEverywhere": "All devices were signed out.",
+  "activity.recoveryRequested": "Help with getting into your account was asked for.",
+  "activity.accountCreated": "Your account was created.",
+  "activity.accountDeleted": "Your account was deleted.",
+  "activity.profileChanged": "Your details were changed.",
+  "activity.recordsViewed": "Your records were viewed.",
+  "activity.medicationsViewed": "Your medications were viewed.",
+  "activity.conditionsViewed": "Your conditions were viewed.",
+  "activity.checkInsViewed": "Your check-ins were viewed.",
+  "activity.measurementsViewed": "Your measurements were viewed.",
+  "activity.viewRefused": "Someone tried to view your records, and was not allowed to.",
+  "activity.recordAdded": "A record was added.",
+  "activity.medicationAdded": "A medication was added.",
+  "activity.conditionAdded": "A condition was added.",
+  "activity.checkInAdded": "A check-in was saved.",
+  "activity.measurementsAdded": "Measurements were added.",
+  "activity.recordChanged": "A record was changed.",
+  "activity.medicationChanged": "A medication was changed.",
+  "activity.conditionChanged": "A condition was changed.",
+  "activity.recordEnded": "A record was marked as ended.",
+  "activity.medicationEnded": "A medication was marked as completed.",
+  "activity.conditionEnded": "A condition was marked as resolved.",
+  "activity.recordDeleted": "A record was deleted.",
+  "activity.documentsViewed": "Your list of documents was viewed.",
+  "activity.documentViewed": "The details of a document were viewed.",
+  "activity.documentUploaded": "A document was uploaded.",
+  "activity.documentScanned": "The text of a document was read.",
+  "activity.documentReviewed": "The text read from a document was checked.",
+  "activity.documentDownloaded": "A document was downloaded.",
+  "activity.documentShared": "A document was shared.",
+  "activity.packetMade": "A doctor packet was made.",
+  "activity.packetDownloaded": "A doctor packet was downloaded.",
+  "activity.emergencyViewed": "Your emergency profile was viewed.",
+  "activity.emergencyChanged": "Your emergency profile was changed.",
+  "activity.inviteCreated": "An invite was made.",
+  "activity.inviteSent": "An invite was sent.",
+  "activity.inviteOpened": "An invite was opened.",
+  "activity.inviteAccepted": "An invite was accepted.",
+  "activity.inviteDeclined": "An invite was declined.",
+  "activity.inviteExpired": "An invite expired.",
+  "activity.inviteCancelled": "An invite was cancelled.",
+  "activity.accessGiven": "Someone was given access to records.",
+  "activity.accessChanged": "Someone's access to records was changed.",
+  "activity.accessPaused": "Someone's access to records was paused.",
+  "activity.accessResumed": "Someone's access to records was turned on again.",
+  "activity.accessEnded": "Someone's access to records was ended.",
+  "activity.accessExpired": "Someone's access to records ended on its date.",
+  "activity.alertWritten": "A family alert was written.",
+  "activity.alertSent": "A family alert was sent.",
+  "activity.alertRecalled": "A family alert was taken back.",
+  "activity.alertDelivered": "A family alert arrived in your inbox.",
+  "activity.alertRead": "A family alert was read.",
+  "activity.relativeChanged": "Something changed about who helps with your account.",
+  "activity.relativeRemoved": "A family connection was removed.",
 
   // Check-in
   "checkin.saved": "Your check-in is saved.",
@@ -200,6 +280,13 @@ export const en = {
   // Doctor packet
   "packet.documentTitle": `${APP_NAME}: health summary`,
   "packet.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
+  // Printed before the lists
+  "packet.noAllergyInformation":
+    "This summary has no information about allergies. Please ask the patient.",
+  "packet.madeOn": "Made on {time} UTC.",
+  "packet.intro":
+    "A short summary that you can print and give to a doctor, made from your records. It has no information about allergies, so tell your doctor about those yourself.",
+  "packet.logged": "Each one you make is listed in your activity log.",
   "packet.fileName": "health-summary-{date}.pdf",
   // What a section says instead of a list
   "packet.nothingOnFile": "None on file.",
@@ -216,18 +303,24 @@ export const en = {
   "record.confirmationNotStated": "confirmation not stated",
   "record.unconfirmed": "unconfirmed",
   "record.statusNotStated": "status not stated",
-  "record.markedInactive": "marked inactive",
-  "record.markedResolved": "marked resolved",
   "record.refuted": "ruled out",
   "record.enteredInError": "entered by mistake",
+  "record.status.inactive": "no longer active",
+  "record.status.resolved": "resolved",
+  "record.status.in_remission": "in remission",
+  "record.status.paused": "paused",
+  "record.status.completed": "completed",
+  "record.status.stopped": "stopped",
+  "record.severity.mild": "mild",
+  "record.severity.moderate": "moderate",
+  "record.severity.severe": "severe",
+  "record.addMedicationFailed": "We couldn't add this medication. Try again.",
+  "record.addConditionFailed": "We couldn't add this condition. Try again.",
+  "record.changeMedicationFailed": "We couldn't change this medication. Try again.",
 
-  // Privacy promise
-  "promise.title": "Three things we promise.",
-  "promise.line1": "Your data is encrypted and only you decide who sees it.",
-  "promise.line2": "We will never sell or share without your consent.",
-  "promise.line3": "You can export or delete everything, anytime.",
-
-  // Account deletion
-  "delete.confirm":
-    "We'll remove all your data within 30 days. Audit logs required by law are kept for 7 years and contain only access events, not content. Anything you've shared with family stays with them only as a copy if they saved it — we'll show you exactly what.",
+  // Privacy promise, on the first page and where people sign up. Say only what is
+  // true today.
+  "promise.title": "What we promise",
+  "promise.line1": "You decide who sees your records.",
+  "promise.line2": "We will never sell your data, or share it without your consent.",
 } as const;

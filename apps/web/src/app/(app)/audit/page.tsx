@@ -1,10 +1,12 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { activityOf } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
 
 type AuditItem = Awaited<ReturnType<typeof api.listAudit>>["items"][number];
@@ -15,7 +17,7 @@ export default function AuditPage() {
   const [items, setItems] = useState<AuditItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -26,13 +28,14 @@ export default function AuditPage() {
 
   async function load(c: string | undefined, s: "mine" | "by_me") {
     setBusy(true);
+    setFailed(false);
     try {
       const res = await api.listAudit({ scope: s, ...(c ? { cursor: c } : {}), limit: 50 });
       setItems((prev) => (prev && c ? [...prev, ...res.items] : res.items));
       setCursor(res.nextCursor);
       setHasMore(Boolean(res.nextCursor));
     } catch {
-      setError(t("en", "audit.loadFailed"));
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -78,10 +81,12 @@ export default function AuditPage() {
         </Text>
       ) : null}
 
-      {error ? (
-        <Card className="mt-6">
-          <Text emphasis="secondary">{error}</Text>
-        </Card>
+      {!items && failed ? (
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "audit.loadFailed")}
+          onRetry={() => void load(undefined, scope)}
+        />
       ) : !items ? (
         <Text emphasis="secondary" className="mt-6">
           {t("en", "state.loading")}
@@ -96,9 +101,7 @@ export default function AuditPage() {
             <thead className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800">
               <tr>
                 <th className="py-2 pr-3">{t("en", "audit.when")}</th>
-                <th className="py-2 pr-3">{t("en", "audit.event")}</th>
-                <th className="py-2 pr-3">{t("en", "audit.change")}</th>
-                <th className="py-2 pr-3">{t("en", "audit.record")}</th>
+                <th className="py-2">{t("en", "audit.what")}</th>
               </tr>
             </thead>
             <tbody>
@@ -107,20 +110,20 @@ export default function AuditPage() {
                   <td className="py-2 pr-3 align-top text-xs text-zinc-500">
                     {new Date(it.createdAt).toLocaleString()}
                   </td>
-                  <td className="py-2 pr-3 align-top font-mono text-xs [overflow-wrap:anywhere]">
-                    {it.eventType}
-                  </td>
-                  <td className="py-2 pr-3 align-top text-xs text-zinc-500">
-                    {it.fromState ?? "—"} → {it.toState ?? "—"}
-                  </td>
-                  <td className="py-2 pr-3 align-top font-mono text-xs text-zinc-500">
-                    {it.subjectId.slice(0, 8)}…
+                  <td className="py-2 align-top">
+                    {t("en", `activity.${activityOf(it, { familyEnabled })}`)}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {hasMore ? (
+          {failed ? (
+            <LoadFailed
+              className="mt-3"
+              message={t("en", "audit.loadFailed")}
+              onRetry={() => void load(cursor ?? undefined, scope)}
+            />
+          ) : hasMore ? (
             <button
               disabled={busy}
               onClick={() => void load(cursor ?? undefined, scope)}

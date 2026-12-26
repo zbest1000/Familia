@@ -1,9 +1,11 @@
 "use client";
 
+import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 
 type Relationship = Awaited<ReturnType<typeof api.listRelationships>>[number];
 
@@ -37,6 +39,7 @@ const PRESETS = [
 
 export default function FamilyPage() {
   const [relationships, setRelationships] = useState<Relationship[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Invite form
@@ -54,24 +57,26 @@ export default function FamilyPage() {
   >("general_health_update");
   const [alertTopic, setAlertTopic] = useState("");
   const [alertBusy, setAlertBusy] = useState(false);
-  const [alertResult, setAlertResult] = useState<{ variantKey: string; text: string } | null>(null);
+  const [alertResult, setAlertResult] = useState<{ text: string } | null>(null);
 
   useEffect(() => {
     void refresh();
   }, []);
 
   async function refresh() {
+    setFailed(false);
     try {
       const rels = await api.listRelationships();
       setRelationships(rels);
     } catch {
-      setError("Couldn't load relationships.");
+      setFailed(true);
     }
   }
 
   async function onCreateInvite(e: FormEvent) {
     e.preventDefault();
     setInviteBusy(true);
+    setError(null);
     try {
       const inv = await api.createInvite({
         proposedRelationship: inviteRel,
@@ -90,6 +95,7 @@ export default function FamilyPage() {
     e.preventDefault();
     if (!recipientId || !alertTopic.trim()) return;
     setAlertBusy(true);
+    setError(null);
     setAlertResult(null);
     try {
       const res = await api.sendAlert({
@@ -99,10 +105,10 @@ export default function FamilyPage() {
         disclosureMode: "identified",
       });
       const r = res.recipients[0];
-      setAlertResult({ variantKey: r?.variantKey ?? "", text: r?.text ?? "" });
+      setAlertResult({ text: r?.text ?? "" });
       setAlertTopic("");
-    } catch (err) {
-      setError(`Couldn't send alert: ${(err as Error).message}`);
+    } catch {
+      setError("Couldn't send the alert. Try again.");
     } finally {
       setAlertBusy(false);
     }
@@ -110,6 +116,7 @@ export default function FamilyPage() {
 
   async function onRemove(id: string) {
     if (!confirm("Remove this relationship? Any active sharing will be revoked.")) return;
+    setError(null);
     try {
       await api.removeRelationship(id);
       await refresh();
@@ -118,13 +125,15 @@ export default function FamilyPage() {
     }
   }
 
-  if (error) {
+  if (failed) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Heading level={1}>Family</Heading>
-        <Card className="mt-6">
-          <Text emphasis="secondary">{error}</Text>
-        </Card>
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "family.loadFailed")}
+          onRetry={() => void refresh()}
+        />
       </main>
     );
   }
@@ -150,6 +159,11 @@ export default function FamilyPage() {
       <Text emphasis="secondary" className="mt-2">
         Your family. You decide who sees what.
       </Text>
+      {error ? (
+        <Text role="alert" className="mt-4 text-sm text-red-600">
+          {error}
+        </Text>
+      ) : null}
 
       {relationships.length === 0 ? (
         <Card className="mt-6">
@@ -230,7 +244,7 @@ export default function FamilyPage() {
                   {alertResult ? (
                     <div className="mt-2 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-800">
                       <Text emphasis="tertiary" className="text-xs">
-                        Variant chosen: <code>{alertResult.variantKey}</code>
+                        What they see:
                       </Text>
                       <Text className="mt-1">{alertResult.text}</Text>
                     </div>

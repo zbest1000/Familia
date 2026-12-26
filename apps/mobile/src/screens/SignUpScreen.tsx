@@ -86,7 +86,7 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text variant="h1">Create your account</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-          Three things we promise: encrypted, never sold, exportable any time.
+          {t("en", "promise.line1")} {t("en", "promise.line2")}
         </Text>
 
         <Card style={{ marginTop: space.s5 }}>

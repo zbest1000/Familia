@@ -1,3 +1,4 @@
+import { t } from "@familia/copy";
 import { color, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { ScrollView, StyleSheet } from "react-native";
@@ -8,16 +9,10 @@ export function FamilyScreen() {
       style={{ flex: 1, backgroundColor: color.light.surface0 }}
       contentContainerStyle={styles.container}
     >
-      <Text variant="h1">Family</Text>
-      <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        Your family. You decide who sees what.
-      </Text>
+      <Text variant="h1">{t("en", "nav.family")}</Text>
 
       <Card style={{ marginTop: space.s5 }}>
-        <Text variant="h3">No relatives in your tree yet</Text>
-        <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          You can add anyone — biological, adopted, step, chosen — and decide who sees what.
-        </Text>
+        <Text emphasis="secondary">{t("en", "family.onPhone")}</Text>
       </Card>
     </ScrollView>
   );

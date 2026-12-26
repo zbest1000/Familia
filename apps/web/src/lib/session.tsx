@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { Card, Text } from "@familia/ui-web";
+import { Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { api, onUnauthorized } from "@/lib/api";
+import { LoadFailed } from "@/lib/load-failed";
 
 import type { User } from "@familia/domain";
 
@@ -92,9 +93,10 @@ export function RequireSession({
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       {failed ? (
-        <Card>
-          <Text emphasis="secondary">{t("en", "session.loadFailed")}</Text>
-        </Card>
+        <LoadFailed
+          message={t("en", "session.loadFailed")}
+          onRetry={() => window.location.reload()}
+        />
       ) : (
         <Text emphasis="secondary">{t("en", "state.loading")}</Text>
       )}

@@ -1,4 +1,5 @@
 import { AuditWriter, type AuditSink, type AuditWriteInput } from "@familia/audit";
+import { POLICY_VERSION } from "@familia/consent-engine";
 import { Injectable } from "@nestjs/common";
 
 import type { AuditEntry } from "@familia/domain";
@@ -40,5 +41,36 @@ export class AuditService {
    */
   async write(entry: AuditWriteInput, tx: Prisma.TransactionClient): Promise<void> {
     await new AuditWriter(new PostgresAuditSink(tx)).write(entry);
+  }
+
+  /**
+   * Someone looked at their own records or documents. Write it in the transaction
+   * that reads them: no entry, nothing shown. The activity log has a sentence for
+   * each kind (activityOf in @familia/domain).
+   */
+  async writeOwnRead(
+    userId: string,
+    what: {
+      kind: "check_in" | "wearable_samples" | "document" | "document_list";
+      subjectId?: string;
+    },
+    clientIp: string | null | undefined,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.write(
+      {
+        eventType: "record.read",
+        subjectId: what.subjectId ?? userId,
+        actorUserId: userId,
+        targetUserId: userId,
+        fromState: null,
+        toState: null,
+        metadata: { kind: what.kind },
+        policyVersion: POLICY_VERSION,
+        requestSource: "api",
+        clientIp: clientIp ?? null,
+      },
+      tx,
+    );
   }
 }

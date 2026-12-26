@@ -81,8 +81,7 @@ function SignUpForm() {
     <main className="mx-auto max-w-md px-4 py-16">
       <Heading level={1}>Create your account</Heading>
       <Text emphasis="secondary" className="mt-2">
-        Three things we promise: your data is encrypted and only you decide who sees it; we will
-        never sell or share without your consent; you can export or delete everything, anytime.
+        {t("en", "promise.line1")} {t("en", "promise.line2")}
       </Text>
 
       <Card className="mt-8">

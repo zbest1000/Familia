@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: light dark;
+  /* Light only for now, form fields and scroll bars included. */
+  color-scheme: light;
 }
 
 html,

@@ -3,7 +3,8 @@ import type { Config } from "tailwindcss";
 import { color, fontSize, radius, space } from "@familia/tokens";
 
 const config: Config = {
-  darkMode: "media",
+  // The site is light only for now. Nothing has this class, so `dark:` never applies.
+  darkMode: "class",
   content: ["./src/**/*.{ts,tsx,mdx}", "../../packages/ui-web/src/**/*.{ts,tsx}"],
   theme: {
     extend: {

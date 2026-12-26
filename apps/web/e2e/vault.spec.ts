@@ -15,7 +15,7 @@ test("a document can have 25 MB, and a larger one gets one clear message", async
 
   await input.setInputFiles(pdf(Buffer.alloc(25 * MB)));
   await upload.click();
-  await expect(page.getByText("25600 KB · application/pdf")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("25 MB PDF")).toBeVisible({ timeout: 15_000 });
 
   // The page itself refuses this one, without sending it.
   let sent = 0;
@@ -24,7 +24,7 @@ test("a document can have 25 MB, and a larger one gets one clear message", async
   await upload.click();
   await expect(page.getByText(TOO_LARGE)).toBeVisible();
   expect(sent).toBe(0);
-  await expect(page.getByText("25600 KB")).toHaveCount(1);
+  await expect(page.getByText("25 MB PDF")).toHaveCount(1);
 
   // The API refuses it too, and so does the web server further up.
   const statuses = await page.evaluate(

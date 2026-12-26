@@ -29,7 +29,6 @@ export default function LandingPage() {
         <ul className="mt-2 list-disc space-y-1 pl-6 text-sm">
           <li>{t("en", "promise.line1")}</li>
           <li>{t("en", "promise.line2")}</li>
-          <li>{t("en", "promise.line3")}</li>
         </ul>
       </Card>
     </main>

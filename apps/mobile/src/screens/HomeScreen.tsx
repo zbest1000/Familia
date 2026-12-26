@@ -12,24 +12,25 @@ import type { Medication } from "@familia/domain";
 export function HomeScreen() {
   const [me, setMe] = useState<Awaited<ReturnType<typeof api.me>> | null>(null);
   const [meds, setMeds] = useState<Medication[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [u, m] = await Promise.all([api.me(), api.listMedications()]);
-        setMe(u);
-        setMeds(m);
-      } catch (err) {
-        const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
-        if (status === 401) {
-          await clearSession();
-          return;
-        }
-        setError(t("en", "home.loadFailed"));
+  useEffect(() => void load(), []);
+
+  async function load() {
+    setFailed(false);
+    try {
+      const [u, m] = await Promise.all([api.me(), api.listMedications()]);
+      setMe(u);
+      setMeds(m);
+    } catch (err) {
+      const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
+      if (status === 401) {
+        await clearSession();
+        return;
       }
-    })();
-  }, []);
+      setFailed(true);
+    }
+  }
 
   async function onSignout() {
     try {
@@ -40,7 +41,7 @@ export function HomeScreen() {
     await clearSession();
   }
 
-  if (!me && !error) {
+  if (!meds && !failed) {
     return (
       <View
         style={{
@@ -55,7 +56,8 @@ export function HomeScreen() {
     );
   }
 
-  const activeMeds = (meds ?? []).filter(isCurrent);
+  // Null if they couldn't be loaded, which must not look like an empty list.
+  const activeMeds = meds?.filter(isCurrent);
 
   return (
     <ScrollView
@@ -78,9 +80,16 @@ export function HomeScreen() {
         {t("en", "home.intro")}
       </Text>
 
-      {error ? (
+      {failed ? (
         <Card style={{ marginTop: space.s5 }}>
-          <Text emphasis="secondary">{error}</Text>
+          <Text emphasis="secondary">{t("en", "home.loadFailed")}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void load()}
+            style={{ marginTop: space.s3 }}
+          >
+            <Text style={{ textDecorationLine: "underline" }}>{t("en", "page.tryAgain")}</Text>
+          </Pressable>
         </Card>
       ) : null}
 
@@ -93,30 +102,32 @@ export function HomeScreen() {
         </Text>
       </Card>
 
-      <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">{t("en", "home.medications", { count: activeMeds.length })}</Text>
-        {activeMeds.length === 0 ? (
-          <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-            {t("en", "home.noMedicationsOnPhone")}
-          </Text>
-        ) : (
-          <View style={{ marginTop: space.s2 }}>
-            {activeMeds.slice(0, 5).map((m) => (
-              <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
-                • {m.name}
-                {m.doseText ? `  ·  ${m.doseText}` : ""}
-                {marksOf(m)}
-              </Text>
-            ))}
-          </View>
-        )}
-      </Card>
+      {activeMeds ? (
+        <Card style={{ marginBottom: space.s3 }}>
+          <Text variant="h3">{t("en", "home.medications", { count: activeMeds.length })}</Text>
+          {activeMeds.length === 0 ? (
+            <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
+              {t("en", "home.noMedicationsOnPhone")}
+            </Text>
+          ) : (
+            <View style={{ marginTop: space.s2 }}>
+              {activeMeds.slice(0, 5).map((m) => (
+                <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
+                  • {m.name}
+                  {m.doseText ? `  ·  ${m.doseText}` : ""}
+                  {marksOf(m)}
+                </Text>
+              ))}
+            </View>
+          )}
+        </Card>
+      ) : null}
 
       {me?.familyEnabled ? (
         <Card style={{ marginBottom: space.s3 }}>
           <Text variant="h3">{t("en", "home.alerts")}</Text>
           <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-            {t("en", "home.noAlerts")}
+            {t("en", "home.alertsOnPhone")}
           </Text>
         </Card>
       ) : null}

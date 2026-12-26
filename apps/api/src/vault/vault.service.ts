@@ -135,9 +135,10 @@ export class VaultService {
     }
   }
 
-  async list(userId: string) {
-    return this.db.run(userId, (tx) =>
-      tx.vaultDocument.findMany({
+  async list(userId: string, meta: Pick<ReqMeta, "clientIp">) {
+    return this.db.run(userId, async (tx) => {
+      await this.audit.writeOwnRead(userId, { kind: "document_list" }, meta.clientIp, tx);
+      return tx.vaultDocument.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
         select: {
@@ -150,19 +151,22 @@ export class VaultService {
           createdAt: true,
           sensitivity: true,
         },
-      }),
-    );
+      });
+    });
   }
 
-  async getDetail(userId: string, id: string) {
-    const doc = await this.db.run(userId, (tx) =>
-      tx.vaultDocument.findUnique({
+  async getDetail(userId: string, id: string, meta: Pick<ReqMeta, "clientIp">) {
+    const doc = await this.db.run(userId, async (tx) => {
+      const found = await tx.vaultDocument.findUnique({
         where: { id },
         include: { stagedExtraction: true },
-      }),
-    );
-    if (!doc) throw new NotFoundException();
-    if (doc.userId !== userId) throw new ForbiddenException();
+      });
+      if (!found) throw new NotFoundException();
+      if (found.userId !== userId) throw new ForbiddenException();
+      const what = { kind: "document", subjectId: id } as const;
+      await this.audit.writeOwnRead(userId, what, meta.clientIp, tx);
+      return found;
+    });
     return {
       id: doc.id,
       kind: doc.kind,

@@ -348,8 +348,6 @@ export class FamiliaClient {
     reason?: string;
     includeMedications?: boolean;
     includeConditions?: boolean;
-    includeAllergies?: boolean;
-    includeRecentEncounters?: boolean;
   }): Promise<Blob> {
     return this.http.post("exports/doctor-packet", { json: input ?? {} }).blob();
   }

@@ -36,8 +36,12 @@ export class WearablesController {
   }
 
   @Get("summary")
-  async summary(@CurrentUser() me: RequestUser, @Query("days") daysQ?: string) {
+  async summary(
+    @CurrentUser() me: RequestUser,
+    @Req() req: Request,
+    @Query("days") daysQ?: string,
+  ) {
     const days = daysQ ? Math.min(Math.max(Number.parseInt(daysQ, 10), 1), 90) : 7;
-    return this.wearables.summary(me.userId, days);
+    return this.wearables.summary(me.userId, days, { clientIp: requestMeta(req).ipAddress });
   }
 }

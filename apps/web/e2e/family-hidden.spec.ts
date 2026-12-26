@@ -4,10 +4,14 @@ import { expect, type Page } from "@playwright/test";
 
 import { FAMILY_WEB, WEB } from "../playwright.config";
 
+import { PAGES } from "./pages";
 import { signIn, signUp, test } from "./people";
+import { addRecords } from "./records";
 
 /** Words that only family features need. */
-const FAMILY_WORDS = /\b(famil(y|ies)|relatives?|invit\w*|inbox|alerts?|shar(e|es|ed|ing))\b/i;
+const FAMILY_WORDS =
+  /\b(famil(y|ies)|relatives?|invit\w*|inbox|alerts?|consents?|shar(e|es|ed|ing))\b/i;
+const PROMISE = "We will never sell your data, or share it without your consent.";
 
 const FAMILY_API = [
   ["GET", "/api/family/invites"],
@@ -32,21 +36,38 @@ const call = (page: Page, method: string, path: string) =>
 
 test.describe("off", () => {
   test("no page says anything about family, sharing or an inbox", async ({ page }) => {
-    await signUp(page, "alone@example.com");
-    for (const path of ["/home", "/health", "/vault", "/checkin", "/packet", "/audit", "/"]) {
+    test.setTimeout(60_000);
+    const check = async (path: string) => {
       await page.goto(path);
+      await page.waitForLoadState("networkidle");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
-      const words = (await page.locator("body").innerText()).replaceAll(
-        "We will never sell or share without your consent.",
-        "",
-      );
+      const words = (await page.locator("body").innerText()).replaceAll(PROMISE, "");
       expect(words, path).not.toMatch(FAMILY_WORDS);
       const links = await page
         .locator("a")
         .evaluateAll((all) => all.map((a) => a.getAttribute("href")));
-      expect(links.filter((href) => /family|inbox|accept/.test(href ?? ""))).toEqual([]);
-    }
+      expect(
+        links.filter((href) => /family|inbox|accept/.test(href ?? "")),
+        path,
+      ).toEqual([]);
+      // The source names no page or folder for families either. The setting is there
+      // for signed-in pages, and one name in the source is the app's own.
+      const source = (await (await page.request.get(path)).text())
+        .replaceAll(PROMISE, "")
+        .replaceAll('autoComplete="family-name"', "") // from HTML, for a last name
+        .replaceAll(/\\"familyEnabled\\":false/g, "");
+      expect(source.replaceAll("FAMILIA", ""), path).not.toMatch(/famil(y|ies)|\binbox\b/i);
+    };
+    // An invite link is about sharing, and has its own test.
+    const paths = [...PAGES, "/no-such-page"].filter(
+      (path) => !["/accept/x", "/family", "/inbox"].includes(path),
+    );
+    expect(paths).toEqual(expect.arrayContaining(["/me/sessions", "/signin", "/signup", "/audit"]));
+    for (const path of ["/", "/signin", "/signup", "/no-such-page"]) await check(path);
+    await signUp(page, "alone@example.com");
+    await addRecords(page);
+    for (const path of paths) await check(path);
   });
 
   test("/family and /inbox lead home, signed in or not", async ({ page }) => {
@@ -92,6 +113,33 @@ test.describe("off", () => {
     await check();
     await signUp(page, "forwarded@example.com");
     await check();
+  });
+
+  test("old entries about sharing stay in the activity log, without saying more", async ({
+    page,
+  }) => {
+    await signUp(page, "once-shared@example.com");
+    const someone = "6f0b1f0e-6d0c-4b52-9a39-0f6f3c6a2f11";
+    await page.route(/\/api\/audit/, async (route) => {
+      const res = await route.fetch();
+      const log = (await res.json()) as { items: object[] };
+      const old = ["invite.accepted", "consent.revoked", "alert.sent", "comanager.removed"];
+      const entries = old.map((eventType, i) => ({
+        ...log.items[0],
+        eventId: `old-${i}`,
+        eventType,
+        subjectId: someone,
+        actorUserId: someone,
+        fromState: "active",
+        toState: "revoked",
+      }));
+      await route.fulfill({ response: res, json: { ...log, items: [...entries, ...log.items] } });
+    });
+    await page.goto("/audit");
+    await expect(page.getByText("A feature that is now turned off was used.")).toHaveCount(4);
+    const words = await page.locator("main").innerText();
+    expect(words).not.toMatch(FAMILY_WORDS);
+    expect(await page.content()).not.toContain(someone.slice(0, 8));
   });
 
   test("the activity log has the two views for one person", async ({ page }) => {

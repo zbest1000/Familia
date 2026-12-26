@@ -1,0 +1,126 @@
+import type { AuditEntry, AuditEventType } from "./audit.js";
+
+// What happened, for a sentence in the activity log. The sentences are the
+// `activity.*` texts in @familia/copy, one for each name used here.
+
+const BY_TYPE = {
+  "auth.signed_in": "signedIn",
+  "auth.signed_out": "signedOut",
+  "auth.signin_failed": "signInFailed",
+  "auth.mfa_enrolled": "signInChanged",
+  "auth.session_revoked": "deviceSignedOut",
+  "auth.recovery_requested": "recoveryRequested",
+
+  "user.created": "accountCreated",
+  "user.updated": "profileChanged",
+  "user.account_deleted": "accountDeleted",
+
+  "invite.created": "inviteCreated",
+  "invite.sent": "inviteSent",
+  "invite.opened": "inviteOpened",
+  "invite.accepted": "inviteAccepted",
+  "invite.declined": "inviteDeclined",
+  "invite.expired": "inviteExpired",
+  "invite.revoked": "inviteCancelled",
+
+  "consent.granted": "accessGiven",
+  "consent.modified": "accessChanged",
+  "consent.paused": "accessPaused",
+  "consent.unpaused": "accessResumed",
+  "consent.revoked": "accessEnded",
+  "consent.expired": "accessExpired",
+  "consent.superseded": "accessChanged",
+  "consent.access_evaluated": "recordsViewed",
+
+  "alert.created": "alertWritten",
+  "alert.previewed": "alertWritten",
+  "alert.approved": "alertWritten",
+  "alert.queued": "alertSent",
+  "alert.sent": "alertSent",
+  "alert.recalled": "alertRecalled",
+  "alert.delivered": "alertDelivered",
+  "alert.opened": "alertRead",
+  "alert.acknowledged": "alertRead",
+  "alert.undone": "alertRecalled",
+
+  "record.read": "recordsViewed",
+  "record.created": "recordAdded",
+  "record.updated": "recordChanged",
+  "record.soft_deleted": "recordEnded",
+  "record.hard_deleted": "recordDeleted",
+
+  "document.uploaded": "documentUploaded",
+  "document.ocr_completed": "documentScanned",
+  "document.extracted": "documentScanned",
+  "document.reviewed": "documentReviewed",
+  "document.downloaded": "documentDownloaded",
+  "document.shared": "documentShared",
+
+  "comanager.invited": "relativeChanged",
+  "comanager.accepted": "relativeChanged",
+  // Also written when a relative is removed.
+  "comanager.removed": "relativeRemoved",
+  "comanager.action_proposed": "relativeChanged",
+  "comanager.action_approved": "relativeChanged",
+  "comanager.action_declined": "relativeChanged",
+  "comanager.action_expired": "relativeChanged",
+
+  "export.generated": "packetMade",
+  "export.downloaded": "packetDownloaded",
+
+  "emergency.access_used": "emergencyViewed",
+  "emergency.profile_updated": "emergencyChanged",
+
+  "security.new_device_signin": "signedInNewDevice",
+  "security.password_changed": "signInChanged",
+  "security.mfa_changed": "signInChanged",
+  "security.signout_everywhere": "signedOutEverywhere",
+} as const satisfies Record<AuditEventType, string>;
+
+/** More exact, where the entry says what kind of record it was: `type kind`. */
+const BY_KIND = {
+  "consent.access_evaluated medications": "medicationsViewed",
+  "consent.access_evaluated conditions": "conditionsViewed",
+  "record.read check_in": "checkInsViewed",
+  "record.read wearable_samples": "measurementsViewed",
+  "record.read document_list": "documentsViewed",
+  "record.read document": "documentViewed",
+  "record.created medication": "medicationAdded",
+  "record.created condition": "conditionAdded",
+  "record.created check_in": "checkInAdded",
+  "record.created wearable_sample_batch": "measurementsAdded",
+  "record.updated medication": "medicationChanged",
+  "record.updated condition": "conditionChanged",
+  "record.soft_deleted medication": "medicationEnded",
+  "record.soft_deleted condition": "conditionEnded",
+} as const;
+
+export type Activity =
+  | (typeof BY_TYPE)[keyof typeof BY_TYPE]
+  | (typeof BY_KIND)[keyof typeof BY_KIND]
+  | "viewRefused"
+  | "featureOff"
+  | "other";
+
+export type ActivitySource = Pick<AuditEntry, "toState" | "metadata"> & { eventType: string };
+
+const TYPES = new Map<string, Activity>(Object.entries(BY_TYPE));
+const KINDS = new Map<string, Activity>(Object.entries(BY_KIND));
+
+const LOOK = "consent.access_evaluated";
+/** Only family features write these. */
+const FAMILY_ONLY = /^(invite|consent|alert|comanager)\./;
+
+/** `familyEnabled`: off, old entries of family features don't say what they were. */
+export function activityOf(
+  { eventType, toState, metadata }: ActivitySource,
+  { familyEnabled }: { familyEnabled: boolean },
+): Activity {
+  if (eventType === LOOK) {
+    if (toState === "deny") return "viewRefused";
+  } else if (!familyEnabled && (FAMILY_ONLY.test(eventType) || eventType === "document.shared")) {
+    return "featureOff";
+  }
+  const kind = eventType === LOOK ? metadata.scope : metadata.kind;
+  return KINDS.get(`${eventType} ${String(kind)}`) ?? TYPES.get(eventType) ?? "other";
+}

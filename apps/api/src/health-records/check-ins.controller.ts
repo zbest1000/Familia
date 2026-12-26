@@ -20,13 +20,13 @@ export class CheckInsController {
   }
 
   @Get()
-  async list(@CurrentUser() me: RequestUser, @Query("limit") limit?: string) {
+  async list(@CurrentUser() me: RequestUser, @Req() req: Request, @Query("limit") limit?: string) {
     const n = limit ? Math.min(Math.max(Number.parseInt(limit, 10), 1), 200) : 30;
-    return this.checkIns.list(me.userId, n);
+    return this.checkIns.list(me.userId, n, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Get("latest")
-  async latest(@CurrentUser() me: RequestUser) {
-    return this.checkIns.latest(me.userId);
+  async latest(@CurrentUser() me: RequestUser, @Req() req: Request) {
+    return this.checkIns.latest(me.userId, { clientIp: requestMeta(req).ipAddress });
   }
 }

@@ -154,8 +154,8 @@ export function AcceptInvite() {
           </>
         ) : null}
         <Text emphasis="tertiary" className="mt-3 text-xs">
-          You&apos;re in control. You can change or revoke any sharing later from Family settings.
-          This link expires {new Date(preview.expiresAt).toLocaleString()}.
+          {t("en", "invite.endLater")} This link expires{" "}
+          {new Date(preview.expiresAt).toLocaleString()}.
         </Text>
 
         <div className="mt-5 flex gap-2">
