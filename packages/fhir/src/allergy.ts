@@ -1,4 +1,5 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
+import { disagree, namesOtherSeverity, reviewWords } from "./doubt.js";
 import {
   SNOMED,
   UNKNOWN_CODING,
@@ -19,7 +20,7 @@ import {
   toNotes,
   unknownValue,
 } from "./elements.js";
-import { REBUILD_REF, findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses, reportLoss } from "./losses.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -182,6 +183,22 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
     code: [allergen],
     reaction: described,
     note: resource.note?.map((n) => n.text),
+  });
+  reviewWords(losses, "AllergyIntolerance.code", resource.code, allergen);
+  reactions.forEach((reaction, i) => {
+    const path = `AllergyIntolerance.reaction[${i}]`;
+    reviewWords(losses, `${path}.substance`, reaction.substance, allergen);
+    reaction.manifestation?.forEach((concept, j) => {
+      // Its code sets the severity, whatever the words beside it say.
+      const name = isAnaphylaxis(concept) ? "Anaphylaxis" : conceptText(concept);
+      reviewWords(losses, `${path}.manifestation[${j}]`, concept, name);
+    });
+    const { description, severity } = reaction;
+    const names = joinTexts(reaction.manifestation?.map(conceptText) ?? [], "; ") ?? "";
+    const isOtherSeverity = severity && namesOtherSeverity(description, severity);
+    if (description && (disagree(description, names) || isOtherSeverity)) {
+      reportLoss(losses, `${path}.description`, "needs_review");
+    }
   });
   if (!allergen) losses.push({ path: "AllergyIntolerance.code", kind: "missing" });
   if (!resource.category?.length) {

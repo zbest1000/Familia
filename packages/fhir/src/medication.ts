@@ -1,4 +1,5 @@
 import { buildPeriod, fromPartialDate, periodEnd, toPartialDate } from "./dates.js";
+import { disagree, reviewWords } from "./doubt.js";
 import {
   assertResourceType,
   clean,
@@ -8,6 +9,7 @@ import {
   fromCodedConcept,
   fromMeta,
   fromNotes,
+  inPlainWords,
   joinTexts,
   patientReference,
   textConcept,
@@ -196,24 +198,62 @@ export function fromFhirMedication(resource: MedicationStatement): Imported<Medi
     reasonCode: reasons,
     note: resource.note?.map((n) => n.text),
   });
-  const dosages = resource.dosage ?? [];
-  dosages.forEach((d, i) => {
-    if (!hasDose(d)) reportLoss(losses, `MedicationStatement.dosage[${i}]`, "needs_review");
-  });
-  // Our record keeps the statement's dose. If a prescription inside says
-  // anything else, or is the only one to give a dose, a person has to decide.
-  resource.contained?.forEach((r, i) => {
-    const { dosageInstruction: instructions } = r as MedicationRequest | MedicationDispense;
-    if (instructions && !isSameDose(dosages, instructions)) {
-      const path = `MedicationStatement.contained[${i}].dosageInstruction`;
-      reportLoss(losses, path, "needs_review");
-    }
-  });
+  reviewNames(losses, resource, input.name);
+  reviewPrescribedDoses(losses, resource);
   if (!input.name) losses.push({ path: "MedicationStatement.medication", kind: "missing" });
   if (resource.status === "entered-in-error") {
     losses.push({ path: "MedicationStatement.status", kind: "entered_in_error" });
   }
   return { ...input, subjectReference: resource.subject?.reference ?? null, losses };
+}
+
+function reviewNames(losses: MappingLoss[], resource: MedicationStatement, name: string): void {
+  const type = "MedicationStatement";
+  const review = (path: string, concept: CodeableConcept | undefined) =>
+    reviewWords(losses, `${type}.${path}`, concept, name);
+  const reviewDisplay = (path: string, reference: Reference | undefined) => {
+    const display = cleanText(reference?.display);
+    if (display && disagree(display, name)) {
+      reportLoss(losses, `${type}.${path}.display`, "needs_review");
+    }
+  };
+
+  review("medicationCodeableConcept", resource.medicationCodeableConcept);
+  reviewDisplay("medicationReference", resource.medicationReference);
+  const named = findContained(resource, [resource.medicationReference], "Medication");
+  resource.contained?.forEach((r, i) => {
+    if (r === named) review(`contained[${i}].code`, named.code);
+    const order = r as MedicationRequest | MedicationDispense;
+    review(`contained[${i}].medicationCodeableConcept`, order.medicationCodeableConcept);
+    reviewDisplay(`contained[${i}].medicationReference`, order.medicationReference);
+  });
+  resource.reasonCode?.forEach((reason, i) =>
+    reviewWords(losses, `${type}.reasonCode[${i}]`, reason),
+  );
+}
+
+/**
+ * Our record keeps the statement's dose and route. If a prescription inside says
+ * anything else, or is the only one to say it, a person has to decide.
+ */
+function reviewPrescribedDoses(losses: MappingLoss[], resource: MedicationStatement): void {
+  const dosages = resource.dosage ?? [];
+  resource.contained?.forEach((r, i) => {
+    const { dosageInstruction: instructions } = r as MedicationRequest | MedicationDispense;
+    if (!instructions) return;
+    const path = `MedicationStatement.contained[${i}].dosageInstruction`;
+    if (instructions.some(hasDose) && !isSameDose(dosages, instructions)) {
+      reportLoss(losses, path, "needs_review");
+      dosages.forEach((d, j) => {
+        if (!hasDose(d)) reportLoss(losses, `MedicationStatement.dosage[${j}]`, "needs_review");
+      });
+    }
+    instructions.forEach(({ route }, j) => {
+      if (!isSameRoute(dosages[0]?.route, route)) {
+        reportLoss(losses, `${path}[${j}].route`, "needs_review");
+      }
+    });
+  });
 }
 
 /** A text counts, because the user sees it. */
@@ -233,10 +273,12 @@ function isSameDose(ours: Dosage[], theirs: Dosage[]): boolean {
     ours.length === theirs.length &&
     ours.every((dosage, i) => {
       const other = theirs.at(i);
-      const [amounts, otherAmounts] = [amountsIn(dosage), amountsIn(other)];
-      const [text, otherText] = [comparableText(dosage), comparableText(other)];
-      const isOneSided = amounts !== "" && (text === "" || otherText === "");
-      return amounts === otherAmounts && (text === otherText || isOneSided);
+      const amounts = amountsIn(other);
+      const text = comparableText(other);
+      return (
+        (amounts === "" || amounts === amountsIn(dosage)) &&
+        (text === "" || text === comparableText(dosage) || restatesAmount(text, dosage))
+      );
     })
   );
 }
@@ -251,6 +293,31 @@ function amountsIn(dosage: Dosage | undefined): string {
 // Punctuation stays: "1-2 tablets" is not "1/2 tablets".
 function comparableText(dosage: Dosage | undefined): string {
   return (cleanText(dosage?.text) ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Whether the text says the coded amount and nothing else: "10 mg" or "Take 10mg." */
+function restatesAmount(text: string, dosage: Dosage): boolean {
+  const amounts = dosage.doseAndRate ?? [];
+  const quantity = amounts[0]?.doseQuantity;
+  if (amounts.length !== 1 || quantity?.value === undefined || quantity.comparator) return false;
+  const said = text
+    .replace(/^take /, "")
+    .replace(/\.$/, "")
+    .replaceAll(" ", "");
+  return [quantity.unit, quantity.code].some(
+    (unit) => unit && said === `${quantity.value}${unit}`.toLowerCase().replaceAll(" ", ""),
+  );
+}
+
+/** A prescription that gives no route says nothing against ours. */
+function isSameRoute(ours: CodeableConcept | undefined, theirs: CodeableConcept | undefined) {
+  if (!theirs) return true;
+  const pairs = (ours?.coding ?? []).flatMap((a) =>
+    (theirs.coding ?? []).filter((b) => a.code && a.system === b.system).map((b) => [a, b]),
+  );
+  // Codes from the same list decide. Otherwise the words must be the same.
+  if (pairs.length > 0) return pairs.some(([a, b]) => a?.code === b?.code);
+  return inPlainWords(conceptText(ours) ?? "") === inPlainWords(conceptText(theirs) ?? "");
 }
 
 function findContained<T extends FhirResource["resourceType"]>(

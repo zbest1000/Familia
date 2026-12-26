@@ -32,8 +32,19 @@ The API takes its region from one constant, `apps/api/src/health-records/fhir-re
 Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take those two off before saving: `const { losses, subjectReference, ...input } = fromFhirCondition(resource)`.
 
 1. **Compare `subjectReference`** with the patient being imported, for example `"Patient/123"`. This package cannot know who that is. Refuse the record if it differs, and hold it for a person if it is null. Servers may send a full URL, so resolve it first.
-2. **Hold a record with any `needs_review` loss** until a person has seen the original. Something that changes its meaning was not kept: a `modifierExtension` (we recognise none, so always hold these), `implicitRules`, a status code we could not keep, or words beside it that say something else, say no ("not", "no longer", "ruled out") or end in a question mark, an extra dose or dosage, a dosage without a dose, a dose that differs from the one in the prescription, dose limits, rates and instructions, a dose given only in the prescription, "as needed" or the timing of a dose, a "less than" on a dose, a prescription that says "do not take" or is only a plan, a sex at birth that we do not know, that contradicts itself or that has a second code we do not know, text that says more than the fields, or a contained resource about another patient.
+2. **Hold a record with any `needs_review` loss** until a person has seen the original. Something that changes its meaning was not kept: a `modifierExtension` (we recognise none, so always hold these), `implicitRules`, a status code we could not keep, or words beside it that say something else, say no ("not", "no longer", "ruled out") or hold a question mark, a name denied or doubted in one place and not in another (see below), a severity whose words or second code name another one, an extra dose or dosage, a dose or route in the prescription that the statement lacks or gives differently, dose limits, rates and instructions, "as needed" or the timing of a dose, a "less than" on a dose, a prescription that says "do not take" or is only a plan, a sex at birth that we do not know, that contradicts itself or that has a second code we do not know, text that says more than the fields, or a contained resource about another patient.
 3. **Do not save a record with an `entered_in_error` loss** as a normal one. The source has withdrawn it.
+
+### Names that disagree
+
+A record keeps one name. `src/doubt.ts` compares it with the other texts and displays of the same condition, allergy, reaction, vaccine, medicine or reason, and asks for a review when only one side:
+
+- holds a question mark, a denial ("no", "never", "ruled out") or a doubt ("suspected", "possible");
+- denies or leaves out what the other says: "non-Hodgkin" beside "Hodgkin", or "without aura" beside "with aura".
+
+Published names stay quiet: "not otherwise specified", "without complications" beside a name that does not mention them, or the same "no known allergy" on both sides. A visit whose type is not in our list keeps no name, so any denial in its words needs a review.
+
+This reads English only. A name with no other words beside it, only a code, is kept as it is and not reviewed.
 
 ## Rules
 
@@ -63,7 +74,7 @@ Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take 
 - Blank text comes back empty. Control characters and unusual spaces become plain spaces.
 - FHIR has no code for an allergy or vaccine whose status is unknown. Ours are exported with a data-absent-reason instead. The JSON schema accepts that; the HL7 validator reports an error. It happens only when an imported record had no usable status.
 - An allergy of type "other" has no FHIR category. It comes back as "other", with the category listed as missing.
-- A medication saved with no dose at all is marked `needs_review` when it comes back, as any other dosage without a dose.
+- A medication with no dose anywhere has nothing to compare, so it needs no review. A dosage without a dose does when the prescription inside gives one.
 - Patient does not carry blood type, units, time zone or privacy settings.
 
 ## HL7 validator

@@ -1,4 +1,5 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
+import { disagree, namesOtherSeverity, reviewWords } from "./doubt.js";
 import {
   SNOMED,
   UNKNOWN_CODING,
@@ -9,13 +10,14 @@ import {
   fromCodedConcept,
   fromMeta,
   fromNotes,
+  isUnknownCoding,
   patientReference,
   toCode,
   toCodedConcept,
   toMeta,
   toNotes,
 } from "./elements.js";
-import { REBUILD_REF, findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses, reportLoss } from "./losses.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -152,6 +154,8 @@ export function fromFhirCondition(resource: FhirCondition): Imported<ConditionIn
     code: [input.name],
     note: notes.map((n) => n.text),
   });
+  reviewWords(losses, "Condition.code", resource.code, input.name);
+  reviewSeverity(losses, resource, input.severity);
   if (!input.name) losses.push({ path: "Condition.code", kind: "missing" });
   if (input.verificationStatus === "entered_in_error") {
     losses.push({ path: "Condition.verificationStatus", kind: "entered_in_error" });
@@ -162,6 +166,24 @@ export function fromFhirCondition(resource: FhirCondition): Imported<ConditionIn
 function readResolvedNote(note: Annotation): PartialDate {
   const isMarked = note.id === RESOLVED_NOTE_ID && note.text.startsWith(RESOLVED_NOTE_PREFIX);
   return isMarked ? toPartialDate(note.text.slice(RESOLVED_NOTE_PREFIX.length)) : null;
+}
+
+/** Asks when the words, or a second code, say something other than the code we read. */
+function reviewSeverity(
+  losses: MappingLoss[],
+  { severity }: FhirCondition,
+  kept: Condition["severity"],
+): void {
+  if (!severity || !kept) return;
+  const isOther = (words: string | undefined) =>
+    words !== undefined && (namesOtherSeverity(words, kept) || disagree(words, kept));
+  if (isOther(severity.text)) reportLoss(losses, "Condition.severity.text", "needs_review");
+  severity.coding?.forEach((coding, i) => {
+    const other = coding.system === SNOMED && fromCode(SEVERITY_FROM_CODE, coding.code);
+    if ((other && other !== kept) || (!isUnknownCoding(coding) && isOther(coding.display))) {
+      reportLoss(losses, `Condition.severity.coding[${i}]`, "needs_review");
+    }
+  });
 }
 
 function readSeverity({ severity }: FhirCondition): Condition["severity"] {

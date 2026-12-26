@@ -1,4 +1,5 @@
 import { buildPeriod, fromVisitTime, periodEnd, toVisitTime } from "./dates.js";
+import { reviewWords } from "./doubt.js";
 import {
   UNKNOWN_CODING,
   assertResourceType,
@@ -154,6 +155,12 @@ export function fromFhirEncounter(resource: FhirEncounter): Imported<EncounterIn
     reasonCode: reasons,
     extension: notes.map((n) => n.text),
   });
+  // A type that is not in our list is kept as "other" and its code, without its words.
+  const keptType = Object.hasOwn(TYPE_FROM_TEXT, typeText) ? typeText : "";
+  resource.type?.forEach((type, i) => reviewWords(losses, `Encounter.type[${i}]`, type, keptType));
+  resource.reasonCode?.forEach((reason, i) =>
+    reviewWords(losses, `Encounter.reasonCode[${i}]`, reason),
+  );
   if (!typeText && !input.code) losses.push({ path: "Encounter.type", kind: "missing" });
   if (input.status === "entered_in_error") {
     losses.push({ path: "Encounter.status", kind: "entered_in_error" });

@@ -163,6 +163,10 @@ describe("the dose of a medicine", () => {
       [{ ...quantity(10), text: "in the evening" }],
     ],
     ["form, so it cannot be compared", [{ text: "as directed" }], [quantity(10)]],
+    ["total in words only", [quantity(10)], [{ ...quantity(10), text: "take two, 20 mg total" }]],
+    ["amount in words only", [quantity(10)], [{ text: "20 mg" }]],
+    ["unit in words only", [quantity(10)], [{ ...quantity(10), text: "10 mL" }]],
+    ["dose, and the statement none", [{ route: { text: "by mouth" } }], [{ text: "1 tablet" }]],
     ["number of dosages", [quantity(10)], [quantity(10), quantity(10)]],
   ])("asks for a review when the prescription has another %s", (_what, dosage, instruction) => {
     expect(importWith(dosage, instruction)).toContainEqual({
@@ -175,23 +179,57 @@ describe("the dose of a medicine", () => {
     ["value and unit", [quantity(10)], [quantity(10)]],
     ["text", [{ text: "1 tablet" }], [{ text: " 1  Tablet" }]],
     ["value, with text on one side", [{ ...quantity(10), text: "10 mg" }], [quantity(10)]],
+    ["value, restated in words", [quantity(10)], [{ ...quantity(10), text: "10 mg" }]],
+    ["value, only in words", [quantity(2.5)], [{ text: "Take 2.5mg." }]],
+    ["text, but no value", [{ ...quantity(10), text: "1 tablet" }], [{ text: "1 tablet" }]],
   ])("does not when the prescription has the same %s", (_what, dosage, instruction) => {
     expect(importWith(dosage, instruction)).toEqual([{ path: PRESCRIPTION, kind: "dropped" }]);
   });
 
-  it.each<[string, Dosage]>([
+  const DOSELESS: Array<[string, Dosage]> = [
     ["only a route", { route: { text: "by mouth" } }],
     ["only a frequency", { timing: { code: { text: "daily" } } }],
     ["a unit without a value", { doseAndRate: [{ doseQuantity: { unit: "mg" } as Quantity }] }],
-  ])("asks for a review of a dosage with %s", (_what, dosage) => {
-    const path = "MedicationStatement.dosage[0]";
-    expect(reviewsOf(fromFhirMedication({ ...statement, dosage: [dosage] }))).toContain(path);
+  ];
+
+  it.each(DOSELESS)("a dosage with %s asks only beside a dose in the prescription", (_, dosage) => {
+    expect(reviewsOf(fromFhirMedication({ ...statement, dosage: [dosage] }))).toEqual([]);
     expect(importWith([dosage], [quantity(10)])).toEqual(
       expect.arrayContaining([
-        { path, kind: "needs_review" },
+        { path: "MedicationStatement.dosage[0]", kind: "needs_review" },
         { path: PRESCRIPTION, kind: "needs_review" },
       ]),
     );
+  });
+
+  it("does not ask about a medicine with no dose anywhere, so our own export stays quiet", () => {
+    const doseless = { ...fx.medication, doseValue: null, doseUnit: null, doseText: null };
+    for (const record of [
+      doseless,
+      { ...doseless, route: null },
+      { ...doseless, route: null, frequencyText: null },
+    ]) {
+      expect(reviewsOf(fromFhirMedication(toFhirMedication(record, ref)))).toEqual([]);
+    }
+  });
+
+  it("asks for a review of another route in the prescription", () => {
+    const ROUTES = "http://snomed.info/sct";
+    const oral = { coding: [{ system: ROUTES, code: "26643006", display: "Oral route" }] };
+    const rectal = { coding: [{ system: ROUTES, code: "37161004", display: "Rectal route" }] };
+    const asks = (ours: CodeableConcept | undefined, theirs: CodeableConcept | undefined) =>
+      importWith(
+        [{ ...quantity(10), ...(ours && { route: ours }) }],
+        [{ ...quantity(10), ...(theirs && { route: theirs }) }],
+      ).some((l) => l.path.startsWith(PRESCRIPTION) && l.kind === "needs_review");
+    expect(asks(oral, rectal)).toBe(true);
+    expect(asks({ text: "by mouth" }, { text: "rectally" })).toBe(true);
+    expect(asks({ ...oral, text: "Same words" }, { ...rectal, text: "Same words" })).toBe(true);
+    // The record would not say that it is not taken by mouth.
+    expect(asks(undefined, rectal)).toBe(true);
+    expect(asks(oral, { ...oral, text: "By mouth" })).toBe(false);
+    expect(asks({ text: "By mouth" }, { text: "by  mouth" })).toBe(false);
+    expect(asks(oral, undefined)).toBe(false);
   });
 
   it("does not ask when there is a dose, zero included, or no dosage", () => {

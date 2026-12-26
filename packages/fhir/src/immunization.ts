@@ -1,4 +1,5 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
+import { reviewWords } from "./doubt.js";
 import {
   assertResourceType,
   clean,
@@ -84,6 +85,7 @@ export function fromFhirImmunization(resource: FhirImmunization): Imported<Immun
     vaccineCode: [input.name],
     note: resource.note?.map((n) => n.text),
   });
+  reviewWords(losses, "Immunization.vaccineCode", resource.vaccineCode, input.name);
   if (!input.name) losses.push({ path: "Immunization.vaccineCode", kind: "missing" });
   if (input.status === "entered_in_error") {
     losses.push({ path: "Immunization.status", kind: "entered_in_error" });
