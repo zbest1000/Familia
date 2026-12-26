@@ -44,7 +44,9 @@ spec:
               cpu: "200m"
               memory: "128Mi"
           # No liveness probe: the worker has no HTTP server, and the container
-          # stops, and is restarted, when its process ends.
+          # stops, and is restarted, when its process ends. A worker that hangs
+          # without ending is NOT noticed. That needs a job time limit, and a
+          # heartbeat or an alert on the age of the oldest waiting job.
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
