@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { api } from "../lib/api";
+import { whyFailed, whyTooLong } from "../lib/why-failed";
 
 const SYMPTOMS = [
   "headache",
@@ -94,7 +95,7 @@ export function CheckInScreen() {
       style={{ flex: 1, backgroundColor: color.light.surface0 }}
       contentContainerStyle={{ padding: space.s4 }}
     >
-      <Text variant="h1">Saved</Text>
+      <Text variant="h1">{t("en", "checkin.savedTitle")}</Text>
       <Card style={{ marginTop: space.s4 }}>
         <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
         <Pressable onPress={() => setDone(false)} style={[styles.primary, { marginTop: space.s4 }]}>
@@ -128,6 +129,11 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
   async function onSave() {
     setTried(nothing);
     if (nothing) return;
+    const tooLong = whyTooLong(t("en", "checkin.note"), freeText, "checkInNote");
+    if (tooLong) {
+      RNAlert.alert(t("en", "checkin.title"), tooLong);
+      return;
+    }
     setBusy(true);
     try {
       await api.submitCheckIn({
@@ -139,8 +145,8 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
         freeText: freeText.trim() || undefined,
       });
       onSaved();
-    } catch {
-      RNAlert.alert("Couldn't save", "Try again in a moment.");
+    } catch (err) {
+      RNAlert.alert(t("en", "checkin.title"), whyFailed(err, t("en", "checkin.failed")));
       setBusy(false);
     }
   }
@@ -150,7 +156,7 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
       style={{ flex: 1, backgroundColor: color.light.surface0 }}
       contentContainerStyle={{ padding: space.s4 }}
     >
-      <Text variant="h1">Today&apos;s check-in</Text>
+      <Text variant="h1">{t("en", "checkin.title")}</Text>
       <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
         {t("en", "checkin.intro")}
       </Text>
@@ -194,8 +200,9 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
         </View>
 
         <View style={{ marginTop: space.s5 }}>
-          <Text variant="bodySmall">Anything else (optional)</Text>
+          <Text variant="bodySmall">{t("en", "checkin.note")}</Text>
           <TextInput
+            accessibilityLabel={t("en", "checkin.note")}
             value={freeText}
             onChangeText={setFreeText}
             multiline

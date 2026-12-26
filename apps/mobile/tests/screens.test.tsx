@@ -13,7 +13,7 @@ const { api, clearSession } = vi.hoisted(() => ({
   api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
   clearSession: vi.fn(async () => {}),
 }));
-vi.mock("../src/lib/api", () => ({ api, clearSession, setSession: vi.fn() }));
+vi.mock("../src/lib/api", () => ({ api, clearSession, setSession: vi.fn(), signOut: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

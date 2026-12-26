@@ -5,19 +5,21 @@ import { Card, Text } from "@familia/ui-mobile";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
-import { api, clearSession } from "../lib/api";
+import { api, clearSession, signOut } from "../lib/api";
+import { whyFailed } from "../lib/why-failed";
 
 import type { Medication } from "@familia/domain";
 
 export function HomeScreen() {
   const [me, setMe] = useState<Awaited<ReturnType<typeof api.me>> | null>(null);
   const [meds, setMeds] = useState<Medication[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** What to say if they could not be loaded. */
+  const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => void load(), []);
 
   async function load() {
-    setFailed(false);
+    setFailed(null);
     try {
       const [u, m] = await Promise.all([api.me(), api.listMedications()]);
       setMe(u);
@@ -28,17 +30,8 @@ export function HomeScreen() {
         await clearSession();
         return;
       }
-      setFailed(true);
+      setFailed(whyFailed(err, t("en", "home.loadFailed")));
     }
-  }
-
-  async function onSignout() {
-    try {
-      await api.signout();
-    } catch {
-      /* best effort */
-    }
-    await clearSession();
   }
 
   if (!meds && !failed) {
@@ -70,8 +63,8 @@ export function HomeScreen() {
         <Text variant="h1">
           {me ? t("en", "home.hello", { name: me.firstName }) : t("en", "nav.home")}
         </Text>
-        <Pressable onPress={() => void onSignout()}>
-          <Text emphasis="tertiary" style={{ textDecorationLine: "underline" }}>
+        <Pressable accessibilityRole="button" onPress={() => void signOut()}>
+          <Text emphasis="secondary" style={{ textDecorationLine: "underline" }}>
             {t("en", "action.signOut")}
           </Text>
         </Pressable>
@@ -82,7 +75,7 @@ export function HomeScreen() {
 
       {failed ? (
         <Card style={{ marginTop: space.s5 }}>
-          <Text emphasis="secondary">{t("en", "home.loadFailed")}</Text>
+          <Text emphasis="secondary">{failed}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void load()}

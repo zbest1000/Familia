@@ -28,7 +28,7 @@ function MainTabs() {
         headerStyle: { backgroundColor: color.light.surface0 },
         headerTitleStyle: { color: color.light.textPrimary },
         tabBarActiveTintColor: color.light.textPrimary,
-        tabBarInactiveTintColor: color.light.textTertiary,
+        tabBarInactiveTintColor: color.light.textSecondary,
         tabBarStyle: { backgroundColor: color.light.surface0 },
       }}
     >
