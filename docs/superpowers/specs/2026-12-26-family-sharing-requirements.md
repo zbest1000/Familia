@@ -1,6 +1,6 @@
 # Family: requirements
 
-Status: owner's requests of 2026-12-26 plus proposals. Not designed or approved yet. Items marked **[call]** are proposals to confirm in the design. The owner moved family forward: it was part 7, and now starts with onboarding in step 2 of part 1.
+Status: owner's requests and decisions of 2026-12-26 plus proposals. The rules for creating and joining a family are approved; the rest is not designed yet. Items marked **[call]** are proposals to confirm in the design. The owner moved family forward: it was part 7, and now starts with onboarding in step 2 of part 1.
 
 ## What the owner asked for
 
@@ -12,16 +12,24 @@ Status: owner's requests of 2026-12-26 plus proposals. Not designed or approved 
 6. **Joining a family connects the person to everyone in it** (owner). All members see each other's name and age, and nothing else until someone chooses to share it.
 7. **Teen accounts**, connected to a parent or guardian (owner). A teen's journal, mood, cycle and sensitive records are private from the guardian by default (owner).
 
-## Creating and joining a family (proposal, not approved)
+## Creating and joining a family (approved by the owner on 2026-12-26)
 
-- **[call]** Creating a family needs only a name for it. The creator gets a link and a QR code with the same content. The link has a random token, ends after 7 days, and can be replaced or switched off at any time.
-- **[call]** The creator approves each person who asks to join, because a photo of the code can reach anyone. The creator can let another member approve too.
-- **[call]** Before joining, a person sees the family's name, who invited them and how many members it has. Names of the members appear only after the approval.
-- **[call]** Before confirming, the app says that every member will see their name and age, now and for people who join later.
-- **[call]** A person can be in several families, such as their own and their partner's. The families do not see each other, and nobody sees that someone is in another one.
-- **[call]** Anyone can leave at any time. The others see that the person is no longer a member, without a reason. The creator can remove someone, and must hand over the family before leaving it.
+1. A person creates a family by giving it a name, and gets a link and a QR code to share. Both hold the same random token.
+2. Someone opens the link or scans the code. They see the family's name, who invited them and how many people are in it, but no names yet.
+3. The app tells them that every member will see their name and age, including people who join later.
+4. The creator approves them, and they are in.
+5. They can say how they are related, or choose "Not sure".
+
+Other rules:
+
+- The link stops working after 7 days, and the creator can switch it off sooner.
+- A person can be in more than one family, such as their own and their partner's, and neither sees the other.
+- Anyone can leave at any time. The others see that the person has left, but not why.
+
+Still proposals, to settle in the design:
+
+- **[call]** The creator can let another member approve too, can remove someone, and must hand over the family before leaving it.
 - **[call]** If a member has blocked someone, the app must not put them in one family without a warning to the person who blocked. How to do that without revealing the block is open.
-- How a person is related to the others is asked after joining, is optional, and can be "not sure".
 
 ## Teen accounts (proposal, not approved)
 
