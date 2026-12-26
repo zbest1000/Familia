@@ -119,7 +119,7 @@ Per [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md) recommendations:
 | Layer                   | Choice                                                                                                                  |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Mobile                  | React Native (RN 0.74+), TypeScript, Expo (managed workflow for MVP)                                                    |
-| Web                     | Next.js 14, React 18, TypeScript, Tailwind, Radix UI / shadcn                                                           |
+| Web                     | Next.js 15, React 19, TypeScript, Tailwind, Radix UI / shadcn                                                           |
 | Backend                 | Node 20, NestJS, TypeScript, PostgreSQL via Prisma or Drizzle, Redis, BullMQ for jobs                                   |
 | Time-series             | TimescaleDB (Postgres extension)                                                                                        |
 | File storage            | S3 with SSE-KMS                                                                                                         |

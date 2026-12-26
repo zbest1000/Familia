@@ -1,6 +1,6 @@
 # @familia/web
 
-The FAMILIA web app — Next.js 14 (App Router), React 18, Tailwind, Radix.
+The FAMILIA web app — Next.js 15 (App Router), React 19, Tailwind, Radix.
 
 ## Sprint-0 status
 

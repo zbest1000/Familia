@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Web app — Next 14 with output: 'standalone'.
+# Web app — Next 15 with output: 'standalone'.
 #
 # Stage 1 (builder): full pnpm + workspace install, then `next build`
 # produces .next/standalone/ which is a self-contained Node server with

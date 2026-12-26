@@ -64,7 +64,7 @@ pnpm dev:mobile    # starts Expo (mobile)
 | Layer        | Choice                                                            |
 | ------------ | ----------------------------------------------------------------- |
 | Mobile       | React Native (Expo, RN 0.74+), TypeScript                         |
-| Web          | Next.js 14 (App Router), React 18, TypeScript, Tailwind, Radix    |
+| Web          | Next.js 15 (App Router), React 19, TypeScript, Tailwind, Radix    |
 | Backend      | Node 20, NestJS, TypeScript, PostgreSQL via Prisma, Redis, BullMQ |
 | Time-series  | TimescaleDB (Postgres extension)                                  |
 | Async        | BullMQ over Redis; outbox pattern                                 |

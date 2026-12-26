@@ -6,9 +6,7 @@ const nextConfig = {
   // with only the runtime deps it actually uses. The Dockerfile copies
   // that subtree (instead of node_modules) for a much smaller runtime image.
   output: "standalone",
-  experimental: {
-    typedRoutes: true,
-  },
+  typedRoutes: true,
   // ESLint runs separately via `pnpm lint` (with the workspace import resolver
   // properly configured). Skipping during `next build` keeps Next from
   // re-running ESLint with its own resolver, which can't see workspace links.
