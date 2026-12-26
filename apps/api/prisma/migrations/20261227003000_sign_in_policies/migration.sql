@@ -12,11 +12,19 @@
 
 -- Sign-in codes. No user ID exists yet, and no other role has any access.
 ALTER TABLE "AuthChallenge" ENABLE ROW LEVEL SECURITY;
-CREATE POLICY auth_challenge_system ON "AuthChallenge"
+CREATE POLICY auth_challenge_system_select ON "AuthChallenge" FOR SELECT
+  TO familia_system USING (true);
+CREATE POLICY auth_challenge_system_insert ON "AuthChallenge" FOR INSERT
+  TO familia_system WITH CHECK (true);
+CREATE POLICY auth_challenge_system_update ON "AuthChallenge" FOR UPDATE
   TO familia_system USING (true) WITH CHECK (true);
 
--- Created at sign-in, looked up by token or ID, replaced and revoked.
-CREATE POLICY session_system ON "Session"
+-- Created at sign-in, looked up by token or ID, replaced and revoked. Never deleted.
+CREATE POLICY session_system_select ON "Session" FOR SELECT
+  TO familia_system USING (true);
+CREATE POLICY session_system_insert ON "Session" FOR INSERT
+  TO familia_system WITH CHECK (true);
+CREATE POLICY session_system_update ON "Session" FOR UPDATE
   TO familia_system USING (true) WITH CHECK (true);
 
 -- Looked up by email, and created at sign-up. Not changed.

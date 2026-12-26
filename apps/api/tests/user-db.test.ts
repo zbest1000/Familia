@@ -1,6 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../src/common/user-db.service";
 import { ConsentService } from "../src/consent/consent.service";
@@ -16,7 +16,7 @@ let db: TestDb;
 let owner: PrismaClient;
 let userDb: UserDbService;
 let oneConnection: UserDbService;
-/** The client inside `oneConnection`, so it reuses that very connection. */
+/** The client that `oneConnection` made, so it reuses that very connection. */
 let rawAppClient: PrismaClient;
 let a: TestUser;
 let b: TestUser;
@@ -38,7 +38,11 @@ beforeAll(async () => {
   }
   userDb = connect(db.appUrl);
   oneConnection = connect(`${db.appUrl}?connection_limit=1`);
-  rawAppClient = Reflect.get(oneConnection, "client") as PrismaClient;
+  // The service does not give its client away, so note which one it connects.
+  const connected = vi.spyOn(PrismaClient.prototype, "$connect");
+  await oneConnection.onModuleInit();
+  rawAppClient = connected.mock.contexts[0] as PrismaClient;
+  connected.mockRestore();
 });
 
 afterAll(async () => {
@@ -117,4 +121,8 @@ it.each(["", "  "])("rejects a blank user id (%j)", (id) =>
 it("rolls back the change when the audit write fails", async () => {
   await expect(createConditionWithFailingAudit(a)).rejects.toThrow("audit write failed");
   expect(await userDb.run(a.userId, (tx) => tx.condition.count())).toBe(1);
+});
+
+it("gives no way to reach its client", () => {
+  expect(Reflect.ownKeys(userDb)).toEqual([]);
 });

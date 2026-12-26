@@ -166,12 +166,26 @@ it("keeps the document when the scanning queue is down or does not answer", asyn
   expect(titles).toEqual(expect.arrayContaining(["Queue down", "Queue silent"]));
 });
 
-it("puts no health content in audit metadata", async () => {
+it("puts no health content anywhere in the audit trail", async () => {
   const secret = "Zebrafever";
-  for (const path of ["/health/conditions", "/health/medications"]) {
-    const { id } = (await as(a, "post", path).send({ name: secret, notes: secret })).body;
-    await as(a, "patch", `${path}/${id}`).send({ notes: secret }).expect(200);
+  // The status of a condition or medication is a health fact too.
+  for (const [path, before, after] of [
+    ["/health/conditions", "active", "in_remission"],
+    ["/health/medications", "active", "paused"],
+  ] as const) {
+    const record = { name: secret, notes: secret, status: before };
+    const { id } = (await as(a, "post", path).send(record).expect(201)).body;
+    await as(a, "patch", `${path}/${id}`).send({ notes: secret, status: after }).expect(200);
     await as(a, "delete", `${path}/${id}`).expect(200);
+    const entries = await owner.auditEntry.findMany({
+      where: { subjectId: id },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(entries.map((e) => [e.eventType, e.fromState, e.toState])).toEqual([
+      ["record.created", null, "saved"],
+      ["record.updated", "saved", "saved"],
+      ["record.soft_deleted", "saved", "removed"],
+    ]);
   }
   await as(a, "post", "/health/check-ins").send({ freeText: secret, symptoms: [secret] });
   const capturedAt = new Date().toISOString();
@@ -182,8 +196,12 @@ it("puts no health content in audit metadata", async () => {
   await upload(a, secret).expect(201);
 
   const entries = await owner.auditEntry.findMany({ where: { targetUserId: a.userId } });
-  const metadata = JSON.stringify(entries.map((e) => e.metadata));
   expect(entries.length).toBeGreaterThan(9);
-  expect(metadata).not.toContain(secret);
-  expect(metadata).not.toContain("mental_health");
+  const everyColumn = JSON.stringify(entries);
+  expect(everyColumn).not.toContain(secret);
+  expect(everyColumn).not.toContain("mental_health");
+  // Whole values: a consent reason such as "no_active_grant" is not a health fact.
+  for (const status of ["active", "in_remission", "resolved", "paused", "completed"]) {
+    expect(everyColumn).not.toContain(`"${status}"`);
+  }
 });

@@ -14,7 +14,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   AlertRecipient: { app: "SIUD", system: "", worker: "" },
   Allergy: { app: "SIUD", system: "", worker: "" },
   AuditEntry: { app: "SI", system: "SI", worker: "" },
-  AuthChallenge: { app: "", system: "SIUD", worker: "" },
+  AuthChallenge: { app: "", system: "SIU", worker: "" },
   CheckIn: { app: "SIUD", system: "", worker: "" },
   Condition: { app: "SIUD", system: "", worker: "" },
   ConsentGrant: { app: "SIUD", system: "", worker: "" },
@@ -25,7 +25,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Medication: { app: "SIUD", system: "", worker: "" },
   Profile: { app: "SIUD", system: "SIU", worker: "" },
   ProfileCoManager: { app: "SIUD", system: "", worker: "" },
-  Session: { app: "SIUD", system: "SIUD", worker: "" },
+  Session: { app: "", system: "SIU", worker: "" },
   StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
   User: { app: "SIU", system: "SIU", worker: "" },
   VaultDocument: { app: "SIUD", system: "", worker: "SU" },
@@ -193,4 +193,21 @@ it.each([
     throw new Error("the unsafe role was accepted");
   });
   await expect(attempt).rejects.toThrow("existing role(s) familia_app must");
+});
+
+it("gives the sign-in role policies only for the actions it uses", async () => {
+  const rows = await owner.$queryRaw<{ table: string; action: string }[]>`
+    SELECT tablename AS table, cmd AS action FROM pg_policies
+    WHERE roles = ARRAY['familia_system']::name[] ORDER BY tablename, cmd`;
+  expect(rows.map((r) => `${r.table} ${r.action}`)).toEqual([
+    "AuthChallenge INSERT",
+    "AuthChallenge SELECT",
+    "AuthChallenge UPDATE",
+    "Profile INSERT",
+    "Session INSERT",
+    "Session SELECT",
+    "Session UPDATE",
+    "User INSERT",
+    "User SELECT",
+  ]);
 });

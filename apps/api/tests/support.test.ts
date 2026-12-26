@@ -45,36 +45,6 @@ it("creates a user whose bearer token the app accepts as valid", async () => {
   expect(profile).toMatchObject({ ownerUserId: user.userId, kind: "self" });
 });
 
-async function startAndStop(target: TestDb): Promise<string> {
-  const started = await createTestApp(target);
-  await started.close();
-  return "started";
-}
-
-it.each([
-  ["the owner", () => ({ ...db, appUrl: db.ownerUrl }), [], []],
-  ["a role that bypasses row-level security", () => db, ["BYPASSRLS"], ["NOBYPASSRLS"]],
-])("refuses to start the app as %s", async (_who, target, before, after) => {
-  const login = new URL(db.appUrl).username;
-  for (const change of before) await owner.$executeRawUnsafe(`ALTER ROLE "${login}" ${change}`);
-  try {
-    await expect(startAndStop(target())).rejects.toThrow("must connect as a restricted role");
-  } finally {
-    for (const change of after) await owner.$executeRawUnsafe(`ALTER ROLE "${login}" ${change}`);
-  }
-});
-
-it("refuses to start the app as a role that owns a table", async () => {
-  const login = new URL(db.appUrl).username;
-  await owner.$executeRawUnsafe(`CREATE TABLE "OwnedByApp" (id text)`);
-  await owner.$executeRawUnsafe(`ALTER TABLE "OwnedByApp" OWNER TO "${login}"`);
-  try {
-    await expect(startAndStop(db)).rejects.toThrow("must connect as a restricted role");
-  } finally {
-    await owner.$executeRawUnsafe(`DROP TABLE "OwnedByApp"`);
-  }
-});
-
 it("makes separate databases at the same time and drops each completely", async () => {
   const dbs = await Promise.all([createTestDb(), createTestDb(), createTestDb()]);
   const databases = dbs.map((d) => new URL(d.ownerUrl).pathname.slice(1));

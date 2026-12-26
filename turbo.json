@@ -35,7 +35,11 @@
     },
     "@familia/api#test": {
       "outputs": ["coverage/**"],
-      "inputs": ["$TURBO_DEFAULT$", "../../services/ocr-pipeline/src/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../services/ocr-pipeline/src/**",
+        "../../tools/seed/src/**"
+      ],
       "dependsOn": ["^build", "@familia/api#prisma:generate"],
       "env": [
         "DATABASE_URL",

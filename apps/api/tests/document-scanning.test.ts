@@ -1,12 +1,10 @@
 // Upload to finished scan, with the real worker process and its own restricted
 // database user.
 
-import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { PrismaClient } from "@prisma/client";
 import { QueueEvents } from "bullmq";
@@ -18,13 +16,13 @@ import { OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { startWorker } from "./support/worker";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Job, Queue } from "bullmq";
 
 type TestUser = Awaited<ReturnType<typeof createUser>>;
 
-const WORKER_ROOT = resolve(__dirname, "../../../services/ocr-pipeline");
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 
 let db: TestDb;
@@ -33,8 +31,7 @@ let owner: PrismaClient;
 let uploads: string;
 let queue: Queue;
 let events: QueueEvents;
-let worker: ChildProcess;
-let workerOutput = "";
+let worker: ReturnType<typeof startWorker>;
 let a: TestUser;
 let b: TestUser;
 
@@ -54,13 +51,17 @@ beforeAll(async () => {
     connection: { host: hostname, port: Number(port || 6379) },
   });
   await events.waitUntilReady();
-  worker = startWorker({ WORKER_DATABASE_URL: db.workerUrl });
+  worker = startWorker({
+    WORKER_DATABASE_URL: db.workerUrl,
+    OCR_QUEUE_NAME: queue.name,
+    LOCAL_STORAGE_ROOT: uploads,
+  });
 });
 
 afterAll(async () => {
-  if (worker && worker.exitCode === null) {
-    const exited = new Promise((done) => worker.once("exit", done));
-    worker.kill("SIGTERM");
+  if (worker && worker.child.exitCode === null) {
+    const exited = new Promise((done) => worker.child.once("exit", done));
+    worker.child.kill("SIGTERM");
     await exited;
   }
   await events?.close();
@@ -70,25 +71,6 @@ afterAll(async () => {
   await db?.drop();
   await rm(uploads, { recursive: true, force: true });
 });
-
-/** The worker's whole environment: it gets no other database URL. */
-function startWorker(databaseUrl: Record<string, string>): ChildProcess {
-  const tsx = createRequire(join(WORKER_ROOT, "package.json")).resolve("tsx");
-  const child = spawn(process.execPath, ["--import", tsx, "src/index.ts"], {
-    cwd: WORKER_ROOT,
-    env: {
-      PATH: process.env.PATH,
-      REDIS_URL,
-      OCR_QUEUE_NAME: process.env.OCR_QUEUE_NAME,
-      LOCAL_STORAGE_ROOT: uploads,
-      ...databaseUrl,
-    },
-  });
-  const collect = (chunk: Buffer) => (workerOutput += chunk.toString());
-  child.stdout?.on("data", collect);
-  child.stderr?.on("data", collect);
-  return child;
-}
 
 function pdfWith(text: string): Promise<Buffer> {
   return new Promise((done) => {
@@ -135,7 +117,7 @@ it("scans an uploaded document, for its owner to accept", async () => {
       interval: 200,
     });
   } catch (err) {
-    throw new Error(`${(err as Error).message}\nWorker output:\n${workerOutput}`);
+    throw new Error(`${(err as Error).message}\nWorker output:\n${worker.output()}`);
   }
   const doc = await documentOf(a, id);
   const names = doc.extraction.data.analytes.map((x: { name: string }) => x.name);
@@ -200,12 +182,11 @@ it("shows the worker's database user nothing until it names an owner", async () 
 });
 
 it("does not start the worker with only the API's database URL", async () => {
-  workerOutput = "";
-  const child = startWorker({ DATABASE_URL: db.appUrl });
+  const { child, output } = startWorker({ DATABASE_URL: db.appUrl });
   // If it does start, stop it: the exit code is then null.
   const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
   const code = await new Promise((done) => child.once("exit", done));
   clearTimeout(timer);
   expect(code).toBe(1);
-  expect(workerOutput).toContain("WORKER_DATABASE_URL is required");
+  expect(output()).toContain("WORKER_DATABASE_URL is required");
 });

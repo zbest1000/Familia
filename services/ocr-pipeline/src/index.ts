@@ -159,6 +159,8 @@ const isEntry = (() => {
 })();
 
 if (isEntry) {
+  // Before the worker takes any job. A failure ends the process.
+  await documents.open();
   const worker = startOcrWorker();
   log.info({ storage: storageInfo }, "OCR pipeline worker started");
   // Native engines (leptonica inside tesseract.js, pdfjs internals) can

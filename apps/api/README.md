@@ -15,6 +15,7 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 
 - A signed-in user: `UserDbService.run(userId, (tx) => …)`. It is the only way to query. Row-level security limits each query to that user's rows, and no user means no rows.
 - Before a user is known (`auth/`) and the readiness check (`health/`): `SystemDbService`. ESLint and Nest modules keep it out of the rest of the API.
+- The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to.
 - Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
 - Call file storage, queues and email outside `run`.
 

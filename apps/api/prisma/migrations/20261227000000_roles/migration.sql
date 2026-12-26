@@ -65,12 +65,12 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public, app TO familia_app, familia_system, familia_worker;
 
 -- ─── familia_app: user data ───────────────────────────────────────────
--- Nothing on "AuthChallenge" (sign-in codes) or "_prisma_migrations".
+-- Nothing on "AuthChallenge" (sign-in codes), "Session" or "_prisma_migrations":
+-- only sign-in uses those.
 -- No DELETE on "User": it would cascade to the user's audit entries, which no
 -- role may remove.
 GRANT SELECT, INSERT, UPDATE ON "User" TO familia_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
-  "Session",
   "Profile",
   "ProfileCoManager",
   "FamilyRelationship",
@@ -92,7 +92,8 @@ TO familia_app;
 -- ─── familia_system: sign-up, sign-in and sessions ────────────────────
 -- No DELETE on "User" or "Profile": it would cascade to a user's health data.
 GRANT SELECT, INSERT, UPDATE ON "User", "Profile" TO familia_system;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "Session", "AuthChallenge" TO familia_system;
+-- No DELETE on the rest: sessions are revoked and sign-in codes marked used.
+GRANT SELECT, INSERT, UPDATE ON "Session", "AuthChallenge" TO familia_system;
 
 -- ─── familia_worker: text extraction ──────────────────────────────────
 -- Reads a document, stages what it found, marks the document. It never

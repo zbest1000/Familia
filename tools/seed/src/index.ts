@@ -11,19 +11,6 @@
 import { personaUsers } from "@familia/testing";
 import { PrismaClient } from "@prisma/client";
 
-// Host and database only: the URL holds the owner's password. A password with an
-// unescaped "/", "?" or "#" ends the host too early, which leaves the "@" and the
-// rest of the password after it. Such a URL is not printed at all.
-function describeTarget(value: string): string {
-  if (!value) return "<unset>";
-  const url = URL.canParse(value) ? new URL(value) : null;
-  const isPostgres = url?.protocol === "postgres:" || url?.protocol === "postgresql:";
-  if (!url || !isPostgres || `${url.pathname}${url.search}${url.hash}`.includes("@")) {
-    return "<not a valid URL>";
-  }
-  return `${url.host}${url.pathname}`;
-}
-
 // Seeding writes rows for several users, so it connects as the owner.
 const DB_URL = process.env.MIGRATION_DATABASE_URL ?? "";
 const NAME_OK = /familia_(dev|test)/.test(DB_URL);
@@ -31,7 +18,8 @@ const EXPLICIT_OK = process.env.FAMILIA_SEED_OK === "1" || process.env.FAMILIA_S
 if (!NAME_OK && !EXPLICIT_OK) {
   console.error(
     "Refusing to seed: MIGRATION_DATABASE_URL does not match the dev/test naming convention.\n" +
-      `  Got: ${describeTarget(DB_URL)}\n` +
+      // Never any part of the value: it holds the owner's password.
+      `  MIGRATION_DATABASE_URL is ${DB_URL ? "<set>" : "<unset>"}\n` +
       "  To opt in (e.g. Neon's default 'neondb'), set FAMILIA_SEED_OK=1.\n" +
       "  Do NOT set this in production.",
   );

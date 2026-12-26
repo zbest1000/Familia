@@ -70,8 +70,9 @@ export class ConditionsService {
           subjectId: created.id,
           actorUserId: meta.actorUserId,
           targetUserId,
+          // Never the clinical status: the audit trail is permanent.
           fromState: null,
-          toState: created.status,
+          toState: "saved",
           metadata: { kind: "condition" },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
@@ -112,8 +113,8 @@ export class ConditionsService {
           subjectId: id,
           actorUserId: meta.actorUserId,
           targetUserId: existing.userId,
-          fromState: existing.status,
-          toState: updated.status,
+          fromState: "saved",
+          toState: "saved",
           metadata: { kind: "condition", changedKeys: Object.keys(dto) },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
@@ -132,7 +133,7 @@ export class ConditionsService {
       if (existing.userId !== meta.actorUserId) {
         throw new ForbiddenException("you can only delete your own records");
       }
-      const updated = await tx.condition.update({
+      await tx.condition.update({
         where: { id },
         data: { status: "resolved", resolvedDate: new Date() },
       });
@@ -142,8 +143,8 @@ export class ConditionsService {
           subjectId: id,
           actorUserId: meta.actorUserId,
           targetUserId: existing.userId,
-          fromState: existing.status,
-          toState: updated.status,
+          fromState: "saved",
+          toState: "removed",
           metadata: { kind: "condition" },
           policyVersion: POLICY_VERSION,
           requestSource: "api",

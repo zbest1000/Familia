@@ -20,6 +20,8 @@
 //   - OTEL_TRACES_SAMPLER_ARG (default: 1.0; cluster ConfigMap drops to 0.1
 //     in prod so traces don't drown the backend)
 
+export { assertRestrictedDatabaseUser } from "./database-user.js";
+
 import { diag, DiagConsoleLogger, DiagLogLevel } from "@opentelemetry/api";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";

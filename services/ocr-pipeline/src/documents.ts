@@ -4,6 +4,7 @@
 // row-level security then hides everyone else's documents. The database user
 // (WORKER_DATABASE_URL) can reach no other tables.
 
+import { assertRestrictedDatabaseUser } from "@familia/observability";
 import { type Prisma, PrismaClient, type VaultDocument } from "@prisma/client";
 
 export type Extraction = {
@@ -26,6 +27,11 @@ export class DocumentStore {
       // Prisma's longer messages quote the query's values, such as scanned text.
       errorFormat: "minimal",
     });
+  }
+
+  /** Throws unless row-level security applies to the database user. Call before any other method. */
+  async open(): Promise<void> {
+    await assertRestrictedDatabaseUser("WORKER_DATABASE_URL", this.client);
   }
 
   /** Null if the document does not exist or belongs to someone else. */

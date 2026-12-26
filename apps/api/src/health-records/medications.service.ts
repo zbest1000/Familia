@@ -76,8 +76,9 @@ export class MedicationsService {
           subjectId: created.id,
           actorUserId: meta.actorUserId,
           targetUserId,
+          // Never the clinical status: the audit trail is permanent.
           fromState: null,
-          toState: created.status,
+          toState: "saved",
           metadata: { kind: "medication" },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
@@ -124,8 +125,8 @@ export class MedicationsService {
           subjectId: id,
           actorUserId: meta.actorUserId,
           targetUserId: existing.userId,
-          fromState: existing.status,
-          toState: updated.status,
+          fromState: "saved",
+          toState: "saved",
           metadata: { kind: "medication", changedKeys: Object.keys(dto) },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
@@ -147,7 +148,7 @@ export class MedicationsService {
       }
       // No deletedAt column on Medication yet — for now mark status=completed,
       // a future schema addition will introduce a real soft-delete column.
-      const updated = await tx.medication.update({
+      await tx.medication.update({
         where: { id },
         data: { status: "completed", stopDate: new Date() },
       });
@@ -157,8 +158,8 @@ export class MedicationsService {
           subjectId: id,
           actorUserId: meta.actorUserId,
           targetUserId: existing.userId,
-          fromState: existing.status,
-          toState: updated.status,
+          fromState: "saved",
+          toState: "removed",
           metadata: { kind: "medication" },
           policyVersion: POLICY_VERSION,
           requestSource: "api",

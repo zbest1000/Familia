@@ -1,3 +1,4 @@
+import { assertRestrictedDatabaseUser } from "@familia/observability";
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaClient } from "@prisma/client";
@@ -21,6 +22,7 @@ export class SystemDbService extends PrismaClient implements OnModuleInit, OnMod
 
   async onModuleInit(): Promise<void> {
     await this.$connect();
+    await assertRestrictedDatabaseUser("SYSTEM_DATABASE_URL", this);
   }
 
   async onModuleDestroy(): Promise<void> {

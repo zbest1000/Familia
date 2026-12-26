@@ -1,3 +1,4 @@
+import { assertRestrictedDatabaseUser } from "@familia/observability";
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { type Prisma, PrismaClient } from "@prisma/client";
@@ -15,10 +16,11 @@ import { type Prisma, PrismaClient } from "@prisma/client";
  */
 @Injectable()
 export class UserDbService implements OnModuleInit, OnModuleDestroy {
-  private readonly client: PrismaClient;
+  // Truly private: nothing outside this class can query without a user.
+  readonly #client: PrismaClient;
 
   constructor(config: ConfigService) {
-    this.client = new PrismaClient({
+    this.#client = new PrismaClient({
       datasourceUrl: config.getOrThrow<string>("DATABASE_URL"),
       // Prisma's longer messages quote the query's values, such as health data.
       errorFormat: "minimal",
@@ -27,7 +29,7 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
 
   async run<T>(userId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     if (!userId.trim()) throw new Error("user id required");
-    return this.client.$transaction(
+    return this.#client.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
         return fn(tx);
@@ -39,10 +41,11 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit(): Promise<void> {
-    await this.client.$connect();
+    await this.#client.$connect();
+    await assertRestrictedDatabaseUser("DATABASE_URL", this.#client);
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.client.$disconnect();
+    await this.#client.$disconnect();
   }
 }
