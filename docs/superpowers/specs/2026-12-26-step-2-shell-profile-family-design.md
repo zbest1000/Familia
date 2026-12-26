@@ -1,6 +1,6 @@
 # Step 2: Layout, sign-up, families and health profile
 
-Status: **waiting for the owner's approval.** Builds on the approved [part 1 design](2026-12-26-personal-health-core-design.md) (sections 7, 7.1, 7.10, 8) and the [family requirements](2026-12-26-family-sharing-requirements.md). Where this document is more specific, it wins for step 2. Items marked **[call]** were decided by the designer, not the owner.
+Status: **approved by the owner on 2026-12-26**, including blocking (6.3) and the creator leaving (6.2) as described. Builds on the approved [part 1 design](2026-12-26-personal-health-core-design.md) (sections 7, 7.1, 7.10, 8) and the [family requirements](2026-12-26-family-sharing-requirements.md). Where this document is more specific, it wins for step 2. Items marked **[call]** were decided by the designer, not the owner.
 
 ## 1. Intent
 
@@ -134,11 +134,11 @@ Someone without an account sees step 2, signs up, and returns to the family at t
 - "How are you related?" is stored per pair. Only the two people see it. When one says "my mother", the other is asked to confirm or choose for themselves; the app never fills in the other side. The optional blood relation keeps its rule from step 1: only the person who said it sees it.
 - **Leaving:** any time, at once. For 30 days the others see "Ada is no longer in this family" **[call]**, without a reason. The same words are used if the creator removed them. Leaving also ends the open requests that person has made to that family.
 - **Removing:** the creator can remove a member. The link is replaced, so that they cannot return with it.
-- **Creator leaving [owner to confirm]:** they first choose a member, who must accept, or they close the family. The last member who leaves closes it. If a creator's account is deleted or withdrawn from families, the member who has been there longest takes over and is told.
+- **Creator leaving:** they first choose a member, who must accept, or they close the family. The last member who leaves closes it. If a creator's account is deleted or withdrawn from families, the member who has been there longest takes over and is told.
 - **Changing birth date or name** in Me changes what families see.
 - **When two people no longer share any family**, what they said about each other is deleted and any sharing grants between them end, in the same step. The fact that they were once in a family together is kept only so that blocking still works, and nobody can see it after 30 days.
 
-### 6.3 Blocking a person [owner to confirm]
+### 6.3 Blocking a person
 
 Joining connects someone with everyone, so a person must be able to keep out someone who has hurt them. The app has no blocking today.
 
@@ -234,10 +234,8 @@ Each part is reviewed, combined and usable before the next.
 
 ## 14. Open for the owner
 
-1. **Blocking** (6.3): hide the two people from each other, as described?
-2. **Creator leaving** (6.2): hand over to someone who accepts, or close the family?
-3. **Support address** (5.1): which email address should people write to? Needed before testers use step 2.
-4. Before real users: legal texts, account deletion (step 6), and whether anyone else has a real account today.
+1. **Support address** (5.1): which email address should people write to? Needed before testers use step 2.
+2. Before real users: legal texts, account deletion (step 6), and whether anyone else has a real account today.
 
 ## 15. Left to the builder
 
