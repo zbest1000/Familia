@@ -64,8 +64,8 @@ function toName(text: string): string {
       .toLowerCase()
       // SNOMED CT ends its names with the kind of thing they are.
       .replace(/ \((disorder|finding|situation|procedure|product|substance|event)\)$/, "")
-      // "Non-Hodgkin" is one word. A "non" on its own is a denial.
-      .replace(/\bnon[-‐‑](?=\p{L})/gu, "non")
+      // "Non-Hodgkin" is one word, see `namesOpposite`. A "non" on its own is a denial.
+      .replace(/\b(non|n|an?|ab|dis|i[lmnr]|un)[-‐‑](?=\p{L})/gu, "$1")
       .replace(/\bno\. ?(?=\d)/g, " "),
   );
   const neutral = "not otherwise specified|not elsewhere classified|nos|nec|unspecified".split("|");
@@ -99,14 +99,42 @@ function dropLimit(words: string, other: string): string {
   return isLimit ? `${head} , ${rest.join(" , ")} ` : words;
 }
 
+/** "Non Hodgkin" as one word, if the other name has it with "non" too. */
+function joinNon(words: string, other: string): string {
+  return words.replace(/ non (\p{L}+)/gu, (found, word: string) =>
+    [` non${word} `, ` non ${word} `].some((same) => other.includes(same)) ? ` non${word}` : found,
+  );
+}
+
+/**
+ * Whether a word is the other name's word with a prefix that turns it around:
+ * "nonallergic" beside "allergic" or "allergy", "atypical" beside "typical".
+ * The same first five letters are enough, which asks too often but misses less.
+ */
+function namesOpposite(words: string, other: string): boolean {
+  const others = contentOf(other);
+  const isNamed = (word: string) =>
+    others.some((o) => o === word || (word.length >= 5 && o.startsWith(word.slice(0, 5))));
+  return contentOf(words).some((word) =>
+    ["non", "n", "a", "an", "ab", "dis", "il", "im", "in", "ir", "un"].some((prefix) => {
+      const rest = word.slice(prefix.length);
+      // Shorter rests are chance: "and" is not the opposite of "D".
+      const isLongEnough = rest.length >= (prefix === "non" ? 2 : 4);
+      return word.startsWith(prefix) && isLongEnough && isNamed(rest);
+    }),
+  );
+}
+
 /**
  * Whether two names that differ cannot be trusted to agree, because one of them
- * denies or doubts something. If both do, they may still mean different things:
+ * denies or doubts something, or names the opposite. If both hold a denial, they may still mean different things:
  * "Not controlled diabetes" and "Not diabetes".
  */
 export function disagree(one: string, other: string): boolean {
-  const [a, b] = [toName(one), toName(other)];
+  const [x, y] = [toName(one), toName(other)];
+  const [a, b] = [joinNon(x, y), joinNon(y, x)];
   if (contentOf(a).join(" ") === contentOf(b).join(" ")) return false;
+  if (namesOpposite(a, b) || namesOpposite(b, a)) return true;
   return hasMarker(dropLimit(a, b)) || hasMarker(dropLimit(b, a));
 }
 

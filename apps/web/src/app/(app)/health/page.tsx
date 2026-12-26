@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { isDenied } from "@familia/domain";
+import { isCurrent, isDenied } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -132,9 +132,7 @@ export default function HealthPage() {
       {/* Medications */}
       <Card className="mt-6">
         <div className="flex items-center justify-between">
-          <Heading level={3}>
-            Medications ({meds.filter((m) => m.status === "active").length} active)
-          </Heading>
+          <Heading level={3}>Medications ({meds.filter(isCurrent).length} active)</Heading>
           <button
             onClick={() => setShowAddMed(!showAddMed)}
             className="text-xs text-zinc-500 underline"
@@ -212,10 +210,7 @@ export default function HealthPage() {
       {/* Conditions */}
       <Card className="mt-4">
         <div className="flex items-center justify-between">
-          <Heading level={3}>
-            Conditions ({conditions.filter((c) => c.status === "active" && !isDenied(c)).length}{" "}
-            active)
-          </Heading>
+          <Heading level={3}>Conditions ({conditions.filter(isCurrent).length} active)</Heading>
           <button
             onClick={() => setShowAddCondition(!showAddCondition)}
             className="text-xs text-zinc-500 underline"

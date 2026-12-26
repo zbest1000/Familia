@@ -43,9 +43,11 @@ Only these stay quiet:
 
 - the same words on both sides, apart from case, punctuation, plurals and a SNOMED CT ending such as "(disorder)";
 - "not otherwise specified", "NOS", "not elsewhere classified", "NEC" and "unspecified";
-- "non-" as part of a word, so "non-Hodgkin lymphoma" beside "Hodgkin lymphoma" is **not** noticed;
+- "non-" as part of a word, if the other name does not have that word, or has it with "non" too: "Non-Hodgkin lymphoma" beside "NHL";
 - "without ..." or "with no ..." after a term that has every word of the other name: "Type 2 diabetes mellitus without complications" beside "Type 2 diabetes";
 - "no." before a digit.
+
+A word and its opposite always ask: "non-Hodgkin" beside "Hodgkin", "nonallergic" beside "allergy", "atypical" beside "typical", "inactive" beside "active". Only the prefixes in `namesOpposite` are known, so "hypothyroidism" beside "hyperthyroidism" is not noticed. "Non" as a word of its own asks, unless the other name has the same word with "non".
 
 So some published names ask although they agree, for example "Td (adult), not adsorbed", "Encounter for observation for suspected condition ruled out", "Epilepsy, not intractable" or "HER2-negative carcinoma" beside a shorter name, and so do two wordings of one denial. We accept that. A visit whose type is not in our list keeps no name, so any such word in it asks.
 

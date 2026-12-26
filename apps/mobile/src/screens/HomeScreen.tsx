@@ -1,3 +1,5 @@
+import { t } from "@familia/copy";
+import { isCurrent, recordMarks } from "@familia/domain";
 import { color, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useEffect, useState } from "react";
@@ -53,7 +55,7 @@ export function HomeScreen() {
     );
   }
 
-  const activeMeds = (meds ?? []).filter((m) => m.status === "active");
+  const activeMeds = (meds ?? []).filter(isCurrent);
 
   return (
     <ScrollView
@@ -101,6 +103,7 @@ export function HomeScreen() {
               <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
                 • {m.name}
                 {m.doseText ? `  ·  ${m.doseText}` : ""}
+                {marksOf(m)}
               </Text>
             ))}
           </View>
@@ -115,6 +118,14 @@ export function HomeScreen() {
       </Card>
     </ScrollView>
   );
+}
+
+/** What to know about a medicine before relying on it, as on the web. */
+function marksOf(medication: Medication): string {
+  return recordMarks(medication)
+    .map((mark) => (mark === "reportedByPatient" ? "reportedByYou" : mark))
+    .map((mark) => `  ·  ${t("en", `record.${mark}`)}`)
+    .join("");
 }
 
 const styles = StyleSheet.create({
