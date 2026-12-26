@@ -307,7 +307,7 @@ describe("an anonymous alert", () => {
   it("does not tell the recipient who sent it through the database", async () => {
     // Where the recipient may see their own relative, whoever sent the alert.
     const family: string[] = ["FamilyRelationship"];
-    const forbidden: string[] = ["AuthChallenge", "Session"];
+    const forbidden: string[] = ["AuthChallenge", "RecoveryCode", "Session", "TotpCredential"];
     const read = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
       app.get(UserDbService).run(spouse.userId, fn);
     for (const model of Object.values(Prisma.ModelName)) {

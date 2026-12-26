@@ -20,14 +20,18 @@ datasource db {
 // Emails here and in User are stored normalised (EmailAddress in @familia/domain).
 // The database refuses others, so @unique holds regardless of case.
 //
-// One-time challenge for passwordless OTP (signup or signin). Code is hashed.
-// Sprint 1: SMS/email delivery is logged in dev; SES/Twilio integration TBD.
+// One attempt to prove who someone is. Has exactly one of two things: the hash of
+// an emailed code, or the person whose authenticator app must give one.
 model AuthChallenge {
   id          String    @id @default(uuid())
   email       String?
   phone       String?
-  codeHash    String
-  purpose     String // 'signup' | 'signin'
+  codeHash    String?
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Emailed: 'signup' | 'signin' | 'fresh'.
+  // Authenticator app: 'second_step' | 'fresh_totp' | 'totp_setup'.
+  purpose     String
   attempts    Int       @default(0)
   maxAttempts Int       @default(5)
   expiresAt   DateTime
@@ -38,6 +42,31 @@ model AuthChallenge {
   @@index([email, purpose, expiresAt])
   @@index([phone, purpose, expiresAt])
   @@index([email, createdAt])
+  @@index([userId, createdAt])
+}
+
+// The authenticator app of someone who uses the second sign-in step, which is on
+// once this is confirmed. The secret is encrypted.
+model TotpCredential {
+  id           String    @id @default(uuid())
+  userId       String    @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretEnc    String
+  confirmedAt  DateTime?
+  lastUsedStep Int? // no code for this 30-second window or an earlier one works again
+  createdAt    DateTime  @default(now())
+}
+
+// Each works once in place of the app. Stored hashed.
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // One row per sign-in. Has exactly one of two tokens, stored hashed (sha256):
@@ -51,6 +80,8 @@ model Session {
   deviceLabel      String?
   ipAddress        String?
   userAgent        String?
+  deviceIdHash     String? // which browser or phone, to notice a new one
+  freshAuthAt      DateTime? // when the person last proved who they are
   lastSeenAt       DateTime  @default(now())
   expiresAt        DateTime
   revokedAt        DateTime?
@@ -80,6 +111,9 @@ model User {
   deletedAt DateTime?
 
   sessions            Session[]
+  authChallenges      AuthChallenge[]
+  totpCredential      TotpCredential?
+  recoveryCodes       RecoveryCode[]
   wearableSamples     WearableSample[]
   // Profiles owned by this user.
   ownedProfiles       Profile[]            @relation("ProfileOwner")

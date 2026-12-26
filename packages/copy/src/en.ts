@@ -2,6 +2,8 @@
 // Keep keys descriptive, kebab-style. Use {var} placeholders.
 
 export const en = {
+  "app.name": "FAMILIA",
+
   // Generic
   "action.save": "Save",
   "action.cancel": "Cancel",
@@ -28,6 +30,75 @@ export const en = {
   "auth.codeNotSent": "We couldn't send your code. Try again.",
   "auth.signedOut": "You've been signed out.",
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
+  "auth.secondStep.label": "Code from your authenticator app",
+  "auth.secondStep.hint":
+    "Enter the six-digit code that your app shows now. If you don't have the app with you, enter one of your recovery codes.",
+  // One for each `error` of the API, and "unknown" if there was no answer.
+  "secondStep.problem.wrong_code":
+    "That code didn't work. Wait for the next one in your app, then try again.",
+  "secondStep.problem.two_codes_needed":
+    "There have been several wrong codes for this account, so we need two in a row. Enter the code that your app shows now, wait for the next one, and enter that after it. A recovery code works too.",
+  "secondStep.problem.sign_in_again": "This sign-in has ended. Enter your email to start again.",
+  "secondStep.problem.unknown": "We couldn't check that code. Try again in a moment.",
+  "auth.useAnotherEmail": "Use a different email",
+
+  // Confirming that it's you, before something sensitive
+  "fresh.title": "Confirm it's you",
+  "fresh.why": "It's been a while since you signed in, so we check before this step.",
+  "fresh.email.intro": "We'll email a code to {email}.",
+  "fresh.email.send": "Email me a code",
+  "fresh.email.wrongCode": "That code didn't work. Try again, or ask for a new one.",
+  "fresh.email.again": "Send a new code",
+  "fresh.sending": "Sending…",
+  "fresh.checking": "Checking…",
+
+  // The second sign-in step
+  "secondStep.title": "Second sign-in step",
+  "secondStep.intro":
+    "Signing in takes a code from your email. You can add a second step: a code from an authenticator app on your phone. Then someone who gets into your email still can't open your health records.",
+  "secondStep.loadFailed": "We couldn't load this page. Try again in a moment.",
+  "secondStep.failed": "That didn't work. Try again in a moment.",
+  "secondStep.changed": "This has changed on another device. Here's how it is now.",
+  "secondStep.off": "The second step is off.",
+  "secondStep.need":
+    "You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password.",
+  "secondStep.lossTitle": "Before you turn it on",
+  "secondStep.loss":
+    "You'll get ten recovery codes, for when you don't have your phone. If you lose both the app and the codes, you won't be able to sign in, and we have no way to let you back in yet. Keep the codes somewhere safe, away from your phone.",
+  "secondStep.othersOut": "Turning it on signs out your other devices.",
+  "secondStep.setUp": "Set up the second step",
+  "secondStep.scanTitle": "1. Add FAMILIA to your app",
+  "secondStep.scan": "In your authenticator app, add an account and scan this code.",
+  "secondStep.qrLabel": "QR code for your authenticator app",
+  "secondStep.typeKey": "Can't scan it? Type this key into the app instead:",
+  "secondStep.codeTitle": "2. Enter the code it shows",
+  "secondStep.codeLabel": "Six-digit code",
+  "secondStep.turnOn": "Turn on",
+  "secondStep.problem.setup_ended":
+    "This setup has ended. Start again, and remove the earlier FAMILIA entry from your app.",
+  "secondStep.codesTitle": "Your recovery codes",
+  "secondStep.nowOn": "The second step is on. Your other devices are signed out.",
+  "secondStep.codesIntro":
+    "Each code works once, in place of your app. We show them only now. Save them somewhere safe, away from your phone.",
+  "secondStep.oldCodesEnded": "Your earlier codes no longer work.",
+  "secondStep.download": "Download the codes",
+  "secondStep.savedThese": "I saved these",
+  "secondStep.done": "Done",
+  "secondStep.fileName": "familia-recovery-codes.txt",
+  "secondStep.file":
+    "FAMILIA recovery codes, {date}\n\nEach code works once, in place of your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n{codes}\n",
+  "secondStep.on": "The second step is on, since {date}.",
+  "secondStep.codesLeft": "Recovery codes left: {count} of 10",
+  "secondStep.fewCodes": "You're running low. New codes replace the ones you have.",
+  "secondStep.newCodes": "Get new recovery codes",
+  "secondStep.turnOff": "Turn off the second step",
+  "secondStep.turnOffConfirm":
+    "Signing in will take only a code from your email. Your recovery codes will stop working.",
+  "secondStep.turnOffYes": "Turn off",
+  "secondStep.keepOn": "Keep it on",
+  "secondStep.nowOff":
+    "The second step is off. You can remove FAMILIA from your authenticator app.",
+
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
 
   "vault.tooLarge": "That file is too large. Files can be up to {megabytes} MB.",
@@ -53,6 +124,21 @@ export const en = {
   "email.signinCode.subject": "Your FAMILIA sign-in code",
   "email.code.body":
     "Your code is {code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this message.\n\n— FAMILIA",
+  "email.freshCode.subject": "Your FAMILIA confirmation code",
+  "email.freshCode.body":
+    "Your code is {code}.\n\nIt confirms that it's you. It expires in 10 minutes.\n\nIf you didn't request this, someone may be using your account. Don't share the code. You can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
+  "email.newDevice.subject": "Sign-in from a new device",
+  "email.newDevice.body":
+    "Your FAMILIA account was signed in to on a device we haven't seen before.\n\nWhen: {time}\nDevice: {device}\n\nIf this was you, there's nothing to do. If it wasn't, you can sign out that device here:\n{link}\n\n— FAMILIA",
+  "email.secondStepOn.subject": "Your second step is on",
+  "email.secondStepOn.body":
+    "The second step for signing in to FAMILIA is now on. We signed out your other devices.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
+  "email.secondStepOff.subject": "Your second step is off",
+  "email.secondStepOff.body":
+    "The second step for signing in to FAMILIA is now off. An email code is enough to sign in.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
+  "email.recoveryCodes.subject": "New recovery codes for your second step",
+  "email.recoveryCodes.body":
+    "Your FAMILIA account has new recovery codes. The old ones no longer work.\n\nIf this wasn't you, you can see where you're signed in, and sign out any device, here:\n{link}\n\n— FAMILIA",
   "email.noAccount.subject": "Signing in to FAMILIA",
   "email.noAccount.body":
     "There is no account for this email.\n\nIf you use FAMILIA with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— FAMILIA",

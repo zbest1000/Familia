@@ -17,6 +17,21 @@ export type SessionTokens = {
   accessTtlSeconds: number;
 };
 
+/** The emailed code was right. Next, ask for a code from the authenticator app. */
+export type SecondStepNeeded = { secondStep: true; challengeId: string };
+
+export type SecondStepStatus = {
+  on: boolean;
+  turnedOnAt: string | null;
+  recoveryCodesLeft: number;
+};
+
+/** How a signed-in person confirms that it is them. `totp` also takes a recovery code. */
+export type FreshAuthMethod = "totp" | "email";
+export type FreshAuthInput =
+  | { method: "totp"; code: string }
+  | { method: "email"; challengeId: string; code: string };
+
 /** The largest document that the API accepts. */
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 
@@ -50,6 +65,8 @@ export type FamiliaClientOptions = {
   baseUrl: string;
   /** Provider for the current bearer token (callable so we read latest). */
   getAuthToken?: () => string | null;
+  /** For phones: a random ID that stays the same, so that a new phone is noticed. */
+  getDeviceId?: () => string | null;
   /** Sent with every request. */
   headers?: Record<string, string>;
   /**
@@ -84,6 +101,8 @@ export class FamiliaClient {
           (request) => {
             const token = opts.getAuthToken?.();
             if (token) request.headers.set("Authorization", `Bearer ${token}`);
+            const deviceId = opts.getDeviceId?.();
+            if (deviceId) request.headers.set("X-Device-Id", deviceId);
             // Idempotency-Key on writes — see docs/13_API_STATE_MACHINES.md §6.
             const m = request.method.toUpperCase();
             if (m !== "GET" && m !== "HEAD") {
@@ -124,8 +143,13 @@ export class FamiliaClient {
     return this.http.post("auth/signin/start", { json: { email } }).json();
   }
 
-  async verifySignin(input: SigninVerifyInput): Promise<SessionTokens> {
+  async verifySignin(input: SigninVerifyInput): Promise<SessionTokens | SecondStepNeeded> {
     return this.http.post("auth/signin/verify", { json: withPlainCode(input) }).json();
+  }
+
+  /** The second step. `challengeId` is from SecondStepNeeded. */
+  async finishSignin(input: SigninVerifyInput): Promise<SessionTokens> {
+    return this.http.post("auth/signin/second-step", { json: withPlainCode(input) }).json();
   }
 
   async refresh(refreshToken: string): Promise<Omit<SessionTokens, "userId">> {
@@ -141,8 +165,12 @@ export class FamiliaClient {
     return this.http.post("web/auth/signup/verify", { json: withPlainCode(input) }).json();
   }
 
-  async webVerifySignin(input: SigninVerifyInput): Promise<{ userId: string }> {
+  async webVerifySignin(input: SigninVerifyInput): Promise<{ userId: string } | SecondStepNeeded> {
     return this.http.post("web/auth/signin/verify", { json: withPlainCode(input) }).json();
+  }
+
+  async webFinishSignin(input: SigninVerifyInput): Promise<{ userId: string }> {
+    return this.http.post("web/auth/signin/second-step", { json: withPlainCode(input) }).json();
   }
 
   async webSignout(): Promise<void> {
@@ -156,6 +184,44 @@ export class FamiliaClient {
 
   async revokeSession(id: string): Promise<void> {
     await this.http.delete(`auth/sessions/${id}`);
+  }
+
+  // ---- Second sign-in step ----
+  async secondStepStatus(): Promise<SecondStepStatus> {
+    return this.http.get("auth/totp").json();
+  }
+
+  /** Needs a fresh check. Does nothing until confirmSecondStep. */
+  async setUpSecondStep(): Promise<{ setupId: string; secret: string; uri: string }> {
+    return this.http.post("auth/totp/setup", { json: {} }).json();
+  }
+
+  /** Turns it on, and signs out everywhere else. The codes are never shown again. */
+  async confirmSecondStep(input: {
+    setupId: string;
+    code: string;
+  }): Promise<{ recoveryCodes: string[] }> {
+    return this.http.post("auth/totp/confirm", { json: withPlainCode(input) }).json();
+  }
+
+  /** Needs a fresh check. */
+  async newRecoveryCodes(): Promise<{ recoveryCodes: string[] }> {
+    return this.http.post("auth/totp/recovery-codes", { json: {} }).json();
+  }
+
+  /** Needs a fresh check. */
+  async turnOffSecondStep(): Promise<void> {
+    await this.http.delete("auth/totp");
+  }
+
+  // ---- Fresh checks: see freshAuthMethod ----
+  /** Emails a code, for the method `email`. */
+  async startFreshAuth(): Promise<StartChallengeResponse> {
+    return this.http.post("auth/fresh/start", { json: {} }).json();
+  }
+
+  async confirmFreshAuth(input: FreshAuthInput): Promise<void> {
+    await this.http.post("auth/fresh", { json: withPlainCode(input) });
   }
 
   // ---- Users ----
@@ -460,6 +526,39 @@ export async function isEmailUnavailable(err: unknown): Promise<boolean> {
   return hasStatus(err, 503) && (await errorCode(err.response)) === "email_unavailable";
 }
 
+/**
+ * How to confirm that it is them, if a request failed for lack of that. Then call
+ * confirmFreshAuth and send the request again. Null for any other failure.
+ */
+export async function freshAuthMethod(err: unknown): Promise<FreshAuthMethod | null> {
+  if (!hasStatus(err, 403)) return null;
+  const body = await errorBody(err.response);
+  if (body?.error !== "fresh_auth_required" || !Array.isArray(body.methods)) return null;
+  return body.methods.includes("totp") ? "totp" : "email";
+}
+
+/** Why a code from the authenticator app was refused. */
+export type SecondStepProblem =
+  | "wrong_code"
+  | "two_codes_needed"
+  | "sign_in_again"
+  | "setup_ended"
+  /** The request failed for another reason, such as no connection. */
+  | "unknown";
+
+/** For the texts `secondStep.problem.*` in @familia/copy. */
+export async function secondStepProblem(err: unknown): Promise<SecondStepProblem> {
+  if (!hasStatus(err, 400) && !hasStatus(err, 401)) return "unknown";
+  const known = ["wrong_code", "two_codes_needed", "sign_in_again", "setup_ended"] as const;
+  const code = await errorCode(err.response);
+  return known.find((problem) => problem === code) ?? "unknown";
+}
+
+/** True if a request failed because something changed meanwhile, on another device. */
+export function isConflict(err: unknown): boolean {
+  return hasStatus(err, 409);
+}
+
 /** True if a request failed because nobody is signed in. */
 export function isUnauthorized(err: unknown): boolean {
   return hasStatus(err, 401);
@@ -481,10 +580,16 @@ function hasStatus(err: unknown, status: number): err is HTTPError {
 
 /** The API's `error` code, or undefined if something else answered, such as a load balancer. */
 async function errorCode(response: Response): Promise<unknown> {
+  return (await errorBody(response))?.error;
+}
+
+async function errorBody(
+  response: Response,
+): Promise<{ error?: unknown; methods?: unknown } | null> {
   try {
-    return ((await response.clone().json()) as { error?: unknown } | null)?.error;
+    return (await response.clone().json()) as { error?: unknown; methods?: unknown } | null;
   } catch {
-    return undefined;
+    return null;
   }
 }
 

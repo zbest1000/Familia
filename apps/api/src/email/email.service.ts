@@ -5,11 +5,26 @@
 // of sent. The app does not start in production with it.
 
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { t } from "@familia/copy";
+import { type CopyKey, t } from "@familia/copy";
 import { Injectable, Logger, ServiceUnavailableException, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { mustBeSafe } from "../common/environment";
+import { webOrigins } from "../common/web-origins";
+
+export type SecondStepChange = "on" | "off" | "codes";
+
+const CODE_COPY = {
+  signup: ["email.signupCode.subject", "email.code.body"],
+  signin: ["email.signinCode.subject", "email.code.body"],
+  fresh: ["email.freshCode.subject", "email.freshCode.body"],
+} as const;
+
+const SECOND_STEP_COPY = {
+  on: ["email.secondStepOn.subject", "email.secondStepOn.body"],
+  off: ["email.secondStepOff.subject", "email.secondStepOff.body"],
+  codes: ["email.recoveryCodes.subject", "email.recoveryCodes.body"],
+} as const;
 
 type SendInput = {
   to: string;
@@ -38,6 +53,7 @@ export class EmailService implements OnModuleInit {
   private ses: SESv2Client | null = null;
   private fromAddress = "";
   private printCodes = false;
+  private sessionsLink = "";
 
   constructor(private readonly config: ConfigService) {}
 
@@ -47,6 +63,8 @@ export class EmailService implements OnModuleInit {
     if (live && this.printCodes) {
       throw new Error("Refusing to start: DEV_PRINT_OTP=1 writes sign-in codes to the logs");
     }
+
+    this.sessionsLink = `${webOrigins(this.config)[0]}/me/sessions`;
 
     const region = this.config.get<string>("SES_REGION", "");
     const accessKeyId = this.config.get<string>("AWS_ACCESS_KEY_ID", "");
@@ -96,19 +114,59 @@ export class EmailService implements OnModuleInit {
     }
   }
 
-  async sendOtp(args: { to: string; code: string; purpose: "signup" | "signin" }): Promise<void> {
+  async sendOtp(args: {
+    to: string;
+    code: string;
+    purpose: "signup" | "signin" | "fresh";
+  }): Promise<void> {
     if (this.printCodes) {
       this.log.warn(`[dev-otp] purpose=${args.purpose} code=${args.code}`);
       return;
     }
-    const subject =
-      args.purpose === "signup" ? "email.signupCode.subject" : "email.signinCode.subject";
+    const [subject, body] = CODE_COPY[args.purpose];
     await this.send({
       to: args.to,
       subject: t("en", subject),
       // In groups of four, which are easier to copy.
-      text: t("en", "email.code.body", { code: args.code.replace(/(.{4})(?=.{4})/g, "$1-") }),
+      text: t("en", body, {
+        code: args.code.replace(/(.{4})(?=.{4})/g, "$1-"),
+        link: this.sessionsLink,
+      }),
     });
+  }
+
+  /** Someone signed in on a device that this person has not used. Never throws. */
+  async notifyNewDevice(args: {
+    to: string;
+    timezone: string | null;
+    app: boolean;
+    browser: string | null;
+    system: string | null;
+  }): Promise<void> {
+    const what = args.app ? t("en", "sessions.app") : (args.browser ?? t("en", "sessions.browser"));
+    const device = args.system ? t("en", "sessions.deviceOn", { what, system: args.system }) : what;
+    await this.notify(args.to, "email.newDevice.subject", "email.newDevice.body", {
+      time: timeIn(args.timezone),
+      device,
+    });
+  }
+
+  /** The second sign-in step, or its recovery codes, changed. Never throws. */
+  async notifySecondStep(args: { to: string; change: SecondStepChange }): Promise<void> {
+    const [subject, body] = SECOND_STEP_COPY[args.change];
+    await this.notify(args.to, subject, body, {});
+  }
+
+  private async notify(
+    to: string,
+    subject: CopyKey,
+    body: CopyKey,
+    vars: Record<string, string>,
+  ): Promise<void> {
+    if (this.printCodes) return;
+    const text = t("en", body, { ...vars, link: this.sessionsLink });
+    // Already logged. What the message is about has happened, sent or not.
+    await this.send({ to, subject: t("en", subject), text }).catch(() => undefined);
   }
 
   /**
@@ -126,5 +184,24 @@ export class EmailService implements OnModuleInit {
       subject: t("en", "email.noAccount.subject"),
       text: t("en", "email.noAccount.body"),
     });
+  }
+}
+
+/** Now, on the person's clock if we know it, and always with the zone's name. */
+function timeIn(timezone: string | null): string {
+  const format = (timeZone: string) =>
+    new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+      timeZone,
+    }).format(new Date());
+  try {
+    return format(timezone ?? "UTC");
+  } catch {
+    return format("UTC"); // sign-up accepts any text as a time zone
   }
 }

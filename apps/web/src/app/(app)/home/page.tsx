@@ -113,6 +113,12 @@ export default function HomePage() {
         >
           {t("en", "sessions.title")}
         </a>
+        <a
+          href="/me/security"
+          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+        >
+          {t("en", "secondStep.title")}
+        </a>
       </nav>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">

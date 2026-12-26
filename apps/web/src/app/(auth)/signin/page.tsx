@@ -1,8 +1,8 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { SignInCode } from "@familia/domain";
-import { isEmailUnavailable } from "@familia/sdk";
+import { SecondStepCode, SignInCode } from "@familia/domain";
+import { isEmailUnavailable, secondStepProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
@@ -10,7 +10,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { safeNext } from "@/lib/safe-next";
 
-type Mode = "email" | "code";
+type Mode = "email" | "code" | "secondStep";
 
 export default function SignInPage() {
   return (
@@ -56,7 +56,13 @@ function SignInForm() {
     setError(null);
     setBusy(true);
     try {
-      await api.webVerifySignin({ challengeId, code });
+      const res = await api.webVerifySignin({ challengeId, code });
+      if ("secondStep" in res) {
+        setChallengeId(res.challengeId);
+        setCode("");
+        setMode("secondStep");
+        return;
+      }
       router.push(next);
     } catch {
       setError("That code didn't work. Try again, or request a new one.");
@@ -65,11 +71,41 @@ function SignInForm() {
     }
   }
 
+  async function onSubmitSecondStep(e: FormEvent) {
+    e.preventDefault();
+    if (!challengeId) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await api.webFinishSignin({ challengeId, code });
+      router.push(next);
+    } catch (err) {
+      const problem = await secondStepProblem(err);
+      if (problem === "sign_in_again") startAgain();
+      else setCode("");
+      setError(t("en", `secondStep.problem.${problem}`));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startAgain() {
+    setMode("email");
+    setCode("");
+    setChallengeId(null);
+    setError(null);
+  }
+
+  const secondStep = mode === "secondStep";
+  const codeComplete = (secondStep ? SecondStepCode : SignInCode).safeParse(code).success;
+
   return (
     <main className="mx-auto max-w-md px-4 py-16">
       <Heading level={1}>Welcome back</Heading>
       <Text emphasis="secondary" className="mt-2">
-        Enter the email you used to sign up. We&apos;ll send a one-time code.
+        {secondStep
+          ? t("en", "auth.secondStep.hint")
+          : "Enter the email you used to sign up. We'll send a one-time code."}
       </Text>
 
       {searchParams.get("reason") === "signed-out" ? (
@@ -104,9 +140,15 @@ function SignInForm() {
             </button>
           </form>
         ) : (
-          <form onSubmit={onSubmitCode} className="flex flex-col gap-3">
+          <form
+            key={mode}
+            onSubmit={secondStep ? onSubmitSecondStep : onSubmitCode}
+            className="flex flex-col gap-3"
+          >
             <label htmlFor="code" className="text-sm font-medium">
-              {t("en", "auth.codeSentTo", { email })}
+              {secondStep
+                ? t("en", "auth.secondStep.label")
+                : t("en", "auth.codeSentTo", { email })}
             </label>
             <input
               id="code"
@@ -118,31 +160,27 @@ function SignInForm() {
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-widest dark:border-zinc-700 dark:bg-zinc-900"
+              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide dark:border-zinc-700 dark:bg-zinc-900"
             />
             <button
               type="submit"
-              disabled={busy || !SignInCode.safeParse(code).success}
+              disabled={busy || !codeComplete}
               className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
             >
               {busy ? "Verifying…" : "Verify and sign in"}
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode("email");
-                setCode("");
-                setChallengeId(null);
-              }}
+              onClick={startAgain}
               className="mt-1 text-xs text-zinc-500 underline"
             >
-              Use a different email
+              {t("en", "auth.useAnotherEmail")}
             </button>
           </form>
         )}
 
         {error ? (
-          <Text emphasis="secondary" className="mt-3 text-sm text-red-600">
+          <Text role="alert" emphasis="secondary" className="mt-3 text-sm text-red-600">
             {error}
           </Text>
         ) : null}

@@ -32,10 +32,15 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 
 - No log line may contain an email address, code, token, email body or health content. The same goes for audit metadata. `tests/logging.test.ts` checks the main flows.
 - `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
-- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, `WEB_ORIGINS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each. See `.env.example`.
+- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each. See `.env.example`.
 - Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
 - After 30 wrong guesses for one address in a day, its codes have 12 characters instead of eight digits. No response may show this.
 - `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
+- `@RequireFreshAuth()` on a route of a controller with `AuthGuard` needs the person to have proved who they are in the last five minutes. Otherwise it answers 403 `fresh_auth_required`, with `methods` to say how to ask. Use it for anything that hands out a lot of data or changes how someone signs in.
+- With the second step on, the first step returns `{ secondStep: true, challengeId }` and no session. Everything that creates a session or changes the second step takes `lockPerson` first.
+- After 10 wrong codes from an authenticator app in a week, one code is no longer enough for that person: they enter two in a row, or a recovery code. Never lock the person out instead, because anyone who reads their email could cause it.
+- Nobody can turn off the second step for someone who lost both the app and the recovery codes. Do not do it by hand in the database without a way to be sure who is asking.
+- `X-Device-Id` and the `__Host-device` cookie only decide whether to send the new-device email. They never give access.
 - `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
 
 ## Resilience contract

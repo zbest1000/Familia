@@ -143,6 +143,8 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, profileId, role: secretOf(u), status: "active" };
     return (await owner.profileCoManager.create({ data })).id;
   },
+  RecoveryCode: async (u) =>
+    (await owner.recoveryCode.create({ data: { userId: u.userId, codeHash: secretOf(u) } })).id,
   Session: async (u) => {
     const data = { userId: u.userId, refreshTokenHash: secretOf(u), expiresAt: inOneHour() };
     return (await owner.session.create({ data })).id;
@@ -158,6 +160,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
       },
     });
     return extraction.id;
+  },
+  TotpCredential: async (u) => {
+    const data = { userId: u.userId, secretEnc: secretOf(u), confirmedAt: new Date() };
+    return (await owner.totpCredential.create({ data })).id;
   },
   User: async (u) => u.userId,
   VaultDocument: (u) => createDocument(u),
@@ -262,8 +268,10 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   Medication: "userId",
   Profile: "ownerUserId",
   ProfileCoManager: "userId",
+  RecoveryCode: "userId",
   Session: "userId",
   StagedExtraction: "documentId",
+  TotpCredential: "userId",
   User: "id",
   VaultDocument: "userId",
   WearableSample: "userId",
@@ -489,7 +497,9 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     deletes: BY_GRANT,
   },
   AuthChallenge: NOTHING,
+  RecoveryCode: NOTHING,
   Session: NOTHING,
+  TotpCredential: NOTHING,
   User: { deletesAll: BY_GRANT, deletes: BY_GRANT },
 };
 
@@ -533,9 +543,10 @@ describe("tables", () => {
     expect(await reachAsAnotherUser(model, connected)).toEqual(expectedReach(model, connected));
   });
 
-  // Proves that the tests above can fail. Two tables are left out: the app has no
-  // access to them, with or without row-level security.
-  it.each(MODELS.filter((m) => m !== "AuthChallenge" && m !== "Session"))(
+  // Proves that the tests above can fail. Tables that the app has no access to,
+  // with or without row-level security, are left out.
+  // eslint-disable-next-line security/detect-object-injection -- a fixed set of models
+  it.each(MODELS.filter((m) => NO_GRANT[m] !== NOTHING))(
     "%s: the check notices when row-level security is off",
     async (model) => {
       await owner.$executeRawUnsafe(`ALTER TABLE "${model}" DISABLE ROW LEVEL SECURITY`);
@@ -613,7 +624,12 @@ const QUERY_AND_BODY_ROUTES: Record<
   string,
   typeof NO_ID | ((a: TestUser, b: TestUser) => Promise<Response>)
 > = {
-  // The ID of a sign-in attempt, useless without its code. See sign-in.test.ts.
+  // The ID of a sign-in, a check or a setup, useless without its code. See
+  // sign-in.test.ts, totp.test.ts and fresh-auth.test.ts.
+  "POST /auth/signin/second-step": NO_ID,
+  "POST /web/auth/signin/second-step": NO_ID,
+  "POST /auth/totp/confirm": NO_ID,
+  "POST /auth/fresh": NO_ID,
   "POST /auth/signup/verify": NO_ID,
   "POST /auth/signin/verify": NO_ID,
   "POST /web/auth/signup/verify": NO_ID,

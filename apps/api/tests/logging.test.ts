@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createTestApp } from "./support/app";
 import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
+import { appCode } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -108,6 +109,29 @@ it("never logs the code, email body or a condition name", async () => {
       .send({ name: "Zebra-condition-2" })
       .expect(200);
 
+    // The second step: its secret, its codes and the new-device email.
+    const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);
+    const { body: on } = await post(
+      "/auth/totp/confirm",
+      { setupId: setup.setupId, code: appCode(setup.secret) },
+      bearer,
+    ).expect(200);
+    const signin = await post("/auth/signin/start", { email: EMAIL }).expect(200);
+    const first = await post("/auth/signin/verify", {
+      challengeId: signin.body.challengeId,
+      code: ses.lastCode(),
+    }).expect(200);
+    const [recovery = ""] = on.recoveryCodes as string[];
+    await post("/auth/signin/second-step", {
+      challengeId: first.body.challengeId,
+      code: recovery,
+    }).expect(200);
+    await vi.waitFor(() =>
+      expect(ses.requests.filter((r) => r.subject.includes("new device"))).toHaveLength(1),
+    );
+    secrets.push(setup.secret, setup.uri, ...(on.recoveryCodes as string[]));
+    secrets.push(...(on.recoveryCodes as string[]).map((c) => c.replaceAll("-", "")));
+
     await post("/auth/signin/start", { email: "zebra-nobody@example.com" }).expect(200);
     // The email service's error names the address.
     ses.reply = "reject";
@@ -127,6 +151,7 @@ it("never logs the code, email body or a condition name", async () => {
   for (const secret of secrets) expect(logs).not.toContain(secret);
 
   const audit = await owner.auditEntry.findMany();
+  for (const secret of secrets) expect(JSON.stringify(audit)).not.toContain(secret);
   expect(audit.length).toBeGreaterThan(3);
   expect(JSON.stringify(audit)).not.toMatch(/zebra/i);
   expect(audit.find((e) => e.eventType === "record.updated")?.metadata).toEqual({

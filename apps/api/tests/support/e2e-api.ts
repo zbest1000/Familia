@@ -16,8 +16,9 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { Queue } from "bullmq";
 
+import { appCode } from "./app-code";
 import { createTestDb } from "./db";
-import { startFakeSes } from "./fake-ses";
+import { emailedCode, startFakeSes } from "./fake-ses";
 
 async function main(): Promise<void> {
   const db = await createTestDb();
@@ -50,13 +51,38 @@ async function main(): Promise<void> {
       const email = url.searchParams.get("email") ?? "";
       if (url.pathname === "/code") {
         // As the person sees it in the email.
-        const text = ses.requests.filter((r) => r.to === email).at(-1)?.text ?? "";
-        return /^Your code is (\S+)\.$/m.exec(text)?.[1] ?? "";
+        const texts = ses.requests.filter((r) => r.to === email).map((r) => r.text);
+        return texts.map(emailedCode).filter(Boolean).at(-1) ?? "";
       }
       if (url.pathname === "/guessed") {
         // As after many wrong guesses: the next code is a long one.
         await owner.authChallenge.create({
           data: { email, codeHash: "", purpose: "signin", attempts: 30, expiresAt: new Date() },
+        });
+        return "";
+      }
+      if (url.pathname === "/app-code") {
+        // What their authenticator app shows now. Forgets which one was used last,
+        // so that a test does not have to wait for the next.
+        await owner.totpCredential.updateMany({
+          where: { user: { email } },
+          data: { lastUsedStep: null },
+        });
+        const secret = url.searchParams.get("secret") ?? "";
+        return appCode(secret, Number(url.searchParams.get("steps") ?? 0));
+      }
+      if (url.pathname === "/app-guessed") {
+        const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
+        await owner.authChallenge.create({
+          data: { userId, purpose: "second_step", attempts: 10, expiresAt: new Date() },
+        });
+        return "";
+      }
+      if (url.pathname === "/not-fresh") {
+        // As ten minutes after signing in.
+        await owner.session.updateMany({
+          where: { user: { email } },
+          data: { freshAuthAt: new Date(Date.now() - 10 * 60_000) },
         });
         return "";
       }

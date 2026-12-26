@@ -1,6 +1,6 @@
 // Request DTOs validated with zod.
 
-import { EmailAddress, SignInCode } from "@familia/domain";
+import { EmailAddress, SecondStepCode, SignInCode } from "@familia/domain";
 import { z } from "zod";
 
 export const StartChallengeDto = z.object({
@@ -26,6 +26,25 @@ export const VerifySigninDto = z.object({
   code: SignInCode,
 });
 export type VerifySigninDto = z.infer<typeof VerifySigninDto>;
+
+export const SecondStepDto = z.object({
+  challengeId: z.uuid(),
+  code: SecondStepCode,
+});
+export type SecondStepDto = z.infer<typeof SecondStepDto>;
+
+export const ConfirmTotpDto = z.object({
+  setupId: z.uuid(),
+  code: SecondStepCode,
+});
+export type ConfirmTotpDto = z.infer<typeof ConfirmTotpDto>;
+
+/** `totp` also takes a recovery code. */
+export const FreshAuthDto = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("totp"), code: SecondStepCode }),
+  z.object({ method: z.literal("email"), challengeId: z.uuid(), code: SignInCode }),
+]);
+export type FreshAuthDto = z.infer<typeof FreshAuthDto>;
 
 export const RefreshDto = z.object({
   refreshToken: z.string().min(20),

@@ -1,4 +1,4 @@
-// One-time codes for sign-up and sign-in. Never log a code or an email address.
+// One-time codes sent by email. Never log a code or an email address.
 
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 
@@ -20,7 +20,8 @@ const MAX_ATTEMPTS = 5; // for each code
 const MAX_SHORT_CODE_GUESSES_PER_DAY = 30;
 const LONG_CODE_LENGTH = 12;
 
-type Purpose = "signup" | "signin";
+/** `fresh`: a signed-in person confirms that it is them. */
+export type EmailCodePurpose = "signup" | "signin" | "fresh";
 
 @Injectable()
 export class OtpService implements OnModuleInit {
@@ -42,7 +43,7 @@ export class OtpService implements OnModuleInit {
    */
   async issue(args: {
     email: string;
-    purpose: Purpose;
+    purpose: EmailCodePurpose;
     ipAddress?: string | null;
   }): Promise<{ challengeId: string; code: string }> {
     const challengeId = randomUUID();
@@ -80,12 +81,13 @@ export class OtpService implements OnModuleInit {
   async verify(args: {
     challengeId: string;
     code: string;
-    purpose: Purpose;
+    purpose: EmailCodePurpose;
   }): Promise<{ email: string } | null> {
     return this.db.$transaction(
       async (tx) => {
         const challenge = await tx.authChallenge.findUnique({ where: { id: args.challengeId } });
-        if (!challenge?.email) return null;
+        // The other kind has no code here. See TotpService.
+        if (!challenge?.email || !challenge.codeHash) return null;
         const { email, codeHash } = challenge;
 
         // Held until the transaction ends. Read nothing that decides before it.

@@ -4,6 +4,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { useFreshAuth } from "@/lib/fresh-auth";
 
 export default function PacketPage() {
   const [reason, setReason] = useState("");
@@ -13,19 +14,24 @@ export default function PacketPage() {
   const [includeRecentEncounters, setIncludeRecentEncounters] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { withFreshAuth, freshAuthDialog } = useFreshAuth();
 
   async function onGenerate(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const blob = await api.generateDoctorPacket({
-        reason: reason.trim() || undefined,
-        includeMedications,
-        includeConditions,
-        includeAllergies,
-        includeRecentEncounters,
-      });
+      const made = await withFreshAuth(() =>
+        api.generateDoctorPacket({
+          reason: reason.trim() || undefined,
+          includeMedications,
+          includeConditions,
+          includeAllergies,
+          includeRecentEncounters,
+        }),
+      );
+      if (!made) return;
+      const blob = made.result;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -119,6 +125,7 @@ export default function PacketPage() {
           Each generation is logged in your audit trail.
         </Text>
       </Card>
+      {freshAuthDialog}
     </main>
   );
 }

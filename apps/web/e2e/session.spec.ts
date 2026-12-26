@@ -9,6 +9,9 @@ const EMAIL = "ada@example.com";
 const stored = (page: Page) =>
   page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
 
+/** What names the browser stays after signing out. The session does not. */
+const cookieNames = async (page: Page) => (await page.context().cookies()).map((c) => c.name);
+
 /** The addresses that the page goes to from now on, without repeats in a row. */
 function watchAddresses(page: Page): string[] {
   const seen: string[] = [];
@@ -32,14 +35,12 @@ test("stays signed in after the page is closed, with nothing in browser storage"
   });
   await signUp(page, EMAIL);
 
-  const [cookie] = await context.cookies();
-  expect(cookie).toMatchObject({
-    name: "__Host-session",
-    httpOnly: true,
-    secure: true,
-    sameSite: "Lax",
-    path: "/",
-  });
+  // The second one only names the browser, to notice a new one.
+  const cookies = await context.cookies();
+  expect(cookies.map((c) => c.name).sort()).toEqual(["__Host-device", "__Host-session"]);
+  for (const cookie of cookies) {
+    expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
+  }
   expect(await page.evaluate(() => document.cookie)).toBe("");
   expect(bodies).toHaveLength(1);
   expect(Object.keys(JSON.parse((await bodies[0]) ?? ""))).toEqual(["userId"]);
@@ -140,7 +141,7 @@ test("returns to sign-in once when the session is ended from another browser", a
   // Time for a loop to show itself.
   await page.waitForTimeout(1_000);
   expect(addresses).toEqual(["/health", "/signin"]);
-  expect(await page.context().cookies()).toEqual([]);
+  expect(await cookieNames(page)).toEqual(["__Host-device"]);
 
   // And afterwards to the page they wanted.
   await enterCode(page, await askForCode(page, EMAIL));
@@ -211,7 +212,7 @@ test("signing out ends the session, and Back does not show the page", async ({ p
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(`${WEB}/signin`);
   await expect(page.getByText("You've been signed out.")).toHaveCount(0);
-  expect(await page.context().cookies()).toEqual([]);
+  expect(await cookieNames(page)).toEqual(["__Host-device"]);
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByText("Hello, Ada")).toHaveCount(0);

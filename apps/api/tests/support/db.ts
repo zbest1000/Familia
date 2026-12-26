@@ -105,7 +105,13 @@ export async function createUser(
         email,
         firstName: "Test",
         ownedProfiles: { create: { kind: "self", displayName: "Test" } },
-        sessions: { create: { refreshTokenHash: refresh.hash, expiresAt: refresh.expiresAt } },
+        sessions: {
+          create: {
+            refreshTokenHash: refresh.hash,
+            expiresAt: refresh.expiresAt,
+            freshAuthAt: new Date(), // as after signing in
+          },
+        },
       },
       include: { ownedProfiles: true, sessions: true },
     }),

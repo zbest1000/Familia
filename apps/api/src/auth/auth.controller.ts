@@ -6,7 +6,14 @@ import { AUTH_RATE_LIMIT } from "../common/throttler.guard";
 
 import { AuthGuard, CurrentUser } from "./auth.guard";
 import { AuthService } from "./auth.service";
-import { RefreshDto, StartChallengeDto, VerifySigninDto, VerifySignupDto } from "./dto";
+import { appMeta } from "./device";
+import {
+  RefreshDto,
+  SecondStepDto,
+  StartChallengeDto,
+  VerifySigninDto,
+  VerifySignupDto,
+} from "./dto";
 
 import type { RequestUser } from "./auth.types";
 import type { Request } from "express";
@@ -27,7 +34,7 @@ export class AuthController {
   @HttpCode(200)
   async verifySignup(@Body() body: unknown, @Req() req: Request) {
     const dto = VerifySignupDto.parse(body);
-    return this.auth.completeSignup(dto, requestMeta(req));
+    return this.auth.completeSignup(dto, appMeta(req));
   }
 
   @Post("signin/start")
@@ -41,7 +48,13 @@ export class AuthController {
   @HttpCode(200)
   async verifySignin(@Body() body: unknown, @Req() req: Request) {
     const dto = VerifySigninDto.parse(body);
-    return this.auth.completeSignin(dto, requestMeta(req));
+    return this.auth.completeSignin(dto, appMeta(req));
+  }
+
+  @Post("signin/second-step")
+  @HttpCode(200)
+  async finishSignin(@Body() body: unknown, @Req() req: Request) {
+    return this.auth.finishSignin(SecondStepDto.parse(body), appMeta(req));
   }
 
   @Post("refresh")

@@ -16,9 +16,13 @@ export const test = base.extend({
   },
 });
 
-export async function control(path: string, email: string): Promise<string> {
-  const url = `http://localhost:${PORTS.control}/${path}?email=${encodeURIComponent(email)}`;
-  const res = await fetch(url);
+export async function control(
+  path: string,
+  email: string,
+  more: Record<string, string> = {},
+): Promise<string> {
+  const query = new URLSearchParams({ email, ...more });
+  const res = await fetch(`http://localhost:${PORTS.control}/${path}?${query}`);
   expect(res.ok).toBe(true);
   return res.text();
 }

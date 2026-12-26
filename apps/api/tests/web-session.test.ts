@@ -132,7 +132,8 @@ describe("signing in", () => {
       how === "signup" ? await signUp("new@example.com") : await verifyOnWeb("ada@example.com");
     const token = tokenOf(res);
 
-    expect(setCookies(res)).toHaveLength(1);
+    // The second names the browser and is no way in: see new-device.test.ts.
+    expect(setCookies(res).map((c) => c.split("=")[0])).toEqual([COOKIE, "__Host-device"]);
     const [, ...attributes] = (setCookies(res)[0] ?? "").split("; ");
     expectAttributes(attributes, 30 * 24 * 60 * 60);
     expect(Buffer.from(token, "base64url")).toHaveLength(32);
@@ -276,6 +277,7 @@ describe("requests from other sites", () => {
       "post /auth/signup/verify",
       "post /auth/signin/start",
       "post /auth/signin/verify",
+      "post /auth/signin/second-step",
       "post /auth/refresh",
     ];
     expect(routes).toEqual(expect.arrayContaining(open));
