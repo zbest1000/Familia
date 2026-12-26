@@ -4,24 +4,26 @@ import { t } from "@familia/copy";
 import { SignInCode } from "@familia/domain";
 import { isEmailUnavailable } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
 import { safeNext } from "@/lib/safe-next";
+import { EmptiedForm, goOnSignedIn } from "@/lib/session";
 
 type Mode = "details" | "code";
 
 export default function SignUpPage() {
   return (
     <Suspense fallback={null}>
-      <SignUpForm />
+      <EmptiedForm>
+        <SignUpForm />
+      </EmptiedForm>
     </Suspense>
   );
 }
 
 function SignUpForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeNext(searchParams.get("next"));
   const [mode, setMode] = useState<Mode>("details");
@@ -69,7 +71,7 @@ function SignUpForm() {
         dateOfBirth: dateOfBirth || undefined,
         timezone: tz,
       });
-      router.push(next);
+      goOnSignedIn(next);
     } catch {
       setError("That code didn't work, or an account with that email already exists.");
     } finally {

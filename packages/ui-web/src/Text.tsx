@@ -1,9 +1,10 @@
 import clsx from "clsx";
 
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, ReactNode, Ref } from "react";
 
 type HeadingProps = HTMLAttributes<HTMLHeadingElement> & {
   level?: 1 | 2 | 3;
+  ref?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 };
 

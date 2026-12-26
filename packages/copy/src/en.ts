@@ -247,6 +247,11 @@ export const en = {
     "If you don't know if you already pressed the button, open the link and press it again. That does no harm.",
   "undo.failed": "We couldn't tell if that worked. Try again in a moment.",
 
+  // In place of a page that was opened for someone who is not signed in any more.
+  "session.otherTitle": "Someone else is signed in on this browser now",
+  "session.other":
+    "So we closed this page. If something was typed here and not saved yet, it's gone. It wasn't saved for anyone else.",
+  "session.otherSignIn": "Sign in as yourself",
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
   "action.stillNoAnswer": "Still no answer. Try again in a moment.",
   "action.checking": "Checking…",

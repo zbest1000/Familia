@@ -8,7 +8,7 @@ import { expect, type Page } from "@playwright/test";
 import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
 
 import { startWeb, stopWeb } from "./own-web";
-import { signUp, test } from "./people";
+import { fromPage, signUp, test } from "./people";
 import { addRecords } from "./records";
 
 import type { ChildProcess } from "node:child_process";
@@ -115,9 +115,12 @@ test.describe("a page whose data can't be loaded", () => {
 
   test("the activity that is shown stays there when no more can be loaded", async ({ page }) => {
     await signUp(page, "more-fails@example.com");
-    await page.evaluate(async () => {
-      for (let i = 0; i < 52; i++) await fetch("/api/health/medications");
-    });
+    await page.evaluate(
+      async (headers) => {
+        for (let i = 0; i < 52; i++) await fetch("/api/health/medications", { headers });
+      },
+      await fromPage(page),
+    );
     await page.goto("/audit");
     const row = page.getByText("Your medications were viewed.").first();
     await expect(row).toBeVisible();

@@ -15,6 +15,15 @@ export { appCode, STEP_MS };
 
 export const FROM_PAGE = { "X-Requested-With": "familia", Origin: "http://localhost:3001" };
 
+/** The person that a browser's page was opened for, which it sends with each request. */
+export const PERSON_HEADER = "X-Familia-Person";
+const personOf = new Map<string, string>();
+/** The header for the person who got this session cookie. */
+export const pageOf = (cookie: string): Record<string, string> => {
+  const person = personOf.get(cookie);
+  return person ? { [PERSON_HEADER]: person } : {};
+};
+
 type Method = "get" | "post" | "patch" | "delete";
 /** A phone's access token, or a browser's session cookie. */
 export type Credential = { bearer: string } | { cookie: string };
@@ -52,7 +61,11 @@ export function signInFlow(app: INestApplication, ses: FakeSes) {
       .set("X-Forwarded-For", `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`)
       .set(headers);
     if (as && "bearer" in as) return req.set("Authorization", `Bearer ${as.bearer}`);
-    return as ? req.set(FROM_PAGE).set("Cookie", `__Host-session=${as.cookie}`) : req;
+    return as
+      ? req
+          .set({ ...FROM_PAGE, ...pageOf(as.cookie), ...headers })
+          .set("Cookie", `__Host-session=${as.cookie}`)
+      : req;
   }
 
   async function emailedCode(email: string) {
@@ -131,6 +144,7 @@ export function sessionCookie(res: request.Response): string {
   const cookie = cookiesOf(res).find((c) => c.startsWith("__Host-session="));
   const value = cookie?.split(";")[0]?.slice("__Host-session=".length);
   if (!value) throw new Error(`no session cookie: ${res.status} ${res.text}`);
+  personOf.set(value, res.body.userId as string);
   return value;
 }
 

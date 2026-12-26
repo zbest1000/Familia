@@ -3,12 +3,13 @@
 import { t } from "@familia/copy";
 import { isConflict, isNotFound, isUnauthorized } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api } from "@/lib/api";
 import { BloodQuestion, saidByBlood, type BloodAnswer } from "@/lib/blood-question";
 import { LoadFailed } from "@/lib/load-failed";
+import { WithOrWithoutSession } from "@/lib/session";
 
 import type { RelationshipType } from "@familia/domain";
 
@@ -25,8 +26,14 @@ function whatTheySay(relationship: RelationshipType): string {
 }
 
 export function AcceptInvite() {
+  return (
+    <WithOrWithoutSession>{(signedIn) => <Invitation signedIn={signedIn} />}</WithOrWithoutSession>
+  );
+}
+
+/** Starts afresh when someone signs in or out. */
+function Invitation({ signedIn }: { signedIn: boolean }) {
   const params = useParams<{ token: string }>();
-  const router = useRouter();
   const token = params.token;
 
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -34,8 +41,6 @@ export function AcceptInvite() {
   const [over, setOver] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Undefined until we know.
-  const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
   /** The invites that this person made. */
   const [mine, setMine] = useState<string[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -53,21 +58,19 @@ export function AcceptInvite() {
   useEffect(load, [load]);
 
   useEffect(() => {
+    if (!signedIn) return;
     api.listInvites().then(
-      (invites) => {
-        setSignedIn(true);
-        setMine(invites.map(({ id }) => id));
-      },
-      (err: unknown) => setSignedIn(isUnauthorized(err) ? false : undefined),
+      (invites) => setMine(invites.map(({ id }) => id)),
+      () => undefined, // The API refuses to accept one's own invite too.
     );
-  }, []);
+  }, [signedIn]);
 
   function goToSignIn() {
-    router.push(`/signin?next=${encodeURIComponent(`/accept/${token}`)}`);
+    window.location.assign(`/signin?next=${encodeURIComponent(`/accept/${token}`)}`);
   }
 
   async function answer(accepted: boolean) {
-    if (signedIn === false) return goToSignIn();
+    if (!signedIn) return goToSignIn();
     setBusy(true);
     setFailed(false);
     const biologicalLink = saidByBlood(blood);
@@ -79,8 +82,8 @@ export function AcceptInvite() {
       }
       setDone(accepted ? "accepted" : "declined");
     } catch (err) {
-      // To decline, they need no account.
-      if (isUnauthorized(err)) return accepted ? goToSignIn() : setSignedIn(false);
+      // Signed out meanwhile, and this page has started afresh.
+      if (isUnauthorized(err)) return accepted ? goToSignIn() : undefined;
       // Answered, cancelled or ended since the page was opened.
       if (isConflict(err) || isNotFound(err)) setOver(t("en", "invite.ended"));
       else setFailed(true);
@@ -169,7 +172,7 @@ export function AcceptInvite() {
           >
             {t("en", busy ? "invite.working" : "invite.accept")}
           </button>
-          {signedIn === false ? null : (
+          {!signedIn ? null : (
             <button
               disabled={busy}
               onClick={() => void answer(false)}
@@ -181,7 +184,7 @@ export function AcceptInvite() {
         </div>
       </Card>
 
-      {signedIn === false ? (
+      {!signedIn ? (
         <Text emphasis="secondary" className="mt-4 text-center text-sm">
           {t("en", "invite.signInFirst")} {t("en", "invite.declineSignedOut")}
         </Text>

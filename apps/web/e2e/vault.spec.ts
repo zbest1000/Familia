@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { signUp, test } from "./people";
+import { fromPage, signUp, test } from "./people";
 
 const MB = 1024 * 1024;
 const TOO_LARGE = "That file is too large. Files can be up to 25 MB.";
@@ -28,17 +28,16 @@ test("a document can have 25 MB, and a larger one gets one clear message", async
 
   // The API refuses it too, and so does the web server further up.
   const statuses = await page.evaluate(
-    async (sizes) => {
+    async ({ sizes, headers }) => {
       const all = [];
       for (const size of sizes) {
         const body = new FormData();
         body.append("file", new Blob([new Uint8Array(size)], { type: "application/pdf" }), "x.pdf");
-        const headers = { "X-Requested-With": "familia" };
         all.push((await fetch("/api/vault/documents", { method: "POST", headers, body })).status);
       }
       return all;
     },
-    [25 * MB + 1, 27 * MB],
+    { sizes: [25 * MB + 1, 27 * MB], headers: await fromPage(page) },
   );
   expect(statuses).toEqual([413, 413]);
 });

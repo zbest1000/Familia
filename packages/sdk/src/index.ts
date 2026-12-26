@@ -79,6 +79,13 @@ export type FamiliaClientOptions = {
   /** Sent with every request. */
   headers?: Record<string, string>;
   /**
+   * For browsers: the ID of the person that the page was opened for, once it is known.
+   * Tabs share a session, which may be someone else's by now. The API then refuses.
+   */
+  getPerson?: () => string | null;
+  /** Called when the API refused a request because someone else is signed in now. */
+  onOtherPerson?: () => void;
+  /**
    * Called for each 401 response. `sessionEnded` is true if a web session was
    * revoked or expired, and false if there was none.
    */
@@ -112,6 +119,8 @@ export class FamiliaClient {
             if (token) request.headers.set("Authorization", `Bearer ${token}`);
             const deviceId = opts.getDeviceId?.();
             if (deviceId) request.headers.set("X-Device-Id", deviceId);
+            const person = opts.getPerson?.();
+            if (person) request.headers.set("X-Familia-Person", person);
             // Idempotency-Key on writes — see docs/13_API_STATE_MACHINES.md §6.
             const m = request.method.toUpperCase();
             if (m !== "GET" && m !== "HEAD") {
@@ -123,8 +132,13 @@ export class FamiliaClient {
         ],
         afterResponse: [
           async (_request, _options, response) => {
-            if (response.status !== 401 || !opts.onUnauthorized) return;
-            opts.onUnauthorized({ sessionEnded: (await errorCode(response)) === "session_ended" });
+            if (response.status === 401 && opts.onUnauthorized) {
+              const sessionEnded = (await errorCode(response)) === "session_ended";
+              opts.onUnauthorized({ sessionEnded });
+            }
+            if (response.status === 409 && opts.onOtherPerson) {
+              if ((await errorCode(response)) === "other_person") opts.onOtherPerson();
+            }
           },
         ],
       },

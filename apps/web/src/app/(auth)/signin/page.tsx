@@ -4,25 +4,27 @@ import { t } from "@familia/copy";
 import { SecondStepCode, SignInCode } from "@familia/domain";
 import { isEmailUnavailable, secondStepProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
 import { useRefocus } from "@/lib/refocus";
 import { safeNext } from "@/lib/safe-next";
+import { EmptiedForm, goOnSignedIn } from "@/lib/session";
 
 type Mode = "email" | "code" | "secondStep";
 
 export default function SignInPage() {
   return (
     <Suspense fallback={null}>
-      <SignInForm />
+      <EmptiedForm>
+        <SignInForm />
+      </EmptiedForm>
     </Suspense>
   );
 }
 
 function SignInForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeNext(searchParams.get("next"));
   const [mode, setMode] = useState<Mode>("email");
@@ -66,7 +68,7 @@ function SignInForm() {
         setMode("secondStep");
         return;
       }
-      router.push(next);
+      goOnSignedIn(next);
     } catch {
       setError("That code didn't work. Try again, or request a new one.");
     } finally {
@@ -82,7 +84,7 @@ function SignInForm() {
     setBusy(true);
     try {
       await api.webFinishSignin({ challengeId, code });
-      router.push(next);
+      goOnSignedIn(next);
     } catch (err) {
       const problem = await secondStepProblem(err, code);
       if (problem === "sign_in_again") startAgain();

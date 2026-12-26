@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
 
-import { askForCode, control, enterCode, signIn, signUp, test } from "./people";
+import { askForCode, control, enterCode, fromPage, signIn, signUp, test } from "./people";
 
 const EMAIL = "ada@example.com";
 
@@ -29,9 +29,12 @@ test("stays signed in after the page is closed, with nothing in browser storage"
   page,
   context,
 }) => {
-  const bodies: Promise<string>[] = [];
-  page.on("response", (res) => {
-    if (res.url().includes("/api/web/auth/")) bodies.push(res.text());
+  const bodies: string[] = [];
+  // Read on the way: the page leaves as soon as it has the answer.
+  await page.route("**/api/web/auth/**", async (route) => {
+    const response = await route.fetch();
+    bodies.push(await response.text());
+    await route.fulfill({ response });
   });
   await signUp(page, EMAIL);
 
@@ -43,7 +46,7 @@ test("stays signed in after the page is closed, with nothing in browser storage"
   }
   expect(await page.evaluate(() => document.cookie)).toBe("");
   expect(bodies).toHaveLength(1);
-  expect(Object.keys(JSON.parse((await bodies[0]) ?? ""))).toEqual(["userId"]);
+  expect(Object.keys(JSON.parse(bodies[0] ?? ""))).toEqual(["userId"]);
   expect(await stored(page)).toEqual([]);
 
   await page.close();
@@ -160,20 +163,22 @@ test("an open page returns to sign-in at the next action, without a reload", asy
   const other = await browser.newPage();
   await signIn(other, EMAIL);
   await expect(other.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
-  const statuses = await other.evaluate(async () => {
-    const headers = { "X-Requested-With": "familia" };
-    const sessions = (await (await fetch("/api/auth/sessions")).json()) as {
-      id: string;
-      current: boolean;
-    }[];
-    const others = sessions.filter((s) => !s.current);
-    return Promise.all(
-      others.map(
-        async (s) =>
-          (await fetch(`/api/auth/sessions/${s.id}`, { method: "DELETE", headers })).status,
-      ),
-    );
-  });
+  const statuses = await other.evaluate(
+    async (headers) => {
+      const sessions = (await (await fetch("/api/auth/sessions", { headers })).json()) as {
+        id: string;
+        current: boolean;
+      }[];
+      const others = sessions.filter((s) => !s.current);
+      return Promise.all(
+        others.map(
+          async (s) =>
+            (await fetch(`/api/auth/sessions/${s.id}`, { method: "DELETE", headers })).status,
+        ),
+      );
+    },
+    await fromPage(other),
+  );
   expect(statuses.length).toBeGreaterThan(0);
   expect(new Set(statuses)).toEqual(new Set([204]));
   await other.close();

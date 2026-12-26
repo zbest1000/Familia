@@ -29,7 +29,8 @@ export default function PacketPage() {
           includeConditions,
         }),
       );
-      if (!made) return;
+      // Or this page is closed, because someone else may be signed in now.
+      if (!made || !area.current) return;
       const blob = made.result;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
