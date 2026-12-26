@@ -3,12 +3,12 @@
 import { z } from "zod";
 
 export const StartChallengeDto = z.object({
-  email: z.string().email(),
+  email: z.email(),
 });
 export type StartChallengeDto = z.infer<typeof StartChallengeDto>;
 
 export const VerifySignupDto = z.object({
-  challengeId: z.string().uuid(),
+  challengeId: z.uuid(),
   code: z.string().regex(/^\d{6}$/),
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100).optional(),
@@ -21,7 +21,7 @@ export const VerifySignupDto = z.object({
 export type VerifySignupDto = z.infer<typeof VerifySignupDto>;
 
 export const VerifySigninDto = z.object({
-  challengeId: z.string().uuid(),
+  challengeId: z.uuid(),
   code: z.string().regex(/^\d{6}$/),
 });
 export type VerifySigninDto = z.infer<typeof VerifySigninDto>;

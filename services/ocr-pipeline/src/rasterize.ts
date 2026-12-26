@@ -7,9 +7,7 @@
 // Dockerfile installs libcairo/libjpeg/libpango/libgif and canvas builds.
 //
 // Types are intentionally loose: canvas is an optional dep so its types
-// aren't guaranteed to be present at compile time, and pdfjs-dist's render
-// signature doesn't surface `canvasFactory` in its public typings even
-// though the runtime accepts it.
+// aren't guaranteed to be present at compile time.
 
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -104,15 +102,13 @@ export async function rasterizePdf(args: {
   data.set(args.buffer);
 
   const factoryInstance = new Factory();
-  const docOpts = {
+  const doc = await getDocument({
     data,
     isEvalSupported: false,
     useSystemFonts: false,
     disableFontFace: true,
-    canvasFactory: factoryInstance,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- canvasFactory is not in the pdfjs typings
-  } as any;
-  const doc = await getDocument(docOpts).promise;
+    CanvasFactory: Factory,
+  }).promise;
 
   const scale = args.scale ?? 2; // 2x produces ~150 DPI on letter — good for tesseract
   const maxPages = args.maxPages ?? 20; // hard cap; bigger docs are sliced
@@ -127,13 +123,7 @@ export async function rasterizePdf(args: {
         Math.ceil(viewport.width),
         Math.ceil(viewport.height),
       );
-      const renderOpts = {
-        canvasContext: canvasAndContext.context,
-        viewport,
-        canvasFactory: factoryInstance,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- canvasFactory is not in the pdfjs typings
-      } as any;
-      await page.render(renderOpts).promise;
+      await page.render({ canvasContext: canvasAndContext.context, viewport }).promise;
       const png = canvasAndContext.canvas.toBuffer("image/png") as Buffer;
       pages.push({
         pageNumber: i,

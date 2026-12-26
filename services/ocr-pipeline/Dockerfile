@@ -6,10 +6,10 @@
 # `pnpm deploy`.
 #
 # Stage 2 (runtime): slim Debian with only the runtime native libs (no
-# headers, no compiler) and the deployed subtree. Node 20 LTS.
+# headers, no compiler) and the deployed subtree. Node 22 LTS.
 
 # ───────────────────────── builder ─────────────────────────
-FROM node:20-bookworm AS builder
+FROM node:22-bookworm AS builder
 
 # canvas (and sharp, if we add it later) need these native libs
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -49,7 +49,7 @@ RUN pnpm --filter @familia/service-ocr-pipeline... build
 RUN pnpm --filter @familia/service-ocr-pipeline deploy --prod --legacy /deploy
 
 # ───────────────────────── runtime ─────────────────────────
-FROM node:20-bookworm-slim AS runtime
+FROM node:22-bookworm-slim AS runtime
 
 # Runtime native libs only (no -dev packages, no compiler)
 RUN apt-get update && apt-get install -y --no-install-recommends \

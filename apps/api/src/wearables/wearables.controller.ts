@@ -11,9 +11,9 @@ import type { Request } from "express";
 const Sample = z.object({
   source: z.enum(["apple_health", "google_health_connect", "fitbit", "garmin", "oura", "manual"]),
   metric: z.string().min(1).max(60),
-  value: z.number().finite(),
+  value: z.number(),
   unit: z.string().max(20).optional(),
-  capturedAt: z.string().datetime(),
+  capturedAt: z.iso.datetime(),
 });
 
 const IngestDto = z.object({

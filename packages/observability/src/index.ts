@@ -74,18 +74,14 @@ export function startObservability(opts?: {
     .filter(Boolean)
     .join(",");
 
-  // sdk options cast through `any`: NodeSDK's typing references the copy
-  // of @opentelemetry/sdk-metrics + auto-instrumentations it bundles,
-  // while we import from the top-level deps — TS sees two distinct (but
-  // structurally identical) types. Runtime is fine; this is purely a
-  // version-drift annoyance in OTel JS's monorepo packaging.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- duplicate OTel types, see above
-  const sdkConfig: any = {
+  const sdk = new NodeSDK({
     traceExporter: new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
-    metricReader: new PeriodicExportingMetricReader({
-      exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` }),
-      exportIntervalMillis: 60_000,
-    }),
+    metricReaders: [
+      new PeriodicExportingMetricReader({
+        exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` }),
+        exportIntervalMillis: 60_000,
+      }),
+    ],
     instrumentations: [
       getNodeAutoInstrumentations({
         // fs is noisy and rarely useful for app-level traces
@@ -99,8 +95,7 @@ export function startObservability(opts?: {
         },
       }),
     ],
-  };
-  const sdk = new NodeSDK(sdkConfig);
+  });
 
   sdk.start();
   sdkInstance = sdk;

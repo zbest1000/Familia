@@ -49,7 +49,7 @@ Familia/
 ## Local development
 
 ```bash
-# Prerequisites: Node 20+, pnpm 9+, Docker Desktop
+# Prerequisites: Node 22.15+, pnpm 9+, Docker Desktop
 
 pnpm install
 pnpm dev:up        # boots Postgres + Redis + LocalStack via docker-compose
@@ -65,7 +65,7 @@ pnpm dev:mobile    # starts Expo (mobile)
 | ------------ | ----------------------------------------------------------------- |
 | Mobile       | React Native (Expo, RN 0.74+), TypeScript                         |
 | Web          | Next.js 15 (App Router), React 19, TypeScript, Tailwind, Radix    |
-| Backend      | Node 20, NestJS, TypeScript, PostgreSQL via Prisma, Redis, BullMQ |
+| Backend      | Node 22, NestJS, TypeScript, PostgreSQL via Prisma, Redis, BullMQ |
 | Time-series  | TimescaleDB (Postgres extension)                                  |
 | Async        | BullMQ over Redis; outbox pattern                                 |
 | File storage | S3 with SSE-KMS (LocalStack in dev)                               |

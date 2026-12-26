@@ -5,7 +5,9 @@ const ApproxDate = z
   .regex(/^\d{4}(-\d{2}(-\d{2})?)?$/, "expected YYYY, YYYY-MM, or YYYY-MM-DD")
   .optional();
 
-export const NewMedicationDto = z.object({
+// The "active" default belongs to creation only. Zod applies defaults inside
+// `.partial()` too, so an update schema carrying it would reset the status.
+const MedicationFields = z.object({
   name: z.string().min(1).max(200),
   genericName: z.string().max(200).optional(),
   doseValue: z.number().nonnegative().optional(),
@@ -13,7 +15,7 @@ export const NewMedicationDto = z.object({
   doseText: z.string().max(60).optional(),
   route: z.string().max(40).optional(),
   frequencyText: z.string().max(120).optional(),
-  status: z.enum(["active", "paused", "completed", "unknown"]).default("active"),
+  status: z.enum(["active", "paused", "completed", "unknown"]),
   startDate: ApproxDate,
   stopDate: ApproxDate,
   prescriber: z.string().max(120).optional(),
@@ -21,24 +23,30 @@ export const NewMedicationDto = z.object({
   reason: z.string().max(300).optional(),
   notes: z.string().max(2000).optional(),
 });
+export const NewMedicationDto = MedicationFields.extend({
+  status: MedicationFields.shape.status.default("active"),
+});
 export type NewMedicationDto = z.infer<typeof NewMedicationDto>;
 
-export const UpdateMedicationDto = NewMedicationDto.partial();
+export const UpdateMedicationDto = MedicationFields.partial();
 export type UpdateMedicationDto = z.infer<typeof UpdateMedicationDto>;
 
-export const NewConditionDto = z.object({
+const ConditionFields = z.object({
   name: z.string().min(1).max(200),
   codeSystem: z.string().max(40).optional(),
   code: z.string().max(40).optional(),
-  status: z.enum(["active", "resolved", "in_remission", "unknown"]).default("active"),
+  status: z.enum(["active", "resolved", "in_remission", "unknown"]),
   onsetDate: ApproxDate,
   resolvedDate: ApproxDate,
   severity: z.enum(["mild", "moderate", "severe", "unknown"]).optional(),
   notes: z.string().max(2000).optional(),
 });
+export const NewConditionDto = ConditionFields.extend({
+  status: ConditionFields.shape.status.default("active"),
+});
 export type NewConditionDto = z.infer<typeof NewConditionDto>;
 
-export const UpdateConditionDto = NewConditionDto.partial();
+export const UpdateConditionDto = ConditionFields.partial();
 export type UpdateConditionDto = z.infer<typeof UpdateConditionDto>;
 
 // Approx date → DateTime parser. "2018" → 2018-01-01, "2018-06" → 2018-06-01.

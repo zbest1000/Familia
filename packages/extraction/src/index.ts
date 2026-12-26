@@ -18,7 +18,7 @@ export const ExtractedAnalyte = z.object({
   confidence: Confidence,
   sourceSpan: z
     .object({
-      page: z.number().int().min(1),
+      page: z.int().min(1),
       bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
     })
     .nullable(),

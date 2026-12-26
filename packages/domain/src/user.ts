@@ -6,7 +6,7 @@ export const SexAtBirth = z.enum(["female", "male", "intersex", "unknown", "pref
 
 export const User = z.object({
   id: Uuid,
-  email: z.string().email().nullable(),
+  email: z.email().nullable(),
   phone: z.string().nullable(),
   firstName: z.string().min(1),
   lastName: z.string().min(1).optional(),

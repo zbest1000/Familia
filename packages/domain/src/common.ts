@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-export const Uuid = z.string().uuid();
+export const Uuid = z.uuid();
 export type Uuid = z.infer<typeof Uuid>;
 
-export const Iso8601 = z.string().datetime({ offset: true });
+export const Iso8601 = z.iso.datetime({ offset: true });
 export type Iso8601 = z.infer<typeof Iso8601>;
 
 export const ApproxDate = z.object({

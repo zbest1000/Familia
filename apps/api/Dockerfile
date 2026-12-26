@@ -6,12 +6,12 @@
 # build the API and its workspace dependencies. Then `pnpm deploy` produces
 # a self-contained subtree with only what the API needs at runtime.
 #
-# Stage 2 (runtime): node:20-bookworm-slim with the deploy bundle plus
+# Stage 2 (runtime): node:22-bookworm-slim with the deploy bundle plus
 # OpenSSL for prisma's runtime engines. Migrations run as a separate
 # K8s Job (deploy/k8s/migrate-job.yaml), not at boot — the container
 # boots straight into the Nest server.
 
-FROM node:20-bookworm-slim AS base
+FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate

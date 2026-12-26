@@ -7,10 +7,10 @@ import { PrismaService } from "../common/prisma.service";
 
 export const NewCheckInDto = z.object({
   cadence: z.enum(["daily", "weekly", "monthly"]).default("daily"),
-  physical: z.number().int().min(1).max(10).optional(),
-  mental: z.number().int().min(1).max(10).optional(),
-  energy: z.number().int().min(1).max(10).optional(),
-  pain: z.number().int().min(1).max(10).optional(),
+  physical: z.int().min(1).max(10).optional(),
+  mental: z.int().min(1).max(10).optional(),
+  energy: z.int().min(1).max(10).optional(),
+  pain: z.int().min(1).max(10).optional(),
   symptoms: z.array(z.string().max(60)).max(40).default([]),
   freeText: z.string().max(2000).optional(),
 });

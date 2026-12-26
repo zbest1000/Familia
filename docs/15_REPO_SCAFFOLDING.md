@@ -120,7 +120,7 @@ Per [11_OPEN_QUESTIONS](11_OPEN_QUESTIONS.md) recommendations:
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Mobile                  | React Native (RN 0.74+), TypeScript, Expo (managed workflow for MVP)                                                    |
 | Web                     | Next.js 15, React 19, TypeScript, Tailwind, Radix UI / shadcn                                                           |
-| Backend                 | Node 20, NestJS, TypeScript, PostgreSQL via Prisma or Drizzle, Redis, BullMQ for jobs                                   |
+| Backend                 | Node 22, NestJS, TypeScript, PostgreSQL via Prisma or Drizzle, Redis, BullMQ for jobs                                   |
 | Time-series             | TimescaleDB (Postgres extension)                                                                                        |
 | File storage            | S3 with SSE-KMS                                                                                                         |
 | Auth                    | Self-hosted: NestJS modules with Argon2 + WebAuthn + TOTP. Avoid third-party auth providers in MVP for posture clarity. |

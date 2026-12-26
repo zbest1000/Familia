@@ -38,9 +38,9 @@ export const VaultDocument = z.object({
   // Object storage pointer (URL or key) â€” never the file bytes.
   storageKey: z.string(),
   contentType: z.string(),
-  sizeBytes: z.number().int().nonnegative(),
+  sizeBytes: z.int().nonnegative(),
   contentHash: z.string(), // sha-256 of the original file bytes â€” durability check
-  pageCount: z.number().int().nonnegative().nullable(),
+  pageCount: z.int().nonnegative().nullable(),
   capturedAt: Iso8601.nullable(),
   attachedEncounterId: Uuid.nullable(),
   source: RecordSource,

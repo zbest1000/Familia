@@ -88,7 +88,7 @@ export const FamilyInvite = z.object({
   state: InviteState,
   // Single-use, signed token â€” never store the actual signed string in plaintext.
   tokenHash: z.string(),
-  ttlSeconds: z.number().int().positive().default(600),
+  ttlSeconds: z.int().positive().default(600),
   createdAt: Iso8601,
   expiresAt: Iso8601,
   consumedAt: Iso8601.nullable(),

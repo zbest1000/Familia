@@ -8,7 +8,7 @@ import type { RequestUser } from "../auth/auth.types";
 
 const QueryDto = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  cursor: z.string().uuid().optional(),
+  cursor: z.uuid().optional(),
   eventType: z.string().optional(),
   scope: z.enum(["mine", "by_me"]).default("mine"),
 });

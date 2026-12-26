@@ -5,7 +5,7 @@
   "description": "FAMILIA — privacy-first family health intelligence platform",
   "packageManager": "pnpm@9.12.0",
   "engines": {
-    "node": ">=20.10.0",
+    "node": ">=22.15.0",
     "pnpm": ">=9.0.0"
   },
   "scripts": {
@@ -26,7 +26,7 @@
     "clean": "turbo run clean && rm -rf node_modules"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
+    "@types/node": "^22.15.0",
     "prettier": "^3.3.3",
     "turbo": "^2.2.3",
     "typescript": "^5.5.4"
