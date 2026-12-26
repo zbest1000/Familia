@@ -15,6 +15,7 @@ const importedFrom = {
 };
 
 const standardCode = {
+  // A URI, for example "http://snomed.info/sct".
   codeSystem: z.string().nullable().optional(),
   code: z.string().nullable().optional(),
 };
@@ -26,7 +27,7 @@ export const Condition = z.object({
   name: z.string(),
   codeSystem: z.string().nullable(),
   code: z.string().nullable(),
-  status: z.enum(["active", "resolved", "in_remission", "unknown"]),
+  status: z.enum(["active", "inactive", "resolved", "in_remission", "unknown"]),
   // "unconfirmed" is what a user reports; "unknown" is an import that did not say.
   verificationStatus: z
     .enum([
@@ -63,7 +64,8 @@ export const Medication = z.object({
   doseText: z.string().nullable(),
   route: z.string().nullable(),
   frequencyText: z.string().nullable(),
-  status: z.enum(["active", "paused", "completed", "unknown"]),
+  // "completed" ended as planned; "stopped" ended early, for good.
+  status: z.enum(["active", "paused", "completed", "stopped", "unknown"]),
   startDate: PartialDate,
   stopDate: PartialDate,
   prescriber: z.string().nullable(),

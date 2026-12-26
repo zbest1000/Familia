@@ -220,7 +220,7 @@ describe("elements that change what a record means", () => {
     );
   });
 
-  it.each(["not-taken", "stopped", "intended"] as const)("flags the status %s", (status) => {
+  it.each(["not-taken", "intended"] as const)("flags the status %s", (status) => {
     expect(fromFhirMedication({ ...medication, status }).losses).toContainEqual(
       review("MedicationStatement.status"),
     );
@@ -404,8 +404,8 @@ describe("a status whose words name another status", () => {
     {
       type: "Condition",
       field: "clinicalStatus",
-      // Recurrence, relapse and inactive are not kept, so they are always reviewed.
-      kept: ["active", "remission", "resolved"],
+      // Recurrence and relapse are not kept, so they are always reviewed.
+      kept: ["active", "inactive", "remission", "resolved"],
       ...listed(
         [
           ["active", "Active"],
@@ -566,7 +566,9 @@ describe("dose limits and warnings", () => {
     expect(statement("ServiceRequest/9")).toContainEqual(instruction);
   });
 
-  it("does not when the statement has a dose of its own", () => {
-    expect(statement("#rx", [dose])).toContainEqual({ ...instruction, kind: "dropped" });
+  it("does not when the statement has the same dose", () => {
+    const same = [{ text: "Two tablets" }];
+    expect(statement("#rx", same)).toContainEqual({ ...instruction, kind: "dropped" });
+    expect(statement("#rx", [dose])).toContainEqual(instruction);
   });
 });

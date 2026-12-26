@@ -55,6 +55,7 @@ describe("condition", () => {
 
   const statusOut = [
     ["active", "active"],
+    ["inactive", "inactive"],
     ["resolved", "resolved"],
     ["in_remission", "remission"],
     ["unknown", NONE],
@@ -67,7 +68,7 @@ describe("condition", () => {
     ["active", "active"],
     ["recurrence", "active"],
     ["relapse", "active"],
-    ["inactive", "unknown"],
+    ["inactive", "inactive"],
     ["remission", "in_remission"],
     ["resolved", "resolved"],
     ["not-a-code", "unknown"],
@@ -149,6 +150,7 @@ describe("medication", () => {
     ["active", "active"],
     ["paused", "on-hold"],
     ["completed", "completed"],
+    ["stopped", "stopped"],
     ["unknown", "unknown"],
   ] as const;
   it.each(statusOut)("exports status %s as %s", (status, code) => {
@@ -159,7 +161,7 @@ describe("medication", () => {
     ["completed", "completed"],
     ["entered-in-error", "unknown"],
     ["intended", "unknown"],
-    ["stopped", "unknown"],
+    ["stopped", "stopped"],
     ["on-hold", "paused"],
     ["unknown", "unknown"],
     ["not-taken", "unknown"],

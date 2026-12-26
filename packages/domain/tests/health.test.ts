@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { Allergy, Immunization, PartialDate, RECORD_LAYER } from "../src/index.js";
+import {
+  Allergy,
+  Immunization,
+  PartialDate,
+  RECORD_LAYER,
+  isPartialDateValue,
+} from "../src/index.js";
 
 describe("PartialDate", () => {
   it.each([
@@ -18,10 +24,31 @@ describe("PartialDate", () => {
     { value: "2019-13", precision: "month" },
     { value: "2019-02-29", precision: "day" },
     { value: "0000", precision: "year" },
+    { value: "0000-01-01", precision: "day" },
+    { value: "2019-04-31", precision: "day" },
+    { value: "2019-00", precision: "month" },
+    { value: "2019-6", precision: "month" },
+    { value: "2019-06-14T00:00:00Z", precision: "day" },
+    { value: "2019\n", precision: "year" },
+    { value: "-2019", precision: "year" },
+    // JavaScript reads this as the year 12019.
+    { value: "+012019-06", precision: "day" },
+    { value: "٢٠١٩", precision: "year" },
     { value: "around 2019", precision: "year" },
+    { value: "", precision: "year" },
   ])("rejects %o", (date) => {
     expect(PartialDate.safeParse(date).success).toBe(false);
   });
+
+  it.each(["year", "month", "day"] as const)(
+    "rejects an over-long %s by its length",
+    (precision) => {
+      const value = `2019-06-14${"0".repeat(1_000_000)}`;
+      expect(isPartialDateValue(value, precision)).toBe(false);
+      const { error } = PartialDate.safeParse({ value, precision });
+      expect(error?.issues.map((issue) => issue.code)).toContain("too_big");
+    },
+  );
 });
 
 describe("record defaults", () => {

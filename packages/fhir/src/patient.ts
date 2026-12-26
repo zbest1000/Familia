@@ -3,12 +3,12 @@ import {
   DATA_ABSENT_REASON_CODES,
   IS_US,
   assertResourceType,
+  castsDoubt,
   clean,
   cleanText,
   codeIn,
   conceptText,
   joinTexts,
-  namesAnother,
   originalText,
   readOriginalText,
   textConcept,
@@ -276,10 +276,12 @@ function readRecordedSex(extension: Extension): SexReading {
   if (!sex) return UNREADABLE;
   const own = toCode(SEX_WORDS, sex, "User.sexAtBirth");
   const known = Object.values(SEX_WORDS).flat();
+  // Every coding must give this same answer; one we do not map might not.
+  const isAgreed = answers.length === codings.length && answers.every((answer) => answer === sex);
   const isContradicted = [value?.text, ...codings.map((c) => c.display)].some((words) =>
-    namesAnother(words, own, known),
+    castsDoubt(words, own, known),
   );
-  return { sex, isDoubtful: isContradicted || answers.some((answer) => answer !== sex) };
+  return { sex, isDoubtful: isContradicted || !isAgreed };
 }
 
 function readConcept(extension: Extension, url: string): CodeableConcept | undefined {

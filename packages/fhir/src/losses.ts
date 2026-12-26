@@ -2,7 +2,7 @@
 // to FHIR and compares that with what came in, so anything the mapper ignored,
 // changed or did not understand is listed without the mapper having to know it.
 
-import { cleanText, inPlainWords, namesAnother } from "./elements.js";
+import { castsDoubt, cleanText, inPlainWords } from "./elements.js";
 
 import type { PatientRef } from "./elements.js";
 import type { CodeableConcept } from "fhir/r4";
@@ -15,8 +15,9 @@ export type MappingLoss = {
    * - changed: kept, but with less detail or a different value.
    * - missing: our record needs it and the resource does not have it.
    * - entered_in_error: the source has withdrawn this record.
-   * - needs_review: not kept, and able to change what the record means. A
-   *   person must look at the original before the record is used.
+   * - needs_review: something that can change what the record means was not kept,
+   *   contradicts another part, or is not there. A person must look at the
+   *   original before the record is used.
    */
   kind: "dropped" | "changed" | "missing" | "entered_in_error" | "needs_review";
 };
@@ -150,8 +151,8 @@ export function findLosses(
 
 /**
  * When a status code was kept, its version adds nothing, and neither does its
- * display or a text with the same words, in any language. Words that name a
- * different status contradict the code, so they still count.
+ * display or a text with the same words, in any language. Words that contradict
+ * or question the code still count.
  */
 function findRepeats(
   source: CodeableConcept | undefined,
@@ -165,7 +166,7 @@ function findRepeats(
   source?.coding?.forEach((coding, i) => {
     if (coding.system !== keptCode.system || coding.code !== keptCode.code) return;
     const contradicts = (words: string | undefined) =>
-      namesAnother(words, [keptCode.code ?? ""], statuses);
+      castsDoubt(words, [keptCode.code ?? ""], statuses);
     repeats.add(`${path}.coding[${i}].version`);
     repeats.add(`${path}.coding[${i}].userSelected`);
     if (!contradicts(coding.display)) repeats.add(`${path}.coding[${i}].display`);

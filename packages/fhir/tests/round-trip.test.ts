@@ -85,7 +85,9 @@ const conditions: fc.Arbitrary<Condition> = fc
   .record({
     name: text,
     // An entered-in-error record cannot carry a status; see mapping.test.ts.
-    status: fc.constantFrom(...(["active", "resolved", "in_remission", "unknown"] as const)),
+    status: fc.constantFrom(
+      ...(["active", "inactive", "resolved", "in_remission", "unknown"] as const),
+    ),
     verificationStatus: fc.constantFrom(
       ...([
         "unconfirmed",
@@ -113,7 +115,7 @@ const medications: fc.Arbitrary<Medication> = fc
     doseText: maybeText,
     route: maybeText,
     frequencyText: maybeText,
-    status: fc.constantFrom(...(["active", "paused", "completed", "unknown"] as const)),
+    status: fc.constantFrom(...(["active", "paused", "completed", "stopped", "unknown"] as const)),
     startDate: partialDate,
     stopDate: partialDate,
     prescriber: maybeText,

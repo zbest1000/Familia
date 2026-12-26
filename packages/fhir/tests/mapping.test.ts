@@ -53,7 +53,7 @@ describe("condition", () => {
     ["relapse", "active"],
     ["remission", "in_remission"],
     ["resolved", "resolved"],
-    ["inactive", "unknown"],
+    ["inactive", "inactive"],
     ["something-new", "unknown"],
     ["constructor", "unknown"],
   ])("FHIR status %s becomes %s", (code, status) => {
@@ -130,6 +130,7 @@ describe("medication", () => {
     ["active", "active"],
     ["paused", "on-hold"],
     ["completed", "completed"],
+    ["stopped", "stopped"],
     ["unknown", "unknown"],
   ] as const)("status %s becomes %s and back", (status, code) => {
     const resource = toFhirMedication({ ...fx.medication, status }, ref);
@@ -137,7 +138,7 @@ describe("medication", () => {
     expect(fromFhirMedication(resource).status).toBe(status);
   });
 
-  it.each(["stopped", "intended", "not-taken", "entered-in-error"] as const)(
+  it.each(["intended", "not-taken", "entered-in-error"] as const)(
     "FHIR status %s becomes unknown and is reported",
     (status) => {
       const imported = fromFhirMedication({ ...toFhirMedication(fx.medication, ref), status });

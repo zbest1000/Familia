@@ -31,17 +31,18 @@ const CATEGORY = "http://terminology.hl7.org/CodeSystem/condition-category";
 
 const STATUS_CODE: Record<Condition["status"], string | undefined> = {
   active: "active",
+  inactive: "inactive",
   resolved: "resolved",
   in_remission: "remission",
   unknown: undefined,
 };
 
-// FHIR defines recurrence and relapse as kinds of active. "Inactive" could mean
-// resolved or in remission, so it stays unknown.
+// FHIR defines recurrence and relapse as kinds of active.
 const STATUS_FROM_CODE: Record<string, Condition["status"]> = {
   active: "active",
   recurrence: "active",
   relapse: "active",
+  inactive: "inactive",
   remission: "in_remission",
   resolved: "resolved",
 };
@@ -80,7 +81,7 @@ const SEVERITY_FROM_CODE: Record<string, Severity> = {
   "24484000": "severe",
 };
 
-// FHIR allows an end date only on a condition that has ended. For any other
+// FHIR allows an end date only on a condition that is no longer active. For any other
 // status the date the user entered travels as a note, marked by its id.
 const RESOLVED_NOTE_ID = "resolved-date";
 const RESOLVED_NOTE_PREFIX = "Resolved date entered: ";
@@ -102,7 +103,7 @@ function build(input: ConditionInput, ref: PatientRef): FhirCondition {
     "Condition.verificationStatus",
   );
   const resolved = fromPartialDate(input.resolved);
-  const hasEnded = !isError && (input.status === "resolved" || input.status === "in_remission");
+  const hasEnded = !isError && ["inactive", "resolved", "in_remission"].includes(input.status);
   const notes: Annotation[] = toNotes(input.notes);
   if (resolved && !hasEnded) {
     notes.push({ id: RESOLVED_NOTE_ID, text: `${RESOLVED_NOTE_PREFIX}${resolved}` });

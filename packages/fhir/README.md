@@ -25,12 +25,14 @@ Every export needs a `region`: `toFhirCondition(record, { patientId, region })` 
 
 "International" does not claim any country's own profile. Imports read both forms.
 
+The API takes its region from one constant, `apps/api/src/health-records/fhir-region.ts`.
+
 ## Before an importer saves a record
 
 Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take those two off before saving: `const { losses, subjectReference, ...input } = fromFhirCondition(resource)`.
 
 1. **Compare `subjectReference`** with the patient being imported, for example `"Patient/123"`. This package cannot know who that is. Refuse the record if it differs, and hold it for a person if it is null. Servers may send a full URL, so resolve it first.
-2. **Hold a record with any `needs_review` loss** until a person has seen the original. Something that changes its meaning was not kept: a `modifierExtension` (we recognise none, so always hold these), `implicitRules`, a status code we could not keep, or words beside it that say something else, an extra dose or dosage, dose limits, rates and instructions, a dose given only in the prescription, "as needed" or the timing of a dose, a "less than" on a dose, a prescription that says "do not take" or is only a plan, a sex at birth that we do not know or that contradicts itself, text that says more than the fields, or a contained resource about another patient.
+2. **Hold a record with any `needs_review` loss** until a person has seen the original. Something that changes its meaning was not kept: a `modifierExtension` (we recognise none, so always hold these), `implicitRules`, a status code we could not keep, or words beside it that say something else, say no ("not", "no longer", "ruled out") or end in a question mark, an extra dose or dosage, a dosage without a dose, a dose that differs from the one in the prescription, dose limits, rates and instructions, a dose given only in the prescription, "as needed" or the timing of a dose, a "less than" on a dose, a prescription that says "do not take" or is only a plan, a sex at birth that we do not know, that contradicts itself or that has a second code we do not know, text that says more than the fields, or a contained resource about another patient.
 3. **Do not save a record with an `entered_in_error` loss** as a normal one. The source has withdrawn it.
 
 ## Rules
@@ -46,7 +48,7 @@ Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take 
 
 | Value                                                 | In FHIR                                                  |
 | ----------------------------------------------------- | -------------------------------------------------------- |
-| Condition resolved date, when the status is not ended | A note with the id `resolved-date`                       |
+| Condition resolved date, when still active or unknown | A note with the id `resolved-date`                       |
 | End date that is not certainly after the start date   | HL7 `originalText` extension on the period's end         |
 | Code system that is not a URI                         | HL7 `originalText` extension on the coding's system      |
 | Medication prescriber and pharmacy                    | Contained MedicationRequest and MedicationDispense       |
@@ -61,4 +63,9 @@ Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take 
 - Blank text comes back empty. Control characters and unusual spaces become plain spaces.
 - FHIR has no code for an allergy or vaccine whose status is unknown. Ours are exported with a data-absent-reason instead. The JSON schema accepts that; the HL7 validator reports an error. It happens only when an imported record had no usable status.
 - An allergy of type "other" has no FHIR category. It comes back as "other", with the category listed as missing.
+- A medication saved with no dose at all is marked `needs_review` when it comes back, as any other dosage without a dose.
 - Patient does not carry blood type, units, time zone or privacy settings.
+
+## HL7 validator
+
+CI runs HL7's own validator on two synthetic bundles, made by `tests/sample-bundles.ts`: `pnpm --filter @familia/fhir sample-bundles <folder>`. They hold every status and kind of date, except the two unknown statuses above. See the "FHIR validator" job in `.github/workflows/ci.yml` for the command.

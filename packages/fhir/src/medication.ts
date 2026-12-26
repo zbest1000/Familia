@@ -27,6 +27,8 @@ import type {
   CodeableConcept,
   Dosage,
   FhirResource,
+  MedicationDispense,
+  MedicationRequest,
   MedicationStatement,
   Reference,
 } from "fhir/r4";
@@ -37,15 +39,17 @@ const STATUS_CODE: Record<Medication["status"], MedicationStatement["status"]> =
   active: "active",
   paused: "on-hold",
   completed: "completed",
+  stopped: "stopped",
   unknown: "unknown",
 };
 
-// Stopped early, planned and not taken have no equivalent here yet, so they
+// Planned and not taken have no equivalent here yet, so they
 // become unknown and are reported as changed.
 const STATUS_FROM_CODE: Record<string, Medication["status"]> = {
   active: "active",
   "on-hold": "paused",
   completed: "completed",
+  stopped: "stopped",
   unknown: "unknown",
 };
 
@@ -192,20 +196,61 @@ export function fromFhirMedication(resource: MedicationStatement): Imported<Medi
     reasonCode: reasons,
     note: resource.note?.map((n) => n.text),
   });
-  // Then the prescription is the only place that says how to take it.
-  if (!resource.dosage?.length) {
-    resource.contained?.forEach((r, i) => {
-      if ("dosageInstruction" in r) {
-        const path = `MedicationStatement.contained[${i}].dosageInstruction`;
-        reportLoss(losses, path, "needs_review");
-      }
-    });
-  }
+  const dosages = resource.dosage ?? [];
+  dosages.forEach((d, i) => {
+    if (!hasDose(d)) reportLoss(losses, `MedicationStatement.dosage[${i}]`, "needs_review");
+  });
+  // Our record keeps the statement's dose. If a prescription inside says
+  // anything else, or is the only one to give a dose, a person has to decide.
+  resource.contained?.forEach((r, i) => {
+    const { dosageInstruction: instructions } = r as MedicationRequest | MedicationDispense;
+    if (instructions && !isSameDose(dosages, instructions)) {
+      const path = `MedicationStatement.contained[${i}].dosageInstruction`;
+      reportLoss(losses, path, "needs_review");
+    }
+  });
   if (!input.name) losses.push({ path: "MedicationStatement.medication", kind: "missing" });
   if (resource.status === "entered-in-error") {
     losses.push({ path: "MedicationStatement.status", kind: "entered_in_error" });
   }
   return { ...input, subjectReference: resource.subject?.reference ?? null, losses };
+}
+
+/** A text counts, because the user sees it. */
+function hasDose({ text, doseAndRate }: Dosage): boolean {
+  if (cleanText(text)) return true;
+  return (doseAndRate ?? []).some(
+    ({ doseQuantity, doseRange, rateQuantity, rateRange, rateRatio }) =>
+      doseQuantity?.value !== undefined ||
+      [doseRange, rateQuantity, rateRange, rateRatio].some((amount) => amount !== undefined),
+  );
+}
+
+// Strict on purpose: when in doubt, the doses differ and a person is asked.
+// Ranges and rates always need a review, so they are not compared.
+function isSameDose(ours: Dosage[], theirs: Dosage[]): boolean {
+  return (
+    ours.length === theirs.length &&
+    ours.every((dosage, i) => {
+      const other = theirs.at(i);
+      const [amounts, otherAmounts] = [amountsIn(dosage), amountsIn(other)];
+      const [text, otherText] = [comparableText(dosage), comparableText(other)];
+      const isOneSided = amounts !== "" && (text === "" || otherText === "");
+      return amounts === otherAmounts && (text === otherText || isOneSided);
+    })
+  );
+}
+
+function amountsIn(dosage: Dosage | undefined): string {
+  const amounts = (dosage?.doseAndRate ?? []).flatMap(({ doseQuantity: q }) =>
+    q ? [[q.value, q.comparator, q.unit ?? q.code, q.system, q.code]] : [],
+  );
+  return amounts.length > 0 ? JSON.stringify(amounts) : "";
+}
+
+// Punctuation stays: "1-2 tablets" is not "1/2 tablets".
+function comparableText(dosage: Dosage | undefined): string {
+  return (cleanText(dosage?.text) ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function findContained<T extends FhirResource["resourceType"]>(
