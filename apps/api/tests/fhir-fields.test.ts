@@ -247,13 +247,6 @@ describe("changing a part of a record", () => {
       { doseValue: 10, doseUnit: "mg" },
     ],
     [
-      "keeps the text when only a unit comes",
-      MEDICATIONS,
-      { doseText: "two tablets" },
-      { doseUnit: "mg" },
-      { doseText: "two tablets", doseUnit: "mg" },
-    ],
-    [
       "clears the text when a number comes with another unit",
       MEDICATIONS,
       { doseText: "10 mg", doseValue: 10, doseUnit: "mg" },
@@ -376,6 +369,145 @@ describe("changing a part of a record", () => {
     const { body } = await send("post", path, { name: "x", ...before }).expect(201);
     const changed = await send("patch", `${path}/${body.id}`, change).expect(200);
     expect(changed.body).toMatchObject(after);
+  });
+
+  describe("never leaves two doses that disagree, or none", () => {
+    const TEN_MG = { doseText: "10 mg", doseValue: 10, doseUnit: "mg" };
+    const doseOf = ({ doseText, doseValue, doseUnit }: Record<string, unknown>) => ({
+      doseText,
+      doseValue,
+      doseUnit,
+    });
+    const add = async (dose: object) =>
+      (await send("post", MEDICATIONS, { name: "Testol", ...dose }).expect(201)).body;
+
+    /** What a doctor reads in the packet, and another system in the export. */
+    async function asSent(id: string) {
+      const { body } = await send("get", `${MEDICATIONS}/${id}`).expect(200);
+      const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
+      let line: string | undefined;
+      try {
+        const name = `Testol ${id}`;
+        await owner.medication.update({ where: { id }, data: { name } });
+        await send("post", "/exports/doctor-packet", {}).expect(201);
+        line = text.mock.calls.map(([printed]) => printed).find((l) => l.startsWith(`• ${name}`));
+      } finally {
+        text.mockRestore();
+      }
+      const ref = { patientId: a.profileId, region: FHIR_REGION };
+      return {
+        pdf: line?.split("  ·  ").slice(1, -1),
+        fhir: toFhirMedication(body, ref).dosage?.[0],
+      };
+    }
+    const quantity = (value: number, unit: string) => [{ doseQuantity: { value, unit } }];
+
+    it.each<[string, object, object, object, string, object]>([
+      [
+        "10 mg, then only another unit",
+        TEN_MG,
+        { doseUnit: "g" },
+        { doseText: null, doseValue: 10, doseUnit: "g" },
+        "10 g",
+        { doseAndRate: quantity(10, "g") },
+      ],
+      [
+        "10 mg, then only another number",
+        TEN_MG,
+        { doseValue: 20 },
+        { doseText: null, doseValue: 20, doseUnit: "mg" },
+        "20 mg",
+        { doseAndRate: quantity(20, "mg") },
+      ],
+      [
+        "10 mg, then another unit with the old text",
+        TEN_MG,
+        { doseText: "10 mg", doseUnit: "g" },
+        { doseText: null, doseValue: 10, doseUnit: "g" },
+        "10 g",
+        { doseAndRate: quantity(10, "g") },
+      ],
+      [
+        "a number whose unit comes later",
+        { doseText: "ten", doseValue: 10 },
+        { doseUnit: "mg" },
+        { doseText: null, doseValue: 10, doseUnit: "mg" },
+        "10 mg",
+        { doseAndRate: quantity(10, "mg") },
+      ],
+      [
+        "a text, then a whole coded dose",
+        { doseText: "two tablets" },
+        { doseValue: 10, doseUnit: "mg" },
+        { doseText: null, doseValue: 10, doseUnit: "mg" },
+        "10 mg",
+        { doseAndRate: quantity(10, "mg") },
+      ],
+      [
+        "a text and a coded dose together",
+        TEN_MG,
+        { doseText: "two tablets", doseValue: 20, doseUnit: "mg" },
+        { doseText: "two tablets", doseValue: 20, doseUnit: "mg" },
+        "two tablets",
+        { text: "two tablets", doseAndRate: quantity(20, "mg") },
+      ],
+      [
+        "10 mg, then another text",
+        TEN_MG,
+        { doseText: "two tablets" },
+        { doseText: "two tablets", doseValue: null, doseUnit: null },
+        "two tablets",
+        { text: "two tablets" },
+      ],
+      [
+        "a text, then empty fields for the number's unit",
+        { doseText: "two tablets" },
+        { doseText: "two tablets", doseUnit: "", notes: "n" },
+        { doseText: "two tablets", doseValue: null },
+        "two tablets",
+        { text: "two tablets" },
+      ],
+    ])("%s", async (_what, before, change, after, pdf, fhir) => {
+      const { id } = await add(before);
+      const { body } = await send("patch", `${MEDICATIONS}/${id}`, change).expect(200);
+      expect(body).toMatchObject(after);
+      expect(await asSent(id)).toEqual({ pdf: [pdf], fhir });
+    });
+
+    it.each<[string, object, object, string]>([
+      ["a text and only a unit", { doseText: "two tablets" }, { doseUnit: "mg" }, "doseUnit"],
+      ["a text and only a number", { doseText: "two tablets" }, { doseValue: 10 }, "doseValue"],
+      ["no dose and only a unit", {}, { doseUnit: "mg" }, "doseUnit"],
+      ["a number and an empty unit", {}, { doseValue: 10, doseUnit: " " }, "doseValue"],
+      ["10 mg without its unit", TEN_MG, { doseUnit: "" }, "doseUnit"],
+      ["the only text made empty", { doseText: "two tablets" }, { doseText: " " }, "doseText"],
+    ])("refuses %s", async (_what, before, change, field) => {
+      const saved = await add(before);
+      const sent = { ...change, notes: "n" };
+      const { body } = await send("patch", `${MEDICATIONS}/${saved.id}`, sent).expect(400);
+      expect(body).toMatchObject({ error: "validation_error", issues: [{ path: [field] }] });
+      expect(body.issues).toHaveLength(1);
+      const { body: now } = await send("get", `${MEDICATIONS}/${saved.id}`).expect(200);
+      expect(now).toEqual(saved);
+    });
+
+    it("two changes at the same time", async () => {
+      const { id } = await add(TEN_MG);
+      const patch = (change: object) => send("patch", `${MEDICATIONS}/${id}`, change);
+      const unit = await owner.$transaction(async (tx) => {
+        // As a change of the text to "20 mg" that is not finished yet
+        await tx.medication.update({
+          where: { id },
+          data: { doseText: "20 mg", doseValue: null, doseUnit: null },
+        });
+        const waiting = patch({ doseUnit: "g" }).then((answer) => answer);
+        await new Promise((done) => setTimeout(done, 500));
+        return { waiting };
+      });
+      expect((await unit.waiting).status).toBe(400);
+      const { body } = await send("get", `${MEDICATIONS}/${id}`).expect(200);
+      expect(doseOf(body)).toEqual({ doseText: "20 mg", doseValue: null, doseUnit: null });
+    });
   });
 
   it("does not take a name that nobody can see", async () => {

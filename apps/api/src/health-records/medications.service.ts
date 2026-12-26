@@ -1,5 +1,6 @@
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ZodError } from "zod";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
@@ -109,6 +110,8 @@ export class MedicationsService {
 
   async update(id: string, dto: UpdateMedicationDto, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
+      // Another change at the same time waits, so that each knows what the other saved.
+      await tx.$queryRaw`SELECT 1 FROM "Medication" WHERE id = ${id} FOR UPDATE`;
       const existing = await tx.medication.findUnique({
         where: { id },
         select: {
@@ -138,9 +141,7 @@ export class MedicationsService {
             genericName: dto.genericName,
             codeSystem: dto.codeSystem,
             code: dto.code,
-            doseValue: dto.doseValue,
-            doseUnit: dto.doseUnit,
-            doseText: dto.doseText,
+            ...changedDose(dto, existing),
             route: dto.route,
             frequencyText: dto.frequencyText,
             status: dto.status,
@@ -257,7 +258,6 @@ function outdatedBy(dto: UpdateMedicationDto, existing: Existing) {
     ((newStatus === "completed" || newStatus === "stopped") && endWhenOver(existing.stopDate));
   return {
     ...(dto.name !== undefined && dto.name !== existing.name && { ...NO_CODE, genericName: null }),
-    ...outdatedDose(dto, existing),
     ...(outdatedEnd && {
       stopDate: outdatedEnd.date,
       stopDatePrecision: outdatedEnd.precision,
@@ -265,16 +265,38 @@ function outdatedBy(dto: UpdateMedicationDto, existing: Existing) {
   };
 }
 
-/** Never takes a dose away unless `dto` brings another one: a blank text or a unit is none. */
-function outdatedDose({ doseText, doseValue, doseUnit }: UpdateMedicationDto, existing: Existing) {
-  const isOtherText =
-    doseText !== undefined && isVisible(doseText) && doseText.trim() !== existing.doseText?.trim();
-  const isOtherNumber =
-    doseValue !== undefined &&
-    (doseValue !== existing.doseValue ||
-      (doseUnit !== undefined && doseUnit !== existing.doseUnit));
-  return {
-    ...(isOtherText && { doseValue: null, doseUnit: null }),
-    ...(isOtherNumber && { doseText: null }),
-  };
+type Dose = { doseText?: string | null; doseValue?: number | null; doseUnit?: string | null };
+
+/**
+ * What to save of the dose. A record never has a text and a coded dose that disagree,
+ * and never loses a dose unless another comes: both could reach a doctor. A text and a
+ * coded dose that come together are saved as they are.
+ */
+function changedDose(dto: UpdateMedicationDto, existing: Existing): Dose {
+  const { doseText, doseValue, doseUnit } = dto;
+  const text = visible(doseText);
+  if (text !== null && text !== visible(existing.doseText)) {
+    return { doseText, doseValue: doseValue ?? null, doseUnit: doseUnit ?? null };
+  }
+  const sent = { doseText, doseValue, doseUnit };
+  if (text !== null && doseValue !== undefined && visible(doseUnit) !== null) return sent;
+
+  const value = doseValue ?? existing.doseValue;
+  const unit = visible(doseUnit ?? existing.doseUnit);
+  const isCoded = value !== null && unit !== null;
+  if (value !== existing.doseValue || unit !== visible(existing.doseUnit)) {
+    if (!isCoded) {
+      throw refused(doseValue === undefined ? "doseUnit" : "doseValue", "send a number and a unit");
+    }
+    return { doseText: null, doseValue: value, doseUnit: unit };
+  }
+  if (doseText !== undefined && text === null && visible(existing.doseText) !== null && !isCoded) {
+    throw refused("doseText", "send another dose");
+  }
+  return sent;
 }
+
+const visible = (text: string | null | undefined) => (text && isVisible(text) ? text.trim() : null);
+
+const refused = (field: keyof Dose, message: string) =>
+  new ZodError([{ code: "custom", path: [field], message, input: undefined }]);
