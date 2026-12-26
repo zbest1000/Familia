@@ -1,3 +1,4 @@
+import { familyEnabled } from "@familia/domain";
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
@@ -12,6 +13,17 @@ const QueryDto = z.object({
   eventType: z.string().optional(),
   scope: z.enum(["mine", "by_me"]).default("mine"),
 });
+
+/**
+ * Whether nobody knows who did it: entered the wrong codes, or used the link in the
+ * email that turns the second step off, which needs no sign-in. The entry names the
+ * owner, because this login may write no other name, but the log must not say that it
+ * was them. "What I did" leaves it out after reading, so a page there can be shorter
+ * than the limit.
+ */
+const isByUnknown = ({ eventType, metadata }: AuditTrailEntry) =>
+  eventType === "security.second_step_guessed" ||
+  (eventType === "security.mfa_changed" && metadata.via === "undo_link");
 
 type AuditTrailEntry = {
   eventId: string;
@@ -45,6 +57,10 @@ export class AuditController {
    * an alert whose sender chose not to be identified. A null actorUserId on an
    * alert entry therefore means "hidden", not "system".
    *
+   * `byMe` says whether it was the user. If not, or if nobody knows, there is no IP
+   * address: it may be someone else's. With family features off, that is all:
+   * nobody else's ID is sent, not even for old entries about sharing.
+   *
    * Cursor-paginated by eventId. See docs/14 §11.
    */
   @Get()
@@ -60,9 +76,24 @@ export class AuditController {
     );
 
     const hasMore = rows.length > q.limit;
-    const items = hasMore ? rows.slice(0, q.limit) : rows;
-    const nextCursor = hasMore ? (items.at(-1)?.eventId ?? null) : null;
+    const entries = hasMore ? rows.slice(0, q.limit) : rows;
+    const nextCursor = hasMore ? (entries.at(-1)?.eventId ?? null) : null;
 
-    return { items, nextCursor };
+    const sharing = familyEnabled(process.env.FAMILY_ENABLED);
+    const items = entries.map((entry) => {
+      const { actorUserId, ...item } = entry;
+      const actor = isByUnknown(entry) ? null : actorUserId;
+      const byMe = actor === me.userId;
+      return {
+        ...item,
+        clientIp: byMe ? item.clientIp : null,
+        byMe,
+        ...(sharing ? { actorUserId: actor } : {}),
+      };
+    });
+    return {
+      items: q.scope === "by_me" ? items.filter((item) => item.byMe) : items,
+      nextCursor,
+    };
   }
 }

@@ -6,24 +6,29 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 
 ## What works now
 
-|                                                            | Website | Phone app |
-| ---------------------------------------------------------- | ------- | --------- |
-| Sign up and sign in with a code sent by email              | yes     | yes       |
-| See your current medications                               | yes     | yes       |
-| See your conditions                                        | yes     | no        |
-| Add conditions and medications                             | yes     | no        |
-| Mark a medication as completed                             | yes     | no        |
-| Daily check-in                                             | yes     | no        |
-| Upload documents, and have their text read by a worker     | yes     | no        |
-| Print a summary for a doctor (PDF)                         | yes     | no        |
-| Activity log: every time someone reads or changes them     | yes     | no        |
-| See where you are signed in, and sign out of other devices | yes     | no        |
+|                                                            | Website | Phone app   |
+| ---------------------------------------------------------- | ------- | ----------- |
+| Sign up and sign in with a code sent by email              | yes     | yes         |
+| Second sign-in step: a code from an authenticator app      | yes     | asks for it |
+| See your current medications                               | yes     | yes         |
+| See your conditions                                        | yes     | no          |
+| Add conditions and medications                             | yes     | no          |
+| Mark a medication as completed                             | yes     | no          |
+| Daily check-in                                             | yes     | no          |
+| Upload documents, and have their text read by a worker     | yes     | no          |
+| Print a summary for a doctor (PDF)                         | yes     | no          |
+| Activity log: every time someone reads or changes them     | yes     | no          |
+| See where you are signed in, and sign out of other devices | yes     | no          |
+
+The second step is optional. It is turned on, turned off and given new recovery codes on the website only, but the phone app asks for it too once it is on. A summary for a doctor also needs a new code when the last one is more than five minutes old.
 
 Family sharing (invites, relatives, alerts) is built but **off**. `FAMILY_ENABLED=1` turns it on, for the API, the web server and the notifier together. While it is off its API routes do not exist, `/family` and `/inbox` lead to the home page, invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again. Old entries about sharing stay in the activity log.
 
 ## What is not built
 
 - Exporting or deleting your account and all your data. Build both before anyone else uses the app.
+- Turning the second sign-in step on or off in the phone app.
+- A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
 - Correcting or deleting a record on the website. The only change it can make is to mark a medication as completed.
 - Allergies and visits. The database has tables for them, but nothing adds or shows them. The summary for a doctor says that it has no information about allergies.
 - Seeing your check-ins after you save them.
@@ -108,7 +113,9 @@ WORKER_DATABASE_URL=postgres://familia_worker_dev:familia@localhost:5432/familia
 
 After an upload, the Documents page says "Text read" once the worker is done. Load the page again to see it.
 
-With `DEV_PRINT_OTP=1`, as in the example file, the API prints sign-in codes instead of emailing them. Do not use Safari with a local website: it refuses the secure cookie over plain HTTP.
+To try the second sign-in step, first set `FIELD_KEYS` in `apps/api/.env`. Without it the API makes a new key at each start, and then nobody who turned the step on can sign in.
+
+With `DEV_PRINT_OTP=1`, as in the example file, the API prints its codes instead of emailing them, and sends no other email. So the email about a new device, and the ones about the second step with its undo link, never arrive. Do not use Safari with a local website: it refuses the secure cookie over plain HTTP.
 
 ## Checks
 
@@ -132,21 +139,21 @@ Each server reads its settings when it starts. Outside `NODE_ENV=development` an
 | `services/ocr-pipeline`            | `WORKER_DATABASE_URL`, `REDIS_URL`, `OCR_QUEUE_NAME`, `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LOCAL_STORAGE_ROOT`                                                                                                                                                                     |
 | `services/ingest`                  | `REDIS_URL`                                                                                                                                                                                                                                                                                                                           |
 | API, notifier and document worker  | optional tracing: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, `OTEL_LOG_LEVEL`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_NAMESPACE`, `POD_NAME`, `POD_NAMESPACE`, `NODE_NAME`. `OTEL_RESOURCE_ATTRIBUTES` is made from these, so a value of your own is replaced. Nothing is sent without an endpoint. |
-| `packages/crypto`                  | `FIELD_KEYS`, for encrypting single values. Nothing calls it yet.                                                                                                                                                                                                                                                                     |
+| `packages/crypto`                  | `FIELD_KEYS`, which the API reads: the keys that encrypt the secrets of authenticator apps. Needed in production. Losing them locks out everyone who uses the second step.                                                                                                                                                            |
 | `tools/seed`                       | `MIGRATION_DATABASE_URL`, `FAMILIA_SEED_OK`                                                                                                                                                                                                                                                                                           |
 | Phone app                          | `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `apps/mobile/app.json`                                                                                                                                                                                                                                                      |
 
 ## Built with
 
-| Layer        | Choice                                                                             |
-| ------------ | ---------------------------------------------------------------------------------- |
-| Phone app    | React Native (Expo), TypeScript                                                    |
-| Website      | Next.js 15 (App Router), React 19, TypeScript, Tailwind                            |
-| API          | Node 22, NestJS, PostgreSQL through Prisma, Redis, BullMQ                          |
-| Documents    | S3, or a local folder without it. Text is read with tesseract.js and PDF.js.       |
-| Signing in   | Emailed codes through Amazon SES. A cookie for browsers, bearer tokens for phones. |
-| Data privacy | Postgres row-level security, one restricted login per server, an activity log      |
-| CI           | GitHub Actions                                                                     |
+| Layer        | Choice                                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Phone app    | React Native (Expo), TypeScript                                                                                                         |
+| Website      | Next.js 15 (App Router), React 19, TypeScript, Tailwind                                                                                 |
+| API          | Node 22, NestJS, PostgreSQL through Prisma, Redis, BullMQ                                                                               |
+| Documents    | S3, or a local folder without it. Text is read with tesseract.js and PDF.js.                                                            |
+| Signing in   | Emailed codes through Amazon SES, and an authenticator app as an optional second step. A cookie for browsers, bearer tokens for phones. |
+| Data privacy | Postgres row-level security, one restricted login per server, an activity log                                                           |
+| CI           | GitHub Actions                                                                                                                          |
 
 If the document worker or the notifier is down, the app keeps working: uploads are saved and read later.
 

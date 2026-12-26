@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CheckInScreen } from "../src/screens/CheckInScreen";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { SignUpScreen } from "../src/screens/SignUpScreen";
@@ -8,7 +9,7 @@ import { SignUpScreen } from "../src/screens/SignUpScreen";
 import type { ReactElement, ReactNode } from "react";
 
 const { api, clearSession } = vi.hoisted(() => ({
-  api: { me: vi.fn(), listMedications: vi.fn() },
+  api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
   clearSession: vi.fn(async () => {}),
 }));
 vi.mock("../src/lib/api", () => ({ api, clearSession, setSession: vi.fn() }));
@@ -117,6 +118,30 @@ it("the family screen doesn't say that there are no relatives, which it doesn't 
   await show(<FamilyScreen />);
   expect(words()).toContain("You can see your family on the website.");
   expect(words()).not.toMatch(EMPTY);
+});
+
+describe("the check-in", () => {
+  const answers = () => api.submitCheckIn.mock.calls[0]?.[0];
+
+  it("saves no answer that the person did not give", async () => {
+    await show(<CheckInScreen />);
+    expect(words().match(/Not answered/g)).toHaveLength(4);
+    await press("Save check-in");
+    expect(answers()).toEqual({ cadence: "daily", symptoms: [] });
+  });
+
+  it("saves the ones that they gave, and an answer can be taken back", async () => {
+    await show(<CheckInScreen />);
+    const choose = async (label: string) =>
+      act(async () => shown.root.findByProps({ accessibilityLabel: label }).props.onPress());
+    await choose("Pain: 3 of 10");
+    await choose("Energy: 8 of 10");
+    await choose("Energy: 8 of 10");
+    expect(words()).toContain("3/10");
+    expect(words().match(/Not answered/g)).toHaveLength(3);
+    await press("Save check-in");
+    expect(answers()).toEqual({ cadence: "daily", pain: 3, symptoms: [] });
+  });
 });
 
 it("signing up promises the same as the website", async () => {

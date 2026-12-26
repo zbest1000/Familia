@@ -11,6 +11,8 @@ import { RecordMarks } from "@/lib/record-marks";
 
 import type { Condition, Medication } from "@familia/domain";
 
+const SEVERITIES = ["mild", "moderate", "severe"] as const;
+
 export default function HealthPage() {
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
@@ -21,12 +23,12 @@ export default function HealthPage() {
   const [showAddMed, setShowAddMed] = useState(false);
   const [medName, setMedName] = useState("");
   const [medDoseText, setMedDoseText] = useState("");
-  const [medFrequency, setMedFrequency] = useState("once daily");
+  const [medFrequency, setMedFrequency] = useState("");
   const [medReason, setMedReason] = useState("");
 
   const [showAddCondition, setShowAddCondition] = useState(false);
   const [condName, setCondName] = useState("");
-  const [condSeverity, setCondSeverity] = useState<"mild" | "moderate" | "severe">("mild");
+  const [condSeverity, setCondSeverity] = useState("");
 
   useEffect(() => {
     void refresh();
@@ -57,6 +59,7 @@ export default function HealthPage() {
       } as Partial<Medication>);
       setMedName("");
       setMedDoseText("");
+      setMedFrequency("");
       setMedReason("");
       setShowAddMed(false);
       await refresh();
@@ -72,10 +75,12 @@ export default function HealthPage() {
     try {
       await api.addCondition({
         name: condName.trim(),
-        severity: condSeverity,
+        // Undefined for "Not sure" too: neither says anything about the condition.
+        severity: SEVERITIES.find((severity) => severity === condSeverity),
         status: "active",
       } as Partial<Condition>);
       setCondName("");
+      setCondSeverity("");
       setShowAddCondition(false);
       await refresh();
     } catch {
@@ -129,7 +134,7 @@ export default function HealthPage() {
         Your medications and conditions.
       </Text>
       {error ? (
-        <Text role="alert" className="mt-4 text-sm text-red-600">
+        <Text role="alert" emphasis="error" className="mt-4 text-sm">
           {error}
         </Text>
       ) : null}
@@ -148,27 +153,43 @@ export default function HealthPage() {
 
         {showAddMed ? (
           <form onSubmit={onAddMed} className="mt-3 flex flex-col gap-2">
+            <label htmlFor="medication-name" className="text-sm font-medium">
+              {t("en", "health.name")}
+            </label>
             <input
-              placeholder="Name (e.g. Levothyroxine)"
+              id="medication-name"
+              placeholder="e.g. Levothyroxine"
               value={medName}
               onChange={(e) => setMedName(e.target.value)}
               required
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="medication-dose" className="text-sm font-medium">
+              {t("en", "health.dose")}
+            </label>
             <input
-              placeholder="Dose (e.g. 50 mcg)"
+              id="medication-dose"
+              placeholder="e.g. 50 mcg"
               value={medDoseText}
               onChange={(e) => setMedDoseText(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="medication-frequency" className="text-sm font-medium">
+              {t("en", "health.frequency")}
+            </label>
             <input
-              placeholder="Frequency (e.g. once daily)"
+              id="medication-frequency"
+              placeholder="e.g. once daily"
               value={medFrequency}
               onChange={(e) => setMedFrequency(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="medication-reason" className="text-sm font-medium">
+              {t("en", "health.reason")}
+            </label>
             <input
-              placeholder="Why (e.g. Hashimoto's)"
+              id="medication-reason"
+              placeholder="e.g. Hashimoto's"
               value={medReason}
               onChange={(e) => setMedReason(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
@@ -193,6 +214,9 @@ export default function HealthPage() {
                 <span>
                   {m.name}
                   {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
+                  {m.frequencyText ? (
+                    <span className="text-zinc-500"> · {m.frequencyText}</span>
+                  ) : null}
                   <RecordMarks record={m} />
                   {m.status !== "active" && m.status !== "unknown" ? (
                     <span className="ml-2 text-xs text-zinc-500">
@@ -228,21 +252,33 @@ export default function HealthPage() {
 
         {showAddCondition ? (
           <form onSubmit={onAddCondition} className="mt-3 flex flex-col gap-2">
+            <label htmlFor="condition-name" className="text-sm font-medium">
+              {t("en", "health.name")}
+            </label>
             <input
-              placeholder="Name (e.g. Hashimoto's thyroiditis)"
+              id="condition-name"
+              placeholder="e.g. Hashimoto's thyroiditis"
               value={condName}
               onChange={(e) => setCondName(e.target.value)}
               required
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <label htmlFor="condition-severity" className="text-sm font-medium">
+              {t("en", "health.severity")}
+            </label>
             <select
+              id="condition-severity"
               value={condSeverity}
-              onChange={(e) => setCondSeverity(e.target.value as "mild" | "moderate" | "severe")}
+              onChange={(e) => setCondSeverity(e.target.value)}
               className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             >
-              <option value="mild">Mild</option>
-              <option value="moderate">Moderate</option>
-              <option value="severe">Severe</option>
+              <option value="">{t("en", "health.severity.choose")}</option>
+              {SEVERITIES.map((severity) => (
+                <option key={severity} value={severity}>
+                  {t("en", `health.severity.${severity}`)}
+                </option>
+              ))}
+              <option value="notSure">{t("en", "health.severity.notSure")}</option>
             </select>
             <button
               type="submit"

@@ -19,11 +19,17 @@ interface FieldKey {
   key: Buffer;
 }
 
+/** Throws if FIELD_KEYS is missing or malformed. For checking it at startup. */
+export function assertFieldKeys(): void {
+  readKeys();
+}
+
 /**
  * Encrypts `plain`. `context` says where the value belongs (for example the
  * column and owner), so a value copied to another place will not decrypt.
  */
 export function encryptField(plain: string, context: string): string {
+  requireContext(context);
   const [current] = readKeys();
   const plainBytes = Buffer.from(plain, "utf8");
   if (plainBytes.toString("utf8") !== plain) {
@@ -44,6 +50,7 @@ export function encryptField(plain: string, context: string): string {
  * error, so callers cannot tell tampering, wrong context and wrong key apart.
  */
 export function decryptField(value: string, context: string): string {
+  requireContext(context);
   const keys = readKeys();
   const plain = tryDecrypt(value, context, keys);
   if (plain === null) throw new Error("Could not decrypt field");
@@ -67,6 +74,13 @@ function tryDecrypt(value: string, context: string, keys: FieldKey[]): string | 
     return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
   } catch {
     return null;
+  }
+}
+
+/** Without a context, a value would decrypt wherever someone copies it. */
+function requireContext(context: unknown): void {
+  if (typeof context !== "string" || !context.trim()) {
+    throw new Error("A context is required: say which column and owner");
   }
 }
 

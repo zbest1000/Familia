@@ -116,6 +116,37 @@ it("tells the phone app whether to show family features", async () => {
   expect((await withSetting("1", me)).body.familyEnabled).toBe(true);
 });
 
+it("says in the activity log whether it was the person, and never who else", async () => {
+  const entry = {
+    targetUserId: sender.userId,
+    metadata: {},
+    policyVersion: "test",
+    requestSource: "test",
+  };
+  await owner.auditEntry.createMany({
+    data: [
+      { ...entry, eventType: "invite.created", subjectId: "1", actorUserId: sender.userId },
+      { ...entry, eventType: "invite.accepted", subjectId: "2", actorUserId: relative.userId },
+      { ...entry, eventType: "comanager.removed", subjectId: "3", actorUserId: relative.userId },
+    ],
+  });
+  const log = (app: INestApplication) => send(app, "GET", "/audit", sender.bearer).expect(200);
+  const byMe = (res: Response) =>
+    Object.fromEntries(
+      (res.body.items as { eventType: string; byMe: boolean }[]).map((e) => [e.eventType, e.byMe]),
+    );
+  const expected = { "invite.created": true, "invite.accepted": false, "comanager.removed": false };
+
+  const off = await withSetting(undefined, log);
+  expect(byMe(off)).toEqual(expected);
+  expect(off.text).not.toContain(relative.userId);
+  expect(off.text).not.toContain("actorUserId");
+
+  const on = await withSetting("1", log);
+  expect(byMe(on)).toEqual(expected);
+  expect(on.text).toContain(relative.userId);
+});
+
 it("keeps what is there, and shows it again when the setting is back on", async () => {
   await owner.familyRelationship.create({
     data: { userId: sender.userId, relatedUserId: relative.userId, type: "cousin" },

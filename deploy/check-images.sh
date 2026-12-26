@@ -197,6 +197,7 @@ start api \
   --env REDIS_URL="$REDIS_URL" \
   --env JWT_SECRET="$SECRET" \
   --env OTP_SECRET="$SECRET" \
+  --env FIELD_KEYS="check:$(printf %s "$SECRET" | base64)" \
   --env WEB_PROXY_SECRET="$SECRET" \
   --env WEB_ORIGINS=http://localhost:3001 \
   --env SES_REGION=us-east-1 \

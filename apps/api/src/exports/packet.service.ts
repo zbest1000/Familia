@@ -197,7 +197,8 @@ export class PacketService {
     section(doc, "Active conditions", args.emptyLines.conditions);
     for (const c of args.conditions) {
       let line = `• ${c.name}`;
-      if (c.severity) line += `  ·  ${c.severity}`;
+      // Left out if it is not known, as on the website.
+      if (c.severity && c.severity !== "unknown") line += `  ·  ${c.severity}`;
       if (c.onsetDate) line += `  ·  onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`;
       line += marksOf(c);
       doc.fontSize(11).text(line);

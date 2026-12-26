@@ -17,6 +17,10 @@
 #   export REDIS_URL=rediss://...
 #   # 32+ random characters each, or the API and the web server do not start
 #   export JWT_SECRET=... OTP_SECRET=... WEB_PROXY_SECRET=...
+#   # Encrypts authenticator secrets. Keep it: without it they cannot be read.
+#   export FIELD_KEYS="k1:$(openssl rand -base64 32)"
+#   # Optional: family sharing for the API, web server and notifier. Off without it.
+#   export FAMILY_ENABLED=1
 #   # The API does not start without email, because sign-in needs it.
 #   export SES_REGION=... SES_FROM_ADDRESS=... AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
 #   docker compose -f docker-compose.app.yml up --build
@@ -36,6 +40,7 @@ services:
       REDIS_URL: ${REDIS_URL}
       JWT_SECRET: ${JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET}
+      FIELD_KEYS: ${FIELD_KEYS}
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
       # The API's port is published directly, with no proxy in front. The web
       # server does not count: it proves itself with WEB_PROXY_SECRET.

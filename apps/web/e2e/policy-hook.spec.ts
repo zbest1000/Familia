@@ -2,6 +2,7 @@
 // tests start servers in which it is late, broken or missing.
 
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 
 import { expect, test } from "@playwright/test";
@@ -109,6 +110,51 @@ test.describe("no page is served, whatever the visitor sends,", () => {
       }
     });
   }
+});
+
+/** The arguments of a command in package.json, without "node" at the start. */
+function commandOf(name: "dev" | "start"): string[] {
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<"dev" | "start", string>;
+  };
+  // eslint-disable-next-line security/detect-object-injection -- one of two fixed names
+  return scripts[name]
+    .replace(/-p \d+/, `-p ${PORTS.ownWeb}`)
+    .split(" ")
+    .slice(1);
+}
+
+test.describe("with NODE_ENV=development,", () => {
+  const policyFrom = async (args: string[]) => {
+    const env = {
+      ...ownWebEnv("http://127.0.0.1:1"),
+      NODE_ENV: "development" as const,
+    };
+    const web = spawn(process.execPath, args, { env, stdio: "ignore" });
+    try {
+      let policy: string | string[] | undefined;
+      await expect
+        .poll(async () => (policy = (await get("/signin"))?.res.headers[HEADER]), {
+          timeout: 15_000,
+        })
+        .toBeTruthy();
+      return String(policy);
+    } finally {
+      web.kill();
+      await new Promise((resolve) => web.once("exit", resolve));
+    }
+  };
+
+  test("the start command keeps the full policy", async () => {
+    expect(await policyFrom(commandOf("start"))).not.toContain("unsafe");
+  });
+
+  test("only the dev command allows what Next.js needs there", async () => {
+    // Its hook in a bare server, because `next dev` would write over the build.
+    const [flag = "", hook = ""] = commandOf("dev");
+    const server = `require("node:http").createServer((_, res) => res.end()).listen(${PORTS.ownWeb})`;
+    expect(await policyFrom([flag, hook, "-e", server])).toContain("'unsafe-eval'");
+  });
 });
 
 test("the server does not start without the hook", async () => {

@@ -10,7 +10,7 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 - Do not add a `middleware.ts`: with one, Next.js keeps a copy of every upload in memory. `preload.mjs` sets the policy as each request arrives instead.
 - Start the server with `node --import ./preload.mjs`, as the scripts and the image do, so that the first answer already has a policy. In production it does not start without it.
 - A document download is a link to the storage service, which the policy allows.
-- `next dev` allows `eval` and inline styles, because Next.js needs them there.
+- `pnpm dev` allows `eval` and inline styles, because Next.js needs them there. It loads `preload.mjs?dev`. Nothing else does, whatever `NODE_ENV` is.
 
 ## Family features
 
@@ -20,7 +20,10 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 
 - Pages call this site's own `/api`, and `src/app/api/[...path]/route.ts` forwards the routes listed in `src/lib/api-proxy.ts`. The browser never learns the API's address.
 - `API_INTERNAL_URL`, `WEB_PROXY_SECRET` and `TRUSTED_PROXY_HOPS` are read when the server starts (and `API_STALL_SECONDS` and `FAMILY_ENABLED`, which have defaults), so one build works everywhere. Production does not start if one is missing or wrong. See `.env.example`.
-- The session is an HttpOnly cookie. Keep nothing about it in browser storage. `RequireSession` guards every page under `(app)` and `(gated)` and handles sessions that end, so pages need no 401 handling.
+- The session is an HttpOnly cookie. Keep nothing about it in browser storage. `RequireSession` guards every page under `(app)` and `(gated)` and handles sessions that end, so pages need no 401 handling. It also empties a page that the browser keeps for the Back button, and checks again when it comes back.
+- For an action that the API guards with a fresh check, use `useFreshAuth` (`src/lib/fresh-auth.tsx`): it asks for a code and tries again.
+- The authenticator secret and the recovery codes stay in the memory of the page that shows them. Never store them, log them or put them in an address. After a failed request the change may have been made. So the page says how things are only from an answer or from a status that it loaded afterwards. With neither, it says that it does not know, and to keep every code that may work.
+- Buttons are disabled while they work, which drops the keyboard focus. Call `refocus` (`src/lib/refocus.ts`) afterwards.
 - The cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but Safari does not: use another browser for local work.
 
 ## Browser tests

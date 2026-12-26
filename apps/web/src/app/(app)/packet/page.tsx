@@ -5,6 +5,8 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { useFreshAuth } from "@/lib/fresh-auth";
+import { useRefocus } from "@/lib/refocus";
 
 export default function PacketPage() {
   const [reason, setReason] = useState("");
@@ -12,17 +14,23 @@ export default function PacketPage() {
   const [includeConditions, setIncludeConditions] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { withFreshAuth, freshAuthDialog } = useFreshAuth();
+  const { area, refocus } = useRefocus<HTMLButtonElement>();
 
   async function onGenerate(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const blob = await api.generateDoctorPacket({
-        reason: reason.trim() || undefined,
-        includeMedications,
-        includeConditions,
-      });
+      const made = await withFreshAuth(() =>
+        api.generateDoctorPacket({
+          reason: reason.trim() || undefined,
+          includeMedications,
+          includeConditions,
+        }),
+      );
+      if (!made) return;
+      const blob = made.result;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -35,6 +43,7 @@ export default function PacketPage() {
       setError("Couldn't generate the packet. Try again.");
     } finally {
       setBusy(false);
+      refocus(area.current);
     }
   }
 
@@ -82,12 +91,13 @@ export default function PacketPage() {
           </label>
 
           {error ? (
-            <Text emphasis="secondary" className="text-sm text-red-600">
+            <Text emphasis="error" className="text-sm">
               {error}
             </Text>
           ) : null}
 
           <button
+            ref={area}
             type="submit"
             disabled={busy}
             className="mt-2 rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
@@ -100,6 +110,7 @@ export default function PacketPage() {
           {t("en", "packet.logged")}
         </Text>
       </Card>
+      {freshAuthDialog}
     </main>
   );
 }

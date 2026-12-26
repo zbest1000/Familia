@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 
+import { assertFieldKeys } from "@familia/crypto";
+
 import type { ConfigService } from "@nestjs/config";
 
 const MIN_SECRET_LENGTH = 32;
@@ -25,4 +27,20 @@ export function secretSetting(config: ConfigService, name: string): string {
     );
   }
   return secret || randomBytes(32).toString("hex");
+}
+
+/**
+ * Checks FIELD_KEYS, with which @familia/crypto encrypts single values. In
+ * development, a key that is not set is random, and what it encrypted is lost
+ * when this restarts.
+ */
+export function checkFieldKeys(config: ConfigService): void {
+  if (!process.env.FIELD_KEYS && !mustBeSafe(config)) {
+    process.env.FIELD_KEYS = `dev:${randomBytes(32).toString("base64")}`;
+  }
+  try {
+    assertFieldKeys();
+  } catch (err) {
+    throw new Error(`Refusing to start: ${(err as Error).message}`);
+  }
 }

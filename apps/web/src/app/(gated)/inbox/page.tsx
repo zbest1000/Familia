@@ -83,7 +83,7 @@ export default function InboxPage() {
         Family health updates sent to you. Take what&apos;s useful, leave what isn&apos;t.
       </Text>
       {error ? (
-        <Text role="alert" className="mt-4 text-sm text-red-600">
+        <Text role="alert" emphasis="error" className="mt-4 text-sm">
           {error}
         </Text>
       ) : null}

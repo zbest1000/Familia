@@ -380,6 +380,37 @@ it("prints only the known part of a date in the doctor packet", async () => {
   }
 });
 
+it("prints nothing about what the person did not say", async () => {
+  const user = await createUser(db, "packet-not-said@example.com");
+  const send = (path: string, body: object) =>
+    request(app.getHttpServer())
+      .post(path)
+      .set("Authorization", `Bearer ${user.bearer}`)
+      .send(body)
+      .expect(201);
+  expect((await send("/health/medications", { name: "Testol" })).body.frequencyText).toBeNull();
+  await send("/health/medications", { name: "Testrin", frequencyText: "once daily" });
+  expect((await send("/health/conditions", { name: "Testitis" })).body.severity).toBeNull();
+  // What another system sends when it does not know. The word alone could be read
+  // as something about the condition itself.
+  await send("/health/conditions", { name: "Testemia", severity: "unknown" });
+  await send("/health/conditions", { name: "Testosis", severity: "mild" });
+  const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
+  try {
+    await send("/exports/doctor-packet", {});
+    const lines = text.mock.calls.map(([line]) => line).filter((line) => line.startsWith("•"));
+    expect(lines).toEqual([
+      "• Testol  ·  reported by patient",
+      "• Testrin  ·  once daily  ·  reported by patient",
+      "• Testemia  ·  reported by patient",
+      "• Testitis  ·  reported by patient",
+      "• Testosis  ·  mild  ·  reported by patient",
+    ]);
+  } finally {
+    text.mockRestore();
+  }
+});
+
 it("lists only what is current and not denied in the doctor packet, and no allergies or visits", async () => {
   const user = await createUser(db, "packet@example.com");
   const shared = { userId: user.userId, profileId: user.profileId, source: "fhir_import" };

@@ -1,5 +1,6 @@
 // The website with FAMILY_ENABLED off, which is the default, and on.
 
+import { en } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { FAMILY_WEB, WEB } from "../playwright.config";
@@ -68,6 +69,15 @@ test.describe("off", () => {
     await signUp(page, "alone@example.com");
     await addRecords(page);
     for (const path of paths) await check(path);
+  });
+
+  test("nothing about signing in says anything about them either", () => {
+    // Also what the pages show only at some step, or when something fails.
+    const texts = Object.entries(en).filter(([key]) =>
+      /^(auth|fresh|secondStep|undo|sessions?)\./.test(key),
+    );
+    expect(texts.length).toBeGreaterThan(100);
+    expect(texts.filter(([, text]) => FAMILY_WORDS.test(text))).toEqual([]);
   });
 
   test("/family and /inbox lead home, signed in or not", async ({ page }) => {

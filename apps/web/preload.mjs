@@ -41,6 +41,10 @@ const pagePolicy = (nonce, development) =>
     "frame-ancestors 'none'",
   ].join("; ");
 
+// Only the `dev` command loads this file as "./preload.mjs?dev". NODE_ENV would not
+// do: a server that people use can have it set to "development" by mistake.
+const development = new URL(import.meta.url).searchParams.has("dev");
+
 const proof = randomBytes(32).toString("hex");
 globalThis.familiaRequestProof = proof;
 
@@ -51,10 +55,7 @@ subscribe("http.server.request.start", (message) => {
     );
   request.headers[CONNECTION] = `${proof} ${request.socket.remoteAddress ?? ""}`;
 
-  const policy = pagePolicy(
-    randomBytes(16).toString("base64"),
-    process.env.NODE_ENV === "development",
-  );
+  const policy = pagePolicy(randomBytes(16).toString("base64"), development);
   // Replaces whatever the visitor sent, or they could choose the nonce.
   request.headers[POLICY] = policy;
   delete request.headers[POLICY_PROOF];

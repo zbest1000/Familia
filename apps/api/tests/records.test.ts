@@ -94,10 +94,14 @@ it("refuses to list another user's records and tells that user about the attempt
     expect(audit.body.items).toContainEqual(
       expect.objectContaining({
         subjectId: `${scope}:${a.userId}`,
-        actorUserId: b.userId,
+        byMe: false,
         toState: "deny",
       }),
     );
+    expect(audit.text).not.toContain(b.userId);
+    // The entry itself still says who it was.
+    const stored = { subjectId: `${scope}:${a.userId}`, actorUserId: b.userId, toState: "deny" };
+    expect(await owner.auditEntry.count({ where: stored })).toBe(1);
     await as(b, "get", `/health/${scope}?userId=00000000-0000-4000-8000-000000000000`).expect(404);
     await as(b, "get", `/health/${scope}?userId=nobody`).expect(404);
   }
