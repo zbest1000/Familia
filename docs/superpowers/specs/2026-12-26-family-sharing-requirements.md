@@ -10,7 +10,7 @@ Status: owner's requests of 2026-12-26 plus proposals. Not designed or approved 
 4. **Family is a feature in its own right and is not hidden** (later the same day). This replaces the decision to hide it until part 7.
 5. Onboarding lets a user create a family or join one, with a link or by scanning a code. **[call]** The code is a QR code that holds the same link. Joining and creating can both be skipped, and done later.
 6. **Joining a family connects the person to everyone in it** (owner). All members see each other's name and age, and nothing else until someone chooses to share it.
-7. **Teen accounts**, connected to a parent or guardian (owner).
+7. **Teen accounts**, connected to a parent or guardian (owner). A teen's journal, mood, cycle and sensitive records are private from the guardian by default (owner).
 
 ## Creating and joining a family (proposal, not approved)
 
@@ -30,7 +30,7 @@ This changes the approved design, which allows only people of 18 and over. Adult
 - **[call]** For ages 13 to 17. A child under 13 gets a profile that a parent manages, without a sign-in of their own, because US rules for children's online data (COPPA) are stricter there. Other countries set other ages, so the age is a setting per country.
 - **[call]** A teen account must be connected to at least one adult guardian, who confirms it from their own account. There can be two or more guardians with equal rights. The app records who confirmed and when. How a guardian proves to be one is open for the lawyer.
 - **[call]** The guardian sees a clear list of everyday care: conditions, medications, allergies, vaccines, visits, appointments and the emergency card, and gets the reminders that the teen lets through.
-- **[call]** Private by default, and shown to the teen as private: the journal, mood, cycle, and everything sensitive, such as sexual and mental health. The guardian is told in general terms that a teen has a private area, never that something is in it. Many US states let teens consent to some of this care themselves and limit what a parent may see. The rules differ by state and must be reviewed.
+- Private by default (owner's decision), and shown to the teen as private: the journal, mood, cycle, and everything sensitive, such as sexual and mental health. The guardian is told in general terms that a teen has a private area, never that something is in it. Many US states let teens consent to some of this care themselves and limit what a parent may see. The rules differ by state and must be reviewed.
 - The teen always sees what each guardian can see, and who opened it. A guardian cannot sign in as the teen, read private items, or change these limits unseen.
 - **[call]** A teen's warning signs in the app show help for the teen, such as crisis lines. Whether a guardian is ever told is a clinical and legal question and is not decided by the app until it is answered.
 - At 18, or the age of adulthood in the country, guardian access ends by itself after a notice to both. The record belongs to the new adult, who can choose to share again.
