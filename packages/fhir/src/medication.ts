@@ -16,7 +16,7 @@ import {
   toMeta,
   toNotes,
 } from "./elements.js";
-import { findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses } from "./losses.js";
 import { isUserReported } from "./record.js";
 
 import type { PatientRef } from "./elements.js";
@@ -50,14 +50,15 @@ const STATUS_FROM_CODE: Record<string, Medication["status"]> = {
 };
 
 export function toFhirMedication(record: Medication, ref: PatientRef): MedicationStatement {
+  const isReported = isUserReported(record.source);
   return clean({
-    ...build(record, ref),
+    ...build(record, ref, isReported),
     id: record.id,
-    informationSource: isUserReported(record.source) ? patientReference(ref) : undefined,
+    informationSource: isReported ? patientReference(ref) : undefined,
   });
 }
 
-function build(input: MedicationInput, ref: PatientRef): MedicationStatement {
+function build(input: MedicationInput, ref: PatientRef, isReported = false): MedicationStatement {
   const subject = patientReference(ref);
   const medication = toCodedConcept(input);
   const genericName = cleanText(input.genericName);
@@ -75,6 +76,8 @@ function build(input: MedicationInput, ref: PatientRef): MedicationStatement {
       id: "prescription",
       status: "unknown",
       intent: "order",
+      // The user told us about this prescription; we have not seen it.
+      reportedBoolean: isReported || undefined,
       medicationCodeableConcept: toCodedConcept(input),
       subject,
       requester: { display: prescriber },
@@ -93,7 +96,7 @@ function build(input: MedicationInput, ref: PatientRef): MedicationStatement {
 
   return clean<MedicationStatement>({
     resourceType: "MedicationStatement",
-    meta: toMeta(input.sensitivity),
+    meta: toMeta(input.sensitivity, ref.region),
     contained,
     basedOn: prescriber ? [{ reference: "#prescription" }] : undefined,
     status: toCode(STATUS_CODE, input.status, "Medication.status"),
@@ -182,16 +185,18 @@ export function fromFhirMedication(resource: MedicationStatement): Imported<Medi
     notes: fromNotes(resource.note),
   };
 
-  const losses: MappingLoss[] = findLosses(resource, build(input, { patientId: "" }), [
-    input.name,
-    ...reasons.map((r) => r ?? undefined),
-    ...(resource.note?.map((n) => n.text) ?? []),
-  ]);
+  const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF), {
+    medicationCodeableConcept: [input.name],
+    medicationReference: [input.name],
+    contained: [input.name],
+    reasonCode: reasons,
+    note: resource.note?.map((n) => n.text),
+  });
   if (!input.name) losses.push({ path: "MedicationStatement.medication", kind: "missing" });
   if (resource.status === "entered-in-error") {
     losses.push({ path: "MedicationStatement.status", kind: "entered_in_error" });
   }
-  return { ...input, losses };
+  return { ...input, subjectReference: resource.subject?.reference ?? null, losses };
 }
 
 function findContained<T extends FhirResource["resourceType"]>(

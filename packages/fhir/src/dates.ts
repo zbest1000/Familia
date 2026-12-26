@@ -8,6 +8,7 @@ import { originalText, readOriginalText } from "./elements.js";
 import type { PartialDate, VisitTimePrecision } from "@familia/domain";
 import type { Period } from "fhir/r4";
 
+// eslint-disable-next-line security/detect-unsafe-regex -- anchored, and no part can match in two ways
 const INSTANT = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 const PRECISION_BY_LENGTH = new Map<number, "year" | "month" | "day">([
@@ -15,6 +16,10 @@ const PRECISION_BY_LENGTH = new Map<number, "year" | "month" | "day">([
   [7, "month"],
   [10, "day"],
 ]);
+
+const LENGTH_BY_PRECISION = new Map<VisitTimePrecision, number>(
+  [...PRECISION_BY_LENGTH].map(([length, precision]) => [precision, length]),
+);
 
 function isInstant(value: string): boolean {
   return (
@@ -40,28 +45,37 @@ export function toPartialDate(value: string | undefined): PartialDate {
   return precision && isPartialDateValue(date, precision) ? { value: date, precision } : null;
 }
 
-/** A stored timestamp as a FHIR dateTime. */
+/** A stored timestamp as a FHIR dateTime, exactly as written. */
 export function fromTimestamp(value: string): string {
-  if (isInstant(value)) return value;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) throw new RangeError("invalid timestamp");
-  return parsed.toISOString();
+  if (!isInstant(value)) throw new RangeError("not a full timestamp with a time zone");
+  return value;
 }
 
 export function toTimestamp(value: string | undefined): string | null {
   return value && isInstant(value) ? value : null;
 }
 
-const VISIT_TIME_LENGTH = { year: 4, month: 7, day: 10 };
-
+/**
+ * A visit time known only to the year, month or day is stored as midnight UTC
+ * on the first day of it. Anything else is refused: reading it in another time
+ * zone could move the visit to a different day or year.
+ */
 export function fromVisitTime(
   value: string | null,
   precision: VisitTimePrecision,
 ): string | undefined {
   if (!value) return undefined;
-  const timestamp = fromTimestamp(value);
-  if (precision === "time") return timestamp;
-  return new Date(timestamp).toISOString().slice(0, VISIT_TIME_LENGTH[precision]);
+  if (precision === "time") return fromTimestamp(value);
+  const date = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/.exec(value)?.[1] ?? "";
+  const known = date.slice(0, LENGTH_BY_PRECISION.get(precision));
+  if (!isPartialDateValue(known, precision) || firstDayOf(known) !== date) {
+    throw new RangeError("visit time does not match its precision");
+  }
+  return known;
+}
+
+function firstDayOf(partialDate: string): string {
+  return `${partialDate}-01-01`.slice(0, 10);
 }
 
 export function toVisitTime(value: string | undefined): {
@@ -72,8 +86,7 @@ export function toVisitTime(value: string | undefined): {
   if (timestamp) return { value: timestamp, precision: "time" };
   const date = toPartialDate(value);
   if (!date) return { value: null, precision: "time" };
-  const firstDay = `${date.value}-01-01`.slice(0, 10);
-  return { value: `${firstDay}T00:00:00.000Z`, precision: date.precision };
+  return { value: `${firstDayOf(date.value)}T00:00:00.000Z`, precision: date.precision };
 }
 
 // FHIR rejects a period unless its start is certainly not after its end, and

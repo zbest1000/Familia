@@ -3,12 +3,17 @@
 import type { SensitivityTier } from "@familia/domain";
 import type { Annotation, CodeableConcept, Coding, Element, Extension, Meta } from "fhir/r4";
 
-export type PatientRef = { patientId: string };
+/**
+ * Whom the exported records are about, and where they are going. "us" follows
+ * US Core; "international" is plain FHIR R4 with nothing specific to the US.
+ */
+export type PatientRef = { patientId: string; region: Region };
+export type Region = "us" | "international";
 
 const ORIGINAL_TEXT = "http://hl7.org/fhir/StructureDefinition/originalText";
 export const SNOMED = "http://snomed.info/sct";
 const DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
-const DATA_ABSENT_REASON_CODES = "http://terminology.hl7.org/CodeSystem/data-absent-reason";
+export const DATA_ABSENT_REASON_CODES = "http://terminology.hl7.org/CodeSystem/data-absent-reason";
 const CONFIDENTIALITY = "http://terminology.hl7.org/CodeSystem/v3-Confidentiality";
 const US_CORE = "http://hl7.org/fhir/us/core/StructureDefinition/";
 
@@ -37,15 +42,15 @@ export function unknownValue(): Element {
   return { extension: [{ url: DATA_ABSENT_REASON, valueCode: "unknown" }] };
 }
 
+export function isUnknownCoding(coding: Coding): boolean {
+  return coding.system === DATA_ABSENT_REASON_CODES;
+}
+
 export const UNKNOWN_CODING: Coding = {
   system: DATA_ABSENT_REASON_CODES,
   code: "unknown",
   display: "Unknown",
 };
-
-export function isUnknownConcept(concept: CodeableConcept | undefined): boolean {
-  return concept?.coding?.some((c) => c.system === DATA_ABSENT_REASON_CODES) ?? false;
-}
 
 // ─── Fixed lists of allowed values ────────────────────────────────────────
 
@@ -56,6 +61,7 @@ export function toCode<K extends string, V>(
   field: string,
 ): V {
   if (!Object.hasOwn(map, value)) throw new RangeError(`${field} has no FHIR mapping`);
+  // eslint-disable-next-line security/detect-object-injection -- own key, checked above
   return map[value];
 }
 
@@ -64,6 +70,7 @@ export function fromCode<V>(
   map: Readonly<Record<string, V>>,
   code: string | undefined,
 ): V | undefined {
+  // eslint-disable-next-line security/detect-object-injection -- own key, checked first
   return code !== undefined && Object.hasOwn(map, code) ? map[code] : undefined;
 }
 
@@ -88,8 +95,9 @@ export function textConcept(value: string | null | undefined): CodeableConcept |
 }
 
 export function conceptText(concept: CodeableConcept | undefined): string | null {
-  if (isUnknownConcept(concept)) return null;
-  const display = concept?.coding?.find((c) => cleanText(c.display))?.display;
+  const display = concept?.coding?.find(
+    (c) => !isUnknownCoding(c) && cleanText(c.display),
+  )?.display;
   return cleanText(concept?.text) ?? cleanText(display) ?? null;
 }
 
@@ -139,10 +147,7 @@ export function fromCodedConcept(concept: CodeableConcept | undefined): {
   codeSystem: string | null;
   code: string | null;
 } {
-  if (isUnknownConcept(concept)) {
-    return { name: cleanText(concept?.text) ?? "", codeSystem: null, code: null };
-  }
-  const codings = concept?.coding ?? [];
+  const codings = concept?.coding?.filter((c) => !isUnknownCoding(c)) ?? [];
   const coding =
     codings.find((c) => c.userSelected && c.code) ??
     codings.find((c) => c.system && c.code) ??
@@ -165,14 +170,18 @@ const CONFIDENTIALITY_CODE: Record<SensitivityTier, string | undefined> = {
 
 export function toMeta(
   sensitivity: SensitivityTier | undefined,
+  region: Region,
   usCoreProfile?: string,
 ): Meta | undefined {
   const code = toCode(CONFIDENTIALITY_CODE, sensitivity ?? "standard", "sensitivity");
   return {
-    profile: usCoreProfile ? [`${US_CORE}${usCoreProfile}`] : undefined,
+    profile:
+      usCoreProfile && toCode(IS_US, region, "region") ? [usCoreUrl(usCoreProfile)] : undefined,
     security: code ? [{ system: CONFIDENTIALITY, code }] : undefined,
   };
 }
+
+export const IS_US: Record<Region, boolean> = { us: true, international: false };
 
 /** A privacy label we cannot read is treated as sensitive, never as standard. */
 export function fromMeta(meta: Meta | undefined): SensitivityTier {

@@ -6,10 +6,10 @@ import {
   fromCode,
   patientReference,
   toCode,
+  toMeta,
   unknownValue,
-  usCoreUrl,
 } from "./elements.js";
-import { findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses } from "./losses.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -55,21 +55,33 @@ export function toFhirCheckIn(record: CheckIn, ref: PatientRef): QuestionnaireRe
   return clean({ ...build(record, ref), id: record.id });
 }
 
+function isScore(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= 10;
+}
+
+function toScore(value: number | null, field: string): number | undefined {
+  if (value === null) return undefined;
+  if (!isScore(value)) {
+    throw new RangeError(`CheckIn.${field} is not a whole number from 1 to 10`);
+  }
+  return value;
+}
+
 function build(input: CheckInInput, ref: PatientRef): QuestionnaireResponse {
   const cadence = input.cadence && toCode(CADENCE_TEXT, input.cadence, "CheckIn.cadence");
   const answers: Record<Question, QuestionnaireResponseItemAnswer[]> = {
     cadence: [{ valueString: cadence ?? undefined }],
-    physical: [{ valueInteger: input.physical ?? undefined }],
-    mental: [{ valueInteger: input.mental ?? undefined }],
-    energy: [{ valueInteger: input.energy ?? undefined }],
-    pain: [{ valueInteger: input.pain ?? undefined }],
+    physical: [{ valueInteger: toScore(input.physical, "physical") }],
+    mental: [{ valueInteger: toScore(input.mental, "mental") }],
+    energy: [{ valueInteger: toScore(input.energy, "energy") }],
+    pain: [{ valueInteger: toScore(input.pain, "pain") }],
     symptoms: input.symptoms.map((symptom) => ({ valueString: cleanText(symptom) })),
     freeText: [{ valueString: cleanText(input.freeText) }],
   };
 
   return clean<QuestionnaireResponse>({
     resourceType: "QuestionnaireResponse",
-    meta: { profile: [usCoreUrl("us-core-questionnaireresponse")] },
+    meta: toMeta("standard", ref.region, "us-core-questionnaireresponse"),
     questionnaire: CHECK_IN_FORM,
     status: "completed",
     subject: patientReference(ref),
@@ -90,9 +102,7 @@ export function fromFhirCheckIn(resource: QuestionnaireResponse): Imported<Check
     items?.find((item) => item.linkId === question)?.answer ?? [];
   const score = (question: Question) => {
     const value = answersTo(question)[0]?.valueInteger;
-    return value !== undefined && Number.isInteger(value) && value >= 1 && value <= 10
-      ? value
-      : null;
+    return value !== undefined && isScore(value) ? value : null;
   };
 
   const input: CheckInInput = {
@@ -108,11 +118,11 @@ export function fromFhirCheckIn(resource: QuestionnaireResponse): Imported<Check
     freeText: cleanText(answersTo("freeText")[0]?.valueString) ?? null,
   };
 
-  const losses: MappingLoss[] = findLosses(resource, build(input, { patientId: "" }));
+  const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF));
   if (!input.cadence) losses.push({ path: "QuestionnaireResponse.item", kind: "missing" });
   if (!input.scoredAt) losses.push({ path: "QuestionnaireResponse.authored", kind: "missing" });
   if (resource.status === "entered-in-error") {
     losses.push({ path: "QuestionnaireResponse.status", kind: "entered_in_error" });
   }
-  return { ...input, losses };
+  return { ...input, subjectReference: resource.subject?.reference ?? null, losses };
 }

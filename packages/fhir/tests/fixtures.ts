@@ -11,7 +11,8 @@ import type {
 // Synthetic people and records only.
 
 export const PATIENT_ID = "0b8f4c1e-5a53-4a53-9d3c-1f2e3d4c5b6a";
-export const ref = { patientId: PATIENT_ID };
+export const ref = { patientId: PATIENT_ID, region: "us" } as const;
+export const abroad = { patientId: PATIENT_ID, region: "international" } as const;
 
 export const TRICKY_NAME = `Ménière’s "disease" 👩🏽‍⚕️ <b>高血圧</b> & ñ`;
 
@@ -142,6 +143,8 @@ export function entered<T extends object>(record: T): Partial<T> {
   ) as Partial<T>;
 }
 
-export function withoutLosses<T extends { losses: unknown }>({ losses: _losses, ...input }: T) {
+/** The imported record without the import's own findings. */
+export function recordOf<T extends { losses: unknown; subjectReference: unknown }>(imported: T) {
+  const { losses: _losses, subjectReference: _subject, ...input } = imported;
   return input;
 }

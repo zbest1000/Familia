@@ -19,7 +19,7 @@ import {
   toNotes,
   unknownValue,
 } from "./elements.js";
-import { findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses } from "./losses.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -113,7 +113,11 @@ function build(input: AllergyInput, ref: PatientRef): AllergyIntolerance {
 
   return clean<AllergyIntolerance>({
     resourceType: "AllergyIntolerance",
-    meta: toMeta(input.sensitivity, isUsCore ? "us-core-allergyintolerance" : undefined),
+    meta: toMeta(
+      input.sensitivity,
+      ref.region,
+      isUsCore ? "us-core-allergyintolerance" : undefined,
+    ),
     // Required unless entered in error, when it is forbidden. FHIR has no code
     // for "unknown" here, so the reason for the gap stands in for one.
     clinicalStatus: isError
@@ -174,11 +178,11 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
     notes: fromNotes(resource.note),
   };
 
-  const losses: MappingLoss[] = findLosses(resource, build(input, { patientId: "" }), [
-    allergen,
-    ...described.map((d) => d ?? undefined),
-    ...(resource.note?.map((n) => n.text) ?? []),
-  ]);
+  const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF), {
+    code: [allergen],
+    reaction: described,
+    note: resource.note?.map((n) => n.text),
+  });
   if (!allergen) losses.push({ path: "AllergyIntolerance.code", kind: "missing" });
   if (!resource.category?.length) {
     losses.push({ path: "AllergyIntolerance.category", kind: "missing" });
@@ -186,5 +190,5 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
   if (input.verificationStatus === "entered_in_error") {
     losses.push({ path: "AllergyIntolerance.verificationStatus", kind: "entered_in_error" });
   }
-  return { ...input, losses };
+  return { ...input, subjectReference: resource.patient?.reference ?? null, losses };
 }

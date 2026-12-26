@@ -9,6 +9,7 @@ import type { BundleInput } from "../src/index.js";
 
 const input: BundleInput = {
   patientId: fx.PATIENT_ID,
+  region: "us",
   patient: fx.patient,
   conditions: [fx.condition],
   medications: [fx.medication],
@@ -55,7 +56,7 @@ describe("toBundle", () => {
   });
 
   it("exports a person with no records", () => {
-    const empty = toBundle({ patientId: fx.PATIENT_ID, patient: fx.patient });
+    const empty = toBundle({ patientId: fx.PATIENT_ID, region: "us", patient: fx.patient });
     expectValidR4(empty);
     expect(empty.entry).toHaveLength(1);
     expect(empty).not.toHaveProperty("timestamp");

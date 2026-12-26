@@ -15,7 +15,7 @@ import {
   toMeta,
   toNotes,
 } from "./elements.js";
-import { findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses } from "./losses.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -110,7 +110,7 @@ function build(input: ConditionInput, ref: PatientRef): FhirCondition {
 
   return clean<FhirCondition>({
     resourceType: "Condition",
-    meta: toMeta(input.sensitivity, "us-core-condition-problems-health-concerns"),
+    meta: toMeta(input.sensitivity, ref.region, "us-core-condition-problems-health-concerns"),
     // FHIR forbids a clinical status on a record entered in error.
     clinicalStatus:
       status && !isError ? { coding: [{ system: CLINICAL, code: status }] } : undefined,
@@ -147,15 +147,15 @@ export function fromFhirCondition(resource: FhirCondition): Imported<ConditionIn
     notes: fromNotes(notes.filter((n) => n !== dateNote)),
   };
 
-  const losses: MappingLoss[] = findLosses(resource, build(input, { patientId: "" }), [
-    input.name,
-    ...notes.map((n) => n.text),
-  ]);
+  const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF), {
+    code: [input.name],
+    note: notes.map((n) => n.text),
+  });
   if (!input.name) losses.push({ path: "Condition.code", kind: "missing" });
   if (input.verificationStatus === "entered_in_error") {
     losses.push({ path: "Condition.verificationStatus", kind: "entered_in_error" });
   }
-  return { ...input, losses };
+  return { ...input, subjectReference: resource.subject?.reference ?? null, losses };
 }
 
 function readResolvedNote(note: Annotation): PartialDate {

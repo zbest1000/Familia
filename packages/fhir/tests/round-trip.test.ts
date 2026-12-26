@@ -32,11 +32,11 @@ import type {
   PartialDate,
 } from "@familia/domain";
 
-const { entered, ref, withoutLosses } = fx;
+const { entered, ref, recordOf } = fx;
 
 // ─── Random records ───────────────────────────────────────────────────────
 
-// Text FHIR can carry as typed. What happens to the rest is in elements.test.ts.
+// Text FHIR can carry as typed. What happens to the rest is in mapping.test.ts.
 const isPlain = (s: string) => /^[ \r\n\t\S]+$/.test(s) && !/(?![\r\n\t])\p{Cc}/u.test(s);
 const text = fc
   .oneof(
@@ -69,6 +69,10 @@ const visitTime = fc.oneof(
     .date({ min: new Date("1900-01-01"), max: new Date("2100-12-31"), noInvalidDate: true })
     .map((d) => ({ value: d.toISOString(), precision: "time" as const })),
   day.map((d) => ({ value: `${d.slice(0, 4)}-01-01T00:00:00.000Z`, precision: "year" as const })),
+  day.map((d) => ({
+    value: `${d.slice(0, 7)}-01T00:00:00.000Z`,
+    precision: "month" as const,
+  })),
   day.map((d) => ({ value: `${d}T00:00:00.000Z`, precision: "day" as const })),
 );
 const sensitivity = fc.constantFrom(
@@ -240,57 +244,71 @@ function check<T>(records: fc.Arbitrary<T>, verify: (record: T) => void): void {
 describe("everything the user entered survives export and import", () => {
   it("condition", () => {
     check(conditions, (record) => {
-      const resource = toFhirCondition(record, ref);
-      expectValidR4(resource);
-      expect(withoutLosses(fromFhirCondition(resource))).toEqual(entered(record));
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirCondition(record, target);
+        expectValidR4(resource);
+        expect(recordOf(fromFhirCondition(resource))).toEqual(entered(record));
+      }
     });
   });
 
   it("medication", () => {
     check(medications, (record) => {
-      const resource = toFhirMedication(record, ref);
-      expectValidR4(resource);
-      expect(withoutLosses(fromFhirMedication(resource))).toEqual(entered(record));
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirMedication(record, target);
+        expectValidR4(resource);
+        expect(recordOf(fromFhirMedication(resource))).toEqual(entered(record));
+      }
     });
   });
 
   it("allergy", () => {
     check(allergies, (record) => {
-      const resource = toFhirAllergy(record, ref);
-      expectValidR4(resource);
-      expect(withoutLosses(fromFhirAllergy(resource))).toEqual(entered(record));
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirAllergy(record, target);
+        expectValidR4(resource);
+        expect(recordOf(fromFhirAllergy(resource))).toEqual(entered(record));
+      }
     });
   });
 
   it("immunization", () => {
     check(immunizations, (record) => {
-      const resource = toFhirImmunization(record, ref);
-      expectValidR4(resource);
-      expect(withoutLosses(fromFhirImmunization(resource))).toEqual(entered(record));
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirImmunization(record, target);
+        expectValidR4(resource);
+        expect(recordOf(fromFhirImmunization(resource))).toEqual(entered(record));
+      }
     });
   });
 
   it("encounter", () => {
     check(encounters, (record) => {
-      const resource = toFhirEncounter(record, ref);
-      expectValidR4(resource);
-      expect(withoutLosses(fromFhirEncounter(resource))).toEqual(entered(record));
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirEncounter(record, target);
+        expectValidR4(resource);
+        expect(recordOf(fromFhirEncounter(resource))).toEqual(entered(record));
+      }
     });
   });
 
   it("check-in", () => {
     check(checkIns, (record) => {
-      const resource = toFhirCheckIn(record, ref);
-      expectValidR4(resource);
-      expect(withoutLosses(fromFhirCheckIn(resource))).toEqual(entered(record));
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirCheckIn(record, target);
+        expectValidR4(resource);
+        expect(recordOf(fromFhirCheckIn(resource))).toEqual(entered(record));
+      }
     });
   });
 
   it("patient", () => {
     check(patients, (record) => {
-      const resource = toFhirPatient(record, ref);
-      expectValidR4(resource);
-      expect(withoutLosses(fromFhirPatient(resource))).toEqual(record);
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirPatient(record, target);
+        expectValidR4(resource);
+        expect(recordOf(fromFhirPatient(resource))).toEqual(record);
+      }
     });
   });
 });
@@ -307,7 +325,7 @@ describe("our own export reports only app-set details as lost", () => {
     [
       "medication",
       () => fromFhirMedication(toFhirMedication(fx.medication, ref)),
-      ["MedicationStatement.informationSource"],
+      ["MedicationStatement.contained[0].reportedBoolean", "MedicationStatement.informationSource"],
     ],
     [
       "allergy",

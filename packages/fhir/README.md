@@ -1,6 +1,6 @@
 # @familia/fhir
 
-Converts health records to and from HL7 FHIR R4 (4.0.1), using US Core profiles where one exists. Pure functions: no database, network or clock.
+Converts health records to and from HL7 FHIR R4 (4.0.1), for the US (US Core 6.1.0) or any other country (plain R4). Pure functions: no database, network or clock.
 
 | Record      | FHIR resource         | Functions                                    |
 | ----------- | --------------------- | -------------------------------------------- |
@@ -13,13 +13,33 @@ Converts health records to and from HL7 FHIR R4 (4.0.1), using US Core profiles 
 | Check-in    | QuestionnaireResponse | `toFhirCheckIn`, `fromFhirCheckIn`           |
 | All of them | Bundle (`collection`) | `toBundle`                                   |
 
+## Region
+
+Every export needs a `region`: `toFhirCondition(record, { patientId, region })` and `toBundle({ patientId, region, ... })`. There is no default.
+
+|                 | `"us"`                                 | `"international"`                                        |
+| --------------- | -------------------------------------- | -------------------------------------------------------- |
+| Profiles        | US Core, where one exists for the type | None                                                     |
+| Sex at birth    | `us-core-birthsex`                     | HL7 `individual-recordedSexOrGender`, type LOINC 76689-9 |
+| Gender identity | `us-core-genderIdentity`               | HL7 `individual-genderIdentity`                          |
+
+"International" does not claim any country's own profile. Imports read both forms.
+
+## Before an importer saves a record
+
+Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take those two off before saving: `const { losses, subjectReference, ...input } = fromFhirCondition(resource)`.
+
+1. **Compare `subjectReference`** with the patient being imported, for example `"Patient/123"`. This package cannot know who that is. Refuse the record if it differs, and hold it for a person if it is null. Servers may send a full URL, so resolve it first.
+2. **Hold a record with any `needs_review` loss** until a person has seen the original. Something that changes its meaning was not kept: a `modifierExtension` (we recognise none, so always hold these), `implicitRules`, a status we could not keep exactly, "as needed" or the timing of a dose, a "less than" on a dose, "do not take", text that says more than the fields, or a contained resource about another patient.
+3. **Do not save a record with an `entered_in_error` loss** as a normal one. The source has withdrawn it.
+
 ## Rules
 
 - **Nothing is made up.** A date known only as "2019" stays "2019". An unknown value is left out, or marked unknown the way FHIR defines.
 - **Everything the user entered survives** export and import, apart from the exceptions below.
-- **Imports show what they lost.** Every `fromFhir` result has a `losses` list with the path of each element that was dropped, changed or missing. It holds paths only, never health content. Remove it before saving the record: `const { losses, ...input } = fromFhirCondition(resource)`.
-- **Check `losses` for `entered_in_error`** before saving. The source has withdrawn that record.
-- A status that our types do not define throws in `toFhir`.
+- **Imports show what they lost.** Every `fromFhir` result has a `losses` list with the path of each element that was dropped, changed or missing. It holds paths only, never health content.
+- **Visit times known only to the year, month or day** are stored as midnight UTC on the first day of it (see `VisitTimePrecision` in `@familia/domain`). Any other value throws, because converting between time zones could move the visit to another day.
+- A value that our types do not allow throws in `toFhir`: an unknown status, a score outside 1 to 10, a timestamp without an offset.
 - No private extensions. The HL7 validator rejects those it does not know.
 
 ## Where a value goes when FHIR has no field for it

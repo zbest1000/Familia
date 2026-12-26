@@ -6,5 +6,5 @@ export * from "./encounter.js";
 export * from "./immunization.js";
 export * from "./medication.js";
 export * from "./patient.js";
-export type { PatientRef } from "./elements.js";
+export type { PatientRef, Region } from "./elements.js";
 export type { Imported, MappingLoss } from "./losses.js";

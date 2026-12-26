@@ -8,6 +8,7 @@ import { toFhirImmunization } from "./immunization.js";
 import { toFhirMedication } from "./medication.js";
 import { toFhirPatient } from "./patient.js";
 
+import type { Region } from "./elements.js";
 import type { PatientInput } from "./patient.js";
 import type {
   Allergy,
@@ -22,6 +23,8 @@ import type { Bundle, FhirResource } from "fhir/r4";
 export type BundleInput = {
   /** The profile's id. A record of any other profile is refused. */
   patientId: string;
+  /** Where the bundle is going: "us" follows US Core, "international" is plain R4. */
+  region: Region;
   patient: PatientInput;
   conditions?: Condition[];
   medications?: Medication[];
@@ -36,7 +39,7 @@ export type BundleInput = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function toBundle(input: BundleInput): Bundle {
-  const ref = { patientId: input.patientId };
+  const ref = { patientId: input.patientId, region: input.region };
   const { conditions = [], medications = [], allergies = [] } = input;
   const { immunizations = [], encounters = [], checkIns = [] } = input;
   for (const record of [

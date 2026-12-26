@@ -1,0 +1,518 @@
+import { Allergy, CheckIn, Condition, Encounter, Immunization, Medication } from "@familia/domain";
+import { describe, expect, it } from "vitest";
+
+import {
+  fromFhirAllergy,
+  fromFhirCheckIn,
+  fromFhirCondition,
+  fromFhirEncounter,
+  fromFhirImmunization,
+  fromFhirMedication,
+  fromFhirPatient,
+  toFhirAllergy,
+  toFhirCheckIn,
+  toFhirCondition,
+  toFhirEncounter,
+  toFhirImmunization,
+  toFhirMedication,
+  toFhirPatient,
+} from "../src/index.js";
+
+import * as fx from "./fixtures.js";
+
+import type { AllergyIntoleranceReaction, CodeableConcept, Coding } from "fhir/r4";
+
+// Every fixed list of values, written out by hand from the FHIR R4 and US Core
+// pages. Do not derive these from the mappers: a swapped pair in a mapper still
+// survives a round trip, and only these tables would notice.
+
+const { ref } = fx;
+const SCT = "http://snomed.info/sct";
+const ABSENT = "http://terminology.hl7.org/CodeSystem/data-absent-reason";
+const NONE = undefined;
+
+const concept = (system: string, code: string): CodeableConcept => ({ coding: [{ system, code }] });
+const codeOf = (c: CodeableConcept | undefined) => c?.coding?.[0]?.code;
+
+/** Fails when an enum gains a value that the table does not list. */
+function expectComplete(table: ReadonlyArray<readonly [string, unknown]>, values: string[]) {
+  expect(table.map(([value]) => value).sort()).toEqual([...values].sort());
+}
+
+describe("condition", () => {
+  const CLINICAL = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+  const VERIFICATION = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+  const resource = toFhirCondition(fx.condition, ref);
+
+  const statusOut = [
+    ["active", "active"],
+    ["resolved", "resolved"],
+    ["in_remission", "remission"],
+    ["unknown", NONE],
+  ] as const;
+  it.each(statusOut)("exports status %s as %s", (status, code) => {
+    const { clinicalStatus } = toFhirCondition({ ...fx.condition, status }, ref);
+    expect(clinicalStatus).toEqual(code && concept(CLINICAL, code));
+  });
+  it.each([
+    ["active", "active"],
+    ["recurrence", "active"],
+    ["relapse", "active"],
+    ["inactive", "unknown"],
+    ["remission", "in_remission"],
+    ["resolved", "resolved"],
+    ["not-a-code", "unknown"],
+    ["constructor", "unknown"],
+  ])("imports clinical status %s as %s", (code, status) => {
+    const clinicalStatus = concept(CLINICAL, code);
+    expect(fromFhirCondition({ ...resource, clinicalStatus }).status).toBe(status);
+  });
+
+  const verificationOut = [
+    ["unconfirmed", "unconfirmed"],
+    ["provisional", "provisional"],
+    ["differential", "differential"],
+    ["confirmed", "confirmed"],
+    ["refuted", "refuted"],
+    ["entered_in_error", "entered-in-error"],
+    ["unknown", NONE],
+  ] as const;
+  it.each(verificationOut)("exports verification %s as %s", (verificationStatus, code) => {
+    const exported = toFhirCondition({ ...fx.condition, verificationStatus }, ref);
+    expect(exported.verificationStatus).toEqual(code && concept(VERIFICATION, code));
+  });
+  it.each([
+    ["unconfirmed", "unconfirmed"],
+    ["provisional", "provisional"],
+    ["differential", "differential"],
+    ["confirmed", "confirmed"],
+    ["refuted", "refuted"],
+    ["entered-in-error", "entered_in_error"],
+    ["not-a-code", "unknown"],
+  ])("imports verification %s as %s", (code, verification) => {
+    const verificationStatus = concept(VERIFICATION, code);
+    const imported = fromFhirCondition({ ...resource, verificationStatus });
+    expect(imported.verificationStatus).toBe(verification);
+  });
+  it("reports a verification it does not know", () => {
+    const verificationStatus = concept(VERIFICATION, "not-a-code");
+    expect(fromFhirCondition({ ...resource, verificationStatus }).losses).toContainEqual({
+      path: "Condition.verificationStatus",
+      kind: "needs_review",
+    });
+  });
+
+  const severityOut = [
+    ["mild", SCT, "255604002"],
+    ["moderate", SCT, "6736007"],
+    ["severe", SCT, "24484000"],
+    ["unknown", ABSENT, "unknown"],
+  ] as const;
+  it.each(severityOut)("exports severity %s as %s %s", (severity, system, code) => {
+    const exported = toFhirCondition({ ...fx.condition, severity }, ref);
+    expect(exported.severity?.coding?.[0]).toMatchObject({ system, code });
+  });
+  it.each([
+    [SCT, "255604002", "mild"],
+    [SCT, "6736007", "moderate"],
+    [SCT, "24484000", "severe"],
+    [ABSENT, "unknown", "unknown"],
+    [SCT, "1", "unknown"],
+  ])("imports severity %s %s as %s", (system, code, severity) => {
+    const imported = fromFhirCondition({ ...resource, severity: concept(system, code) });
+    expect(imported.severity).toBe(severity);
+  });
+
+  it("lists every value", () => {
+    const { shape } = Condition;
+    expectComplete(statusOut, shape.status.options);
+    expectComplete(verificationOut, shape.verificationStatus.removeDefault().options);
+    expectComplete(
+      severityOut.map(([value, , code]) => [value, code] as const),
+      shape.severity.unwrap().options,
+    );
+  });
+});
+
+describe("medication", () => {
+  const resource = toFhirMedication(fx.medication, ref);
+  const statusOut = [
+    ["active", "active"],
+    ["paused", "on-hold"],
+    ["completed", "completed"],
+    ["unknown", "unknown"],
+  ] as const;
+  it.each(statusOut)("exports status %s as %s", (status, code) => {
+    expect(toFhirMedication({ ...fx.medication, status }, ref).status).toBe(code);
+  });
+  it.each([
+    ["active", "active"],
+    ["completed", "completed"],
+    ["entered-in-error", "unknown"],
+    ["intended", "unknown"],
+    ["stopped", "unknown"],
+    ["on-hold", "paused"],
+    ["unknown", "unknown"],
+    ["not-taken", "unknown"],
+    ["not-a-code", "unknown"],
+  ])("imports status %s as %s", (status, expected) => {
+    expect(fromFhirMedication({ ...resource, status: status as never }).status).toBe(expected);
+  });
+  it("lists every value", () => {
+    expectComplete(statusOut, Medication.shape.status.options);
+  });
+});
+
+describe("allergy", () => {
+  const CLINICAL = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
+  const VERIFICATION = "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification";
+  const resource = toFhirAllergy(fx.allergy, ref);
+
+  const statusOut = [
+    ["active", "active"],
+    ["inactive", "inactive"],
+    ["resolved", "resolved"],
+    ["unknown", NONE],
+  ] as const;
+  it.each(statusOut)("exports status %s as %s", (status, code) => {
+    const { clinicalStatus } = toFhirAllergy({ ...fx.allergy, status }, ref);
+    expect(codeOf(clinicalStatus)).toBe(code);
+    if (code) expect(clinicalStatus).toEqual(concept(CLINICAL, code));
+  });
+  it.each([
+    ["active", "active"],
+    ["inactive", "inactive"],
+    ["resolved", "resolved"],
+    ["not-a-code", "unknown"],
+  ])("imports clinical status %s as %s", (code, status) => {
+    const clinicalStatus = concept(CLINICAL, code);
+    expect(fromFhirAllergy({ ...resource, clinicalStatus }).status).toBe(status);
+  });
+
+  const verificationOut = [
+    ["unconfirmed", "unconfirmed"],
+    ["confirmed", "confirmed"],
+    ["refuted", "refuted"],
+    ["entered_in_error", "entered-in-error"],
+    ["unknown", NONE],
+  ] as const;
+  it.each(verificationOut)("exports verification %s as %s", (verificationStatus, code) => {
+    const exported = toFhirAllergy({ ...fx.allergy, verificationStatus }, ref);
+    expect(exported.verificationStatus).toEqual(code && concept(VERIFICATION, code));
+  });
+  it.each([
+    ["unconfirmed", "unconfirmed"],
+    ["confirmed", "confirmed"],
+    ["refuted", "refuted"],
+    ["entered-in-error", "entered_in_error"],
+    ["not-a-code", "unknown"],
+  ])("imports verification %s as %s", (code, verification) => {
+    const verificationStatus = concept(VERIFICATION, code);
+    const imported = fromFhirAllergy({ ...resource, verificationStatus });
+    expect(imported.verificationStatus).toBe(verification);
+  });
+  it.each(["clinicalStatus", "verificationStatus"] as const)("reports an unknown %s", (field) => {
+    const system = field === "clinicalStatus" ? CLINICAL : VERIFICATION;
+    const imported = fromFhirAllergy({ ...resource, [field]: concept(system, "not-a-code") });
+    expect(imported.losses.map((l) => l.path)).toContain(
+      field === "clinicalStatus"
+        ? "AllergyIntolerance.clinicalStatus.coding"
+        : "AllergyIntolerance.verificationStatus",
+    );
+  });
+
+  const typeOut = [
+    ["drug", ["medication"]],
+    ["food", ["food"]],
+    ["environment", ["environment"]],
+    ["other", NONE],
+  ] as const;
+  it.each(typeOut)("exports type %s as %s", (allergyType, category) => {
+    expect(toFhirAllergy({ ...fx.allergy, allergyType }, ref).category).toEqual(category);
+  });
+  it.each([
+    ["medication", "drug"],
+    ["food", "food"],
+    ["environment", "environment"],
+    ["biologic", "other"],
+    ["not-a-code", "other"],
+  ])("imports category %s as %s", (category, type) => {
+    const imported = fromFhirAllergy({ ...resource, category: [category as never] });
+    expect(imported.allergyType).toBe(type);
+  });
+
+  const severityOut = [
+    ["mild", "mild"],
+    ["moderate", "moderate"],
+    ["severe", "severe"],
+    ["anaphylaxis", "severe"],
+    ["unknown", NONE],
+  ] as const;
+  it.each(severityOut)("exports severity %s as %s", (severity, code) => {
+    const reaction = toFhirAllergy({ ...fx.allergy, severity }, ref).reaction?.[0];
+    expect(reaction?.severity).toBe(code);
+    const codes = reaction?.manifestation.map(codeOf).filter(Boolean);
+    expect(codes).toEqual(severity === "anaphylaxis" ? ["39579001"] : []);
+  });
+  it.each([
+    ["mild", "mild"],
+    ["moderate", "moderate"],
+    ["severe", "severe"],
+    ["not-a-code", "unknown"],
+  ])("imports severity %s as %s", (severity, expected) => {
+    const reaction = { manifestation: [{ text: "Hives" }], severity } as AllergyIntoleranceReaction;
+    expect(fromFhirAllergy({ ...resource, reaction: [reaction] }).severity).toBe(expected);
+  });
+  it("imports the anaphylaxis code as severity anaphylaxis", () => {
+    const reaction = [{ manifestation: [concept(SCT, "39579001")] }];
+    expect(fromFhirAllergy({ ...resource, reaction }).severity).toBe("anaphylaxis");
+  });
+
+  it("lists every value", () => {
+    const { shape } = Allergy;
+    expectComplete(statusOut, shape.status.removeDefault().options);
+    expectComplete(verificationOut, shape.verificationStatus.removeDefault().options);
+    expectComplete(typeOut, shape.allergyType.options);
+    expectComplete(severityOut, shape.severity.options);
+  });
+});
+
+describe("immunization", () => {
+  const resource = toFhirImmunization(fx.immunization, ref);
+  const statusOut = [
+    ["completed", "completed"],
+    ["not_done", "not-done"],
+    ["entered_in_error", "entered-in-error"],
+    ["unknown", NONE],
+  ] as const;
+  it.each(statusOut)("exports status %s as %s", (status, code) => {
+    expect(toFhirImmunization({ ...fx.immunization, status }, ref).status).toBe(code);
+  });
+  it.each([
+    ["completed", "completed"],
+    ["not-done", "not_done"],
+    ["entered-in-error", "entered_in_error"],
+    ["not-a-code", "unknown"],
+  ])("imports status %s as %s", (status, expected) => {
+    expect(fromFhirImmunization({ ...resource, status: status as never }).status).toBe(expected);
+  });
+  it("lists every value", () => {
+    expectComplete(statusOut, Immunization.shape.status.removeDefault().options);
+  });
+});
+
+describe("encounter", () => {
+  const ACT = "http://terminology.hl7.org/CodeSystem/v3-ActCode";
+  const resource = toFhirEncounter(fx.encounter, ref);
+
+  const statusOut = [
+    ["planned", "planned"],
+    ["arrived", "arrived"],
+    ["triaged", "triaged"],
+    ["in_progress", "in-progress"],
+    ["on_leave", "onleave"],
+    ["finished", "finished"],
+    ["cancelled", "cancelled"],
+    ["entered_in_error", "entered-in-error"],
+    ["unknown", "unknown"],
+  ] as const;
+  it.each(statusOut)("exports status %s as %s", (status, code) => {
+    expect(toFhirEncounter({ ...fx.encounter, status }, ref).status).toBe(code);
+  });
+  it.each([
+    ["planned", "planned"],
+    ["arrived", "arrived"],
+    ["triaged", "triaged"],
+    ["in-progress", "in_progress"],
+    ["onleave", "on_leave"],
+    ["finished", "finished"],
+    ["cancelled", "cancelled"],
+    ["entered-in-error", "entered_in_error"],
+    ["unknown", "unknown"],
+    ["not-a-code", "unknown"],
+  ])("imports status %s as %s", (status, expected) => {
+    expect(fromFhirEncounter({ ...resource, status: status as never }).status).toBe(expected);
+  });
+  it("reports a status it does not know", () => {
+    expect(fromFhirEncounter({ ...resource, status: "not-a-code" as never }).losses).toEqual([
+      { path: "Encounter.status", kind: "needs_review" },
+    ]);
+  });
+
+  const settingOut = [
+    ["clinic", ACT, "AMB"],
+    ["emergency", ACT, "EMER"],
+    ["hospital", ACT, "IMP"],
+    ["virtual", ACT, "VR"],
+    ["unknown", ABSENT, "unknown"],
+  ] as const;
+  it.each(settingOut)("exports setting %s as %s %s", (setting, system, code) => {
+    const exported = toFhirEncounter({ ...fx.encounter, setting }, ref);
+    expect(exported.class).toMatchObject({ system, code });
+  });
+  it.each<[Coding, string]>([
+    [{ system: ACT, code: "AMB" }, "clinic"],
+    [{ system: ACT, code: "EMER" }, "emergency"],
+    [{ system: ACT, code: "IMP" }, "hospital"],
+    [{ system: ACT, code: "ACUTE" }, "hospital"],
+    [{ system: ACT, code: "NONAC" }, "hospital"],
+    [{ system: ACT, code: "VR" }, "virtual"],
+    [{ system: ACT, code: "HH" }, "unknown"],
+    [{ system: ACT, code: "OBSENC" }, "unknown"],
+    [{ system: ABSENT, code: "unknown" }, "unknown"],
+    [{ system: "http://example.org/other", code: "AMB" }, "unknown"],
+  ])("imports class %o as %s", (coding, setting) => {
+    expect(fromFhirEncounter({ ...resource, class: coding }).setting).toBe(setting);
+  });
+
+  const typeBoth = [
+    ["primary_care", "Primary care"],
+    ["specialist", "Specialist"],
+    ["urgent_care", "Urgent care"],
+    ["emergency", "Emergency"],
+    ["telehealth", "Telehealth"],
+    ["hospital_admission", "Hospital admission"],
+    ["dental", "Dental"],
+    ["vision", "Vision"],
+    ["psychiatric", "Psychiatric"],
+    ["therapy", "Therapy"],
+    ["other", "Other"],
+  ] as const;
+  it.each(typeBoth)("exports type %s as %s", (type, text) => {
+    expect(toFhirEncounter({ ...fx.encounter, type }, ref).type).toEqual([{ text }]);
+  });
+  it.each(typeBoth)("imports type %s from %s", (type, text) => {
+    expect(fromFhirEncounter({ ...resource, type: [{ text }] }).type).toBe(type);
+  });
+  it("imports any other type as other", () => {
+    expect(fromFhirEncounter({ ...resource, type: [{ text: "Checkup" }] }).type).toBe("other");
+  });
+
+  it("lists every value", () => {
+    const { shape } = Encounter;
+    expectComplete(statusOut, shape.status.removeDefault().options);
+    expectComplete(typeBoth, shape.type.options);
+    expectComplete(
+      settingOut.map(([value, , code]) => [value, code] as const),
+      shape.setting.removeDefault().options,
+    );
+  });
+});
+
+describe("check-in cadence", () => {
+  const cadenceBoth = [
+    ["daily", "Daily"],
+    ["weekly", "Weekly"],
+    ["monthly", "Monthly"],
+  ] as const;
+  const withCadence = (text: string) => {
+    const resource = toFhirCheckIn(fx.checkIn, ref);
+    const others = resource.item?.filter((i) => i.linkId !== "cadence") ?? [];
+    const cadence = { linkId: "cadence", answer: [{ valueString: text }] };
+    return { ...resource, item: [cadence, ...others] };
+  };
+  it.each(cadenceBoth)("exports %s as %s", (cadence, text) => {
+    const item = toFhirCheckIn({ ...fx.checkIn, cadence }, ref).item;
+    expect(item?.find((i) => i.linkId === "cadence")?.answer).toEqual([{ valueString: text }]);
+  });
+  it.each(cadenceBoth)("imports %s from %s", (cadence, text) => {
+    expect(fromFhirCheckIn(withCadence(text)).cadence).toBe(cadence);
+  });
+  it("does not guess a cadence it does not know", () => {
+    expect(fromFhirCheckIn(withCadence("Hourly")).cadence).toBeNull();
+  });
+  it("lists every value", () => {
+    expectComplete(cadenceBoth, CheckIn.shape.cadence.options);
+  });
+});
+
+describe("sex at birth, US form", () => {
+  const BIRTH_SEX = "http://hl7.org/fhir/us/core/StructureDefinition/us-core-birthsex";
+  it.each([
+    ["female", "F"],
+    ["male", "M"],
+    ["intersex", "OTH"],
+    ["unknown", "UNK"],
+    ["prefer_not_to_say", "UNK"],
+  ] as const)("exports %s as %s", (sexAtBirth, code) => {
+    const { extension } = toFhirPatient({ ...fx.patient, sexAtBirth }, ref);
+    expect(extension?.find((e) => e.url === BIRTH_SEX)?.valueCode).toBe(code);
+  });
+  it.each([
+    ["F", "female"],
+    ["M", "male"],
+    ["UNK", "unknown"],
+    ["OTH", "unknown"],
+    ["ASKU", "unknown"],
+    ["not-a-code", "unknown"],
+  ])("imports %s as %s", (valueCode, sex) => {
+    const extension = [{ url: BIRTH_SEX, valueCode }];
+    expect(fromFhirPatient({ resourceType: "Patient", extension }).sexAtBirth).toBe(sex);
+  });
+});
+
+describe("sex at birth, international form", () => {
+  const RECORDED = "http://hl7.org/fhir/StructureDefinition/individual-recordedSexOrGender";
+  const GENDER = "http://hl7.org/fhir/administrative-gender";
+  const extensionFor = (value: CodeableConcept, type = "76689-9") => ({
+    url: RECORDED,
+    extension: [
+      { url: "value", valueCodeableConcept: value },
+      { url: "type", valueCodeableConcept: concept("http://loinc.org", type) },
+    ],
+  });
+  const forms = [
+    ["female", concept(GENDER, "female")],
+    ["male", concept(GENDER, "male")],
+    ["intersex", { text: "Intersex" }],
+    ["unknown", concept(GENDER, "unknown")],
+    ["prefer_not_to_say", concept(ABSENT, "asked-declined")],
+  ] as const satisfies ReadonlyArray<readonly [string, CodeableConcept]>;
+
+  it.each(forms)("exports %s", (sexAtBirth, value) => {
+    const { extension } = toFhirPatient({ ...fx.patient, sexAtBirth }, fx.abroad);
+    expect(extension?.find((e) => e.url === RECORDED)).toEqual(extensionFor(value));
+  });
+  it.each(forms)("imports %s", (sexAtBirth, value) => {
+    const extension = [extensionFor(value)];
+    expect(fromFhirPatient({ resourceType: "Patient", extension }).sexAtBirth).toBe(sexAtBirth);
+  });
+  it("does not read another kind of recorded sex or gender as sex at birth", () => {
+    const extension = [extensionFor(concept(GENDER, "female"), "46098-0")];
+    const imported = fromFhirPatient({ resourceType: "Patient", extension });
+    expect(imported.sexAtBirth).toBeNull();
+    expect(imported.losses).toContainEqual({ path: "Patient.extension[0]", kind: "dropped" });
+  });
+});
+
+describe("sensitivity", () => {
+  const system = "http://terminology.hl7.org/CodeSystem/v3-Confidentiality";
+  const resource = toFhirCondition(fx.condition, ref);
+  it.each([
+    ["standard", NONE],
+    ["sensitive", [{ system, code: "R" }]],
+    ["highly_sensitive", [{ system, code: "V" }]],
+  ] as const)("exports %s", (sensitivity, security) => {
+    const { meta } = toFhirCondition({ ...fx.condition, sensitivity }, ref);
+    expect(meta?.security).toEqual(security);
+  });
+  it.each([
+    ["U", "standard"],
+    ["L", "standard"],
+    ["M", "standard"],
+    ["N", "standard"],
+    ["R", "sensitive"],
+    ["V", "highly_sensitive"],
+    ["not-a-code", "sensitive"],
+  ])("imports %s as %s", (code, sensitivity) => {
+    const meta = { security: [{ system, code }] };
+    expect(fromFhirCondition({ ...resource, meta }).sensitivity).toBe(sensitivity);
+  });
+  it("uses the strictest of several labels, and standard when there is none", () => {
+    const security = ["N", "V", "R"].map((code) => ({ system, code }));
+    expect(fromFhirCondition({ ...resource, meta: { security } }).sensitivity).toBe(
+      "highly_sensitive",
+    );
+    expect(fromFhirCondition({ ...resource, meta: {} }).sensitivity).toBe("standard");
+  });
+});

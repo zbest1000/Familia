@@ -17,7 +17,7 @@ import {
   toMeta,
   toNotes,
 } from "./elements.js";
-import { findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses } from "./losses.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -100,14 +100,16 @@ function build(input: EncounterInput, ref: PatientRef): FhirEncounter {
   const provider = cleanText(input.providerName);
   const location = cleanText(input.location);
   const typeText = toCode(TYPE_TEXT, input.type, "Encounter.type");
+  // "Other" would sit beside a code that says exactly what the visit was.
+  const isTypeInCode = input.type === "other" && cleanText(input.code) !== undefined;
 
   return clean<FhirEncounter>({
     resourceType: "Encounter",
-    meta: toMeta(input.sensitivity, "us-core-encounter"),
+    meta: toMeta(input.sensitivity, ref.region, "us-core-encounter"),
     extension: toNotes(input.notes).map((note) => ({ url: NOTE_EXTENSION, valueAnnotation: note })),
     status: toCode(STATUS_CODE, input.status, "Encounter.status"),
     class: toCode(SETTING_CODING, input.setting, "Encounter.setting"),
-    type: [toCodedConcept({ ...input, name: typeText })],
+    type: [toCodedConcept({ ...input, name: isTypeInCode ? "" : typeText })],
     subject: patientReference(ref),
     participant: provider ? [{ individual: { display: provider } }] : undefined,
     period: buildPeriod(
@@ -148,13 +150,13 @@ export function fromFhirEncounter(resource: FhirEncounter): Imported<EncounterIn
     notes: fromNotes(notes),
   };
 
-  const losses: MappingLoss[] = findLosses(resource, build(input, { patientId: "" }), [
-    ...reasons.map((r) => r ?? undefined),
-    ...notes.map((n) => n.text),
-  ]);
-  if (!typeText) losses.push({ path: "Encounter.type", kind: "missing" });
+  const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF), {
+    reasonCode: reasons,
+    extension: notes.map((n) => n.text),
+  });
+  if (!typeText && !input.code) losses.push({ path: "Encounter.type", kind: "missing" });
   if (input.status === "entered_in_error") {
     losses.push({ path: "Encounter.status", kind: "entered_in_error" });
   }
-  return { ...input, losses };
+  return { ...input, subjectReference: resource.subject?.reference ?? null, losses };
 }

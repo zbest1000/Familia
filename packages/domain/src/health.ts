@@ -119,8 +119,12 @@ export const Immunization = z.object({
 });
 export type Immunization = z.infer<typeof Immunization>;
 
-// How much of a stored visit time is known. The parts that are not known are
-// filled with the start of the period and must not be shown or exported.
+// How much of a stored visit time is known.
+// - time: the full timestamp with its offset, stored as given.
+// - year, month, day: midnight UTC on the first day of that year, month or day,
+//   so "2019-03" is 2019-03-01T00:00:00.000Z. Take the date as the user wrote
+//   it; never convert a local midnight to UTC, which can change the day.
+// The filled-in parts must not be shown or exported.
 export const VisitTimePrecision = z.enum(["year", "month", "day", "time"]);
 export type VisitTimePrecision = z.infer<typeof VisitTimePrecision>;
 

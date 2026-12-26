@@ -144,7 +144,7 @@ describe("medication", () => {
       expect(imported.status).toBe("unknown");
       expect(imported.losses).toContainEqual({
         path: "MedicationStatement.status",
-        kind: "changed",
+        kind: "needs_review",
       });
     },
   );
@@ -180,9 +180,10 @@ describe("medication", () => {
       dosage: [{ doseAndRate: [{ doseQuantity: { value: 5, comparator: "<", unit: "mg" } }] }],
     });
     expect(imported.doseValue).toBeNull();
-    expect(imported.losses.map((l) => l.path)).toContain(
-      "MedicationStatement.dosage[0].doseAndRate[0].doseQuantity.value",
-    );
+    expect(imported.losses).toContainEqual({
+      path: "MedicationStatement.dosage[0].doseAndRate[0].doseQuantity.comparator",
+      kind: "needs_review",
+    });
   });
 
   it("reads the medicine from a contained Medication", () => {
@@ -399,9 +400,18 @@ describe("check-in", () => {
     );
   });
 
-  it("does not accept a score outside the scale", () => {
-    const resource = toFhirCheckIn({ ...fx.checkIn, pain: 11 }, ref);
-    expect(fromFhirCheckIn(resource).pain).toBeNull();
+  it.each([0, 11, 2.5])("refuses to export the score %s", (pain) => {
+    expect(() => toFhirCheckIn({ ...fx.checkIn, pain }, ref)).toThrow(
+      "CheckIn.pain is not a whole number from 1 to 10",
+    );
+  });
+
+  it("does not import a score outside the scale, and reports it", () => {
+    const resource = toFhirCheckIn({ ...fx.checkIn, pain: 2 }, ref);
+    const answers = JSON.stringify(resource).replace('{"valueInteger":2}', '{"valueInteger":11}');
+    const imported = fromFhirCheckIn(JSON.parse(answers));
+    expect(imported.pain).toBeNull();
+    expect(imported.losses).toHaveLength(1);
   });
 });
 

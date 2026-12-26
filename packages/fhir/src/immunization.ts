@@ -14,7 +14,7 @@ import {
   toNotes,
   unknownValue,
 } from "./elements.js";
-import { findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses } from "./losses.js";
 import { isUserReported } from "./record.js";
 
 import type { PatientRef } from "./elements.js";
@@ -55,7 +55,7 @@ function build(input: ImmunizationInput, ref: PatientRef): FhirImmunization {
   const administeredAt = fromPartialDate(input.administeredAt);
   return clean({
     resourceType: "Immunization",
-    meta: toMeta(input.sensitivity, status ? "us-core-immunization" : undefined),
+    meta: toMeta(input.sensitivity, ref.region, status ? "us-core-immunization" : undefined),
     // FHIR requires a status and has no code for "unknown", so say it is absent.
     // The published type does not allow for that.
     status: status as FhirImmunization["status"],
@@ -80,13 +80,13 @@ export function fromFhirImmunization(resource: FhirImmunization): Imported<Immun
     notes: fromNotes(resource.note),
   };
 
-  const losses: MappingLoss[] = findLosses(resource, build(input, { patientId: "" }), [
-    input.name,
-    ...(resource.note?.map((n) => n.text) ?? []),
-  ]);
+  const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF), {
+    vaccineCode: [input.name],
+    note: resource.note?.map((n) => n.text),
+  });
   if (!input.name) losses.push({ path: "Immunization.vaccineCode", kind: "missing" });
   if (input.status === "entered_in_error") {
     losses.push({ path: "Immunization.status", kind: "entered_in_error" });
   }
-  return { ...input, losses };
+  return { ...input, subjectReference: resource.patient?.reference ?? null, losses };
 }
