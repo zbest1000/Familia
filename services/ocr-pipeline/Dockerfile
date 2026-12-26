@@ -9,7 +9,7 @@
 # Stage 2 (runtime): only the runtime native libs (no headers, no compiler)
 # and the deployed subtree.
 
-FROM node:22-bookworm-slim AS base
+FROM node:22.24.0-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
@@ -88,9 +88,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpixman-1-0 \
     tini \
   && rm -rf /var/lib/apt/lists/*
-
-# Uploads without S3, shared with the API, which runs as the same user
-RUN install -d -o node -g node -m 0750 /var/familia/uploads
 
 # Pull only the deploy bundle from the builder
 COPY --from=build /deploy /app

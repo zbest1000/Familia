@@ -14,13 +14,13 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 MIGRATE_JOB=$ROOT/deploy/k8s/10-migrate-job.yaml
-UPLOADS=/var/familia/uploads
 START_TIMEOUT_SECONDS=60
 STAY_UP_SECONDS=5
 
-# Made up for this run
-SECRET=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-NAME=image_check_${SECRET:0:8}
+# Made up for this run. The API refuses to use one secret for two things.
+random() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+NAME=image_check_$(random | cut -c1-8)
+WEB_PROXY_SECRET=$(random)
 REDIS_URL=redis://redis:6379
 
 declare -A IMAGES=(
@@ -51,10 +51,9 @@ PLANTED_FILES=(
 SCRATCH=$(mktemp -d)
 
 cleanup() {
-  for container in "${!IMAGES[@]}" migrate reader postgres redis; do
+  for container in "${!IMAGES[@]}" migrate reader postgres redis s3; do
     docker rm --force --volumes "${NAME}_$container" >/dev/null 2>&1 || true
   done
-  docker volume rm --force "${NAME}_uploads" >/dev/null 2>&1 || true
   docker network rm "$NAME" >/dev/null 2>&1 || true
   rm -rf "$SCRATCH"
 }
@@ -88,6 +87,34 @@ start_postgres_and_redis() {
   wait_for postgres "accepts connections" \
     docker exec "${NAME}_postgres" pg_isready --quiet --host 127.0.0.1
 }
+
+# A few lines that keep files in memory in place of S3, because the images do not start
+# without it. They run on the API's image, so there is nothing more to download.
+start_storage() {
+  docker run --detach --name "${NAME}_s3" --network "$NAME" --network-alias s3 "${LIMITS[@]}" \
+    --entrypoint node "${IMAGES[api]}" --eval '
+    const files = new Map();
+    require("node:http").createServer(async (req, res) => {
+      const key = req.url.split("?")[0];
+      if (!/Credential=check\//.test(req.headers.authorization ?? "")) return res.writeHead(403).end();
+      if (req.method === "PUT") {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        files.set(key, Buffer.concat(chunks));
+        return res.end();
+      }
+      const file = files.get(key);
+      res.writeHead(file ? 200 : 404).end(file);
+    }).listen(9000, () => console.log("storage ready"));
+  ' >/dev/null
+  wait_for s3 "accepts files" logged s3 "storage ready"
+}
+
+# The same for both servers that use it
+STORAGE=(
+  --env S3_ENDPOINT=http://s3:9000 --env S3_REGION=us-east-1 --env S3_BUCKET=check
+  --env AWS_ACCESS_KEY_ID=check --env AWS_SECRET_ACCESS_KEY=check
+)
 
 # As the database owner. This also creates the group roles.
 migrate() {
@@ -186,30 +213,27 @@ check_dockerignore
 start_postgres_and_redis
 migrate
 create_logins
+start_storage
 
 # The settings for email are made up. Nothing here sends any.
 start api \
   --network-alias api \
-  --volume "${NAME}_uploads:$UPLOADS" \
   --publish 127.0.0.1::3000 \
+  "${STORAGE[@]}" \
   --env DATABASE_URL="$(database_url familia_app_dev)" \
   --env SYSTEM_DATABASE_URL="$(database_url familia_system_dev)" \
   --env REDIS_URL="$REDIS_URL" \
-  --env JWT_SECRET="$SECRET" \
-  --env OTP_SECRET="$SECRET" \
-  --env FIELD_KEYS="check:$(printf %s "$SECRET" | base64)" \
-  --env WEB_PROXY_SECRET="$SECRET" \
+  --env JWT_SECRET="$(random)" \
+  --env OTP_SECRET="$(random)" \
+  --env FIELD_KEYS="check:$(random | base64)" \
+  --env WEB_PROXY_SECRET="$WEB_PROXY_SECRET" \
   --env WEB_ORIGINS=http://localhost:3001 \
   --env SES_REGION=us-east-1 \
-  --env SES_FROM_ADDRESS=check@example.invalid \
-  --env AWS_ACCESS_KEY_ID=check \
-  --env AWS_SECRET_ACCESS_KEY=check \
-  --env LOCAL_STORAGE_ROOT="$UPLOADS"
+  --env SES_FROM_ADDRESS=check@example.invalid
 wait_for api "answers /health" answers api 3000 /health '"status":"ok"'
 wait_for api "queries Postgres" answers api 3000 /health/ready '"postgres":"ok"'
 
-# With the API's own storage code, and before the OCR worker starts: Docker sets
-# the owner of an empty volume again for each container that mounts it.
+# With the API's own storage code
 docker exec "${NAME}_api" node --eval '
   require("reflect-metadata");
   const { ConfigService } = require("@nestjs/config");
@@ -218,22 +242,21 @@ docker exec "${NAME}_api" node --eval '
   storage.onModuleInit();
   storage.put("check/upload.txt", Buffer.from("uploaded"), "text/plain")
     .catch((err) => { console.error(err); process.exit(1); });
-' >/dev/null || fail api "cannot save an upload without S3"
-echo "ok: api: saves an upload without S3"
+' >/dev/null || fail api "cannot save an upload"
+echo "ok: api: saves an upload"
 
 start web \
   --tmpfs /app/apps/web/.next/cache:uid=1000 \
   --publish 127.0.0.1::3001 \
   --env API_INTERNAL_URL=http://api:3000 \
-  --env WEB_PROXY_SECRET="$SECRET"
+  --env WEB_PROXY_SECRET="$WEB_PROXY_SECRET"
 wait_for web "answers /signin" answers web 3001 /signin "</html>"
 wait_for web "reaches the API" refuses_strangers web 3001 /api/auth/sessions
 
 start ocr-worker \
-  --volume "${NAME}_uploads:$UPLOADS:ro" \
+  "${STORAGE[@]}" \
   --env WORKER_DATABASE_URL="$(database_url familia_worker_dev)" \
-  --env REDIS_URL="$REDIS_URL" \
-  --env LOCAL_STORAGE_ROOT="$UPLOADS"
+  --env REDIS_URL="$REDIS_URL"
 wait_for ocr-worker "connects to Redis" logged ocr-worker "redis connected"
 # The worker logs and survives these faults, so staying up does not rule them out.
 docker exec --workdir /app "${NAME}_ocr-worker" node --input-type=module --eval '
@@ -248,18 +271,10 @@ echo "ok: ocr-worker: queries Postgres and draws a page"
 
 docker exec --workdir /app "${NAME}_ocr-worker" node --input-type=module --eval '
   import { readDocument } from "./dist/storage.js";
-  const { buffer } = await readDocument("check/upload.txt");
-  if (buffer.toString() !== "uploaded") throw new Error("read something else");
+  const { buffer, source } = await readDocument("check/upload.txt");
+  if (source !== "s3" || buffer.toString() !== "uploaded") throw new Error("read something else");
 ' || fail ocr-worker "cannot read an upload of the API"
 echo "ok: ocr-worker: reads a file that the API saved"
-
-# It opens files from strangers, so it must not be able to change what is stored.
-for file in "$UPLOADS/check/upload.txt" "$UPLOADS/new.txt"; do
-  if docker exec "${NAME}_ocr-worker" sh -c 'echo changed >>"$1"' sh "$file" 2>/dev/null; then
-    fail ocr-worker "can write $file"
-  fi
-done
-echo "ok: ocr-worker: cannot change uploads"
 
 # A photo that says "Lab report". No network at all: the language file and the rest of
 # Tesseract must be in the image.

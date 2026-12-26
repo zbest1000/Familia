@@ -11,7 +11,7 @@
 # a separate K8s Job (deploy/k8s/10-migrate-job.yaml), not at boot — the
 # container boots straight into the Nest server.
 
-FROM node:22-bookworm-slim AS base
+FROM node:22.24.0-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
@@ -70,10 +70,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     tini \
   && rm -rf /var/lib/apt/lists/*
-
-# Uploads without S3. A new Docker volume mounted here takes this owner; the
-# OCR worker reads the same volume as the same user.
-RUN install -d -o node -g node -m 0750 /var/familia/uploads
 
 # Includes prisma/ (schema + migrations) and the Prisma CLI for the migration Job
 COPY --from=build /deploy ./
