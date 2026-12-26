@@ -6,7 +6,7 @@
 
 **Architecture:** The API's sign-in guard also checks that an account is finished and has agreed, and refuses by default; the few routes that work earlier say so. Families are their own tables, and everything one person may learn about another comes from narrow database functions that apply membership and blocks. Screening answers are one validated document per profile, kept apart from health records.
 
-**Tech Stack:** as in step 1 (NestJS 11, Prisma 5.22, Postgres 16, Next.js 15.5, React 19, Expo SDK 57, zod 4, Vitest 2, Playwright 1.63), plus `jsqr` for reading a QR code inside the page.
+**Tech Stack:** as in step 1 (NestJS 11, Prisma 5.22, Postgres 16, Next.js 15.5, React 19, Expo SDK 57, zod 4, Vitest 3 after Task 0, Playwright 1.63), plus `jsqr` for reading a QR code inside the page.
 
 **Spec:** [step 2 design](../specs/2026-12-26-step-2-shell-profile-family-design.md), which wins over the [part 1 design](../specs/2026-12-26-personal-health-core-design.md) and the [family requirements](../specs/2026-12-26-family-sharing-requirements.md) for this step. Section numbers below refer to it.
 
@@ -36,6 +36,8 @@
 ## What exists
 
 - `AuthGuard` (`apps/api/src/auth/auth.guard.ts`) is used by every signed-in route; `UserDbService.run(userId, fn)` is the only way to query as a person; `SystemDbService` serves sign-in. `FreshAuthGuard` asks for a code again. `encryptField(plain, context)`, `decryptField`, `sha256` and `generateToken` are in `@familia/crypto`.
+- `AuthGuard` also refuses a request with a cookie that does not name the person the page was opened for (`X-Familia-Person`); routes without it say `@PersonMayBeUnknown()`, and `web-session.test.ts` lists them. On the website, `lib/session.tsx` sets a page's person once and hides the page while it asks who is signed in.
+- Text limits are in `packages/domain/src/limits.ts`, for the API, the website and the phone.
 - `POST web/auth/signup/verify` creates the account with name and optional birth date **in the same request as the code**. The phone uses `auth/signup/verify`.
 - `FamilyRelationship` is both the connection and what each person calls the other. Alerts, `app.relatives()` and `app.agreed_blood_relatives()` read it.
 - Removing a condition sets `resolved`, and removing a medication sets `completed`. The audit event is `record.soft_deleted`.
@@ -47,6 +49,16 @@
 ---
 
 ## Part 2a: Layout and account
+
+### Task 0: Update the test and build tools
+
+At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm audit` lists critical and high holes in tools that only developers and CI run: `vitest` 2 with `vite` 5 and `tinypool`, `fast-uri` (through the Nest CLI), `browserslist`, and `form-data` (through test types).
+
+**Files:** `package.json` files, `pnpm-lock.yaml`, `vitest.config.ts` files, `.github/workflows/security.yml`
+
+- [ ] **Step 1: Update** `vitest` to a 3.x or later version without known holes, `vite` with it, and the others by an update or a pnpm override. Read each upgrade guide. No test loses an assertion, and the number of tests per package is the same before and after.
+- [ ] **Step 2: Let CI see it.** `security.yml` runs `pnpm audit --audit-level high` for everything, not only for what ships. Expected: exit 0.
+- [ ] **Step 3: Run all checks, browser tests and `deploy/check-images.sh`, then commit** `chore: update the test and build tools`.
 
 ### Task 1: Countries, legal texts and settings
 

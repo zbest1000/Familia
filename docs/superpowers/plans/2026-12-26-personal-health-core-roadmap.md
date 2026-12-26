@@ -32,7 +32,7 @@ Steps run in order, except that 3 and 5 can run side by side after 2.
 
 ## After part 1
 
-Phone app, then hospital import (part 2), then cycle and pregnancy (part 3), including the flow calendar and daily pregnancy check-in on the step 4 journal.
+Phone app, then hospital import (part 2, see the [notes from step 1](../research/2026-12-26-hospital-import-notes.md)), then cycle and pregnancy (part 3), including the flow calendar and daily pregnancy check-in on the step 4 journal.
 
 ## Before launch
 
@@ -62,3 +62,8 @@ Found while building step 1. Each must be done or consciously accepted before re
   - "Goals" and "LDL 100" on two lines, and "Urine" and "Glucose 100" on two lines
   - a date "12-26", taken for a range
 - The doctor PDF for names in Chinese, Arabic, Hebrew and Hindi letters. It leaves a line to write such a name by hand, and is refused for a medication or condition in them. A Chinese font is large, and the other three need letters that are joined or run from right to left.
+- Back up the database before the first deployment of step 1, and confirm that nobody has a real account. Two of its migrations clear answers that people never gave themselves.
+- A way to reach a person for somebody who is locked out of their account.
+- Keep people signed in on the phone. The app signs them out after about 15 minutes.
+- Try the website once with a real screen reader.
+- Limit how many large uploads the API holds in memory at once, or stream them to storage.
