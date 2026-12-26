@@ -43,14 +43,8 @@ spec:
             limits:
               cpu: "200m"
               memory: "128Mi"
-          livenessProbe:
-            exec:
-              command:
-                - sh
-                - -c
-                - "pgrep -f 'node dist/index.js' >/dev/null"
-            initialDelaySeconds: 20
-            periodSeconds: 30
+          # No liveness probe: the worker has no HTTP server, and the container
+          # stops, and is restarted, when its process ends.
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
