@@ -5,7 +5,7 @@
 import { Readable } from "node:stream";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { t } from "@familia/copy";
+import { t, type CopyKey } from "@familia/copy";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import PDFDocument from "pdfkit";
 
@@ -39,6 +39,7 @@ export class PacketService {
       const user = await tx.user.findUnique({ where: { id: meta.actorUserId } });
       if (!user) throw new NotFoundException("user");
 
+      const userId = meta.actorUserId;
       const [meds, conditions, allergies, encounters] = await Promise.all([
         opts.includeMedications !== false
           ? tx.medication.findMany({
@@ -57,6 +58,7 @@ export class PacketService {
               orderBy: { name: "asc" },
               select: {
                 name: true,
+                source: true,
                 verificationStatus: true,
                 severity: true,
                 onsetDate: true,
@@ -78,6 +80,7 @@ export class PacketService {
                 reaction: true,
                 severity: true,
                 status: true,
+                source: true,
                 verificationStatus: true,
               },
             })
@@ -103,6 +106,21 @@ export class PacketService {
           : Promise.resolve([]),
       ]);
 
+      const emptyLines = {
+        meds: await emptyLine(opts.includeMedications, meds, () =>
+          tx.medication.count({ where: { userId } }),
+        ),
+        conditions: await emptyLine(opts.includeConditions, conditions, () =>
+          tx.condition.count({ where: { userId } }),
+        ),
+        allergies: await emptyLine(opts.includeAllergies, allergies, () =>
+          tx.allergy.count({ where: { userId } }),
+        ),
+        encounters: await emptyLine(opts.includeRecentEncounters, encounters, () =>
+          tx.encounter.count({ where: { userId } }),
+        ),
+      };
+
       await this.audit.write(
         {
           eventType: "export.generated",
@@ -118,7 +136,7 @@ export class PacketService {
         },
         tx,
       );
-      return { user, meds, conditions, allergies, encounters };
+      return { user, meds, conditions, allergies, encounters, emptyLines };
     });
 
     const doc = new PDFDocument({
@@ -154,6 +172,7 @@ export class PacketService {
       }>;
       conditions: Array<{
         name: string;
+        source: string;
         verificationStatus: string;
         severity: string | null;
         onsetDate: Date | null;
@@ -164,6 +183,7 @@ export class PacketService {
         reaction: string | null;
         severity: string;
         status: string;
+        source: string;
         verificationStatus: string;
       }>;
       encounters: Array<{
@@ -174,6 +194,7 @@ export class PacketService {
         startTimePrecision: string;
         reason: string | null;
       }>;
+      emptyLines: Record<"meds" | "conditions" | "allergies" | "encounters", string | undefined>;
       reason?: string;
     },
   ) {
@@ -202,10 +223,10 @@ export class PacketService {
     doc.moveDown(1);
 
     // Allergies (top of page — clinically critical).
-    section(doc, "Allergies", args.allergies.length === 0 ? "None on file." : undefined);
+    section(doc, "Allergies", args.emptyLines.allergies);
     for (const a of args.allergies) {
       let line = `• ${a.allergen}` + (a.severity ? `  (${a.severity})` : "");
-      line += unconfirmedMark(a);
+      line += confirmationMark(a);
       if (a.status === "unknown") line += `  ·  ${t("en", "record.maybeNotCurrent")}`;
       doc.fontSize(11).text(line);
       if (a.reaction)
@@ -214,7 +235,7 @@ export class PacketService {
     doc.moveDown(0.5);
 
     // Active medications.
-    section(doc, "Active medications", args.meds.length === 0 ? "None on file." : undefined);
+    section(doc, "Active medications", args.emptyLines.meds);
     for (const m of args.meds) {
       let line = `• ${m.name}`;
       if (m.doseText) line += `  ·  ${m.doseText}`;
@@ -226,18 +247,18 @@ export class PacketService {
     doc.moveDown(0.5);
 
     // Active conditions.
-    section(doc, "Active conditions", args.conditions.length === 0 ? "None on file." : undefined);
+    section(doc, "Active conditions", args.emptyLines.conditions);
     for (const c of args.conditions) {
       let line = `• ${c.name}`;
       if (c.severity) line += `  ·  ${c.severity}`;
       if (c.onsetDate) line += `  ·  onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`;
-      line += unconfirmedMark(c);
+      line += confirmationMark(c);
       doc.fontSize(11).text(line);
     }
     doc.moveDown(0.5);
 
     // Recent encounters.
-    section(doc, "Recent visits", args.encounters.length === 0 ? "None on file." : undefined);
+    section(doc, "Recent visits", args.emptyLines.encounters);
     for (const e of args.encounters) {
       const when = e.startTime ? knownPart(e.startTime, e.startTimePrecision) : "—";
       const place = [e.providerName, e.facilityName].filter(Boolean).join(", ");
@@ -259,8 +280,34 @@ export class PacketService {
   }
 }
 
-function unconfirmedMark({ verificationStatus }: { verificationStatus: string }): string {
-  return verificationStatus === "confirmed" ? "" : `  ·  ${t("en", "record.unconfirmed")}`;
+/**
+ * What a section without entries says. "None on file" can be read as "no
+ * allergies", so it is used only when the person has no such record at all.
+ */
+async function emptyLine(
+  isIncluded: boolean | undefined,
+  shown: unknown[],
+  countAll: () => Promise<number>,
+): Promise<string | undefined> {
+  if (isIncluded === false) return t("en", "packet.notIncluded");
+  if (shown.length > 0) return undefined;
+  return t("en", (await countAll()) > 0 ? "packet.nothingCurrent" : "packet.nothingOnFile");
+}
+
+const MARKS = new Map<string, CopyKey>([
+  ["unconfirmed", "record.unconfirmed"],
+  ["provisional", "record.provisional"],
+  ["differential", "record.differential"],
+]);
+
+/** Whose word it is, or how sure the source was, unless the record is confirmed. */
+function confirmationMark(record: { source: string; verificationStatus: string }): string {
+  if (record.verificationStatus === "confirmed") return "";
+  const mark =
+    record.source === "manual"
+      ? "record.reportedByPatient"
+      : (MARKS.get(record.verificationStatus) ?? "record.confirmationNotStated");
+  return `  ·  ${t("en", mark)}`;
 }
 
 function section(doc: PDFKit.PDFDocument, title: string, empty?: string) {

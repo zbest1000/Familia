@@ -96,7 +96,16 @@ export const en = {
   "audit.byMeNote":
     "Only what you did with your own data. When you do something that involves someone else, like accepting their invite, it's in their log, not here.",
 
+  // Doctor packet: what a section says instead of a list
+  "packet.nothingOnFile": "None on file.",
+  "packet.nothingCurrent": "No current entries.",
+  "packet.notIncluded": "Not included in this packet.",
+
   // Marks beside a name in a list of records
+  "record.reportedByPatient": "reported by patient",
+  "record.provisional": "provisional diagnosis",
+  "record.differential": "one of several possible diagnoses",
+  "record.confirmationNotStated": "confirmation not stated",
   "record.unconfirmed": "unconfirmed",
   "record.maybeNotCurrent": "may not be current",
   "record.refuted": "ruled out",

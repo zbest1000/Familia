@@ -47,13 +47,16 @@ afterAll(async () => {
 
 let requests = 0;
 
+/** The app allows ten requests a minute from one address, so each comes from another. */
+function nextAddress(): string {
+  requests += 1;
+  return `10.0.${requests >> 8}.${requests & 255}`;
+}
+
 function send(method: Method, path: string, body?: object) {
   const http = request(app.getHttpServer());
-  // The app allows ten requests a minute from one address.
-  requests += 1;
-  const address = `10.0.${requests >> 8}.${requests & 255}`;
   // eslint-disable-next-line security/detect-object-injection -- a fixed set of methods
-  const sent = http[method](path).set("X-Forwarded-For", address);
+  const sent = http[method](path).set("X-Forwarded-For", nextAddress());
   return sent.set("Authorization", `Bearer ${a.bearer}`).send(body);
 }
 
@@ -380,7 +383,7 @@ it("prints only the known part of a date in the doctor packet", async () => {
     const lines = text.mock.calls.map(([line]) => line);
     expect(lines).toEqual(
       expect.arrayContaining([
-        "• Testitis  ·  onset 2019  ·  unconfirmed",
+        "• Testitis  ·  onset 2019  ·  reported by patient",
         "• 2020-05  ·  dental",
         "• 2021-02-03  ·  vision",
       ]),
@@ -445,21 +448,147 @@ it("lists only what is current and not denied in the doctor packet", async () =>
     expect(lines).toEqual([
       "• active/confirmed  (severe)",
       "• active/unconfirmed  (severe)  ·  unconfirmed",
-      "• active/unknown  (severe)  ·  unconfirmed",
+      "• active/unknown  (severe)  ·  confirmation not stated",
       // Left in, because leaving out an allergy that is still there can do harm.
       "• unknown/confirmed  (severe)  ·  may not be current",
       "• unknown/unconfirmed  (severe)  ·  unconfirmed  ·  may not be current",
-      "• unknown/unknown  (severe)  ·  unconfirmed  ·  may not be current",
+      "• unknown/unknown  (severe)  ·  confirmation not stated  ·  may not be current",
       "• m:active",
       "• c:active/confirmed",
-      "• c:active/differential  ·  unconfirmed",
-      "• c:active/provisional  ·  unconfirmed",
+      "• c:active/differential  ·  one of several possible diagnoses",
+      "• c:active/provisional  ·  provisional diagnosis",
       "• c:active/unconfirmed  ·  unconfirmed",
-      "• c:active/unknown  ·  unconfirmed",
+      "• c:active/unknown  ·  confirmation not stated",
       "• —  ·  v:finished",
       "• —  ·  v:in_progress",
     ]);
   } finally {
     text.mockRestore();
   }
+});
+
+describe("the sections of the doctor packet", () => {
+  const SECTIONS = ["Allergies", "Active medications", "Active conditions", "Recent visits"];
+  const LEFT_OUT = {
+    includeAllergies: false,
+    includeMedications: false,
+    includeConditions: false,
+    includeRecentEncounters: false,
+  };
+
+  /** What is printed under each heading. */
+  async function printed(user: TestUser, body: object = {}) {
+    const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
+    try {
+      await request(app.getHttpServer())
+        .post("/exports/doctor-packet")
+        .set("X-Forwarded-For", nextAddress())
+        .set("Authorization", `Bearer ${user.bearer}`)
+        .send(body)
+        .expect(201);
+      const lines = text.mock.calls.map(([line]) => line);
+      const starts = SECTIONS.map((title) => lines.indexOf(title));
+      expect(starts).not.toContain(-1);
+      // The footer is the last line.
+      const ends = [...starts.slice(1), lines.length - 1];
+      return Object.fromEntries(
+        SECTIONS.map((title, i) => [title, lines.slice(Number(starts.at(i)) + 1, ends.at(i))]),
+      );
+    } finally {
+      text.mockRestore();
+    }
+  }
+
+  const all = (line: string) => Object.fromEntries(SECTIONS.map((title) => [title, [line]]));
+
+  /** One record of each kind, with the values given for that kind. */
+  async function addOneOfEach(
+    user: TestUser,
+    source: string,
+    values: { allergy?: object; condition?: object; medication?: object; encounter?: object },
+  ) {
+    const shared = { userId: user.userId, profileId: user.profileId, source };
+    await owner.allergy.create({
+      data: { ...shared, allergen: "x", allergyType: "food", severity: "mild", ...values.allergy },
+    });
+    await owner.condition.create({
+      data: { ...shared, name: "x", status: "active", ...values.condition },
+    });
+    await owner.medication.create({
+      data: { ...shared, name: "x", status: "active", ...values.medication },
+    });
+    await owner.encounter.create({ data: { ...shared, type: "x", ...values.encounter } });
+  }
+
+  it("say nothing is on file only when that is so", async () => {
+    const user = await createUser(db, "packet-empty@example.com");
+    // Someone else's records do not count.
+    expect(await printed(user)).toEqual(all("None on file."));
+  });
+
+  it("say when they were left out, with or without records", async () => {
+    const user = await createUser(db, "packet-left-out@example.com");
+    expect(await printed(user, LEFT_OUT)).toEqual(all("Not included in this packet."));
+    await addOneOfEach(user, "manual", {});
+    expect(await printed(user, LEFT_OUT)).toEqual(all("Not included in this packet."));
+  });
+
+  it.each(Object.keys(LEFT_OUT))("are left out one by one: %s", async (option) => {
+    const user = await createUser(db, `packet-${option}@example.com`);
+    const texts = Object.values(await printed(user, { [option]: false })).flat();
+    const place = Object.keys(LEFT_OUT).indexOf(option);
+    expect(texts).toEqual(
+      SECTIONS.map((_, i) => (i === place ? "Not included in this packet." : "None on file.")),
+    );
+  });
+
+  it.each([
+    [
+      "refuted or did not happen",
+      {
+        allergy: { verificationStatus: "refuted" },
+        condition: { verificationStatus: "refuted" },
+        medication: { status: "stopped" },
+        encounter: { status: "cancelled" },
+      },
+    ],
+    [
+      "entered in error",
+      {
+        allergy: { verificationStatus: "entered_in_error" },
+        condition: { verificationStatus: "entered_in_error" },
+        medication: { status: "completed" },
+        encounter: { status: "entered_in_error" },
+      },
+    ],
+    [
+      "not current",
+      {
+        allergy: { status: "resolved" },
+        condition: { status: "in_remission" },
+        medication: { status: "paused" },
+        encounter: { status: "planned" },
+      },
+    ],
+  ])("do not say that nothing is on file when all records are %s", async (what, values) => {
+    const user = await createUser(db, `packet-${what.replaceAll(" ", "-")}@example.com`);
+    await addOneOfEach(user, "fhir_import", values);
+    expect(await printed(user)).toEqual(all("No current entries."));
+  });
+
+  it("say who reported a record that nobody confirmed", async () => {
+    const marks = async (source: string) => {
+      const user = await createUser(db, `packet-${source}@example.com`);
+      await addOneOfEach(user, source, {});
+      const sections = await printed(user);
+      return [...(sections.Allergies ?? []), ...(sections["Active conditions"] ?? [])];
+    };
+    expect(await marks("manual")).toEqual([
+      "• x  (mild)  ·  reported by patient",
+      "• x  ·  reported by patient",
+    ]);
+    for (const source of ["fhir_import", "ocr_extracted_reviewed"]) {
+      expect(await marks(source)).toEqual(["• x  (mild)  ·  unconfirmed", "• x  ·  unconfirmed"]);
+    }
+  });
 });
