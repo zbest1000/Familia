@@ -11,23 +11,39 @@
 .github/
 docs/
 initial idea docs/
-.vscode/
-.claude/
+**/.vscode/
+**/.claude/
 **/*.log
 **/*.tsbuildinfo
 **/.DS_Store
 **/Thumbs.db
 # Settings and secrets, in every folder: a pattern without **/ matches the root only
-**/.env
-**/.env.*
+# deploy/check-images.sh plants files with these names and checks they stay out.
+**/.env*
 **/*.pem
 **/*.key
 **/*.crt
 **/*.p12
+**/*.pfx
+**/*.p8
+**/*.jks
+**/*.keystore
+**/*service*account*.json
+**/pc-api-key.json
+**/.vercel/
+**/.netlify/
+**/local.properties
+# Local databases
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.rdb
 # Tests and their data. `pnpm deploy` copies whole package folders into the image.
 **/tests/
 **/*.test.ts
 **/*.test.tsx
+**/playwright-report/
+**/test-results/
 **/vitest.config.ts
 # Runtime artifacts
 **/tmp/

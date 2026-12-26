@@ -4,28 +4,24 @@
 # read-only file system and no capabilities.
 #
 #   docker compose -f docker-compose.app.yml build
-#   MIGRATION_DATABASE_URL=postgres://familia:familia@localhost:5432/familia_dev \
-#   REDIS_URL=redis://localhost:6379 \
 #   deploy/check-images.sh
 #
-# Needs psql, curl and Docker on Linux: the containers use the host's network to
-# reach Postgres and Redis. The database user must be able to create databases and
-# roles: the script makes its own database and restricted logins, and removes them
-# at the end. Use a Redis with no other traffic, because the workers take jobs from
-# it.
-#
-# API_PORT and WEB_PORT change the ports (3000 and 3001). IMAGE_CHECK_NAME changes
-# the prefix of the container, volume, database and login names.
+# Needs only Docker and curl. It starts its own Postgres and Redis on a network of
+# its own and removes everything at the end, so it cannot touch a database or take
+# a job that belongs to someone else.
 
 set -euo pipefail
 
-: "${MIGRATION_DATABASE_URL:?is required}"
-: "${REDIS_URL:?is required}"
-API_PORT=${API_PORT:-3000}
-WEB_PORT=${WEB_PORT:-3001}
-NAME="${IMAGE_CHECK_NAME:-image_check}_$$"
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+MIGRATE_JOB=$ROOT/deploy/k8s/10-migrate-job.yaml
+UPLOADS=/var/familia/uploads
 START_TIMEOUT_SECONDS=60
 STAY_UP_SECONDS=5
+
+# Made up for this run
+SECRET=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+NAME=image_check_${SECRET:0:8}
+REDIS_URL=redis://redis:6379
 
 declare -A IMAGES=(
   [api]=familia/api:local
@@ -33,31 +29,23 @@ declare -A IMAGES=(
   [ocr-worker]=familia/ocr-worker:local
   [notifier]=familia/notifier:local
 )
-PASSWORD=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-UPLOADS=/var/familia/uploads
-MIGRATE_JOB="$(dirname "$0")/k8s/10-migrate-job.yaml"
+LIMITS=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges)
 
-[[ $MIGRATION_DATABASE_URL =~ ^postgres(ql)?://([^@/]+)@([^/?]+)(/[^?]*)?(\?.*)?$ ]] ||
-  { echo "MIGRATION_DATABASE_URL is not a postgres:// URL with a user" >&2; exit 1; }
-# database_url <user:password>: the same server, but this script's own database
-OWNER=${BASH_REMATCH[2]} SERVER=${BASH_REMATCH[3]} OPTIONS=${BASH_REMATCH[5]}
-database_url() { echo "postgres://$1@$SERVER/$NAME$OPTIONS"; }
-login_url() { database_url "${NAME}_$1:$PASSWORD"; }
+# Files that must never reach an image, as patterns for find
+PRIVATE_FILES=(
+  '.env*' '*.pem' '*.key' '*.crt' '*.p12' '*.pfx' '*.p8' '*.jks' '*.keystore'
+  '*service*account*.json' 'pc-api-key.json' '*.db' '*.db-*' '*.sqlite*' '*.rdb'
+)
 
-sql() { psql "$MIGRATION_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -v prefix="$NAME" -v password="$PASSWORD"; }
+SCRATCH=$(mktemp -d)
 
 cleanup() {
-  for service in "${!IMAGES[@]}"; do
-    docker rm --force "${NAME}_$service" >/dev/null 2>&1 || true
+  for container in "${!IMAGES[@]}" postgres redis; do
+    docker rm --force --volumes "${NAME}_$container" >/dev/null 2>&1 || true
   done
   docker volume rm --force "${NAME}_uploads" >/dev/null 2>&1 || true
-  sql <<'SQL' || echo "could not remove the database and logins that start with $NAME" >&2
-SELECT format('DROP DATABASE IF EXISTS %I WITH (FORCE)', :'prefix')
-\gexec
-SELECT format('DROP ROLE %I', rolname) FROM pg_roles
-WHERE rolname IN (:'prefix' || '_app', :'prefix' || '_system', :'prefix' || '_worker')
-\gexec
-SQL
+  docker network rm "$NAME" >/dev/null 2>&1 || true
+  rm -rf "$SCRATCH"
 }
 trap cleanup EXIT
 
@@ -76,40 +64,73 @@ migrate_command() {
                if (NF && RLENGTH < indent) exit; print substr($0, indent + 1) }' "$MIGRATE_JOB"
 }
 
-# On a new, empty database, as the owner. This also creates the group roles.
+# database_url <user>: passwords are all "familia", as in dev-roles.sql
+database_url() { echo "postgres://$1:familia@postgres:5432/familia_check"; }
+
+start_postgres_and_redis() {
+  docker network create "$NAME" >/dev/null
+  docker run --detach --name "${NAME}_redis" --network "$NAME" --network-alias redis redis:7 >/dev/null
+  docker run --detach --name "${NAME}_postgres" --network "$NAME" --network-alias postgres \
+    --env POSTGRES_USER=familia --env POSTGRES_PASSWORD=familia --env POSTGRES_DB=familia_check \
+    postgres:16 >/dev/null
+  # Over TCP: during its set-up Postgres answers on the local socket only.
+  wait_for postgres "accepts connections" \
+    docker exec "${NAME}_postgres" pg_isready --quiet --host 127.0.0.1
+}
+
+# As the database owner. This also creates the group roles.
 migrate() {
   local command
   command=$(migrate_command)
   [[ $command == *"migrate deploy"* ]] || { echo "FAILED: no command in $MIGRATE_JOB" >&2; exit 1; }
-  sql <<'SQL'
-SELECT format('CREATE DATABASE %I', :'prefix')
-\gexec
-SQL
-  docker run --rm --network host \
-    --env MIGRATION_DATABASE_URL="$(database_url "$OWNER")" \
-    --env DATABASE_URL="$(login_url app)" \
+  docker run --rm --network "$NAME" "${LIMITS[@]}" \
+    --env MIGRATION_DATABASE_URL="$(database_url familia)" \
+    --env DATABASE_URL="$(database_url familia_app_dev)" \
     --entrypoint sh "${IMAGES[api]}" -c "$command" ||
     { echo "FAILED: the migration Job's command" >&2; exit 1; }
   echo "ok: migration Job: migrates an empty database"
 }
 
-# One restricted login per group role, as in deploy/postgres/dev-roles.sql.
 create_logins() {
-  sql <<'SQL'
-SELECT format('CREATE ROLE %I LOGIN PASSWORD %L IN ROLE %I',
-              :'prefix' || '_' || name, :'password', 'familia_' || name)
-FROM unnest(ARRAY['app', 'system', 'worker']) AS name
-\gexec
-SQL
+  docker exec --interactive "${NAME}_postgres" \
+    psql --username familia --dbname familia_check --no-psqlrc --quiet --set ON_ERROR_STOP=1 \
+    <"$ROOT/deploy/postgres/dev-roles.sql"
 }
 
-# Our own files only: published packages may ship their tests.
+# private_files_in <find command and folder>: our own files only, because published
+# packages may ship test keys
+private_files_in() {
+  local names=() pattern
+  for pattern in "${PRIVATE_FILES[@]}"; do names+=(-o -name "$pattern"); done
+  "$@" \( -not -path '*/node_modules/*' -o -path '*/@familia+*' \) \
+    \( -name tests -o -name '*.test.*' "${names[@]}" \)
+}
+
+# Plants private files at three depths and checks that Docker leaves them out.
+check_dockerignore() {
+  local folder pattern found
+  cp "$ROOT/.dockerignore" "$SCRATCH/"
+  for folder in . apps/api packages/crypto/src/deep; do
+    mkdir -p "$SCRATCH/$folder"
+    touch "$SCRATCH/$folder/kept.ts"
+    for pattern in "${PRIVATE_FILES[@]}"; do
+      touch "$SCRATCH/$folder/${pattern//\*/}" "$SCRATCH/$folder/${pattern//\*/x}"
+    done
+  done
+  docker buildx build --quiet --output "type=local,dest=$SCRATCH/tmp/out" --file - "$SCRATCH" \
+    >/dev/null <<<$'FROM scratch\nCOPY . /'
+  [[ $(find "$SCRATCH/tmp/out" -name kept.ts | wc -l) -eq 3 ]] ||
+    { echo "FAILED: .dockerignore leaves out source files" >&2; exit 1; }
+  found=$(private_files_in find "$SCRATCH/tmp/out")
+  [[ -z $found ]] || { echo "FAILED: .dockerignore lets in $found" >&2; exit 1; }
+  echo "ok: .dockerignore: keeps private files out"
+}
+
 check_contents() {
   local service=$1 image=${IMAGES[$1]} found
   docker run --rm --entrypoint sh "$image" -c 'test "$(id -u)" -eq 1000' ||
     { echo "FAILED: $service does not run as user 1000" >&2; exit 1; }
-  found=$(docker run --rm --entrypoint find "$image" /app -name '.env*' -o \
-    -not -path '*/node_modules/.pnpm/*' \( -name tests -o -name '*.test.*' \))
+  found=$(private_files_in docker run --rm --entrypoint find "$image" /app)
   [[ -z $found ]] || { echo "FAILED: $service contains $found" >&2; exit 1; }
 }
 
@@ -118,8 +139,7 @@ start() {
   local service=$1
   shift
   check_contents "$service"
-  docker run --detach --name "${NAME}_$service" --network host \
-    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  docker run --detach --name "${NAME}_$service" --network "$NAME" "${LIMITS[@]}" \
     "$@" "${IMAGES[$service]}" >/dev/null
 }
 
@@ -137,32 +157,36 @@ wait_for() {
   echo "ok: $service: $what"
 }
 
+# answers <service> <container port> <path> <expected text>
 answers() {
-  local url=$1 expected=$2 body
-  body=$(curl --fail --silent --max-time 10 "$url") && [[ $body == *"$expected"* ]]
+  local address body
+  address=$(docker port "${NAME}_$1" "$2") &&
+    body=$(curl --fail --silent --max-time 10 "http://$address$3") && [[ $body == *"$4"* ]]
 }
 
 logged() { [[ $(docker logs "${NAME}_$1" 2>&1) == *"$2"* ]]; }
 
+check_dockerignore
+start_postgres_and_redis
 migrate
 create_logins
 
 # The settings for email are made up. Nothing here sends any.
 start api \
   --volume "${NAME}_uploads:$UPLOADS" \
-  --env PORT="$API_PORT" \
-  --env DATABASE_URL="$(login_url app)" \
-  --env SYSTEM_DATABASE_URL="$(login_url system)" \
+  --publish 127.0.0.1::3000 \
+  --env DATABASE_URL="$(database_url familia_app_dev)" \
+  --env SYSTEM_DATABASE_URL="$(database_url familia_system_dev)" \
   --env REDIS_URL="$REDIS_URL" \
-  --env JWT_SECRET="$PASSWORD" \
-  --env OTP_SECRET="$PASSWORD" \
+  --env JWT_SECRET="$SECRET" \
+  --env OTP_SECRET="$SECRET" \
   --env SES_REGION=us-east-1 \
   --env SES_FROM_ADDRESS=check@example.invalid \
   --env AWS_ACCESS_KEY_ID=check \
   --env AWS_SECRET_ACCESS_KEY=check \
   --env LOCAL_STORAGE_ROOT="$UPLOADS"
-wait_for api "answers /health" answers "http://localhost:$API_PORT/health" '"status":"ok"'
-wait_for api "queries Postgres" answers "http://localhost:$API_PORT/health/ready" '"postgres":"ok"'
+wait_for api "answers /health" answers api 3000 /health '"status":"ok"'
+wait_for api "queries Postgres" answers api 3000 /health/ready '"postgres":"ok"'
 
 # With the API's own storage code, and before the OCR worker starts: Docker sets
 # the owner of an empty volume again for each container that mounts it.
@@ -177,14 +201,13 @@ docker exec "${NAME}_api" node --eval '
 ' >/dev/null || fail api "cannot save an upload without S3"
 echo "ok: api: saves an upload without S3"
 
-start web --tmpfs /app/apps/web/.next/cache:uid=1000 --env PORT="$WEB_PORT"
-wait_for web "answers /signin" answers "http://localhost:$WEB_PORT/signin" "</html>"
+start web --tmpfs /app/apps/web/.next/cache:uid=1000 --publish 127.0.0.1::3001
+wait_for web "answers /signin" answers web 3001 /signin "</html>"
 
 start ocr-worker \
-  --volume "${NAME}_uploads:$UPLOADS" \
+  --volume "${NAME}_uploads:$UPLOADS:ro" \
   --tmpfs /var/cache/tesseract:uid=1000 \
-  --env DATABASE_URL="$(login_url worker)" \
-  --env WORKER_DATABASE_URL="$(login_url worker)" \
+  --env WORKER_DATABASE_URL="$(database_url familia_worker_dev)" \
   --env REDIS_URL="$REDIS_URL" \
   --env LOCAL_STORAGE_ROOT="$UPLOADS"
 wait_for ocr-worker "connects to Redis" logged ocr-worker "redis connected"
@@ -205,6 +228,14 @@ docker exec --workdir /app "${NAME}_ocr-worker" node --input-type=module --eval 
   if (buffer.toString() !== "uploaded") throw new Error("read something else");
 ' || fail ocr-worker "cannot read an upload of the API"
 echo "ok: ocr-worker: reads a file that the API saved"
+
+# It opens files from strangers, so it must not be able to change what is stored.
+for file in "$UPLOADS/check/upload.txt" "$UPLOADS/new.txt"; do
+  if docker exec "${NAME}_ocr-worker" sh -c 'echo changed >>"$1"' sh "$file" 2>/dev/null; then
+    fail ocr-worker "can write $file"
+  fi
+done
+echo "ok: ocr-worker: cannot change uploads"
 
 start notifier --env REDIS_URL="$REDIS_URL"
 wait_for notifier "connects to Redis" logged notifier "redis connected"

@@ -88,8 +88,9 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     volumes:
       # Same uploads volume so the worker reads what the API wrote (only
-      # used when S3 isn't configured; in prod both run against S3 directly)
-      - familia-uploads:/var/familia/uploads
+      # used when S3 isn't configured; in prod both run against S3 directly).
+      # Read-only: it opens files from strangers and never needs to change one.
+      - familia-uploads:/var/familia/uploads:ro
     depends_on:
       api:
         condition: service_healthy
