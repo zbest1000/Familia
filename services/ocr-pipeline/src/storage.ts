@@ -6,6 +6,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { addAbortSignal, type Readable } from "node:stream";
 
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
@@ -31,6 +32,9 @@ const s3 = useS3
     })
   : null;
 
+/** Storage that does not answer must not hold up the other documents. */
+const TIME_LIMIT_MS = 60_000;
+
 const localRoot = resolve(process.env.LOCAL_STORAGE_ROOT ?? "./tmp/uploads");
 
 export async function readDocument(storageKey: string): Promise<{
@@ -38,10 +42,13 @@ export async function readDocument(storageKey: string): Promise<{
   contentType: string | null;
   source: "s3" | "local";
 }> {
+  const signal = AbortSignal.timeout(TIME_LIMIT_MS);
   if (s3) {
-    const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
+    const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }), {
+      abortSignal: signal,
+    });
     const chunks: Buffer[] = [];
-    for await (const chunk of out.Body as AsyncIterable<Buffer>) chunks.push(chunk);
+    for await (const chunk of addAbortSignal(signal, out.Body as Readable)) chunks.push(chunk);
     return {
       buffer: Buffer.concat(chunks),
       contentType: out.ContentType ?? null,
@@ -49,7 +56,7 @@ export async function readDocument(storageKey: string): Promise<{
     };
   }
   const path = join(localRoot, storageKey);
-  const buffer = await readFile(path);
+  const buffer = await readFile(path, { signal });
   return { buffer, contentType: null, source: "local" };
 }
 

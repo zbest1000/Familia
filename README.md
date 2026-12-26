@@ -143,7 +143,7 @@ Each server reads its settings when it starts. Outside `NODE_ENV=development` an
 | Phone app    | React Native (Expo), TypeScript                                                    |
 | Website      | Next.js 15 (App Router), React 19, TypeScript, Tailwind                            |
 | API          | Node 22, NestJS, PostgreSQL through Prisma, Redis, BullMQ                          |
-| Documents    | S3, or a local folder without it. Text is read with tesseract.js and pdf-parse.    |
+| Documents    | S3, or a local folder without it. Text is read with tesseract.js and PDF.js.       |
 | Signing in   | Emailed codes through Amazon SES. A cookie for browsers, bearer tokens for phones. |
 | Data privacy | Postgres row-level security, one restricted login per server, an activity log      |
 | CI           | GitHub Actions                                                                     |

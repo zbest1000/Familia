@@ -41,10 +41,11 @@ export class DocumentStore {
     );
   }
 
+  /** Does nothing if the document is gone, or if its text was saved after all. */
   async markUnavailable({ documentId, userId }: OwnedDocument): Promise<void> {
     await this.runAs(userId, (tx) =>
-      tx.vaultDocument.update({
-        where: { id: documentId, userId },
+      tx.vaultDocument.updateMany({
+        where: { id: documentId, userId, extractionState: "ocr_pending" },
         data: { extractionState: "extraction_unavailable" },
       }),
     );

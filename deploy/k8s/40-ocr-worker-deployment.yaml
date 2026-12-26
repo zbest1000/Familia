@@ -56,8 +56,9 @@ spec:
               memory: "2Gi"
           # No liveness probe: the worker has no HTTP server, and the container
           # stops, and is restarted, when its process ends. A worker that hangs
-          # without ending is NOT noticed. That needs a job time limit, and a
-          # heartbeat or an alert on the age of the oldest waiting job.
+          # without ending is NOT noticed: that needs a heartbeat, or an alert on
+          # the age of the oldest waiting job. A document that hangs is no such
+          # case, because src/reader.ts stops it after its time limit.
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -67,17 +68,10 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            # tesseract.js downloads the language model on first use; we
-            # don't want to re-download on every restart, so back it with
-            # an emptyDir that survives container restarts within the pod.
-            - name: tesseract-data
-              mountPath: /var/cache/tesseract
       volumes:
         - name: tmp
           emptyDir:
             sizeLimit: 1Gi
-        - name: tesseract-data
-          emptyDir:
-            sizeLimit: 50Mi
-      # Allow long-running OCR jobs to finish before SIGKILL
-      terminationGracePeriodSeconds: 120
+      # Let running jobs finish before SIGKILL. A job may take 1 minute to fetch the
+      # file (src/storage.ts) and 5 minutes to read it (src/reader.ts).
+      terminationGracePeriodSeconds: 390

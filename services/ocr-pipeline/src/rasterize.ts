@@ -11,16 +11,13 @@
 
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-import { Logger } from "./logger.js";
+/** The rest of a longer document is not read. */
+const MAX_PAGES = 20;
 
-const log = new Logger("ocr-rasterize");
-
-export class RasterizationUnavailableError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "RasterizationUnavailableError";
-  }
-}
+// 2x produces ~150 DPI on letter — good for tesseract. A page can claim to be
+// metres wide, so a large one is drawn smaller: 25 million pixels take 100 MB.
+const SCALE = 2;
+const MAX_PIXELS = 25_000_000;
 
 // `any` because the optional dep isn't guaranteed to be installed at compile
 // time. The runtime type matches the documented node-canvas API.
@@ -38,14 +35,8 @@ async function loadCanvas(): Promise<CanvasModule | null> {
   canvasModulePromise = (async () => {
     try {
       // Dynamic import keeps pnpm + tsc happy when the optional dep isn't built.
-      const mod = await import("canvas" as string);
-      log.info("node-canvas loaded; rasterized OCR available");
-      return mod;
-    } catch (err) {
-      log.warn(
-        { err: (err as Error).message },
-        "node-canvas not available; rasterized OCR disabled (PDFs without text layers will be marked extraction_unavailable)",
-      );
+      return await import("canvas" as string);
+    } catch {
       return null;
     }
   })();
@@ -80,26 +71,13 @@ function makeCanvasFactory(canvasMod: CanvasModule) {
   };
 }
 
-export type RasterizedPage = {
-  pageNumber: number;
-  width: number;
-  height: number;
-  png: Buffer;
-};
-
-export async function rasterizePdf(args: {
-  buffer: Buffer;
-  scale?: number;
-  maxPages?: number;
-}): Promise<RasterizedPage[]> {
+/** Draws one page at a time, so that only one is in memory. */
+export async function* pagesAsPictures(buffer: Buffer): AsyncGenerator<Buffer> {
   const canvasMod = await loadCanvas();
-  if (!canvasMod) {
-    throw new RasterizationUnavailableError("node-canvas is not installed in this runtime");
-  }
   const Factory = makeCanvasFactory(canvasMod);
 
-  const data = new Uint8Array(args.buffer.byteLength);
-  data.set(args.buffer);
+  const data = new Uint8Array(buffer.byteLength);
+  data.set(buffer);
 
   const factoryInstance = new Factory();
   const doc = await getDocument({
@@ -110,14 +88,11 @@ export async function rasterizePdf(args: {
     CanvasFactory: Factory,
   }).promise;
 
-  const scale = args.scale ?? 2; // 2x produces ~150 DPI on letter — good for tesseract
-  const maxPages = args.maxPages ?? 20; // hard cap; bigger docs are sliced
-  const pageCount = Math.min(doc.numPages, maxPages);
-  const pages: RasterizedPage[] = [];
-
   try {
-    for (let i = 1; i <= pageCount; i++) {
+    for (let i = 1; i <= Math.min(doc.numPages, MAX_PAGES); i++) {
       const page = await doc.getPage(i);
+      const { width, height } = page.getViewport({ scale: 1 });
+      const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS / (width * height)));
       const viewport = page.getViewport({ scale });
       const canvasAndContext = factoryInstance.create(
         Math.ceil(viewport.width),
@@ -125,16 +100,10 @@ export async function rasterizePdf(args: {
       );
       await page.render({ canvasContext: canvasAndContext.context, viewport }).promise;
       const png = canvasAndContext.canvas.toBuffer("image/png") as Buffer;
-      pages.push({
-        pageNumber: i,
-        width: canvasAndContext.canvas.width,
-        height: canvasAndContext.canvas.height,
-        png,
-      });
       factoryInstance.destroy(canvasAndContext);
       page.cleanup();
+      yield png;
     }
-    return pages;
   } finally {
     await doc.destroy();
   }

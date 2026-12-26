@@ -12,6 +12,15 @@ OCR + LLM extraction worker. Processes `ocr-extraction` jobs.
 
 It needs the same storage settings as the API. Without S3 that means the same folder: `LOCAL_STORAGE_ROOT` is relative to where each server starts, so give the full path. The main README has the command for local use.
 
+## Reading a document
+
+- Each document is read in a process of its own (`src/reader.ts`), which gets the file and no passwords. The worker ends it after 5 minutes, and a crash ends nothing else.
+- Reading makes no request to another computer. The English language file comes from the npm package `@tesseract.js-data/eng` (MIT; the data is Tesseract's own, Apache-2.0), variant `4.0.0_best_int`.
+- Of a scanned PDF, the first 20 pages are read.
+- A document that cannot be read ends as `extraction_unavailable`, and its job as failed. Broken files and files that take too long are tried once. After a crash, or if storage or Postgres does not answer, it is tried again, at most 3 times in all. A restart of the worker counts as a try.
+- The log names documents by ID and errors by class only, such as `TimeLimit` or `UnreadablePicture`. Messages of errors can quote the document.
+- The tests need Postgres and Redis, like those of the API.
+
 ## Resilience contract
 
 - **Independent process**. Crashes don't affect the API.

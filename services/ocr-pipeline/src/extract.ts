@@ -1,33 +1,30 @@
-// Open-source OCR extraction pipeline.
+// Reads the text of one document. Runs in a process of its own: see reader.ts.
 //
 // Strategy:
 //   - PDF → pdfjs-dist (Mozilla's PDF.js, Apache-2.0). Robust text-layer
 //     extractor used inside Firefox; handles every well-formed PDF we've
 //     thrown at it. Most digital lab/discharge PDFs decode in <100ms.
-//   - PDF without a usable text layer (scanned) → marked
-//     extraction_unavailable. Adding a Poppler/canvas rasterization step
-//     to feed Tesseract is Sprint-2 work — the WASM build of Tesseract
-//     can't ingest PDFs directly, and node-canvas requires a native
-//     toolchain we don't want to mandate on dev laptops.
+//   - PDF without a usable text layer (scanned) → each page is drawn as a
+//     picture (rasterize.ts) and read by Tesseract.
 //   - Image (PNG/JPEG/TIFF/etc.) → Tesseract directly via tesseract.js
 //     (Apache-2.0, WASM port of Google's Tesseract).
+//
+// Nothing here may make a request to another computer. The language file comes
+// from an npm package, and PDF.js gets the file's bytes, never an address.
 //
 // Structured-field extraction layers regex pattern matching on top of the
 // raw text. Phase-2 work would swap regex for a NER model (GLiNER /
 // LayoutLM) once we add a Python sidecar. For Sprint-1, regex covers the
 // 90/10 case for common lab markers.
 
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
+
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { createWorker, type Worker } from "tesseract.js";
+import { createWorker, OEM, type Worker } from "tesseract.js";
 
-import { Logger } from "./logger.js";
-import {
-  isRasterizationAvailable,
-  rasterizePdf,
-  RasterizationUnavailableError,
-} from "./rasterize.js";
-
-const log = new Logger("ocr-extract");
+import { errorClass, ReadError } from "./errors.js";
+import { isRasterizationAvailable, pagesAsPictures } from "./rasterize.js";
 
 export type ExtractionResult = {
   rawText: string;
@@ -48,45 +45,44 @@ export type ExtractedAnalyte = {
   matchedPattern: string;
 };
 
-// Singleton tesseract worker — lazy-initialized on first OCR job.
-let tesseractWorker: Worker | null = null;
-async function getTesseractWorker(): Promise<Worker> {
-  if (tesseractWorker) return tesseractWorker;
-  log.info("initializing tesseract worker (eng)");
-  tesseractWorker = await createWorker("eng");
-  log.info("tesseract worker ready");
-  return tesseractWorker;
-}
+// The file that tesseract.js would otherwise download from cdn.jsdelivr.net.
+const LANGUAGE_FOLDER = dirname(
+  createRequire(import.meta.url).resolve(
+    "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+  ),
+);
 
-export async function shutdownExtractor(): Promise<void> {
-  if (tesseractWorker) {
-    await tesseractWorker.terminate();
-    tesseractWorker = null;
+// By default tesseract.js also works out the place of each word.
+const TEXT_ONLY = { text: true, blocks: false, hocr: false, tsv: false };
+
+/** Reads the pictures one after another. */
+async function readPictures(pictures: AsyncIterable<Buffer> | Buffer[]): Promise<string[]> {
+  // If tesseract.js cannot start, createWorker() never settles. Only its error
+  // handler hears of it.
+  let cannotStart: () => void = () => {};
+  const startFailed = new Promise<never>((_, reject) => {
+    cannotStart = () => reject(new ReadError("TesseractCannotStart", { retry: true }));
+  });
+  const worker: Worker = await Promise.race([
+    createWorker("eng", OEM.LSTM_ONLY, {
+      langPath: LANGUAGE_FOLDER,
+      cacheMethod: "none",
+      errorHandler: () => cannotStart(),
+    }),
+    startFailed,
+  ]);
+  const texts: string[] = [];
+  for await (const picture of pictures) {
+    const result = await worker.recognize(picture, {}, TEXT_ONLY).catch(() => {
+      throw new ReadError("UnreadablePicture");
+    });
+    texts.push(result.data.text);
   }
+  await worker.terminate();
+  return texts;
 }
 
 const MIN_USEFUL_TEXT = 40; // chars — below this we treat the text layer as empty
-
-async function ocrPdfViaRasterization(
-  buffer: Buffer,
-): Promise<{ text: string; pageCount: number }> {
-  try {
-    const pages = await rasterizePdf({ buffer });
-    const worker = await getTesseractWorker();
-    const parts: string[] = [];
-    for (const p of pages) {
-      const result = await worker.recognize(p.png);
-      parts.push(result.data.text);
-    }
-    return { text: parts.join("\n\n"), pageCount: pages.length };
-  } catch (err) {
-    if (err instanceof RasterizationUnavailableError) {
-      log.warn("rasterization unavailable mid-job");
-      return { text: "", pageCount: 0 };
-    }
-    throw err;
-  }
-}
 
 async function extractPdfText(buffer: Buffer): Promise<{ text: string; pages: number }> {
   // pdfjs-dist needs a Uint8Array, not a Node Buffer. Slice into a fresh
@@ -130,49 +126,29 @@ export async function extract(args: {
   let modelVersion = "none";
 
   if (isPdf) {
-    try {
-      const parsed = await extractPdfText(args.buffer);
-      pages = parsed.pages;
-      const usefulChars = parsed.text.replace(/\s+/g, " ").trim().length;
-      if (usefulChars >= MIN_USEFUL_TEXT) {
-        rawText = parsed.text;
-        source = "pdf-text-layer";
-        modelVersion = "pdfjs-dist@4";
-        log.info({ pages, chars: rawText.length }, "PDF text layer extracted");
-      } else if (await isRasterizationAvailable()) {
-        // Scanned PDF (no text layer) → rasterize each page and OCR with
-        // tesseract. Slower than text-layer extraction (~1-3s/page) but
-        // handles the long tail of doctor's-office scans and faxes.
-        log.info(
-          { pages, textLayerChars: usefulChars },
-          "PDF has no text layer; rasterizing for OCR",
-        );
-        const ocrText = await ocrPdfViaRasterization(args.buffer);
-        rawText = ocrText.text;
-        pages = ocrText.pageCount;
-        source = "tesseract";
-        modelVersion = "pdfjs-dist@4+tesseract.js@5/eng";
-      } else {
-        log.warn(
-          { pages, chars: usefulChars },
-          "PDF has no text layer and node-canvas unavailable in this runtime; cannot OCR",
-        );
-      }
-    } catch (err) {
-      log.warn({ err: (err as Error).message }, "pdfjs-dist failed to parse PDF");
+    const parsed = await extractPdfText(args.buffer).catch(unreadablePdf);
+    pages = parsed.pages;
+    if (parsed.text.replace(/\s+/g, " ").trim().length >= MIN_USEFUL_TEXT) {
+      rawText = parsed.text;
+      source = "pdf-text-layer";
+      modelVersion = "pdfjs-dist@4";
+    } else {
+      // Scanned PDF (no text layer) → draw each page and OCR with tesseract.
+      // Slower than text-layer extraction (~1-3s/page) but handles the long
+      // tail of doctor's-office scans and faxes.
+      if (!(await isRasterizationAvailable())) throw new ReadError("CannotDrawPages");
+      const texts = await readPictures(pagesAsPictures(args.buffer)).catch(unreadablePdf);
+      rawText = texts.join("\n\n");
+      pages = texts.length;
+      source = "tesseract";
+      modelVersion = "pdfjs-dist@4+tesseract.js@5/eng";
     }
   } else if (isImage) {
-    try {
-      const worker = await getTesseractWorker();
-      const result = await worker.recognize(args.buffer);
-      rawText = result.data.text;
-      source = "tesseract";
-      modelVersion = "tesseract.js@5/eng";
-    } catch (err) {
-      log.warn({ err: (err as Error).message }, "tesseract failed on image");
-    }
+    [rawText = ""] = await readPictures([args.buffer]);
+    source = "tesseract";
+    modelVersion = "tesseract.js@5/eng";
   } else {
-    log.warn({ contentType: args.contentType }, "unsupported content type");
+    throw new ReadError("UnsupportedType");
   }
 
   const analytes = extractAnalytes(rawText);
@@ -184,6 +160,12 @@ export async function extract(args: {
     analytes,
     modelVersion,
   };
+}
+
+function unreadablePdf(err: unknown): never {
+  if (err instanceof ReadError) throw err;
+  // PDF.js names the reason, such as PasswordException. Its message can quote the file.
+  throw new ReadError(`UnreadablePdf/${errorClass(err)}`);
 }
 
 function isPdfMagic(buf: Buffer): boolean {
