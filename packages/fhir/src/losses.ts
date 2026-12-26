@@ -2,7 +2,7 @@
 // to FHIR and compares that with what came in, so anything the mapper ignored,
 // changed or did not understand is listed without the mapper having to know it.
 
-import { cleanText } from "./elements.js";
+import { cleanText, inPlainWords, namesAnother } from "./elements.js";
 
 import type { PatientRef } from "./elements.js";
 import type { CodeableConcept } from "fhir/r4";
@@ -54,14 +54,16 @@ const PATIENT_LINKS = new Set(["subject", "patient"]);
 const TEXT_KEYS = new Set(["text", "display", "given"]);
 
 // Elements that FHIR marks as changing the meaning of what contains them, and
-// the parts of a dosage that say when not to take a medicine. A status counts
-// only where a mapper reads it: on the resource itself, or on a contained
+// the parts of a dosage that say when, how much or when not to take a medicine.
+// A status counts only where a mapper reads it: on the resource itself, or on a contained
 // prescription or dispensing.
 const CHANGES_MEANING = [
   /\.(modifierExtension|implicitRules)\b/,
   /^\w+\.(status$|clinicalStatus\b|verificationStatus\b)/,
   /^MedicationStatement\.contained\[\d+\]\.(status|intent|doNotPerform)$/,
   /\.(dosage|dosageInstruction)\[\d+\]\.(timing|asNeededBoolean|asNeededCodeableConcept)\b/,
+  /\.(dosage|dosageInstruction)\[\d+\]\.(maxDosePer\w+|additionalInstruction|patientInstruction)\b/,
+  /\.doseAndRate\[\d+\]\.(doseRange|rateQuantity|rateRatio|rateRange)\b/,
   /\.comparator$/,
   /^Immunization\.isSubpotent$/,
   /^Patient\.(active|deceasedBoolean|deceasedDateTime|link)\b/,
@@ -74,7 +76,29 @@ const DOSES = [
   /^MedicationStatement\.dosage\[\d+\]\.doseAndRate\[\d+\]$/,
 ];
 
-const CODED_STATUSES = new Set(["clinicalStatus", "verificationStatus"]);
+// The statuses FHIR defines. Their published displays are the same words.
+const CLINICAL_STATUSES = [
+  "active",
+  "recurrence",
+  "relapse",
+  "inactive",
+  "remission",
+  "resolved",
+  "unknown",
+];
+const VERIFICATION_STATUSES = [
+  "unconfirmed",
+  "provisional",
+  "differential",
+  "presumed",
+  "confirmed",
+  "refuted",
+  "entered-in-error",
+];
+const CODED_STATUSES = new Map([
+  ["clinicalStatus", CLINICAL_STATUSES],
+  ["verificationStatus", VERIFICATION_STATUSES],
+]);
 
 type Texts = ReadonlyArray<string | null | undefined>;
 /** Texts the record kept elsewhere, and paths that only repeat a kept status code. */
@@ -105,8 +129,9 @@ export function findLosses(
           ?.map(cleanText)
           .filter((t) => t !== undefined),
       );
-      const repeats = CODED_STATUSES.has(key)
-        ? findRepeats(value as CodeableConcept, targets.get(key) as CodeableConcept, path)
+      const statuses = CODED_STATUSES.get(key);
+      const repeats = statuses
+        ? findRepeats(value as CodeableConcept, targets.get(key) as CodeableConcept, path, statuses)
         : new Set<string>();
       return compare(value, targets.get(key), path, { texts: keptHere, repeats }).losses;
     });
@@ -124,35 +149,49 @@ export function findLosses(
 }
 
 /**
- * When a status code was kept, its display and version add nothing, and neither
- * does a text with the same words. Text that says something else still counts.
+ * When a status code was kept, its version adds nothing, and neither does its
+ * display or a text with the same words, in any language. Words that name a
+ * different status contradict the code, so they still count.
  */
 function findRepeats(
   source: CodeableConcept | undefined,
   rebuilt: CodeableConcept | undefined,
   path: string,
+  statuses: readonly string[],
 ): Set<string> {
   const repeats = new Set<string>();
   const keptCode = rebuilt?.coding?.[0];
   if (!keptCode?.code) return repeats;
   source?.coding?.forEach((coding, i) => {
     if (coding.system !== keptCode.system || coding.code !== keptCode.code) return;
-    for (const key of ["display", "version", "userSelected"]) {
-      repeats.add(`${path}.coding[${i}].${key}`);
-    }
+    const contradicts = (words: string | undefined) =>
+      namesAnother(words, [keptCode.code ?? ""], statuses);
+    repeats.add(`${path}.coding[${i}].version`);
+    repeats.add(`${path}.coding[${i}].userSelected`);
+    if (!contradicts(coding.display)) repeats.add(`${path}.coding[${i}].display`);
     const text = inPlainWords(source.text);
-    if (text === inPlainWords(coding.code) || text === inPlainWords(coding.display)) {
-      repeats.add(`${path}.text`);
-    }
+    const isSame = [coding.code, coding.display].some((w) => w && text === inPlainWords(w));
+    if (isSame && !contradicts(source.text)) repeats.add(`${path}.text`);
   });
   return repeats;
 }
 
-function inPlainWords(value: string | undefined): string | undefined {
-  return cleanText(value)
-    ?.toLowerCase()
-    .replace(/[-_\s]+/g, " ")
-    .trim();
+/**
+ * Adds what the general comparison cannot see. If the element is listed already,
+ * a review replaces the milder kinds.
+ */
+export function reportLoss(
+  losses: MappingLoss[],
+  path: string,
+  kind: "dropped" | "needs_review",
+): void {
+  const found = losses.filter((l) => l.path === path || /^[.[]/.test(tailOf(l.path, path)));
+  if (found.length === 0) losses.push({ path, kind });
+  if (kind === "needs_review") for (const loss of found) loss.kind = kind;
+}
+
+function tailOf(path: string, start: string): string {
+  return path.startsWith(start) ? path.slice(start.length) : "";
 }
 
 function findOtherSubjects(source: Resource): MappingLoss[] {

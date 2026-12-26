@@ -384,3 +384,189 @@ describe("statuses in ordinary records", () => {
     ]);
   });
 });
+
+describe("a status whose words name another status", () => {
+  // Codes and displays as published in FHIR R4.
+  const listed = (names: Array<[string, string]>, system: string) => ({ names, system });
+  const verification = [
+    ["unconfirmed", "Unconfirmed"],
+    ["confirmed", "Confirmed"],
+    ["refuted", "Refuted"],
+    ["entered-in-error", "Entered in Error"],
+  ] as Array<[string, string]>;
+  const importers = {
+    Condition: (field: string, value: CodeableConcept) =>
+      fromFhirCondition({ ...toFhirCondition(fx.condition, ref), [field]: value }),
+    AllergyIntolerance: (field: string, value: CodeableConcept) =>
+      fromFhirAllergy({ ...toFhirAllergy(fx.allergy, ref), [field]: value }),
+  };
+  const elements = [
+    {
+      type: "Condition",
+      field: "clinicalStatus",
+      // Recurrence, relapse and inactive are not kept, so they are always reviewed.
+      kept: ["active", "remission", "resolved"],
+      ...listed(
+        [
+          ["active", "Active"],
+          ["recurrence", "Recurrence"],
+          ["relapse", "Relapse"],
+          ["inactive", "Inactive"],
+          ["remission", "Remission"],
+          ["resolved", "Resolved"],
+        ],
+        "http://terminology.hl7.org/CodeSystem/condition-clinical",
+      ),
+    },
+    {
+      type: "Condition",
+      field: "verificationStatus",
+      kept: ["unconfirmed", "provisional", "differential", "confirmed", "refuted"],
+      ...listed(
+        [...verification, ["provisional", "Provisional"], ["differential", "Differential"]],
+        "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+      ),
+    },
+    {
+      type: "AllergyIntolerance",
+      field: "clinicalStatus",
+      kept: ["active", "inactive", "resolved"],
+      ...listed(
+        [
+          ["active", "Active"],
+          ["inactive", "Inactive"],
+          ["resolved", "Resolved"],
+        ],
+        "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+      ),
+    },
+    {
+      type: "AllergyIntolerance",
+      field: "verificationStatus",
+      kept: ["unconfirmed", "confirmed", "refuted"],
+      ...listed(
+        verification,
+        "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+      ),
+    },
+  ] as const;
+
+  const reviews = (type: keyof typeof importers, field: string, value: CodeableConcept) =>
+    importers[type](field, value)
+      .losses.filter((l) => l.kind === "needs_review" && l.path.startsWith(`${type}.${field}`))
+      .map((l) => l.path.slice(`${type}.${field}.`.length));
+
+  const pairs = elements.flatMap(({ type, field, system, names }) =>
+    names.flatMap(([code]) =>
+      names
+        .filter(([other]) => other !== code)
+        .map(([other, display]) => ({ type, field, system, code, other, display })),
+    ),
+  );
+
+  it("covers every pair", () => {
+    expect(pairs).toHaveLength(6 * 5 + 6 * 5 + 3 * 2 + 4 * 3);
+  });
+
+  it.each(pairs)(
+    "$type $field $code beside the words $display needs a review",
+    ({ type, field, system, code, other, display }) => {
+      for (const words of [display, other, display.toUpperCase(), `Now ${display}`]) {
+        const wrong = { system, code, display: words };
+        const right = { system, code };
+        expect(reviews(type, field, { coding: [wrong] })).not.toEqual([]);
+        expect(reviews(type, field, { coding: [wrong], text: words })).not.toEqual([]);
+        expect(reviews(type, field, { coding: [wrong], text: code })).not.toEqual([]);
+        expect(reviews(type, field, { coding: [right], text: words })).not.toEqual([]);
+      }
+    },
+  );
+
+  const same = elements.flatMap(({ type, field, system, names, kept }) =>
+    names
+      .filter(([code]) => (kept as readonly string[]).includes(code))
+      .map(([code, display]) => ({ type, field, system, code, display })),
+  );
+  it.each(same)(
+    "$type $field $code needs none beside its own words",
+    ({ type, field, system, code, display }) => {
+      for (const words of [display, code, display.toUpperCase(), "Übersetzt"]) {
+        const coding = [{ system, code, display: words }];
+        expect(reviews(type, field, { coding })).toEqual([]);
+        expect(reviews(type, field, { coding, text: words })).toEqual([]);
+        expect(reviews(type, field, { coding, text: display })).toEqual([]);
+      }
+    },
+  );
+});
+
+describe("dose limits and warnings", () => {
+  const dose: Dosage = {
+    text: "1 tablet",
+    doseAndRate: [{ doseQuantity: { value: 1, unit: "tablet" } }],
+  };
+  const four = { value: 4, unit: "tablet" };
+  const limits: Array<[string, Dosage]> = [
+    ["maxDosePerPeriod", { ...dose, maxDosePerPeriod: { numerator: four } }],
+    ["maxDosePerAdministration", { ...dose, maxDosePerAdministration: four }],
+    ["maxDosePerLifetime", { ...dose, maxDosePerLifetime: four }],
+    ["additionalInstruction", { ...dose, additionalInstruction: [{ text: "Not with alcohol" }] }],
+    ["patientInstruction", { ...dose, patientInstruction: "Stop if dizzy" }],
+    ...(
+      [
+        ["rateQuantity", { rateQuantity: four }],
+        ["rateRatio", { rateRatio: { numerator: four } }],
+        ["rateRange", { rateRange: { high: four } }],
+      ] as const
+    ).map(([key, rate]): [string, Dosage] => [
+      `doseAndRate[0].${key}`,
+      { ...dose, doseAndRate: [{ ...dose.doseAndRate?.[0], ...rate }] },
+    ]),
+  ];
+
+  it.each(limits)("asks for a review when %s is dropped", (path, dosage) => {
+    const reviews = importDosages([dosage]).losses.filter((l) => l.kind === "needs_review");
+    expect(reviews.map((l) => l.path)).toEqual([
+      expect.stringContaining(`MedicationStatement.dosage[0].${path}`),
+    ]);
+  });
+
+  it("asks for a review when only a dose range is given", () => {
+    const { losses } = importDosages([{ text: "x", doseAndRate: [{ doseRange: { high: four } }] }]);
+    expect(losses.map((l) => l.kind)).toContain("needs_review");
+  });
+
+  const prescription: MedicationRequest = {
+    resourceType: "MedicationRequest",
+    id: "rx",
+    status: "active",
+    intent: "order",
+    subject: { reference: `Patient/${fx.PATIENT_ID}` },
+    requester: { display: "Dr. Example" },
+    dosageInstruction: [{ text: "Two tablets" }],
+  };
+  const statement = (basedOn: string, dosage?: Dosage[]) => {
+    const { dosage: _dosage, contained: _contained, derivedFrom: _from, ...rest } = medication;
+    return fromFhirMedication({
+      ...rest,
+      contained: [prescription],
+      basedOn: [{ reference: basedOn }],
+      ...(dosage && { dosage }),
+    }).losses;
+  };
+  const instruction = {
+    path: "MedicationStatement.contained[0].dosageInstruction",
+    kind: "needs_review",
+  };
+
+  it("asks for a review when only the prescription has the dose", () => {
+    expect(statement("#rx")).toContainEqual(instruction);
+    expect(statement("#rx", [])).toContainEqual(instruction);
+    // Also when nothing points to the prescription, so none of it was read.
+    expect(statement("ServiceRequest/9")).toContainEqual(instruction);
+  });
+
+  it("does not when the statement has a dose of its own", () => {
+    expect(statement("#rx", [dose])).toContainEqual({ ...instruction, kind: "dropped" });
+  });
+});

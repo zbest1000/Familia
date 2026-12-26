@@ -471,7 +471,22 @@ describe("sex at birth, US form", () => {
     ["not-a-code", "unknown"],
   ])("imports %s as %s", (valueCode, sex) => {
     const extension = [{ url: BIRTH_SEX, valueCode }];
-    expect(fromFhirPatient({ resourceType: "Patient", extension }).sexAtBirth).toBe(sex);
+    const imported = fromFhirPatient({ resourceType: "Patient", extension });
+    expect(imported.sexAtBirth).toBe(sex);
+    const isMapped = ["F", "M", "UNK"].includes(valueCode);
+    expect(imported.losses.some((l) => l.kind === "needs_review")).toBe(!isMapped);
+  });
+  it.each(["F", "M", "UNK"])("asks for a review when %s comes with other words", (valueCode) => {
+    const extension = [{ url: BIRTH_SEX, valueCode, _valueCode: inWords("Something else") }];
+    const imported = fromFhirPatient({ resourceType: "Patient", extension });
+    expect(imported.sexAtBirth).toBe("unknown");
+    expect(imported.losses.map((l) => l.kind)).toContain("needs_review");
+  });
+  it("reports an extension without a value", () => {
+    const extension = [{ url: BIRTH_SEX }];
+    const imported = fromFhirPatient({ resourceType: "Patient", extension });
+    expect(imported.sexAtBirth).toBeNull();
+    expect(imported.losses).toContainEqual({ path: "Patient.extension[0]", kind: "dropped" });
   });
 });
 
@@ -521,6 +536,71 @@ describe("sex at birth, international form", () => {
       extension: [extensionFor(value)],
     });
     expect(losses.map((l) => l.kind)).not.toContain("needs_review");
+  });
+  const importValue = (value: CodeableConcept) => {
+    const imported = fromFhirPatient({
+      resourceType: "Patient",
+      extension: [extensionFor(value)],
+    });
+    return {
+      sexAtBirth: imported.sexAtBirth,
+      needsReview: imported.losses.some((l) => l.kind === "needs_review"),
+    };
+  };
+  it.each([
+    concept(GENDER, "other"),
+    concept("http://snomed.info/sct", "1"),
+    { coding: [{ display: "Undetermined" }] },
+  ])("does not fall back to the text beside a code we do not map: %o", (value) => {
+    for (const text of ["Intersex", "Female"]) {
+      expect(importValue({ ...value, text })).toEqual({ sexAtBirth: "unknown", needsReview: true });
+    }
+  });
+  const words = [
+    ["female", "Female"],
+    ["male", "Male"],
+    ["intersex", "Intersex"],
+    ["unknown", "Unknown"],
+    ["prefer_not_to_say", "Prefer not to say"],
+    ["prefer_not_to_say", "Asked But Declined"],
+  ] as const;
+  const coded = forms.filter(([, value]) => "coding" in value);
+  it.each(
+    coded.flatMap(([sex, value]) => words.map(([other, text]) => ({ sex, value, other, text }))),
+  )("compares the code for $sex with the words $text", ({ sex, value, other, text }) => {
+    const needsReview = sex !== other;
+    const [coding] = (value as CodeableConcept).coding ?? [];
+    expect(importValue({ ...value, text })).toEqual({ sexAtBirth: sex, needsReview });
+    expect(importValue({ coding: [{ ...coding, display: text }] })).toEqual({
+      sexAtBirth: sex,
+      needsReview,
+    });
+  });
+  it("asks for a review of two codes that disagree", () => {
+    const coding = ["female", "male"].map((code) => ({ system: GENDER, code }));
+    expect(importValue({ coding }).needsReview).toBe(true);
+    coding.reverse();
+    expect(importValue({ coding }).needsReview).toBe(true);
+  });
+  it("asks for a review of two extensions that disagree", () => {
+    const extension = ["female", "male"].map((code) => extensionFor(concept(GENDER, code)));
+    const { losses } = fromFhirPatient({ resourceType: "Patient", extension });
+    expect(losses.map((l) => l.kind)).toContain("needs_review");
+  });
+  it("reports a type without a value", () => {
+    const { url, extension } = extensionFor({});
+    const onlyType = { url, extension: extension.filter((e) => e.url === "type") };
+    const report = { path: "Patient.extension[0]", kind: "dropped" };
+    const alone = fromFhirPatient({ resourceType: "Patient", extension: [onlyType] });
+    expect(alone.sexAtBirth).toBeNull();
+    expect(alone.losses).toContainEqual(report);
+    const us = {
+      url: "http://hl7.org/fhir/us/core/StructureDefinition/us-core-birthsex",
+      valueCode: "F",
+    };
+    const both = fromFhirPatient({ resourceType: "Patient", extension: [onlyType, us] });
+    expect(both.sexAtBirth).toBe("female");
+    expect(both.losses).toContainEqual(report);
   });
   it("does not read another kind of recorded sex or gender as sex at birth", () => {
     const extension = [extensionFor(concept(GENDER, "female"), "46098-0")];

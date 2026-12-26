@@ -89,6 +89,28 @@ export function cleanText(value: string | null | undefined): string | undefined 
   return cleaned?.trim() ? cleaned : undefined;
 }
 
+/** For comparing words without regard to case, punctuation or spacing. */
+export function inPlainWords(value: string | undefined): string {
+  return (value ?? "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/** Whether a text names one of the known values other than its own. */
+export function namesAnother(
+  text: string | undefined,
+  own: readonly string[],
+  known: readonly string[],
+): boolean {
+  const spaced = (value: string) => ` ${inPlainWords(value)} `;
+  const rest = own.reduce(
+    (words, name) => words.replaceAll(spaced(name), "  "),
+    spaced(text ?? ""),
+  );
+  return known.some((name) => !own.includes(name) && rest.includes(spaced(name)));
+}
+
 export function textConcept(value: string | null | undefined): CodeableConcept | undefined {
   const text = cleanText(value);
   return text ? { text } : undefined;

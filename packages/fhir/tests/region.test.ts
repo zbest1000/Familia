@@ -94,6 +94,11 @@ describe("region", () => {
     const both = [...(female.extension ?? []), ...(male.extension ?? [])];
     const imported = fromFhirPatient({ ...female, extension: both });
     expect(imported.sexAtBirth).toBe("female");
-    expect(imported.losses).toHaveLength(1);
+    expect(imported.losses).toEqual([
+      expect.objectContaining({
+        path: expect.stringMatching(/^Patient\.extension\[\d\]/) as string,
+        kind: "needs_review",
+      }),
+    ]);
   });
 });

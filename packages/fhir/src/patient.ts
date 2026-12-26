@@ -8,6 +8,7 @@ import {
   codeIn,
   conceptText,
   joinTexts,
+  namesAnother,
   originalText,
   readOriginalText,
   textConcept,
@@ -16,7 +17,7 @@ import {
   unknownValue,
   usCoreUrl,
 } from "./elements.js";
-import { findLosses } from "./losses.js";
+import { findLosses, reportLoss } from "./losses.js";
 
 import type { PatientRef, Region } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -70,6 +71,15 @@ const RECORDED_SEX_VALUE: Record<SexAtBirth, CodeableConcept> = {
   intersex: { text: "Intersex" },
   unknown: { coding: [{ system: ADMINISTRATIVE_GENDER, code: "unknown" }] },
   prefer_not_to_say: { coding: [{ system: DATA_ABSENT_REASON_CODES, code: "asked-declined" }] },
+};
+
+// Words that name an answer in a text or display beside a code.
+const SEX_WORDS: Record<SexAtBirth, string[]> = {
+  female: ["female", "f"],
+  male: ["male", "m"],
+  intersex: ["intersex"],
+  unknown: ["unknown", "unk"],
+  prefer_not_to_say: ["prefer not to say", "asked but declined", "asked declined"],
 };
 
 export function toFhirPatient(input: PatientInput, ref: PatientRef): Patient {
@@ -172,13 +182,17 @@ export function fromFhirPatient(resource: Patient): Imported<PatientInput> {
   )?.language.coding?.find((c) => c.system === LANGUAGE)?.code;
   const deceased = resource.deceasedDateTime;
 
+  const sexReadings = readSexAtBirth(resource);
+  const chosenSex =
+    sexReadings.find((r) => r.sex && r.url === BIRTH_SEX) ?? sexReadings.find((r) => r.sex);
+
   const input: PatientInput = {
     firstName: joinTexts(name?.given ?? [], " "),
     lastName: cleanText(name?.family) ?? null,
     displayName: cleanText(name?.text) ?? null,
     // The account stores a full date only. A birth year alone is not turned into one.
     dateOfBirth: birthDate?.precision === "day" ? birthDate.value : null,
-    sexAtBirth: readBirthSex(resource),
+    sexAtBirth: chosenSex?.sex ?? null,
     genderIdentity: readGenderIdentity(resource),
     email: contact("email"),
     phone: contact("phone"),
@@ -194,11 +208,10 @@ export function fromFhirPatient(resource: Patient): Imported<PatientInput> {
   // The importer matches people itself, so identifiers are not a loss.
   const { identifier: _identifier, ...compared } = resource;
   const losses: MappingLoss[] = findLosses(compared, rebuilt, { name: name?.given });
-  // The person did answer; we could not read the answer.
-  const recorded = findRecordedSex(resource);
-  if (recorded && !matchRecordedSex(recorded)) {
-    const path = `Patient.extension[${resource.extension?.indexOf(recorded)}]`;
-    for (const loss of losses) if (loss.path.startsWith(path)) loss.kind = "needs_review";
+  for (const { index, sex, isDoubtful } of sexReadings) {
+    const path = `Patient.extension[${index}]`;
+    if (!sex) reportLoss(losses, path, "dropped");
+    else if (isDoubtful || sex !== chosenSex?.sex) reportLoss(losses, path, "needs_review");
   }
   if (!input.firstName && !input.lastName && !input.displayName) {
     losses.push({ path: "Patient.name", kind: "missing" });
@@ -215,37 +228,58 @@ function chooseName(names: HumanName[] | undefined): HumanName | undefined {
   );
 }
 
-function readBirthSex(resource: Patient): User["sexAtBirth"] {
-  const extension = resource.extension?.find((e) => e.url === BIRTH_SEX);
-  if (!extension) return readRecordedSex(resource);
-  const answer = readOriginalText(extension._valueCode);
-  const match = Object.entries(BIRTH_SEX_CODE).find(
-    ([, mapped]) => mapped.code === extension.valueCode && mapped.answer === answer,
-  );
-  return (match?.[0] as SexAtBirth | undefined) ?? "unknown";
-}
+type SexReading = {
+  /** Null when the extension holds no value. */
+  sex: SexAtBirth | null;
+  /** The value is not one we know, or its parts contradict each other. */
+  isDoubtful: boolean;
+};
 
-function readRecordedSex(resource: Patient): User["sexAtBirth"] {
-  const recorded = findRecordedSex(resource);
-  return recorded ? (matchRecordedSex(recorded) ?? "unknown") : null;
-}
+const UNREADABLE: SexReading = { sex: "unknown", isDoubtful: true };
+const NO_VALUE: SexReading = { sex: null, isDoubtful: false };
 
-function findRecordedSex(resource: Patient): Extension | undefined {
-  return resource.extension?.find(
-    (e) =>
-      e.url === RECORDED_SEX && codeIn(readConcept(e, "type"), LOINC) === SEX_ASSIGNED_AT_BIRTH,
-  );
-}
-
-function matchRecordedSex(recorded: Extension): SexAtBirth | undefined {
-  const value = readConcept(recorded, "value");
-  const match = Object.entries(RECORDED_SEX_VALUE).find(([, mapped]) => {
-    const coding = mapped.coding?.[0];
-    return coding?.system
-      ? codeIn(value, coding.system) === coding.code
-      : value?.text === mapped.text;
+function readSexAtBirth(resource: Patient): Array<SexReading & { index: number; url: string }> {
+  return (resource.extension ?? []).flatMap((extension, index) => {
+    const { url } = extension;
+    if (url === BIRTH_SEX) return { ...readBirthSex(extension), index, url };
+    const type = codeIn(readConcept(extension, "type"), LOINC);
+    const isRecordedSex = url === RECORDED_SEX && type === SEX_ASSIGNED_AT_BIRTH;
+    return isRecordedSex ? { ...readRecordedSex(extension), index, url } : [];
   });
-  return match?.[0] as SexAtBirth | undefined;
+}
+
+function readBirthSex({ valueCode, _valueCode }: Extension): SexReading {
+  if (!valueCode && !_valueCode) return NO_VALUE;
+  const answer = readOriginalText(_valueCode);
+  const match = Object.entries(BIRTH_SEX_CODE).find(
+    ([, mapped]) => mapped.code === valueCode && mapped.answer === answer,
+  );
+  return match ? { sex: match[0] as SexAtBirth, isDoubtful: false } : UNREADABLE;
+}
+
+function readRecordedSex(extension: Extension): SexReading {
+  if (!extension.extension?.some((e) => e.url === "value")) return NO_VALUE;
+  const value = readConcept(extension, "value");
+  const codings = value?.coding ?? [];
+  if (codings.length === 0) {
+    const isIntersex = value?.text === RECORDED_SEX_VALUE.intersex.text;
+    return isIntersex ? { sex: "intersex", isDoubtful: false } : UNREADABLE;
+  }
+
+  // A code decides. Words beside it can only confirm it or cast doubt on it.
+  const answers = codings.flatMap(({ system, code }) =>
+    Object.entries(RECORDED_SEX_VALUE)
+      .filter(([, mapped]) => mapped.coding?.some((c) => c.system === system && c.code === code))
+      .map(([sex]) => sex as SexAtBirth),
+  );
+  const sex = answers[0];
+  if (!sex) return UNREADABLE;
+  const own = toCode(SEX_WORDS, sex, "User.sexAtBirth");
+  const known = Object.values(SEX_WORDS).flat();
+  const isContradicted = [value?.text, ...codings.map((c) => c.display)].some((words) =>
+    namesAnother(words, own, known),
+  );
+  return { sex, isDoubtful: isContradicted || answers.some((answer) => answer !== sex) };
 }
 
 function readConcept(extension: Extension, url: string): CodeableConcept | undefined {

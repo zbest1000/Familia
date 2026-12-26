@@ -16,7 +16,7 @@ import {
   toMeta,
   toNotes,
 } from "./elements.js";
-import { REBUILD_REF, findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses, reportLoss } from "./losses.js";
 import { isUserReported } from "./record.js";
 
 import type { PatientRef } from "./elements.js";
@@ -192,6 +192,15 @@ export function fromFhirMedication(resource: MedicationStatement): Imported<Medi
     reasonCode: reasons,
     note: resource.note?.map((n) => n.text),
   });
+  // Then the prescription is the only place that says how to take it.
+  if (!resource.dosage?.length) {
+    resource.contained?.forEach((r, i) => {
+      if ("dosageInstruction" in r) {
+        const path = `MedicationStatement.contained[${i}].dosageInstruction`;
+        reportLoss(losses, path, "needs_review");
+      }
+    });
+  }
   if (!input.name) losses.push({ path: "MedicationStatement.medication", kind: "missing" });
   if (resource.status === "entered-in-error") {
     losses.push({ path: "MedicationStatement.status", kind: "entered_in_error" });
