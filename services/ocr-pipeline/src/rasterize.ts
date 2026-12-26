@@ -10,6 +10,8 @@
 // aren't guaranteed to be present at compile time.
 
 import { ReadError } from "./errors.js";
+import { filledIn } from "./form-values.js";
+import { collectGarbage, startPage } from "./large-pictures.js";
 import { type Document, MIN_USEFUL_TEXT, type Page } from "./pages.js";
 import { openPdf } from "./pdfjs.js";
 import { MAX_PAGES, MAX_PIXELS_READ, readablePicture } from "./picture.js";
@@ -110,6 +112,12 @@ async function typedText(page: PDFPageProxy): Promise<TypedText> {
   return { text, words };
 }
 
+function viewportOf(page: PDFPageProxy) {
+  const { width, height } = page.getViewport({ scale: 1 });
+  const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS_READ / (width * height)));
+  return page.getViewport({ scale });
+}
+
 /** One page at a time, so that only one is in memory. */
 export async function readPdf(buffer: Buffer): Promise<Document> {
   const canvasMod = await loadCanvas();
@@ -120,6 +128,15 @@ export async function readPdf(buffer: Buffer): Promise<Document> {
     CanvasFactory: Factory,
     maxImageSize: MAX_PIXELS_ON_PAGE,
   });
+
+  // Its pages only say that another program is needed.
+  const isOtherForm = await doc.getMetadata().then(
+    ({ info }) => {
+      const { IsXFAPresent, IsAcroFormPresent } = info as Record<string, unknown>;
+      return IsXFAPresent === true && IsAcroFormPresent !== true;
+    },
+    () => false,
+  );
 
   async function isScanned(page: PDFPageProxy, { text, words }: TypedText): Promise<boolean> {
     if (text.replace(/\s+/g, " ").trim().length < MIN_USEFUL_TEXT) return true;
@@ -133,9 +150,7 @@ export async function readPdf(buffer: Buffer): Promise<Document> {
 
   async function draw(page: PDFPageProxy): Promise<Buffer> {
     if (!canvasMod) throw new ReadError("CannotDrawPages");
-    const { width, height } = page.getViewport({ scale: 1 });
-    const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS_READ / (width * height)));
-    const viewport = page.getViewport({ scale });
+    const viewport = viewportOf(page);
     const canvasAndContext = factoryInstance.create(
       Math.ceil(viewport.width),
       Math.ceil(viewport.height),
@@ -157,9 +172,17 @@ export async function readPdf(buffer: Buffer): Promise<Document> {
     leftOut();
     try {
       const page = await doc.getPage(number);
+      const { width, height } = viewportOf(page);
+      startPage(width * height);
       const found = await typedText(page);
       typed = found.text;
-      const textMissing = leftOut();
+      const textIncomplete = leftOut(true);
+      const filled = await filledIn(page);
+      typed = [typed, filled.text].filter(Boolean).join("\n");
+      const textMissing =
+        textIncomplete ??
+        leftOut() ??
+        (filled.isComplete && !isOtherForm ? undefined : new ReadError("UnreadableFormValue"));
       if (!(await isScanned(page, found))) {
         page.cleanup();
         return { typed, unread: textMissing };
@@ -169,8 +192,10 @@ export async function readPdf(buffer: Buffer): Promise<Document> {
         return { typed, unread: new ReadError("TooManyPages") };
       }
       drawn++;
+      startPage(width * height);
       leftOut();
       const picture = await draw(page);
+      collectGarbage();
       // What was drawn is worth reading, also when something is missing.
       return { typed, picture, unread: textMissing ?? leftOut() };
     } catch (unread) {

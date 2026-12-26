@@ -31,6 +31,16 @@ const READER = fileURLToPath(
 const KEPT_VARIABLES = ["PATH", "NODE_ENV", "NODE_OPTIONS"];
 
 /**
+ * For glibc. Otherwise it keeps much of what a page used, more on a machine with more
+ * processors, and a later page then finds too little.
+ */
+const GIVE_BACK_MEMORY = {
+  MALLOC_ARENA_MAX: "2",
+  MALLOC_MMAP_THRESHOLD_: "131072",
+  MALLOC_TRIM_THRESHOLD_: "131072",
+};
+
+/**
  * What one reading process may have. Two of them and the worker must fit in the 2 GB
  * of 40-ocr-worker-deployment.yaml. The largest pictures that we accept need 660.
  * Tesseract and canvas do not say when they get no more: see tesseract-thread.ts and
@@ -70,9 +80,12 @@ export function readInOwnProcess(
 ): Promise<ExtractionResult> {
   return new Promise((resolve, reject) => {
     const child = startLimited(script, [file.contentType], timeLimitMs, {
-      env: Object.fromEntries(
-        Object.entries(process.env).filter(([name]) => KEPT_VARIABLES.includes(name)),
-      ),
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(([name]) => KEPT_VARIABLES.includes(name)),
+        ),
+        ...GIVE_BACK_MEMORY,
+      },
       // The file goes in through the first, the answer comes back through the last.
       // Between them: warnings of the libraries, which can quote the document.
       stdio: ["pipe", "ignore", "ignore", "pipe"],

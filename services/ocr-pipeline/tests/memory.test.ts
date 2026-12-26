@@ -151,6 +151,17 @@ describe("pages of a scanned PDF", () => {
     await expect(pdf(pdfWith(LETTER, huge))).rejects.toMatchObject(TOO_LARGE);
   }, 60_000);
 
+  // Nothing of it is decoded, so that the process does not end at its limit.
+  it("gives up a page whose picture needs more memory than there is", async () => {
+    const data = deflateSync(Buffer.alloc(1000));
+    const size = { width: 4960, height: 7050, bits: 16, colours: "DeviceCMYK" as const };
+    const large = { ...size, filter: "FlateDecode", data };
+    const { peakMb } = await measured(
+      expect(pdf(pdfWith(LETTER, large))).rejects.toMatchObject(TOO_LARGE),
+    );
+    expect(peakMb).toBeLessThan(500);
+  }, 30_000);
+
   it("ends when a picture is larger than the page says", async () => {
     const lie = { ...(await jpeg(16_000, 16_000)), width: 100, height: 100 };
     const { peakMb } = await measured(pdf(pdfWith(LETTER, lie)).catch(() => null));
