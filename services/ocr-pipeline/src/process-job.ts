@@ -10,8 +10,8 @@ import { isWaiting } from "./documents.js";
 import { errorClass, ReadError } from "./errors.js";
 import { storable } from "./storable.js";
 
+import type { ExtractionResult } from "./answer.js";
 import type { DocumentStore } from "./documents.js";
-import type { ExtractionResult } from "./extract.js";
 import type { DocumentFile } from "./reader.js";
 import type { Logger } from "pino";
 
@@ -128,8 +128,8 @@ export function createProcessor({
 
       const data = {
         kind,
-        rawText: result.rawText.slice(0, 50_000), // hard cap to keep JSON sane
-        rawTextLength: result.rawText.length,
+        rawText: result.rawText,
+        rawTextLength: result.rawTextLength,
         pages: result.pages,
         textLayerSource: result.textLayerSource,
         durationMs: result.durationMs,
@@ -148,7 +148,7 @@ export function createProcessor({
         {
           documentId,
           source: result.textLayerSource,
-          chars: result.rawText.length,
+          chars: result.rawTextLength,
           analytes: result.analytes.length,
           confidence: overallConfidence,
           ms: result.durationMs,

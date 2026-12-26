@@ -14,12 +14,15 @@ It needs the same storage settings as the API. Without S3 that means the same fo
 
 ## Reading a document
 
-- Each document is read in a process of its own (`src/reader.ts`), which gets the file and no passwords. The worker ends it after 5 minutes, and a crash ends nothing else.
+- Each document is read in a process of its own (`src/reader.ts`). The worker ends it after 5 minutes, and a crash ends nothing else. The worker checks its answer, and cuts off one that is too long.
+- That process is no wall against a file that takes it over. The worker's passwords are not in its environment, but it runs as the same user, so it could read them from the worker's, and it can reach the network.
+- A document is only read, and a text only saved, while the document waits for it (`ocr_pending` or `extraction_unavailable`). A second reading never changes one that is in review, accepted or rejected.
 - Reading makes no request to another computer. The English language file comes from the npm package `@tesseract.js-data/eng` (MIT; the data is Tesseract's own, Apache-2.0), variant `4.0.0_best_int`.
-- Of a scanned PDF, the first 20 pages are read.
+- Of a scanned PDF or a TIFF, the first 20 pages are read. Of an animated GIF or WebP, the first picture is. The first 50,000 characters of a text are kept.
 - JPEG, PNG, WebP, GIF, TIFF and BMP pictures are read. HEIC and AVIF are not.
-- A picture above 64 million pixels is given up from its header (`PictureTooLarge`), and so is a PDF page that holds one above 36 million. Pictures above 24 million are scaled down to that first.
-- On Linux the reading process may have 800 MB, set with `prlimit`. Above that it crashes, and the other document is read on.
+- A picture above 64 million pixels is given up from its header (`PictureTooLarge`), and so is a PDF page that holds one above 36 million. Pictures above 24 million are scaled down to that first, and the pages of a TIFF to 9 million.
+- Text as bright as its background, such as red on green, is not found: pictures are read in grey.
+- On Linux the reading process may have 800 MB, set with `prlimit`. Above that it crashes, and the other document is read on. It may also use 10 minutes of processor time, which ends one whose worker was killed.
 - A document that cannot be read ends as `extraction_unavailable`, and its job as failed. Broken files and files that take too long are tried once. After a crash, or if storage or Postgres does not answer, it is tried again, at most 3 times in all. A restart of the worker counts as a try.
 - The log names documents by ID and errors by class only, such as `TimeLimit` or `UnreadablePicture`. Messages of errors can quote the document.
 - The tests need Postgres and Redis, like those of the API.

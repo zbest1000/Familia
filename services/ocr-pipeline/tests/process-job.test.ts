@@ -12,11 +12,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import { createProcessor, type Dependencies, WORKER_OPTIONS } from "../src/process-job";
 import { readInOwnProcess } from "../src/reader";
 
-import type { ExtractionResult } from "../src/extract";
+import type { ExtractionResult } from "../src/answer";
 
 const DOCUMENT_TEXT = "a line from the document";
 const RESULT: ExtractionResult = {
   rawText: DOCUMENT_TEXT,
+  rawTextLength: DOCUMENT_TEXT.length,
   pages: 1,
   textLayerSource: "tesseract",
   durationMs: 1,
@@ -35,7 +36,7 @@ let states: Map<string, string>;
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "ocr-jobs-"));
   hangs = join(folder, "hangs.cjs");
-  await writeFile(hangs, `process.on("message", () => { for (;;); });`);
+  await writeFile(hangs, `process.stdin.once("data", () => { for (;;); });`);
 });
 afterAll(() => rm(folder, { recursive: true, force: true }));
 

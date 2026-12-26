@@ -7,19 +7,22 @@ import sharp from "sharp";
 
 export const LINES = ["Lab report", "LDL: 110 mg/dL", "Cholesterol: 195 mg/dL"];
 
-function draw(lines: string[]): Canvas {
+const BLACK_ON_WHITE = { text: "black", background: "white" };
+
+function draw(lines: string[], colours = BLACK_ON_WHITE): Canvas {
   const canvas = createCanvas(700, 60 + lines.length * 60);
   const context = canvas.getContext("2d");
-  context.fillStyle = "white";
+  context.fillStyle = colours.background;
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "black";
+  context.fillStyle = colours.text;
   context.font = "36px sans-serif";
   lines.forEach((line, i) => context.fillText(line, 30, 70 + i * 60));
   return canvas;
 }
 
 /** A photo of the lines, as a PNG. */
-export const picture = (lines = LINES): Buffer => draw(lines).toBuffer("image/png");
+export const picture = (lines = LINES, colours = BLACK_ON_WHITE): Buffer =>
+  draw(lines, colours).toBuffer("image/png");
 
 /** A PNG that stops after its header. */
 export const brokenPicture = (): Buffer => picture().subarray(0, 60);

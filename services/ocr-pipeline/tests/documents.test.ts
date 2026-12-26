@@ -10,7 +10,7 @@ import { createTestDb, createUser, type TestDb } from "../../../apps/api/tests/s
 import { DocumentStore } from "../src/documents";
 import { createProcessor } from "../src/process-job";
 
-import type { ExtractionResult } from "../src/extract";
+import type { ExtractionResult } from "../src/answer";
 
 let db: TestDb;
 let owner: PrismaClient;
@@ -50,6 +50,7 @@ async function waiting(): Promise<{ documentId: string; userId: string }> {
 
 const resultWith = (rawText: string): ExtractionResult => ({
   rawText,
+  rawTextLength: rawText.length,
   pages: 1,
   textLayerSource: "tesseract",
   durationMs: 1,

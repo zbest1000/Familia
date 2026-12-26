@@ -26,7 +26,8 @@
     "pdfjs-dist": "4.8.69",
     "pino": "^9.4.0",
     "sharp": "^0.35.6",
-    "tesseract.js": "^5.1.1"
+    "tesseract.js": "^5.1.1",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@familia/eslint-config": "workspace:*",

@@ -2,21 +2,22 @@
 //
 // Files come from strangers, and the libraries that open them can hang, use up the
 // processor or crash. A process can be stopped whatever it is doing, and takes
-// nothing else with it. It also gets none of the worker's passwords.
+// nothing else with it.
+//
+// This is no wall against a file that takes the process over. The worker's passwords
+// are not in its environment, but it runs as the same user, so it could still read
+// them from the worker's, and it can reach the network.
 
-import { type ChildProcess, fork, spawn, type SpawnOptions } from "node:child_process";
+import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { type Answer, type ExtractionResult, parseAnswer } from "./answer.js";
 import { ReadError } from "./errors.js";
 
-import type { ExtractionResult } from "./extract.js";
+import type { Duplex } from "node:stream";
 
 export type DocumentFile = { buffer: Buffer; contentType: string };
-
-export type Answer =
-  | { result: ExtractionResult }
-  | { failure: { errorClass: string; retry: boolean } };
 
 // 20 pages full of small print took about 4 minutes on one busy processor.
 // terminationGracePeriodSeconds in 40-ocr-worker-deployment.yaml must stay above this.
@@ -35,15 +36,29 @@ const KEPT_VARIABLES = ["PATH", "NODE_ENV", "NODE_OPTIONS"];
  */
 export const MEMORY_LIMIT_MB = 800;
 
+/** The longest text that we keep, written as JSON, takes 300,000 at most. */
+const MAX_ANSWER_BYTES = 1_000_000;
+
 /**
- * On Linux the kernel gives the process no memory above the limit, and it crashes. Its
- * address space is no measure, because V8 and WebAssembly reserve far more than they use.
+ * On Linux the kernel holds the process to two limits.
+ * Memory: it gets none above the limit, and crashes. Its address space is no measure,
+ * because V8 and WebAssembly reserve far more than they use.
+ * Processor time: for a busy process whose worker was killed, so that nobody else stops
+ * it. Twice the time limit, because its threads can work at the same time.
  */
-function startLimited(script: string, options: SpawnOptions): ChildProcess {
-  if (process.platform !== "linux") return fork(script, [], options);
-  const limit = `--data=${MEMORY_LIMIT_MB * 1024 * 1024}`;
-  const command = [process.execPath, ...process.execArgv, script];
-  return spawn("prlimit", [limit, "--", ...command], options);
+function startLimited(
+  script: string,
+  args: string[],
+  timeLimitMs: number,
+  options: SpawnOptions,
+): ChildProcess {
+  const command = [...process.execArgv, script, ...args];
+  if (process.platform !== "linux") return spawn(process.execPath, command, options);
+  const limits = [
+    `--data=${MEMORY_LIMIT_MB * 1024 * 1024}`,
+    `--cpu=${Math.ceil((2 * timeLimitMs) / 1000)}`,
+  ];
+  return spawn("prlimit", [...limits, "--", process.execPath, ...command], options);
 }
 
 /** Settles only when the process has ended. Rejects with a ReadError. */
@@ -52,35 +67,55 @@ export function readInOwnProcess(
   { timeLimitMs = TIME_LIMIT_MS, script = READER } = {},
 ): Promise<ExtractionResult> {
   return new Promise((resolve, reject) => {
-    let answer: Answer = { failure: { errorClass: "ReaderCrashed", retry: true } };
-    const child = startLimited(script, {
+    const child = startLimited(script, [file.contentType], timeLimitMs, {
       env: Object.fromEntries(
         Object.entries(process.env).filter(([name]) => KEPT_VARIABLES.includes(name)),
       ),
-      // Warnings of the libraries can quote the document.
-      stdio: ["ignore", "ignore", "ignore", "ipc"],
-      serialization: "advanced",
+      // The file goes in through the first, the answer comes back through the last.
+      // Between them: warnings of the libraries, which can quote the document.
+      stdio: ["pipe", "ignore", "ignore", "pipe"],
     });
-    const stopWith = (last: Answer) => {
-      answer = last;
+    // Missing when the process could not start.
+    const answers = child.stdio?.[3] as Duplex | undefined;
+
+    let stopped: Answer | undefined;
+    const stopWith = (reason?: Answer) => {
+      stopped ??= reason;
       child.kill("SIGKILL");
+      answers?.destroy();
     };
-    const settle = () => {
-      clearTimeout(timer);
-      if ("result" in answer) resolve(answer.result);
-      else reject(new ReadError(answer.failure.errorClass, answer.failure));
-    };
+
+    const received: Buffer[] = [];
+    let bytes = 0;
+    answers?.on("data", (part: Buffer) => {
+      received.push(part);
+      bytes += part.length;
+      if (bytes > MAX_ANSWER_BYTES) stopWith(CRASHED);
+    });
+    answers?.once("end", () => stopWith());
+    // The process can end while we write or read. What counts is the answer.
+    answers?.on("error", () => {});
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(file.buffer);
+
     const timer = setTimeout(
       // Not again: it would take as long the next time.
       () => stopWith({ failure: { errorClass: "TimeLimit", retry: false } }),
       timeLimitMs,
     );
-    child.once("message", (message) => stopWith(message as Answer));
-    child.once("exit", settle);
-    // Either it did not start, and there will be no exit, or it is about to exit.
+    const settle = () => {
+      clearTimeout(timer);
+      const answer = stopped ?? parseAnswer(Buffer.concat(received).toString()) ?? CRASHED;
+      if ("result" in answer) resolve(answer.result);
+      else reject(new ReadError(answer.failure.errorClass, answer.failure));
+    };
+    // The process has ended, and all that it wrote is here.
+    child.once("close", settle);
+    // Either it did not start, and there will be no close, or it is about to end.
     child.on("error", () => {
       if (child.pid === undefined) settle();
     });
-    child.send(file, () => {});
   });
 }
+
+const CRASHED: Answer = { failure: { errorClass: "ReaderCrashed", retry: true } };

@@ -12,10 +12,7 @@
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { ReadError } from "./errors.js";
-import { MAX_PIXELS_READ, readablePicture } from "./picture.js";
-
-/** The rest of a longer document is not read. */
-const MAX_PAGES = 20;
+import { MAX_PAGES, MAX_PIXELS_READ, readablePicture } from "./picture.js";
 
 // 2x produces ~150 DPI on letter — good for tesseract. A page can claim to be
 // metres wide, so a large one is drawn smaller.

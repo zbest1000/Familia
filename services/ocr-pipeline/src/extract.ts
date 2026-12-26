@@ -24,27 +24,11 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createWorker, OEM, type Worker } from "tesseract.js";
 
 import { errorClass, ReadError } from "./errors.js";
-import { readablePicture } from "./picture.js";
+import { readablePictures } from "./picture.js";
 import { isRasterizationAvailable, pagesAsPictures } from "./rasterize.js";
+import { MAX_TEXT } from "./storable.js";
 
-export type ExtractionResult = {
-  rawText: string;
-  pages: number;
-  textLayerSource: "pdf-text-layer" | "tesseract" | "none";
-  durationMs: number;
-  analytes: ExtractedAnalyte[];
-  modelVersion: string;
-};
-
-export type ExtractedAnalyte = {
-  name: string;
-  value: string;
-  numericValue: number | null;
-  unit: string | null;
-  flag: "high" | "low" | "normal" | "unknown" | null;
-  confidence: number;
-  matchedPattern: string;
-};
+import type { ExtractedAnalyte, ExtractionResult } from "./answer.js";
 
 // The file that tesseract.js would otherwise download from cdn.jsdelivr.net.
 const LANGUAGE_FOLDER = dirname(
@@ -57,7 +41,10 @@ const LANGUAGE_FOLDER = dirname(
 const TEXT_ONLY = { text: true, blocks: false, hocr: false, tsv: false };
 
 /** Reads the pictures one after another. */
-async function readPictures(pictures: AsyncIterable<Buffer> | Buffer[]): Promise<string[]> {
+async function readPictures(pictures: AsyncGenerator<Buffer>): Promise<string[]> {
+  // Before Tesseract starts, so that the memory for the two does not add up. Most
+  // documents have one picture.
+  let next = await pictures.next();
   // If tesseract.js cannot start, createWorker() never settles. Only its error
   // handler hears of it.
   let cannotStart: () => void = () => {};
@@ -73,11 +60,12 @@ async function readPictures(pictures: AsyncIterable<Buffer> | Buffer[]): Promise
     startFailed,
   ]);
   const texts: string[] = [];
-  for await (const picture of pictures) {
-    const result = await worker.recognize(picture, {}, TEXT_ONLY).catch(() => {
+  while (!next.done) {
+    const result = await worker.recognize(next.value, {}, TEXT_ONLY).catch(() => {
       throw new ReadError("UnreadablePicture");
     });
     texts.push(result.data.text);
+    next = await pictures.next();
   }
   await worker.terminate();
   return texts;
@@ -145,16 +133,21 @@ export async function extract(args: {
       modelVersion = "pdfjs-dist@4+tesseract.js@5/eng";
     }
   } else if (isImage) {
-    [rawText = ""] = await readPictures([await readablePicture(args.buffer)]);
+    const texts = await readPictures(readablePictures(args.buffer));
+    rawText = texts.join("\n\n");
+    pages = texts.length;
     source = "tesseract";
     modelVersion = "tesseract.js@5/eng";
   } else {
     throw new ReadError("UnsupportedType");
   }
 
+  // In all of the text, before it is cut.
   const analytes = extractAnalytes(rawText);
+  rawText = rawText.trim();
   return {
-    rawText,
+    rawText: rawText.slice(0, MAX_TEXT),
+    rawTextLength: rawText.length,
     pages,
     textLayerSource: source,
     durationMs: Date.now() - start,
@@ -188,6 +181,9 @@ type Extractor = {
   confidence: number;
   flagFromValue?: (n: number) => "high" | "low" | "normal";
 };
+
+/** A longer row of digits is no lab value. */
+const MAX_VALUE = 20;
 
 const EXTRACTORS: Extractor[] = [
   // HbA1c — diabetes
@@ -279,6 +275,7 @@ export function extractAnalytes(text: string): ExtractedAnalyte[] {
     const m = ex.pattern.exec(text);
     if (!m) continue;
     const valueRaw = m[1] ?? "";
+    if (valueRaw.length > MAX_VALUE) continue;
     const unitRaw = (m[2] ?? "").trim() || (ex.defaultUnit ?? "") || null;
     const numericValue = /^\d+(\.\d+)?$/.test(valueRaw) ? Number.parseFloat(valueRaw) : null;
     const flag = numericValue !== null && ex.flagFromValue ? ex.flagFromValue(numericValue) : null;

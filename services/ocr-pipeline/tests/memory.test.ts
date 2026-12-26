@@ -11,6 +11,7 @@ import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { readablePictures } from "../src/picture";
 import { MEMORY_LIMIT_MB, readInOwnProcess } from "../src/reader";
 
 import { bmp, KINDS, LINES, lyingPng, pdfWith, picture, sized } from "./support/files";
@@ -110,6 +111,20 @@ describe("pictures", () => {
   }, 60_000);
 });
 
+it("makes the pages of a TIFF smaller than a single picture", async () => {
+  const page = await sized("png", 7000, 5000);
+  const tiff = await sharp([page, page], { join: { animated: true } })
+    .tiff()
+    .toBuffer();
+  const sizes: number[] = [];
+  for await (const ready of readablePictures(tiff)) {
+    const { width, height } = await sharp(ready).metadata();
+    sizes.push(width * height);
+  }
+  expect(sizes).toHaveLength(2);
+  expect(Math.max(...sizes)).toBeLessThanOrEqual(9_000_000);
+}, 30_000);
+
 describe("pages of a scanned PDF", () => {
   const pdf = (buffer: Buffer) => read(buffer, "application/pdf");
   const jpeg = async (width: number, height: number) => ({
@@ -148,7 +163,7 @@ it("ends a process that takes too much memory, and only that one", async () => {
   const greedy = join(folder, "greedy.cjs");
   await writeFile(
     greedy,
-    `process.on("message", () => {
+    `process.stdin.once("data", () => {
        const taken = [];
        for (;;) {
          taken.push(Buffer.alloc(10_000_000, 1));
