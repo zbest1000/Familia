@@ -282,6 +282,9 @@
 - `looksSensitive(...texts: (string | null | undefined)[]): boolean`: whole words, no matter the case or accents.
 - `DELETE` removes the row. `record.deleted` in the audit trail has ID and kind only.
 
+- Every optional field can be cleared: `null` in a change empties it, a missing key leaves it.
+- A visit's time keeps the offset it was given: `Encounter` gains `startOffsetMinutes Int?` and `endOffsetMinutes Int?`, because the time column drops it and a late visit could move to another day.
+
 - [ ] **Step 1: Failing tests:** each new type through create, list, change, delete and FHIR and back; a removed record gives 404 on change (Review Focus 5); year-only dates stay year-only; a change of an imported record keeps its first original through a second change; `looksSensitive("Sertraline 50 mg")`, `("HIV")`, `("Dépression")` are true and `("archive")`, `("shiver")` false; person B cannot reach any of it.
 - [ ] **Step 2: Migration:** delete conditions and medications whose last `record.soft_deleted` audit entry is not followed by a `record.updated` one; mark existing records with `looksSensitive` as `sensitive`, through a one-off script that the release notes name, because the word list is code; `User.sensitiveNoticeAt` lets the website tell the person once. Tests for a removed, a removed and edited, and an untouched record.
 - [ ] **Step 3: Run, implement, run. Commit** `feat: allergies, vaccines and visits, and records that can be corrected`.
@@ -310,6 +313,8 @@
 - `GET health-profile`; `PATCH health-profile { answers?, clear?: Key[], seen?: number, dismissPrompt?: true }`; `family-history` create, change, delete.
 - Saving `noAllergies` while a current allergy exists: 409 `has_records`. Creating an allergy removes `noAllergies` in the same transaction; same for the other two.
 - FHIR both ways: `FamilyMemberHistory`; `Observation` for smoking, height, weight; `AllergyIntolerance` "No known allergy"; `QuestionnaireResponse` for the rest, with "unknown" and "declined" kept apart. Families are not in any export.
+
+- A record read from a document that nobody has checked yet is left out of every FHIR export.
 
 - [ ] **Step 1: Failing tests:** every state of every answer through API, FHIR and back; the bundle passes the validator; a statement and an allergy created at the same moment never both remain; an answer of cancer creates no condition; no answer reaches a log or audit row.
 - [ ] **Step 2: Run, implement, run. Commit** `feat: health profile`.
