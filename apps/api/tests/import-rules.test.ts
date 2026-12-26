@@ -58,6 +58,8 @@ it.each([
   [VAULT, `import s = require("${SERVICE}");`],
   // Any module: a Prisma client of its own
   [VAULT, IMPORT_CLIENT],
+  [VAULT, `import p from "@prisma/client";`],
+  [VAULT, `import { default as p } from "@prisma/client";`],
   [VAULT, `import * as p from "@prisma/client";`],
   [VAULT, `export * from "@prisma/client";`],
   [VAULT, `export { PrismaClient } from "@prisma/client";`],
@@ -68,6 +70,7 @@ it.each([
   [VAULT, `export const load = () => import("@prisma/client");`],
   [VAULT, `export const load = () => import("@prisma/client/index");`],
   [AUTH, IMPORT_CLIENT],
+  [AUTH, `import p from "@prisma/client";`],
   [HEALTH, `export { PrismaClient } from "@prisma/client";`],
   // Any module: the client inside a service
   [VAULT, `export const x = (db: Record<string, unknown>) => db["client"];`],

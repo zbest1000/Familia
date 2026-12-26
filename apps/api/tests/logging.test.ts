@@ -16,6 +16,11 @@ import type { INestApplication } from "@nestjs/common";
 const EMAIL = "zebra-person@example.com";
 const originalEnv = { ...process.env };
 
+// Eight digits, as typed or as shown in the email: 12345678 or 1234-5678. The
+// second must stand alone, because an ID can contain digits like that.
+const PLAIN_CODE = /\b\d{8}\b/;
+const GROUPED_CODE = /(?<![\w-])\d{4}-\d{4}(?![\w-])/;
+
 let db: TestDb;
 let ses: FakeSes;
 let owner: PrismaClient;
@@ -114,7 +119,8 @@ it("never logs the code, email body or a condition name", async () => {
   expect(logs).toContain("email: sending through SES");
   expect(logs).toContain("email not sent: MessageRejected");
 
-  expect(logs).not.toMatch(/\b\d{8}\b/);
+  expect(logs).not.toMatch(PLAIN_CODE);
+  expect(logs).not.toMatch(GROUPED_CODE);
   expect(logs).not.toMatch(/zebra/i);
   expect(logs).not.toContain("@");
   for (const { text } of ses.requests) expect(logs).not.toContain(text.split("\n")[0]);
@@ -149,7 +155,8 @@ it("does not pretend to send when email is not configured", async () => {
       .send({ email: EMAIL })
       .expect(503, { error: "email_unavailable" });
   });
-  expect(logs).not.toMatch(/\b\d{8}\b/);
+  expect(logs).not.toMatch(PLAIN_CODE);
+  expect(logs).not.toMatch(GROUPED_CODE);
   expect(logs).not.toMatch(/zebra/i);
 });
 

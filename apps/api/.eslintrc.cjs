@@ -8,7 +8,7 @@ const KEEP_PRIVATE = "Use this here, but do not export it, rename it or pass it 
 
 const PRISMA_CLIENT = {
   name: "@prisma/client",
-  importNames: ["PrismaClient"],
+  importNames: ["PrismaClient", "default"],
   message: USE_RUN,
 };
 // Other paths to the same package, which `paths` above does not match.
