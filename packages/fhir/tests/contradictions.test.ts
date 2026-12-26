@@ -591,7 +591,8 @@ describe("the dose of a medicine", () => {
       coding: [{ system: "http://snomed.info/sct", code: "26643006" }],
       text,
     });
-    const start = performance.now();
+    // The processor's time, so that other tests on the same machine change nothing.
+    const start = process.cpuUsage();
     for (const part of ["10 mg ", "1", "1,", "a.", "daily ", "by ", "(", " ", "½"]) {
       const text = `${part.repeat(100_000)} mouth`;
       const dosage = [{ ...quantity(10), text, route: route(text) }];
@@ -600,7 +601,7 @@ describe("the dose of a medicine", () => {
       expect(paths, part).toContain("dosage[0].route");
       expect(importWith([quantity(10)], dosage).map((l) => l.kind)).toContain("needs_review");
     }
-    expect(performance.now() - start).toBeLessThan(3000);
+    expect(process.cpuUsage(start).user / 1_000).toBeLessThan(3000);
   });
 
   it("asks when the dose text names another route than the coded one", () => {

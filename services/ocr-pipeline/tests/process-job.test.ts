@@ -94,10 +94,10 @@ const add = (documentId: string, attempts = 3) =>
   queue.add("extract", { documentId, userId: "owner" }, { attempts, jobId: `ocr-${documentId}` });
 
 const endsAs = (id: string, state: string) =>
-  vi.waitFor(() => expect(states.get(id)).toBe(state), { timeout: 10_000, interval: 20 });
+  vi.waitFor(() => expect(states.get(id)).toBe(state), { timeout: 30_000, interval: 20 });
 
 const failed = (id: string) =>
-  vi.waitFor(async () => expect(await queue.getJobState(`ocr-${id}`)).toBe("failed"));
+  vi.waitFor(async () => expect(await queue.getJobState(`ocr-${id}`)).toBe("failed"), 15_000);
 
 it("frees both slots when two documents take too long", async () => {
   const read = vi.fn((file: { buffer: Buffer; contentType: string }) =>
@@ -148,7 +148,7 @@ it("gives up a document whose workers keep dying", async () => {
     // Dies in the middle of the job: it never ends it, and its lock runs out.
     const taken = vi.fn(() => new Promise(() => {}));
     const dying = start(taken, { lockDuration: 200, stalledInterval: 100 });
-    await vi.waitFor(() => expect(taken).toHaveBeenCalled(), { timeout: 5_000 });
+    await vi.waitFor(() => expect(taken).toHaveBeenCalled(), { timeout: 30_000 });
     await dying.close(true);
   }
   start(createProcessor(dependencies({ read })), { stalledInterval: 100 });

@@ -240,13 +240,14 @@ describe("a condition name", () => {
   });
 
   it("asks about a very long name without reading it", () => {
-    const start = performance.now();
+    // The processor's time, so that other tests on the same machine change nothing.
+    const start = process.cpuUsage();
     const long = " non a".repeat(17_000);
     expect(reviewCondition(coded(long, "Asthma"))).toHaveLength(2);
     expect(reviewCondition(coded("Asthma", long))).toEqual(["Condition.code.coding[0].display"]);
     expect(reviewCondition(coded(`${long} b`, long))).toHaveLength(2);
     expect(reviewCondition(coded("a".repeat(1000), "a".repeat(1000)))).toEqual([]);
-    expect(performance.now() - start).toBeLessThan(2000);
+    expect(process.cpuUsage(start).user / 1_000).toBeLessThan(2000);
   });
 
   it("stays quiet about what the user typed, also with a code", () => {

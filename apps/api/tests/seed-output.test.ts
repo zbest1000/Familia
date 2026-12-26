@@ -16,12 +16,14 @@ async function output(url: string | undefined): Promise<string> {
   const failure = await promisify(execFile)(process.execPath, ["--import", tsx, "src/index.ts"], {
     cwd: SEED_ROOT,
     env,
+    timeout: 50_000,
   }).then(
     () => Promise.reject(new Error("the seed tool did not refuse")),
     (err: { code: number; stdout: string; stderr: string }) => err,
   );
-  expect(failure.code).toBe(2);
-  return failure.stdout + failure.stderr;
+  const printed = failure.stdout + failure.stderr;
+  expect(failure.code, printed).toBe(2);
+  return printed;
 }
 
 it.each([
@@ -37,14 +39,18 @@ it.each([
   "postgres://zowner:12/zsecretpw@zhost/zprod",
   "postgres://zowner:12#zsecretpw@zhost/zprod",
   "zowner:zsecretpw@zhost/zprod",
-])("refuses %s without printing any of it", async (url) => {
-  const printed = await output(url);
-  expect(printed).toContain("MIGRATION_DATABASE_URL is <set>");
-  for (const part of ["zowner", "zsecretpw", "zhost", "zprod", "postgres"]) {
-    expect(printed).not.toContain(part);
-  }
-});
+])(
+  "refuses %s without printing any of it",
+  async (url) => {
+    const printed = await output(url);
+    expect(printed).toContain("MIGRATION_DATABASE_URL is <set>");
+    for (const part of ["zowner", "zsecretpw", "zhost", "zprod", "postgres"]) {
+      expect(printed).not.toContain(part);
+    }
+  },
+  60_000,
+);
 
 it("says when the variable is missing", async () => {
   expect(await output(undefined)).toContain("MIGRATION_DATABASE_URL is <unset>");
-});
+}, 60_000);

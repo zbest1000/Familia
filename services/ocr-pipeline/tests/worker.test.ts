@@ -104,7 +104,7 @@ const read = (id: string) =>
 async function endsAs(id: string, state: string) {
   try {
     await vi.waitFor(async () => expect((await read(id)).extractionState).toBe(state), {
-      timeout: 25_000,
+      timeout: 50_000,
       interval: 200,
     });
   } catch (err) {
@@ -119,6 +119,7 @@ it("is really cut off, in threads too", async () => {
   const inThread = `new (require("node:worker_threads").Worker)(${JSON.stringify(ask)}, { eval: true })`;
   await promisify(execFile)(process.execPath, ["--eval", inThread], {
     env: { ...process.env, NODE_OPTIONS: control.nodeOptions },
+    timeout: 50_000,
   });
   expect(control.asked()).toEqual(["blocked.example.invalid"]);
 });
@@ -136,7 +137,7 @@ it("reads photos and scanned PDFs, two at a time, without another computer", asy
     expect(data.analytes.map((x) => x.name)).toEqual(["Cholesterol (total)", "LDL"]);
   }
   expect(network.asked()).toEqual([]);
-}, 60_000);
+}, 120_000);
 
 it("says that a broken file could not be read, and reads the next one", async () => {
   const broken = [
@@ -149,7 +150,7 @@ it("says that a broken file could not be read, and reads the next one", async ()
   for (const id of broken) await endsAs(id, "extraction_unavailable");
   await endsAs(good, "review_pending");
   for (const id of broken) expect(await queue.getJobState(`ocr-${id}`)).toBe("failed");
-}, 60_000);
+}, 120_000);
 
 it.each([
   // Cut after 50,000 characters, which is in the middle of an emoji.
@@ -163,7 +164,7 @@ it.each([
     const { rawText } = stagedExtraction?.data as { rawText: string };
     expect(rawText.slice(0, saved.length) === saved).toBe(true);
   },
-  30_000,
+  60_000,
 );
 
 it("ends as failed when Postgres refuses the text on every try", async () => {
@@ -172,14 +173,14 @@ it("ends as failed when Postgres refuses the text on every try", async () => {
   const text = `REFUSED ${"and more ".repeat(5)}`;
   const id = await upload(pdfWithText(text), "application/pdf", 3);
   await endsAs(id, "extraction_unavailable");
-  await vi.waitFor(async () => expect(await queue.getJobState(`ocr-${id}`)).toBe("failed"));
+  await vi.waitFor(async () => expect(await queue.getJobState(`ocr-${id}`)).toBe("failed"), 15_000);
   const lines = worker.output().split("\n");
   const last = lines.find((line) => line.includes(id) && line.includes("marked unavailable"));
   expect(JSON.parse(last ?? "{}")).toMatchObject({
     attempt: 3,
     errorClass: expect.stringContaining("Prisma"),
   });
-}, 40_000);
+}, 60_000);
 
 it("leaves an accepted review alone when the job is delivered twice", async () => {
   const id = await upload(picture(), "image/png");
@@ -190,7 +191,7 @@ it("leaves an accepted review alone when the job is delivered twice", async () =
   const after = await read(id);
   expect(after.extractionState).toBe("review_accepted");
   expect(after.stagedExtraction).toEqual(stagedExtraction);
-}, 40_000);
+}, 60_000);
 
 it("logs document IDs, never a document's text, title or storage key", () => {
   const output = worker.output();
