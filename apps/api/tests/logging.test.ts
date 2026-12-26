@@ -79,15 +79,16 @@ it("never logs the code, email body or a condition name", async () => {
 
     const signup = await post("/auth/signup/start", { email: EMAIL }).expect(200);
     const { challengeId } = signup.body;
-    const code = ses.lastCode();
-    const wrong = code === "000000" ? "000001" : "000000";
+    // Emails show it in two groups.
+    const code = ses.lastCode().replace("-", "");
+    const wrong = code === "00000000" ? "00000001" : "00000000";
     await post("/auth/signup/verify", { challengeId, code: wrong, firstName: "Zed" }).expect(401);
     const { body: session } = await post("/auth/signup/verify", {
       challengeId,
       code,
       firstName: "Zed",
     }).expect(200);
-    secrets.push(code, session.accessToken, session.refreshToken);
+    secrets.push(code, ses.lastCode(), session.accessToken, session.refreshToken);
 
     const bearer = session.accessToken;
     const created = await post(
@@ -113,7 +114,7 @@ it("never logs the code, email body or a condition name", async () => {
   expect(logs).toContain("email: sending through SES");
   expect(logs).toContain("email not sent: MessageRejected");
 
-  expect(logs).not.toMatch(/\b\d{6}\b/);
+  expect(logs).not.toMatch(/\b\d{8}\b/);
   expect(logs).not.toMatch(/zebra/i);
   expect(logs).not.toContain("@");
   for (const { text } of ses.requests) expect(logs).not.toContain(text.split("\n")[0]);
@@ -135,7 +136,7 @@ it("prints the code, but no address, and sends no email with DEV_PRINT_OTP=1", a
       await request(app.getHttpServer()).post("/auth/signin/start").send({ email }).expect(200);
     }
   });
-  expect(logs.match(/purpose=signin code=\d{6}\b/g)).toHaveLength(1);
+  expect(logs.match(/purpose=signin code=\d{8}\b/g)).toHaveLength(1);
   expect(logs).toContain("no account");
   expect(logs).not.toMatch(/zebra/i);
   expect(ses.requests).toHaveLength(emailsBefore);
@@ -148,7 +149,7 @@ it("does not pretend to send when email is not configured", async () => {
       .send({ email: EMAIL })
       .expect(503, { error: "email_unavailable" });
   });
-  expect(logs).not.toMatch(/\b\d{6}\b/);
+  expect(logs).not.toMatch(/\b\d{8}\b/);
   expect(logs).not.toMatch(/zebra/i);
 });
 

@@ -106,7 +106,7 @@ export class EmailService implements OnModuleInit {
     await this.send({
       to: args.to,
       subject: t("en", subject),
-      // Long codes in groups of four, which are easier to copy.
+      // In groups of four, which are easier to copy.
       text: t("en", "email.code.body", { code: args.code.replace(/(.{4})(?=.{4})/g, "$1-") }),
     });
   }

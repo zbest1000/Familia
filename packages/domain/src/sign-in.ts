@@ -17,12 +17,12 @@ export function normalizeSignInCode(typed: string): string {
 }
 
 /**
- * A six-digit code, or the 12-character one sent after many wrong guesses.
+ * An eight-digit code, or the 12-character one sent after many wrong guesses.
  * Clients must accept both, and never say which one to expect.
  */
 export const SignInCode = z
   .string()
   .max(40)
   .transform(normalizeSignInCode)
-  .pipe(z.string().regex(/^(?:\d{6}|[2-9A-HJKMNP-Z]{12})$/));
+  .pipe(z.string().regex(/^(?:\d{8}|[2-9A-HJKMNP-Z]{12})$/));
 export type SignInCode = z.infer<typeof SignInCode>;

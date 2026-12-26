@@ -17,9 +17,9 @@ describe("EmailAddress", () => {
 
 describe("SignInCode", () => {
   it.each([
-    ["123456", "123456"],
-    [" 123 456 ", "123456"],
-    ["123-456", "123456"],
+    ["12345678", "12345678"],
+    [" 1234 5678 ", "12345678"],
+    ["1234-5678", "12345678"],
     ["ABCD-EFGH-JKMN", "ABCDEFGHJKMN"],
     [" abcd efgh–jkmn ", "ABCDEFGHJKMN"],
     ["234567892345", "234567892345"],
@@ -28,10 +28,16 @@ describe("SignInCode", () => {
     expect(SignInCode.parse(typed)).toBe(code);
   });
 
-  it.each(["", "12345", "1234567", "ABCDEF", "ABCDEFGHJKMO", "ABCDEFGHJKM1", "ABCDEFGHJKMNP"])(
-    "rejects %j",
-    (typed) => {
-      expect(SignInCode.safeParse(typed).success).toBe(false);
-    },
-  );
+  it.each([
+    "",
+    "123456",
+    "1234567",
+    "123456789",
+    "ABCDEF",
+    "ABCDEFGHJKMO",
+    "ABCDEFGHJKM1",
+    "ABCDEFGHJKMNP",
+  ])("rejects %j", (typed) => {
+    expect(SignInCode.safeParse(typed).success).toBe(false);
+  });
 });

@@ -75,7 +75,7 @@ const randomAddress = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(
 
 const wrongCodes = (right: string, count: number) =>
   Array.from({ length: count }, (_, i) =>
-    String((Number(right) + i + 1) % 1_000_000).padStart(6, "0"),
+    String((Number(right.replace("-", "")) + i + 1) % 100_000_000).padStart(8, "0"),
   );
 
 async function startChallenge(purpose: "signin" | "signup", email: string) {
@@ -162,7 +162,7 @@ describe("codes", () => {
     for (const body of [
       { ...wrong, code: wrongCode },
       used,
-      { challengeId: "00000000-0000-4000-8000-000000000000", code: "123456" },
+      { challengeId: "00000000-0000-4000-8000-000000000000", code: "12345678" },
     ]) {
       bodies.push((await post("/auth/signin/verify", body).expect(401)).body);
     }
@@ -180,14 +180,24 @@ describe("codes", () => {
 });
 
 describe("many wrong codes for one person", () => {
-  beforeAll(() => start({ TRUSTED_PROXY_HOPS: "1" }));
+  // What each code check asked of the database, and how many wrong guesses it saw.
+  const operations: string[] = [];
+  let guessesSeen: number[] = [];
+
+  beforeAll(async () => {
+    await start({ TRUSTED_PROXY_HOPS: "1" });
+    app?.get(SystemDbService).$use(async (params, next) => {
+      operations.push([params.model, params.action].filter(Boolean).join("."));
+      const result = await next(params);
+      if (params.action === "aggregate") guessesSeen.push(result._sum.attempts ?? 0);
+      return result;
+    });
+  });
   afterAll(stop);
 
+  // Emails show codes in groups of four.
+  const SHORT_CODE = /^\d{4}-\d{4}$/;
   const LONG_CODE = /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/;
-
-  const countAttempts = async (email: string) =>
-    (await owner.authChallenge.aggregate({ where: { email }, _sum: { attempts: true } }))._sum
-      .attempts;
 
   /** Sends 5 wrong codes to each of `challenges` codes, all at once. */
   async function guess(email: string, challenges: number): Promise<void> {
@@ -201,34 +211,89 @@ describe("many wrong codes for one person", () => {
         where: { id: challengeId },
         data: { codeHash: "00".repeat(32) },
       });
-      for (const code of ["000000", "111111", "222222", "333333", "444444"]) {
+      for (const code of ["00000000", "11111111", "22222222", "33333333", "44444444"]) {
         guesses.push({ path: `/auth/${purpose}/verify`, challengeId, code });
       }
     }
+    guessesSeen = [];
     const responses = await Promise.all(
       guesses.map(({ path, ...body }) => post(path, { ...body, firstName: "Mallory" })),
     );
     expect(new Set(responses.map((r) => r.status))).toEqual(new Set([401]));
   }
 
-  it("allows 30 guesses at six-digit codes, however many arrive together", async () => {
+  it("compares 30 guesses at eight-digit codes, however many arrive together", async () => {
     for (const [round, known] of [true, false, true].entries()) {
       const email = `guessed${round}@example.com`;
       if (known) await createUser(db, email);
       await guess(email, 12);
-      expect(await countAttempts(email)).toBe(30);
+      // Each of the 60 saw all those before it, so only 30 were below the limit.
+      expect(guessesSeen.sort((a, b) => a - b)).toEqual(Array.from({ length: 60 }, (_, i) => i));
     }
   });
 
-  it("never blocks the owner: refuses six-digit codes, and sends long ones that work", async () => {
+  it("accepts the right eight-digit code after 29 wrong guesses, but not after 30", async () => {
+    for (const [wrong, status] of [
+      [29, 200],
+      [30, 401],
+    ] as const) {
+      const email = `after${wrong}@example.com`;
+      await createUser(db, email);
+      const challenge = await startChallenge("signin", email);
+      await guess(email, 5);
+      const { challengeId, code } = await startChallenge("signin", email);
+      for (const guessed of wrongCodes(code, wrong - 25)) {
+        await post("/auth/signin/verify", { challengeId, code: guessed }).expect(401);
+      }
+      await post("/auth/signin/verify", challenge).expect(status);
+    }
+  });
+
+  it("does the same work to refuse a code past the limit as for any wrong code", async () => {
+    const [fresh, guessed] = ["work-fresh@example.com", "work-guessed@example.com"];
+    const challenges = [];
+    for (const email of [fresh, guessed]) {
+      await createUser(db, email);
+      challenges.push(await startChallenge("signin", email));
+    }
+    await guess(guessed, 6);
+
+    async function check(challengeId: string, code: string) {
+      operations.length = 0;
+      const { status, body } = await post("/auth/signin/verify", { challengeId, code });
+      const { attempts, consumedAt } = await owner.authChallenge.findUniqueOrThrow({
+        where: { id: challengeId },
+      });
+      return { status, body, operations: [...operations], attempts, consumedAt };
+    }
+
+    const [usual, refused] = challenges;
+    if (!usual || !refused) throw new Error("no challenge");
+    // The sixth is one more than a code allows. The right code comes first, and
+    // past the limit it must look like a wrong one.
+    const [wrong] = wrongCodes(usual.code, 1);
+    for (const code of [refused.code, ...wrongCodes(refused.code, 5)]) {
+      const expected = await check(usual.challengeId, wrong ?? "");
+      expect(expected).toMatchObject({ status: 401, consumedAt: null });
+      expect(expected.operations).toContain("AuthChallenge.updateMany");
+      expect(await check(refused.challengeId, code)).toEqual(expected);
+    }
+
+    // The form of the code makes no difference either.
+    const usualLong = await check(usual.challengeId, "AAAA-AAAA-AAAA");
+    expect(await check(refused.challengeId, "AAAA-AAAA-AAAA")).toEqual(usualLong);
+    expect(await check(refused.challengeId, "00000000")).toEqual(usualLong);
+  });
+
+  it("never blocks the owner: refuses eight-digit codes, and sends long ones that work", async () => {
     const email = "target@example.com";
     await createUser(db, email);
     const first = await startChallenge("signin", email);
-    expect(first.code).toMatch(/^\d{6}$/);
+    expect(first.code).toMatch(SHORT_CODE);
     await guess(email, 6);
 
     const refused = await post("/auth/signin/verify", first).expect(401);
-    const unknown = { challengeId: "00000000-0000-4000-8000-000000000000", code: "123456" };
+    const unknown = { challengeId: "00000000-0000-4000-8000-000000000000", code: "12345678" };
     const usual = await post("/auth/signin/verify", unknown).expect(401);
     expect(refused.body).toEqual(usual.body);
 
@@ -272,7 +337,7 @@ describe("many wrong codes for one person", () => {
     expect(signup.code).toMatch(LONG_CODE);
   });
 
-  it("goes back to six digits a day later", async () => {
+  it("goes back to eight digits a day later", async () => {
     const email = "later@example.com";
     await createUser(db, email);
     await guess(email, 6);
@@ -281,7 +346,7 @@ describe("many wrong codes for one person", () => {
       where: { email },
       data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) },
     });
-    expect((await startChallenge("signin", email)).code).toMatch(/^\d{6}$/);
+    expect((await startChallenge("signin", email)).code).toMatch(SHORT_CODE);
   });
 
   it("does not count codes that were right", async () => {
@@ -290,7 +355,7 @@ describe("many wrong codes for one person", () => {
     for (let i = 0; i < 31; i++) {
       await post("/auth/signin/verify", await startChallenge("signin", email)).expect(200);
     }
-    expect((await startChallenge("signin", email)).code).toMatch(/^\d{6}$/);
+    expect((await startChallenge("signin", email)).code).toMatch(SHORT_CODE);
   });
 });
 
@@ -319,7 +384,7 @@ describe("starting sign-in", () => {
     const unknown = await startSignin("nobody@example.com");
 
     expect(known.emails).toMatchObject([
-      { to: KNOWN, text: expect.stringMatching(/Your code is \d{6}\./) },
+      { to: KNOWN, text: expect.stringMatching(/Your code is \d{4}-\d{4}\./) },
     ]);
     expect(unknown.emails).toMatchObject([
       {
@@ -327,7 +392,7 @@ describe("starting sign-in", () => {
         text: expect.stringContaining("There is no account for this email"),
       },
     ]);
-    expect(unknown.emails[0]?.text).not.toMatch(/\d{6}/);
+    expect(unknown.emails[0]?.text).not.toMatch(/\d{4}/);
 
     for (const result of [known, unknown]) {
       expect(result.status).toBe(200);

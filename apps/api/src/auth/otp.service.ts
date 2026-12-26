@@ -17,7 +17,7 @@ const MAX_ATTEMPTS = 5; // for each code
 // Anyone can ask for more codes for someone else, so wrong guesses are also
 // counted per email address. Blocking the address would let a stranger lock its
 // owner out. Instead, from this many in a day, codes are too long to guess.
-const MAX_SIX_DIGIT_GUESSES_PER_DAY = 30;
+const MAX_SHORT_CODE_GUESSES_PER_DAY = 30;
 const LONG_CODE_LENGTH = 12;
 
 const MIN_SECRET_LENGTH = 32;
@@ -54,8 +54,9 @@ export class OtpService implements OnModuleInit {
     ipAddress?: string | null;
   }): Promise<{ challengeId: string; code: string }> {
     const challengeId = randomUUID();
-    const guessed = (await this.wrongGuesses(this.db, args.email)) >= MAX_SIX_DIGIT_GUESSES_PER_DAY;
-    const code = guessed ? longCode() : String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const guessed =
+      (await this.wrongGuesses(this.db, args.email)) >= MAX_SHORT_CODE_GUESSES_PER_DAY;
+    const code = guessed ? longCode() : String(randomInt(0, 100_000_000)).padStart(8, "0");
     await this.db.authChallenge.create({
       data: {
         id: challengeId,
@@ -98,12 +99,10 @@ export class OtpService implements OnModuleInit {
         // Held until the transaction ends. Read nothing that decides before it.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${email}, 0))`;
 
-        if (
-          /^\d{6}$/.test(args.code) &&
-          (await this.wrongGuesses(tx, email)) >= MAX_SIX_DIGIT_GUESSES_PER_DAY
-        ) {
-          return null;
-        }
+        // Checked here but acted on last: a quicker answer would show that this
+        // address has passed the limit. So a refused code is counted like any other.
+        const guessed = (await this.wrongGuesses(tx, email)) >= MAX_SHORT_CODE_GUESSES_PER_DAY;
+        const refused = guessed && /^\d{8}$/.test(args.code);
 
         const usable = {
           id: args.challengeId,
@@ -119,7 +118,8 @@ export class OtpService implements OnModuleInit {
         if (attempt.count !== 1) return null;
 
         const expected = Buffer.from(codeHash, "hex");
-        if (!timingSafeEqual(expected, this.hash(args.challengeId, args.code))) return null;
+        const matches = timingSafeEqual(expected, this.hash(args.challengeId, args.code));
+        if (!matches || refused) return null;
 
         const claim = await tx.authChallenge.updateMany({
           where: usable,
@@ -145,7 +145,7 @@ export class OtpService implements OnModuleInit {
     return (_sum.attempts ?? 0) - used;
   }
 
-  // Keyed, because a plain hash of six digits is reversed by trying them all.
+  // Keyed, because a plain hash of eight digits is reversed by trying them all.
   // The ID makes the same code hash differently each time.
   private hash(challengeId: string, code: string): Buffer {
     return createHmac("sha256", this.secret).update(`${challengeId}:${code}`).digest();

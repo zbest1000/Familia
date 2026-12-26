@@ -93,7 +93,7 @@ it("signs up, signs in, refreshes and signs out", async () => {
 
 it("counts a wrong code against the challenge", async () => {
   const challengeId = await startChallenge("signin");
-  const wrong = lastCode === "000000" ? "000001" : "000000";
+  const wrong = lastCode === "00000000" ? "00000001" : "00000000";
   await http().post("/auth/signin/verify").send({ challengeId, code: wrong }).expect(401);
   const challenge = await owner.authChallenge.findUniqueOrThrow({ where: { id: challengeId } });
   expect(challenge).toMatchObject({ attempts: 1, consumedAt: null });
