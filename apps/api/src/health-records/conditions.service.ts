@@ -6,7 +6,9 @@ import { UserDbService } from "../common/user-db.service";
 import { ConsentService } from "../consent/consent.service";
 
 import { auditedRead } from "./audited-read";
-import { NewConditionDto, UpdateConditionDto, parseApproxDate } from "./dto";
+import { NewConditionDto, UpdateConditionDto } from "./dto";
+import { CONDITION_SELECT, toCondition } from "./record-rows";
+import { toStoredDate, today } from "./stored-date";
 
 import type { Prisma } from "@prisma/client";
 
@@ -21,19 +23,24 @@ export class ConditionsService {
   ) {}
 
   async list(targetUserId: string, meta: ReqMeta) {
-    return this.readAs(meta, targetUserId, (tx) =>
-      tx.condition.findMany({
+    return this.readAs(meta, targetUserId, async (tx) => {
+      const rows = await tx.condition.findMany({
         where: { userId: targetUserId },
         orderBy: [{ status: "asc" }, { name: "asc" }],
-      }),
-    );
+        select: CONDITION_SELECT,
+      });
+      return rows.map(toCondition);
+    });
   }
 
   async getById(id: string, meta: ReqMeta) {
     return this.readAs(meta, meta.actorUserId, async (tx) => {
-      const row = await tx.condition.findFirst({ where: { id, userId: meta.actorUserId } });
+      const row = await tx.condition.findFirst({
+        where: { id, userId: meta.actorUserId },
+        select: CONDITION_SELECT,
+      });
       if (!row) throw new NotFoundException();
-      return row;
+      return toCondition(row);
     });
   }
 
@@ -47,7 +54,10 @@ export class ConditionsService {
       });
       if (!profile) throw new NotFoundException("self-profile missing");
 
+      const onset = toStoredDate(dto.onset ?? null);
+      const resolved = toStoredDate(dto.resolved ?? null);
       const created = await tx.condition.create({
+        select: CONDITION_SELECT,
         data: {
           userId: targetUserId,
           profileId: profile.id,
@@ -55,8 +65,10 @@ export class ConditionsService {
           codeSystem: dto.codeSystem ?? null,
           code: dto.code ?? null,
           status: dto.status,
-          onsetDate: parseApproxDate(dto.onsetDate),
-          resolvedDate: parseApproxDate(dto.resolvedDate),
+          onsetDate: onset.date,
+          onsetDatePrecision: onset.precision,
+          resolvedDate: resolved.date,
+          resolvedDatePrecision: resolved.precision,
           severity: dto.severity ?? null,
           notes: dto.notes ?? null,
           source: "manual",
@@ -81,27 +93,34 @@ export class ConditionsService {
         tx,
       );
 
-      return created;
+      return toCondition(created);
     });
   }
 
   async update(id: string, dto: UpdateConditionDto, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
-      const existing = await tx.condition.findUnique({ where: { id } });
+      const existing = await tx.condition.findUnique({
+        where: { id },
+        select: { userId: true },
+      });
       if (!existing) throw new NotFoundException();
       if (existing.userId !== meta.actorUserId) {
         throw new ForbiddenException("you can only edit your own records");
       }
+      const onset = toStoredDate(dto.onset);
+      const resolved = toStoredDate(dto.resolved);
       const updated = await tx.condition.update({
         where: { id },
+        select: CONDITION_SELECT,
         data: stripUndef({
           name: dto.name,
           codeSystem: dto.codeSystem,
           code: dto.code,
           status: dto.status,
-          onsetDate: dto.onsetDate !== undefined ? parseApproxDate(dto.onsetDate) : undefined,
-          resolvedDate:
-            dto.resolvedDate !== undefined ? parseApproxDate(dto.resolvedDate) : undefined,
+          onsetDate: onset.date,
+          onsetDatePrecision: onset.precision,
+          resolvedDate: resolved.date,
+          resolvedDatePrecision: resolved.precision,
           severity: dto.severity,
           notes: dto.notes,
         }),
@@ -115,28 +134,40 @@ export class ConditionsService {
           targetUserId: existing.userId,
           fromState: "saved",
           toState: "saved",
-          metadata: { kind: "condition", changedKeys: Object.keys(dto) },
+          metadata: { kind: "condition", changedKeys: Object.keys(dto).map(toAuditKey) },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
           clientIp: meta.clientIp ?? null,
         },
         tx,
       );
-      return updated;
+      return toCondition(updated);
     });
   }
 
   async softDelete(id: string, meta: ReqMeta): Promise<{ ok: true }> {
     return this.db.run(meta.actorUserId, async (tx) => {
-      const existing = await tx.condition.findUnique({ where: { id } });
+      const existing = await tx.condition.findUnique({
+        where: { id },
+        select: { userId: true, status: true },
+      });
       if (!existing) throw new NotFoundException();
       if (existing.userId !== meta.actorUserId) {
         throw new ForbiddenException("you can only delete your own records");
       }
-      await tx.condition.update({
-        where: { id },
-        data: { status: "resolved", resolvedDate: new Date() },
-      });
+      // A condition that is already resolved keeps the date it was given.
+      if (existing.status !== "resolved") {
+        const resolved = toStoredDate(today());
+        await tx.condition.update({
+          where: { id },
+          select: { id: true },
+          data: {
+            status: "resolved",
+            resolvedDate: resolved.date,
+            resolvedDatePrecision: resolved.precision,
+          },
+        });
+      }
       await this.audit.write(
         {
           eventType: "record.soft_deleted",
@@ -169,6 +200,11 @@ export class ConditionsService {
     };
     return auditedRead({ db: this.db, consent: this.consent, audit: this.audit }, args, read);
   }
+}
+
+// The trail names dates by their column. "resolved" alone would read as a status.
+function toAuditKey(key: string): string {
+  return key === "onset" || key === "resolved" ? `${key}Date` : key;
 }
 
 function stripUndef<T extends Record<string, unknown>>(obj: T): Prisma.JsonObject {

@@ -10,6 +10,7 @@ import PDFDocument from "pdfkit";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
+import { knownPart } from "../health-records/stored-date";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -39,18 +40,21 @@ export class PacketService {
           ? tx.medication.findMany({
               where: { userId: meta.actorUserId, status: "active" },
               orderBy: { name: "asc" },
+              select: { name: true, doseText: true, frequencyText: true, reason: true },
             })
           : Promise.resolve([]),
         opts.includeConditions !== false
           ? tx.condition.findMany({
               where: { userId: meta.actorUserId, status: "active" },
               orderBy: { name: "asc" },
+              select: { name: true, severity: true, onsetDate: true, onsetDatePrecision: true },
             })
           : Promise.resolve([]),
         opts.includeAllergies !== false
           ? tx.allergy.findMany({
               where: { userId: meta.actorUserId },
               orderBy: { allergen: "asc" },
+              select: { allergen: true, reaction: true, severity: true },
             })
           : Promise.resolve([]),
         opts.includeRecentEncounters !== false
@@ -58,6 +62,14 @@ export class PacketService {
               where: { userId: meta.actorUserId },
               orderBy: { startTime: "desc" },
               take: 8,
+              select: {
+                type: true,
+                providerName: true,
+                facilityName: true,
+                startTime: true,
+                startTimePrecision: true,
+                reason: true,
+              },
             })
           : Promise.resolve([]),
       ]);
@@ -111,13 +123,19 @@ export class PacketService {
         frequencyText: string | null;
         reason: string | null;
       }>;
-      conditions: Array<{ name: string; severity: string | null; onsetDate: Date | null }>;
+      conditions: Array<{
+        name: string;
+        severity: string | null;
+        onsetDate: Date | null;
+        onsetDatePrecision: string;
+      }>;
       allergies: Array<{ allergen: string; reaction: string | null; severity: string }>;
       encounters: Array<{
         type: string;
         providerName: string | null;
         facilityName: string | null;
         startTime: Date | null;
+        startTimePrecision: string;
         reason: string | null;
       }>;
       reason?: string;
@@ -173,7 +191,7 @@ export class PacketService {
     for (const c of args.conditions) {
       let line = `• ${c.name}`;
       if (c.severity) line += `  ·  ${c.severity}`;
-      if (c.onsetDate) line += `  ·  onset ${c.onsetDate.toISOString().slice(0, 10)}`;
+      if (c.onsetDate) line += `  ·  onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`;
       doc.fontSize(11).text(line);
     }
     doc.moveDown(0.5);
@@ -181,7 +199,7 @@ export class PacketService {
     // Recent encounters.
     section(doc, "Recent visits", args.encounters.length === 0 ? "None on file." : undefined);
     for (const e of args.encounters) {
-      const when = e.startTime ? e.startTime.toISOString().slice(0, 10) : "—";
+      const when = e.startTime ? knownPart(e.startTime, e.startTimePrecision) : "—";
       const place = [e.providerName, e.facilityName].filter(Boolean).join(", ");
       doc.fontSize(11).text(`• ${when}  ·  ${e.type}${place ? `  ·  ${place}` : ""}`);
       if (e.reason) doc.fontSize(10).fillColor("#444").text(`     ${e.reason}`).fillColor("#000");

@@ -179,11 +179,18 @@ it("puts no health content anywhere in the audit trail", async () => {
   // The status of a condition or medication is a health fact too.
   for (const [path, before, after] of [
     ["/health/conditions", "active", "in_remission"],
+    ["/health/conditions", "active", "inactive"],
     ["/health/medications", "active", "paused"],
+    ["/health/medications", "active", "stopped"],
   ] as const) {
-    const record = { name: secret, notes: secret, status: before };
+    const codes = { codeSystem: `urn:${secret}`, code: secret };
+    const record = { name: secret, notes: secret, status: before, ...codes };
     const { id } = (await as(a, "post", path).send(record).expect(201)).body;
-    await as(a, "patch", `${path}/${id}`).send({ notes: secret, status: after }).expect(200);
+    const date = { value: "1907-03", precision: "month" };
+    const dates = path.endsWith("medications") ? { stopDate: date } : { resolved: date };
+    await as(a, "patch", `${path}/${id}`)
+      .send({ notes: secret, status: after, ...dates })
+      .expect(200);
     await as(a, "delete", `${path}/${id}`).expect(200);
     const entries = await owner.auditEntry.findMany({
       where: { subjectId: id },
@@ -208,8 +215,17 @@ it("puts no health content anywhere in the audit trail", async () => {
   const everyColumn = JSON.stringify(entries);
   expect(everyColumn).not.toContain(secret);
   expect(everyColumn).not.toContain("mental_health");
+  expect(everyColumn).not.toContain("1907");
   // Whole values: a consent reason such as "no_active_grant" is not a health fact.
-  for (const status of ["active", "in_remission", "resolved", "paused", "completed"]) {
+  for (const status of [
+    "active",
+    "inactive",
+    "in_remission",
+    "resolved",
+    "paused",
+    "completed",
+    "stopped",
+  ]) {
     expect(everyColumn).not.toContain(`"${status}"`);
   }
 });

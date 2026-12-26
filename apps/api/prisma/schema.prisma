@@ -264,118 +264,190 @@ model AlertRecipient {
 }
 
 // ─── Health records ────────────────────────────────────────────────────────
+//
+// A date may be known only to the month or year. It is stored as midnight UTC on
+// the first day of that period, and its Precision column says how much of it the
+// user gave. Never show or export the rest. Without a date, precision means nothing.
 
 model Condition {
-  id           String    @id @default(uuid())
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId    String
-  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  name         String
-  codeSystem   String?
-  code         String?
-  status       String
-  onsetDate    DateTime?
-  resolvedDate DateTime?
-  severity     String?
-  source       String
-  sensitivity  String    @default("standard")
-  notes        String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                    String    @id @default(uuid())
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId             String
+  profile               Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name                  String
+  codeSystem            String? // a URI, for example "http://snomed.info/sct"
+  code                  String?
+  status                String // active | inactive | resolved | in_remission | unknown
+  verificationStatus    String    @default("unconfirmed") // see Condition in @familia/domain
+  onsetDate             DateTime?
+  onsetDatePrecision    String    @default("day") // day | month | year
+  resolvedDate          DateTime?
+  resolvedDatePrecision String    @default("day") // day | month | year
+  severity              String?
+  source                String
+  sensitivity           String    @default("standard")
+  notes                 String?
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem          String?
+  sourceRecordId        String?
+  sourceUpdatedAt       DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal          Json?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Medication {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  name          String
-  genericName   String?
-  doseValue     Float?
-  doseUnit      String?
-  doseText      String?
-  route         String?
-  frequencyText String?
-  status        String
-  startDate     DateTime?
-  stopDate      DateTime?
-  prescriber    String?
-  pharmacy      String?
-  reason        String?
-  source        String
-  sensitivity   String    @default("standard")
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                 String    @id @default(uuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId          String
+  profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name               String
+  genericName        String?
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem         String?
+  code               String?
+  doseValue          Float?
+  doseUnit           String?
+  doseText           String?
+  route              String?
+  frequencyText      String?
+  status             String // active | paused | completed | stopped | unknown
+  startDate          DateTime?
+  startDatePrecision String    @default("day") // day | month | year
+  stopDate           DateTime?
+  stopDatePrecision  String    @default("day") // day | month | year
+  prescriber         String?
+  pharmacy           String?
+  reason             String?
+  source             String
+  sensitivity        String    @default("standard")
+  notes              String?
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem       String?
+  sourceRecordId     String?
+  sourceUpdatedAt    DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal       Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Allergy {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  allergen      String
-  allergyType   String
-  reaction      String?
-  severity      String
-  firstObserved DateTime?
-  source        String
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                     String    @id @default(uuid())
+  userId                 String
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId              String
+  profile                Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  allergen               String
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem             String?
+  code                   String?
+  allergyType            String
+  status                 String    @default("active") // active | inactive | resolved | unknown
+  verificationStatus     String    @default("unconfirmed") // see Allergy in @familia/domain
+  reaction               String?
+  severity               String
+  firstObserved          DateTime?
+  firstObservedPrecision String    @default("day") // day | month | year
+  source                 String
+  sensitivity            String    @default("standard")
+  notes                  String?
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem           String?
+  sourceRecordId         String?
+  sourceUpdatedAt        DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal           Json?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Immunization {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  name          String
-  administeredAt DateTime?
-  lotNumber     String?
-  notes         String?
-  source        String
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                      String    @id @default(uuid())
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId               String
+  profile                 Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name                    String
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem              String?
+  code                    String?
+  status                  String    @default("completed") // completed | not_done | entered_in_error | unknown
+  administeredAt          DateTime?
+  administeredAtPrecision String    @default("day") // day | month | year
+  lotNumber               String?
+  notes                   String?
+  source                  String
+  sensitivity             String    @default("standard")
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem            String?
+  sourceRecordId          String?
+  sourceUpdatedAt         DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal            Json?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
 
 model Encounter {
-  id            String    @id @default(uuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId     String
-  profile       Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  type          String
-  providerName  String?
-  facilityName  String?
-  location      String?
-  startTime     DateTime?
-  endTime       DateTime?
-  reason        String?
-  notes         String?
-  source        String
-  sensitivity   String    @default("standard")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                 String    @id @default(uuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId          String
+  profile            Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  type               String
+  // A URI, for example "http://snomed.info/sct".
+  codeSystem         String?
+  code               String?
+  status             String    @default("finished") // see Encounter in @familia/domain
+  setting            String    @default("unknown") // clinic | emergency | hospital | virtual | unknown
+  providerName       String?
+  facilityName       String?
+  location           String?
+  startTime          DateTime?
+  startTimePrecision String    @default("time") // time | day | month | year
+  endTime            DateTime?
+  endTimePrecision   String    @default("time") // time | day | month | year
+  reason             String?
+  notes              String?
+  source             String
+  sensitivity        String    @default("standard")
+  // Where an imported record came from. Empty for records typed in the app.
+  sourceSystem       String?
+  sourceRecordId     String?
+  sourceUpdatedAt    DateTime?
+  // The FHIR resource exactly as received. Never log it or return it in a list.
+  fhirOriginal       Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   vaultDocuments VaultDocument[]
 
+  // Records typed in the app have no source ID, and empty ones never clash.
+  @@unique([userId, sourceSystem, sourceRecordId])
   @@index([userId])
   @@index([profileId])
 }
