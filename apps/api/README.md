@@ -28,3 +28,14 @@ cp .env.example .env
 pnpm prisma:migrate:dev
 pnpm dev
 ```
+
+## Tests
+
+Tests run against real Postgres and Redis (`pnpm dev:up`). Each test file makes its own database, with its own restricted login users, on the server in `MIGRATION_DATABASE_URL` (the docker-compose server if unset), and drops it afterwards.
+
+```bash
+pnpm --filter "@familia/api^..." build   # once, and after changing a package
+pnpm --filter @familia/api test
+```
+
+A migration that adds a table must also grant access to it: see `prisma/migrations/20261227000000_roles/migration.sql`.

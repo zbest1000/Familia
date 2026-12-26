@@ -75,17 +75,21 @@ jobs:
 
       - name: Apply database migrations
         env:
+          # Migrations run as the owner. Prisma needs both variables to be set.
           DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
         run: pnpm --filter @familia/api exec prisma migrate deploy
 
       - name: Test
         env:
-          DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          # Tests create their own databases and restricted users on this server.
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
         run: pnpm test
 
       - name: Privacy & consent invariants
         env:
-          DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          # Tests create their own databases and restricted users on this server.
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
         run: pnpm test:invariants

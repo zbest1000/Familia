@@ -1,0 +1,122 @@
+import { join } from "node:path";
+
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
+
+// Who may do what, table by table: S(elect), I(nsert), U(pdate), D(elete).
+// A migration that adds a table must grant access explicitly and add it here.
+// See the convention in prisma/migrations/20261227000000_roles/migration.sql.
+const ACCESS: Record<string, { app: string; system: string; worker: string }> = {
+  Alert: { app: "SIUD", system: "", worker: "" },
+  AlertRecipient: { app: "SIUD", system: "", worker: "" },
+  Allergy: { app: "SIUD", system: "", worker: "" },
+  AuditEntry: { app: "SI", system: "SI", worker: "" },
+  AuthChallenge: { app: "", system: "SIUD", worker: "" },
+  CheckIn: { app: "SIUD", system: "", worker: "" },
+  Condition: { app: "SIUD", system: "", worker: "" },
+  ConsentGrant: { app: "SIUD", system: "", worker: "" },
+  Encounter: { app: "SIUD", system: "", worker: "" },
+  FamilyInvite: { app: "SIUD", system: "", worker: "" },
+  FamilyRelationship: { app: "SIUD", system: "", worker: "" },
+  Immunization: { app: "SIUD", system: "", worker: "" },
+  Medication: { app: "SIUD", system: "", worker: "" },
+  Profile: { app: "SIUD", system: "SIU", worker: "" },
+  ProfileCoManager: { app: "SIUD", system: "", worker: "" },
+  Session: { app: "SIUD", system: "SIUD", worker: "" },
+  StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
+  User: { app: "SIUD", system: "SIU", worker: "" },
+  VaultDocument: { app: "SIUD", system: "", worker: "SU" },
+  WearableSample: { app: "SIUD", system: "", worker: "" },
+  _prisma_migrations: { app: "", system: "", worker: "" },
+};
+
+let db: TestDb;
+let owner: PrismaClient;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+});
+
+afterAll(async () => {
+  await owner?.$disconnect();
+  await db?.drop();
+});
+
+async function readAccess(): Promise<typeof ACCESS> {
+  const rows = await owner.$queryRaw<{ table: string; role: string; access: string }[]>`
+    SELECT c.relname AS table, r.rolname AS role, concat(
+      CASE WHEN has_table_privilege(r.oid, c.oid, 'SELECT') THEN 'S' END,
+      CASE WHEN has_table_privilege(r.oid, c.oid, 'INSERT') THEN 'I' END,
+      CASE WHEN has_table_privilege(r.oid, c.oid, 'UPDATE') THEN 'U' END,
+      CASE WHEN has_table_privilege(r.oid, c.oid, 'DELETE') THEN 'D' END,
+      CASE WHEN has_table_privilege(r.oid, c.oid, 'TRUNCATE, REFERENCES, TRIGGER') THEN '+' END
+    ) AS access
+    FROM pg_class c CROSS JOIN pg_roles r
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+      AND r.rolname IN ('familia_app', 'familia_system', 'familia_worker')`;
+  const result: typeof ACCESS = {};
+  for (const { table, role, access } of rows) {
+    const entry = (result[table] ??= { app: "", system: "", worker: "" });
+    entry[role.replace("familia_", "") as "app" | "system" | "worker"] = access;
+  }
+  return result;
+}
+
+it("gives the group roles no login, no special powers and nothing to own", async () => {
+  const rows = await owner.$queryRaw<{ name: string; special: boolean; owned: bigint }[]>`
+    SELECT rolname AS name,
+      (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
+        AS special,
+      (SELECT count(*) FROM pg_shdepend d WHERE d.refobjid = r.oid AND d.deptype = 'o') AS owned
+    FROM pg_roles r
+    WHERE rolname IN ('familia_app', 'familia_system', 'familia_worker')
+    ORDER BY rolname`;
+  expect(rows).toEqual([
+    { name: "familia_app", special: false, owned: 0n },
+    { name: "familia_system", special: false, owned: 0n },
+    { name: "familia_worker", special: false, owned: 0n },
+  ]);
+});
+
+it("gives each role exactly the listed access to every table", async () => {
+  expect(await readAccess()).toEqual(ACCESS);
+});
+
+it("logs in as the role each URL is for, without the right to create tables", async () => {
+  for (const [url, group] of [
+    [db.appUrl, "familia_app"],
+    [db.systemUrl, "familia_system"],
+    [db.workerUrl, "familia_worker"],
+  ] as const) {
+    const client = new PrismaClient({ datasourceUrl: url });
+    try {
+      const groups = await client.$queryRaw<{ name: string }[]>`
+        SELECT rolname AS name FROM pg_roles
+        WHERE rolname <> current_user AND pg_has_role(current_user, oid, 'MEMBER')`;
+      expect(groups).toEqual([{ name: group }]);
+      await expect(client.$executeRaw`CREATE TABLE mine (id int)`).rejects.toThrow(
+        "permission denied for schema public",
+      );
+    } finally {
+      await client.$disconnect();
+    }
+  }
+});
+
+it("closes a table added by a later migration until access is granted", async () => {
+  await owner.$executeRaw`CREATE TABLE "AddedLater" (id text)`;
+  try {
+    expect((await readAccess()).AddedLater).toEqual({ app: "", system: "", worker: "" });
+  } finally {
+    await owner.$executeRaw`DROP TABLE "AddedLater"`;
+  }
+});
+
+it("leaves access unchanged when the roles migration runs again", async () => {
+  const file = join(__dirname, "../prisma/migrations/20261227000000_roles/migration.sql");
+  await runPrismaCli(["db", "execute", "--url", db.ownerUrl, "--file", file], db.ownerUrl);
+  expect(await readAccess()).toEqual(ACCESS);
+});

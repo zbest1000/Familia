@@ -4,7 +4,7 @@ Seeds the local dev database with the 6 primary personas from [docs/01_PERSONAS.
 
 ## Safety
 
-Refuses to run unless `DATABASE_URL` contains `familia_dev` or `familia_test`. There is no override flag. **It will never seed production.**
+Refuses to run unless `MIGRATION_DATABASE_URL` contains `familia_dev` or `familia_test`. There is no override flag. **It will never seed production.**
 
 ## Run
 

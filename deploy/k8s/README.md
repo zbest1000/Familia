@@ -49,6 +49,14 @@ multi-tenant SaaS deployment behind a load balancer on a managed cluster
 You also need:
 
 - A **`SecretStore`** named `familia-secret-store` in the `familia` namespace pointed at AWS Secrets Manager / GCP Secret Manager / Vault. The keys it must expose match `data[].remoteRef.key` in `02-external-secrets.yaml` (e.g. `familia/prod/database-url`).
+- **Four Postgres login users**, one per connection string. The database owner runs migrations (`familia/prod/migration-database-url`). The other three only get access through a group role, which the `20261227000000_roles` migration creates. After the first migration, run as the owner:
+
+  ```sql
+  CREATE ROLE api_login LOGIN PASSWORD '…' IN ROLE familia_app;       -- database-url
+  CREATE ROLE system_login LOGIN PASSWORD '…' IN ROLE familia_system; -- system-database-url
+  CREATE ROLE worker_login LOGIN PASSWORD '…' IN ROLE familia_worker; -- worker-database-url
+  ```
+
 - A **`ClusterIssuer`** named `letsencrypt-prod` for cert-manager.
 - A container registry holding the four images (defaults assume GHCR at `ghcr.io/zbest1000/familia-{api,web,ocr-worker,notifier}`). Replace with your registry in the `image:` fields.
 

@@ -3,7 +3,7 @@
 // medications/conditions, so the app boots into a useful state.
 //
 // SAFE BY DESIGN: refuses to run against production. The default check is
-// name-based (DATABASE_URL must contain 'familia_dev' or 'familia_test').
+// name-based (the URL must contain 'familia_dev' or 'familia_test').
 // For cloud dev DBs that don't follow that naming convention (e.g., Neon's
 // default 'neondb'), the user must opt in by setting FAMILIA_SEED_OK=1.
 // Never set this in CI for a production environment.
@@ -11,12 +11,13 @@
 import { personaUsers } from "@familia/testing";
 import { PrismaClient } from "@prisma/client";
 
-const DB_URL = process.env.DATABASE_URL ?? "";
+// Seeding writes rows for several users, so it connects as the owner.
+const DB_URL = process.env.MIGRATION_DATABASE_URL ?? "";
 const NAME_OK = /familia_(dev|test)/.test(DB_URL);
 const EXPLICIT_OK = process.env.FAMILIA_SEED_OK === "1" || process.env.FAMILIA_SEED_OK === "true";
 if (!NAME_OK && !EXPLICIT_OK) {
   console.error(
-    "Refusing to seed: DATABASE_URL does not match the dev/test naming convention.\n" +
+    "Refusing to seed: MIGRATION_DATABASE_URL does not match the dev/test naming convention.\n" +
       `  Got: ${DB_URL || "<unset>"}\n` +
       "  To opt in (e.g. Neon's default 'neondb'), set FAMILIA_SEED_OK=1.\n" +
       "  Do NOT set this in production.",
@@ -24,7 +25,7 @@ if (!NAME_OK && !EXPLICIT_OK) {
   process.exit(2);
 }
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ datasourceUrl: DB_URL });
 
 async function main() {
   console.log("Seeding personas…");

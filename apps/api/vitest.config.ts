@@ -1,0 +1,65 @@
+import { randomBytes } from "node:crypto";
+
+import ts from "typescript";
+
+import type { Plugin, ViteUserConfig } from "vitest/config";
+
+// Lets the cleanup in tests/support/global-setup.ts recognise the databases of
+// this run. Test processes inherit it.
+process.env.TEST_RUN_ID = randomBytes(4).toString("hex");
+
+// Nest injects dependencies by the parameter types that TypeScript writes out
+// as decorator metadata. Vitest's own transform (esbuild) drops them, so every
+// injected service would be undefined. Compile with TypeScript, as the build does.
+const typescriptWithDecoratorMetadata: Plugin = {
+  name: "typescript-with-decorator-metadata",
+  enforce: "pre",
+  transform(code, id) {
+    const [fileName = id] = id.split("?");
+    if (!fileName.endsWith(".ts")) return null;
+    const out = ts.transpileModule(code, {
+      fileName,
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+        esModuleInterop: true,
+        experimentalDecorators: true,
+        emitDecoratorMetadata: true,
+        useDefineForClassFields: true,
+        sourceMap: true,
+      },
+    });
+    return {
+      code: out.outputText.replace(/\n\/\/# sourceMappingURL=.*$/, ""),
+      map: out.sourceMapText ?? null,
+    };
+  },
+};
+
+const config: ViteUserConfig = {
+  esbuild: false,
+  plugins: [typescriptWithDecoratorMetadata],
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    globalSetup: ["tests/support/global-setup.ts"],
+    // Each file migrates its own database, which takes a few seconds.
+    hookTimeout: 60_000,
+    testTimeout: 15_000,
+    pool: "forks",
+    poolOptions: { forks: { minForks: 1, maxForks: 2 } },
+    env: {
+      JWT_SECRET: randomBytes(32).toString("hex"),
+      // Empty values win over a developer's .env, so tests can never send real
+      // email or write to a real storage bucket.
+      AWS_ACCESS_KEY_ID: "",
+      AWS_SECRET_ACCESS_KEY: "",
+      SES_REGION: "",
+      S3_REGION: "",
+      S3_BUCKET: "",
+      S3_ENDPOINT: "",
+    },
+  },
+};
+
+export default config;

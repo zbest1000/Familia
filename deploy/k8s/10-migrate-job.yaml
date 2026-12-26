@@ -37,7 +37,15 @@ spec:
               # placed in node_modules.
               cd /app
               ./node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma
+          # Migrations connect as the database owner through
+          # MIGRATION_DATABASE_URL. Prisma refuses to start unless DATABASE_URL
+          # is set too, but does not migrate through it.
           env:
+            - name: MIGRATION_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: familia-migration-secrets
+                  key: MIGRATION_DATABASE_URL
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

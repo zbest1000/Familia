@@ -24,11 +24,25 @@
     },
     "test": {
       "outputs": ["coverage/**"],
-      "dependsOn": ["^build", "@familia/api#prisma:generate"]
+      "dependsOn": ["^build", "@familia/api#prisma:generate"],
+      "env": [
+        "DATABASE_URL",
+        "SYSTEM_DATABASE_URL",
+        "WORKER_DATABASE_URL",
+        "MIGRATION_DATABASE_URL",
+        "REDIS_URL"
+      ]
     },
     "test:invariants": {
       "outputs": [],
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "@familia/api#prisma:generate"],
+      "env": [
+        "DATABASE_URL",
+        "SYSTEM_DATABASE_URL",
+        "WORKER_DATABASE_URL",
+        "MIGRATION_DATABASE_URL",
+        "REDIS_URL"
+      ]
     },
     "clean": {
       "cache": false
