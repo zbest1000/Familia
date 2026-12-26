@@ -3,7 +3,7 @@
 
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -14,12 +14,12 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // All that the API needs. Anything else, such as a header that claims to be
-// from another proxy, stops here.
+// from another proxy, stops here. Never add one that describes the message itself,
+// such as content-length, transfer-encoding or expect: see send().
 const REQUEST_HEADERS = [
   "accept",
   "accept-language",
   "authorization",
-  "content-length",
   "content-type",
   "cookie",
   "idempotency-key",
@@ -28,13 +28,14 @@ const REQUEST_HEADERS = [
   "x-requested-with",
 ];
 
-// About one connection, not about the content. This server sets its own.
+// About one message or connection, not about the content. This server sets its own.
 const CONNECTION_HEADERS = [
   "connection",
   "content-encoding",
   "content-length",
   "keep-alive",
   "proxy-authenticate",
+  "proxy-connection",
   "te",
   "trailer",
   "transfer-encoding",
@@ -44,8 +45,16 @@ const CONNECTION_HEADERS = [
 const fail = (status: number, error: string) =>
   NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
+/** How long the visitor says the body is. Node.js has already refused anything but a number. */
+const declaredBytes = (req: NextRequest) => Number(req.headers.get("content-length") ?? 0);
+
 /** The reason to refuse a request, from its headers alone: its body is still unread. */
 function refusal(req: NextRequest, path: string): Response | null {
+  // Next.js would drop the body.
+  const bodyless = req.method === "GET" || req.method === "HEAD";
+  if (bodyless && (req.headers.has("transfer-encoding") || declaredBytes(req) > 0)) {
+    return fail(400, "unexpected_body");
+  }
   const upload = isUpload(req.method, path);
   // Only a guess at whether they are signed in, but it stops most strangers here.
   if (upload && !/(?:^|;\s*)__Host-session=[^;\s]/.test(req.headers.get("cookie") ?? "")) {
@@ -53,9 +62,7 @@ function refusal(req: NextRequest, path: string): Response | null {
   }
   // Browsers always say how long a body is.
   if (req.headers.has("transfer-encoding")) return fail(411, "length_required");
-  if (Number(req.headers.get("content-length")) > maxBodyBytes(upload)) {
-    return fail(413, "too_large");
-  }
+  if (declaredBytes(req) > maxBodyBytes(upload)) return fail(413, "too_large");
   return null;
 }
 
@@ -66,9 +73,28 @@ class Stalled extends Error {
   }
 }
 
+/** Passes on exactly `length` bytes, and fails if there are fewer or more. */
+function exactly(length: number): Transform {
+  let left = length;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      left -= chunk.length;
+      if (left < 0) done(new Error("the body is longer than declared"));
+      else done(null, chunk);
+    },
+    flush(done) {
+      done(left > 0 ? new Error("the body is shorter than declared") : null);
+    },
+  });
+}
+
 /**
  * Sends the request to the API and gives back its response as soon as that starts.
  * Bodies pass through as they arrive, no faster than the other side takes them.
+ *
+ * Connections to the API are used again for other visitors. So the API must always
+ * get exactly the body that it was told to expect. If anything stops that, the
+ * connection is destroyed.
  *
  * Not with fetch(): the one in Next.js keeps a copy of each request body in memory.
  */
@@ -79,27 +105,40 @@ function send(
   stallMs: number,
 ): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
+    const length = req.body ? declaredBytes(req) : 0;
+    let uploading = length > 0;
+
     const request = url.startsWith("https:") ? httpsRequest : httpRequest;
-    const upstream = request(url, { method: req.method, headers, signal: req.signal }, resolve);
+    const upstream = request(url, {
+      method: req.method,
+      headers: uploading ? { ...headers, "content-length": String(length) } : headers,
+      signal: req.signal,
+    });
+    upstream.on("response", (response) => {
+      // The API answered early, such as to refuse a file, and may not read the rest.
+      if (uploading) response.on("end", () => upstream.destroy());
+      resolve(response);
+    });
     // Has no effect once the response has started. The response then fails itself.
     upstream.on("error", reject);
-
-    let uploading = false;
     // Counts from the last time that anything moved, in either direction.
     upstream.setTimeout(stallMs, () => upstream.destroy(new Stalled(uploading)));
 
-    if (!req.body) {
+    if (!uploading) {
       upstream.end();
       return;
     }
-    uploading = true;
     const body = Readable.fromWeb(req.body as Parameters<typeof Readable.fromWeb>[0]);
-    body.on("end", () => (uploading = false));
-    body.on("error", (err) => upstream.destroy(err));
-    // If the API answers early, such as to refuse a file, read and drop the rest.
-    // The browser may not look at the answer until it has sent everything.
-    upstream.on("close", () => body.resume());
-    body.pipe(upstream);
+    const checked = exactly(length);
+    checked.on("end", () => (uploading = false));
+    for (const part of [body, checked]) part.on("error", (err) => upstream.destroy(err));
+    body.pipe(checked).pipe(upstream);
+    upstream.on("close", () => {
+      // Read and drop the rest. The browser may not look at an early answer until
+      // it has sent everything.
+      body.unpipe();
+      body.resume();
+    });
   });
 }
 
@@ -138,6 +177,14 @@ async function forward(req: NextRequest): Promise<Response> {
     }
     // The reason names the API's address, so it goes no further than the name.
     if (!req.signal.aborted) console.error(`could not reach the API: ${(err as Error).name}`);
+    return fail(502, "api_unavailable");
+  }
+
+  // We asked for none. Next.js removes this header from what we return, so the
+  // visitor would get bytes that they cannot read.
+  if ((upstream.headers["content-encoding"] ?? "identity") !== "identity") {
+    upstream.destroy();
+    console.error("the API compressed a response, although asked not to");
     return fail(502, "api_unavailable");
   }
 

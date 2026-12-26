@@ -1,8 +1,7 @@
 // Large, slow and stalled transfers through /api, on a web server of its own
 // with a stand-in API behind it.
 
-import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
+import { execFile, type ChildProcess } from "node:child_process";
 import { Agent, createServer, request, type IncomingMessage, type Server } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -11,7 +10,7 @@ import { expect, test } from "@playwright/test";
 
 import { PORTS } from "../playwright.config";
 
-import type { AddressInfo } from "node:net";
+import { startWeb, stopWeb } from "./own-web";
 
 const MB = 1024 * 1024;
 const STALL_SECONDS = 2;
@@ -48,31 +47,12 @@ test.beforeAll(async () => {
       res.end("done");
     })().catch(() => {});
   });
-  await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
-  web = spawn(process.execPath, [".next/standalone/apps/web/server.js"], {
-    env: {
-      NODE_ENV: "production",
-      PATH: process.env.PATH,
-      PORT: String(PORTS.ownWeb),
-      API_INTERNAL_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
-      WEB_PROXY_SECRET: "x".repeat(32),
-      API_STALL_SECONDS: String(STALL_SECONDS),
-    },
-    stdio: "ignore",
-  });
-  await expect
-    .poll(async () => (await fetch(`http://127.0.0.1:${PORTS.ownWeb}/`).catch(() => null))?.status)
-    .toBe(200);
+  web = await startWeb(api, STALL_SECONDS);
 });
 
 test.afterAll(async () => {
-  if (web.exitCode === null) {
-    web.kill();
-    await once(web, "exit");
-  }
   agent.destroy();
-  api.closeAllConnections();
-  api.close();
+  await stopWeb(api, web);
 });
 
 test.beforeEach(() => void received.splice(0));
