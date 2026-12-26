@@ -192,3 +192,64 @@ jobs:
           java -jar "$RUNNER_TEMP/validator_cli.jar" \
             "$RUNNER_TEMP/bundles/us.json" "$RUNNER_TEMP/bundles/international.json" \
             -version 4.0.1 -ig "hl7.fhir.us.core#$US_CORE_VERSION" -tx n/a
+
+  browser-tests:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: familia
+          POSTGRES_PASSWORD: familia
+          POSTGRES_DB: familia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Use Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter @familia/web exec playwright install --with-deps chromium
+
+      - name: Build the API and the web app
+        run: pnpm turbo run build --filter=@familia/api --filter=@familia/web
+
+      - name: Browser tests
+        env:
+          # They make and remove their own database, users and secrets.
+          MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
+          REDIS_URL: redis://localhost:6379
+        run: pnpm --filter @familia/web test:e2e
