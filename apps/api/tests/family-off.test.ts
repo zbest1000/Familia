@@ -144,7 +144,7 @@ it("says in the activity log whether it was the person, and never who else", asy
 
   const on = await withSetting("1", log);
   expect(byMe(on)).toEqual(expected);
-  expect(on.text).toContain(relative.userId);
+  expect(on.text).not.toContain(relative.userId);
 });
 
 it("keeps what is there, and shows it again when the setting is back on", async () => {

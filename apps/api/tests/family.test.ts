@@ -175,11 +175,13 @@ it("links two people who accept an invite, and unlinks both when one of them lea
   const audit = await as(parent, "get", "/audit").expect(200);
   expect(audit.body.items).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ eventType: "invite.accepted", actorUserId: child.userId }),
-      expect.objectContaining({ eventType: "comanager.removed", actorUserId: child.userId }),
+      expect.objectContaining({ eventType: "invite.accepted", byMe: false }),
+      expect.objectContaining({ eventType: "comanager.removed", byMe: false }),
       expect.objectContaining({ eventType: "consent.revoked", subjectId: grant.id }),
     ]),
   );
+  // Not as the one who did it, in any entry.
+  expect(audit.text).not.toContain("actorUserId");
 });
 
 it("lets only one of two people use the same link", async () => {

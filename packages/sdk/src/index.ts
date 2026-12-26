@@ -502,8 +502,6 @@ export class FamiliaClient {
       subjectId: string;
       /** Whether the user did it. */
       byMe: boolean;
-      /** Only with family features on. */
-      actorUserId?: string | null;
       targetUserId: string;
       fromState: string | null;
       toState: string | null;

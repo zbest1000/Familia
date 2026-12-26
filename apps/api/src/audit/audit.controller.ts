@@ -1,4 +1,3 @@
-import { familyEnabled } from "@familia/domain";
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
@@ -53,13 +52,9 @@ export class AuditController {
    *   with my own data"). What a user did to someone else is in that person's
    *   trail, and nobody else can read it.
    *
-   * app.audit_trail() leaves out other people's IP addresses, and the actor of
-   * an alert whose sender chose not to be identified. A null actorUserId on an
-   * alert entry therefore means "hidden", not "system".
-   *
    * `byMe` says whether it was the user. If not, or if nobody knows, there is no IP
-   * address: it may be someone else's. With family features off, that is all:
-   * nobody else's ID is sent, not even for old entries about sharing.
+   * address: it may be someone else's. Nobody else's ID is sent as the one who did
+   * it: they may be a stranger who tried to read these records.
    *
    * Cursor-paginated by eventId. See docs/14 §11.
    */
@@ -79,16 +74,13 @@ export class AuditController {
     const entries = hasMore ? rows.slice(0, q.limit) : rows;
     const nextCursor = hasMore ? (entries.at(-1)?.eventId ?? null) : null;
 
-    const sharing = familyEnabled(process.env.FAMILY_ENABLED);
     const items = entries.map((entry) => {
       const { actorUserId, ...item } = entry;
-      const actor = isByUnknown(entry) ? null : actorUserId;
-      const byMe = actor === me.userId;
+      const byMe = !isByUnknown(entry) && actorUserId === me.userId;
       return {
         ...item,
         clientIp: byMe ? item.clientIp : null,
         byMe,
-        ...(sharing ? { actorUserId: actor } : {}),
       };
     });
     return {
