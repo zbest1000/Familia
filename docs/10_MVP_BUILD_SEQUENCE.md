@@ -1,5 +1,7 @@
 # FAMILIA — MVP Build Sequence
 
+> **Replaced on 2026-12-26** by the [roadmap](superpowers/plans/2026-12-26-personal-health-core-roadmap.md). Do not build from this page: its order, dates and scope no longer hold. It stays for the acceptance criteria that later steps may reuse.
+
 The original roadmap defines what an MVP is. This doc defines **how to build it** — week by week, sprint by sprint, with acceptance criteria for each story. The target: a closed beta with 50 families by **week 24**, ready for an open beta by week 32.
 
 The build assumes the small team described in [09_MVP_ROADMAP](../initial%20idea%20docs/09_MVP_ROADMAP.md): 1 full-stack, 1 mobile, 1 backend/data, 1 designer, plus part-time security/clinical/legal advisors. Cross-functional tracks (design, content, legal/privacy) run in parallel.

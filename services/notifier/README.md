@@ -1,6 +1,6 @@
 # services/notifier
 
-Worker for the `notifications` queue. It only writes a log line for now: push (APNs / FCM) and email are not built. With `FAMILY_ENABLED=0` it drops notifications about families (`src/dispatch.ts`), including any still in the queue.
+Worker for the `notifications` queue. It only writes a log line for now: push (APNs / FCM) and email are not built. With `FAMILY_ENABLED=0` it drops notifications about families (`src/dispatch.ts`), including any still in the queue. Unless `NODE_ENV` is `development` or `test`, it does not start without `REDIS_URL`.
 
 ## Resilience contract
 

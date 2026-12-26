@@ -44,6 +44,11 @@ Found while building step 1. Each must be done or consciously accepted before re
 - Confirm the load balancer passes real client addresses to the API. If it does not, everyone shares one rate limit.
 - The production database must not use a Turkish locale, which lower-cases the letter I differently in email addresses.
 - Read-only storage key for the document worker.
+- Go through the first release and the upgrade in `deploy/k8s/README.md` once on a test cluster. The steps, the network policies, External Secrets and the scaling of the workers were never tried on a real one.
+- Isolate the process that reads documents. A file that takes it over could read the worker's passwords and reach the network.
+- Measure the memory of the API during several large uploads at once against its limit of 512Mi, and of the web server against its limit of 256Mi.
+- Make one phone build with EAS and start it. None was made while building step 1, which upgraded Expo.
+- Check the phone app's permission questions on a real device: that each text appears, is true, and is asked only when it is needed.
 - Test the phone app on real devices after the Expo upgrade.
 - Time limit for background jobs, and an alarm when a document scan or notification worker hangs. A worker that stops is restarted; one that hangs goes unnoticed today.
 - Try one website sign-in in Firefox and Safari.

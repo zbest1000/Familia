@@ -29,6 +29,7 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 ## Browser tests
 
 ```bash
+pnpm --filter @familia/web exec playwright install chromium   # once
 pnpm turbo run build --filter=@familia/api --filter=@familia/web
 pnpm --filter @familia/web test:e2e
 ```

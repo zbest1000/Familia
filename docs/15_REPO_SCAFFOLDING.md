@@ -1,5 +1,7 @@
 # FAMILIA — Repo Scaffolding
 
+> **The first plan, not what was built.** For example, document text is read by tesseract.js and PDF.js, not Textract, no language model is used, and the release files are for Kubernetes, not Terraform and ECS. The [main README](../README.md) has the real layout and technology.
+
 A concrete monorepo layout for FAMILIA. Built for a small team (1 full-stack, 1 mobile, 1 backend, 1 designer) to ship the MVP without architectural mistakes that cost weeks later.
 
 ## 1. Top-level layout

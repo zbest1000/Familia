@@ -1,5 +1,7 @@
 # FAMILIA — Resilience & Distributed Architecture
 
+> **The principles hold, the parts have changed.** Textract, Claude, SMS and a cache for reads are not in the app. The "When something fails" part of the [API README](../apps/api/README.md) and the [release README](../deploy/k8s/README.md) say how it works now.
+
 A first-class requirement: **no single service failure takes the entire application down.** Users must be able to keep using FAMILIA — even if degraded — when any one component (AI, OCR, wearable API, email provider, push provider, family graph service, even one API node) is unavailable.
 
 This doc specifies the resilience contract: which components are critical, which can degrade, what graceful degradation looks like to the user, the patterns we use, and the test strategy that proves it works.

@@ -4,6 +4,18 @@ This folder is the **execution layer** that sits on top of the original concept 
 
 Nothing in `initial idea docs/` is rewritten. These docs reference back to it and fill in the gaps a product team, design team, engineering team, investor, or compliance reviewer will keep asking about.
 
+## What replaces parts of this pack
+
+This pack is the first plan, for a family product. On 2026-12-26 the owner approved a new direction. **Read the [design](superpowers/specs/2026-12-26-personal-health-core-design.md) and the [roadmap](superpowers/plans/2026-12-26-personal-health-core-roadmap.md) first**, then step 2, which is built next: its [design](superpowers/specs/2026-12-26-step-2-shell-profile-family-design.md) and [plan](superpowers/plans/2026-12-26-step-2-shell-profile-family.md). Where they differ from this pack, they win:
+
+- A person's own health comes first. Families are a visible feature of their own, and joining one shares no health data. See the [family requirements](superpowers/specs/2026-12-26-family-sharing-requirements.md).
+- The website is built before the phone app.
+- Pain is scored from 0 to 10.
+- The name FAMILIA is not final.
+- [10](10_MVP_BUILD_SEQUENCE.md) is replaced by the roadmap. The technical choices in [15](15_REPO_SCAFFOLDING.md) and [16](16_RESILIENCE_AND_DISTRIBUTED_ARCHITECTURE.md) are not all what was built: the [main README](../README.md) says what is.
+
+[04 Voice and tone](04_VOICE_AND_TONE.md) applies in full.
+
 ## Index
 
 | #   | Doc                                                                                    | Audience                        | What it answers                                                                                                                                   |

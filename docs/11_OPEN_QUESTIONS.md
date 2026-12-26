@@ -1,5 +1,7 @@
 # FAMILIA — Open Questions Log
 
+> **Some answers have been given since.** The [design](superpowers/specs/2026-12-26-personal-health-core-design.md) of 2026-12-26 wins where it differs. A4 is updated below. Other entries may still say OPEN although the design or the code has settled them.
+
 Decisions still required to build. Each entry is a question, the realistic options, the recommended default, the tradeoffs, and which sprint blocks on the answer. Not every question must be answered before Sprint 0 — some can wait. The "Required by" column is the latest sprint that depends on a decision.
 
 ## How to use
@@ -44,7 +46,7 @@ Decisions still required to build. Each entry is a question, the realistic optio
 
 ### A4. Launch wedge
 
-- **Status**: OPEN — business doc proposes "family vault + emergency/caregiver"
+- **Status**: DECIDED on 2026-12-26 by the owner: a person's own health first, on the web, with families as a visible feature of its own. Joining a family shares no health data. Closest to option 4. See the [design](superpowers/specs/2026-12-26-personal-health-core-design.md). What follows is the earlier discussion.
 - **Owner**: Founder / PM
 - **Required by**: Sprint 6 (closed beta marketing copy)
 - **Options**:

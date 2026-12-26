@@ -71,22 +71,27 @@ Familia/
 │   ├── notifier/      notifications: logs them, sends nothing yet
 │   ├── ingest/        wearable import: a skeleton
 │   └── ocr-pipeline/  reads the text of uploaded documents
-├── docs/              planning pack: the plan, not what is built
+├── docs/              planning pack: the first plan, not what is built
+│   └── superpowers/   the current design, roadmap and step plans
 ├── initial idea docs/ original concept pack
 ├── deploy/            Kubernetes manifests, database logins, image checks
-├── tools/             seed data
+├── tools/             seed data, checks of the release files
 ├── docker-compose.yml local dev stack: Postgres + Redis + LocalStack
 └── ...
 ```
 
 ## Where to start
 
-- **Product**: [docs/00_README.md](docs/00_README.md) → personas → task flows → MVP build sequence
+Start with the current plan: the [design](docs/superpowers/specs/2026-12-26-personal-health-core-design.md), the [roadmap](docs/superpowers/plans/2026-12-26-personal-health-core-roadmap.md) with the list of what must be done before launch, and step 2, which is next: its [design](docs/superpowers/specs/2026-12-26-step-2-shell-profile-family-design.md) and [plan](docs/superpowers/plans/2026-12-26-step-2-shell-profile-family.md). Then, for background:
+
+- **Product**: [docs/00_README.md](docs/00_README.md) → personas → task flows
 - **Engineering**: [docs/15_REPO_SCAFFOLDING.md](docs/15_REPO_SCAFFOLDING.md) → [docs/13_API_STATE_MACHINES.md](docs/13_API_STATE_MACHINES.md) → [docs/16_RESILIENCE_AND_DISTRIBUTED_ARCHITECTURE.md](docs/16_RESILIENCE_AND_DISTRIBUTED_ARCHITECTURE.md)
 - **Design**: [docs/01_PERSONAS.md](docs/01_PERSONAS.md) → [docs/02_INFORMATION_ARCHITECTURE.md](docs/02_INFORMATION_ARCHITECTURE.md) → [docs/12_COMPONENT_INVENTORY.md](docs/12_COMPONENT_INVENTORY.md)
 - **Privacy / Trust & Safety**: [docs/05_PERMISSION_MATRIX.md](docs/05_PERMISSION_MATRIX.md) → [docs/08_TRUST_AND_SAFETY.md](docs/08_TRUST_AND_SAFETY.md) → [docs/14_TEST_STRATEGY.md](docs/14_TEST_STRATEGY.md)
 
-The planning pack describes the family product as first planned. Where it and this file differ, this file says what the app does now.
+- **Releases**: [deploy/k8s/README.md](deploy/k8s/README.md)
+
+The planning pack describes the family product as first planned. Since then the owner has decided: a person's own health comes first, families are a visible feature of their own, joining a family shares no health data, the website comes before the phone app, and pain is scored from 0 to 10. Where the pack differs from the design and roadmap, those two win. This file says what the app does now.
 
 ## Local development
 
@@ -108,12 +113,26 @@ pnpm dev:mobile    # Expo
 Uploaded files go to `apps/api/tmp/uploads`, because the example file names no S3 bucket. Their text is read by the document worker. Without it, uploads are saved and wait. Start it from the top folder, and give it the same folder as the API:
 
 ```bash
-WORKER_DATABASE_URL=postgres://familia_worker_dev:familia@localhost:5432/familia_dev \
+NODE_ENV=development \
+  WORKER_DATABASE_URL=postgres://familia_worker_dev:familia@localhost:5432/familia_dev \
   LOCAL_STORAGE_ROOT="$PWD/apps/api/tmp/uploads" \
   pnpm --filter @familia/service-ocr-pipeline dev
 ```
 
+Without `NODE_ENV=development` it expects live settings and stops. So does the notifier: `NODE_ENV=development pnpm --filter @familia/service-notifier dev`.
+
 After an upload, the Documents page says "Text read" once the worker is done. Load the page again to see it.
+
+To sign in as one of the made-up people, enter their first name in small letters followed by `@familia-dev.example.com`, such as `maya@familia-dev.example.com`. The code appears in the API's output.
+
+If the API says that it cannot sign in to the database, your Postgres volume may be older than its three restricted users. This adds them, and is safe to repeat:
+
+```bash
+docker compose exec postgres \
+  psql -U familia -d familia_dev -f /docker-entrypoint-initdb.d/zz-dev-roles.sql
+```
+
+`localhost` in the phone app's settings means the phone itself, so it only works in the iOS simulator. For an Android emulator, set `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000`. For a real phone on the same network, use your computer's address there.
 
 To try the second sign-in step, first set `FIELD_KEYS` in `apps/api/.env`. Without it the API makes a new key at each start, and then nobody who turned the step on can sign in.
 
@@ -124,6 +143,8 @@ With `DEV_PRINT_OTP=1`, as in the example file, the API prints its codes instead
 ```bash
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm build
 pnpm test && pnpm test:invariants         # need Postgres and Redis
+pnpm check:repo                           # release files, and that every test suite runs
+pnpm --filter @familia/web exec playwright install chromium   # once
 pnpm --filter @familia/web test:e2e       # real browser, API and production build
 ```
 
@@ -131,15 +152,15 @@ CI runs all of them. The scripts in `package.json` turn off Turborepo's reports 
 
 ## Settings
 
-Each server reads its settings when it starts. Outside `NODE_ENV=development` and `test`, the API and the web server refuse to start if a needed one is missing or unsafe. The example files explain each one.
+Each server reads its settings when it starts. Outside `NODE_ENV=development` and `test`, every server refuses to start if a needed one is missing or unsafe, and names it without its value. The example files explain each one.
 
 | Where                              | Settings                                                                                                                                                                                                                                                                                                                              |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [API](apps/api/README.md#settings) | see there                                                                                                                                                                                                                                                                                                                             |
 | [Web server](apps/web/README.md)   | `API_INTERNAL_URL`, `WEB_PROXY_SECRET`, `TRUSTED_PROXY_HOPS`, `API_STALL_SECONDS`, `FAMILY_ENABLED`, `NODE_ENV`, and `PORT` and `HOSTNAME` from Next.js                                                                                                                                                                               |
-| `services/notifier`                | `REDIS_URL`, `FAMILY_ENABLED`                                                                                                                                                                                                                                                                                                         |
-| `services/ocr-pipeline`            | `WORKER_DATABASE_URL`, `REDIS_URL`, `OCR_QUEUE_NAME`, `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LOCAL_STORAGE_ROOT`                                                                                                                                                                     |
-| `services/ingest`                  | `REDIS_URL`                                                                                                                                                                                                                                                                                                                           |
+| `services/notifier`                | `REDIS_URL`, `FAMILY_ENABLED`, `NODE_ENV`                                                                                                                                                                                                                                                                                             |
+| `services/ocr-pipeline`            | `NODE_ENV`, `WORKER_DATABASE_URL`, `REDIS_URL`, `OCR_QUEUE_NAME`, `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LOCAL_STORAGE_ROOT`                                                                                                                                                         |
+| `services/ingest`                  | `REDIS_URL`, `NODE_ENV`                                                                                                                                                                                                                                                                                                               |
 | API, notifier and document worker  | optional tracing: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, `OTEL_LOG_LEVEL`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_NAMESPACE`, `POD_NAME`, `POD_NAMESPACE`, `NODE_NAME`. `OTEL_RESOURCE_ATTRIBUTES` is made from these, so a value of your own is replaced. Nothing is sent without an endpoint. |
 | `packages/crypto`                  | `FIELD_KEYS`, which the API reads: the keys that encrypt the secrets of authenticator apps. Needed in production. Losing them locks out everyone who uses the second step.                                                                                                                                                            |
 | `tools/seed`                       | `MIGRATION_DATABASE_URL`, `FAMILIA_SEED_OK`                                                                                                                                                                                                                                                                                           |
@@ -152,7 +173,7 @@ Each server reads its settings when it starts. Outside `NODE_ENV=development` an
 | Phone app    | React Native (Expo), TypeScript                                                                                                         |
 | Website      | Next.js 15 (App Router), React 19, TypeScript, Tailwind                                                                                 |
 | API          | Node 22, NestJS, PostgreSQL through Prisma, Redis, BullMQ                                                                               |
-| Documents    | S3, or a local folder without it. Text is read with tesseract.js and PDF.js.                                                            |
+| Documents    | S3, or a local folder in development. Text is read with tesseract.js and PDF.js.                                                        |
 | Signing in   | Emailed codes through Amazon SES, and an authenticator app as an optional second step. A cookie for browsers, bearer tokens for phones. |
 | Data privacy | Postgres row-level security, one restricted login per server, an activity log                                                           |
 | CI           | GitHub Actions                                                                                                                          |

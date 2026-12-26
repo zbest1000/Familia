@@ -25,25 +25,26 @@ Not built: export or deletion of all data, push notifications, FHIR import and e
 
 `.env.example` explains them. **Bold** ones are needed in production.
 
-| Setting                                                       | Default                                                                       |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `NODE_ENV`                                                    | anything but `development` or `test` counts as production                     |
-| `PORT`                                                        | 3000                                                                          |
-| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**                 |                                                                               |
-| `REDIS_URL`                                                   | `redis://localhost:6379`                                                      |
-| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**                     |                                                                               |
-| `TRUSTED_PROXY_HOPS`                                          | 0                                                                             |
-| **`FIELD_KEYS`**                                              | a new key at each start, outside production. See `packages/crypto/README.md`. |
-| **`JWT_SECRET`**, **`OTP_SECRET`**                            |                                                                               |
-| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`           | 15 minutes, 30 days                                                           |
-| `DEV_PRINT_OTP`                                               | off. Not allowed in production.                                               |
-| **`SES_REGION`**, **`SES_FROM_ADDRESS`**                      | The address only: the name is `APP_NAME`.                                     |
-| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`**          | For SES and S3.                                                               |
-| `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `LOCAL_STORAGE_ROOT` | Files go to a local folder unless region, bucket and AWS keys are all set.    |
-| `OCR_QUEUE_NAME`                                              | `ocr-extraction`                                                              |
-| `FAMILY_ENABLED`                                              | on                                                                            |
-| `LOG_LEVEL`                                                   | `info`                                                                        |
-| `MIGRATION_DATABASE_URL`                                      | Migrations and tests only.                                                    |
+| Setting                                              | Default                                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `NODE_ENV`                                           | anything but `development` or `test` counts as production                     |
+| `PORT`                                               | 3000                                                                          |
+| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**        |                                                                               |
+| **`REDIS_URL`**                                      | `redis://localhost:6379`, outside production                                  |
+| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**            |                                                                               |
+| `TRUSTED_PROXY_HOPS`                                 | 0                                                                             |
+| **`FIELD_KEYS`**                                     | a new key at each start, outside production. See `packages/crypto/README.md`. |
+| **`JWT_SECRET`**, **`OTP_SECRET`**                   |                                                                               |
+| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`  | 15 minutes, 30 days                                                           |
+| `DEV_PRINT_OTP`                                      | off. Not allowed in production.                                               |
+| **`SES_REGION`**, **`SES_FROM_ADDRESS`**             | The address only: the name is `APP_NAME`.                                     |
+| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`** | For SES and S3.                                                               |
+| **`S3_REGION`**, **`S3_BUCKET`**                     | outside production, a local folder: `LOCAL_STORAGE_ROOT` or `./tmp/uploads`   |
+| `S3_ENDPOINT`                                        | Amazon S3. Only for another service like it.                                  |
+| `OCR_QUEUE_NAME`                                     | `ocr-extraction`                                                              |
+| `FAMILY_ENABLED`                                     | on                                                                            |
+| `LOG_LEVEL`                                          | `info`                                                                        |
+| `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                    |
 
 The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main README. `ANTHROPIC_API_KEY`, `APNS_*` and `FCM_*` in `.env.example` are not read yet.
 
@@ -53,7 +54,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - Steps that involve another person's rows, such as accepting an invite or reading a relative's name: a function in the `app` schema (`SELECT … FROM app.relatives()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
 - The tests in `tests/invariants` fail until every new table has a fixture, every new or changed policy is in the reviewed list, and every route that takes an ID, a query or a body has an entry. A new ID field in an existing query or body is not noticed, so add its check by hand.
 - Before a user is known (`auth/`) and the readiness check (`health/`): `SystemDbService`. ESLint and Nest modules keep it out of the rest of the API.
-- The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to.
+- The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to. Each user must belong to its own group role (`familia_app` or `familia_system`) and to no other one of ours.
 - Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
 - Call file storage, queues and email outside `run`.
 
@@ -66,12 +67,13 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 
 ## Sign-in codes and logs
 
+- An error of a Redis library can hold the password, and so can one of a queue. Give each connection, queue and worker an `error` listener that logs only the message.
 - No log line may contain an email address, code, token, email body or health content. The same goes for audit metadata. `tests/logging.test.ts` checks the main flows.
 - An unexpected error leaves one line, `request failed`, with its class and code, the pattern of the route and an ID, which the answer has in `X-Request-Id`. Never add its message, stack or `meta`: they can quote what a person entered.
 - A request body that cannot be read (too large, broken, of the wrong kind) is the sender's mistake: a 4xx and no log line. `src/common/refused-body.ts` decides that right behind the parser. For a route with a file, use its `UploadInterceptor`.
 - The database cannot store the character U+0000, or half of a surrogate pair, in a text. `src/common/storable-text.pipe.ts` refuses both in what a controller gets from `@Body()`, `@Query()` and `@Param()`, and `UploadInterceptor` in the name and type of a file. A value that a route reads in another way, such as from `@Req()`, does not pass through it.
 - `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
-- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each. See `.env.example`.
+- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs settings for email and S3, `REDIS_URL`, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each, all different. See `.env.example`.
 - Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
 - After 30 wrong guesses for one address in a day, its codes have 12 characters instead of eight digits. No response may show this.
 - `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
