@@ -247,6 +247,7 @@ test.describe("the policy", () => {
     await expect(page.getByRole("listitem").filter({ hasText: "Levothyroxine" })).toBeVisible();
 
     await page.goto("/checkin");
+    await page.getByLabel("Pain").selectOption("0");
     await page.getByRole("button", { name: "Save check-in" }).click();
     await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 
