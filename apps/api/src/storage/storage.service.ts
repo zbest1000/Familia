@@ -79,8 +79,9 @@ export class StorageService implements OnModuleInit {
       return;
     }
     const path = join(this.localRoot, key);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, body);
+    // Medical files: for the system user the API runs as, and no other.
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    await writeFile(path, body, { mode: 0o600 });
   }
 
   async delete(key: string): Promise<void> {

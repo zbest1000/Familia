@@ -1,6 +1,6 @@
 // Signed-in requests over HTTP, with the restricted database users.
 
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -132,6 +132,14 @@ it("keeps documents private to their owner", async () => {
   await as(b, "get", `/vault/documents/${id}`).expect(404);
   await as(b, "get", `/vault/documents/${id}/download`).expect(404);
   expect((await as(b, "get", "/vault/documents").expect(200)).body).toEqual([]);
+});
+
+it("stores files that only the API's own system user can open", async () => {
+  await upload(a, "Synthetic scan").expect(201);
+  for (const entry of await readdir(uploads, { recursive: true, withFileTypes: true })) {
+    const { mode } = await stat(join(entry.parentPath, entry.name));
+    expect((mode & 0o777).toString(8)).toBe(entry.isDirectory() ? "700" : "600");
+  }
 });
 
 it("saves no document when its file cannot be stored", async () => {
