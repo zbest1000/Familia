@@ -2,12 +2,12 @@
 // the steps of its README. It needs no cluster and downloads nothing, so it knows only
 // the kinds and fields that these files use: add new ones here.
 
-import { parseAllDocuments } from "yaml";
+import { parse, parseAllDocuments } from "yaml";
 
 type Labels = Record<string, string>;
 type Selector = { matchLabels?: Labels };
-type Peer = { podSelector?: Selector; namespaceSelector?: Selector; ipBlock?: object };
-type Port = { port?: number };
+type Peer = { podSelector?: Selector; namespaceSelector?: Selector; ipBlock?: { cidr: string } };
+type Port = { port?: number; protocol?: string };
 type SecretKey = { name: string; key: string };
 type Container = {
   name: string;
@@ -47,6 +47,7 @@ type Resource = {
     ports?: { name?: string; port: number; targetPort?: string | number }[];
     // ExternalSecret
     target?: { name?: string };
+    secretStoreRef?: { name?: string; kind?: string };
     data?: { secretKey: string; remoteRef: { key: string } }[];
     // HorizontalPodAutoscaler and ScaledObject
     scaleTargetRef?: { name: string };
@@ -58,6 +59,7 @@ type Resource = {
     minAvailable?: number | string;
     // NetworkPolicy
     podSelector?: Selector;
+    policyTypes?: string[];
     ingress?: { from?: Peer[]; ports?: Port[] }[];
     egress?: { to?: Peer[]; ports?: Port[] }[];
     // Ingress
@@ -116,6 +118,21 @@ const NEEDED: Record<string, string[]> = {
   migrate: ["MIGRATION_DATABASE_URL", "DATABASE_URL"],
 };
 
+/** Settings for development and tests. In a release they weaken it or expose people. */
+const DEVELOPMENT_ONLY =
+  /^(DEV_.*|E2E_.*|LOCAL_STORAGE_ROOT|FAMILIA_SEED_OK|EXPO_PUBLIC_.*|NODE_TLS_REJECT_UNAUTHORIZED)$/;
+
+/** What each server must be able to reach on the internet: Postgres, Redis, or S3 and SES. */
+const REACHES: Record<string, number[]> = {
+  api: [5432, 6379, 443],
+  web: [],
+  ocr: [5432, 6379, 443],
+  notifier: [6379],
+  migrate: [5432],
+};
+
+const SECRET_STORE = "familia-secret-store";
+
 /** The sections of the README that take someone through a release. */
 export const RELEASE_SECTIONS = ["First release", "Upgrade to step 1", "Later releases"];
 
@@ -127,8 +144,40 @@ const BEFORE_MIGRATION = [
   "70-network-policy.yaml",
 ];
 
+/** The queue's name in the code, by the Deployment that works on it. */
+export type Queues = Record<string, string[]>;
+
+/** Problems with the settings of one server, wherever they are written. */
+function checkSettings(label: string, env: Iterable<[string, unknown]>): string[] {
+  const problems: string[] = [];
+  for (const [name, value] of env) {
+    if (DEVELOPMENT_ONLY.test(name)) problems.push(`${label}: ${name} is for development only`);
+    if (name === "NODE_ENV" && value !== "production") {
+      problems.push(`${label}: NODE_ENV must be production, not ${String(value)}`);
+    }
+  }
+  return problems;
+}
+
+/** The same for docker-compose.app.yml, which runs the images as in production. */
+export function checkCompose(text: string): string[] {
+  const { services } = parse(text) as {
+    services: Record<string, { environment?: Record<string, unknown> }>;
+  };
+  return Object.entries(services).flatMap(([name, { environment = {} }]) => [
+    ...checkSettings(`docker-compose.app.yml: ${name}`, Object.entries(environment)),
+    ...("NODE_ENV" in environment
+      ? []
+      : [`docker-compose.app.yml: ${name}: nothing sets NODE_ENV`]),
+  ]);
+}
+
 /** What is wrong, one line for each problem. `files` maps names to contents. */
-export function checkManifests(files: Record<string, string>, readme: string): string[] {
+export function checkManifests(
+  files: Record<string, string>,
+  readme: string,
+  queues: Queues,
+): string[] {
   const problems: string[] = [];
   const all: { file: string; label: string; resource: Resource }[] = [];
 
@@ -176,6 +225,11 @@ export function checkManifests(files: Record<string, string>, readme: string): s
       new Set((s.spec.data ?? []).map((d) => d.secretKey)),
     ]),
   );
+  for (const { label, spec } of ofKind("ExternalSecret")) {
+    if (spec.secretStoreRef?.name !== SECRET_STORE || spec.secretStoreRef.kind !== "SecretStore") {
+      problems.push(`${label}: must read from the SecretStore ${SECRET_STORE}`);
+    }
+  }
   const accounts = new Set(ofKind("ServiceAccount").map((a) => a.name));
   const pods = ofKind("Deployment", "Job").map((workload) => ({
     ...workload,
@@ -209,16 +263,27 @@ export function checkManifests(files: Record<string, string>, readme: string): s
     }
     for (const container of pod.containers) {
       const env = new Set((container.env ?? []).map((e) => e.name));
+      const fromSecrets = (container.env ?? [])
+        .filter((e) => e.valueFrom?.secretKeyRef)
+        .map((e) => e.name);
+      problems.push(
+        ...checkSettings(
+          label,
+          (container.env ?? []).map((e) => [e.name, e.value]),
+        ),
+      );
       for (const { configMapRef, secretRef } of container.envFrom ?? []) {
         if (configMapRef) {
           const data = configMaps.get(configMapRef.name);
           if (!data) problems.push(`${label}: no ConfigMap ${configMapRef.name}`);
           for (const key of Object.keys(data ?? {})) env.add(key);
+          problems.push(...checkSettings(label, Object.entries(data ?? {})));
         }
         if (secretRef) {
           const keys = secrets.get(secretRef.name);
           if (!keys) problems.push(`${label}: no Secret ${secretRef.name}`);
           for (const key of keys ?? []) env.add(key);
+          fromSecrets.push(...(keys ?? []));
         }
       }
       for (const { valueFrom } of container.env ?? []) {
@@ -232,6 +297,15 @@ export function checkManifests(files: Record<string, string>, readme: string): s
       if (!needed) problems.push(`${label}: add its needed settings to NEEDED in this check`);
       for (const setting of needed ?? []) {
         if (!env.has(setting)) problems.push(`${label}: nothing sets ${setting}`);
+      }
+      problems.push(
+        ...checkSettings(
+          label,
+          fromSecrets.map((name) => [name, "production"]),
+        ),
+      );
+      for (const name of fromSecrets.filter((n) => !needed?.includes(n))) {
+        problems.push(`${label}: must not get the secret ${name}`);
       }
       const ports = new Set((container.ports ?? []).flatMap((p) => [p.name, p.containerPort]));
       for (const probe of [
@@ -353,6 +427,65 @@ export function checkManifests(files: Record<string, string>, readme: string): s
     }
   }
 
+  // Whether some policy lets a pod with these labels connect to the peer
+  const mayReach = (
+    labels: Labels,
+    isPeer: (peer: Peer) => boolean,
+    port: number,
+    protocol = "TCP",
+  ) =>
+    policies.some(
+      ({ spec }) =>
+        spec.policyTypes?.includes("Egress") &&
+        matches(labels, spec.podSelector?.matchLabels) &&
+        spec.egress?.some(
+          (rule) =>
+            rule.to?.some(isPeer) &&
+            rule.ports?.some((p) => p.port === port && (p.protocol ?? "TCP") === protocol),
+        ),
+    );
+  const isDns = (peer: Peer) =>
+    Boolean(peer.namespaceSelector) && peer.podSelector?.matchLabels?.["k8s-app"] === "kube-dns";
+  const isInternet = (peer: Peer) => peer.ipBlock?.cidr === "0.0.0.0/0";
+  for (const { label, labels, pod } of pods) {
+    if (!mayReach(labels, isDns, 53, "UDP")) problems.push(`${label}: may not look up names (DNS)`);
+    for (const container of pod.containers) {
+      for (const port of new Map(Object.entries(REACHES)).get(container.name) ?? []) {
+        if (!mayReach(labels, isInternet, port))
+          problems.push(`${label}: may not reach port ${port}`);
+      }
+    }
+  }
+
+  // The website's way to the API, open at both ends, and the internet's way to both
+  const web = pods.find((p) => p.name === "familia-web");
+  const api = pods.find((p) => p.name === "familia-api");
+  const mayEnter = (labels: Labels, isPeer: (peer: Peer) => boolean, port: number) =>
+    policies.some(
+      ({ spec }) =>
+        matches(labels, spec.podSelector?.matchLabels) &&
+        spec.ingress?.some(
+          (rule) => rule.from?.some(isPeer) && rule.ports?.some((p) => p.port === port),
+        ),
+    );
+  const isPod = (labels: Labels) => (peer: Peer) =>
+    Boolean(peer.podSelector) &&
+    !peer.namespaceSelector &&
+    matches(labels, peer.podSelector?.matchLabels);
+  const isNginx = (peer: Peer) =>
+    peer.namespaceSelector?.matchLabels?.["kubernetes.io/metadata.name"] === "ingress-nginx";
+  if (web && api) {
+    if (!mayReach(web.labels, isPod(api.labels), 3000)) {
+      problems.push("70-network-policy.yaml: the web server may not reach the API");
+    }
+    if (!mayEnter(api.labels, isPod(web.labels), 3000)) {
+      problems.push("70-network-policy.yaml: the API does not let the web server in");
+    }
+    if (!mayEnter(api.labels, isNginx, 3000) || !mayEnter(web.labels, isNginx, 3001)) {
+      problems.push("70-network-policy.yaml: nginx may not reach the API or the web server");
+    }
+  } else problems.push("no Deployment familia-web or familia-api");
+
   // ─── Scaling and node drains ────────────────────────────────────────
   const scalers = ofKind("HorizontalPodAutoscaler", "ScaledObject");
   for (const { label, spec } of scalers) {
@@ -385,6 +518,21 @@ export function checkManifests(files: Record<string, string>, readme: string): s
       if (authenticationRef && !auth) {
         problems.push(`${label}: no TriggerAuthentication ${authenticationRef.name}`);
       }
+      // The same name in the code of all that use the queue, in the settings and here
+      const target = spec.scaleTargetRef?.name ?? "";
+      const inCode = new Map(Object.entries(queues)).get(target) ?? [];
+      const inSettings =
+        target === "familia-ocr-worker"
+          ? [...configMaps.values()].map((data) => String(data.OCR_QUEUE_NAME))
+          : [];
+      const names = new Set([
+        ...inCode,
+        ...inSettings,
+        (metadata.listName ?? "").replace(/^bull:(.*):wait$/, "$1"),
+      ]);
+      if (inCode.length === 0 || names.size !== 1) {
+        problems.push(`${label}: the queue has different names: ${[...names].join(", ")}`);
+      }
       const given = (auth?.spec.secretTargetRef ?? []).map((ref) => ref.parameter);
       const unknown = [
         ...Object.keys(metadata).filter((key) => !KEDA_REDIS_METADATA.includes(key)),
@@ -394,6 +542,7 @@ export function checkManifests(files: Record<string, string>, readme: string): s
       if (!["address", "host"].some((key) => given.includes(key) || key in metadata)) {
         problems.push(`${label}: KEDA gets no Redis address`);
       }
+      if (!given.includes("password")) problems.push(`${label}: KEDA gets no Redis password`);
     }
   }
 
@@ -419,6 +568,14 @@ export function checkManifests(files: Record<string, string>, readme: string): s
     for (const file of BEFORE_MIGRATION.filter((f) => steps.indexOf(f) > migration)) {
       problems.push(`README.md, "${title}": must apply ${file} before the migration`);
     }
+    if (title !== "Later releases" && !createsLogins(readme, title)) {
+      problems.push(`README.md, "${title}": must create the three logins after the migration`);
+    }
+    // Old jobs must be gone before the API looks for documents that wait. See the README.
+    const [worker, server] = ["40-ocr-worker-deployment.yaml", "20-api-deployment.yaml"];
+    if (title === "Upgrade to step 1" && steps.indexOf(worker) > steps.indexOf(server)) {
+      problems.push(`README.md, "${title}": must start the document worker before the API`);
+    }
     for (const file of steps.slice(0, migration)) {
       if (all.some((r) => r.file === file && r.resource.kind === "Deployment")) {
         problems.push(`README.md, "${title}": must apply ${file} after the migration`);
@@ -428,9 +585,29 @@ export function checkManifests(files: Record<string, string>, readme: string): s
   return [...new Set(problems)];
 }
 
+const sectionOf = (readme: string, title: string): string | undefined =>
+  readme.split(/^## /m).find((part) => part.startsWith(`${title}\n`));
+
+const FIRST_LOGIN_STEP = /^\*\*\d+\. (The logins|Create the three logins)\*\*/m;
+
+/** Whether the section, between the migration and the API, has or links to the SQL. */
+function createsLogins(readme: string, title: string): boolean {
+  const between =
+    (sectionOf(readme, title) ?? "").split(MIGRATION).at(-1)?.split("20-api-")[0] ?? "";
+  const hasSql = (text: string) =>
+    ["familia_app", "familia_system", "familia_worker"].every(
+      (role) => new RegExp(`^CREATE ROLE \\w+ LOGIN .*IN ROLE ${role};`, "m").test(text), // eslint-disable-line security/detect-non-literal-regexp -- fixed names
+    );
+  if (!FIRST_LOGIN_STEP.test(between)) return false;
+  return (
+    hasSql(between) ||
+    (between.includes("(#first-release)") && hasSql(sectionOf(readme, "First release") ?? ""))
+  );
+}
+
 /** The files that the commands of a section apply, in order. Null without the section. */
 function applied(readme: string, title: string): string[] | null {
-  const section = readme.split(/^## /m).find((part) => part.startsWith(`${title}\n`));
+  const section = sectionOf(readme, title);
   if (!section) return null;
   const commands = [...section.matchAll(/```bash\n([\s\S]*?)```/g)]
     .map(([, code = ""]) => code.replace(/\\\n/g, " "))

@@ -48,7 +48,7 @@ multi-tenant SaaS deployment behind a load balancer on a managed cluster
 
 You also need:
 
-- A **`SecretStore`** named `familia-secret-store` in the `familia` namespace pointed at AWS Secrets Manager / GCP Secret Manager / Vault. It must expose every entry under [Secrets](#secrets).
+- A **`SecretStore`** named `familia-secret-store` in the `familia` namespace (so create it after `00-namespace.yaml`) pointed at AWS Secrets Manager / GCP Secret Manager / Vault. It must expose every entry under [Secrets](#secrets).
 - **The web app's address** in `WEB_ORIGINS` (`01-configmap.yaml`). It must match the host in `60-ingress.yaml`, or nobody can sign in on the web.
 - **Family features** are on. `FAMILY_ENABLED: "0"` in `01-configmap.yaml` turns them off. After a change, restart the API, the web server and the notifier.
 - **An address for another S3-compatible service**, only if you do not use Amazon S3: `S3_ENDPOINT` in `01-configmap.yaml`. Outside development, the API and the document worker refuse to start without complete S3 settings.
@@ -109,6 +109,11 @@ For a cluster and a database with nothing in them. Do not apply the whole folder
 
 ```bash
 kubectl apply -f deploy/k8s/00-namespace.yaml
+```
+
+Now create the `SecretStore` `familia-secret-store`, which must be in that namespace. Without it no Secret gets its values. Then:
+
+```bash
 kubectl apply -f deploy/k8s/01-configmap.yaml \
               -f deploy/k8s/02-external-secrets.yaml \
               -f deploy/k8s/70-network-policy.yaml
@@ -181,7 +186,7 @@ kubectl -n familia scale deploy/familia-api deploy/familia-web --replicas=0
 kubectl -n familia wait --for=delete pod -l app.kubernetes.io/name=familia-api --timeout=120s
 ```
 
-Documents may still wait to be read. You need not wait for them: the new API gives each one a new turn, about ten minutes after it starts. (Old jobs do not say whose document it is, so the new worker cannot use them.)
+Documents may still wait to be read. You need not wait for them: the new API gives each one a new turn, within about ten minutes after it starts. Old jobs do not say whose document it is, so the new worker only throws them away. It must do that before the API starts: see step 8.
 
 ```bash
 kubectl -n familia delete scaledobject familia-ocr-worker familia-notifier --ignore-not-found
@@ -218,14 +223,23 @@ If this does not end well, see [When a migration fails](#when-a-migration-fails)
 
 **7. Create the three logins**, with the SQL in step 3 of the [First release](#first-release).
 
-**8. Start this release.**
+**8. Start this release**, the document worker first:
+
+```bash
+kubectl apply -f deploy/k8s/40-ocr-worker-deployment.yaml
+kubectl -n familia rollout status deploy/familia-ocr-worker --timeout=600s
+redis-cli -u "$REDIS_URL" LLEN bull:ocr-extraction:wait
+redis-cli -u "$REDIS_URL" LLEN bull:ocr-extraction:active
+redis-cli -u "$REDIS_URL" ZCARD bull:ocr-extraction:delayed
+```
+
+Go on when all three numbers are 0, which takes about a minute if the old worker was cut off in the middle of a document. A minute after it starts, the API looks for documents that wait. One whose job was added more than a day ago and is still in the queue is then marked as unreadable, and nobody tries it again. With the old jobs gone, it gets a new one instead.
 
 ```bash
 kubectl apply -f deploy/k8s/20-api-deployment.yaml \
               -f deploy/k8s/21-api-service.yaml \
               -f deploy/k8s/22-api-hpa.yaml \
               -f deploy/k8s/30-web-deployment.yaml \
-              -f deploy/k8s/40-ocr-worker-deployment.yaml \
               -f deploy/k8s/41-ocr-worker-keda.yaml \
               -f deploy/k8s/50-notifier-deployment.yaml \
               -f deploy/k8s/60-ingress.yaml \
@@ -238,23 +252,45 @@ kubectl apply -f deploy/k8s/20-api-deployment.yaml \
 
 ### Going back
 
-Until step 6, nothing in the database has changed. Set `database-url` and `jwt-secret` back to their old values, and apply the old files with the old images:
+**1. Stop whatever runs.** The document worker of this release may take 390 seconds to finish what it reads, so this waits longer than step 4:
+
+```bash
+kubectl -n familia delete scaledobject familia-ocr-worker familia-notifier --ignore-not-found
+kubectl -n familia scale deploy --all --replicas=0
+kubectl -n familia wait --for=delete pod -l 'app.kubernetes.io/component in (api,web,worker)' --timeout=450s
+```
+
+**2. The database.** Until step 6 of the upgrade nothing in it has changed: skip this. From step 6 on, the migrations cannot be undone. Restore the backup into a **new, empty** database:
+
+```bash
+pg_restore --no-owner --dbname="$NEW_DATABASE_URL" familia-before-step-1.dump
+```
+
+**Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
+
+**3. The settings.** In the secret backend, set `familia/prod/jwt-secret` back to its old value, and `familia/prod/database-url` to its old value or, after step 2, to the URL of the new database's owner. Then:
 
 ```bash
 git worktree add ../familia-before fb42eac
-# Put the images from step 2 in ../familia-before/deploy/k8s, then:
-kubectl apply -f ../familia-before/deploy/k8s/01-configmap.yaml -f ../familia-before/deploy/k8s/02-external-secrets.yaml
+# Put the images from step 2 of the upgrade in ../familia-before/deploy/k8s, then:
+kubectl apply -f ../familia-before/deploy/k8s/01-configmap.yaml \
+              -f ../familia-before/deploy/k8s/02-external-secrets.yaml
 kubectl -n familia annotate externalsecret --all force-sync=$(date +%s) --overwrite
+kubectl -n familia get externalsecret \
+  -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,READ:.status.refreshTime'
+```
+
+Repeat the last command until `familia-secrets` says `True` with a time after your change. **Do not go on before that:** the old API would start with the URL of the migrated database. The old `02-external-secrets.yaml` says `external-secrets.io/v1beta1`. If the operator no longer has that version, change it to `v1` in the copy.
+
+**4. Start the old servers.**
+
+```bash
 kubectl apply -f ../familia-before/deploy/k8s/20-api-deployment.yaml \
               -f ../familia-before/deploy/k8s/30-web-deployment.yaml \
               -f ../familia-before/deploy/k8s/40-ocr-worker-deployment.yaml \
               -f ../familia-before/deploy/k8s/41-ocr-worker-keda.yaml \
               -f ../familia-before/deploy/k8s/50-notifier-deployment.yaml
 ```
-
-The old `02-external-secrets.yaml` says `external-secrets.io/v1beta1`. If the operator no longer has that version, change it to `v1` in the copy.
-
-From step 6 on, the migrations cannot be undone. Stop the new release as in step 4, restore the backup into a **new, empty** database (`pg_restore --no-owner --dbname="$NEW_DATABASE_URL" familia-before-step-1.dump`), set `database-url` to its owner's URL, and go on as above. **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
 
 ## Later releases
 

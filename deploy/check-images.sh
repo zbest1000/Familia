@@ -103,6 +103,11 @@ start_storage() {
         files.set(key, Buffer.concat(chunks));
         return res.end();
       }
+      if (req.method === "DELETE") {
+        files.delete(key);
+        return res.writeHead(204).end();
+      }
+      if (req.method !== "GET") return res.writeHead(405).end();
       const file = files.get(key);
       res.writeHead(file ? 200 : 404).end(file);
     }).listen(9000, () => console.log("storage ready"));
@@ -233,16 +238,19 @@ start api \
 wait_for api "answers /health" answers api 3000 /health '"status":"ok"'
 wait_for api "queries Postgres" answers api 3000 /health/ready '"postgres":"ok"'
 
-# With the API's own storage code
-docker exec "${NAME}_api" node --eval '
-  require("reflect-metadata");
-  const { ConfigService } = require("@nestjs/config");
-  const { StorageService } = require("./dist/storage/storage.service.js");
-  const storage = new StorageService(new ConfigService());
-  storage.onModuleInit();
-  storage.put("check/upload.txt", Buffer.from("uploaded"), "text/plain")
-    .catch((err) => { console.error(err); process.exit(1); });
-' >/dev/null || fail api "cannot save an upload"
+# use_storage <JavaScript>: runs it with the API's own storage code
+use_storage() {
+  docker exec "${NAME}_api" node --eval '
+    require("reflect-metadata");
+    const { ConfigService } = require("@nestjs/config");
+    const { StorageService } = require("./dist/storage/storage.service.js");
+    const storage = new StorageService(new ConfigService());
+    storage.onModuleInit();
+    (async () => { '"$1"'; })().catch((err) => { console.error(err); process.exit(1); });
+  ' >/dev/null
+}
+use_storage 'await storage.put("check/upload.txt", Buffer.from("uploaded"), "text/plain")' ||
+  fail api "cannot save an upload"
 echo "ok: api: saves an upload"
 
 start web \
@@ -275,6 +283,15 @@ docker exec --workdir /app "${NAME}_ocr-worker" node --input-type=module --eval 
   if (source !== "s3" || buffer.toString() !== "uploaded") throw new Error("read something else");
 ' || fail ocr-worker "cannot read an upload of the API"
 echo "ok: ocr-worker: reads a file that the API saved"
+
+# The API deletes files whose document was never saved. The worker must see it gone.
+use_storage 'await storage.delete("check/upload.txt")' || fail api "cannot delete an upload"
+docker exec --workdir /app "${NAME}_ocr-worker" node --input-type=module --eval '
+  import { readDocument } from "./dist/storage.js";
+  const error = await readDocument("check/upload.txt").then(() => null, (err) => err);
+  if (error?.$metadata?.httpStatusCode !== 404) throw new Error("the file is still there");
+' || fail api "did not delete an upload"
+echo "ok: api: deletes an upload"
 
 # A photo that says "Lab report". No network at all: the language file and the rest of
 # Tesseract must be in the image.

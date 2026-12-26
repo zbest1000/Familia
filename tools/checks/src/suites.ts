@@ -5,12 +5,34 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** Every suite: a folder, the script that runs it, and which of its files are the tests. */
-export const SUITES: { folder: string; script: string; tests: RegExp }[] = [
+type Suite = {
+  folder: string;
+  script: string;
+  /** Which files are its tests. */
+  tests: RegExp;
+  /** All of them by name, where losing a single one matters. */
+  files?: string[];
+};
+
+export const SUITES: Suite[] = [
   { folder: "apps/api", script: "test", tests: /^tests\/[^/]+\.test\.ts$/ },
-  { folder: "apps/api", script: "test:invariants", tests: /^tests\/invariants\/.+\.test\.ts$/ },
+  {
+    folder: "apps/api",
+    script: "test:invariants",
+    tests: /^tests\/invariants\/.+\.test\.ts$/,
+    files: [
+      "tests/invariants/isolation.test.ts",
+      "tests/invariants/policies.test.ts",
+      "tests/invariants/shared-rows.test.ts",
+    ],
+  },
   { folder: "apps/web", script: "test:e2e", tests: /^e2e\/.+\.spec\.ts$/ },
-  { folder: "packages/consent-engine", script: "test:invariants", tests: /^tests\/invariants/ },
+  {
+    folder: "packages/consent-engine",
+    script: "test:invariants",
+    tests: /^tests\/invariants/,
+    files: ["tests/invariants.test.ts"],
+  },
   ...[
     "apps/mobile",
     "packages/consent-engine",
@@ -31,14 +53,19 @@ const GROUPS = ["apps", "packages", "services", "tools"];
 /** What is wrong, one line for each problem. */
 export function checkSuites(root: string, suites = SUITES): string[] {
   const problems: string[] = [];
-  for (const { folder, script, tests } of suites) {
+  for (const { folder, script, tests, files } of suites) {
     const command = scripts(root, folder)[script];
     if (!command) problems.push(`${folder}: package.json has no script "${script}"`);
     if (command?.includes("--passWithNoTests")) {
       problems.push(`${folder}: "${script}" must fail without tests: remove --passWithNoTests`);
     }
-    if (!testFiles(root, folder).some((file) => tests.test(file))) {
-      problems.push(`${folder}: the tests of "${script}" are gone`);
+    const found = testFiles(root, folder).filter((file) => tests.test(file));
+    if (found.length === 0) problems.push(`${folder}: the tests of "${script}" are gone`);
+    for (const file of files?.filter((f) => !found.includes(f)) ?? []) {
+      problems.push(`${folder}: ${file} is gone`);
+    }
+    for (const file of files ? found.filter((f) => !files.includes(f)) : []) {
+      problems.push(`${folder}: add ${file} to the list in tools/checks/src/suites.ts`);
     }
   }
   const known = new Set(suites.map(({ folder }) => folder));
