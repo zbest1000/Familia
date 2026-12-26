@@ -991,6 +991,11 @@ describe("the owner", () => {
     await flow.secondStep(await flow.secondStepId(email), appCode(secret)).expect(500);
     expect(logged.mock.calls).toEqual([
       ["could not decrypt the secret of an authenticator app: check FIELD_KEYS"],
+      [
+        expect.stringMatching(
+          /^request failed: status=500 class=Error code=none request=[\da-f-]{36} /,
+        ),
+      ],
     ]);
     logged.mockRestore();
   });

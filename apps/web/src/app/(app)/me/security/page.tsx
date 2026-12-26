@@ -66,6 +66,8 @@ export default function SecurityPage() {
   const [newCodes, setNewCodes] = useState<Codes | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<CopyKey | null>(null);
+  /** "Check again" got no answer either. */
+  const [stillNone, setStillNone] = useState(false);
 
   /** How things are now, or null if we cannot tell. */
   const load = useCallback(async () => {
@@ -78,10 +80,13 @@ export default function SecurityPage() {
     void load().then((now) => setUnsure(now ? null : "page"));
   }, [load]);
 
-  /** Runs one action. `failed` says how things are after one that got no good answer. */
+  /**
+   * Runs one action. `failed` says how things are after one that got no good answer.
+   * `replaced`: the recovery codes are no longer those from before.
+   */
   async function act(
     action: () => Promise<void>,
-    failed: (now: SecondStepStatus) => CopyKey = () => NOT_CHANGED,
+    failed: (now: SecondStepStatus, replaced: boolean) => CopyKey,
   ) {
     const opener = document.activeElement;
     const shown = status;
@@ -92,9 +97,7 @@ export default function SecurityPage() {
     } catch {
       const now = await load();
       if (!now) setUnsure("change");
-      else if (now.on && shown?.on && now.codeSetId !== shown.codeSetId) {
-        setMessage("secondStep.codesElsewhere");
-      } else setMessage(failed(now));
+      else setMessage(failed(now, now.codeSetId !== shown?.codeSetId));
     } finally {
       setBusy(false);
       refocus(opener);
@@ -117,7 +120,10 @@ export default function SecurityPage() {
         const before = status?.codeSetId ?? null;
         if (made) setNewCodes({ ...made.result, before });
       },
-      (now) => (now.on ? NOT_CHANGED : "secondStep.changed"),
+      (now, replaced) => {
+        if (!now.on) return "secondStep.changed";
+        return replaced ? "secondStep.codesElsewhere" : NOT_CHANGED;
+      },
     );
 
   const onTurnOff = () =>
@@ -127,7 +133,10 @@ export default function SecurityPage() {
         setStatus({ on: false, turnedOnAt: null, recoveryCodesLeft: 0, codeSetId: null });
         setMessage("secondStep.nowOff");
       },
-      (now) => (now.on ? "secondStep.stillOn" : "secondStep.nowOff"),
+      (now, replaced) => {
+        if (!now.on) return "secondStep.nowOff";
+        return replaced ? "secondStep.stillOnNewCodes" : "secondStep.stillOn";
+      },
     );
 
   /** Back to the overview, from a setup or from new codes. */
@@ -136,6 +145,7 @@ export default function SecurityPage() {
     setNewCodes(null);
     setMessage(why);
     setUnsure(stillUnsure);
+    setStillNone(false);
     refocus();
   }
 
@@ -153,11 +163,14 @@ export default function SecurityPage() {
   }
 
   async function onCheckAgain() {
+    const opener = document.activeElement;
     setBusy(true);
+    setStillNone(false);
     const now = await load();
     setBusy(false);
-    if (now) onLeave(unsure && typeof unsure === "object" ? howItIs(now, unsure) : null);
-    else refocus();
+    if (now) return onLeave(unsure && typeof unsure === "object" ? howItIs(now, unsure) : null);
+    setStillNone(true);
+    refocus(opener);
   }
 
   const view = { load, onInUse, onLeave };
@@ -184,8 +197,11 @@ export default function SecurityPage() {
           onClick={() => void onCheckAgain()}
           className={PRIMARY}
         >
-          {t("en", "action.checkAgain")}
+          {t("en", busy ? "action.checking" : "action.checkAgain")}
         </button>
+        <Text role="status" className="text-sm">
+          {stillNone ? t("en", "action.stillNoAnswer") : null}
+        </Text>
       </Card>
     );
   }

@@ -103,8 +103,11 @@ test("can be tried again when there is no connection", async ({ page }) => {
   await page.goto(`/undo-second-step#${"B".repeat(43)}`);
   await page.route("**/api/auth/totp/undo", (route) => route.abort(), { times: 1 });
   const button = page.getByRole("button", { name: BUTTON });
+  await expect(page.getByText("Nothing has changed")).toBeVisible();
   await button.click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Try again");
+  // The answer may have been lost after the change.
+  await expect(page.getByText("Nothing has changed")).toHaveCount(0);
   await expect(button).toBeFocused();
   await button.click();
   await expect(page.getByText("This link doesn't work any more.")).toBeVisible();

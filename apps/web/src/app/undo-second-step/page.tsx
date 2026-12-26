@@ -24,6 +24,8 @@ const TEXTS = {
  */
 export default function UndoSecondStepPage() {
   const [state, setState] = useState<State>("reading");
+  // From then on the step may be off, also when no answer came.
+  const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
@@ -47,6 +49,7 @@ export default function UndoSecondStepPage() {
 
   async function onUndo() {
     setBusy(true);
+    setAsked(true);
     setError(null);
     try {
       await api.undoSecondStep(token.current);
@@ -83,9 +86,11 @@ export default function UndoSecondStepPage() {
               {error}
             </Text>
           ) : null}
-          <Text emphasis="secondary" className="text-sm">
-            {t("en", "undo.wasYou")}
-          </Text>
+          {asked ? null : (
+            <Text emphasis="secondary" className="text-sm">
+              {t("en", "undo.wasYou")}
+            </Text>
+          )}
         </Card>
       ) : null}
       {state === "noLink" || state === "done" || state === "ended" ? (

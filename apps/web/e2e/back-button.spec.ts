@@ -102,7 +102,11 @@ test("going back without a connection offers to try again", async ({ page }) => 
   await goBack(page, "/health");
   const again = page.getByRole("button", { name: "Try again" });
   await expect(again).toBeVisible({ timeout: 15_000 });
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Loading")).toBeVisible();
+  await expect(again).toBeFocused({ timeout: 15_000 });
   await page.context().setOffline(false);
-  await again.click();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
 });

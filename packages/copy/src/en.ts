@@ -152,6 +152,8 @@ export const en = {
     "That didn't go through, and the second step is still on. Try again in a moment.",
 
   // The page behind the link in the email that the second step is on
+  "secondStep.stillOnNewCodes":
+    "That didn't go through, and the second step is still on. Your recovery codes were replaced in another tab or on another device. Only the newest ones, from there, work now.",
   "undo.title": "Turn off the second step",
   "undo.intro":
     "Use this if you didn't turn on the second step for signing in to FAMILIA. Someone else may have done it with a code from your email.",
@@ -177,6 +179,8 @@ export const en = {
   "undo.failed": "We couldn't tell if that worked. Try again in a moment.",
 
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
+  "action.stillNoAnswer": "Still no answer. Try again in a moment.",
+  "action.checking": "Checking…",
   "action.checkAgain": "Check again",
   "action.tryAgain": "Try again",
 

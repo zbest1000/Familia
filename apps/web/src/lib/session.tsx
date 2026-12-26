@@ -15,6 +15,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { api, onUnauthorized } from "@/lib/api";
+import { useRefocus } from "@/lib/refocus";
 
 import type { User } from "@familia/domain";
 
@@ -48,6 +49,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
   // Several requests can fail together, but only the first may leave.
   const leaving = useRef(false);
   const [hidden, setHidden] = useState(false);
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   const leave = useCallback(
     (to: string) => {
@@ -59,9 +61,9 @@ export function RequireSession({ children }: { children: ReactNode }) {
     [router],
   );
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     setFailed(false);
-    void api.me().then(setUser, () => setFailed(true));
+    await api.me().then(setUser, () => setFailed(true));
   }, []);
 
   useEffect(() => {
@@ -80,11 +82,11 @@ export function RequireSession({ children }: { children: ReactNode }) {
       if (!e.persisted) return;
       leaving.current = false;
       setHidden(false);
-      load();
+      void load();
     };
     window.addEventListener("pagehide", onHide);
     window.addEventListener("pageshow", onShow);
-    load();
+    void load();
     return () => {
       window.removeEventListener("pagehide", onHide);
       window.removeEventListener("pageshow", onShow);
@@ -105,13 +107,18 @@ export function RequireSession({ children }: { children: ReactNode }) {
   if (hidden) return null;
   if (user) return <SessionContext value={{ user, signOut }}>{children}</SessionContext>;
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
+    <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
       {failed ? (
         <Card>
           <Text role="alert" emphasis="secondary">
             {t("en", "session.loadFailed")}
           </Text>
-          <button type="button" onClick={load} className="mt-3 py-1 text-sm underline">
+          <button
+            type="button"
+            data-focus
+            onClick={() => void load().then(() => refocus())}
+            className="mt-3 py-1 text-sm underline"
+          >
             {t("en", "action.tryAgain")}
           </button>
         </Card>

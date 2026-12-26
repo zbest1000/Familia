@@ -184,7 +184,8 @@ for (const [name, it] of Object.entries(CASES)) {
           }
         }
         await checkAgain(page);
-        await expect(button(page, "Check again")).toBeEnabled(SLOW);
+        await expect(says(page)).toContainText("Still no answer.", SLOW);
+        await expect(button(page, "Check again")).toBeFocused();
         await page.unrouteAll();
         await checkAgain(page);
         const [arrived, not] = it.truth;
@@ -293,6 +294,25 @@ test("two tabs: says that the codes from before do not work either", async ({ pa
   await expect(says(other)).toContainText(NEW_WORK);
   await button(page, "Keep the old codes").click();
   await expect(says(page)).toContainText("Your recovery codes were replaced in another tab");
+});
+
+test("a lost turn-off after other codes were made says both", async ({ page }) => {
+  const email = "off-and-codes@example.com";
+  await signUp(page, email);
+  await turnOn(page, email);
+  const other = await page.context().newPage();
+  await other.goto("/me/security");
+  await button(other, "Get new recovery codes").click();
+  await other.getByLabel("I saved these").check();
+  await button(other, "Use these codes").click();
+  await expect(says(other)).toContainText(NEW_WORK);
+
+  await button(page, "Turn off the second step").click();
+  await lose(page, "DELETE /totp", "request", "works");
+  await button(page, "Turn off").click();
+  const status = page.getByRole("status").first();
+  await expect(status).toContainText("the second step is still on", SLOW);
+  await expect(status).toContainText("Your recovery codes were replaced in another tab");
 });
 
 test("after five wrong codes: says that the saved codes are of no use", async ({ page }) => {
