@@ -173,6 +173,13 @@ answers() {
     body=$(curl --fail --silent --max-time 10 "http://$address$3") && [[ $body == *"$4"* ]]
 }
 
+# refuses_strangers <service> <container port> <path>: 401, so the API has answered
+refuses_strangers() {
+  local address
+  address=$(docker port "${NAME}_$1" "$2") &&
+    [[ $(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' "http://$address$3") == 401 ]]
+}
+
 logged() { [[ $(docker logs "${NAME}_$1" 2>&1) == *"$2"* ]]; }
 
 check_dockerignore
@@ -182,6 +189,7 @@ create_logins
 
 # The settings for email are made up. Nothing here sends any.
 start api \
+  --network-alias api \
   --volume "${NAME}_uploads:$UPLOADS" \
   --publish 127.0.0.1::3000 \
   --env DATABASE_URL="$(database_url familia_app_dev)" \
@@ -189,6 +197,8 @@ start api \
   --env REDIS_URL="$REDIS_URL" \
   --env JWT_SECRET="$SECRET" \
   --env OTP_SECRET="$SECRET" \
+  --env WEB_PROXY_SECRET="$SECRET" \
+  --env WEB_ORIGINS=http://localhost:3001 \
   --env SES_REGION=us-east-1 \
   --env SES_FROM_ADDRESS=check@example.invalid \
   --env AWS_ACCESS_KEY_ID=check \
@@ -210,8 +220,13 @@ docker exec "${NAME}_api" node --eval '
 ' >/dev/null || fail api "cannot save an upload without S3"
 echo "ok: api: saves an upload without S3"
 
-start web --tmpfs /app/apps/web/.next/cache:uid=1000 --publish 127.0.0.1::3001
+start web \
+  --tmpfs /app/apps/web/.next/cache:uid=1000 \
+  --publish 127.0.0.1::3001 \
+  --env API_INTERNAL_URL=http://api:3000 \
+  --env WEB_PROXY_SECRET="$SECRET"
 wait_for web "answers /signin" answers web 3001 /signin "</html>"
+wait_for web "reaches the API" refuses_strangers web 3001 /api/auth/sessions
 
 start ocr-worker \
   --volume "${NAME}_uploads:$UPLOADS:ro" \
