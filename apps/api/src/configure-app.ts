@@ -3,10 +3,13 @@ import helmet from "helmet";
 
 import { checkFieldKeys, secretSetting } from "./common/environment";
 import { ZodExceptionFilter } from "./common/exceptions.filter";
+import { readBodies } from "./common/refused-body";
+import { StorableTextPipe } from "./common/storable-text.pipe";
 import { webOrigins } from "./common/web-origins";
 import { trustWebProxy } from "./common/web-proxy";
 
 import type { INestApplication } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { NextFunction, Request, Response } from "express";
 
 // HTTP setup shared by main.ts and the test app, so tests see the same headers
@@ -19,6 +22,7 @@ export function configureApp(app: INestApplication): void {
   app.use(helmet());
   app.use(keepNoCopies);
   app.useGlobalFilters(new ZodExceptionFilter());
+  app.useGlobalPipes(new StorableTextPipe());
   app.enableCors({
     origin: webOrigins(config),
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
@@ -26,6 +30,7 @@ export function configureApp(app: INestApplication): void {
     credentials: false,
     maxAge: 600,
   });
+  readBodies(app as NestExpressApplication);
 }
 
 /** Responses hold health data, so no browser or proxy may store them. */
