@@ -14,7 +14,7 @@ import type { Request } from "express";
 /** Every route, unless it sets its own. */
 export const GENERAL_RATE_LIMIT = { ttl: 60_000, limit: 300 };
 
-/** Routes in AuthController, where each request may be a guess or an email. */
+/** Routes that sign people up or in, where each request may be a guess or an email. */
 export const AUTH_RATE_LIMIT = { ttl: 60_000, limit: 10 };
 
 /**

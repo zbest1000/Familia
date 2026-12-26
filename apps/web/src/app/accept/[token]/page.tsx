@@ -1,10 +1,11 @@
 "use client";
 
+import { isUnauthorized } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { api, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 type Preview = {
   id: string;
@@ -24,6 +25,8 @@ export default function AcceptInvitePage() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Null until we know.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [done, setDone] = useState<"accepted" | "declined" | null>(null);
 
   useEffect(() => {
@@ -38,12 +41,19 @@ export default function AcceptInvitePage() {
     })();
   }, [token]);
 
+  useEffect(() => {
+    api.me().then(
+      () => setSignedIn(true),
+      (err: unknown) => setSignedIn(isUnauthorized(err) ? false : null),
+    );
+  }, []);
+
+  function goToSignIn() {
+    router.push(`/signin?next=${encodeURIComponent(`/accept/${token}`)}`);
+  }
+
   async function ensureSignedInThen(action: "accept" | "decline") {
-    if (!getAccessToken()) {
-      const here = `/accept/${token}`;
-      router.push(`/signin?next=${encodeURIComponent(here)}`);
-      return;
-    }
+    if (signedIn === false) return goToSignIn();
     setBusy(true);
     try {
       if (action === "accept") {
@@ -53,7 +63,8 @@ export default function AcceptInvitePage() {
         await api.declineInvite(token);
         setDone("declined");
       }
-    } catch {
+    } catch (err) {
+      if (isUnauthorized(err)) return goToSignIn();
       setError("We couldn't complete that. Try again, or ask the sender for a new link.");
     } finally {
       setBusy(false);
@@ -164,7 +175,7 @@ export default function AcceptInvitePage() {
         </div>
       </Card>
 
-      {!getAccessToken() ? (
+      {signedIn === false ? (
         <Text emphasis="tertiary" className="mt-4 text-center text-xs">
           You&apos;ll need to sign in or sign up first. We&apos;ll bring you back here.
         </Text>

@@ -7,14 +7,10 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
-import { api, setSession } from "@/lib/api";
+import { api } from "@/lib/api";
+import { safeNext } from "@/lib/safe-next";
 
 type Mode = "details" | "code";
-
-function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/home";
-  return raw;
-}
 
 export default function SignUpPage() {
   return (
@@ -65,18 +61,13 @@ function SignUpForm() {
     try {
       const tz =
         typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
-      const res = await api.verifySignup({
+      await api.webVerifySignup({
         challengeId,
         code,
         firstName,
         lastName: lastName || undefined,
         dateOfBirth: dateOfBirth || undefined,
         timezone: tz,
-      });
-      setSession({
-        userId: res.userId,
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
       });
       router.push(next);
     } catch {

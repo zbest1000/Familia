@@ -12,10 +12,12 @@ export const en = {
   "action.back": "Back",
   "action.confirm": "Confirm",
   "action.undo": "Undo",
+  "action.signOut": "Sign out",
   "action.recall": "Recall",
   "action.viewDetails": "View details",
   "action.markAsRead": "Mark as read",
 
+  "state.loading": "Loading…",
   "state.saved": "Saved.",
   "state.upToDate": "Up to date. Last synced {time}.",
   "state.catchingUp": "Catching up…",
@@ -24,6 +26,24 @@ export const en = {
   // Signing in
   "auth.codeSentTo": "Code sent to {email}",
   "auth.codeNotSent": "We couldn't send your code. Try again.",
+  "auth.signedOut": "You've been signed out.",
+  "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
+  "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
+
+  // Where someone is signed in
+  "sessions.title": "Signed-in devices",
+  "sessions.intro":
+    "Everywhere you're signed in, on the web and in the app. You can sign out any of them from here.",
+  "sessions.app": "FAMILIA app",
+  "sessions.browser": "Web browser",
+  "sessions.deviceOn": "{what} on {system}",
+  "sessions.current": "This device",
+  "sessions.times": "Last used {lastUsed} · Signed in {signedIn}",
+  "sessions.signOutDevice": "Sign out {device}",
+  "sessions.signedOut": "{device} is signed out.",
+  "sessions.changed": "That sign-in has changed or already ended. This is the current list.",
+  "sessions.signOutFailed": "We couldn't sign out that device. Try again.",
+  "sessions.loadFailed": "We couldn't load your devices. Try again in a moment.",
 
   // Emails
   "email.signupCode.subject": "Your FAMILIA sign-up code",

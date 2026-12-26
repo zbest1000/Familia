@@ -26,7 +26,7 @@ export async function createTestApp(
 
   const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = module.createNestApplication({ logger });
-  configureApp(app, ["http://localhost:3001"]);
+  configureApp(app);
   try {
     await app.init();
   } catch (err) {

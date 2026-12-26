@@ -496,7 +496,13 @@ describe("rate limits", () => {
 describe("settings", () => {
   afterEach(stop);
 
-  const SECRETS = { OTP_SECRET: "x".repeat(32), JWT_SECRET: "y".repeat(32) };
+  // Each secret has exactly the shortest length allowed.
+  const SECRETS = {
+    OTP_SECRET: "x".repeat(32),
+    JWT_SECRET: "y".repeat(32),
+    WEB_PROXY_SECRET: "z".repeat(32),
+    WEB_ORIGINS: "https://app.familia.example",
+  };
 
   // Only "development" and "test" are relaxed. A typing mistake must not be.
   const LIVE = ["production", "Production", "prod", "production ", "Development", "", undefined];
@@ -509,8 +515,18 @@ describe("settings", () => {
     ["with a short OTP_SECRET", { OTP_SECRET: "x".repeat(31) }, "OTP_SECRET"],
     ["without JWT_SECRET", { JWT_SECRET: "" }, "JWT_SECRET"],
     ["with no JWT_SECRET at all", { JWT_SECRET: undefined }, "JWT_SECRET"],
+    ["with a JWT_SECRET of one character", { JWT_SECRET: "x" }, "JWT_SECRET"],
+    ["with a short JWT_SECRET", { JWT_SECRET: "x".repeat(31) }, "JWT_SECRET"],
     ["with the example JWT_SECRET", { JWT_SECRET: "change-me-in-prod" }, "JWT_SECRET"],
     ["with the old default JWT_SECRET", { JWT_SECRET: "dev-only-change-me" }, "JWT_SECRET"],
+    ["without WEB_ORIGINS", { WEB_ORIGINS: "" }, "WEB_ORIGINS"],
+    ["with no WEB_ORIGINS at all", { WEB_ORIGINS: undefined }, "WEB_ORIGINS"],
+    ["with an empty list of WEB_ORIGINS", { WEB_ORIGINS: " , " }, "WEB_ORIGINS"],
+    ["with any origin allowed", { WEB_ORIGINS: "*" }, "WEB_ORIGINS"],
+    ["with a page in WEB_ORIGINS", { WEB_ORIGINS: "https://app.familia.example/" }, "WEB_ORIGINS"],
+    ["without WEB_PROXY_SECRET", { WEB_PROXY_SECRET: "" }, "WEB_PROXY_SECRET"],
+    ["with no WEB_PROXY_SECRET at all", { WEB_PROXY_SECRET: undefined }, "WEB_PROXY_SECRET"],
+    ["with a short WEB_PROXY_SECRET", { WEB_PROXY_SECRET: "x".repeat(31) }, "WEB_PROXY_SECRET"],
     ["with a TRUSTED_PROXY_HOPS that is not a number", { TRUSTED_PROXY_HOPS: "all" }, "HOPS"],
   ];
 
@@ -526,7 +542,9 @@ describe("settings", () => {
     start({
       NODE_ENV,
       OTP_SECRET: undefined,
-      JWT_SECRET: "change-me-in-prod",
+      JWT_SECRET: undefined,
+      WEB_ORIGINS: undefined,
+      WEB_PROXY_SECRET: undefined,
       SES_REGION: "",
       DEV_PRINT_OTP: "1",
     }),

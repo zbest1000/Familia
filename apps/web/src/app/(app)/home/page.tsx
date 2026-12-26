@@ -1,58 +1,36 @@
 "use client";
 
+import { t } from "@familia/copy";
 import { isCurrent } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { api, clearSession, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 import { RecordMarks } from "@/lib/record-marks";
+import { useSession } from "@/lib/session";
 
-import type { Condition, Medication, User } from "@familia/domain";
+import type { Condition, Medication } from "@familia/domain";
 
 export default function HomePage() {
-  const router = useRouter();
-  const [me, setMe] = useState<User | null>(null);
+  const { user: me, signOut } = useSession();
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = getAccessToken();
-    if (!token) {
-      router.replace("/signin");
-      return;
-    }
     void (async () => {
       try {
-        const [user, mList, cList] = await Promise.all([
-          api.me(),
-          api.listMedications(),
-          api.listConditions(),
-        ]);
-        setMe(user);
+        const [mList, cList] = await Promise.all([api.listMedications(), api.listConditions()]);
         setMeds(mList);
         setConditions(cList);
-      } catch (err) {
-        const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
-        if (status === 401) {
-          clearSession();
-          router.replace("/signin");
-          return;
-        }
+      } catch {
         setError("We couldn't load your data right now. Try again in a moment.");
       }
     })();
-  }, [router]);
+  }, []);
 
   async function onSignout() {
-    try {
-      await api.signout();
-    } catch {
-      // best effort — even if API is unreachable we clear local state
-    }
-    clearSession();
-    router.push("/signin");
+    if (!(await signOut())) setError(t("en", "auth.signOutFailed"));
   }
 
   if (error) {
@@ -65,7 +43,7 @@ export default function HomePage() {
       </main>
     );
   }
-  if (!me) {
+  if (!meds || !conditions) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Heading level={1}>Today</Heading>
@@ -76,8 +54,8 @@ export default function HomePage() {
     );
   }
 
-  const activeMeds = meds?.filter(isCurrent) ?? [];
-  const activeConditions = conditions?.filter(isCurrent) ?? [];
+  const activeMeds = meds.filter(isCurrent);
+  const activeConditions = conditions.filter(isCurrent);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
@@ -121,6 +99,12 @@ export default function HomePage() {
           className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
         >
           Doctor packet
+        </a>
+        <a
+          href="/me/sessions"
+          className="rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+        >
+          {t("en", "sessions.title")}
         </a>
       </nav>
 

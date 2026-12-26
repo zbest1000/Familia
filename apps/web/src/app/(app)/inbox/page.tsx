@@ -1,10 +1,9 @@
 "use client";
 
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { api, clearSession, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 type InboxItem = {
   alertId: string;
@@ -19,27 +18,19 @@ type InboxItem = {
 };
 
 export default function InboxPage() {
-  const router = useRouter();
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace("/signin");
-      return;
-    }
     void load();
-  }, [router]);
+  }, []);
 
   async function load() {
     try {
       const data = (await api.listAlertInbox()) as InboxItem[];
       setItems(data);
-    } catch (err) {
-      if ((err as { response?: { status?: number } } | undefined)?.response?.status === 401) {
-        clearSession();
-        router.replace("/signin");
-      } else setError("Couldn't load your inbox.");
+    } catch {
+      setError("Couldn't load your inbox.");
     }
   }
 

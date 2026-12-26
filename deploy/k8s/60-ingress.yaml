@@ -43,6 +43,7 @@ metadata:
   namespace: familia
   annotations:
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m" # vault uploads, through /api
 spec:
   ingressClassName: nginx
   tls:

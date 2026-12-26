@@ -1,10 +1,9 @@
 "use client";
 
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { api, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 const SYMPTOM_CHIPS = [
   "headache",
@@ -50,7 +49,6 @@ function Slider({
 }
 
 export default function CheckInPage() {
-  const router = useRouter();
   const [physical, setPhysical] = useState(6);
   const [mental, setMental] = useState(6);
   const [energy, setEnergy] = useState(6);
@@ -60,11 +58,6 @@ export default function CheckInPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (typeof window !== "undefined" && !getAccessToken()) {
-    router.replace("/signin");
-    return null;
-  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

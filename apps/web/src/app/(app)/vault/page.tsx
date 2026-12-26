@@ -1,10 +1,9 @@
 "use client";
 
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { api, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 type Doc = Awaited<ReturnType<typeof api.listDocuments>>[number];
 
@@ -21,7 +20,6 @@ const KINDS = [
 ];
 
 export default function VaultPage() {
-  const router = useRouter();
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,21 +29,15 @@ export default function VaultPage() {
   const [title, setTitle] = useState("");
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace("/signin");
-      return;
-    }
     void load();
-  }, [router]);
+  }, []);
 
   async function load() {
     try {
       const list = await api.listDocuments();
       setDocs(list);
-    } catch (err) {
-      if ((err as { response?: { status?: number } } | undefined)?.response?.status === 401) {
-        router.replace("/signin");
-      } else setError("Couldn't load your vault.");
+    } catch {
+      setError("Couldn't load your vault.");
     }
   }
 

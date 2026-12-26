@@ -66,6 +66,8 @@ const config: ViteUserConfig = {
       SES_FROM_ADDRESS: "",
       DEV_PRINT_OTP: "",
       TRUSTED_PROXY_HOPS: "",
+      WEB_ORIGINS: "http://localhost:3001",
+      WEB_PROXY_SECRET: "",
       S3_REGION: "",
       S3_BUCKET: "",
       S3_ENDPOINT: "",

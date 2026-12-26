@@ -6,8 +6,9 @@
     "build": "next build",
     "dev": "next dev -p 3001",
     "start": "next start -p 3001",
-    "lint": "eslint 'src/**/*.{ts,tsx}'",
+    "lint": "eslint '{src,e2e}/**/*.{ts,tsx}' playwright.config.ts",
     "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
+    "test:e2e": "playwright test --trace off",
     "clean": "rm -rf .next out"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@familia/eslint-config": "workspace:*",
     "@familia/tsconfig": "workspace:*",
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.15.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

@@ -1,56 +1,25 @@
-// Singleton FAMILIA API client for the web app.
+// The API client for the website's pages.
 //
-// Token storage: sessionStorage in the browser (per-tab, cleared on tab close).
-// This is intentional — refresh tokens stored in sessionStorage have a smaller
-// blast radius than localStorage. A future iteration moves to httpOnly cookies
-// once we add a same-origin BFF or set up cross-origin cookie support.
+// Requests go to this site's own /api, and the browser adds the session cookie.
+// The cookie is HttpOnly: no script can read it, and nothing about the session
+// is kept in browser storage.
 
 import { FamiliaClient } from "@familia/sdk";
 
-const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+type Listener = (why: { sessionEnded: boolean }) => void;
+let listener: Listener | null = null;
 
-const ACCESS_KEY = "familia.accessToken";
-const REFRESH_KEY = "familia.refreshToken";
-const USER_KEY = "familia.userId";
-
-function isBrowser(): boolean {
-  return typeof window !== "undefined" && typeof window.sessionStorage !== "undefined";
-}
-
-export function getAccessToken(): string | null {
-  if (!isBrowser()) return null;
-  return window.sessionStorage.getItem(ACCESS_KEY);
-}
-
-export function getRefreshToken(): string | null {
-  if (!isBrowser()) return null;
-  return window.sessionStorage.getItem(REFRESH_KEY);
-}
-
-export function getUserId(): string | null {
-  if (!isBrowser()) return null;
-  return window.sessionStorage.getItem(USER_KEY);
-}
-
-export function setSession(args: {
-  userId?: string;
-  accessToken: string;
-  refreshToken: string;
-}): void {
-  if (!isBrowser()) return;
-  window.sessionStorage.setItem(ACCESS_KEY, args.accessToken);
-  window.sessionStorage.setItem(REFRESH_KEY, args.refreshToken);
-  if (args.userId) window.sessionStorage.setItem(USER_KEY, args.userId);
-}
-
-export function clearSession(): void {
-  if (!isBrowser()) return;
-  window.sessionStorage.removeItem(ACCESS_KEY);
-  window.sessionStorage.removeItem(REFRESH_KEY);
-  window.sessionStorage.removeItem(USER_KEY);
+/** Calls `fn` when a request fails because nobody is signed in. One at a time. */
+export function onUnauthorized(fn: Listener): () => void {
+  listener = fn;
+  return () => {
+    if (listener === fn) listener = null;
+  };
 }
 
 export const api = new FamiliaClient({
-  baseUrl,
-  getAuthToken: () => getAccessToken(),
+  baseUrl: "/api",
+  // Shows the API that a request comes from our own pages (its CsrfGuard).
+  headers: { "X-Requested-With": "familia" },
+  onUnauthorized: (why) => listener?.(why),
 });

@@ -11,15 +11,23 @@ data:
 
   # API
   API_PORT: "3000"
-  CORS_ORIGINS: "https://app.familia.example.com"
-  # Proxies in front of the API that set X-Forwarded-For: the NGINX Ingress.
+  # Where the web app is served, exactly as in the browser: no path, no final
+  # slash. The API accepts the session cookie only from these pages, and does
+  # not start without it.
+  WEB_ORIGINS: "https://app.familia.example.com"
+
+  # API and web: proxies in front of each that set X-Forwarded-For, which is the
+  # NGINX Ingress for both. The web server does not count as one for the API: it
+  # reports its visitor's address itself, proved by WEB_PROXY_SECRET.
   # Raise it only for another proxy that adds to that header. Too high, and
   # anyone can avoid the rate limit; too low, and all users share one limit.
   TRUSTED_PROXY_HOPS: "1"
 
   # Web
   WEB_PORT: "3001"
-  NEXT_PUBLIC_API_BASE_URL: "https://api.familia.example.com"
+  # Where the web server reaches the API, inside the cluster. Read when it
+  # starts, and never sent to the browser.
+  API_INTERNAL_URL: "http://familia-api"
 
   # OCR worker
   OCR_QUEUE_NAME: "ocr-extraction"

@@ -46,6 +46,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: familia-config
+            - secretRef:
+                name: familia-web-secrets
           env:
             - name: PORT
               value: "3001"

@@ -15,7 +15,8 @@
 #   export SYSTEM_DATABASE_URL=postgres://...   # member of familia_system
 #   export WORKER_DATABASE_URL=postgres://...   # member of familia_worker
 #   export REDIS_URL=rediss://...
-#   export JWT_SECRET=... OTP_SECRET=...        # 32+ random characters each
+#   # 32+ random characters each, or the API and the web server do not start
+#   export JWT_SECRET=... OTP_SECRET=... WEB_PROXY_SECRET=...
 #   # The API does not start without email, because sign-in needs it.
 #   export SES_REGION=... SES_FROM_ADDRESS=... AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
 #   docker compose -f docker-compose.app.yml up --build
@@ -35,9 +36,11 @@ services:
       REDIS_URL: ${REDIS_URL}
       JWT_SECRET: ${JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET}
-      # The API's port is published directly, with no proxy in front.
+      WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
+      # The API's port is published directly, with no proxy in front. The web
+      # server does not count: it proves itself with WEB_PROXY_SECRET.
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
+      WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3001}
       LOCAL_STORAGE_ROOT: /var/familia/uploads
       S3_REGION: ${S3_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
@@ -63,7 +66,10 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://api:3000}
+      API_INTERNAL_URL: http://api:3000
+      WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
+      # Its port is published directly too.
+      TRUSTED_PROXY_HOPS: ${WEB_TRUSTED_PROXY_HOPS:-0}
     ports:
       - "3001:3001"
     depends_on:

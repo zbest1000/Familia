@@ -1,5 +1,8 @@
+import { randomBytes } from "node:crypto";
+
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { ConflictException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { sha256 } from "@familia/crypto";
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
 import { AuditService } from "../audit/audit.service";
@@ -8,6 +11,7 @@ import { EmailService } from "../email/email.service";
 
 import { JwtService } from "./jwt.service";
 import { OtpService } from "./otp.service";
+import { webSessionExpiry } from "./session.service";
 
 import type { VerifySigninDto, VerifySignupDto } from "./dto";
 
@@ -16,6 +20,13 @@ type SessionTokens = {
   refreshToken: string;
   accessTtlSeconds: number;
 };
+
+type Meta = { ipAddress?: string | null; userAgent?: string | null };
+
+type Account = { id: string; email: string | null };
+
+/** Creates a session, in the transaction that signs someone in. */
+type Issue<T> = (tx: Prisma.TransactionClient, user: Account, meta: Meta) => Promise<T>;
 
 // One message for every reason, so that a guess learns nothing.
 const INVALID_CODE = "that code is wrong, expired or already used";
@@ -27,8 +38,6 @@ const MAX_NO_ACCOUNT_EMAILS_PER_HOUR = 3;
 
 @Injectable()
 export class AuthService {
-  private readonly log = new Logger("AuthService");
-
   constructor(
     private readonly db: SystemDbService,
     private readonly otp: OtpService,
@@ -72,10 +81,41 @@ export class AuthService {
     return { challengeId };
   }
 
+  /** For phones: returns bearer tokens. */
   async completeSignup(
     dto: VerifySignupDto,
-    meta: { ipAddress?: string | null; userAgent?: string | null },
+    meta: Meta,
   ): Promise<{ userId: string } & SessionTokens> {
+    return this.signUp(dto, meta, this.issueTokens);
+  }
+
+  async completeSignin(
+    dto: VerifySigninDto,
+    meta: Meta,
+  ): Promise<{ userId: string } & SessionTokens> {
+    return this.signIn(dto, meta, this.issueTokens);
+  }
+
+  /** For browsers: `token` belongs in the session cookie and nowhere else. */
+  async completeWebSignup(
+    dto: VerifySignupDto,
+    meta: Meta,
+  ): Promise<{ userId: string; token: string }> {
+    return this.signUp(dto, meta, this.issueWebToken);
+  }
+
+  async completeWebSignin(
+    dto: VerifySigninDto,
+    meta: Meta,
+  ): Promise<{ userId: string; token: string }> {
+    return this.signIn(dto, meta, this.issueWebToken);
+  }
+
+  private async signUp<T>(
+    dto: VerifySignupDto,
+    meta: Meta,
+    issue: Issue<T>,
+  ): Promise<{ userId: string } & T> {
     const email = await this.verifyCode(dto, "signup");
     const existing = await this.db.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException(ACCOUNT_EXISTS);
@@ -122,29 +162,25 @@ export class AuthService {
         },
         tx,
       );
-      return { userId: user.id, ...(await this.issueSession(tx, user.id, user.email, meta)) };
+      return { userId: user.id, ...(await issue(tx, user, meta)) };
     });
   }
 
-  async completeSignin(
+  private async signIn<T>(
     dto: VerifySigninDto,
-    meta: { ipAddress?: string | null; userAgent?: string | null },
-  ): Promise<{ userId: string } & SessionTokens> {
+    meta: Meta,
+    issue: Issue<T>,
+  ): Promise<{ userId: string } & T> {
     const email = await this.verifyCode(dto, "signin");
     const user = await this.db.user.findUnique({ where: { email } });
     // Nobody was sent this code, so it was guessed. Say nothing more than that.
     if (!user) throw new UnauthorizedException(INVALID_CODE);
 
-    const tokens = await this.db.$transaction((tx) =>
-      this.issueSession(tx, user.id, user.email, meta),
-    );
-    return { userId: user.id, ...tokens };
+    const issued = await this.db.$transaction((tx) => issue(tx, user, meta));
+    return { userId: user.id, ...issued };
   }
 
-  async refresh(
-    refreshToken: string,
-    meta: { ipAddress?: string | null; userAgent?: string | null },
-  ): Promise<SessionTokens> {
+  async refresh(refreshToken: string, meta: Meta): Promise<SessionTokens> {
     const hash = this.jwt.hashRefreshToken(refreshToken);
     const session = await this.db.session.findUnique({ where: { refreshTokenHash: hash } });
     if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) {
@@ -156,10 +192,13 @@ export class AuthService {
     if (!user) throw new UnauthorizedException("user not found");
 
     const updated = await this.db.$transaction(async (tx) => {
-      await tx.session.update({
-        where: { id: session.id },
+      // It may have been ended since the check above: a phone that someone signs
+      // out from another device must not get a new session.
+      const { count } = await tx.session.updateMany({
+        where: { id: session.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      if (count === 0) throw new UnauthorizedException("invalid refresh token");
       return tx.session.create({
         data: {
           userId: session.userId,
@@ -209,25 +248,6 @@ export class AuthService {
     });
   }
 
-  // ─── used by AuthGuard on every signed-in request ───────────────────────
-
-  async isSessionActive(sessionId: string, userId: string): Promise<boolean> {
-    const session = await this.db.session.findUnique({ where: { id: sessionId } });
-    return session !== null && !session.revokedAt && session.userId === userId;
-  }
-
-  /** Best effort: never throws. */
-  async touchSession(sessionId: string): Promise<void> {
-    try {
-      await this.db.session.updateMany({
-        where: { id: sessionId },
-        data: { lastSeenAt: new Date() },
-      });
-    } catch (err) {
-      this.log.warn(`could not update last-seen: ${(err as Error).message}`);
-    }
-  }
-
   // ─── helpers ────────────────────────────────────────────────────────────
 
   /** The email address that the code was sent to. */
@@ -244,34 +264,51 @@ export class AuthService {
     return verified.email;
   }
 
-  private async issueSession(
-    tx: Prisma.TransactionClient,
-    userId: string,
-    email: string | null,
-    meta: { ipAddress?: string | null; userAgent?: string | null },
-  ): Promise<SessionTokens> {
+  private readonly issueTokens: Issue<SessionTokens> = async (tx, user, meta) => {
     const refresh = this.jwt.generateRefreshToken();
+    const sessionId = await this.createSession(tx, user, meta, {
+      refreshTokenHash: refresh.hash,
+      expiresAt: refresh.expiresAt,
+    });
+    return {
+      accessToken: this.jwt.signAccessToken({ sub: user.id, sid: sessionId, email: user.email }),
+      refreshToken: refresh.token,
+      accessTtlSeconds: this.jwt.accessTtl,
+    };
+  };
+
+  private readonly issueWebToken: Issue<{ token: string }> = async (tx, user, meta) => {
+    const token = randomBytes(32).toString("base64url");
+    await this.createSession(tx, user, meta, {
+      webTokenHash: sha256(token),
+      expiresAt: webSessionExpiry(),
+    });
+    return { token };
+  };
+
+  private async createSession(
+    tx: Prisma.TransactionClient,
+    user: Account,
+    meta: Meta,
+    token:
+      | { refreshTokenHash: string; expiresAt: Date }
+      | { webTokenHash: string; expiresAt: Date },
+  ): Promise<string> {
     const session = await tx.session.create({
       data: {
-        userId,
-        refreshTokenHash: refresh.hash,
+        userId: user.id,
+        ...token,
         deviceLabel: meta.userAgent?.slice(0, 100) ?? null,
         ipAddress: meta.ipAddress ?? null,
         userAgent: meta.userAgent ?? null,
-        expiresAt: refresh.expiresAt,
       },
-    });
-    const accessToken = this.jwt.signAccessToken({
-      sub: userId,
-      sid: session.id,
-      email,
     });
     await this.audit.write(
       {
         eventType: "auth.signed_in",
         subjectId: session.id,
-        actorUserId: userId,
-        targetUserId: userId,
+        actorUserId: user.id,
+        targetUserId: user.id,
         fromState: null,
         toState: "active",
         metadata: {},
@@ -281,11 +318,7 @@ export class AuthService {
       },
       tx,
     );
-    return {
-      accessToken,
-      refreshToken: refresh.token,
-      accessTtlSeconds: this.jwt.accessTtl,
-    };
+    return session.id;
   }
 }
 

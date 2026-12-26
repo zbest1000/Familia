@@ -1,21 +1,25 @@
 import { ConfigService } from "@nestjs/config";
 import helmet from "helmet";
 
+import { secretSetting } from "./common/environment";
 import { ZodExceptionFilter } from "./common/exceptions.filter";
+import { webOrigins } from "./common/web-origins";
+import { trustWebProxy } from "./common/web-proxy";
 
 import type { INestApplication } from "@nestjs/common";
+import type { NextFunction, Request, Response } from "express";
 
 // HTTP setup shared by main.ts and the test app, so tests see the same headers
 // and error responses as production.
-export function configureApp(app: INestApplication, corsOrigins: string[]): void {
-  app
-    .getHttpAdapter()
-    .getInstance()
-    .set("trust proxy", trustedProxyHops(app.get(ConfigService)));
+export function configureApp(app: INestApplication): void {
+  const config = app.get(ConfigService);
+  app.getHttpAdapter().getInstance().set("trust proxy", trustedProxyHops(config));
+  app.use(trustWebProxy(secretSetting(config, "WEB_PROXY_SECRET")));
   app.use(helmet());
+  app.use(keepNoCopies);
   app.useGlobalFilters(new ZodExceptionFilter());
   app.enableCors({
-    origin: corsOrigins,
+    origin: webOrigins(config),
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
     credentials: false,
@@ -23,10 +27,19 @@ export function configureApp(app: INestApplication, corsOrigins: string[]): void
   });
 }
 
+/** Responses hold health data, so no browser or proxy may store them. */
+function keepNoCopies(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+}
+
 /**
  * How many proxies in front of the app may say who the client is, through
  * X-Forwarded-For. With 0, the default, the header is ignored: otherwise anyone
  * could avoid the rate limit by making up an address for each request.
+ *
+ * This counts the way that phones take. Do not count the web server: see
+ * common/web-proxy.ts.
  */
 function trustedProxyHops(config: ConfigService): number {
   const value = config.get<string>("TRUSTED_PROXY_HOPS") || "0";

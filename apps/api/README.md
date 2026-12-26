@@ -21,14 +21,21 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 - Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
 - Call file storage, queues and email outside `run`.
 
+## Sessions
+
+- Phones send bearer tokens. Browsers send the `__Host-session` cookie, which `/web/auth/*` sets. A request with both is refused, and neither kind of token works in place of the other.
+- A web session ends 30 days after its last use. The API keeps that time. The cookie itself has no lifetime.
+- `AuthGuard` runs `CsrfGuard` for every change made with the cookie: it needs `X-Requested-With: familia` and an `Origin` from `WEB_ORIGINS`. A route that takes the cookie without `AuthGuard` must use `CsrfGuard` itself.
+- The web server forwards only the routes listed in `apps/web/src/lib/api-proxy.ts`. Add a new route there if the website needs it.
+
 ## Sign-in codes and logs
 
 - No log line may contain an email address, code, token, email body or health content. The same goes for audit metadata. `tests/logging.test.ts` checks the main flows.
 - `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
-- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, a real `JWT_SECRET` and an `OTP_SECRET` of at least 32 characters. See `.env.example`.
+- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs working email settings, `WEB_ORIGINS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each. See `.env.example`.
 - Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
 - After 30 wrong guesses for one address in a day, its codes have 12 characters instead of eight digits. No response may show this.
-- `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
+- `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
 - `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
 
 ## Resilience contract

@@ -3,16 +3,14 @@
 import { t } from "@familia/copy";
 import { isCurrent, isDenied } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { api, clearSession, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 import { RecordMarks } from "@/lib/record-marks";
 
 import type { Condition, Medication } from "@familia/domain";
 
 export default function HealthPage() {
-  const router = useRouter();
   const [meds, setMeds] = useState<Medication[] | null>(null);
   const [conditions, setConditions] = useState<Condition[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,23 +26,16 @@ export default function HealthPage() {
   const [condSeverity, setCondSeverity] = useState<"mild" | "moderate" | "severe">("mild");
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace("/signin");
-      return;
-    }
     void refresh();
-  }, [router]);
+  }, []);
 
   async function refresh() {
     try {
       const [m, c] = await Promise.all([api.listMedications(), api.listConditions()]);
       setMeds(m);
       setConditions(c);
-    } catch (err) {
-      if ((err as { response?: { status?: number } } | undefined)?.response?.status === 401) {
-        clearSession();
-        router.replace("/signin");
-      } else setError("Couldn't load your records.");
+    } catch {
+      setError("Couldn't load your records.");
     }
   }
 

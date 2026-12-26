@@ -19,6 +19,22 @@ The FAMILIA web app — Next.js 15 (App Router), React 19, Tailwind, Radix.
 - App pages degrade gracefully when API is unreachable: shells render, data sections show "we'll catch up" copy. (Implementation lands in Sprint 1.)
 - All sensitive surfaces (sharing, alerts, audit) are server-component-friendly so we never leak data via client hydration of pre-fetched state.
 
+## API and sessions
+
+- Pages call this site's own `/api`, and `src/app/api/[...path]/route.ts` forwards the routes listed in `src/lib/api-proxy.ts`. The browser never learns the API's address.
+- `API_INTERNAL_URL`, `WEB_PROXY_SECRET` and `TRUSTED_PROXY_HOPS` are read when the server starts, so one build works everywhere. Production does not start if one is missing or wrong. See `.env.example`.
+- The session is an HttpOnly cookie. Keep nothing about it in browser storage. `RequireSession` guards every page under `(app)` and handles sessions that end, so pages need no 401 handling.
+- The cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but Safari does not: use another browser for local work.
+
+## Browser tests
+
+```bash
+pnpm turbo run build --filter=@familia/api --filter=@familia/web
+pnpm --filter @familia/web test:e2e
+```
+
+They run the real API and the production build, and need Postgres and Redis.
+
 ## Local
 
 ```bash

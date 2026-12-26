@@ -17,6 +17,18 @@ export type SessionTokens = {
   accessTtlSeconds: number;
 };
 
+/** One place where the user is signed in. */
+export type SessionSummary = {
+  id: string;
+  kind: "web" | "app";
+  browser: string | null;
+  system: string | null;
+  signedInAt: string;
+  lastSeenAt: string;
+  /** The session that asked for the list. */
+  current: boolean;
+};
+
 export type SignupVerifyInput = {
   challengeId: string;
   code: string;
@@ -35,6 +47,13 @@ export type FamiliaClientOptions = {
   baseUrl: string;
   /** Provider for the current bearer token (callable so we read latest). */
   getAuthToken?: () => string | null;
+  /** Sent with every request. */
+  headers?: Record<string, string>;
+  /**
+   * Called for each 401 response. `sessionEnded` is true if a web session was
+   * revoked or expired, and false if there was none.
+   */
+  onUnauthorized?: (why: { sessionEnded: boolean }) => void;
   /** For tests / instrumentation. */
   fetch?: typeof fetch;
   /** Idempotency key generator for write endpoints. */
@@ -69,8 +88,15 @@ export class FamiliaClient {
             }
           },
         ],
+        afterResponse: [
+          async (_request, _options, response) => {
+            if (response.status !== 401 || !opts.onUnauthorized) return;
+            opts.onUnauthorized({ sessionEnded: (await errorCode(response)) === "session_ended" });
+          },
+        ],
       },
     };
+    if (opts.headers) kyOptions.headers = opts.headers;
     if (opts.fetch) kyOptions.fetch = opts.fetch;
     this.http = ky.create(kyOptions);
   }
@@ -103,6 +129,28 @@ export class FamiliaClient {
 
   async signout(): Promise<void> {
     await this.http.delete("auth/signout");
+  }
+
+  // ---- Web sign-in: the session is an HttpOnly cookie, so no token is returned ----
+  async webVerifySignup(input: SignupVerifyInput): Promise<{ userId: string }> {
+    return this.http.post("web/auth/signup/verify", { json: withPlainCode(input) }).json();
+  }
+
+  async webVerifySignin(input: SigninVerifyInput): Promise<{ userId: string }> {
+    return this.http.post("web/auth/signin/verify", { json: withPlainCode(input) }).json();
+  }
+
+  async webSignout(): Promise<void> {
+    await this.http.delete("web/auth/session");
+  }
+
+  // ---- Sessions: web and phones ----
+  async listSessions(): Promise<SessionSummary[]> {
+    return this.http.get("auth/sessions").json();
+  }
+
+  async revokeSession(id: string): Promise<void> {
+    await this.http.delete(`auth/sessions/${id}`);
   }
 
   // ---- Users ----
@@ -402,13 +450,29 @@ export class FamiliaClient {
 
 /** True if a sign-in or sign-up code could not be emailed, so none will arrive. */
 export async function isEmailUnavailable(err: unknown): Promise<boolean> {
-  if (!(err instanceof HTTPError) || err.response.status !== 503) return false;
+  return hasStatus(err, 503) && (await errorCode(err.response)) === "email_unavailable";
+}
+
+/** True if a request failed because nobody is signed in. */
+export function isUnauthorized(err: unknown): boolean {
+  return hasStatus(err, 401);
+}
+
+/** True if a request failed because the thing does not exist, or not any more. */
+export function isNotFound(err: unknown): boolean {
+  return hasStatus(err, 404);
+}
+
+function hasStatus(err: unknown, status: number): err is HTTPError {
+  return err instanceof HTTPError && err.response.status === status;
+}
+
+/** The API's `error` code, or undefined if something else answered, such as a load balancer. */
+async function errorCode(response: Response): Promise<unknown> {
   try {
-    const body = (await err.response.clone().json()) as { error?: unknown } | null;
-    return body?.error === "email_unavailable";
+    return ((await response.clone().json()) as { error?: unknown } | null)?.error;
   } catch {
-    // A 503 from something else, such as the load balancer.
-    return false;
+    return undefined;
   }
 }
 

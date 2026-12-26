@@ -1,10 +1,9 @@
 "use client";
 
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { api, clearSession, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 type Relationship = Awaited<ReturnType<typeof api.listRelationships>>[number];
 
@@ -37,7 +36,6 @@ const PRESETS = [
 ];
 
 export default function FamilyPage() {
-  const router = useRouter();
   const [relationships, setRelationships] = useState<Relationship[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,25 +57,15 @@ export default function FamilyPage() {
   const [alertResult, setAlertResult] = useState<{ variantKey: string; text: string } | null>(null);
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace("/signin");
-      return;
-    }
     void refresh();
-  }, [router]);
+  }, []);
 
   async function refresh() {
     try {
       const rels = await api.listRelationships();
       setRelationships(rels);
-    } catch (err) {
-      const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
-      if (status === 401) {
-        clearSession();
-        router.replace("/signin");
-      } else {
-        setError("Couldn't load relationships.");
-      }
+    } catch {
+      setError("Couldn't load relationships.");
     }
   }
 

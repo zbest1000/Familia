@@ -1,13 +1,11 @@
 "use client";
 
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { api, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 export default function PacketPage() {
-  const router = useRouter();
   const [reason, setReason] = useState("");
   const [includeMedications, setIncludeMeds] = useState(true);
   const [includeConditions, setIncludeConditions] = useState(true);
@@ -15,11 +13,6 @@ export default function PacketPage() {
   const [includeRecentEncounters, setIncludeRecentEncounters] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (typeof window !== "undefined" && !getAccessToken()) {
-    router.replace("/signin");
-    return null;
-  }
 
   async function onGenerate(e: FormEvent) {
     e.preventDefault();

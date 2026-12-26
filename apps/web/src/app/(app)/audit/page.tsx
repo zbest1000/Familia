@@ -2,15 +2,13 @@
 
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { api, clearSession, getAccessToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 type AuditItem = Awaited<ReturnType<typeof api.listAudit>>["items"][number];
 
 export default function AuditPage() {
-  const router = useRouter();
   const [scope, setScope] = useState<"mine" | "by_me">("mine");
   const [items, setItems] = useState<AuditItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -19,14 +17,10 @@ export default function AuditPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      router.replace("/signin");
-      return;
-    }
     setItems(null);
     setCursor(null);
     void load(undefined, scope);
-  }, [scope, router]);
+  }, [scope]);
 
   async function load(c: string | undefined, s: "mine" | "by_me") {
     setBusy(true);
@@ -35,11 +29,8 @@ export default function AuditPage() {
       setItems((prev) => (prev && c ? [...prev, ...res.items] : res.items));
       setCursor(res.nextCursor);
       setHasMore(Boolean(res.nextCursor));
-    } catch (err) {
-      if ((err as { response?: { status?: number } } | undefined)?.response?.status === 401) {
-        clearSession();
-        router.replace("/signin");
-      } else setError("Couldn't load audit log.");
+    } catch {
+      setError("Couldn't load audit log.");
     } finally {
       setBusy(false);
     }

@@ -7,15 +7,10 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
-import { api, setSession } from "@/lib/api";
+import { api } from "@/lib/api";
+import { safeNext } from "@/lib/safe-next";
 
 type Mode = "email" | "code";
-
-function safeNext(raw: string | null): string {
-  // Only allow same-origin paths starting with '/' to avoid open-redirect.
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/home";
-  return raw;
-}
 
 export default function SignInPage() {
   return (
@@ -61,12 +56,7 @@ function SignInForm() {
     setError(null);
     setBusy(true);
     try {
-      const res = await api.verifySignin({ challengeId, code });
-      setSession({
-        userId: res.userId,
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
-      });
+      await api.webVerifySignin({ challengeId, code });
       router.push(next);
     } catch {
       setError("That code didn't work. Try again, or request a new one.");
@@ -81,6 +71,12 @@ function SignInForm() {
       <Text emphasis="secondary" className="mt-2">
         Enter the email you used to sign up. We&apos;ll send a one-time code.
       </Text>
+
+      {searchParams.get("reason") === "signed-out" ? (
+        <Card role="status" className="mt-6">
+          <Text>{t("en", "auth.signedOut")}</Text>
+        </Card>
+      ) : null}
 
       <Card className="mt-8">
         {mode === "email" ? (

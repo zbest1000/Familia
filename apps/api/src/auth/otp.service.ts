@@ -1,12 +1,12 @@
 // One-time codes for sign-up and sign-in. Never log a code or an email address.
 
-import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { SIGN_IN_CODE_ALPHABET } from "@familia/domain";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
-import { mustBeSafe } from "../common/environment";
+import { secretSetting } from "../common/environment";
 import { SystemDbService } from "../common/system-db.service";
 
 import type { Prisma } from "@prisma/client";
@@ -20,8 +20,6 @@ const MAX_ATTEMPTS = 5; // for each code
 const MAX_SHORT_CODE_GUESSES_PER_DAY = 30;
 const LONG_CODE_LENGTH = 12;
 
-const MIN_SECRET_LENGTH = 32;
-
 type Purpose = "signup" | "signin";
 
 @Injectable()
@@ -34,14 +32,8 @@ export class OtpService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    const secret = this.config.get<string>("OTP_SECRET", "");
-    if (mustBeSafe(this.config) && secret.length < MIN_SECRET_LENGTH) {
-      throw new Error(
-        `Refusing to start: OTP_SECRET must have at least ${MIN_SECRET_LENGTH} characters`,
-      );
-    }
     // In development without one, codes work until this process restarts.
-    this.secret = secret || randomBytes(32).toString("hex");
+    this.secret = secretSetting(this.config, "OTP_SECRET");
   }
 
   /**

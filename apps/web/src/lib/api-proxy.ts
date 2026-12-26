@@ -1,0 +1,90 @@
+// Settings and rules for forwarding /api/* to the API. Server only: nothing here
+// may be imported by a page. The forwarding itself is in app/api/[...path].
+
+/**
+ * Where middleware.ts puts the X-Forwarded-For that a request arrived with.
+ * It always replaces or removes this header, so a visitor cannot set it.
+ */
+export const ARRIVED_WITH_HEADER = "x-familia-arrived-with";
+
+const MIN_SECRET_LENGTH = 32;
+
+export type ProxySettings = {
+  /** The API's own address, such as http://familia-api. */
+  apiUrl: string;
+  /** Proves to the API that the visitor's address comes from this server. */
+  secret: string;
+  /** How many proxies in front of this server set X-Forwarded-For. */
+  trustedHops: number;
+};
+
+/**
+ * Read when the server runs, never when it is built, so that one build works in
+ * every environment. check-settings.ts calls this at startup.
+ */
+export function proxySettings(env: NodeJS.ProcessEnv = process.env): ProxySettings {
+  const development = env.NODE_ENV === "development";
+  const apiUrl = env.API_INTERNAL_URL || (development ? "http://localhost:3000" : "");
+  if (!URL.canParse(apiUrl) || !/^https?:$/.test(new URL(apiUrl).protocol)) {
+    throw new Error("Refusing to start: API_INTERNAL_URL must be the API's address");
+  }
+  const secret = env.WEB_PROXY_SECRET ?? "";
+  if (!development && secret.length < MIN_SECRET_LENGTH) {
+    throw new Error(
+      `Refusing to start: WEB_PROXY_SECRET must have at least ${MIN_SECRET_LENGTH} characters`,
+    );
+  }
+  const hops = env.TRUSTED_PROXY_HOPS || "0";
+  if (!/^\d+$/.test(hops)) {
+    throw new Error("Refusing to start: TRUSTED_PROXY_HOPS must be a whole number");
+  }
+  return { apiUrl: apiUrl.replace(/\/+$/, ""), secret, trustedHops: Number(hops) };
+}
+
+/**
+ * What the website uses. Everything else is 404, so that a new or internal route
+ * is not public here until someone adds it. In particular, never add:
+ *   - health, health/live, health/ready and health/startup, for monitoring;
+ *   - auth/signup/verify, auth/signin/verify and auth/refresh, which return
+ *     tokens. Browsers use web/auth, which sets a cookie.
+ */
+const ALLOWED = [
+  "audit",
+  "auth/sessions",
+  "auth/signin/start",
+  "auth/signup/start",
+  "exports",
+  "family",
+  "health/check-ins",
+  "health/conditions",
+  "health/medications",
+  "users",
+  "vault",
+  "wearables",
+  "web/auth",
+];
+
+/** The API's path for a request to /api/*, or null if it may not be forwarded. */
+export function apiPath(pathname: string): string | null {
+  // Plain segments only. With no dots, percent signs or empty segments, every
+  // server reads the path the same way and it cannot climb out.
+  const path = /^\/api(\/[A-Za-z0-9_/-]+)$/.exec(pathname)?.[1];
+  if (!path || path.includes("//")) return null;
+  return ALLOWED.some((allowed) => `${path}/`.startsWith(`/${allowed}/`)) ? path : null;
+}
+
+/**
+ * The visitor's address: the one that the furthest trusted proxy saw. Each proxy
+ * adds the address it saw to the end of X-Forwarded-For, so entries further to
+ * the left are only claims. With no proxy it is the connection's own address.
+ */
+export function visitorAddress(
+  arrivedWith: string | null,
+  connection: string | null,
+  trustedHops: number,
+): string | null {
+  const chain = [...(arrivedWith ?? "").split(","), connection ?? ""]
+    .map((address) => address.trim())
+    .filter(Boolean);
+  return chain[Math.max(0, chain.length - 1 - trustedHops)] ?? null;
+}

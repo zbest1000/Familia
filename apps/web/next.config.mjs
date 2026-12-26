@@ -21,6 +21,11 @@ const nextConfig = {
     "@familia/tokens",
     "@familia/ui-web",
   ],
+  experimental: {
+    // For src/middleware.ts, which holds a copy of each /api request. A vault
+    // document may have 25 MB, plus the form around it.
+    middlewareClientMaxBodySize: "26mb",
+  },
   async headers() {
     return [
       {

@@ -40,12 +40,14 @@ model AuthChallenge {
   @@index([email, createdAt])
 }
 
-// One row per active sign-in. Refresh token is stored hashed (sha256).
+// One row per sign-in. Has exactly one of two tokens, stored hashed (sha256):
+// a phone's refresh token, or a browser's session cookie.
 model Session {
   id               String    @id @default(uuid())
   userId           String
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshTokenHash String    @unique
+  refreshTokenHash String?   @unique
+  webTokenHash     String?   @unique
   deviceLabel      String?
   ipAddress        String?
   userAgent        String?
