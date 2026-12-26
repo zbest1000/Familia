@@ -235,12 +235,20 @@ New shared package `packages/checkups`: rules and the schedule function, with no
 
 The owner pointed to [HL7 FHIR](https://hl7.org/fhir/), the standard hospitals use to exchange health records. Part 1 keeps its own Postgres tables and does not run a FHIR server **[call]**: the app needs things FHIR does not aim to cover simply, such as reminders and screening answers. Instead, every clinical record is built so it converts to and from FHIR without loss.
 
-- **Version [call]:** FHIR R4 with the US Core profiles, version 6.1.0 or later, because US certification rules for [patient-access connections](https://healthit.gov/test-method/standardized-api-patient-and-population-services) reference them. Confirm the required version when part 2 starts. The mapping lives in one shared package so a later version can be added beside it.
+- **Version [call]:** FHIR R4 with the US Core profiles. R5 is the newest FHIR release, but US Core (9.0.0 is current) is still based on R4, and US certification rules for [patient-access connections](https://healthit.gov/test-method/standardized-api-patient-and-population-services) reference US Core 6.1.0. Hospitals will be on different US Core versions, so import must accept more than one. The mapping lives in one shared package so a later version can be added beside it.
 - **Every clinical record stores:** an optional standard code and its code system (SNOMED CT or ICD-10 for conditions, RxNorm for medications, LOINC for results, CVX for vaccines), where it came from, the source system's record ID, and when it was last updated there. In part 1 users type plain names and codes stay empty unless known. No licensed code set is needed.
 - **Imported and user-entered data stay distinguishable**, and an import in part 2 never silently overwrites what the user typed.
 - **Export** is a FHIR R4 bundle, checked in automated tests with a FHIR validator.
 
-**Part 2 candidate, not a part 1 dependency:** the owner suggested [Fasten Health](https://www.fastenhealth.com/). Its paid Fasten Connect service returns patient records from many US health systems in FHIR format, so one integration could replace many. Its separate open-source app does not connect to hospitals itself and must not be copied into this product without a licence review. Pricing, agreements, coverage and alternatives are compared in the part 2 design.
+**Record import (part 2) direction.** Not a part 1 dependency. The owner supplied the candidates; their claims below are not yet verified.
+
+| Route                             | Candidates                                  | Fit                                                                                                                                         |
+| --------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Aggregator with patient consent   | Fasten Connect, Flexpa                      | **Start here [call].** One connection covers many hospitals. Flexpa also lists health plans, which could later fill in insurance and claims |
+| Network lookup by patient details | Particle Health, GetPatientRecords          | Second choice. Confirm that a consumer app may use them; GetPatientRecords returns CDA, CCD and PDF, not FHIR                               |
+| Direct to each records vendor     | Epic, Oracle Health, athenahealth, Veradigm | Later, for high-volume vendors if aggregator fees justify the extra upkeep                                                                  |
+
+Import sits behind one internal interface so the provider can change without touching the rest of the app. The part 2 design compares price, coverage, agreements, data use, retention and deletion, using a developer sandbox. Fasten's separate open-source app is GPL-3.0, cannot connect to hospitals itself, and must not be copied into this product without a licence review.
 
 | Our record                     | FHIR resource                                                  |
 | ------------------------------ | -------------------------------------------------------------- |
@@ -253,6 +261,9 @@ The owner pointed to [HL7 FHIR](https://hl7.org/fhir/), the standard hospitals u
 | Planned visit                  | Appointment                                                    |
 | Result                         | Observation, grouped by DiagnosticReport                       |
 | Document                       | DocumentReference                                              |
+| Family history                 | FamilyMemberHistory                                            |
+| Smoking, height, weight        | Observation                                                    |
+| Where a record came from       | Provenance                                                     |
 | Completed checkup              | Procedure or Observation, depending on type                    |
 | Care team member               | Practitioner, Organization and CareTeam                        |
 | Insurance plan                 | Coverage                                                       |
