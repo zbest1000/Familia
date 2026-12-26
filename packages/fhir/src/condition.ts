@@ -1,5 +1,5 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
-import { disagree, namesOtherSeverity, reviewWords } from "./doubt.js";
+import { disagree, namesOtherSeverity } from "./doubt.js";
 import {
   SNOMED,
   UNKNOWN_CODING,
@@ -10,14 +10,13 @@ import {
   fromCodedConcept,
   fromMeta,
   fromNotes,
-  isUnknownCoding,
   patientReference,
   toCode,
   toCodedConcept,
   toMeta,
   toNotes,
 } from "./elements.js";
-import { REBUILD_REF, findLosses, reportLoss } from "./losses.js";
+import { REBUILD_REF, findLosses, reportLoss, reviewWords, textsIn } from "./losses.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -175,12 +174,14 @@ function reviewSeverity(
   kept: Condition["severity"],
 ): void {
   if (!severity || !kept) return;
-  const isOther = (words: string | undefined) =>
-    words !== undefined && (namesOtherSeverity(words, kept) || disagree(words, kept));
-  if (isOther(severity.text)) reportLoss(losses, "Condition.severity.text", "needs_review");
+  for (const { path, text } of textsIn("Condition.severity", severity)) {
+    if (namesOtherSeverity(text, kept) || disagree(text, kept)) {
+      reportLoss(losses, path, "needs_review");
+    }
+  }
   severity.coding?.forEach((coding, i) => {
     const other = coding.system === SNOMED && fromCode(SEVERITY_FROM_CODE, coding.code);
-    if ((other && other !== kept) || (!isUnknownCoding(coding) && isOther(coding.display))) {
+    if (other && other !== kept) {
       reportLoss(losses, `Condition.severity.coding[${i}]`, "needs_review");
     }
   });

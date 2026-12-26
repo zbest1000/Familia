@@ -1,188 +1,128 @@
 // Whether words beside a code or a name deny it, doubt it or name something
 // else. English only: a denial in another language is not noticed.
+//
+// The rule is blunt on purpose. Asking a person too often is acceptable, and
+// missing a denial is not, so think twice before adding an exception.
 
-import { cleanText, conceptText, inPlainWords, isUnknownCoding } from "./elements.js";
-import { reportLoss } from "./losses.js";
+import { inPlainWords } from "./elements.js";
 
-import type { MappingLoss } from "./losses.js";
-import type { CodeableConcept } from "fhir/r4";
+// Whole words.
+const MARKERS =
+  "no|not|non|none|nil|never|nor|neither|cannot|without|lack of|absent|absence|free of|" +
+  "free from|negative|neg|deny|denies|denied|denying|exclude|excludes|excluded|excluding|rule out|" +
+  "rules out|ruled out|ruling out|refuted|disproved|disproven|misdiagnosed|query|queried|?|" +
+  "questionable|questioned|doubt|doubted|doubtful|possible|possibly|probable|probably|presumed|" +
+  "likely|unlikely|suspect|suspected|suspicion|uncertain|unsure|unclear|unconfirmed|maybe|may be|" +
+  "may have|might|could be|provisional|differential|history|hx|fh|fhx|risk of|" +
+  "risk for|at risk|exposure to|exposed to|screening|screen for";
+const MARKER_LIST = MARKERS.split("|");
 
-// In all lists below, words are spelled as toTokens leaves them.
-
-// Parts of published names that say nothing about whether the patient has it.
-const NEUTRAL = [
-  "not otherwise specified",
-  "not elsewhere classified",
-  "not classified elsewhere",
-  "not further specified",
-  "not specified",
-  // "Contact with and (suspected) exposure to ..." in ICD-10-CM.
-  "suspected exposure",
-  "suspected , exposure",
-  // A brand name.
-  "no spa",
-];
-
-// These limit a name instead of denying it: "Migraine without aura". They
-// matter only when the other name says the opposite. Any other "no" or "not"
-// is taken as a denial, because missing one is worse than asking too often.
-const LIMITS = [
-  "without",
-  "with no",
-  "not intractable",
-  "not having",
-  "not in remission",
-  "not delivered",
-  "not due",
-  "not caused",
-  "not requiring",
-  "not resulting",
-  "not associated",
-  "not involving",
-  "not affecting",
-];
-
-/** Two names agree only if each kind occurs equally often in both. */
-const DOUBTS = [
-  ["no", "not", "none", "never", "cannot", "deny", "denies", "denied", "negative for"],
-  ["no longer"],
-  [
-    "rule out",
-    "rules out",
-    "ruled out",
-    "ruling out",
-    "excluded",
-    "refuted",
-    "disproved",
-    "disproven",
-  ],
-  [
-    "suspected",
-    "suspicion",
-    "possible",
-    "possibly",
-    "probable",
-    "probably",
-    "presumed",
-    "query",
-    "questionable",
-    "questioned",
-    "doubted",
-    "doubtful",
-    "likely",
-    "unlikely",
-    "unconfirmed",
-  ],
-];
-
-const STARTS_SCOPE = new Set(["no", "not", "never", "without", "denies", "denied"]);
-const FILLERS = new Set(
-  "a an and any as evidence for had has have having history in known mention of or the to with".split(
-    " ",
-  ),
-);
-
-/** Lower-case words, with a comma where the text has a break. */
-function toTokens(text: string): string {
-  const plain = text
+/** Lower-case words between spaces. A question mark is a word, and so is a comma for each break. */
+function toWords(text: string): string {
+  const words = text
+    .normalize("NFKC")
     .toLowerCase()
+    .replaceAll("؟", "?")
+    .replace(/\bn\.?k\.?a\b/g, "no known allergy")
+    .replace(/\bn\.?k\.?d\.?a\b/g, "no known drug allergy")
+    .replace(/\bn\.?k\.?f\.?a\b/g, "no known food allergy")
     .replace(/n['’]t\b/g, " not")
     .replace(/\br\/o\b/g, "rule out")
-    .replace(/\bw\/o\b|\babsence of\b|\bfree of\b/g, "without")
-    .replace(/\bno\.? (?=\d)/g, "number ")
-    .replace(/\bnkd?a\b/g, "no known allergy")
-    .replace(/[,;:()[\]–—]| - /g, " , ")
-    .replace(/[^\p{L}\p{N},]+/gu, " ");
-  return NEUTRAL.reduce((rest, words) => rest.replaceAll(` ${words} `, " "), ` ${plain} `);
+    .replace(/\bh\/o\b/g, "history of")
+    .replace(/\bw\/o\b/g, "without")
+    .replace(/[,;:()[\]–—\n]| - /g, " , ")
+    .replace(/\?/g, " ? ")
+    .replace(/[^\p{L}\p{N},?]+/gu, " ");
+  return ` ${words} `.replace(/ +/g, " ");
 }
 
-function countOf(tokens: string, words: readonly string[]): number {
-  return words.reduce((sum, word) => sum + tokens.split(` ${word} `).length - 1, 0);
-}
+const hasMarker = (words: string) => MARKER_LIST.some((marker) => words.includes(` ${marker} `));
 
-/** The words a name denies or leaves out, and the ones it affirms. */
-function splitByScope(tokens: string): { denied: string[]; affirmed: string[] } {
-  const denied: string[] = [];
-  const affirmed: string[] = [];
-  let isDenied = false;
-  let isNextDenied = false;
-  for (const word of tokens.split(" ").filter(Boolean)) {
-    if (word === ",") {
-      isDenied = false;
-    } else if (STARTS_SCOPE.has(word)) {
-      isDenied = true;
-    } else if (word === "non") {
-      isNextDenied = true;
-      continue;
-    } else if (word.startsWith("non") && word.length > 6) {
-      denied.push(word.slice(3));
-    } else if (!FILLERS.has(word)) {
-      (isDenied || isNextDenied ? denied : affirmed).push(word);
-    }
-    isNextDenied = false;
-  }
-  return { denied, affirmed };
-}
-
-/** The same word, or another ending of it: "diabetes" and "diabetic". */
-function isSameWord(a: string, b: string): boolean {
-  if (a === b) return true;
-  let shared = 0;
-  while (shared < a.length && a.at(shared) === b.at(shared)) shared += 1;
-  return shared >= 4 && a.length - shared <= 3 && b.length - shared <= 3;
-}
-
-const has = (words: string[], word: string) => words.some((other) => isSameWord(word, other));
-
-function deniesPartOf(
-  one: ReturnType<typeof splitByScope>,
-  other: ReturnType<typeof splitByScope>,
+/**
+ * Whether the text beside a code contradicts it or casts doubt on it: it names
+ * one of the known values other than its own, says no, or asks a question.
+ */
+export function castsDoubt(
+  text: string | undefined,
+  own: readonly string[],
+  known: readonly string[],
 ): boolean {
-  return one.denied.some((word) => !has(one.affirmed, word) && has(other.affirmed, word));
+  const spaced = (value: string) => ` ${inPlainWords(value)} `;
+  const rest = own.reduce(
+    (words, name) => words.replaceAll(spaced(name), "  "),
+    toWords(text ?? ""),
+  );
+  return (
+    hasMarker(rest) || known.some((name) => !own.includes(name) && rest.includes(spaced(name)))
+  );
 }
 
-const isQuestion = (text: string) => ["?", "？", "؟"].some((mark) => text.includes(mark));
+/** A name without the parts that say nothing about whether the patient has it. */
+function toName(text: string): string {
+  const words = toWords(
+    text
+      .toLowerCase()
+      // SNOMED CT ends its names with the kind of thing they are.
+      .replace(/ \((disorder|finding|situation|procedure|product|substance|event)\)$/, "")
+      // "Non-Hodgkin" is one word. A "non" on its own is a denial.
+      .replace(/\bnon[-‐‑](?=\p{L})/gu, "non")
+      .replace(/\bno\. ?(?=\d)/g, " "),
+  );
+  const neutral = "not otherwise specified|not elsewhere classified|nos|nec|unspecified".split("|");
+  return neutral.reduce((rest, phrase) => rest.replaceAll(` ${phrase} `, " "), words);
+}
 
-/** Whether one of two names denies or doubts what the other one says. */
-export function disagree(one: string, other: string): boolean {
-  if (isQuestion(one) !== isQuestion(other)) return true;
-  const [a, b] = [toTokens(one), toTokens(other)];
-  // A limit is taken out before counting, so that its "no" or "not" is not a denial.
-  const withoutLimits = (tokens: string) =>
-    LIMITS.reduce((rest, words) => rest.replaceAll(` ${words} `, " "), tokens);
-  const [x, y] = [withoutLimits(a), withoutLimits(b)];
-  if (DOUBTS.some((words) => countOf(x, words) !== countOf(y, words))) return true;
-  const [scopeA, scopeB] = [splitByScope(a), splitByScope(b)];
-  return deniesPartOf(scopeA, scopeB) || deniesPartOf(scopeB, scopeA);
+/** For comparing: without short words and breaks, and "allergies" as "allergy". */
+function contentOf(words: string): string[] {
+  const fillers = ["a", "an", "and", "in", "of", "or", "the", "to", "with", ","];
+  return words
+    .split(" ")
+    .filter((word) => word && !fillers.includes(word))
+    .map((word) => word.replace(/ies$/, "y").replace(/(?<=[^s]{3})s$/, ""));
 }
 
 /**
- * Asks for a review of each text in the concept that disagrees with the name
- * the record keeps. An empty name means that the record keeps none.
+ * Takes out "without ..." or "with no ..." up to the next break, if it only
+ * limits what the other name says too: "Type 2 diabetes mellitus without
+ * complications" beside "Type 2 diabetes".
  */
-export function reviewWords(
-  losses: MappingLoss[],
-  path: string,
-  concept: CodeableConcept | undefined,
-  name: string | null = conceptText(concept),
-): void {
-  const texts: Array<[string, string | undefined]> = [
-    [`${path}.text`, concept?.text],
-    ...(concept?.coding ?? []).map((coding, i): [string, string | undefined] => [
-      `${path}.coding[${i}].display`,
-      isUnknownCoding(coding) ? undefined : coding.display,
-    ]),
-  ];
-  for (const [textPath, value] of texts) {
-    const text = cleanText(value);
-    if (text && disagree(text, name ?? "")) reportLoss(losses, textPath, "needs_review");
-  }
+function dropLimit(words: string, other: string): string {
+  const [head = "", tail, ...more] = words.replace(" with no ", " without ").split(" without ");
+  if (tail === undefined || more.length > 0) return words;
+  const [limit = "", ...rest] = ` ${tail}`.split(" , ");
+  const [term, limits, others] = [contentOf(head), contentOf(limit), contentOf(other)];
+  const isLimit =
+    limits.length > 0 &&
+    others.length > 0 &&
+    others.every((word) => term.includes(word) && !limits.includes(word)) &&
+    !hasMarker(`${limit} `);
+  return isLimit ? `${head} , ${rest.join(" , ")} ` : words;
 }
 
-const SEVERITY_WORDS = ["mild", "moderate", "severe", "critical", "fatal", "life threatening"];
+/**
+ * Whether two names that differ cannot be trusted to agree, because one of them
+ * denies or doubts something. If both do, they may still mean different things:
+ * "Not controlled diabetes" and "Not diabetes".
+ */
+export function disagree(one: string, other: string): boolean {
+  const [a, b] = [toName(one), toName(other)];
+  if (contentOf(a).join(" ") === contentOf(b).join(" ")) return false;
+  return hasMarker(dropLimit(a, b)) || hasMarker(dropLimit(b, a));
+}
+
+// "Beyond" is worse than any severity we can keep, so it never agrees.
+const SEVERITY_WORDS = {
+  mild: ["mild", "mildly", "minor"],
+  moderate: ["moderate", "moderately"],
+  severe: ["severe", "severely", "serious", "seriously"],
+  anaphylaxis: ["anaphylaxis", "anaphylactic", "anaphylactoid"],
+  beyond: ["critical", "fatal", "life threatening"],
+};
 
 /** Whether the words name a severity other than the one the record keeps. */
 export function namesOtherSeverity(text: string | undefined, kept: string): boolean {
   const words = ` ${inPlainWords(text)} `;
-  return SEVERITY_WORDS.some((word) => word !== kept && words.includes(` ${word} `));
+  return Object.entries(SEVERITY_WORDS).some(
+    ([severity, names]) => severity !== kept && names.some((name) => words.includes(` ${name} `)),
+  );
 }

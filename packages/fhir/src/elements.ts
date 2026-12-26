@@ -97,47 +97,6 @@ export function inPlainWords(value: string | undefined): string {
     .trim();
 }
 
-const QUESTION_MARKS = ["?", "？", "؟"];
-
-// Spelled as inPlainWords leaves them. "n t" is the end of "isn't" and the like.
-const NEGATIONS = [
-  " no ",
-  " not ",
-  " non ",
-  " never ",
-  " cannot ",
-  " without ",
-  " denied ",
-  " denies ",
-  " excluded ",
-  " rule out ",
-  " ruled out ",
-  " rules out ",
-  " ruling out ",
-  "n t ",
-];
-
-/**
- * Whether the text beside a code contradicts it or casts doubt on it: it names
- * one of the known values other than its own, says no, or asks a question.
- */
-export function castsDoubt(
-  text: string | undefined,
-  own: readonly string[],
-  known: readonly string[],
-): boolean {
-  const spaced = (value: string) => ` ${inPlainWords(value)} `;
-  const rest = own.reduce(
-    (words, name) => words.replaceAll(spaced(name), "  "),
-    spaced(text ?? ""),
-  );
-  return (
-    QUESTION_MARKS.some((mark) => text?.includes(mark)) ||
-    NEGATIONS.some((words) => rest.includes(words)) ||
-    known.some((name) => !own.includes(name) && rest.includes(spaced(name)))
-  );
-}
-
 export function textConcept(value: string | null | undefined): CodeableConcept | undefined {
   const text = cleanText(value);
   return text ? { text } : undefined;

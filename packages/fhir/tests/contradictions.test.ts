@@ -165,6 +165,11 @@ describe("the dose of a medicine", () => {
     ["form, so it cannot be compared", [{ text: "as directed" }], [quantity(10)]],
     ["total in words only", [quantity(10)], [{ ...quantity(10), text: "take two, 20 mg total" }]],
     ["amount in words only", [quantity(10)], [{ text: "20 mg" }]],
+    [
+      "unit, or does it: its own unit and code disagree",
+      [{ doseAndRate: [{ doseQuantity: { value: 10, unit: "mg", code: "mL" } }] }],
+      [{ text: "10 mg" }],
+    ],
     ["unit in words only", [quantity(10)], [{ ...quantity(10), text: "10 mL" }]],
     ["dose, and the statement none", [{ route: { text: "by mouth" } }], [{ text: "1 tablet" }]],
     ["number of dosages", [quantity(10)], [quantity(10), quantity(10)]],
@@ -230,6 +235,66 @@ describe("the dose of a medicine", () => {
     expect(asks(oral, { ...oral, text: "By mouth" })).toBe(false);
     expect(asks({ text: "By mouth" }, { text: "by  mouth" })).toBe(false);
     expect(asks(oral, undefined)).toBe(false);
+    // Words against the code that both share.
+    expect(asks(oral, { ...oral, text: "rectally" })).toBe(true);
+    expect(asks({ coding: [{ system: ROUTES, code: "26643006" }] }, { ...oral, text: "PR" })).toBe(
+      true,
+    );
+    expect(asks(oral, { ...oral, text: "Not by mouth" })).toBe(true);
+    expect(
+      asks({ coding: [oral.coding[0]!] }, { coding: [{ ...oral.coding[0]!, display: "PO" }] }),
+    ).toBe(false);
+    // Two routes in one.
+    expect(asks(oral, { coding: [...oral.coding, ...rectal.coding] })).toBe(true);
+  });
+
+  it("asks for a review of a route that names two, or denies its code", () => {
+    const oral = { system: "http://snomed.info/sct", code: "26643006", display: "Oral route" };
+    const rectal = { system: "http://snomed.info/sct", code: "37161004" };
+    const review = (route: CodeableConcept) =>
+      reviewsOf(fromFhirMedication({ ...statement, dosage: [{ ...quantity(10), route }] }));
+    for (const route of [
+      { coding: [oral, rectal] },
+      { coding: [oral], text: "Rectal" },
+      { coding: [oral], text: "By mouth or rectally" },
+    ]) {
+      const paths = review(route);
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toMatch(/^MedicationStatement\.dosage\[0\]\.route/);
+    }
+    expect(review({ coding: [oral], text: "By mouth" })).toEqual([]);
+    // Typed by the user and kept as it is.
+    expect(review({ text: "by mouth or rectally" })).toEqual([]);
+  });
+
+  it.each([
+    ["20 mg total", 10, "mg"],
+    ["take two, 20 mg total", 10, "mg"],
+    ["10-20 mg", 10, "mg"],
+    ["10 mg, at most 40 mg a day", 10, "mg"],
+    ["10 mcg", 10, "mg"],
+    ["10 mL", 10, "mg"],
+    ["2 tablets", 1, "tablet"],
+  ])("asks for a review of the text %j beside %d %s", (text, value, unit) => {
+    const dosage = [{ ...quantity(value, unit), text }];
+    expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toEqual([
+      "MedicationStatement.dosage[0].text",
+    ]);
+  });
+
+  it.each([
+    ["10 mg", 10, "mg"],
+    ["one 10mg tablet twice a day for 5 days", 10, "mg"],
+    ["half a tablet", 2.5, "mg"],
+    ["2 tablets", 10, "mg"],
+    ["1,000 mg", 1000, "mg"],
+    ["2,5 mg", 2.5, "mg"],
+    ["10.0 milligrams", 10, "mg"],
+    ["50 µg", 50, "mcg"],
+    ["1 tablet (10 mg)", 1, "tablet"],
+  ])("does not for the text %j beside %d %s", (text, value, unit) => {
+    const dosage = [{ ...quantity(value, unit), text }];
+    expect(reviewsOf(fromFhirMedication({ ...statement, dosage }))).toEqual([]);
   });
 
   it("does not ask when there is a dose, zero included, or no dosage", () => {

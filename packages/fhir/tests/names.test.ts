@@ -16,7 +16,7 @@ import {
 import * as fx from "./fixtures.js";
 
 import type { MappingLoss } from "../src/index.js";
-import type { CodeableConcept } from "fhir/r4";
+import type { AllergyIntoleranceReaction, CodeableConcept } from "fhir/r4";
 
 // The record keeps one name. Words beside it that deny or doubt it, or that it
 // denies, need a person. Ordinary names must not.
@@ -59,16 +59,65 @@ const IN_DOUBT: Array<[string, string]> = [
   ["Diabetes, disproven", "Diabetes mellitus"],
   ["Absence of diabetes", "Diabetes mellitus"],
   ["Free of diabetes", "Diabetes mellitus"],
-  // A negation inside a name counts when the other side says the opposite.
-  ["Non-diabetic retinopathy", "Diabetic retinopathy"],
-  ["Non-diabetic", "Diabetes mellitus"],
-  ["Non-Hodgkin lymphoma", "Hodgkin lymphoma"],
-  ["Nonallergic rhinitis", "Allergic rhinitis"],
-  ["Non-insulin-dependent diabetes mellitus", "Insulin-dependent diabetes mellitus"],
+  ["No 5-ASA allergy", "Allergy to 5-aminosalicylic acid"],
+  ["No 21-hydroxylase deficiency", "21-hydroxylase deficiency"],
+  ["No 3rd degree burn", "Third degree burn"],
+  ["Patient with no epilepsy", "Seizure disorder"],
+  ["Patient without epilepsy", "Patient has seizures"],
+  ["Diabetes: patient without diabetes", "Diabetes"],
+  ["Patient without diabetes, hypertension or asthma", "Hypertension"],
+  ["Diabetes without complications ruled out", "Diabetes"],
+  ["Absence of seizures", "Epilepsy"],
+  ["Without diabetes", "Type 2 DM"],
+  ["Free of cancer", "Malignant neoplasm of breast"],
+  ["Diabetes absent", "Diabetes"],
+  ["Exclude diabetes", "Diabetes"],
+  ["Suspect diabetes", "Diabetes"],
+  ["Maybe diabetes", "Diabetes"],
+  ["May have diabetes", "Diabetes"],
+  ["Might be diabetes", "Diabetes"],
+  ["Provisional: diabetes", "Diabetes"],
+  ["Differential: diabetes", "Diabetes"],
+  ["Uncertain asthma", "Asthma"],
+  ["Unsure if asthma", "Asthma"],
+  ["Penicillin allergy - negative", "Penicillin allergy"],
+  ["Neither diabetes nor asthma", "Diabetes"],
+  ["None", "Diabetes"],
+  ["Non diabetic", "Diabetes"],
+  ["History of diabetes", "Diabetes"],
+  ["h/o diabetes", "Diabetes"],
+  ["Family history of diabetes", "Diabetes"],
+  ["Risk of diabetes", "Diabetes"],
+  ["Screening for diabetes", "Diabetes"],
+  ["Exposure to measles", "Measles"],
+  ["Suspected exposure to measles", "Measles"],
+  ["NKA", "Allergy to penicillin"],
+  ["NKFA", "Allergy to peanut"],
+  ["N.K.D.A.", "Allergy to penicillin"],
   ["Migraine without aura", "Migraine with aura"],
   ["Type 2 diabetes without complications", "Type 2 diabetes with complication"],
   ["Epilepsy, not intractable", "Epilepsy, intractable"],
   ["Leukemia not having achieved remission", "Leukemia, in remission"],
+  ["No known penicillin allergy, latex allergy", "No known latex allergy, penicillin allergy"],
+  // Published names that ask although they agree. We accept that (see the README).
+  ["Asthma", "Asthma, not specified as acute"],
+  ["Migraine", "Migraine without aura, not intractable, without status migrainosus"],
+  ["Acute lymphoblastic leukemia", "Acute lymphoblastic leukemia not having achieved remission"],
+  ["Mastectomy", "Acquired absence of left breast"],
+  ["Epilepsy", "Absence epilepsy"],
+  ["Preeclampsia", "Pre-eclampsia, not delivered"],
+  ["COVID-19 exposure", "Contact with and (suspected) exposure to COVID-19"],
+  ["Breast cancer", "HER2-negative carcinoma of breast"],
+  ["Tetanus and diphtheria vaccine", "Td (adult), 2 Lf tetanus toxoid, not adsorbed"],
+  ["Observation", "Encounter for observation for suspected condition ruled out"],
+  // The same marker on both sides, but other words around it.
+  ["Not controlled diabetes", "Not diabetes"],
+  ["Breast cancer, HER2 negative", "Breast cancer negative"],
+  ["Never smoker", "Never smoked tobacco"],
+  ["Suspected COVID-19", "Suspected disease caused by SARS-CoV-2"],
+  ["Diabetes ruled out", "Diabetes mellitus ruled out"],
+  ["Diabetes?", "Diabetes mellitus?"],
+  ["History of breast cancer", "History of malignant neoplasm of breast"],
   // The same number of negations, about different things.
   ["Diabetes, not hypertension", "Hypertension, not diabetes"],
   ["Not otherwise specified diabetes, ruled out", "Diabetes, not otherwise specified"],
@@ -80,7 +129,6 @@ const ORDINARY: Array<[string, string]> = [
   ["Diabetes NOS", "Diabetes mellitus"],
   ["Headache", "Headache, not elsewhere classified"],
   ["Anemia", "Anemia NEC"],
-  ["Asthma", "Asthma, not specified as acute"],
   ["Type 2 diabetes", "Non-insulin-dependent diabetes mellitus"],
   ["Non-insulin dependent diabetes", "Type 2 diabetes mellitus"],
   ["Lymphoma", "Non-Hodgkin's lymphoma (disorder)"],
@@ -89,31 +137,31 @@ const ORDINARY: Array<[string, string]> = [
   ["NSTEMI", "Acute non-ST segment elevation myocardial infarction"],
   ["Fatty liver", "Nonalcoholic steatohepatitis (NASH)"],
   ["Type 2 diabetes mellitus", "Type 2 diabetes mellitus without complications"],
-  ["Migraine", "Migraine without aura, not intractable, without status migrainosus"],
-  ["Epilepsy", "Epilepsy, unspecified, not intractable, without status epilepticus"],
   ["Hernia", "Unilateral inguinal hernia with no obstruction or gangrene"],
-  ["Acute lymphoblastic leukemia", "Acute lymphoblastic leukemia not having achieved remission"],
   ["Hemorrhoids", "Hemorrhoids without hemorrhage"],
   ["Concussion", "Concussion without loss of consciousness, initial encounter"],
+  ["Migraine", "Migraine without aura"],
+  ["Epilepsy", "Epilepsy, unspecified, without status epilepticus"],
+  ["Asthma, unspecified", "Asthma w/o status asthmaticus"],
+  // "Non-" as part of a word is never read as a denial.
+  ["Non-diabetic retinopathy", "Diabetic retinopathy"],
+  ["Non-Hodgkin lymphoma", "Hodgkin lymphoma"],
+  ["Nonallergic rhinitis", "Allergic rhinitis"],
+  ["Non-insulin-dependent diabetes mellitus", "Insulin-dependent diabetes mellitus"],
+  ["Factor VIII", "Factor nr 8"],
   ["NPO", "Nothing by mouth"],
   ["Nothing by mouth", "NPO status"],
-  ["Mastectomy", "Acquired absence of left breast"],
-  ["Epilepsy", "Absence epilepsy"],
-  ["Preeclampsia", "Pre-eclampsia, not delivered"],
-  ["COVID-19 exposure", "Contact with and (suspected) exposure to COVID-19"],
   ["Trisomy", "Karyotype no. 21 trisomy"],
-  ["Breast cancer", "HER2-negative carcinoma of breast"],
   ["Nodule of thyroid", "Thyroid nodule (disorder)"],
   ["Notalgia", "Notalgia paresthetica"],
   ["Knot in muscle", "Muscle knot"],
   // The same negation on both sides.
   ["No known allergies", "No known allergy (situation)"],
+  ["Suspected measles", "suspected Measles (disorder)"],
+  ["Measles?", "MEASLES ?"],
   ["NKDA", "No known drug allergy"],
+  ["N.K.D.A.", "nkda"],
   ["Not pregnant", "Not pregnant (finding)"],
-  ["Never smoker", "Never smoked tobacco"],
-  ["Suspected COVID-19", "Suspected disease caused by SARS-CoV-2"],
-  ["Diabetes ruled out", "Diabetes mellitus ruled out"],
-  ["Diabetes?", "Diabetes mellitus?"],
 ];
 
 describe("a condition name", () => {
@@ -263,6 +311,11 @@ describe("other names", () => {
     expect(review({ text: "Dental" }, { text: "Annual checkup" })).toEqual([]);
   });
 
+  it("keeps quiet about a typed name in doubt beside its generic name", () => {
+    const typed = { ...fx.medication, name: "Examplol?" };
+    expect(reviewsOf(fromFhirMedication(toFhirMedication(typed, ref)))).toEqual([]);
+  });
+
   it("asks when words deny the code for anaphylaxis, which sets the severity", () => {
     const review = (text: string) =>
       reviewsOf(
@@ -290,6 +343,9 @@ describe("other names", () => {
 });
 
 describe("a severity", () => {
+  const HIVES = { manifestation: [{ text: "Hives" }] };
+  const reviewReaction = (reaction: AllergyIntoleranceReaction) =>
+    reviewsOf(fromFhirAllergy({ ...toFhirAllergy(fx.allergy, ref), reaction: [reaction] }));
   const MILD = { system: SNOMED, code: "255604002" };
   const SEVERE = { system: SNOMED, code: "24484000" };
   const review = (severity: CodeableConcept) =>
@@ -299,6 +355,7 @@ describe("a severity", () => {
     ["another severity in the text", { coding: [MILD], text: "Severe" }],
     ["another severity in the display", { coding: [{ ...MILD, display: "Severe" }] }],
     ["another severity as well", { coding: [MILD], text: "Mild to moderate" }],
+    ["serious beside mild", { coding: [MILD], text: "Serious" }],
     ["a question", { coding: [{ ...MILD, display: "Mild" }], text: "Mild?" }],
     ["a denial", { coding: [{ ...SEVERE, display: "Severe" }], text: "Not severe" }],
     ["a second code that disagrees", { coding: [MILD, SEVERE] }],
@@ -311,20 +368,47 @@ describe("a severity", () => {
     ["the same words", { coding: [{ ...MILD, display: "Mild" }], text: "mild" }],
     ["the published display", { coding: [{ ...SEVERE, display: "Severe (severity modifier)" }] }],
     ["no words", { coding: [MILD] }],
+    ["minor for mild", { coding: [MILD], text: "Minor" }],
     ["other words", { coding: [{ ...MILD, display: "Leve" }] }],
   ])("stays quiet about %s", (_what, severity) => {
     expect(review(severity)).toEqual([]);
   });
 
-  it("of an allergy asks when the description names another one", () => {
-    const reviewReaction = (description: string) =>
-      reviewsOf(
-        fromFhirAllergy({
-          ...toFhirAllergy(fx.allergy, ref),
-          reaction: [{ manifestation: [{ text: "Hives" }], severity: "mild", description }],
-        }),
-      );
-    expect(reviewReaction("Severe hives")).toHaveLength(1);
-    expect(reviewReaction("Mild hives")).toEqual([]);
+  it.each<[string, AllergyIntoleranceReaction]>([
+    ["the description", { ...HIVES, severity: "mild", description: "Severe hives" }],
+    ["the reaction", { manifestation: [{ text: "Severe hives" }], severity: "mild" }],
+    [
+      "a coding of the reaction",
+      {
+        manifestation: [{ text: "Hives", coding: [{ display: "Severe hives" }] }],
+        severity: "mild",
+      },
+    ],
+    ["the reaction, a milder one", { manifestation: [{ text: "Minor rash" }], severity: "severe" }],
+    ["the reaction, serious", { manifestation: [{ text: "Serious rash" }], severity: "moderate" }],
+    ["the reaction, anaphylaxis", { manifestation: [{ text: "Anaphylaxis" }], severity: "severe" }],
+    ["the description, anaphylactic", { ...HIVES, description: "Anaphylactic shock" }],
+    ["words only", { manifestation: [{ text: "Severe hives" }] }],
+    ["the description only", { ...HIVES, description: "Moderate" }],
+  ])("of an allergy asks when another one is named in %s", (_what, reaction) => {
+    expect(reviewReaction(reaction)).toHaveLength(1);
+  });
+
+  it.each<[string, AllergyIntoleranceReaction]>([
+    ["the same one", { ...HIVES, severity: "mild", description: "Mild hives" }],
+    ["another word for it", { ...HIVES, severity: "severe", description: "Serious hives" }],
+    ["minor for mild", { ...HIVES, severity: "mild", description: "Minor hives" }],
+    ["none", { ...HIVES, severity: "mild", description: "Hives" }],
+    [
+      "anaphylaxis with its code",
+      {
+        manifestation: [
+          { coding: [{ system: SNOMED, code: "39579001" }], text: "Anaphylactic shock" },
+        ],
+        severity: "severe",
+      },
+    ],
+  ])("of an allergy stays quiet when the words name %s", (_what, reaction) => {
+    expect(reviewReaction(reaction)).toEqual([]);
   });
 });

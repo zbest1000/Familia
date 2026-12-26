@@ -1,5 +1,4 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
-import { reviewWords } from "./doubt.js";
 import {
   assertResourceType,
   clean,
@@ -15,7 +14,7 @@ import {
   toNotes,
   unknownValue,
 } from "./elements.js";
-import { REBUILD_REF, findLosses } from "./losses.js";
+import { REBUILD_REF, findLosses, reviewWords } from "./losses.js";
 import { isUserReported } from "./record.js";
 
 import type { PatientRef } from "./elements.js";

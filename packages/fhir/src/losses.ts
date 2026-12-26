@@ -2,7 +2,8 @@
 // to FHIR and compares that with what came in, so anything the mapper ignored,
 // changed or did not understand is listed without the mapper having to know it.
 
-import { castsDoubt, cleanText, inPlainWords } from "./elements.js";
+import { castsDoubt, disagree } from "./doubt.js";
+import { cleanText, conceptText, inPlainWords, isUnknownCoding } from "./elements.js";
 
 import type { PatientRef } from "./elements.js";
 import type { CodeableConcept } from "fhir/r4";
@@ -189,6 +190,35 @@ export function reportLoss(
   const found = losses.filter((l) => l.path === path || /^[.[]/.test(tailOf(l.path, path)));
   if (found.length === 0) losses.push({ path, kind });
   if (kind === "needs_review") for (const loss of found) loss.kind = kind;
+}
+
+/** The path and words of every text in a concept, apart from our "unknown". */
+export function textsIn(
+  path: string,
+  concept: CodeableConcept | undefined,
+): Array<{ path: string; text: string }> {
+  return [
+    { path: `${path}.text`, text: cleanText(concept?.text) ?? "" },
+    ...(concept?.coding ?? []).map((coding, i) => ({
+      path: `${path}.coding[${i}].display`,
+      text: isUnknownCoding(coding) ? "" : (cleanText(coding.display) ?? ""),
+    })),
+  ].filter(({ text }) => text !== "");
+}
+
+/**
+ * Asks for a review of each text in the concept that disagrees with the name
+ * the record keeps. An empty name means that the record keeps none.
+ */
+export function reviewWords(
+  losses: MappingLoss[],
+  path: string,
+  concept: CodeableConcept | undefined,
+  name: string | null = conceptText(concept),
+): void {
+  for (const { path: textPath, text } of textsIn(path, concept)) {
+    if (disagree(text, name ?? "")) reportLoss(losses, textPath, "needs_review");
+  }
 }
 
 function tailOf(path: string, start: string): string {

@@ -37,14 +37,25 @@ Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take 
 
 ### Names that disagree
 
-A record keeps one name. `src/doubt.ts` compares it with the other texts and displays of the same condition, allergy, reaction, vaccine, medicine or reason, and asks for a review when only one side:
+A record keeps one name. `src/doubt.ts` compares it with the other texts and displays of the same condition, allergy, reaction, vaccine, medicine or reason. If the words differ and either side holds a denial or a doubt ("no", "without", "ruled out", "negative", "suspected", "history of", "exposure to", "NKDA", a question mark and more), it asks for a review. The rule is blunt on purpose: asking too often is acceptable, missing a denial is not.
 
-- holds a question mark, a denial ("no", "never", "ruled out") or a doubt ("suspected", "possible");
-- denies or leaves out what the other says: "non-Hodgkin" beside "Hodgkin", or "without aura" beside "with aura".
+Only these stay quiet:
 
-Published names stay quiet: "not otherwise specified", "without complications" beside a name that does not mention them, or the same "no known allergy" on both sides. A visit whose type is not in our list keeps no name, so any denial in its words needs a review.
+- the same words on both sides, apart from case, punctuation, plurals and a SNOMED CT ending such as "(disorder)";
+- "not otherwise specified", "NOS", "not elsewhere classified", "NEC" and "unspecified";
+- "non-" as part of a word, so "non-Hodgkin lymphoma" beside "Hodgkin lymphoma" is **not** noticed;
+- "without ..." or "with no ..." after a term that has every word of the other name: "Type 2 diabetes mellitus without complications" beside "Type 2 diabetes";
+- "no." before a digit.
+
+So some published names ask although they agree, for example "Td (adult), not adsorbed", "Encounter for observation for suspected condition ruled out", "Epilepsy, not intractable" or "HER2-negative carcinoma" beside a shorter name, and so do two wordings of one denial. We accept that. A visit whose type is not in our list keeps no name, so any such word in it asks.
 
 This reads English only. A name with no other words beside it, only a code, is kept as it is and not reviewed.
+
+### Severity, dose and route
+
+- A severity asks when its words or a second code name another one than we keep, also when only words name it. For an allergy, the words of every reaction count: "severe hives" beside `mild`, or "anaphylaxis" beside `severe`. This includes what a person typed, so our own export of such a record asks too.
+- A dosage asks when its text gives another amount than its coded dose: "20 mg total" beside 10 mg. Tablets beside milligrams cannot be compared.
+- A route asks when its codes or words name two routes, or differ from the prescription inside.
 
 ## Rules
 

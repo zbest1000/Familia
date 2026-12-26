@@ -1,5 +1,6 @@
 import { buildPeriod, fromPartialDate, periodEnd, toPartialDate } from "./dates.js";
-import { disagree, reviewWords } from "./doubt.js";
+import { contradictsAmount, hasDose, isSameDose } from "./dose.js";
+import { disagree } from "./doubt.js";
 import {
   assertResourceType,
   clean,
@@ -9,7 +10,6 @@ import {
   fromCodedConcept,
   fromMeta,
   fromNotes,
-  inPlainWords,
   joinTexts,
   patientReference,
   textConcept,
@@ -18,8 +18,9 @@ import {
   toMeta,
   toNotes,
 } from "./elements.js";
-import { REBUILD_REF, findLosses, reportLoss } from "./losses.js";
+import { REBUILD_REF, findLosses, reportLoss, reviewWords } from "./losses.js";
 import { isUserReported } from "./record.js";
+import { isRouteUnclear, isSameRoute } from "./route.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -198,7 +199,8 @@ export function fromFhirMedication(resource: MedicationStatement): Imported<Medi
     reasonCode: reasons,
     note: resource.note?.map((n) => n.text),
   });
-  reviewNames(losses, resource, input.name);
+  reviewNames(losses, resource, input);
+  reviewDosages(losses, dosage);
   reviewPrescribedDoses(losses, resource);
   if (!input.name) losses.push({ path: "MedicationStatement.medication", kind: "missing" });
   if (resource.status === "entered-in-error") {
@@ -207,10 +209,17 @@ export function fromFhirMedication(resource: MedicationStatement): Imported<Medi
   return { ...input, subjectReference: resource.subject?.reference ?? null, losses };
 }
 
-function reviewNames(losses: MappingLoss[], resource: MedicationStatement, name: string): void {
+function reviewNames(
+  losses: MappingLoss[],
+  resource: MedicationStatement,
+  { name, genericName }: MedicationInput,
+): void {
   const type = "MedicationStatement";
-  const review = (path: string, concept: CodeableConcept | undefined) =>
-    reviewWords(losses, `${type}.${path}`, concept, name);
+  const review = (path: string, concept: CodeableConcept | undefined) => {
+    // The generic name is kept too, so nothing about it is lost.
+    const coding = concept?.coding?.map((c) => (c.display === genericName ? {} : c));
+    reviewWords(losses, `${type}.${path}`, concept && { ...concept, coding }, name);
+  };
   const reviewDisplay = (path: string, reference: Reference | undefined) => {
     const display = cleanText(reference?.display);
     if (display && disagree(display, name)) {
@@ -230,6 +239,14 @@ function reviewNames(losses: MappingLoss[], resource: MedicationStatement, name:
   resource.reasonCode?.forEach((reason, i) =>
     reviewWords(losses, `${type}.reasonCode[${i}]`, reason),
   );
+}
+
+/** The parts of the dosage we keep must not contradict each other. */
+function reviewDosages(losses: MappingLoss[], dosage: Dosage | undefined): void {
+  const path = "MedicationStatement.dosage[0]";
+  if (!dosage) return;
+  if (contradictsAmount(dosage)) reportLoss(losses, `${path}.text`, "needs_review");
+  if (isRouteUnclear(dosage.route)) reportLoss(losses, `${path}.route`, "needs_review");
 }
 
 /**
@@ -254,70 +271,6 @@ function reviewPrescribedDoses(losses: MappingLoss[], resource: MedicationStatem
       }
     });
   });
-}
-
-/** A text counts, because the user sees it. */
-function hasDose({ text, doseAndRate }: Dosage): boolean {
-  if (cleanText(text)) return true;
-  return (doseAndRate ?? []).some(
-    ({ doseQuantity, doseRange, rateQuantity, rateRange, rateRatio }) =>
-      doseQuantity?.value !== undefined ||
-      [doseRange, rateQuantity, rateRange, rateRatio].some((amount) => amount !== undefined),
-  );
-}
-
-// Strict on purpose: when in doubt, the doses differ and a person is asked.
-// Ranges and rates always need a review, so they are not compared.
-function isSameDose(ours: Dosage[], theirs: Dosage[]): boolean {
-  return (
-    ours.length === theirs.length &&
-    ours.every((dosage, i) => {
-      const other = theirs.at(i);
-      const amounts = amountsIn(other);
-      const text = comparableText(other);
-      return (
-        (amounts === "" || amounts === amountsIn(dosage)) &&
-        (text === "" || text === comparableText(dosage) || restatesAmount(text, dosage))
-      );
-    })
-  );
-}
-
-function amountsIn(dosage: Dosage | undefined): string {
-  const amounts = (dosage?.doseAndRate ?? []).flatMap(({ doseQuantity: q }) =>
-    q ? [[q.value, q.comparator, q.unit ?? q.code, q.system, q.code]] : [],
-  );
-  return amounts.length > 0 ? JSON.stringify(amounts) : "";
-}
-
-// Punctuation stays: "1-2 tablets" is not "1/2 tablets".
-function comparableText(dosage: Dosage | undefined): string {
-  return (cleanText(dosage?.text) ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-/** Whether the text says the coded amount and nothing else: "10 mg" or "Take 10mg." */
-function restatesAmount(text: string, dosage: Dosage): boolean {
-  const amounts = dosage.doseAndRate ?? [];
-  const quantity = amounts[0]?.doseQuantity;
-  if (amounts.length !== 1 || quantity?.value === undefined || quantity.comparator) return false;
-  const said = text
-    .replace(/^take /, "")
-    .replace(/\.$/, "")
-    .replaceAll(" ", "");
-  return [quantity.unit, quantity.code].some(
-    (unit) => unit && said === `${quantity.value}${unit}`.toLowerCase().replaceAll(" ", ""),
-  );
-}
-
-/** A prescription that gives no route says nothing against ours. */
-function isSameRoute(ours: CodeableConcept | undefined, theirs: CodeableConcept | undefined) {
-  if (!theirs) return true;
-  const pairs = (ours?.coding ?? []).flatMap((a) =>
-    (theirs.coding ?? []).filter((b) => a.code && a.system === b.system).map((b) => [a, b]),
-  );
-  // Codes from the same list decide. Otherwise the words must be the same.
-  if (pairs.length > 0) return pairs.some(([a, b]) => a?.code === b?.code);
-  return inPlainWords(conceptText(ours) ?? "") === inPlainWords(conceptText(theirs) ?? "");
 }
 
 function findContained<T extends FhirResource["resourceType"]>(
