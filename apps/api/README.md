@@ -43,6 +43,9 @@ Not built: export or deletion of all data, push notifications, FHIR import and e
 | `S3_ENDPOINT`                                        | Amazon S3. Only for another service like it.                                  |
 | `OCR_QUEUE_NAME`                                     | `ocr-extraction`                                                              |
 | `FAMILY_ENABLED`                                     | on                                                                            |
+| **`SUPPORT_EMAIL`**                                  | The address that people write to for help.                                    |
+| `OPEN_COUNTRIES`                                     | `US`. The countries where people can sign up, such as `US,DE`.                |
+| `TESTERS_ONLY`                                       | off. On, production starts with draft legal texts. Never for real people.     |
 | `LOG_LEVEL`                                          | `info`                                                                        |
 | `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                    |
 
@@ -74,7 +77,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A request body that cannot be read (too large, broken, of the wrong kind) is the sender's mistake: a 4xx and no log line. `src/common/refused-body.ts` decides that right behind the parser. For a route with a file, use its `UploadInterceptor`.
 - The database cannot store the character U+0000, or half of a surrogate pair, in a text. `src/common/storable-text.pipe.ts` refuses both in what a controller gets from `@Body()`, `@Query()` and `@Param()`, and `UploadInterceptor` in the name and type of a file. A value that a route reads in another way, such as from `@Req()`, does not pass through it.
 - `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
-- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs settings for email and S3, `REDIS_URL`, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each, all different. See `.env.example`.
+- `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs settings for email and S3, `SUPPORT_EMAIL`, legal texts that are not drafts (or `TESTERS_ONLY=1`), `REDIS_URL`, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each, all different. See `.env.example`.
 - Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
 - After 30 wrong guesses for one address in a day, its codes have 12 characters instead of eight digits. No response may show this.
 - `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
