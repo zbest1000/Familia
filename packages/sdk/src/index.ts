@@ -79,6 +79,15 @@ export type FamiliaClientOptions = {
   /** Sent with every request. */
   headers?: Record<string, string>;
   /**
+   * For browsers: the ID of the person that the page was opened for, once it is known.
+   * Tabs share a session, which may be someone else's by now. The API then refuses.
+   */
+  getPerson?: () => string | null;
+  /** Called when the API refused a request because someone else is signed in now. */
+  onOtherPerson?: () => void;
+  /** Called for each 429 response, with the seconds until another try makes sense. */
+  onTooMany?: (seconds: number) => void;
+  /**
    * Called for each 401 response. `sessionEnded` is true if a web session was
    * revoked or expired, and false if there was none.
    */
@@ -104,7 +113,13 @@ export class FamiliaClient {
     const kyOptions: Parameters<typeof ky.create>[0] = {
       prefixUrl: opts.baseUrl.replace(/\/$/, ""),
       timeout: opts.timeoutMs ?? 10_000,
-      retry: { limit: opts.retry ?? 2 },
+      retry: {
+        limit: opts.retry ?? 2,
+        // Not 429: the API says to wait for up to a minute, and the person would only see
+        // that something is loading. For the same reason, no long wait for a 503.
+        statusCodes: [408, 500, 502, 503, 504],
+        afterStatusCodes: [],
+      },
       hooks: {
         beforeRequest: [
           (request) => {
@@ -112,6 +127,8 @@ export class FamiliaClient {
             if (token) request.headers.set("Authorization", `Bearer ${token}`);
             const deviceId = opts.getDeviceId?.();
             if (deviceId) request.headers.set("X-Device-Id", deviceId);
+            const person = opts.getPerson?.();
+            if (person) request.headers.set("x-familia-person", person);
             // Idempotency-Key on writes — see docs/13_API_STATE_MACHINES.md §6.
             const m = request.method.toUpperCase();
             if (m !== "GET" && m !== "HEAD") {
@@ -123,8 +140,14 @@ export class FamiliaClient {
         ],
         afterResponse: [
           async (_request, _options, response) => {
-            if (response.status !== 401 || !opts.onUnauthorized) return;
-            opts.onUnauthorized({ sessionEnded: (await errorCode(response)) === "session_ended" });
+            if (response.status === 401 && opts.onUnauthorized) {
+              const sessionEnded = (await errorCode(response)) === "session_ended";
+              opts.onUnauthorized({ sessionEnded });
+            }
+            if (response.status === 429) opts.onTooMany?.(secondsToWait(response));
+            if (response.status === 409 && opts.onOtherPerson) {
+              if ((await errorCode(response)) === "other_person") opts.onOtherPerson();
+            }
           },
         ],
       },
@@ -541,6 +564,45 @@ export async function freshAuthMethod(err: unknown): Promise<FreshAuthMethod | n
   return body.methods.includes("totp") ? "totp" : "email";
 }
 
+/** How long the API asks to wait. Its limits are per minute. */
+function secondsToWait(response: Response): number {
+  const seconds = Number(response.headers.get("Retry-After"));
+  return Number.isInteger(seconds) && seconds > 0 ? seconds : 60;
+}
+
+/** The seconds until another try makes sense, if there were too many. Null otherwise. */
+export function waitAfter(err: unknown): number | null {
+  return hasStatus(err, 429) ? secondsToWait(err.response) : null;
+}
+
+/** Why signing in or up with an emailed code failed. */
+export type CodeProblem =
+  /** Wrong, used or too old. */
+  | "wrong_code"
+  | "account_exists"
+  /** See `waitAfter`. */
+  | "too_many"
+  /** Something else that was sent, such as a name. The code can still be used. */
+  | "refused"
+  /** No answer, or none of the API's own: it may have worked. */
+  | "unknown";
+
+export function codeProblem(err: unknown): CodeProblem {
+  if (hasStatus(err, 401)) return "wrong_code";
+  if (hasStatus(err, 409)) return "account_exists";
+  if (hasStatus(err, 429)) return "too_many";
+  if (hasStatus(err, 400) || hasStatus(err, 403)) return "refused";
+  return "unknown";
+}
+
+/** What the doctor packet can't show, in words for the person. Null for other failures. */
+export async function packetProblem(err: unknown): Promise<string | null> {
+  if (!hasStatus(err, 422)) return null;
+  const body = await errorBody(err.response);
+  const known = body?.error === "packet_unprintable_text" && typeof body.message === "string";
+  return known ? (body.message as string) : null;
+}
+
 /** Why a code from the authenticator app was refused. */
 export type SecondStepProblem =
   | "wrong_code"
@@ -600,11 +662,11 @@ async function errorCode(response: Response): Promise<unknown> {
   return (await errorBody(response))?.error;
 }
 
-async function errorBody(
-  response: Response,
-): Promise<{ error?: unknown; methods?: unknown } | null> {
+type ErrorBody = { error?: unknown; methods?: unknown; message?: unknown };
+
+async function errorBody(response: Response): Promise<ErrorBody | null> {
   try {
-    return (await response.clone().json()) as { error?: unknown; methods?: unknown } | null;
+    return (await response.clone().json()) as ErrorBody | null;
   } catch {
     return null;
   }

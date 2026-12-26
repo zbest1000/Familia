@@ -4,6 +4,8 @@ import { t } from "@familia/copy";
 import { Card, Text } from "@familia/ui-web";
 import { useEffect, useRef } from "react";
 
+import { TooMany } from "@/lib/too-many";
+
 /** The button went away with the focus while it tried. It gets it back if it is needed again. */
 let tried = false;
 
@@ -34,6 +36,7 @@ export function LoadFailed({
   return (
     <Card role="alert" className={className}>
       <Text emphasis="secondary">{message}</Text>
+      <TooMany />
       <button
         type="button"
         ref={button}

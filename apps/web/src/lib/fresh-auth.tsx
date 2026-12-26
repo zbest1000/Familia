@@ -14,6 +14,7 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from
 import { api } from "@/lib/api";
 import { useRefocus } from "@/lib/refocus";
 import { useSession } from "@/lib/session";
+import { whyFailed } from "@/lib/why-failed";
 
 type Question = { method: FreshAuthMethod; answer: (confirmed: boolean) => void };
 
@@ -76,7 +77,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
       if (other) setMethod(other);
       setChallengeId((id) => (other ? null : id));
       setCode("");
-      setError(other ? null : await explain(err));
+      setError(other ? null : whyFailed(err, await explain(err)));
     } finally {
       setBusy(false);
       refocus();

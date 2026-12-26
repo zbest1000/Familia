@@ -30,3 +30,13 @@ textarea::placeholder {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A long word, or one in large text, goes on in the next line instead of off the page. */
+body {
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}

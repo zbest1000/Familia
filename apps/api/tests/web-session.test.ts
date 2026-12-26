@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +17,7 @@ const ORIGIN = "http://localhost:3001";
 // What the web app's own pages send.
 const FROM_PAGE = { "X-Requested-With": "familia", Origin: ORIGIN };
 const COOKIE = "__Host-session";
+const PERSON_HEADER = "X-Familia-Person";
 const DAY = 24 * 60 * 60_000;
 
 let db: TestDb;
@@ -51,8 +52,15 @@ const send = (method: Method, path: string) =>
     [method](path)
     .set("X-Forwarded-For", `10.0.${clients >> 8}.${clients++ & 255}`);
 
-const withCookie = (method: Method, path: string, token: string) =>
-  send(method, path).set("Cookie", `${COOKIE}=${token}`);
+/** The person who got each session token. */
+const personOf = new Map<string, string>();
+
+/** From a page that was opened for the person whose session it is. */
+const withCookie = (method: Method, path: string, token: string) => {
+  const person = personOf.get(token);
+  const req = send(method, path).set("Cookie", `${COOKIE}=${token}`);
+  return person ? req.set(PERSON_HEADER, person) : req;
+};
 
 const sha256 = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -84,6 +92,7 @@ function setCookies(res: request.Response): string[] {
 function tokenOf(res: request.Response): string {
   const token = /^__Host-session=([^;]+)/.exec(setCookies(res)[0] ?? "")?.[1];
   if (!token) throw new Error("no session cookie");
+  if (res.body.userId) personOf.set(token, res.body.userId);
   return token;
 }
 
@@ -207,6 +216,116 @@ describe("signing in", () => {
   });
 });
 
+/** Every route that the running app serves, such as "get /users/me". */
+function allRoutes(): string[] {
+  type Layer = { route?: { path: string; methods: Record<string, boolean> } };
+  const { router } = app.getHttpAdapter().getInstance() as { router: { stack: Layer[] } };
+  return router.stack.flatMap(({ route }) =>
+    route ? Object.keys(route.methods).map((m) => `${m} ${route.path}`) : [],
+  );
+}
+
+// A page stays open while someone else signs in, in another tab of the same browser.
+// The cookie is then theirs, and the page is not.
+describe("the person that a page was opened for", () => {
+  /** Nobody is known yet: these ask for no session, or say whose it is. */
+  const NOBODY_KNOWN = [
+    "get /health",
+    "get /health/live",
+    "get /health/ready",
+    "get /health/startup",
+    "post /auth/signup/start",
+    "post /auth/signup/verify",
+    "post /auth/signin/start",
+    "post /auth/signin/verify",
+    "post /auth/signin/second-step",
+    "post /auth/refresh",
+    "post /auth/totp/undo",
+    "get /family/invites/by-token/:token",
+    "post /web/auth/signup/verify",
+    "post /web/auth/signin/verify",
+    "post /web/auth/signin/second-step",
+    "delete /web/auth/session",
+    "get /users/me",
+  ];
+
+  const url = (path: string) => path.replace(/:\w+/g, "00000000-0000-4000-8000-000000000000");
+  const from = (token: string, route: string, person?: string) => {
+    const [method, path = ""] = route.split(" ") as [Method, string];
+    const req = send(method, url(path)).set(FROM_PAGE).set("Cookie", `${COOKIE}=${token}`);
+    return person === undefined ? req : req.set(PERSON_HEADER, person);
+  };
+  /** Every row of every table. */
+  const wholeDatabase = async () => {
+    const tables = [];
+    for (const model of Object.values(Prisma.ModelName)) {
+      const name = `${model[0]?.toLowerCase()}${model.slice(1)}` as "session";
+      // eslint-disable-next-line security/detect-object-injection -- from the schema
+      tables.push([model, (await owner[name].findMany()).map((r) => JSON.stringify(r)).sort()]);
+    }
+    return tables;
+  };
+
+  it("is needed on every route but these", async () => {
+    const routes = allRoutes();
+    expect(routes).toEqual(expect.arrayContaining(NOBODY_KNOWN));
+    const rest = routes.filter((r) => !NOBODY_KNOWN.includes(r));
+    expect(rest.length).toBeGreaterThan(30);
+
+    const [bob, ada] = [await signInOnWeb("grace@example.com"), await signInOnWeb()];
+    // Old enough that any use would renew the cookie and write the time.
+    await lastUsed(bob, DAY);
+    const [bobId = "", adaId = ""] = [personOf.get(bob), personOf.get(ada)];
+    const before = await wholeDatabase();
+    for (const route of rest) {
+      for (const [person, status, error] of [
+        [undefined, 400, "person_required"],
+        ["", 400, "person_required"],
+        [adaId, 409, "other_person"],
+        [`${bobId}, ${bobId}`, 409, "other_person"],
+      ] as const) {
+        const res = await from(bob, route, person);
+        expect([res.status, res.body], `${route} for ${person}`).toEqual([status, { error }]);
+        expect(setCookies(res), route).toEqual([]);
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await wholeDatabase()).toEqual(before);
+  });
+
+  it("is found out with /users/me, which refuses a page of someone else", async () => {
+    const token = await signInOnWeb();
+    const ada = personOf.get(token) ?? "";
+    const { body } = await from(token, "get /users/me").expect(200);
+    expect(body.id).toBe(ada);
+    await from(token, "get /users/me", ada).expect(200);
+    const other = personOf.get(await signInOnWeb("grace@example.com")) ?? "";
+    const res = await from(token, "get /users/me", other).expect(409);
+    expect(res.body).toEqual({ error: "other_person" });
+  });
+
+  it("cannot sign someone else out", async () => {
+    const [bob, ada] = [await signInOnWeb("grace@example.com"), await signInOnWeb()];
+    const res = await from(bob, "delete /web/auth/session", personOf.get(ada)).expect(409);
+    expect(res.body).toEqual({ error: "other_person" });
+    expect(setCookies(res)).toEqual([]);
+    await works(bob);
+    await from(bob, "delete /web/auth/session", personOf.get(bob)).expect(204);
+    await isRefused(bob);
+    // Nobody is signed in any more, so there is nobody to protect.
+    await from(bob, "delete /web/auth/session", personOf.get(ada)).expect(204);
+  });
+
+  it("is of no interest to a phone", async () => {
+    const { accessToken } = await signInOnPhone();
+    for (const person of [{}, { [PERSON_HEADER]: "someone" }]) {
+      const auth = { Authorization: `Bearer ${accessToken}`, ...person };
+      await send("get", "/health/conditions").set(auth).expect(200);
+      await send("post", "/health/conditions").set(auth).send({ name: "Asthma" }).expect(201);
+    }
+  });
+});
+
 describe("requests from other sites", () => {
   const BAD: [string, Record<string, string>][] = [
     ["nothing", {}],
@@ -264,13 +383,7 @@ describe("requests from other sites", () => {
   });
 
   it("covers every route that changes something", async () => {
-    type Layer = { route?: { path: string; methods: Record<string, boolean> } };
-    const { router } = app.getHttpAdapter().getInstance() as { router: { stack: Layer[] } };
-    const routes = router.stack
-      .flatMap(({ route }) =>
-        route ? Object.keys(route.methods).map((m) => `${m} ${route.path}`) : [],
-      )
-      .filter((r) => !r.startsWith("get "));
+    const routes = allRoutes().filter((r) => !r.startsWith("get "));
     // These use no session: the code or token in the body is the proof.
     const open = [
       "post /auth/signup/start",

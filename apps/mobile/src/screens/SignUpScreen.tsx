@@ -1,6 +1,5 @@
 import { t } from "@familia/copy";
-import { SignInCode } from "@familia/domain";
-import { isEmailUnavailable } from "@familia/sdk";
+import { canBeSeen, SignInCode } from "@familia/domain";
 import { color, fontSize, radius, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
@@ -17,6 +16,7 @@ import {
 } from "react-native";
 
 import { api, setSession } from "../lib/api";
+import { whyNotSent, whyRefused, whyTooLong } from "../lib/why-failed";
 
 type Mode = "details" | "code";
 
@@ -32,22 +32,34 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
   const [code, setCode] = useState("");
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const lastNameLabel = `${t("en", "signup.lastName")} ${t("en", "signup.optional")}`;
   const codeComplete = SignInCode.safeParse(code).success;
 
-  async function onStart() {
+  /** Before a code is sent, because the API would refuse these only together with it. */
+  function problem(): string | null {
+    if (!canBeSeen(firstName)) return t("en", "signup.noName");
+    return (
+      whyTooLong(t("en", "signup.firstName"), firstName, "personName") ??
+      whyTooLong(t("en", "signup.lastName"), lastName, "personName")
+    );
+  }
+
+  async function onStart(again = false) {
     if (!firstName || !email) return;
+    const wrong = problem();
+    if (wrong) {
+      Alert.alert(t("en", "signup.onPhone"), wrong);
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.startSignup(email);
       setChallengeId(res.challengeId);
+      setCode("");
       setMode("code");
+      if (again) Alert.alert(t("en", "signup.onPhone"), t("en", "auth.newCodeSent", { email }));
     } catch (err) {
-      Alert.alert(
-        "Sign-up",
-        (await isEmailUnavailable(err))
-          ? t("en", "auth.codeNotSent")
-          : "Couldn't start sign-up. Check the email and try again.",
-      );
+      Alert.alert(t("en", "signup.onPhone"), await whyNotSent(err, t("en", "signup.startFailed")));
     } finally {
       setBusy(false);
     }
@@ -60,19 +72,16 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
       const res = await api.verifySignup({
         challengeId,
         code,
-        firstName,
-        lastName: lastName || undefined,
+        firstName: firstName.trim(),
+        lastName: lastName.trim() || undefined,
       });
       await setSession({
         userId: res.userId,
         accessToken: res.accessToken,
         refreshToken: res.refreshToken,
       });
-    } catch {
-      Alert.alert(
-        "Sign-up",
-        "That code didn't work, or an account with that email already exists.",
-      );
+    } catch (err) {
+      Alert.alert(t("en", "signup.onPhone"), whyRefused(err, email));
     } finally {
       setBusy(false);
     }
@@ -84,7 +93,7 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text variant="h1">Create your account</Text>
+        <Text variant="h1">{t("en", "signup.title")}</Text>
         <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
           {t("en", "promise.line1")} {t("en", "promise.line2")}
         </Text>
@@ -92,8 +101,9 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
         <Card style={{ marginTop: space.s5 }}>
           {mode === "details" ? (
             <>
-              <Text variant="label">First name</Text>
+              <Text variant="label">{t("en", "signup.firstName")}</Text>
               <TextInput
+                accessibilityLabel={t("en", "signup.firstName")}
                 value={firstName}
                 onChangeText={setFirstName}
                 autoComplete="given-name"
@@ -101,9 +111,10 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
                 style={styles.input}
               />
               <Text variant="label" style={{ marginTop: space.s3 }}>
-                Last name (optional)
+                {lastNameLabel}
               </Text>
               <TextInput
+                accessibilityLabel={lastNameLabel}
                 value={lastName}
                 onChangeText={setLastName}
                 autoComplete="family-name"
@@ -114,6 +125,7 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
                 Email
               </Text>
               <TextInput
+                accessibilityLabel="Email"
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
@@ -138,6 +150,7 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
             <>
               <Text variant="label">{t("en", "auth.codeSentTo", { email })}</Text>
               <TextInput
+                accessibilityLabel={t("en", "auth.codeSentTo", { email })}
                 value={code}
                 onChangeText={setCode}
                 autoComplete="one-time-code"
@@ -157,6 +170,26 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
                 ) : (
                   <Text style={styles.primaryText}>Verify and create account</Text>
                 )}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void onStart(true)}
+                style={{ marginTop: space.s2 }}
+              >
+                <Text emphasis="secondary" style={styles.linkText}>
+                  {t("en", "auth.sendNewCode")}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => setMode("details")}
+                style={{ marginTop: space.s2 }}
+              >
+                <Text emphasis="secondary" style={styles.linkText}>
+                  {t("en", "signup.change")}
+                </Text>
               </Pressable>
             </>
           )}

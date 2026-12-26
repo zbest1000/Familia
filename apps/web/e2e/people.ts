@@ -28,6 +28,13 @@ export async function control(
   return res.text();
 }
 
+/** What each request of the site's own pages has, for whoever is signed in there. */
+export const fromPage = (page: Page): Promise<Record<string, string>> =>
+  page.evaluate(async () => {
+    const me = (await (await fetch("/api/users/me")).json()) as { id: string };
+    return { "X-Requested-With": "familia", "X-Familia-Person": me.id };
+  });
+
 export async function signUp(page: Page, email: string, firstName = "Ada"): Promise<void> {
   await page.goto("/signup");
   await page.getByLabel("First name").fill(firstName);

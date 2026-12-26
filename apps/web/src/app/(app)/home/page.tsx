@@ -1,6 +1,6 @@
 "use client";
 
-import { t } from "@familia/copy";
+import { doseOf, t } from "@familia/copy";
 import { isCurrent } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useState } from "react";
@@ -79,8 +79,10 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
-        <Heading level={1}>{t("en", "home.hello", { name: me.firstName })}</Heading>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <Heading level={1} className="min-w-0 break-words">
+          {t("en", "home.hello", { name: me.firstName })}
+        </Heading>
         <button onClick={() => void onSignout()} className="text-xs text-zinc-500 underline">
           {t("en", "action.signOut")}
         </button>
@@ -106,7 +108,7 @@ export default function HomePage() {
         ))}
       </nav>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <Heading level={3}>{t("en", "home.checkIn")}</Heading>
           <Text emphasis="secondary" className="mt-1">
@@ -132,9 +134,9 @@ export default function HomePage() {
           ) : (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
               {activeMeds.slice(0, 5).map((m) => (
-                <li key={m.id}>
+                <li key={m.id} className="break-words">
                   {m.name}
-                  {m.doseText ? <span className="text-zinc-500"> · {m.doseText}</span> : null}
+                  {doseOf(m) ? <span className="text-zinc-500"> · {doseOf(m)}</span> : null}
                   <RecordMarks record={m} />
                 </li>
               ))}
@@ -156,7 +158,7 @@ export default function HomePage() {
           ) : (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
               {activeConditions.slice(0, 5).map((c) => (
-                <li key={c.id}>
+                <li key={c.id} className="break-words">
                   {c.name}
                   <RecordMarks record={c} />
                 </li>

@@ -26,3 +26,4 @@ export function t(locale: Locale, key: CopyKey, vars?: Record<string, string | n
 }
 
 export { APP_NAME, APP_NAME_IN_FILES, en };
+export { doseOf } from "./dose.js";

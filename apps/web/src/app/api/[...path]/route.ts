@@ -25,6 +25,7 @@ const REQUEST_HEADERS = [
   "idempotency-key",
   "origin",
   "user-agent",
+  "x-familia-person",
   "x-requested-with",
 ];
 

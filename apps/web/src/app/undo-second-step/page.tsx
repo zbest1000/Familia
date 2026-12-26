@@ -6,7 +6,9 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
+import { tellOtherTabs } from "@/lib/other-tabs";
 import { useRefocus } from "@/lib/refocus";
+import { whyFailed } from "@/lib/why-failed";
 
 /** `ended` is only ever the API's answer. Without a token, nobody has asked it. */
 type State = "reading" | "ready" | "noLink" | "done" | "ended";
@@ -54,10 +56,12 @@ export default function UndoSecondStepPage() {
     try {
       await api.undoSecondStep(token.current);
       token.current = "";
+      // It signed this browser out as well.
+      tellOtherTabs();
       setState("done");
     } catch (err) {
       if (await isProblem(err, "link_ended")) setState("ended");
-      else setError(t("en", "undo.failed"));
+      else setError(whyFailed(err, t("en", "undo.failed")));
     } finally {
       setBusy(false);
       refocus();

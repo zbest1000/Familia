@@ -3,12 +3,15 @@
 import { t } from "@familia/copy";
 import { isConflict, isNotFound, isUnauthorized } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
 import { BloodQuestion, saidByBlood, type BloodAnswer } from "@/lib/blood-question";
 import { LoadFailed } from "@/lib/load-failed";
+import { useRefocus } from "@/lib/refocus";
+import { WithOrWithoutSession } from "@/lib/session";
+import { whyFailed } from "@/lib/why-failed";
 
 import type { RelationshipType } from "@familia/domain";
 
@@ -25,22 +28,28 @@ function whatTheySay(relationship: RelationshipType): string {
 }
 
 export function AcceptInvite() {
+  return (
+    <WithOrWithoutSession>{(signedIn) => <Invitation signedIn={signedIn} />}</WithOrWithoutSession>
+  );
+}
+
+/** Starts afresh when someone signs in or out. */
+function Invitation({ signedIn }: { signedIn: boolean }) {
   const params = useParams<{ token: string }>();
-  const router = useRouter();
   const token = params.token;
 
   const [preview, setPreview] = useState<Preview | null>(null);
   /** Nothing more to do here, and why. */
   const [over, setOver] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Undefined until we know.
-  const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
   /** The invites that this person made. */
   const [mine, setMine] = useState<string[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [blood, setBlood] = useState<BloodAnswer>("");
   const [done, setDone] = useState<"accepted" | "declined" | null>(null);
+
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   const load = useCallback(() => {
     setLoadFailed(false);
@@ -53,23 +62,22 @@ export function AcceptInvite() {
   useEffect(load, [load]);
 
   useEffect(() => {
+    if (!signedIn) return;
     api.listInvites().then(
-      (invites) => {
-        setSignedIn(true);
-        setMine(invites.map(({ id }) => id));
-      },
-      (err: unknown) => setSignedIn(isUnauthorized(err) ? false : undefined),
+      (invites) => setMine(invites.map(({ id }) => id)),
+      () => undefined, // The API refuses to accept one's own invite too.
     );
-  }, []);
+  }, [signedIn]);
 
   function goToSignIn() {
-    router.push(`/signin?next=${encodeURIComponent(`/accept/${token}`)}`);
+    window.location.assign(`/signin?next=${encodeURIComponent(`/accept/${token}`)}`);
   }
 
   async function answer(accepted: boolean) {
-    if (signedIn === false) return goToSignIn();
+    if (!signedIn) return goToSignIn();
+    const opener = document.activeElement;
     setBusy(true);
-    setFailed(false);
+    setError(null);
     const biologicalLink = saidByBlood(blood);
     try {
       if (accepted) {
@@ -79,20 +87,24 @@ export function AcceptInvite() {
       }
       setDone(accepted ? "accepted" : "declined");
     } catch (err) {
-      // To decline, they need no account.
-      if (isUnauthorized(err)) return accepted ? goToSignIn() : setSignedIn(false);
+      // Signed out meanwhile, and this page has started afresh.
+      if (isUnauthorized(err)) return accepted ? goToSignIn() : undefined;
       // Answered, cancelled or ended since the page was opened.
       if (isConflict(err) || isNotFound(err)) setOver(t("en", "invite.ended"));
-      else setFailed(true);
+      else setError(whyFailed(err, t("en", "invite.failed")));
     } finally {
       setBusy(false);
+      refocus(opener);
     }
   }
 
   if (done) {
     return (
-      <Page title={t("en", done === "accepted" ? "invite.connected" : "invite.declined")}>
-        <Card className="mt-6">
+      <Page
+        ref={area}
+        title={t("en", done === "accepted" ? "invite.connected" : "invite.declined")}
+      >
+        <Card role="status" className="mt-6">
           <Text emphasis="secondary">
             {t("en", done === "accepted" ? "invite.connectedIntro" : "invite.declinedIntro")}
           </Text>
@@ -109,9 +121,11 @@ export function AcceptInvite() {
   const own = preview !== null && mine.includes(preview.id);
   if (over || own) {
     return (
-      <Page title={t("en", "invite.title")}>
+      <Page ref={area} title={t("en", "invite.title")}>
         <Card className="mt-6">
-          <Text emphasis="secondary">{over ?? t("en", "invite.own")}</Text>
+          <Text role="status" emphasis="secondary">
+            {over ?? t("en", "invite.own")}
+          </Text>
           <a href="/home" className="mt-4 inline-block text-sm underline">
             {t("en", "page.goHome")}
           </a>
@@ -121,14 +135,14 @@ export function AcceptInvite() {
   }
   if (loadFailed) {
     return (
-      <Page title={t("en", "invite.title")}>
+      <Page ref={area} title={t("en", "invite.title")}>
         <LoadFailed className="mt-6" message={t("en", "invite.loadFailed")} onRetry={load} />
       </Page>
     );
   }
   if (!preview) {
     return (
-      <Page title={t("en", "invite.title")}>
+      <Page ref={area} title={t("en", "invite.title")}>
         <Text emphasis="secondary" className="mt-2">
           {t("en", "state.loading")}
         </Text>
@@ -137,7 +151,7 @@ export function AcceptInvite() {
   }
 
   return (
-    <Page title={t("en", "invite.invited")}>
+    <Page ref={area} title={t("en", "invite.invited")}>
       <Text emphasis="secondary" className="mt-2 break-words">
         {t("en", "invite.intro", { name: preview.senderFirstName || t("en", "invite.someone") })}
       </Text>
@@ -155,13 +169,13 @@ export function AcceptInvite() {
           {t("en", "invite.endLater")}{" "}
           {t("en", "invite.expires", { time: new Date(preview.expiresAt).toLocaleTimeString() })}
         </Text>
-        {failed ? (
+        {error ? (
           <Text role="alert" emphasis="error" className="mt-3 text-sm">
-            {t("en", "invite.failed")}
+            {error}
           </Text>
         ) : null}
 
-        <div className="mt-5 flex gap-2">
+        <div className="mt-5 flex flex-wrap gap-2">
           <button
             disabled={busy}
             onClick={() => void answer(true)}
@@ -169,7 +183,7 @@ export function AcceptInvite() {
           >
             {t("en", busy ? "invite.working" : "invite.accept")}
           </button>
-          {signedIn === false ? null : (
+          {!signedIn ? null : (
             <button
               disabled={busy}
               onClick={() => void answer(false)}
@@ -181,7 +195,7 @@ export function AcceptInvite() {
         </div>
       </Card>
 
-      {signedIn === false ? (
+      {!signedIn ? (
         <Text emphasis="secondary" className="mt-4 text-center text-sm">
           {t("en", "invite.signInFirst")} {t("en", "invite.declineSignedOut")}
         </Text>
@@ -190,10 +204,20 @@ export function AcceptInvite() {
   );
 }
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({
+  ref,
+  title,
+  children,
+}: {
+  ref: Ref<HTMLElement>;
+  title: string;
+  children: ReactNode;
+}) {
   return (
-    <main className="mx-auto max-w-lg px-4 py-12">
-      <Heading level={1}>{title}</Heading>
+    <main ref={ref} className="mx-auto max-w-lg px-4 py-12">
+      <Heading level={1} data-focus tabIndex={-1} className="outline-none">
+        {title}
+      </Heading>
       {children}
     </main>
   );

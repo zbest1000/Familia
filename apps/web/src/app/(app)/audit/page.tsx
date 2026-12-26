@@ -3,7 +3,7 @@
 import { t } from "@familia/copy";
 import { activityOf, oneForEach } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { LoadFailed } from "@/lib/load-failed";
@@ -20,6 +20,9 @@ export default function AuditPage() {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  /** Each request has its own number. Only the last one asked for is shown. */
+  const turn = useRef(0);
+
   useEffect(() => {
     setItems(null);
     setCursor(null);
@@ -27,23 +30,25 @@ export default function AuditPage() {
   }, [scope]);
 
   async function load(c: string | undefined, s: "mine" | "by_me") {
+    const mine = ++turn.current;
     setBusy(true);
     setFailed(false);
     try {
       const res = await api.listAudit({ scope: s, ...(c ? { cursor: c } : {}), limit: 50 });
+      if (mine !== turn.current) return;
       setItems((prev) => (prev && c ? [...prev, ...res.items] : res.items));
       setCursor(res.nextCursor);
       setHasMore(Boolean(res.nextCursor));
     } catch {
-      setFailed(true);
+      if (mine === turn.current) setFailed(true);
     } finally {
-      setBusy(false);
+      if (mine === turn.current) setBusy(false);
     }
   }
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>{t("en", "audit.title")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           {t("en", "nav.home")}
@@ -53,8 +58,9 @@ export default function AuditPage() {
         {t("en", familyEnabled ? "audit.introFamily" : "audit.intro")}
       </Text>
 
-      <div className="mt-4 flex gap-2 text-sm">
+      <div className="mt-4 flex flex-wrap gap-2 text-sm">
         <button
+          aria-pressed={scope === "mine"}
           onClick={() => setScope("mine")}
           className={`rounded-md px-3 py-1.5 ${
             scope === "mine"
@@ -65,6 +71,7 @@ export default function AuditPage() {
           {t("en", "audit.aboutMe")}
         </button>
         <button
+          aria-pressed={scope === "by_me"}
           onClick={() => setScope("by_me")}
           className={`rounded-md px-3 py-1.5 ${
             scope === "by_me"
@@ -101,7 +108,7 @@ export default function AuditPage() {
             <thead className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800">
               <tr>
                 <th className="py-2 pr-3">{t("en", "audit.when")}</th>
-                <th className="py-2">{t("en", "audit.what")}</th>
+                <th className="py-2 [overflow-wrap:anywhere]">{t("en", "audit.what")}</th>
               </tr>
             </thead>
             <tbody>
@@ -110,7 +117,7 @@ export default function AuditPage() {
                   <td className="py-2 pr-3 align-top text-xs text-zinc-500">
                     {new Date(it.createdAt).toLocaleString()}
                   </td>
-                  <td className="py-2 align-top">
+                  <td className="py-2 align-top [overflow-wrap:anywhere]">
                     {t("en", `activity.${activityOf(it, { familyEnabled })}`)}
                   </td>
                 </tr>

@@ -7,12 +7,21 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { LoadFailed } from "@/lib/load-failed";
+import { useRefocus } from "@/lib/refocus";
+import { Said } from "@/lib/said";
 import { useSession } from "@/lib/session";
+import { whyFailed } from "@/lib/why-failed";
 
 function deviceLabel({ kind, browser, system }: SessionSummary): string {
   const what = kind === "app" ? t("en", "sessions.app") : (browser ?? t("en", "sessions.browser"));
   return system ? t("en", "sessions.deviceOn", { what, system }) : what;
 }
+
+const timesOf = (s: SessionSummary) =>
+  t("en", "sessions.times", {
+    lastUsed: new Date(s.lastSeenAt).toLocaleString(),
+    signedIn: new Date(s.signedInAt).toLocaleString(),
+  });
 
 export default function SessionsPage() {
   const { signOut } = useSession();
@@ -20,6 +29,8 @@ export default function SessionsPage() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -45,16 +56,19 @@ export default function SessionsPage() {
       } catch (err) {
         // It ended by itself, or the phone has renewed it under a new ID.
         const gone = isNotFound(err);
-        setMessage(t("en", gone ? "sessions.changed" : "sessions.signOutFailed"));
+        setMessage(
+          gone ? t("en", "sessions.changed") : whyFailed(err, t("en", "sessions.signOutFailed")),
+        );
         if (gone) await load();
       }
     }
     setBusy(false);
+    refocus();
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+    <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>{t("en", "sessions.title")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
@@ -64,9 +78,7 @@ export default function SessionsPage() {
         {t("en", "sessions.intro")}
       </Text>
 
-      <Text role="status" emphasis="secondary" className="mt-4 text-sm">
-        {message}
-      </Text>
+      <Said>{message}</Said>
 
       {failed ? (
         <LoadFailed
@@ -78,8 +90,8 @@ export default function SessionsPage() {
         <ul className="mt-4 space-y-3">
           {sessions.map((s) => (
             <li key={s.id}>
-              <Card className="flex items-center justify-between gap-4">
-                <div>
+              <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="min-w-0 flex-1 basis-40 break-words">
                   <Text>
                     <strong>{deviceLabel(s)}</strong>
                     {s.current ? (
@@ -89,16 +101,20 @@ export default function SessionsPage() {
                     ) : null}
                   </Text>
                   <Text emphasis="secondary" className="text-xs">
-                    {t("en", "sessions.times", {
-                      lastUsed: new Date(s.lastSeenAt).toLocaleString(),
-                      signedIn: new Date(s.signedInAt).toLocaleString(),
-                    })}
+                    {timesOf(s)}
                   </Text>
                 </div>
                 <button
                   disabled={busy}
                   onClick={() => void onSignOut(s)}
-                  aria-label={t("en", "sessions.signOutDevice", { device: deviceLabel(s) })}
+                  aria-label={t(
+                    "en",
+                    s.current ? "sessions.signOutThis" : "sessions.signOutDevice",
+                    {
+                      device: deviceLabel(s),
+                      times: timesOf(s),
+                    },
+                  )}
                   className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
                 >
                   {t("en", "action.signOut")}

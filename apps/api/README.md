@@ -63,6 +63,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - Phones send bearer tokens. Browsers send the `__Host-session` cookie, which `/web/auth/*` sets. A request with both is refused, and neither kind of token works in place of the other.
 - A web session ends 30 days after its last use. The API decides that. The cookie has the same 30 days and is sent again at each renewal, at most every 5 minutes.
 - `AuthGuard` runs `CsrfGuard` for every change made with the cookie: it needs `X-Requested-With: familia` and an `Origin` from `WEB_ORIGINS`. A route that takes the cookie without `AuthGuard` must use `CsrfGuard` itself.
+- With the cookie, `AuthGuard` also needs `X-Familia-Person`, the ID of the person that the page was opened for. Without it the answer is 400 `person_required`, and with someone else's 409 `other_person`, before anything else happens. Only `GET /users/me` works without it, marked with `@PersonMayBeUnknown()`. A test goes through all routes.
 - The web server forwards only the routes listed in `apps/web/src/lib/api-proxy.ts`. Add a new route there if the website needs it.
 
 ## Sign-in codes and logs

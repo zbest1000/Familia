@@ -1,12 +1,17 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { TEXT_LIMITS } from "@familia/domain";
 import { isTooLarge, MAX_DOCUMENT_BYTES } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
+import { useRefocus } from "@/lib/refocus";
+import { Said } from "@/lib/said";
+import { whyFailed } from "@/lib/why-failed";
 
 import type { CopyKey } from "@familia/copy";
 import type { DocumentKind } from "@familia/domain";
@@ -58,8 +63,13 @@ export default function VaultPage() {
   const [failed, setFailed] = useState(false);
   /** Why an upload didn't work. */
   const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [busy, setBusy] = useState(false);
+  const { area, refocus } = useRefocus<HTMLElement>();
 
+  // The browser keeps what is chosen here, so it is emptied by hand.
+  const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [kind, setKind] = useState("");
   const [title, setTitle] = useState("");
@@ -81,28 +91,49 @@ export default function VaultPage() {
   async function onUpload(e: FormEvent) {
     e.preventDefault();
     if (!file) return;
+    const opener = document.activeElement;
+    setError(null);
+    setSaid(null);
+    const found = findProblem([
+      {
+        id: "document-title",
+        label: t("en", "vault.titleLabel"),
+        value: title,
+        limit: TEXT_LIMITS.documentTitle,
+      },
+    ]);
+    setProblem(found);
+    if (found) return goToProblem(found);
     if (file.size > MAX_DOCUMENT_BYTES) {
       setError(tooLarge());
       return;
     }
-    setError(null);
     setBusy(true);
     try {
-      await api.uploadDocument({ file, kind: kind || undefined, title: title || undefined });
+      const doc = await api.uploadDocument({
+        file,
+        kind: kind || undefined,
+        title: title.trim() || undefined,
+      });
+      setSaid(t("en", "vault.nowUploaded", { title: doc.title }));
       setFile(null);
+      if (fileInput.current) fileInput.current.value = "";
       setTitle("");
       setKind("");
-      await load();
+      refocus();
     } catch (err) {
-      setError(isTooLarge(err) ? tooLarge() : t("en", "vault.uploadFailed"));
+      setError(isTooLarge(err) ? tooLarge() : whyFailed(err, t("en", "vault.uploadFailed")));
+      refocus(opener);
+      return;
     } finally {
       setBusy(false);
     }
+    await load();
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+    <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>{t("en", "nav.documents")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           Home
@@ -114,20 +145,21 @@ export default function VaultPage() {
 
       <Card className="mt-6">
         <Heading level={3}>Upload a document</Heading>
-        <form onSubmit={onUpload} className="mt-3 flex flex-col gap-3">
+        <form onSubmit={(e) => void onUpload(e)} className="mt-3 flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <label htmlFor="document-file" className="text-sm font-medium">
               {t("en", "vault.fileLabel")}
             </label>
             <input
               id="document-file"
+              ref={fileInput}
               type="file"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               accept="image/*,application/pdf"
-              className="text-sm"
+              className="w-full min-w-0 text-sm"
             />
           </div>
-          <div className="grid items-end gap-2 sm:grid-cols-2">
+          <div className="grid items-start gap-2 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <label htmlFor="document-kind" className="text-sm font-medium">
                 {t("en", "vault.kindLabel")}
@@ -136,7 +168,7 @@ export default function VaultPage() {
                 id="document-kind"
                 value={kind}
                 onChange={(e) => setKind(e.target.value)}
-                className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+                className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               >
                 <option value="">{t("en", "vault.kindChoose")}</option>
                 {KINDS.map((k) => (
@@ -146,17 +178,13 @@ export default function VaultPage() {
                 ))}
               </select>
             </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="document-title" className="text-sm font-medium">
-                {t("en", "vault.titleLabel")}
-              </label>
-              <input
-                id="document-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              />
-            </div>
+            <Field
+              id="document-title"
+              label={t("en", "vault.titleLabel")}
+              value={title}
+              onChange={setTitle}
+              problem={problem}
+            />
           </div>
           <button
             type="submit"
@@ -166,10 +194,11 @@ export default function VaultPage() {
             {busy ? "Uploading…" : "Upload"}
           </button>
           {error ? (
-            <Text emphasis="error" className="text-sm">
+            <Text role="alert" emphasis="error" className="text-sm">
               {error}
             </Text>
           ) : null}
+          <Said className="break-words">{said}</Said>
         </form>
       </Card>
 
@@ -185,8 +214,8 @@ export default function VaultPage() {
         ) : (
           docs.map((d) => (
             <Card key={d.id} className="flex items-center justify-between">
-              <div>
-                <Text>
+              <div className="min-w-0">
+                <Text className="break-words">
                   <strong>{d.title}</strong>{" "}
                   {d.kind !== NO_KIND ? (
                     <span className="text-zinc-500">

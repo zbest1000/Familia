@@ -1,7 +1,7 @@
 // Singleton FAMILIA SDK client for the mobile app, with secure session
 // storage backed by expo-secure-store (hardware-backed where available).
 
-import { FamiliaClient } from "@familia/sdk";
+import { FamiliaClient, isUnauthorized } from "@familia/sdk";
 import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -37,9 +37,15 @@ export async function bootstrapSession(): Promise<{
   accessToken: string | null;
   userId: string | null;
 }> {
-  cachedAccess = await SecureStore.getItemAsync(ACCESS_KEY);
-  cachedRefresh = await SecureStore.getItemAsync(REFRESH_KEY);
-  cachedUserId = await SecureStore.getItemAsync(USER_KEY);
+  try {
+    cachedAccess = await SecureStore.getItemAsync(ACCESS_KEY);
+    cachedRefresh = await SecureStore.getItemAsync(REFRESH_KEY);
+    cachedUserId = await SecureStore.getItemAsync(USER_KEY);
+  } catch {
+    // It can't be read, for example after the phone was restored from a backup. Signing
+    // in again replaces it.
+    cachedAccess = cachedRefresh = cachedUserId = null;
+  }
   cachedDeviceId = await deviceId();
   return { accessToken: cachedAccess, userId: cachedUserId };
 }
@@ -78,10 +84,31 @@ export async function clearSession(): Promise<void> {
   cachedAccess = null;
   cachedRefresh = null;
   cachedUserId = null;
-  await SecureStore.deleteItemAsync(ACCESS_KEY);
-  await SecureStore.deleteItemAsync(REFRESH_KEY);
-  await SecureStore.deleteItemAsync(USER_KEY);
-  notify(null);
+  try {
+    await SecureStore.deleteItemAsync(ACCESS_KEY);
+    await SecureStore.deleteItemAsync(REFRESH_KEY);
+    await SecureStore.deleteItemAsync(USER_KEY);
+  } finally {
+    notify(null);
+  }
+}
+
+/**
+ * Ends the session at the API too, so that the list of signed-in devices no longer has
+ * this phone. An access token works for 15 minutes, so an older one is renewed first.
+ * Signs out here in any case.
+ */
+export async function signOut(): Promise<void> {
+  try {
+    await api.signout().catch(async (err: unknown) => {
+      if (!isUnauthorized(err) || !cachedRefresh) throw err;
+      cachedAccess = (await api.refresh(cachedRefresh)).accessToken;
+      await api.signout();
+    });
+  } catch {
+    // Offline, or it had ended already.
+  }
+  await clearSession();
 }
 
 export function getAccessToken(): string | null {

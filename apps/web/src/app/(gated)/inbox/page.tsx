@@ -2,10 +2,13 @@
 
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
 import { LoadFailed } from "@/lib/load-failed";
+import { useRefocus } from "@/lib/refocus";
+import { Said } from "@/lib/said";
+import { whyFailed } from "@/lib/why-failed";
 
 type InboxItem = {
   alertId: string;
@@ -20,6 +23,8 @@ export default function InboxPage() {
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const { area, refocus } = useRefocus<HTMLElement>();
 
   useEffect(() => void load(), []);
 
@@ -34,12 +39,15 @@ export default function InboxPage() {
 
   async function onRead(id: string) {
     setError(null);
+    setSaid(null);
     try {
       await api.acknowledgeAlert(id);
-    } catch {
-      setError(t("en", "inbox.markReadFailed"));
+    } catch (err) {
+      setError(whyFailed(err, t("en", "inbox.markReadFailed")));
       return;
     }
+    setSaid(t("en", "inbox.markedRead"));
+    refocus();
     await load();
   }
 
@@ -65,7 +73,7 @@ export default function InboxPage() {
   }
 
   return (
-    <Page>
+    <Page ref={area}>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "inbox.intro")}
       </Text>
@@ -74,6 +82,7 @@ export default function InboxPage() {
           {error}
         </Text>
       ) : null}
+      <Said>{said}</Said>
 
       {items.length === 0 ? (
         <Card className="mt-6">
@@ -122,10 +131,10 @@ export default function InboxPage() {
   );
 }
 
-function Page({ children }: { children: ReactNode }) {
+function Page({ ref, children }: { ref?: Ref<HTMLElement>; children: ReactNode }) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex items-baseline justify-between">
+    <main ref={ref} className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Heading level={1}>{t("en", "nav.inbox")}</Heading>
         <a href="/home" className="text-xs text-zinc-500 underline">
           {t("en", "nav.home")}

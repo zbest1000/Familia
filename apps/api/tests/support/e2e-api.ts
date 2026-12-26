@@ -82,6 +82,23 @@ async function main(): Promise<void> {
         });
         return "";
       }
+      if (url.pathname === "/records") {
+        // Everything that this person's pages can save, as the database has it.
+        const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
+        const where = { where: { userId } };
+        const invites = { where: { senderUserId: userId } };
+        return JSON.stringify({
+          checkIns: (await owner.checkIn.findMany(where)).map((c) => c.freeText),
+          medications: (await owner.medication.findMany(where)).map((m) => m.name),
+          conditions: (await owner.condition.findMany(where)).map((c) => c.name),
+          documents: (await owner.vaultDocument.findMany(where)).map((d) => d.title),
+          invites: await owner.familyInvite.count(invites),
+          alerts: await owner.alert.count(invites),
+          packets: await owner.auditEntry.count({
+            where: { actorUserId: userId, eventType: { startsWith: "export" } },
+          }),
+        });
+      }
       if (url.pathname === "/not-fresh") {
         // As ten minutes after signing in.
         await owner.session.updateMany({

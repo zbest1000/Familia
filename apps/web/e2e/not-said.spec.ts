@@ -2,7 +2,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import { signUp, test } from "./people";
+import { fromPage, signUp, test } from "./people";
 
 /** The record that the API stored, as it answers. */
 async function saved(page: Page, path: string, act: () => Promise<void>): Promise<object> {
@@ -187,4 +187,25 @@ test("a document, without saying what kind it is", async ({ page }) => {
   const main = page.locator("main");
   await expect(main.getByText("— Dental")).toHaveCount(1);
   await expect(main.getByText(/^— /)).toHaveCount(1);
+});
+
+test("a dose that is only a number, a unit and a route is shown", async ({ page }) => {
+  await signUp(page, "coded-dose@example.com");
+  const status = await page.evaluate(
+    async (headers) =>
+      (
+        await fetch("/api/health/medications", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Testol", doseValue: 10, doseUnit: "mg", route: "oral" }),
+        })
+      ).status,
+    await fromPage(page),
+  );
+  expect(status).toBe(201);
+  for (const path of ["/home", "/health"]) {
+    await page.goto(path);
+    const testol = page.getByRole("listitem").filter({ hasText: "Testol" });
+    await expect(testol, path).toHaveText(/^Testol · 10 mg · oral/);
+  }
 });

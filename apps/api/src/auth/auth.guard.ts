@@ -5,9 +5,11 @@ import {
   UnauthorizedException,
   createParamDecorator,
 } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 
 import { CsrfGuard } from "./csrf.guard";
 import { JwtService } from "./jwt.service";
+import { checkPagePerson, PERSON_MAY_BE_UNKNOWN } from "./page-person";
 import { clearSessionCookie, sessionCookies, setSessionCookie } from "./session-cookie";
 import { SessionService } from "./session.service";
 
@@ -22,16 +24,14 @@ export class AuthGuard implements CanActivate {
     private readonly jwt: JwtService,
     private readonly sessions: SessionService,
     private readonly csrf: CsrfGuard,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    const http = ctx.switchToHttp();
-    const req = http.getRequest<AuthedRequest>();
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const cookies = sessionCookies(req);
     const { user, session } =
-      cookies.length > 0
-        ? await this.fromCookie(req, cookies, http.getResponse<Response>())
-        : await this.fromBearer(req);
+      cookies.length > 0 ? await this.fromCookie(ctx, cookies) : await this.fromBearer(req);
     req.user = user;
 
     // Not awaited: the request must not wait for this, or fail because of it.
@@ -57,10 +57,11 @@ export class AuthGuard implements CanActivate {
   }
 
   private async fromCookie(
-    req: AuthedRequest,
+    ctx: ExecutionContext,
     cookies: string[],
-    res: Response,
   ): Promise<{ user: RequestUser; session: Session }> {
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    const res = ctx.switchToHttp().getResponse<Response>();
     this.csrf.check(req);
     const [token = ""] = cookies;
     const session = cookies.length === 1 ? await this.sessions.findWeb(token) : null;
@@ -69,6 +70,9 @@ export class AuthGuard implements CanActivate {
       // The web app uses this to say "You've been signed out."
       throw new UnauthorizedException({ error: "session_ended" });
     }
+    // Before anything else happens, such as renewing the session.
+    const mayBeUnknown = this.reflector.get<boolean>(PERSON_MAY_BE_UNKNOWN, ctx.getHandler());
+    checkPagePerson(req, session.userId, mayBeUnknown);
     if (this.sessions.isDue(session)) setSessionCookie(res, token);
     return {
       user: { userId: session.userId, sessionId: session.id, email: session.user.email },

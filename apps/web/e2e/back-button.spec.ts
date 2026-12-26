@@ -31,19 +31,25 @@ async function keepPages(page: Page): Promise<void> {
 
 type Seen = { fromCache: boolean; text: string };
 
-/** Notes what a page shows at the moment when the browser brings it back. */
+const SEEN = "seen: ";
+
+/**
+ * Says what a page shows at the moment when the browser brings it back. Not kept in the
+ * page: it may leave for a new one right away.
+ */
 const watch = (page: Page) =>
-  page.evaluate(() =>
+  page.evaluate((prefix) => {
     window.addEventListener("pageshow", (e) => {
-      Reflect.set(window, "seen", { fromCache: e.persisted, text: document.body.innerText });
-    }),
-  );
+      const seen = { fromCache: e.persisted, text: document.body.innerText };
+      console.info(prefix + JSON.stringify(seen));
+    });
+  }, SEEN);
 
 async function goBack(page: Page, path: string): Promise<Seen> {
   // Not page.goBack(), which waits for a load that does not happen.
+  const said = page.waitForEvent("console", (message) => message.text().startsWith(SEEN));
   await page.evaluate(() => setTimeout(() => history.back()));
-  await page.waitForFunction(() => Reflect.has(window, "seen"));
-  const seen = await page.evaluate(() => Reflect.get(window, "seen") as Seen);
+  const seen = JSON.parse((await said).text().slice(SEEN.length)) as Seen;
   expect(seen.fromCache, `${path} came from the cache`).toBe(true);
   return seen;
 }
@@ -142,4 +148,14 @@ test("going back without a connection offers to try again", async ({ page }) => 
   await page.context().setOffline(false);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
+});
+
+test("what someone typed to sign up does not come back", async ({ page }) => {
+  await keepPages(page);
+  await page.goto("/signup");
+  await page.getByLabel("First name").fill("Ada");
+  await watch(page);
+  await page.goto("/signin");
+  await goBack(page, "/signup");
+  await expect(page.getByLabel("First name")).toHaveValue("");
 });

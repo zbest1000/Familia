@@ -50,6 +50,9 @@ export const en = {
   "health.severity.moderate": "Moderate",
   "health.severity.severe": "Severe",
   "health.severity.notSure": "Not sure",
+  "health.noName": "Write a name.",
+  "health.added": "{name} is added.",
+  "health.completed": "{name} is marked as completed.",
   "health.loadFailed": "We couldn't load your records. Try again in a moment.",
   "vault.loadFailed": "We couldn't load your documents. Try again in a moment.",
   "family.loadFailed": "We couldn't load your family. Try again in a moment.",
@@ -122,6 +125,25 @@ export const en = {
   "secondStep.problem.unknown":
     "We don't know if that code went through. Try again in a moment. If it's refused then, use a new code.",
   "auth.useAnotherEmail": "Use a different email",
+  "auth.sendNewCode": "Send a new code",
+  "auth.wrongCode": "That code didn't work. Try again, or ask for a new one.",
+  "auth.newCodeSent": "We sent a new code to {email}.",
+  "auth.refused": "We couldn't use what you entered. Check it and try again.",
+  "auth.startFailed": "We couldn't start sign-in. Try again.",
+  "signin.title": "Sign in",
+  "signup.title": "Create your account",
+  "signup.onPhone": "Sign-up",
+  "signup.firstName": "First name",
+  "signup.lastName": "Last name",
+  "signup.optional": "(optional)",
+  "signup.birthDate": "Date of birth",
+  "signup.noName": "Write your first name.",
+  "signup.birthDateWrong":
+    "Check your date of birth. It has to be a real date, from 1900 until today.",
+  "signup.startFailed": "We couldn't start sign-up. Check the email and try again.",
+  "signup.change": "Change your details",
+  "signup.accountExists": "There is already an account for {email}.",
+  "signup.signInInstead": "Sign in instead",
 
   // Confirming that it's you, before something sensitive
   "fresh.title": "Confirm it's you",
@@ -247,6 +269,16 @@ export const en = {
     "If you don't know if you already pressed the button, open the link and press it again. That does no harm.",
   "undo.failed": "We couldn't tell if that worked. Try again in a moment.",
 
+  // Below a field. `label` is what the field is called on the page.
+  "form.tooLong":
+    '"{label}" is too long. It can have up to {limit} characters, and yours has {length}.',
+  // After too many requests in a short time
+  "wait.seconds": "That's too many tries in a short time. Try again in {seconds} seconds.",
+  // In place of a page that was opened for someone who is not signed in any more.
+  "session.otherTitle": "Someone else is signed in on this browser now",
+  "session.other":
+    "So we closed this page. If something was typed here and not saved yet, it's gone. It wasn't saved for anyone else.",
+  "session.otherSignIn": "Sign in as yourself",
   "session.loadFailed": "We couldn't load your account right now. Try again in a moment.",
   "action.stillNoAnswer": "Still no answer. Try again in a moment.",
   "action.checking": "Checking…",
@@ -280,6 +312,7 @@ export const en = {
   "vault.kind.mental_health": "Mental health",
   "vault.kind.generic_medical": "Other, or not sure",
   "vault.kind.non_medical": "Not medical",
+  "vault.nowUploaded": "Uploaded: {title}",
   "vault.uploadFailed": "We couldn't upload that file. Try again.",
 
   // Where someone is signed in
@@ -291,7 +324,9 @@ export const en = {
   "sessions.deviceOn": "{what} on {system}",
   "sessions.current": "This device",
   "sessions.times": "Last used {lastUsed} · Signed in {signedIn}",
-  "sessions.signOutDevice": "Sign out {device}",
+  // What a screen reader says for the button. Two devices can be of the same kind.
+  "sessions.signOutThis": "Sign out {device}, this device",
+  "sessions.signOutDevice": "Sign out {device}. {times}",
   "sessions.signedOut": "{device} is signed out.",
   "sessions.changed": "That sign-in has changed or already ended. This is the current list.",
   "sessions.signOutFailed": "We couldn't sign out that device. Try again.",
@@ -341,6 +376,8 @@ export const en = {
   "family.removeOneConfirm":
     "Remove this connection with {name}? You are connected in another way too, so you will still see each other in Family. Invites between you that are still open stop working.",
   "family.removeEntryConfirm": "Remove this entry?",
+  "family.removed": "{name} is removed.",
+  "family.entryRemoved": "The entry is removed.",
   "family.removeFailed": "We couldn't remove this person. Try again.",
   "family.cancel": "Cancel",
 
@@ -351,6 +388,14 @@ export const en = {
   "family.invite.relationshipHint": "The other person sees what you choose here.",
   "family.invite.makeLink": "Make a link",
   "family.invite.making": "Making a link…",
+  "family.invite.cancel": "Cancel this invite",
+  "family.invite.cancelling": "Cancelling…",
+  "family.invite.cancelled": "The invite is cancelled. The link doesn't work any more.",
+  "family.invite.cancelFailed":
+    "We couldn't cancel the invite, so the link may still work. Try again.",
+  "family.invite.over":
+    "This invite was already answered, or it has ended. The people you are connected with are listed above.",
+  "family.invite.done": "Done",
   "family.invite.failed": "We couldn't make an invite. Try again.",
   "family.invite.linkIntro":
     "Send this link to one person. It works once, for the next 10 minutes. Whoever opens it can connect with you.",
@@ -435,6 +480,7 @@ export const en = {
   "family.alert.sent": "Sent. It's in their inbox.",
   "family.alert.noTopic": "Write what it's about.",
   "family.alert.notConnected": "You and {name} are no longer connected, so we didn't send it.",
+  "family.alert.close": "Close",
   "family.alert.failed": "We couldn't send the alert. Try again.",
   "alert.nameInTopic":
     "The topic has your name in it. Take it out, or send the alert with your name.",
@@ -449,6 +495,7 @@ export const en = {
   "inbox.emptyIntro":
     "When someone you're connected with sends you a family alert, you'll find it here.",
   "inbox.markRead": "Mark as read",
+  "inbox.markedRead": "Marked as read.",
   "inbox.markReadFailed": "We couldn't mark it as read. Try again.",
   // Not that it can run in families: only the message says so, to those it is for.
   "inbox.kind.update": "Health update",
@@ -576,6 +623,10 @@ export const en = {
   "checkin.pain.none": "0 – No pain",
   "checkin.pain.worst": "10 – Worst pain imaginable",
   "checkin.pain.scale": "0 means no pain. 10 means the worst pain imaginable.",
+  "checkin.title": "Today's check-in",
+  "checkin.note": "Anything else (optional)",
+  "checkin.failed": "We couldn't save it. Try again in a moment.",
+  "checkin.savedTitle": "Saved",
   "checkin.saved": "Your check-in is saved.",
 
   // Doctor packet
@@ -587,6 +638,9 @@ export const en = {
   "packet.madeOn": "Made on {time} UTC.",
   "packet.intro":
     "A short summary that you can print and give to a doctor, made from your records. It has no information about allergies, so tell your doctor about those yourself.",
+  "packet.reason": "Reason / specialty (optional)",
+  "packet.sections": "Include sections:",
+  "packet.failed": "We couldn't make the packet. Try again.",
   "packet.logged": "Each one you make is listed in your activity log.",
   "packet.fileName": "health-summary-{date}.pdf",
   // What a section says instead of a list

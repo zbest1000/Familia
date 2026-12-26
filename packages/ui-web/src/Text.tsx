@@ -1,9 +1,10 @@
 import clsx from "clsx";
 
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, ReactNode, Ref } from "react";
 
 type HeadingProps = HTMLAttributes<HTMLHeadingElement> & {
   level?: 1 | 2 | 3;
+  ref?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 };
 
@@ -36,6 +37,7 @@ export function Heading({ level = 1, children, className, ...rest }: HeadingProp
 }
 
 type TextProps = HTMLAttributes<HTMLParagraphElement> & {
+  ref?: Ref<HTMLParagraphElement>;
   emphasis?: "primary" | "secondary" | "tertiary" | "error";
   children: ReactNode;
 };

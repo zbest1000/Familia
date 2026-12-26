@@ -29,6 +29,13 @@ export const ALLOWED_KINDS = [
   "non_medical",
 ] as const;
 
+/** The upload library reads the bytes of a name as Latin-1, but browsers send UTF-8. */
+function fileName(asRead: string): string {
+  const name = Buffer.from(asRead, "latin1").toString("utf8");
+  // Not UTF-8 after all, so it was right as it was.
+  return (name.includes("\ufffd") ? asRead : name).normalize("NFC");
+}
+
 @Injectable()
 export class VaultService {
   private readonly log = new Logger("VaultService");
@@ -75,7 +82,7 @@ export class VaultService {
             userId,
             profileId: profile.id,
             kind: args.kind,
-            title: args.title?.trim() || file.originalname,
+            title: args.title?.trim() || fileName(file.originalname),
             storageKey,
             contentType: file.mimetype,
             sizeBytes: file.size,

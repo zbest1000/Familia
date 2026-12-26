@@ -8,6 +8,7 @@ import { AuthService, type SecondStepNeeded } from "./auth.service";
 import { CsrfGuard } from "./csrf.guard";
 import { setDeviceCookie, webMeta } from "./device";
 import { SecondStepDto, VerifySigninDto, VerifySignupDto } from "./dto";
+import { checkPagePerson } from "./page-person";
 import { clearSessionCookie, sessionCookies, setSessionCookie } from "./session-cookie";
 import { SessionService } from "./session.service";
 
@@ -78,11 +79,19 @@ export class WebSessionController {
     return this.start(req, res, { ...signedIn, earlier, deviceId: meta.deviceId });
   }
 
-  /** Not behind AuthGuard: someone whose session has ended can still sign out. */
+  /**
+   * Not behind AuthGuard: someone whose session has ended can still sign out. A page
+   * that was opened for someone else cannot sign this person out.
+   */
   @Delete("session")
   @HttpCode(204)
   async signout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    await this.end(sessionCookies(req), req);
+    const tokens = sessionCookies(req);
+    for (const token of tokens) {
+      const session = await this.sessions.findWeb(token);
+      if (session) checkPagePerson(req, session.userId, true);
+    }
+    await this.end(tokens, req);
     clearSessionCookie(res);
   }
 

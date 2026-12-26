@@ -2,6 +2,7 @@ import { familyEnabled } from "@familia/domain";
 import { Controller, Get, NotFoundException, UseGuards } from "@nestjs/common";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { PersonMayBeUnknown } from "../auth/page-person";
 
 import { UsersService } from "./users.service";
 
@@ -12,6 +13,7 @@ import type { RequestUser } from "../auth/auth.types";
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
+  @PersonMayBeUnknown()
   @Get("me")
   async me(@CurrentUser() me: RequestUser) {
     const user = await this.users.findById(me.userId);
