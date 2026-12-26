@@ -22,6 +22,7 @@ const eslint = new ESLint({ cwd: API_ROOT });
 const VAULT = "src/vault/vault.service.ts";
 const AUTH = "src/auth/auth.types.ts";
 const HEALTH = "src/health/health.module.ts";
+const SWEEP = "src/sweep/sweep.module.ts";
 const USER_DB = "src/common/user-db.service.ts";
 const SYSTEM_DB = "src/common/system-db.service.ts";
 const SYSTEM_DB_MODULE = "src/common/system-db.module.ts";
@@ -75,8 +76,8 @@ it.each([
   // Any module: the client inside a service
   [VAULT, `export const x = (db: Record<string, unknown>) => db["client"];`],
   [VAULT, `export const x = (auth: Record<string, unknown>) => auth["db"];`],
-  // auth/ and health/ may use the sign-in connection, but not pass it on
-  ...[AUTH, HEALTH].flatMap((file) => [
+  // auth/, health/ and sweep/ may use the sign-in connection, but not pass it on
+  ...[AUTH, HEALTH, SWEEP].flatMap((file) => [
     [file, `export { SystemDbService } from "${SERVICE}";`],
     [file, `export { SystemDbService as Db } from "${SERVICE}";`],
     [file, `export * from "${SERVICE}";`],
@@ -112,6 +113,7 @@ it.each([
   [VAULT, `export const x = (o: Record<string, unknown>) => o["title"];`],
   [AUTH, `${IMPORT_SERVICE}export class A { constructor(readonly db: SystemDbService) {} }`],
   [HEALTH, `${IMPORT_MODULE}export const m = { imports: [SystemDbModule] };`],
+  [SWEEP, `${IMPORT_MODULE}export const m = { imports: [SystemDbModule] };`],
 ])("%s may contain: %s", async (file, code) => {
   expect(await restrictions(file, code)).toEqual([]);
 });

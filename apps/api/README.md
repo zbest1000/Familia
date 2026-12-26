@@ -52,7 +52,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A signed-in user: `UserDbService.run(userId, (tx) => …)`. It is the only way to query. Row-level security limits each query to that user's rows, and no user means no rows.
 - Steps that involve another person's rows, such as accepting an invite or reading a relative's name: a function in the `app` schema (`SELECT … FROM app.relatives()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
 - The tests in `tests/invariants` fail until every new table has a fixture, every new or changed policy is in the reviewed list, and every route that takes an ID, a query or a body has an entry. A new ID field in an existing query or body is not noticed, so add its check by hand.
-- Before a user is known (`auth/`) and the readiness check (`health/`): `SystemDbService`. ESLint and Nest modules keep it out of the rest of the API.
+- Before a user is known (`auth/`), the readiness check (`health/`) and the sweep, which works for nobody in particular (`sweep/`): `SystemDbService`. Its database role can't reach health data. The sweep gets the IDs of waiting documents from functions in the database that show nothing else. ESLint and Nest modules keep it out of the rest of the API.
 - The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to.
 - Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
 - Call file storage, queues and email outside `run`.
@@ -96,6 +96,10 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A change and its audit entry are one transaction, so neither is saved without the other.
 - Errors never show a stack trace. See `src/common/exceptions.filter.ts`.
 - A document is saved even if the queue or its worker is down.
+- Every 10 minutes each API server looks for what a stop in the middle of an upload has left (`src/sweep`). Any number of servers can do so at once.
+  - A document that has waited to be read for 10 minutes and has no job gets a new one, at most 5 times. Then, or when its job has waited for a day, the person sees that it could not be read. While Redis is down no turns are used.
+  - A file is stored after a row in `PendingUpload`, which goes away together with saving the document. If the row is still there a day later, the file has no document, and the sweep deletes both. It never deletes a file it has no row for, such as one from before this table.
+  - It logs counts only: `requeued`, `gave_up`, `files_deleted`, and `files_left` for files that could not be deleted. If `files_left` keeps coming back, check the API's right to delete from the bucket.
 
 ## Local
 

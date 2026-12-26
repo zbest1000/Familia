@@ -106,6 +106,14 @@ const POLICIES = [
   ],
   ["Immunization", "immunization_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   ["Medication", "medication_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
+  [
+    "PendingUpload",
+    "pending_upload_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   ["Profile", "profile_owner", "ALL", "public", '("ownerUserId" = app.current_user_id())', "-"],
   ["Profile", "profile_system_insert", "INSERT", "familia_system", "-", "true"],
   [

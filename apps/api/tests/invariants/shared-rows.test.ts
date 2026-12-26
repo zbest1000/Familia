@@ -94,7 +94,7 @@ async function sendAlert(sender: string, recipient: string): Promise<string> {
 }
 
 describe("functions that run as the owner", () => {
-  it("are open to the app only, and have a fixed search path", async () => {
+  it("are open to one role at most, and have a fixed search path", async () => {
     const functions = await owner.$queryRaw<{ name: string; roles: string[]; config: string[] }[]>`
       SELECT p.proname AS name, p.proconfig AS config, ARRAY(
         SELECT r.rolname::text FROM pg_roles r
@@ -105,6 +105,7 @@ describe("functions that run as the owner", () => {
       WHERE p.prosecdef AND p.pronamespace IN ('app'::regnamespace, 'public'::regnamespace)
       ORDER BY p.proname`;
     expect(functions.map(({ name, roles }) => [name, ...roles])).toEqual([
+      ["abandoned_uploads", "familia_system"],
       ["accept_family_invite", "familia_app"],
       ["acknowledge_alert", "familia_app"],
       ["agreed_blood_relatives", "familia_app"],
@@ -112,9 +113,13 @@ describe("functions that run as the owner", () => {
       ["close_family_invite"], // only the other functions run it
       ["decline_family_invite", "familia_app"],
       ["find_family_invite", "familia_app"],
+      ["forget_upload", "familia_system"],
+      ["give_up_on_document", "familia_system"],
       ["received_alerts", "familia_app"],
       ["relatives", "familia_app"],
       ["remove_family_relationship", "familia_app"],
+      ["requeue_document", "familia_system"],
+      ["waiting_documents", "familia_system"],
     ]);
     for (const { config } of functions) {
       expect(config).toEqual(["search_path=pg_catalog, pg_temp"]);

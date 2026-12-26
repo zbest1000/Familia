@@ -558,6 +558,9 @@ model VaultDocument {
   sensitivity        String     @default("standard")
   extractionState    String     @default("uploaded")
   extractionConfidence Float?
+  /// How often the sweep gave it another turn, and when it last did.
+  requeueCount       Int        @default(0)
+  requeuedAt         DateTime?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 
@@ -566,6 +569,18 @@ model VaultDocument {
   @@index([userId])
   @@index([profileId])
   @@index([extractionState])
+}
+
+/// A file that is being stored, until its document is saved. One that is left has none,
+/// and the sweep deletes it after a day.
+model PendingUpload {
+  storageKey  String    @id
+  /// No relation: the row must outlive the person, or nobody would delete the file.
+  userId      String
+  createdAt   DateTime  @default(now())
+  abandonedAt DateTime?
+
+  @@index([createdAt])
 }
 
 model StagedExtraction {

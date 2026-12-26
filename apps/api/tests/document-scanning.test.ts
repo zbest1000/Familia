@@ -14,6 +14,7 @@ import request from "supertest";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
+import { DocumentSweepService } from "../src/sweep/document-sweep.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
@@ -131,6 +132,21 @@ it("scans an uploaded document, for its owner to accept", async () => {
     .set("Authorization", `Bearer ${a.bearer}`)
     .expect(201);
   expect((await documentOf(a, id)).extractionState).toBe("review_accepted");
+}, 40_000);
+
+it("reads a document whose job was never added", async () => {
+  vi.spyOn(queue, "add").mockRejectedValueOnce(new Error("Redis was down"));
+  const id = await upload(a);
+  const createdAt = new Date(Date.now() - 11 * 60_000);
+  await owner.vaultDocument.update({ where: { id }, data: { createdAt } });
+  await app.get(DocumentSweepService, { strict: false }).run();
+  await vi.waitFor(
+    async () => {
+      const { extractionState } = await owner.vaultDocument.findUniqueOrThrow({ where: { id } });
+      expect(extractionState).toBe("review_pending");
+    },
+    { timeout: 25_000, interval: 200 },
+  );
 }, 40_000);
 
 it("keeps its jobs in the Redis database that REDIS_URL names", async () => {

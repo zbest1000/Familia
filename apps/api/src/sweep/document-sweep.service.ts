@@ -1,0 +1,155 @@
+// Puts right what is left when the API or Redis stops between two steps of an upload:
+// a document that waits to be read but has no job, and a file without a document.
+//
+// Every API server does this, at any time. The database decides which of them requeues a
+// document, and how often: see the migration document_sweep.
+//
+// Logs counts only. A file's name has the ID of its owner.
+
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from "@nestjs/common";
+
+import { SystemDbService } from "../common/system-db.service";
+import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
+import { StorageService } from "../storage/storage.service";
+import { extractionJob } from "../vault/extraction-job";
+
+import type { Queue } from "bullmq";
+
+const FIRST_AFTER_MS = 60_000;
+const EVERY_MS = 10 * 60_000;
+const PAGE = 100;
+/** The client waits for ever while Redis is down. */
+const REDIS_TIMEOUT_MS = 5_000;
+
+type Waiting = { id: string; userId: string };
+type Counts = { requeued: number; gaveUp: number; filesDeleted: number; filesLeft: number };
+
+@Injectable()
+export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly log = new Logger("DocumentSweep");
+  private timer: NodeJS.Timeout | undefined;
+  private running: Promise<unknown> = Promise.resolve();
+  private stopped = false;
+
+  constructor(
+    private readonly db: SystemDbService,
+    private readonly storage: StorageService,
+    @Inject(OCR_QUEUE_TOKEN) private readonly queue: Queue,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    this.schedule(FIRST_AFTER_MS);
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    await this.running;
+  }
+
+  private schedule(delayMs: number): void {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => {
+      // The next one is planned when this one ends, so they never overlap.
+      this.running = this.run().finally(() => this.schedule(EVERY_MS));
+    }, delayMs);
+    this.timer.unref();
+  }
+
+  /** Never throws: whatever failed has its turn again next time. */
+  async run(): Promise<Counts> {
+    const counts: Counts = { requeued: 0, gaveUp: 0, filesDeleted: 0, filesLeft: 0 };
+    await this.attempt("documents", () => this.sweepDocuments(counts));
+    await this.attempt("files", () => this.sweepFiles(counts));
+    if (Object.values(counts).some((count) => count > 0)) {
+      this.log.log(
+        `requeued=${counts.requeued} gave_up=${counts.gaveUp} ` +
+          `files_deleted=${counts.filesDeleted} files_left=${counts.filesLeft}`,
+      );
+    }
+    return counts;
+  }
+
+  private async attempt(what: string, sweep: () => Promise<void>): Promise<void> {
+    try {
+      await sweep();
+    } catch (err) {
+      // Not the message, which can quote a query or name a file.
+      const name = err instanceof Error ? err.constructor.name : "unknown";
+      this.log.warn(`sweep of ${what} stopped early: ${name}`);
+    }
+  }
+
+  private async sweepDocuments(counts: Counts): Promise<void> {
+    let after = "";
+    for (;;) {
+      const page = await this.db.$queryRaw<Waiting[]>`
+        SELECT * FROM app.waiting_documents(${after}, ${PAGE}::int)`;
+      for (const document of page) {
+        if (this.stopped) return;
+        await this.sweepDocument(document, counts);
+      }
+      const last = page.at(-1);
+      if (!last || page.length < PAGE) return;
+      after = last.id;
+    }
+  }
+
+  private async sweepDocument(document: Waiting, counts: Counts): Promise<void> {
+    const { name, data, jobId } = extractionJob(document);
+    // First, so that a Redis that is down costs a document none of its turns.
+    const job = await inTime(this.queue.getJob(jobId));
+    const isOver = !job || /^(completed|failed|unknown)$/.test(await inTime(job.getState()));
+
+    if (isOver) {
+      const [row] = await this.db.$queryRaw<{ mine: boolean }[]>`
+        SELECT app.requeue_document(${document.id}) AS mine`;
+      if (row?.mine) {
+        // The queue would take the new job for this one, which is still there.
+        if (job) await inTime(job.remove());
+        await inTime(this.queue.add(name, data, { jobId }));
+        counts.requeued += 1;
+        return;
+      }
+    }
+    // It has had all its turns, or its job waits. Only the database knows for how long.
+    const [row] = await this.db.$queryRaw<{ done: boolean }[]>`
+      SELECT app.give_up_on_document(${document.id}) AS done`;
+    if (row?.done) counts.gaveUp += 1;
+  }
+
+  private async sweepFiles(counts: Counts): Promise<void> {
+    const keys = await this.db.$queryRaw<{ key: string }[]>`
+      SELECT app.abandoned_uploads(${PAGE}::int) AS key`;
+    for (const { key } of keys) {
+      if (this.stopped) return;
+      try {
+        await this.storage.delete(key);
+        await this.db.$executeRaw`SELECT app.forget_upload(${key})`;
+        counts.filesDeleted += 1;
+      } catch {
+        counts.filesLeft += 1;
+      }
+    }
+  }
+}
+
+class NoAnswerFromRedis extends Error {}
+
+async function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new NoAnswerFromRedis()), REDIS_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([answer, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
