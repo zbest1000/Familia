@@ -1,3 +1,5 @@
+import { t } from "@familia/copy";
+import { isEmailUnavailable } from "@familia/sdk";
 import { color, fontSize, radius, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
@@ -37,8 +39,13 @@ export function SignUpScreen({ onSwitchToSignIn }: Props) {
       const res = await api.startSignup(email);
       setChallengeId(res.challengeId);
       setMode("code");
-    } catch {
-      Alert.alert("Sign-up", "Couldn't start sign-up. Check the email and try again.");
+    } catch (err) {
+      Alert.alert(
+        "Sign-up",
+        (await isEmailUnavailable(err))
+          ? t("en", "auth.codeNotSent")
+          : "Couldn't start sign-up. Check the email and try again.",
+      );
     } finally {
       setBusy(false);
     }

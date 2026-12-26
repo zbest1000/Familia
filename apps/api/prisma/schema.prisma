@@ -34,6 +34,7 @@ model AuthChallenge {
 
   @@index([email, purpose, expiresAt])
   @@index([phone, purpose, expiresAt])
+  @@index([createdAt])
 }
 
 // One row per active sign-in. Refresh token is stored hashed (sha256).

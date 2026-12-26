@@ -3,9 +3,10 @@ import { ConflictException, Injectable, Logger, UnauthorizedException } from "@n
 
 import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
+import { EmailService } from "../email/email.service";
 
 import { JwtService } from "./jwt.service";
-import { OtpService, type OtpVerifyResult } from "./otp.service";
+import { OtpService } from "./otp.service";
 
 import type { VerifySigninDto, VerifySignupDto } from "./dto";
 import type { Prisma } from "@prisma/client";
@@ -16,6 +17,12 @@ type SessionTokens = {
   accessTtlSeconds: number;
 };
 
+// One message for every reason, so that a guess learns nothing.
+const INVALID_CODE = "that code is wrong, expired or already used";
+
+// "There is no account" messages, per address.
+const MAX_NO_ACCOUNT_EMAILS_PER_HOUR = 3;
+
 @Injectable()
 export class AuthService {
   private readonly log = new Logger("AuthService");
@@ -23,30 +30,51 @@ export class AuthService {
   constructor(
     private readonly db: SystemDbService,
     private readonly otp: OtpService,
+    private readonly email: EmailService,
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
   ) {}
 
-  async startSignup(args: { email: string; ipAddress?: string | null }) {
-    return this.otp.issue({ email: args.email, purpose: "signup", ipAddress: args.ipAddress });
+  async startSignup(args: {
+    email: string;
+    ipAddress?: string | null;
+  }): Promise<{ challengeId: string }> {
+    const { challengeId, code } = await this.otp.issue({ ...args, purpose: "signup" });
+    await this.email.sendOtp({ to: args.email, code, purpose: "signup" });
+    return { challengeId };
   }
 
-  async startSignin(args: { email: string; ipAddress?: string | null }) {
-    // We deliberately don't reveal whether the email exists — issue a challenge
-    // either way to avoid an enumeration oracle. Verification fails for unknown
-    // emails when the OTP is verified.
-    return this.otp.issue({ email: args.email, purpose: "signin", ipAddress: args.ipAddress });
+  /**
+   * Must not reveal who has an account. For any address it makes the same
+   * queries, sends one email and returns the same body, and a failed email is
+   * the same error. Only the person who reads that mailbox learns the answer.
+   */
+  async startSignin(args: {
+    email: string;
+    ipAddress?: string | null;
+  }): Promise<{ challengeId: string }> {
+    // Saved before counting, so that requests arriving together count each other.
+    const { challengeId, code } = await this.otp.issue({ ...args, purpose: "signin" });
+    const started = await this.otp.signinsStartedLastHour(args.email);
+    const user = await this.db.user.findUnique({
+      where: { email: args.email },
+      select: { id: true },
+    });
+
+    if (user) {
+      await this.email.sendOtp({ to: args.email, code, purpose: "signin" });
+    } else {
+      const allowed = started <= MAX_NO_ACCOUNT_EMAILS_PER_HOUR;
+      await this.email.sendNoAccount({ to: allowed ? args.email : null });
+    }
+    return { challengeId };
   }
 
   async completeSignup(
     dto: VerifySignupDto,
     meta: { ipAddress?: string | null; userAgent?: string | null },
   ): Promise<{ userId: string } & SessionTokens> {
-    const v = await this.otp.verify({ challengeId: dto.challengeId, code: dto.code });
-    this.assertOtp(v, "signup");
-
-    if (!v.email) throw new UnauthorizedException("challenge missing email");
-    const email = v.email;
+    const email = await this.verifyCode(dto, "signup");
     const existing = await this.db.user.findUnique({ where: { email } });
     if (existing) {
       throw new ConflictException("an account with that email already exists; sign in instead");
@@ -97,16 +125,10 @@ export class AuthService {
     dto: VerifySigninDto,
     meta: { ipAddress?: string | null; userAgent?: string | null },
   ): Promise<{ userId: string } & SessionTokens> {
-    const v = await this.otp.verify({ challengeId: dto.challengeId, code: dto.code });
-    this.assertOtp(v, "signin");
-
-    if (!v.email) throw new UnauthorizedException("challenge missing email");
-    const email = v.email;
+    const email = await this.verifyCode(dto, "signin");
     const user = await this.db.user.findUnique({ where: { email } });
-    if (!user) {
-      // OTP verified but no account — nudge to signup.
-      throw new UnauthorizedException("no account for that email");
-    }
+    // Nobody was sent this code, so it was guessed. Say nothing more than that.
+    if (!user) throw new UnauthorizedException(INVALID_CODE);
 
     const tokens = await this.db.$transaction((tx) =>
       this.issueSession(tx, user.id, user.email, meta),
@@ -203,13 +225,18 @@ export class AuthService {
 
   // ─── helpers ────────────────────────────────────────────────────────────
 
-  private assertOtp(
-    v: OtpVerifyResult,
+  /** The email address that the code was sent to. */
+  private async verifyCode(
+    dto: { challengeId: string; code: string },
     purpose: "signup" | "signin",
-  ): asserts v is Extract<OtpVerifyResult, { ok: true }> {
-    if (!v.ok) {
-      throw new UnauthorizedException(`otp ${v.reason} (${purpose})`);
-    }
+  ): Promise<string> {
+    const verified = await this.otp.verify({
+      challengeId: dto.challengeId,
+      code: dto.code,
+      purpose,
+    });
+    if (!verified) throw new UnauthorizedException(INVALID_CODE);
+    return verified.email;
   }
 
   private async issueSession(

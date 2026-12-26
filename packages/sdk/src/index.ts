@@ -1,7 +1,7 @@
 // Typed FAMILIA API client. Used by apps/web and apps/mobile.
 // Built on ky for HTTP. Hand-rolled until the OpenAPI generation pipeline lands.
 
-import ky, { type KyInstance } from "ky";
+import ky, { HTTPError, type KyInstance } from "ky";
 
 import type { CheckIn, Condition, Medication, User } from "@familia/domain";
 
@@ -401,6 +401,18 @@ export class FamiliaClient {
     if (opts?.scope) qs.set("scope", opts.scope);
     const path = qs.toString() ? `audit?${qs}` : "audit";
     return this.http.get(path).json();
+  }
+}
+
+/** True if a sign-in or sign-up code could not be emailed, so none will arrive. */
+export async function isEmailUnavailable(err: unknown): Promise<boolean> {
+  if (!(err instanceof HTTPError) || err.response.status !== 503) return false;
+  try {
+    const body = (await err.response.clone().json()) as { error?: unknown } | null;
+    return body?.error === "email_unavailable";
+  } catch {
+    // A 503 from something else, such as the load balancer.
+    return false;
   }
 }
 

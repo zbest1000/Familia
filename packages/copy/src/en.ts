@@ -21,6 +21,18 @@ export const en = {
   "state.catchingUp": "Catching up…",
   "state.delayed": "Taking a little longer than usual—we'll post it as soon as it's ready.",
 
+  // Signing in
+  "auth.codeNotSent": "We couldn't send your code. Try again.",
+
+  // Emails
+  "email.signupCode.subject": "Your FAMILIA sign-up code",
+  "email.signinCode.subject": "Your FAMILIA sign-in code",
+  "email.code.body":
+    "Your code is {code}.\n\nIt expires in 10 minutes. If you didn't request this, you can ignore this message.\n\n— FAMILIA",
+  "email.noAccount.subject": "Signing in to FAMILIA",
+  "email.noAccount.body":
+    "There is no account for this email.\n\nIf you use FAMILIA with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— FAMILIA",
+
   // Sharing — see Voice & Tone §5
   "share.firstShare":
     "Sharing means {person} will be able to see what's listed below — and only that — until you change it. Updates you make stay current. You can revoke any time.",

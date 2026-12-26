@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post, Query, Req, UseGuards } from "@nestjs/comm
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { requestMeta } from "../common/request-meta";
 
 import { WearablesService } from "./wearables.service";
 
@@ -20,11 +21,6 @@ const IngestDto = z.object({
   samples: z.array(Sample).min(1).max(1000),
 });
 
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
-}
-
 @UseGuards(AuthGuard)
 @Controller("wearables")
 export class WearablesController {
@@ -35,7 +31,7 @@ export class WearablesController {
     const dto = IngestDto.parse(body);
     return this.wearables.ingest(me.userId, dto.samples, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 

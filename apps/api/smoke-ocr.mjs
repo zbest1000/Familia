@@ -40,15 +40,15 @@ async function signinMaya() {
     body: JSON.stringify({ email: "maya@familia-dev.example.com" }),
   });
   const start = await startRes.json();
-  // Read OTP from API stderr file written by the run script.
+  // Read the code from the API's output, which needs DEV_PRINT_OTP=1.
   const log = readFileSync(
     "C:/Users/Baguocha/AppData/Local/Temp/familia-api.out",
     "utf8",
   );
-  const m = /purpose=signin email=maya@familia-dev.example.com code=(\d{6})/g.exec(log);
+  const m = /purpose=signin code=(\d{6})/g.exec(log);
   // grep all matches and use the LAST one (most recent challenge)
   let lastCode = null;
-  const re = /purpose=signin email=maya@familia-dev.example.com code=(\d{6})/g;
+  const re = /purpose=signin code=(\d{6})/g;
   let mm;
   while ((mm = re.exec(log)) !== null) lastCode = mm[1];
   if (!lastCode) throw new Error("no OTP in API log");

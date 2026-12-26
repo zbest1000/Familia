@@ -6,7 +6,7 @@ import { ThrottlerModule } from "@nestjs/throttler";
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { PrismaModule } from "./common/prisma.module";
-import { UserScopedThrottlerGuard } from "./common/throttler.guard";
+import { ClientAddressThrottlerGuard, GENERAL_RATE_LIMIT } from "./common/throttler.guard";
 import { ConsentModule } from "./consent/consent.module";
 import { EmailModule } from "./email/email.module";
 import { ExportsModule } from "./exports/exports.module";
@@ -21,17 +21,7 @@ import { WearablesModule } from "./wearables/wearables.module";
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, cache: true }),
-    // Per-user / per-IP rate limits. Two tiers:
-    //   - "short": burst protection (100 req per 60s)
-    //   - "auth":  tight cap on the auth endpoints (10 req per 60s) —
-    //             override applied at the controller level
-    // Identification: by JWT user id when present, IP otherwise.
-    // The Ingress (deploy/k8s/60-ingress.yaml) also enforces a per-IP
-    // limit at the edge; this is defense in depth + per-user fairness.
-    ThrottlerModule.forRoot([
-      { name: "short", ttl: 60_000, limit: 100 },
-      { name: "auth", ttl: 60_000, limit: 10 },
-    ]),
+    ThrottlerModule.forRoot([GENERAL_RATE_LIMIT]),
     PrismaModule,
     EmailModule,
     HealthModule,
@@ -49,7 +39,7 @@ import { WearablesModule } from "./wearables/wearables.module";
   providers: [
     {
       provide: APP_GUARD,
-      useClass: UserScopedThrottlerGuard,
+      useClass: ClientAddressThrottlerGuard,
     },
   ],
 })

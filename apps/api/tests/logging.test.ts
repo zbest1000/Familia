@@ -1,0 +1,202 @@
+// What must never reach the logs or the audit trail.
+
+import { ConsoleLogger, Logger } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import request from "supertest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+
+import { createTestApp } from "./support/app";
+import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
+import { startFakeSes, type FakeSes } from "./support/fake-ses";
+
+import type { INestApplication } from "@nestjs/common";
+
+const EMAIL = "zebra-person@example.com";
+const originalEnv = { ...process.env };
+
+let db: TestDb;
+let ses: FakeSes;
+let owner: PrismaClient;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  ses = await startFakeSes();
+  owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+});
+
+afterAll(async () => {
+  await owner?.$disconnect();
+  await ses?.close();
+  await db?.drop();
+});
+
+/** Everything written while a new app starts, runs `fn` and stops, at any level. */
+async function captureLogs(
+  env: Record<string, string>,
+  fn: (app: INestApplication) => Promise<void>,
+): Promise<string> {
+  const lines: string[] = [];
+  const record = (...args: unknown[]) => {
+    lines.push(args.map((a) => (a instanceof Error ? a.stack : JSON.stringify(a))).join(" "));
+    return true;
+  };
+  const spies = [
+    ...(["log", "info", "warn", "error", "debug"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(record),
+    ),
+    vi.spyOn(process.stdout, "write").mockImplementation(record),
+    vi.spyOn(process.stderr, "write").mockImplementation(record),
+  ];
+  Object.assign(process.env, ses.env, env);
+  const logger = {
+    verbose: record,
+    debug: record,
+    log: record,
+    warn: record,
+    error: record,
+    fatal: record,
+  };
+  let app: INestApplication | undefined;
+  try {
+    app = await createTestApp(db, logger);
+    await fn(app);
+  } finally {
+    await app?.close();
+    process.env = { ...originalEnv };
+    for (const spy of spies) spy.mockRestore();
+    Logger.overrideLogger(new ConsoleLogger());
+  }
+  return lines.join("\n");
+}
+
+it("never logs the code, email body or a condition name", async () => {
+  const secrets: string[] = [];
+  const logs = await captureLogs({}, async (app) => {
+    const post = (path: string, body: object, bearer = "") =>
+      request(app.getHttpServer()).post(path).set("Authorization", `Bearer ${bearer}`).send(body);
+
+    const signup = await post("/auth/signup/start", { email: EMAIL }).expect(200);
+    const { challengeId } = signup.body;
+    const code = ses.lastCode();
+    const wrong = code === "000000" ? "000001" : "000000";
+    await post("/auth/signup/verify", { challengeId, code: wrong, firstName: "Zed" }).expect(401);
+    const { body: session } = await post("/auth/signup/verify", {
+      challengeId,
+      code,
+      firstName: "Zed",
+    }).expect(200);
+    secrets.push(code, session.accessToken, session.refreshToken);
+
+    const bearer = session.accessToken;
+    const created = await post(
+      "/health/conditions",
+      { name: "Zebra-condition", notes: "Zebra-notes" },
+      bearer,
+    ).expect(201);
+    await post("/health/medications", { name: "Zebra-medication" }, bearer).expect(201);
+    await request(app.getHttpServer())
+      .patch(`/health/conditions/${created.body.id}`)
+      .set("Authorization", `Bearer ${bearer}`)
+      .send({ name: "Zebra-condition-2" })
+      .expect(200);
+
+    await post("/auth/signin/start", { email: "zebra-nobody@example.com" }).expect(200);
+    // The email service's error names the address.
+    ses.reply = "reject";
+    await post("/auth/signin/start", { email: EMAIL }).expect(503);
+    ses.reply = "ok";
+  });
+
+  // Proof that the capture works, at startup and later.
+  expect(logs).toContain("email: sending through SES");
+  expect(logs).toContain("email not sent: MessageRejected");
+
+  expect(logs).not.toMatch(/\b\d{6}\b/);
+  expect(logs).not.toMatch(/zebra/i);
+  expect(logs).not.toContain("@");
+  for (const { text } of ses.requests) expect(logs).not.toContain(text.split("\n")[0]);
+  for (const secret of secrets) expect(logs).not.toContain(secret);
+
+  const audit = await owner.auditEntry.findMany();
+  expect(audit.length).toBeGreaterThan(3);
+  expect(JSON.stringify(audit)).not.toMatch(/zebra/i);
+  expect(audit.find((e) => e.eventType === "record.updated")?.metadata).toEqual({
+    kind: "condition",
+    changedKeys: ["name"],
+  });
+});
+
+it("prints the code, but no address, and sends no email with DEV_PRINT_OTP=1", async () => {
+  const emailsBefore = ses.requests.length;
+  const logs = await captureLogs({ SES_REGION: "", DEV_PRINT_OTP: "1" }, async (app) => {
+    for (const email of [EMAIL, "zebra-other@example.com"]) {
+      await request(app.getHttpServer()).post("/auth/signin/start").send({ email }).expect(200);
+    }
+  });
+  expect(logs.match(/purpose=signin code=\d{6}\b/g)).toHaveLength(1);
+  expect(logs).toContain("no account");
+  expect(logs).not.toMatch(/zebra/i);
+  expect(ses.requests).toHaveLength(emailsBefore);
+});
+
+it("does not pretend to send when email is not configured", async () => {
+  const logs = await captureLogs({ SES_REGION: "" }, async (app) => {
+    await request(app.getHttpServer())
+      .post("/auth/signin/start")
+      .send({ email: EMAIL })
+      .expect(503, { error: "email_unavailable" });
+  });
+  expect(logs).not.toMatch(/\b\d{6}\b/);
+  expect(logs).not.toMatch(/zebra/i);
+});
+
+it("removes only the name from existing audit entries", async () => {
+  const user = await owner.user.findFirstOrThrow({ where: { email: EMAIL } });
+  const add = (metadata: object | string) =>
+    owner.auditEntry.create({
+      data: {
+        eventType: "record.created",
+        subjectId: "old",
+        targetUserId: user.id,
+        toState: "active",
+        metadata,
+        policyVersion: "old",
+        requestSource: "api",
+        clientIp: "192.0.2.1",
+      },
+    });
+  const rows = [
+    await add({ kind: "condition", name: "Zebra-condition", changedKeys: ["name"] }),
+    await add({ kind: "medication", genericName: "kept" }),
+    await add({ name: null }),
+    // Not objects, so there is no "name" key to remove.
+    await add(["name"]),
+    await add("name"),
+  ];
+
+  await runPrismaCli(
+    [
+      "db",
+      "execute",
+      "--schema",
+      "prisma/schema.prisma",
+      "--file",
+      "prisma/migrations/20261227020000_scrub_audit_names/migration.sql",
+    ],
+    db.ownerUrl,
+  );
+
+  const metadata = [
+    { kind: "condition", changedKeys: ["name"] },
+    { kind: "medication", genericName: "kept" },
+    {},
+    ["name"],
+    "name",
+  ];
+  for (const [i, row] of rows.entries()) {
+    expect(await owner.auditEntry.findUniqueOrThrow({ where: { eventId: row.eventId } })).toEqual({
+      ...row,
+      metadata: metadata[i],
+    });
+  }
+});

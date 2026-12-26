@@ -4,7 +4,7 @@ import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/configure-app";
 
 import type { TestDb } from "./db";
-import type { INestApplication } from "@nestjs/common";
+import type { INestApplication, LoggerService, LogLevel } from "@nestjs/common";
 
 /**
  * Starts the whole API against a test database. Close it before `db.drop()`.
@@ -14,7 +14,10 @@ import type { INestApplication } from "@nestjs/common";
  *
  * Uses process.env, as production does, so run one app at a time per test file.
  */
-export async function createTestApp(db: TestDb): Promise<INestApplication> {
+export async function createTestApp(
+  db: TestDb,
+  logger: LoggerService | LogLevel[] = ["error"],
+): Promise<INestApplication> {
   process.env.DATABASE_URL = db.appUrl;
   process.env.SYSTEM_DATABASE_URL = db.systemUrl;
   process.env.WORKER_DATABASE_URL = db.workerUrl;
@@ -22,7 +25,7 @@ export async function createTestApp(db: TestDb): Promise<INestApplication> {
   delete process.env.MIGRATION_DATABASE_URL;
 
   const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = module.createNestApplication({ logger: ["error"] });
+  const app = module.createNestApplication({ logger });
   configureApp(app, ["http://localhost:3001"]);
   try {
     await app.init();

@@ -15,6 +15,9 @@
 #   export SYSTEM_DATABASE_URL=postgres://...   # member of familia_system
 #   export WORKER_DATABASE_URL=postgres://...   # member of familia_worker
 #   export REDIS_URL=rediss://...
+#   export JWT_SECRET=... OTP_SECRET=...        # 32+ random characters each
+#   # The API does not start without email, because sign-in needs it.
+#   export SES_REGION=... SES_FROM_ADDRESS=... AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
 #   docker compose -f docker-compose.app.yml up --build
 
 services:
@@ -31,6 +34,9 @@ services:
       SYSTEM_DATABASE_URL: ${SYSTEM_DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       JWT_SECRET: ${JWT_SECRET}
+      OTP_SECRET: ${OTP_SECRET}
+      # The API's port is published directly, with no proxy in front.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       LOCAL_STORAGE_ROOT: /var/familia/uploads
       S3_REGION: ${S3_REGION:-}

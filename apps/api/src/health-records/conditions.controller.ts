@@ -13,17 +13,13 @@ import {
 } from "@nestjs/common";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { requestMeta } from "../common/request-meta";
 
 import { ConditionsService } from "./conditions.service";
 import { NewConditionDto, UpdateConditionDto } from "./dto";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
-
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
-}
 
 @UseGuards(AuthGuard)
 @Controller("health/conditions")
@@ -37,7 +33,10 @@ export class ConditionsController {
     @Req() req: Request,
   ) {
     const targetUserId = userIdQ ?? me.userId;
-    return this.conditions.list(targetUserId, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.conditions.list(targetUserId, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @Get(":id")
@@ -46,7 +45,10 @@ export class ConditionsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.conditions.getById(id, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.conditions.getById(id, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @Post()
@@ -54,7 +56,7 @@ export class ConditionsController {
     const dto = NewConditionDto.parse(body);
     return this.conditions.create(me.userId, dto, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 
@@ -66,7 +68,10 @@ export class ConditionsController {
     @Req() req: Request,
   ) {
     const dto = UpdateConditionDto.parse(body);
-    return this.conditions.update(id, dto, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.conditions.update(id, dto, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @Delete(":id")
@@ -75,6 +80,9 @@ export class ConditionsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.conditions.softDelete(id, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.conditions.softDelete(id, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 }

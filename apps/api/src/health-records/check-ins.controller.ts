@@ -1,16 +1,12 @@
 import { Body, Controller, Get, Post, Query, Req, UseGuards } from "@nestjs/common";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { requestMeta } from "../common/request-meta";
 
 import { CheckInsService, NewCheckInDto } from "./check-ins.service";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
-
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
-}
 
 @UseGuards(AuthGuard)
 @Controller("health/check-ins")
@@ -20,7 +16,7 @@ export class CheckInsController {
   @Post()
   async create(@CurrentUser() me: RequestUser, @Body() body: unknown, @Req() req: Request) {
     const dto = NewCheckInDto.parse(body);
-    return this.checkIns.create(me.userId, dto, { clientIp: clientIp(req) });
+    return this.checkIns.create(me.userId, dto, { clientIp: requestMeta(req).ipAddress });
   }
 
   @Get()

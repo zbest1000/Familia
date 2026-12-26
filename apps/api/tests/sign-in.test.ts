@@ -26,7 +26,6 @@ beforeAll(async () => {
   system = new PrismaClient({ datasourceUrl: db.systemUrl });
   vi.spyOn(app.get(EmailService), "sendOtp").mockImplementation(async ({ code }) => {
     lastCode = code;
-    return { ok: true, via: "log" };
   });
 });
 

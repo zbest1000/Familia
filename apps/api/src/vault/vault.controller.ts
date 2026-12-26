@@ -14,6 +14,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { requestMeta } from "../common/request-meta";
 
 import { ALLOWED_KINDS, VaultService } from "./vault.service";
 
@@ -26,11 +27,6 @@ const UploadDto = z.object({
 });
 
 const MAX_BYTES = 25 * 1024 * 1024; // 25 MB; tight enough for sane OCR
-
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
-}
 
 @UseGuards(AuthGuard)
 @Controller("vault/documents")
@@ -56,7 +52,7 @@ export class VaultController {
     const dto = UploadDto.parse(body);
     return this.vault.upload(me.userId, file, dto, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 
@@ -78,7 +74,7 @@ export class VaultController {
   ) {
     return this.vault.acceptExtraction(me.userId, id, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 
@@ -94,7 +90,7 @@ export class VaultController {
   ) {
     return this.vault.getSignedDownload(me.userId, id, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
   }
 }

@@ -1,86 +1,113 @@
-import { randomInt } from "node:crypto";
+// One-time codes for sign-up and sign-in. Never log a code or an email address.
 
-import { sha256 } from "@familia/crypto";
-import { Injectable, Logger } from "@nestjs/common";
+import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+
+import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 
 import { SystemDbService } from "../common/system-db.service";
-import { EmailService } from "../email/email.service";
 
 const CHALLENGE_TTL_SECONDS = 600; // 10 minutes
 const MAX_ATTEMPTS = 5;
+const MIN_SECRET_LENGTH = 32;
 
-export type OtpVerifyResult =
-  | { ok: true; challengeId: string; email: string | null }
-  | {
-      ok: false;
-      reason: "not_found" | "expired" | "consumed" | "too_many_attempts" | "wrong_code";
-    };
+type Purpose = "signup" | "signin";
 
 @Injectable()
-export class OtpService {
-  private readonly log = new Logger("OtpService");
+export class OtpService implements OnModuleInit {
+  private secret = "";
 
   constructor(
     private readonly db: SystemDbService,
-    private readonly email: EmailService,
+    private readonly config: ConfigService,
   ) {}
 
-  async issue(args: {
-    email?: string | null;
-    purpose: "signup" | "signin";
-    ipAddress?: string | null;
-  }): Promise<{ challengeId: string }> {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    const codeHash = sha256(code);
-    const expiresAt = new Date(Date.now() + CHALLENGE_TTL_SECONDS * 1000);
-
-    const created = await this.db.authChallenge.create({
-      data: {
-        email: args.email ?? null,
-        codeHash,
-        purpose: args.purpose,
-        expiresAt,
-        ipAddress: args.ipAddress ?? null,
-      },
-    });
-
-    // Always log to API stderr so dev/test can read the code without SES.
-    // EmailService.sendOtp also logs when SES isn't configured, but the
-    // dev-otp marker line is what our smoke-test scripts grep for.
-    this.log.warn(
-      `[dev-otp] purpose=${args.purpose} email=${args.email ?? "-"} code=${code} (challenge ${created.id})`,
-    );
-
-    if (args.email) {
-      // Best-effort send; EmailService never throws.
-      void this.email.sendOtp({ to: args.email, code, purpose: args.purpose });
+  onModuleInit(): void {
+    const secret = this.config.get<string>("OTP_SECRET", "");
+    if (this.config.get<string>("NODE_ENV") === "production" && secret.length < MIN_SECRET_LENGTH) {
+      throw new Error(
+        `Refusing to start: OTP_SECRET must have at least ${MIN_SECRET_LENGTH} characters in production`,
+      );
     }
-
-    return { challengeId: created.id };
+    // Without one, codes work until this process restarts.
+    this.secret = secret || randomBytes(32).toString("hex");
   }
 
-  async verify(args: { challengeId: string; code: string }): Promise<OtpVerifyResult> {
-    const challenge = await this.db.authChallenge.findUnique({
-      where: { id: args.challengeId },
+  /** Saves a new code. The caller sends it: only its hash is kept. */
+  async issue(args: {
+    email: string;
+    purpose: Purpose;
+    ipAddress?: string | null;
+  }): Promise<{ challengeId: string; code: string }> {
+    const challengeId = randomUUID();
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    await this.db.authChallenge.create({
+      data: {
+        id: challengeId,
+        email: args.email,
+        codeHash: this.hash(challengeId, code).toString("hex"),
+        purpose: args.purpose,
+        expiresAt: new Date(Date.now() + CHALLENGE_TTL_SECONDS * 1000),
+        ipAddress: args.ipAddress ?? null,
+      },
+      select: { id: true },
     });
-    if (!challenge) return { ok: false, reason: "not_found" };
-    if (challenge.consumedAt) return { ok: false, reason: "consumed" };
-    if (challenge.expiresAt.getTime() < Date.now()) return { ok: false, reason: "expired" };
-    if (challenge.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "too_many_attempts" };
+    return { challengeId, code };
+  }
 
-    const wanted = sha256(args.code);
-    if (wanted !== challenge.codeHash) {
-      await this.db.authChallenge.update({
-        where: { id: challenge.id },
-        data: { attempts: { increment: 1 } },
-      });
-      return { ok: false, reason: "wrong_code" };
-    }
+  /**
+   * How often sign-in was started for an address in the last hour. Ignores upper
+   * and lower case, because mail for both reaches the same person.
+   */
+  async signinsStartedLastHour(email: string): Promise<number> {
+    const [row] = await this.db.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) FROM "AuthChallenge"
+      WHERE "createdAt" > (now() AT TIME ZONE 'UTC') - interval '1 hour'
+        AND purpose = 'signin' AND lower(email) = lower(${email})`;
+    return Number(row?.count ?? 0);
+  }
 
-    await this.db.authChallenge.update({
-      where: { id: challenge.id },
+  /**
+   * The email address that a code was sent to, or null if the code is wrong,
+   * expired, already used, for something else, or guessed at too often.
+   *
+   * Requests for one code may arrive together, so each step is a single
+   * conditional update, and the row count says whether this request won.
+   */
+  async verify(args: {
+    challengeId: string;
+    code: string;
+    purpose: Purpose;
+  }): Promise<{ email: string } | null> {
+    const usable = {
+      id: args.challengeId,
+      purpose: args.purpose,
+      consumedAt: null,
+      expiresAt: { gt: new Date() },
+    };
+
+    // Counted before comparing, so that parallel guesses cannot exceed the limit.
+    const attempt = await this.db.authChallenge.updateMany({
+      where: { ...usable, attempts: { lt: MAX_ATTEMPTS } },
+      data: { attempts: { increment: 1 } },
+    });
+    if (attempt.count !== 1) return null;
+
+    const challenge = await this.db.authChallenge.findUnique({ where: { id: args.challengeId } });
+    if (!challenge?.email) return null;
+    const expected = Buffer.from(challenge.codeHash, "hex");
+    if (!timingSafeEqual(expected, this.hash(args.challengeId, args.code))) return null;
+
+    const claim = await this.db.authChallenge.updateMany({
+      where: usable,
       data: { consumedAt: new Date() },
     });
-    return { ok: true, challengeId: challenge.id, email: challenge.email };
+    return claim.count === 1 ? { email: challenge.email } : null;
+  }
+
+  // Keyed, because a plain hash of six digits is reversed by trying them all.
+  // The ID makes the same code hash differently each time.
+  private hash(challengeId: string, code: string): Buffer {
+    return createHmac("sha256", this.secret).update(`${challengeId}:${code}`).digest();
   }
 }

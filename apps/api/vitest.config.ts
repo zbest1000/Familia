@@ -57,11 +57,15 @@ const config: ViteUserConfig = {
     poolOptions: { forks: { minForks: 1, maxForks: 2 } },
     env: {
       JWT_SECRET: randomBytes(32).toString("hex"),
+      OTP_SECRET: randomBytes(32).toString("hex"),
       // Empty values win over a developer's .env, so tests can never send real
       // email or write to a real storage bucket.
       AWS_ACCESS_KEY_ID: "",
       AWS_SECRET_ACCESS_KEY: "",
       SES_REGION: "",
+      SES_FROM_ADDRESS: "",
+      DEV_PRINT_OTP: "",
+      TRUSTED_PROXY_HOPS: "",
       S3_REGION: "",
       S3_BUCKET: "",
       S3_ENDPOINT: "",

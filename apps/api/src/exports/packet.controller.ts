@@ -2,6 +2,7 @@ import { Body, Controller, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { requestMeta } from "../common/request-meta";
 
 import { PacketService } from "./packet.service";
 
@@ -15,11 +16,6 @@ const PacketDto = z.object({
   includeAllergies: z.boolean().optional(),
   includeRecentEncounters: z.boolean().optional(),
 });
-
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
-}
 
 @UseGuards(AuthGuard)
 @Controller("exports")
@@ -36,7 +32,7 @@ export class PacketController {
     const opts = PacketDto.parse(body ?? {});
     const stream = await this.packets.generate(opts, {
       actorUserId: me.userId,
-      clientIp: clientIp(req),
+      clientIp: requestMeta(req).ipAddress,
     });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(

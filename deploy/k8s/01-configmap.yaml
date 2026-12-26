@@ -12,6 +12,10 @@ data:
   # API
   API_PORT: "3000"
   CORS_ORIGINS: "https://app.familia.example.com"
+  # Proxies in front of the API that set X-Forwarded-For: the NGINX Ingress.
+  # Raise it only for another proxy that adds to that header. Too high, and
+  # anyone can avoid the rate limit; too low, and all users share one limit.
+  TRUSTED_PROXY_HOPS: "1"
 
   # Web
   WEB_PORT: "3001"

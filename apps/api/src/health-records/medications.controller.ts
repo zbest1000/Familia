@@ -13,17 +13,13 @@ import {
 } from "@nestjs/common";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { requestMeta } from "../common/request-meta";
 
 import { NewMedicationDto, UpdateMedicationDto } from "./dto";
 import { MedicationsService } from "./medications.service";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
-
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
-}
 
 @UseGuards(AuthGuard)
 @Controller("health/medications")
@@ -37,7 +33,10 @@ export class MedicationsController {
     @Req() req: Request,
   ) {
     const targetUserId = userIdQ ?? me.userId;
-    return this.meds.list(targetUserId, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.meds.list(targetUserId, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @Get(":id")
@@ -46,13 +45,16 @@ export class MedicationsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.meds.getById(id, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.meds.getById(id, { actorUserId: me.userId, clientIp: requestMeta(req).ipAddress });
   }
 
   @Post()
   async create(@CurrentUser() me: RequestUser, @Body() body: unknown, @Req() req: Request) {
     const dto = NewMedicationDto.parse(body);
-    return this.meds.create(me.userId, dto, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.meds.create(me.userId, dto, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @Patch(":id")
@@ -63,7 +65,10 @@ export class MedicationsController {
     @Req() req: Request,
   ) {
     const dto = UpdateMedicationDto.parse(body);
-    return this.meds.update(id, dto, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.meds.update(id, dto, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @Delete(":id")
@@ -72,6 +77,9 @@ export class MedicationsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.meds.softDelete(id, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.meds.softDelete(id, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 }

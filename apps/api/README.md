@@ -19,6 +19,14 @@ The FAMILIA backend API. NestJS + Prisma + Postgres + Redis + BullMQ.
 - Pass `tx` to `AuditService.write`, so the change and its audit entry succeed or fail together.
 - Call file storage, queues and email outside `run`.
 
+## Sign-in codes and logs
+
+- No log line may contain an email address, code, token, email body or health content. The same goes for audit metadata. `tests/logging.test.ts` checks the main flows.
+- `DEV_PRINT_OTP=1` prints codes instead of emailing them, for local development. The API refuses to start with it in production.
+- Production also needs working email settings and an `OTP_SECRET` of at least 32 characters. See `.env.example`.
+- `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
+- `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
+
 ## Resilience contract
 
 - **Critical** (per `docs/16 §2`). Multi-AZ, ≥2 instances behind ALB.

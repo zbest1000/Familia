@@ -11,17 +11,13 @@ import {
 } from "@nestjs/common";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { requestMeta } from "../common/request-meta";
 
 import { AcceptInviteDto, CreateInviteDto } from "./dto";
 import { FamilyService } from "./family.service";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
-
-function clientIp(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  return Array.isArray(fwd) ? (fwd[0] ?? null) : (fwd?.split(",")[0]?.trim() ?? req.ip ?? null);
-}
 
 @Controller("family")
 export class FamilyController {
@@ -33,13 +29,19 @@ export class FamilyController {
   @Post("invites")
   async create(@CurrentUser() me: RequestUser, @Body() body: unknown, @Req() req: Request) {
     const dto = CreateInviteDto.parse(body);
-    return this.family.createInvite(dto, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.createInvite(dto, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @UseGuards(AuthGuard)
   @Get("invites")
   async list(@CurrentUser() me: RequestUser, @Req() req: Request) {
-    return this.family.listOutgoing({ actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.listOutgoing({
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @UseGuards(AuthGuard)
@@ -49,7 +51,7 @@ export class FamilyController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.family.revoke(id, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.revoke(id, { actorUserId: me.userId, clientIp: requestMeta(req).ipAddress });
   }
 
   // ─── Recipient (auth required so we know who's accepting) ──────────────
@@ -68,7 +70,10 @@ export class FamilyController {
     @Req() req: Request,
   ) {
     const dto = AcceptInviteDto.parse(body ?? {});
-    return this.family.accept(token, dto, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.accept(token, dto, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @UseGuards(AuthGuard)
@@ -78,7 +83,10 @@ export class FamilyController {
     @Param("token") token: string,
     @Req() req: Request,
   ) {
-    return this.family.decline(token, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.decline(token, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   // ─── Relationships + Grants ────────────────────────────────────────────
@@ -86,7 +94,10 @@ export class FamilyController {
   @UseGuards(AuthGuard)
   @Get("relationships")
   async listRelationships(@CurrentUser() me: RequestUser, @Req() req: Request) {
-    return this.family.listRelationships({ actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.listRelationships({
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @UseGuards(AuthGuard)
@@ -96,13 +107,19 @@ export class FamilyController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.family.removeRelationship(id, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.removeRelationship(id, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @UseGuards(AuthGuard)
   @Get("grants")
   async listGrants(@CurrentUser() me: RequestUser, @Req() req: Request) {
-    return this.family.listOutgoingGrants({ actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.listOutgoingGrants({
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @UseGuards(AuthGuard)
@@ -112,6 +129,9 @@ export class FamilyController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.family.revokeGrant(id, { actorUserId: me.userId, clientIp: clientIp(req) });
+    return this.family.revokeGrant(id, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 }

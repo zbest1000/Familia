@@ -1,5 +1,7 @@
 "use client";
 
+import { t } from "@familia/copy";
+import { isEmailUnavailable } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
@@ -42,8 +44,11 @@ function SignInForm() {
       setChallengeId(res.challengeId);
       setMode("code");
     } catch (err) {
-      setError("We couldn't start sign-in. Try again.");
-      console.error(err);
+      setError(
+        (await isEmailUnavailable(err))
+          ? t("en", "auth.codeNotSent")
+          : "We couldn't start sign-in. Try again.",
+      );
     } finally {
       setBusy(false);
     }
