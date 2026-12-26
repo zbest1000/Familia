@@ -110,4 +110,6 @@ services:
         condition: service_healthy
 
 volumes:
+  # Belongs to user 1000 (node), which both images run as. Docker sets that when
+  # it first fills the volume from the image.
   familia-uploads:

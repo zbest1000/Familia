@@ -65,7 +65,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tini \
   && rm -rf /var/lib/apt/lists/*
 
-# Includes prisma/ (schema + migrations) for the migration Job
+# Uploads without S3. A new Docker volume mounted here takes this owner; the
+# OCR worker reads the same volume as the same user.
+RUN install -d -o node -g node -m 0750 /var/familia/uploads
+
+# Includes prisma/ (schema + migrations) and the Prisma CLI for the migration Job
 COPY --from=build /deploy ./
 
 ENV NODE_ENV=production \
