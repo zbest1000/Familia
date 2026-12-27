@@ -103,7 +103,7 @@ function SetUpFamily() {
     </button>
   );
 
-  if (token === undefined) return null;
+  if (typeof token === "undefined") return null;
   return (
     <main className="mx-auto max-w-md px-4 py-16">
       <Progress stage="progress.account" step={STEP} of={STEP} />
