@@ -29,13 +29,16 @@ async function listsOf(): Promise<Lists> {
 }
 
 /**
- * As many as the link says that there are: the current ones, or for vaccines and visits all that
- * are in the list, also those of which nobody knows.
+ * As many as the link says that there are: the current ones, or for visits all that are in the
+ * list. "Vaccines (1)" says that someone had one, so one that was not given doesn't count. One of
+ * which nobody knows does, or it would be overlooked.
  */
 function countOf(kind: RecordKind, lists: Lists): number {
-  const isWhole = kind === "vaccines" || kind === "visits";
   // eslint-disable-next-line security/detect-object-injection -- one of five names
-  return lists[kind].filter((record) => isWhole || partOf(kind, record) === "current").length;
+  return lists[kind].filter((record) => {
+    const part = partOf(kind, record);
+    return kind === "visits" || part === "current" || (kind === "vaccines" && part === "unsure");
+  }).length;
 }
 
 export default function HomePage() {

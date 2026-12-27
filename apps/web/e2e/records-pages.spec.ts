@@ -521,17 +521,25 @@ test("what nobody knows of a vaccine or a visit is in a part of its own", async 
   await expect(group(page, "Not sure")).toContainText("Eye care");
   await expect(group(page, "Coming up")).not.toContainText("Eye care");
   await expect(group(page, "Past")).toContainText("Reason: Checkup");
-  await imported(email, VACCINES, { name: "Never", status: "not_done" });
   // Home counts all that is in these lists.
   await page.goto("/home");
   for (const [link, count] of [
-    ["Vaccines (3)", 3],
+    ["Vaccines (2)", 2],
     ["Visits (2)", 2],
   ] as const) {
     await main(page).getByRole("link", { name: link, exact: true }).click();
     await expect(main(page).getByRole("listitem")).toHaveCount(count);
     await page.goBack();
   }
+});
+
+test("Home doesn't count a vaccine that was not given", async ({ page }) => {
+  const email = "not-given@example.com";
+  await signUp(page, email);
+  await imported(email, VACCINES, { name: "Never", status: "not_done" });
+  await page.goto("/home");
+  await main(page).getByRole("link", { name: "Vaccines (0)", exact: true }).click();
+  await expect(main(page).getByRole("listitem")).toHaveText([/^Never/]);
 });
 
 test("a source's words are plain, and only where they help", async ({ page }) => {
