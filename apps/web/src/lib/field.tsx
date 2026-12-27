@@ -115,8 +115,8 @@ export function findProblem(fields: Checked[]): FieldProblem | null {
 export const goToProblem = (problem: FieldProblem) => document.getElementById(problem.id)?.focus();
 
 /**
- * The first date or time below `area` that is only half filled in, such as a time without AM or
- * PM. The browser gives it as empty, so it would be lost without a word.
+ * The first date below `area` that is only half filled in. The browser gives it as empty, so it
+ * would be lost without a word.
  */
 export function findHalfFilled(area: ParentNode): FieldProblem | null {
   const found = [...area.querySelectorAll("input")].find((input) => input.validity.badInput);

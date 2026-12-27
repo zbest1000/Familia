@@ -2,7 +2,7 @@
 // than the person began with. Nothing may be overwritten, dropped or claimed unseen.
 
 import { en } from "@familia/copy";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { settled, signUp, test } from "./people";
 import {
@@ -465,19 +465,43 @@ test("a time or date that is only half filled in is not dropped", async ({ page 
   await page.goto("/records/visits/new");
   await fillLeast(page, VISITS);
   const began = page.getByRole("group", { name: "When it is, or when it began" });
+  const [hour, minute, half] = ["Hour", "Minute", "AM or PM"].map((name) =>
+    began.getByLabel(name, { exact: true }),
+  ) as [Locator, Locator, Locator];
   await began.getByLabel("Year").fill("2025");
   await began.getByLabel("Month").selectOption("March");
   await began.getByLabel("Day").fill("4");
-  const time = began.getByLabel("Time");
-  await time.focus();
-  await page.keyboard.type("1030");
-  await save(page);
-  await expect(began.getByRole("alert")).toHaveText(en["date.notWhole"]);
-  await expect(time).toBeFocused();
-  await expect(time).toHaveAttribute("aria-invalid", "true");
-  expect(await rows(email, VISITS)).toEqual([]);
-  // "I don't know" takes it away, also what the browser alone knows of.
+  await hour.fill("10");
+  await minute.fill("30");
+  const refused = async (field: Locator, message: string) => {
+    await save(page);
+    await expect(began.getByRole("alert")).toHaveText(message);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(await rows(email, VISITS)).toEqual([]);
+  };
+  await refused(half, en["date.notWhole"]);
+
+  // Another page and back: all of it is still there.
+  await page.getByRole("link", { name: "All visits" }).click();
+  await expect(heading(page, "Visits")).toBeVisible();
+  await page.getByRole("link", { name: "Add a visit" }).click();
+  await expect(hour).toHaveValue("10");
+  await expect(minute).toHaveValue("30");
+  await expect(half).toHaveValue("");
+  await refused(half, en["date.notWhole"]);
+  await minute.fill("");
+  await half.selectOption("PM");
+  await refused(minute, en["date.notWhole"]);
+  await minute.fill("75");
+  await refused(minute, en["date.timeWrong"]);
+  await minute.fill("30");
+  await hour.fill("13");
+  await refused(hour, en["date.timeWrong"]);
+
+  // "I don't know" takes all of it away.
   await began.getByLabel("I don't know").check();
+  await expect(hour).toHaveValue("");
   await save(page);
   await expect(heading(page, "Dentist")).toBeVisible();
   expect(await rows(email, VISITS)).toMatchObject([{ startTime: null }]);
@@ -486,11 +510,12 @@ test("a time or date that is only half filled in is not dropped", async ({ page 
   await began.getByLabel("Year").fill("2025");
   await began.getByLabel("Month").selectOption("March");
   await began.getByLabel("Day").fill("4");
-  await time.focus();
-  await page.keyboard.type("1030PM");
+  await hour.fill("12");
+  await minute.fill("05");
+  await half.selectOption("AM");
   await save(page);
   await expect(heading(page, "Dentist")).toBeVisible();
-  await expect(main(page)).toContainText("March 4, 2025 at 10:30 PM");
+  await expect(main(page)).toContainText("March 4, 2025 at 12:05 AM");
 
   // The birth date in the profile alike.
   await page.goto("/me/profile");
@@ -525,4 +550,87 @@ test("new words in a saved record suggest the switch, unless they have used it",
   await save(page);
   await expect(heading(page, "HIV infection, treated")).toBeVisible();
   expect(await rows(email, CONDITIONS)).toMatchObject([{ sensitivity: "standard" }]);
+});
+
+test("where the clock has 24 hours, so does the form", async ({ page }) => {
+  const email = "clock-24@example.com";
+  await signUp(page, email);
+  await page.goto("/me/profile");
+  await page.getByLabel("Country").selectOption("United Kingdom");
+  await save(page);
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await page.goto("/records/visits/new");
+  await fillLeast(page, VISITS);
+  const began = page.getByRole("group", { name: "When it is, or when it began" });
+  await expect(began.getByLabel("AM or PM")).toHaveCount(0);
+  await began.getByLabel("Year").fill("2025");
+  await began.getByLabel("Month").selectOption("March");
+  await began.getByLabel("Day").fill("4");
+  await began.getByLabel("Hour").fill("23");
+  await began.getByLabel("Minute").fill("30");
+  await save(page);
+  await expect(main(page)).toContainText("4 March 2025 at 23:30");
+  // A change of the minutes alone keeps the hour.
+  await main(page).getByRole("link", { name: "Change" }).click();
+  await expect(began.getByLabel("Hour")).toHaveValue("23");
+  await began.getByLabel("Minute").fill("45");
+  await expect(began.getByLabel("Hour")).toHaveValue("23");
+  await save(page);
+  await expect(main(page)).toContainText("4 March 2025 at 23:45");
+});
+
+test("changes of the first one that aren't saved are not replaced unseen", async ({ page }) => {
+  const email = "two-drafts@example.com";
+  await signUp(page, email);
+  await page.goto("/records/conditions/new");
+  await fillLeast(page, CONDITIONS);
+  await loseAnswer(page, "POST", "health/conditions");
+  await save(page);
+  await expect(alert(page)).toHaveText(en["form.unsure"]);
+  await page.unrouteAll();
+  const [first] = await rows(email, CONDITIONS);
+
+  // They find it in the list and begin to change it there.
+  await page.getByRole("link", { name: "All conditions" }).click();
+  await main(page).getByRole("link", { name: "Testitis" }).click();
+  await main(page).getByRole("link", { name: "Change" }).click();
+  await expect(heading(page, "Change a condition")).toBeVisible();
+  const notes = page.getByLabel("Notes");
+  await notes.fill("Earlier changes");
+  const backToNew = async () => {
+    await page.getByRole("link", { name: "All conditions" }).click();
+    await page.getByRole("link", { name: "Add a condition" }).click();
+  };
+  await backToNew();
+  await notes.fill("Typed here");
+  const ask = async () => {
+    await save(page);
+    await expect(question(page)).toBeFocused();
+    await settled(page);
+    await button(page, "Change that one").click();
+    const which = page.getByRole("heading", { name: en["form.twoDrafts.title"] });
+    await expect(which).toBeFocused();
+    await settled(page);
+  };
+  await ask();
+  await button(page, "Back").click();
+  await expect(question(page)).toBeFocused();
+  await settled(page);
+  await button(page, "Change that one").click();
+  await settled(page);
+
+  // The earlier ones: both are still there.
+  await button(page, "Go to the earlier changes").click();
+  await expect(page).toHaveURL(new RegExp(`${first?.id}/edit$`));
+  await expect(notes).toHaveValue("Earlier changes");
+  await backToNew();
+  await expect(notes).toHaveValue("Typed here");
+
+  await ask();
+  await button(page, "Use what I typed here").click();
+  await expect(page).toHaveURL(new RegExp(`${first?.id}/edit$`));
+  await expect(notes).toHaveValue("Typed here");
+  await save(page);
+  await expect(heading(page, "Testitis")).toBeVisible();
+  expect(await rows(email, CONDITIONS)).toMatchObject([{ id: first?.id, notes: "Typed here" }]);
 });

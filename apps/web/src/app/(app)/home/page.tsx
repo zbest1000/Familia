@@ -13,14 +13,15 @@ import { useSession } from "@/lib/session";
 
 type Counts = { kind: RecordKind; count: number }[];
 
-/** How many are current. Of visits also the past ones: most of them are. */
+/**
+ * As many as the link says that there are: the current ones, or for vaccines and visits all that
+ * are in the list, also those of which nobody knows.
+ */
 async function countOf(kind: RecordKind) {
   // eslint-disable-next-line security/detect-object-injection -- one of five names
   const records = await CALLS[kind].list();
-  const counted = records.filter((record) => {
-    const part = partOf(kind, record);
-    return part === "current" || (kind === "visits" && part === "past");
-  });
+  const isWhole = kind === "vaccines" || kind === "visits";
+  const counted = records.filter((record) => isWhole || partOf(kind, record) === "current");
   return { kind, count: counted.length };
 }
 

@@ -11,6 +11,8 @@ import {
   partsOfDate,
   partsOfTime,
   problemOfParts,
+  saidIn,
+  timeOf,
   todayHere,
   toPartialDate,
   toVisitTime,
@@ -91,8 +93,6 @@ export function switchOf(form: Form, saved: Form): { on: boolean; suggested: boo
   return { on: suggested, suggested };
 }
 
-const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
 /** The names of the fields that stand differently in the two. */
 export function changedNames(kind: RecordKind, form: Form, saved: Form): string[] {
   // eslint-disable-next-line security/detect-object-injection -- one of five names
@@ -101,8 +101,7 @@ export function changedNames(kind: RecordKind, form: Form, saved: Form): string[
     .filter(
       (name) =>
         textIn(form, name).trim() !== textIn(saved, name).trim() ||
-        // "I don't know" is the same as no date to the API.
-        !isSame({ ...dateIn(form, name), unknown: 0 }, { ...dateIn(saved, name), unknown: 0 }),
+        saidIn(dateIn(form, name)) !== saidIn(dateIn(saved, name)),
     );
 }
 
@@ -207,7 +206,8 @@ function problemOfDates(kind: RecordKind, form: Form, changed: Set<string>): Fie
   if (changed.has(span.start) || changed.has(span.end)) {
     const [start, end] = [dateIn(form, span.start), dateIn(form, span.end)];
     const isSameDay = start.day !== "" && known(span.start) === known(span.end);
-    const isEarlier = isSameDay && start.time !== "" && end.time !== "" && end.time < start.time;
+    const [from, to] = [timeOf(start), timeOf(end)];
+    const isEarlier = isSameDay && from !== null && to !== null && to < from;
     if (known(span.start) && (isBefore(known(span.end), known(span.start)) || isEarlier)) {
       return at(span.end, "date.beforeStart");
     }

@@ -5,13 +5,13 @@ import { changedSince, isNotFound, savedAlready } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
-import { Field, type FieldProblem, findHalfFilled, goToProblem, Labelled } from "@/lib/field";
+import { Field, type FieldProblem, goToProblem, Labelled } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
@@ -41,7 +41,7 @@ import {
 } from "@/lib/records/kinds";
 import { allOf } from "@/lib/records/marks";
 import { PartialDate } from "@/lib/records/partial-date";
-import { SavedAlready } from "@/lib/records/saved-already";
+import { EarlierChanges, SavedAlready } from "@/lib/records/saved-already";
 import { SensitiveSwitch } from "@/lib/records/sensitive-switch";
 import { inWords } from "@/lib/records/show";
 import { useRecord } from "@/lib/records/use-record";
@@ -190,14 +190,24 @@ function RecordForm({
   );
   /** The ID of the record that this draft was saved as before, with something else in it. */
   const [first, setFirst] = useState<string | null>(null);
-  const [, setDraftOfFirst] = useDraft<Draft | null>(draftKey(kind, first ?? "none"), null);
-  const written = useRef<HTMLFormElement>(null);
+  // They want to change that one, and its own form has changes that aren't saved.
+  const [asksEarlier, setAsksEarlier] = useState(false);
+  const [draftOfFirst, setDraftOfFirst] = useDraft<Draft | null>(
+    draftKey(kind, first ?? "none"),
+    null,
+  );
   const { area, refocus } = useRefocus<HTMLDivElement>();
+
+  /** Whether the first one is what they mean. With null there is nothing to ask. */
+  function askAbout(savedId: string | null) {
+    setFirst(savedId);
+    setAsksEarlier(false);
+  }
 
   function set(some: Partial<Form>, open = clashes) {
     const next = { ...form, ...some };
     setProblem(null);
-    setFirst(null);
+    askAbout(null);
     // What it says about a removed record goes on being so.
     if (!isGone) setOutcome(null);
     // Nothing of theirs is in it any more: what they write next is something else.
@@ -250,8 +260,6 @@ function RecordForm({
   }
 
   function findWrong(): FieldProblem | null {
-    const half = written.current && findHalfFilled(written.current);
-    if (half) return half;
     const [open] = clashes;
     if (open) return { id: idOf(kind, open), message: t("en", "form.clash.choose") };
     return problemOf(kind, form, saved);
@@ -282,7 +290,7 @@ function RecordForm({
         return failed(t("en", "form.changedElsewhere"), t("en", "left.record.changed"));
       }
       if (typeof result === "object") {
-        setFirst(result.first);
+        askAbout(result.first);
         return failed(isGone ? outcome : null, t("en", "left.record.savedAlready"));
       }
       forget();
@@ -309,7 +317,7 @@ function RecordForm({
   /** It is another record than the first one, so it gets an ID of its own. */
   function onAnother() {
     endDraft();
-    flushSync(() => setFirst(null));
+    flushSync(() => askAbout(null));
     void onSave();
   }
 
@@ -339,7 +347,7 @@ function RecordForm({
       const isRemoved = isNotFound(err);
       if (isRemoved) {
         endDraft();
-        setFirst(null);
+        askAbout(null);
       }
       setOutcome(
         isRemoved
@@ -349,6 +357,12 @@ function RecordForm({
       end(false);
       refocus(opener);
     }
+  }
+
+  /** From one question about the first one to the other, or back. */
+  function askEarlier(now: boolean) {
+    setAsksEarlier(now);
+    refocus();
   }
 
   /** The way out: nothing of it is kept, and nothing asks when the tab is closed. */
@@ -366,7 +380,7 @@ function RecordForm({
         {t("en", NEEDED[kind])}
       </Text>
       {/* noValidate: the browser would say what is missing in its own words. */}
-      <form ref={written} noValidate onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
+      <form noValidate onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
         {/* Not while it saves: what is saved is always what is on the page. */}
         <fieldset disabled={busy} className="min-w-0">
           <Card className="flex flex-col gap-5">
@@ -402,10 +416,18 @@ function RecordForm({
             {clashes.length > 0 ? t("en", "form.clash") : outcome}
           </Text>
         ) : null}
-        {first ? (
+        {first && asksEarlier ? (
+          <EarlierChanges
+            busy={busy}
+            // What they typed here stays, so they can come back to it.
+            onGo={() => router.push(editPage(kind, first))}
+            onUseThese={() => void onChangeFirst(first)}
+            onBack={() => askEarlier(false)}
+          />
+        ) : first ? (
           <SavedAlready
             busy={busy}
-            onChange={() => void onChangeFirst(first)}
+            onChange={() => (draftOfFirst ? askEarlier(true) : void onChangeFirst(first))}
             onAnother={onAnother}
           />
         ) : (
