@@ -1,0 +1,770 @@
+// What a doctor reads in the PDF summary, and what the person is told about it. The text is
+// taken from the finished file. A doctor may decide by it: nothing may read as "no" that the
+// patient did not say, and nothing sensitive may be there, or be hinted at, unless they chose it.
+
+import { randomUUID } from "node:crypto";
+
+import { en } from "@familia/copy";
+import { PacketSection } from "@familia/domain";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { createTestApp } from "./support/app";
+import { createTestDb, createUser, type TestDb } from "./support/db";
+import { factsOfPdf, pagesOfPdf, textOfPdf } from "./support/pdf";
+import { importRecord, type Kind, KINDS, sender, type TestUser } from "./support/records";
+
+import type { PacketChoices, PacketInput } from "@familia/domain";
+import type { INestApplication } from "@nestjs/common";
+
+let db: TestDb;
+let app: INestApplication;
+let owner: PrismaClient;
+let people = 0;
+
+const PATH = "/exports/doctor-packet";
+const INCOMPLETE = "This summary may not be complete.";
+
+beforeAll(async () => {
+  db = await createTestDb();
+  app = await createTestApp(db);
+  owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+});
+
+afterAll(async () => {
+  await owner?.$disconnect();
+  await app?.close();
+  await db?.drop();
+});
+
+const send = sender(() => app);
+const person = () => createUser(db, `patient-${++people}@example.com`);
+const kindOf = (name: Kind["kind"]) => {
+  const kind = KINDS.find((one) => one.kind === name);
+  if (!kind) throw new Error("no such kind");
+  return kind;
+};
+
+async function add(user: TestUser, name: Kind["kind"], fields: object): Promise<string> {
+  const { path, least } = kindOf(name);
+  const res = await send(user, "post", path, { ...least, ...fields }).expect(201);
+  return (res.body as { id: string }).id;
+}
+const imported = (user: TestUser, name: Kind["kind"], fields: object) =>
+  importRecord(owner, user, kindOf(name), fields);
+const answer = (user: TestUser, answers: object) =>
+  send(user, "patch", "/health-profile", { answers }).expect(200);
+
+const make = (user: TestUser, body: PacketInput = {}) => send(user, "post", PATH, body);
+const file = async (user: TestUser, body: PacketInput = {}) =>
+  (await make(user, body).expect(201)).body as Buffer;
+const read = async (user: TestUser, body: PacketInput = {}) => textOfPdf(await file(user, body));
+const without = (...left: PacketSection[]) =>
+  PacketSection.options.filter((section) => !left.includes(section));
+
+const choices = async (user: TestUser) =>
+  (await send(user, "get", `${PATH}/sensitive`).expect(200)).body as PacketChoices;
+const chosen = async (user: TestUser, pick: (name: string) => boolean = () => true) =>
+  (await choices(user)).items
+    .filter(({ name }) => pick(name))
+    .map(({ kind, id }) => ({ kind, id }));
+
+/** "December 27, 2026", in UTC like the test people, who have no time zone. */
+const today = () =>
+  new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date());
+
+const YES = { state: "answered", value: true };
+
+describe("allergies", () => {
+  it("are said not to be recorded, and not that there are none", async () => {
+    const text = await read(await person());
+    expect(text).toContain("Allergies: not recorded This doesn't mean that there are none.");
+    expect(text).not.toMatch(/no known|no allerg/i);
+    expect(text).not.toContain(INCOMPLETE);
+  });
+
+  it("are three other things if the patient said so", async () => {
+    const user = await person();
+    await answer(user, { noAllergies: YES });
+    expect(await read(user)).toContain(
+      `Allergies No known allergies, said by the patient on ${today()}`,
+    );
+    await answer(user, { noAllergies: { state: "unknown" } });
+    let text = await read(user);
+    expect(text).toContain(`Allergies: the patient doesn't know (answered on ${today()})`);
+    expect(text).not.toMatch(/No known|Allergies: not recorded/);
+    await answer(user, { noAllergies: { state: "declined" } });
+    text = await read(user);
+    expect(text).toContain("Allergies: the patient prefers not to say");
+    expect(text).not.toMatch(/No known|Allergies: not recorded|Allergies: the patient doesn't/);
+  });
+
+  it("come first, the most dangerous at the top, with all that is known", async () => {
+    const user = await person();
+    await add(user, "allergy", { allergen: "Birch", allergyType: "environment" });
+    await add(user, "allergy", {
+      ...{ allergen: "Penicillin", allergyType: "drug", severity: "anaphylaxis" },
+      ...{ reaction: "Swollen throat", notes: "In hospital then" },
+      firstObserved: { value: "2011-03", precision: "month" },
+    });
+    await add(user, "medication", { name: "Testol", doseText: "5 mg" });
+    const text = await read(user);
+    expect(text).toContain(
+      "Penicillin Type: medicine · Severity: life-threatening (anaphylaxis) · " +
+        "Reaction: Swollen throat · First noticed: March 2011 said by the patient " +
+        "Notes: In hospital then " +
+        "Birch Type: environment · Severity: not recorded · Reaction: not recorded",
+    );
+    const places = ["Penicillin", "Testol", "Conditions", "Vaccines"].map((w) => text.indexOf(w));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(places).not.toContain(-1);
+  });
+
+  it("end the statement that there are none, also one that is hidden or not checked", async () => {
+    for (const fields of [
+      {},
+      { sensitivity: "sensitive" },
+      { source: "ocr_extracted_pending" },
+      { status: "unknown" },
+    ]) {
+      const user = await person();
+      await answer(user, { noAllergies: YES });
+      await imported(user, "allergy", { allergen: "Latex", ...fields });
+      expect(await read(user)).not.toContain("No known allergies");
+    }
+  });
+
+  it("never stand beside the statement, whatever happens meanwhile", async () => {
+    const user = await person();
+    for (let i = 0; i < 6; i++) {
+      await owner.allergy.deleteMany({ where: { userId: user.userId } });
+      await answer(user, { noAllergies: YES });
+      const [text] = await Promise.all([
+        read(user),
+        add(user, "allergy", { allergen: "Latex", allergyType: "other" }),
+      ]);
+      const says = [/No known allergies/.test(text), /Latex/.test(text)];
+      expect(says.filter(Boolean), text).toHaveLength(1);
+    }
+  });
+
+  it("that are over or ruled out are apart, and don't look like none", async () => {
+    const user = await person();
+    await add(user, "allergy", { allergen: "Milk", allergyType: "food", status: "resolved" });
+    await imported(user, "allergy", { allergen: "Iodine", verificationStatus: "refuted" });
+    await imported(user, "allergy", {
+      allergen: "Mistake",
+      verificationStatus: "entered_in_error",
+    });
+    const text = await read(user);
+    expect(text).toContain("Allergies: nothing recorded as current This doesn't mean");
+    const past = text.slice(text.indexOf("Past allergies"));
+    expect(past).toMatch(/Iodine .*from another health system · ruled out/);
+    expect(past).toMatch(/Milk .*said by the patient · resolved/);
+    expect(text).not.toContain("Mistake");
+  });
+});
+
+describe("the other sections", () => {
+  it("have medications, conditions, vaccines and visits, the current ones first", async () => {
+    const user = await person();
+    await add(user, "medication", {
+      ...{ name: "Testol", doseText: "50 mcg", route: "by mouth", frequencyText: "daily" },
+      ...{ reason: "Thyroid", startDate: { value: "2019", precision: "year" } },
+    });
+    await add(user, "medication", { name: "Oldol", status: "stopped" });
+    await add(user, "medication", { name: "Pausol", status: "paused" });
+    await add(user, "medication", { name: "Maybol", status: "unknown" });
+    await add(user, "condition", {
+      ...{ name: "Testitis", severity: "mild" },
+      onset: { value: "2020-05-14", precision: "day" },
+    });
+    await add(user, "condition", { name: "Oldosis", status: "resolved" });
+    await add(user, "immunization", {
+      ...{ name: "Flu shot", lotNumber: "AB12" },
+      administeredAt: { value: "2025-10", precision: "month" },
+    });
+    await add(user, "immunization", { name: "Refused shot", status: "not_done" });
+    await add(user, "encounter", {
+      ...{ type: "specialist", facilityName: "Hill Clinic", reason: "Knee" },
+      startTime: "2025-03-04T23:30:00.000-05:00",
+    });
+    await add(user, "encounter", {
+      ...{ type: "dental", status: "planned", startTime: "2100-02-01T00:00:00.000Z" },
+      startTimePrecision: "month",
+    });
+    const text = await read(user);
+    for (const part of [
+      "Testol Dose: 50 mcg · Taken: by mouth · How often: daily · For: Thyroid · Started: 2019 said by the patient",
+      "Pausol Dose: not recorded said by the patient · paused",
+      "Maybol Dose: not recorded said by the patient · not known if the patient takes it now",
+      "Testitis Severity: mild · Began: May 14, 2020",
+      "Flu shot Date: October 2025 · Lot number: AB12",
+      "Specialist Date: March 4, 2025 at 11:30 PM (UTC−05:00) · Clinic or hospital: Hill Clinic · Reason: Knee",
+      "Visits now or coming up Dentist Date: February 2100 said by the patient · planned",
+      "Past medications Oldol",
+      "Past conditions Oldosis",
+      "Vaccines not given Refused shot",
+    ]) {
+      expect(text).toContain(part);
+    }
+    const order = [
+      ...["Testol", "Testitis", "Flu shot", "Dentist", "Past medications", "Past conditions"],
+      ...["Vaccines not given", "Past visits"],
+    ].map((word) => text.indexOf(word));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(text).not.toContain(INCOMPLETE);
+  });
+
+  it("say what the patient said instead of a list", async () => {
+    const user = await person();
+    let text = await read(user);
+    for (const what of ["Medications", "Conditions", "Vaccines", "Visits", "Smoking"]) {
+      expect(text).toContain(`${what}: not recorded`);
+    }
+    await answer(user, { noMedications: YES, noConditions: YES });
+    text = await read(user);
+    expect(text).toContain(`Medications Takes no medications, said by the patient on ${today()}`);
+    expect(text).toContain(`Conditions No known conditions, said by the patient on ${today()}`);
+    await answer(user, {
+      noMedications: { state: "unknown" },
+      noConditions: { state: "declined" },
+    });
+    text = await read(user);
+    expect(text).toContain("Medications: the patient doesn't know");
+    expect(text).toContain("Conditions: the patient prefers not to say");
+  });
+
+  it("have smoking in every state", async () => {
+    const user = await person();
+    const smoking = async (value: object) => {
+      await answer(user, { smoking: value });
+      const text = await read(user);
+      return text.slice(text.indexOf("Smoking"), text.indexOf("Cancer in close relatives"));
+    };
+    const on = `said by the patient on ${today()} `;
+    expect(await smoking({ state: "answered", value: { status: "never" } })).toBe(
+      `Smoking Never smoked, ${on}`,
+    );
+    const stopped = { value: "2019", precision: "year" };
+    expect(
+      await smoking({
+        state: "answered",
+        value: { status: "former", perDay: 10, years: "unknown", stopped },
+      }),
+    ).toBe(
+      `Smoking Used to smoke, ${on}Cigarettes a day: 10 · ` +
+        "Years of smoking: the patient doesn't know · Stopped: 2019 ",
+    );
+    expect(
+      await smoking({ state: "answered", value: { status: "current", perDay: "declined" } }),
+    ).toBe(
+      `Smoking Smokes now, ${on}Cigarettes a day: the patient prefers not to say · ` +
+        "Years of smoking: not recorded ",
+    );
+    expect(await smoking({ state: "unknown" })).toBe(
+      `Smoking: the patient doesn't know (answered on ${today()}) `,
+    );
+    expect(await smoking({ state: "declined" })).toBe(
+      `Smoking: the patient prefers not to say (answered on ${today()}) `,
+    );
+  });
+
+  it("have family history, with who and how old, and never a name", async () => {
+    const user = await person();
+    const relative = (entry: object) => send(user, "post", "/family-history", entry).expect(201);
+    expect(await read(user)).toContain("Cancer in close relatives: not recorded");
+    await answer(user, { familyHistoryNone: YES });
+    expect(await read(user)).toContain(
+      `None of them had one of these, as far as the patient knows, said by the patient on ${today()}`,
+    );
+    await relative({ relative: "mother", condition: "breast", ageAtDiagnosis: 45 });
+    await relative({ relative: "sibling", condition: "ovarian", ageAtDiagnosis: "unknown" });
+    await relative({ relative: "son", condition: "colorectal" });
+    await answer(user, { familyHistoryNone: { state: "unknown" } });
+    const text = await read(user);
+    expect(text).toContain("Mother: breast cancer Age when it was found: 45 said by the patient");
+    expect(text).toContain(
+      "Sibling: ovarian cancer Age when it was found: the patient doesn't know",
+    );
+    expect(text).toContain("Son: colorectal cancer Age when it was found: not recorded");
+    expect(text).toContain("Relatives who are not listed: the patient doesn't know");
+    expect(text).not.toContain("None of them");
+  });
+
+  it("have height and weight with their units, and organs with what was asked", async () => {
+    const user = await person();
+    const about = async () => {
+      const text = await read(user);
+      return text.slice(text.indexOf("About the patient"), text.indexOf("Vaccines"));
+    };
+    expect(await about()).toBe(
+      "About the patient Sex at birth: not recorded Organs: not recorded Height: not recorded " +
+        "Weight: not recorded ",
+    );
+    await answer(user, {
+      sexAtBirth: { state: "answered", value: "female" },
+      organs: { state: "answered", value: ["cervix", "ovaries"] },
+      heightCm: { state: "answered", typed: { value: 70.5, unit: "in" } },
+      weightKg: { state: "answered", typed: { value: 81.5, unit: "kg" } },
+    });
+    const on = `, said by the patient on ${today()}`;
+    expect(await about()).toBe(
+      `About the patient Sex at birth: female, said by the patient Organs: has cervix, ovaries${on} ` +
+        "The patient was asked about cervix, uterus, ovaries, breasts and prostate only. " +
+        `Height: 5 ft 10.5 in (179.07 cm)${on} Weight: 81.5 kg (179.68 lb)${on} `,
+    );
+    await answer(user, {
+      sexAtBirth: { state: "declined" },
+      organs: { state: "answered", value: [] },
+      heightCm: { state: "unknown" },
+      weightKg: { state: "declined" },
+    });
+    const text = await about();
+    expect(text).toContain("Sex at birth: the patient prefers not to say");
+    expect(text).toContain("Organs: has none of those asked about");
+    expect(text).toContain("Height: the patient doesn't know");
+    expect(text).toContain("Weight: the patient prefers not to say");
+  });
+});
+
+describe("where a record comes from", () => {
+  it("is said for each, with what nobody confirmed and what the patient changed", async () => {
+    const user = await person();
+    const id = await imported(user, "condition", {
+      ...{ name: "First name", verificationStatus: "confirmed", sourceSystem: "x" },
+    });
+    expect(await read(user)).toContain(
+      "First name from another health system · confirmed by a clinician",
+    );
+    await send(user, "patch", `/health/conditions/${id}`, { name: "Second name" }).expect(200);
+    await imported(user, "condition", {
+      ...{ name: "Third", source: "ocr_extracted_reviewed", verificationStatus: "provisional" },
+    });
+    await imported(user, "condition", { name: "Fourth", source: "family_shared" });
+    const text = await read(user);
+    // The clinician confirmed something else.
+    expect(text).toContain("Second name from another health system · changed by the patient ");
+    expect(text).not.toContain("First name");
+    expect(text).toContain(
+      "Third read from a document, checked by the patient · provisional diagnosis",
+    );
+    expect(text).toContain("Fourth from another source");
+  });
+
+  it("is a document that nobody checked: it is left out, and both are told", async () => {
+    const user = await person();
+    expect((await choices(user)).uncheckedRecords).toBe(false);
+    const pending = { source: "ocr_extracted_pending" };
+    await imported(user, "medication", { name: "Unchecked", ...pending });
+    await imported(user, "allergy", {
+      ...{ allergen: "Unchecked too", sensitivity: "sensitive", ...pending },
+    });
+    const text = await read(user);
+    expect(text).not.toContain("Unchecked");
+    expect(text).toContain(INCOMPLETE);
+    expect(text).toContain("Allergies: not recorded");
+    expect(await choices(user)).toMatchObject({ uncheckedRecords: true, items: [] });
+  });
+});
+
+describe("sensitive items", () => {
+  /** One of each kind, and three answers. */
+  async function secretive(): Promise<TestUser> {
+    const user = await person();
+    for (const { kind, name } of KINDS) {
+      await add(user, kind, { [name]: `Secret ${kind}`, sensitivity: "sensitive" });
+    }
+    await imported(user, "condition", { name: "Secret high", sensitivity: "highly_sensitive" });
+    await answer(user, {
+      hadCancer: { state: "answered", value: { had: true, which: ["Secret melanoma"] } },
+      riskGene: { state: "answered", value: { has: true, which: { name: "SECRET1" } } },
+      familyHistoryNone: { state: "declined" },
+    });
+    return user;
+  }
+  /** The text without what differs in any two files. */
+  const same = (text: string) => text.replace(/Made on [^.]*?\)/, "");
+
+  it("are left out unless they are chosen, without a hint at what they are", async () => {
+    const user = await secretive();
+    const bytes = await file(user);
+    const text = await textOfPdf(bytes);
+    expect(text).not.toMatch(/secret|sensitive|gene|prefers not/i);
+    // Only where everybody's says "Cancer in close relatives: not recorded".
+    expect(text.match(/cancer/gi)).toEqual(["Cancer"]);
+    // Exactly like that of someone who has nothing, and whom a document makes incomplete.
+    const other = await person();
+    await imported(other, "encounter", { source: "ocr_extracted_pending" });
+    const another = await file(other);
+    expect(same(text)).toBe(same(await textOfPdf(another)));
+    expect(Math.abs(bytes.length - another.length)).toBeLessThan(100);
+    const facts = await factsOfPdf(bytes);
+    expect(facts.info).toMatchObject({ Title: en["packet.documentTitle"] });
+    const { info, xmp, outline } = facts;
+    const hidden = /secret|sensitive|complete|patient-/i;
+    expect(JSON.stringify({ info, xmp, outline })).not.toMatch(hidden);
+  });
+
+  it("don't leave a gap in a list that has others", async () => {
+    const lists = async (hidden: boolean) => {
+      const user = await person();
+      for (const name of ["Aaa", "Ccc"]) await add(user, "condition", { name });
+      if (hidden) await add(user, "condition", { name: "Bbb", sensitivity: "sensitive" });
+      return same(await read(user, { sections: without("visits") }));
+    };
+    expect(await lists(true)).toBe(await lists(false));
+  });
+
+  it("are offered with what would be printed, by the day they were added", async () => {
+    const user = await secretive();
+    const { items } = await choices(user);
+    expect(items.map(({ kind, name }) => [kind, name])).toEqual([
+      ["allergy", "Secret allergy"],
+      ["medication", "Secret medication"],
+      ["condition", "Secret condition"],
+      ["condition", "Secret high"],
+      ["immunization", "Secret immunization"],
+      ["encounter", "Specialist"],
+      ["answer", "Cancer"],
+      ["answer", "Genes that raise the risk of cancer"],
+      ["answer", "Cancer in close relatives"],
+    ]);
+    expect(items[5]?.details.join()).toContain("Reason: Secret encounter");
+    expect(items[6]?.details.join()).toContain("Which: Secret melanoma");
+    // Nobody else's, and nothing that is not sensitive.
+    const other = await person();
+    await add(other, "condition", { name: "Plain" });
+    expect((await choices(other)).items).toEqual([]);
+  });
+
+  it("are printed one by one", async () => {
+    const user = await secretive();
+    let text = await read(user, { includeSensitive: await chosen(user, (n) => /allergy/.test(n)) });
+    expect(text).toMatch(/Secret allergy/);
+    expect(text).not.toMatch(/Secret (?!allergy)|SECRET1/);
+    expect(text).toContain(INCOMPLETE);
+    text = await read(user, { includeSensitive: await chosen(user, (n) => n === "Cancer") });
+    expect(text).toContain(`Cancer Has or had cancer, said by the patient on ${today()}`);
+    expect(text).toContain("Which: Secret melanoma");
+    expect(text).not.toMatch(/SECRET1|Genes/);
+
+    text = await read(user, { includeSensitive: await chosen(user) });
+    for (const { kind } of KINDS) expect(text).toContain(`Secret ${kind}`);
+    for (const word of ["Secret high", "Secret melanoma", "SECRET1", "prefers not to say"]) {
+      expect(text).toContain(word);
+    }
+    expect(text).not.toContain(INCOMPLETE);
+    expect(text).not.toMatch(/sensitive/i);
+  });
+
+  it("are the answers about cancer in every state, and never by themselves", async () => {
+    for (const [state, words] of [
+      [{ state: "unknown" }, "the patient doesn't know"],
+      [{ state: "declined" }, "the patient prefers not to say"],
+    ] as const) {
+      const user = await person();
+      await answer(user, { hadCancer: state, riskGene: state });
+      expect(await read(user)).not.toContain(words);
+      const text = await read(user, { includeSensitive: await chosen(user) });
+      expect(text).toContain(`Cancer: ${words}`);
+      expect(text).toContain(`Genes that raise the risk of cancer: ${words}`);
+    }
+    const user = await person();
+    await answer(user, {
+      hadCancer: { state: "answered", value: { had: false } },
+      riskGene: { state: "answered", value: { has: false } },
+    });
+    expect(await read(user)).toContain(INCOMPLETE);
+    const text = await read(user, { includeSensitive: await chosen(user) });
+    expect(text).toContain("Has not had cancer");
+    expect(text).toContain("No such gene that the patient knows of");
+  });
+
+  it("stay out of a section that was left out", async () => {
+    const user = await secretive();
+    const body = { sections: without("allergies"), includeSensitive: await chosen(user) };
+    const text = await read(user, body);
+    expect(text).not.toContain("Secret allergy");
+    expect(text).toContain("Allergies: left out of this summary Please ask the patient.");
+  });
+
+  it("give the same error for each ID that can't be used, and no PDF", async () => {
+    const user = await secretive();
+    const other = await person();
+    const foreign = await add(other, "condition", { name: "Zebra", sensitivity: "sensitive" });
+    const deleted = await add(user, "condition", { name: "Zebra", sensitivity: "sensitive" });
+    await send(user, "delete", `/health/conditions/${deleted}?permanent=true`).expect(200);
+    const own = await chosen(user, (name) => name === "Secret condition");
+    const [cancer] = await chosen(user, (name) => name === "Cancer");
+    await answer(user, { hadCancer: { state: "answered", value: { had: true } } });
+    const wrong = [
+      { kind: "condition", id: foreign },
+      { kind: "condition", id: deleted },
+      { kind: "condition", id: randomUUID() },
+      { kind: "condition", id: "nonsense" },
+      { kind: "allergy", id: own[0]?.id ?? "" },
+      { kind: "answer", id: "smoking" },
+      // They have answered again since, perhaps something else.
+      cancer ?? { kind: "answer", id: "" },
+    ] as const;
+    const before = await owner.auditEntry.count({ where: { eventType: "export.generated" } });
+    for (const one of wrong) {
+      const res = await make(user, { includeSensitive: [...own, one] }).expect(409);
+      expect(res.body).toEqual({ error: "packet_choice_changed" });
+    }
+    expect(await owner.auditEntry.count({ where: { eventType: "export.generated" } })).toBe(before);
+  });
+
+  it("are left out if they became sensitive after the person chose", async () => {
+    const user = await person();
+    const id = await add(user, "medication", { name: "Laterol" });
+    expect((await choices(user)).items).toEqual([]);
+    await send(user, "patch", `/health/medications/${id}`, { sensitivity: "sensitive" });
+    const text = await read(user, { includeSensitive: [] });
+    expect(text).not.toContain("Laterol");
+    expect(text).toContain(INCOMPLETE);
+    // The other way round it is an ordinary one.
+    const includeSensitive = await chosen(user);
+    await send(user, "patch", `/health/medications/${id}`, { sensitivity: "standard" });
+    expect(await read(user, { includeSensitive })).toContain("Laterol");
+  });
+});
+
+describe("what is left out", () => {
+  it.each(PacketSection.options)("makes it incomplete: %s", async (section) => {
+    const user = await person();
+    const text = await read(user, { sections: without(section) });
+    expect(text).toContain(INCOMPLETE);
+    expect(text).toContain("left out of this summary");
+  });
+
+  it("is said at the top and on every page, and only then", async () => {
+    const user = await person();
+    for (let i = 0; i < 60; i++) {
+      await imported(user, "condition", { name: `Condition ${i}` });
+    }
+    for (const page of await pagesOfPdf(await file(user))) expect(page).not.toContain(INCOMPLETE);
+    const pages = await pagesOfPdf(await file(user, { sections: without("notes") }));
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) expect(page).toContain(INCOMPLETE);
+    expect(pages[0]?.indexOf(INCOMPLETE)).toBeLessThan(pages[0]?.indexOf("Allergies") ?? 0);
+  });
+
+  it("is refused in the words of older clients, who would believe that it was", async () => {
+    const user = await person();
+    await send(user, "post", PATH, { includeMedications: false }).expect(400);
+    await send(user, "post", PATH, { sections: ["nonsense"] }).expect(400);
+  });
+
+  it("is anything about families, moods, people and genders", async () => {
+    const user = await person();
+    await owner.user.update({
+      where: { id: user.userId },
+      data: { genderIdentity: "Zebra gender" },
+    });
+    await owner.family.create({
+      data: {
+        ...{ id: "zebra", name: "Zebra family", creatorUserId: user.userId, state: "open" },
+        members: { create: { userId: user.userId, state: "member", joinedAt: new Date() } },
+      },
+    });
+    await send(user, "post", "/health/check-ins", { mental: 2, freeText: "Zebra mood" });
+    await add(user, "medication", { name: "Testol", prescriber: "Dr Zebra" });
+    await add(user, "encounter", { providerName: "Dr Zebra" });
+    expect(await read(user)).not.toMatch(/zebra/i);
+  });
+});
+
+describe("the file", () => {
+  it("has dates as in the country, and says when and in which time zone it was made", async () => {
+    const user = await person();
+    await owner.user.update({
+      where: { id: user.userId },
+      data: { country: "GB", timezone: "Asia/Kolkata" },
+    });
+    await add(user, "condition", {
+      ...{ name: "Testitis", onset: { value: "2020-05-14", precision: "day" } },
+    });
+    const text = await read(user);
+    expect(text).toContain("Date of birth: 3 February 1980");
+    expect(text).toContain("Began: 14 May 2020");
+    expect(text).toMatch(/Made on \d+ \w+ 20\d\d at \d\d:\d\d \(Asia\/Kolkata, UTC\+05:30\)/);
+    await owner.user.update({ where: { id: user.userId }, data: { timezone: "Nowhere/None" } });
+    expect(await read(user)).toMatch(/Made on .* at \d\d:\d\d \(UTC\)/);
+  });
+
+  it("is tagged for screen readers: language, title, headings, lists and reading order", async () => {
+    const user = await person();
+    await add(user, "allergy", { allergen: "Latex", allergyType: "other" });
+    const { lang, tagged, showsTitle, tree, outline } = await factsOfPdf(await file(user));
+    expect({ lang, tagged, showsTitle }).toEqual({ lang: "en", tagged: true, showsTitle: true });
+    expect(tree[0]).toMatchObject(["H1", "Patient health summary"]);
+    const headings = tree.filter(([role]) => role === "H2").map(([, text]) => text);
+    expect(headings.slice(0, 2)).toEqual(["Allergies", "Medications: not recorded"]);
+    expect(outline).toEqual(headings);
+    const item = tree.find(([role]) => role === "LBody")?.[1];
+    expect(item).toMatch(/^Latex Type: other/);
+    // The foot of a page is not read out in the middle of a list.
+    expect(tree.map(([, text]) => text).join(" ")).not.toContain("Page 1 of");
+  });
+
+  it("keeps long texts whole, over pages that say whose they are and what goes on", async () => {
+    const user = await person();
+    const long = Array.from({ length: 230 }, (_, i) => `word${i}`).join(" ");
+    for (let i = 0; i < 12; i++) {
+      await add(user, "medication", { name: `Medicine ${i}`, notes: `${long}\nlast line ${i}` });
+    }
+    await add(user, "condition", { name: "x".repeat(200) });
+    const pages = await pagesOfPdf(await file(user));
+    const all = pages.join(" ");
+    expect(all.match(/word229 last line \d+/g)).toHaveLength(12);
+    expect(all.replace(/\s/g, "")).toContain("x".repeat(200));
+    pages.forEach((page, i) => {
+      expect(page).toContain(`Date of birth: February 3, 1980 Page ${i + 1} of ${pages.length}`);
+    });
+    expect(pages[1]).toContain("Medications, continued");
+    expect(pages[0]).not.toContain("continued");
+  });
+
+  it("shows an emoji in a note as a word, and refuses other letters it can't show", async () => {
+    const user = await person();
+    await add(user, "condition", { name: "Testitis", notes: "Better 👍🏽 now" });
+    expect(await read(user)).toContain("Notes: Better [emoji] now");
+  });
+});
+
+describe("letters that the file can't show", () => {
+  it("are refused with every place, and never with a word of what is there", async () => {
+    const user = await person();
+    const condition = await add(user, "condition", { name: "Zebra 艾滋病" });
+    const allergy = await add(user, "allergy", {
+      ...{ allergen: "Zebra", allergyType: "food", reaction: "חום", sensitivity: "sensitive" },
+    });
+    await answer(user, {
+      hadCancer: { state: "answered", value: { had: true, which: ["Zebra 癌"] } },
+    });
+    const place = { kind: "condition", id: condition, field: "name", sensitive: false };
+    let { body, text } = await make(user, { reason: "体检" }).expect(422);
+    expect(body).toEqual({
+      error: "packet_unprintable_text",
+      places: [{ kind: "reason", id: null, field: "reason", sensitive: false }, place],
+    });
+    ({ body, text } = await make(user, { includeSensitive: await chosen(user) }).expect(422));
+    expect(body.places).toEqual([
+      { kind: "allergy", id: allergy, field: "reaction", sensitive: true },
+      place,
+      { kind: "answer", id: null, field: "hadCancer", sensitive: true },
+    ]);
+    expect(text).not.toMatch(/zebra|艾|病|癌|ח/i);
+    // It is not one more PDF in the activity log.
+    const entries = { eventType: "export.generated", targetUserId: user.userId };
+    expect(await owner.auditEntry.count({ where: entries })).toBe(0);
+    await read(user, { sections: without("conditions") });
+  });
+
+  it("in a name leave a line to write it on, and the person is told", async () => {
+    const user = await person();
+    expect((await choices(user)).nameByHand).toBe(false);
+    await owner.user.update({ where: { id: user.userId }, data: { firstName: "נועה" } });
+    expect((await choices(user)).nameByHand).toBe(true);
+    expect(await read(user)).toContain("Please write it here. This file can't show its letters.");
+  });
+});
+
+describe("limits", () => {
+  it("stop someone who makes too many, and say when to go on", async () => {
+    const user = await person();
+    const { policyVersion } = await owner.auditEntry.findFirstOrThrow();
+    const entry = (minutes: number) => ({
+      ...{ eventType: "export.generated", subjectId: user.userId, metadata: {} },
+      ...{ actorUserId: user.userId, targetUserId: user.userId, requestSource: "api" },
+      ...{ policyVersion, createdAt: new Date(Date.now() - minutes * 60_000) },
+    });
+    await owner.auditEntry.createMany({ data: Array.from({ length: 30 }, () => entry(61)) });
+    await owner.auditEntry.createMany({ data: Array.from({ length: 29 }, () => entry(50)) });
+    await make(user).expect(201);
+    const res = await make(user).expect(429);
+    const wait = Number(res.headers["retry-after"]);
+    expect(wait).toBeGreaterThan(9 * 60);
+    expect(wait).toBeLessThanOrEqual(10 * 60);
+  });
+
+  it("allow one at a time for each person", async () => {
+    const user = await person();
+    for (let i = 0; i < 100; i++) await imported(user, "condition", { name: `C ${i}` });
+    const statuses = (await Promise.all([make(user), make(user), make(user)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([201, 429, 429]);
+    await make(user).expect(201);
+  });
+
+  it("refuse too much instead of cutting it off", async () => {
+    const user = await person();
+    const { userId, profileId } = user;
+    const row = { userId, profileId, source: "fhir_import", status: "active" };
+    await owner.condition.createMany({
+      data: Array.from({ length: 2001 }, (_, i) => ({ ...row, name: `C ${i}` })),
+    });
+    const { body } = await make(user).expect(422);
+    expect(body).toEqual({ error: "packet_too_large" });
+    await make(user, { sections: without("conditions") }).expect(201);
+  });
+
+  it("don't let a large one keep the server from others", async () => {
+    const user = await person();
+    const { userId, profileId } = user;
+    const row = { userId, profileId, source: "fhir_import", status: "active" };
+    const notes = "Some words about it that go on for a while. ".repeat(5);
+    await owner.condition.createMany({
+      data: Array.from({ length: 1900 }, (_, i) => ({ ...row, name: `Condition ${i}`, notes })),
+    });
+    let last = performance.now();
+    let longest = 0;
+    const timer = setInterval(() => {
+      longest = Math.max(longest, performance.now() - last);
+      last = performance.now();
+    }, 1);
+    const started = performance.now();
+    const pages = await pagesOfPdfAfter(make(user), () => clearInterval(timer));
+    process.stderr.write(
+      `1900 records: ${pages} pages, longest pause ${Math.round(longest)} ms, ` +
+        `${Math.round(performance.now() - started)} ms in all\n`,
+    );
+    expect(pages).toBeGreaterThan(100);
+    // Generous, because others test on this machine too.
+    expect(longest).toBeLessThan(1_000);
+  }, 60_000);
+});
+
+async function pagesOfPdfAfter(sent: ReturnType<typeof make>, done: () => void): Promise<number> {
+  const { body } = await sent.expect(201);
+  done();
+  return (await pagesOfPdf(body as Buffer)).length;
+}
+
+it("writes that a PDF was made, and nothing about health, into logs and the audit trail", async () => {
+  const written: string[] = [];
+  const spies = [process.stdout, process.stderr].map((stream) =>
+    vi.spyOn(stream, "write").mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    }),
+  );
+  const user = await person();
+  try {
+    await add(user, "condition", { name: "Zebra", sensitivity: "sensitive" });
+    await make(user, { reason: "Zebra", includeSensitive: await chosen(user) }).expect(201);
+    await make(user, { reason: "Zebra", sections: without("visits") }).expect(201);
+    await make(user, { reason: "Zebra 体" }).expect(422);
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+  expect(written.join("")).not.toMatch(/zebra/i);
+  const entries = await owner.auditEntry.findMany({ where: { targetUserId: user.userId } });
+  expect(JSON.stringify(entries)).not.toMatch(/zebra|sensitive|visits/i);
+  const made = entries.filter(({ eventType }) => eventType === "export.generated");
+  expect(made.map(({ metadata }) => metadata)).toEqual([{ format: "pdf" }, { format: "pdf" }]);
+  expect(entries.filter(({ eventType }) => eventType === "record.read")).toMatchObject([
+    { metadata: { kind: "packet_choices" } },
+  ]);
+});

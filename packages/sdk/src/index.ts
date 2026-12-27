@@ -21,7 +21,10 @@ import type {
   Medication,
   NoneStatement,
   NoticeKind,
+  PacketChoices,
+  PacketInput,
   RelationshipAnswer,
+  UnprintablePlace,
   User,
 } from "@familia/domain";
 
@@ -291,6 +294,8 @@ export type FamiliaClientOptions = {
 };
 
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+/** It may have to wait for the PDFs of others. */
+const PACKET_TIMEOUT_MS = 90_000;
 
 /** For a DELETE that ends a session or a sign-up. A second one does no harm. */
 const REPEATABLE = { retry: { methods: ["delete"] } };
@@ -341,7 +346,10 @@ export class FamiliaClient {
               const sessionEnded = (await errorCode(response)) === "session_ended";
               opts.onUnauthorized({ sessionEnded });
             }
-            if (response.status === 429) opts.onTooMany?.(secondsToWait(response));
+            // Too many PDFs doesn't mean too many requests: the rest of the app works.
+            if (response.status === 429 && (await errorCode(response)) !== TOO_MANY_PACKETS) {
+              opts.onTooMany?.(secondsToWait(response));
+            }
             if (response.status === 403 && opts.onNotReady) {
               if ((await errorCode(response)) === "account_not_ready") opts.onNotReady();
             }
@@ -944,13 +952,15 @@ export class FamiliaClient {
     return this.http.post(`family/alerts/${id}/ack`, { json: {} }).json();
   }
 
-  /** POST /exports/doctor-packet — returns a Blob (PDF). */
-  async generateDoctorPacket(input?: {
-    reason?: string;
-    includeMedications?: boolean;
-    includeConditions?: boolean;
-  }): Promise<Blob> {
-    return this.http.post("exports/doctor-packet", { json: input ?? {} }).blob();
+  /** What to choose for a doctor packet: the sensitive items, with their names. */
+  async getPacketChoices(): Promise<PacketChoices> {
+    return this.http.get("exports/doctor-packet/sensitive").json();
+  }
+
+  /** A PDF. It has no sensitive item that isn't in `includeSensitive`. See `packetProblem`. */
+  async generateDoctorPacket(input: PacketInput = {}): Promise<Blob> {
+    const timeout = PACKET_TIMEOUT_MS;
+    return this.http.post("exports/doctor-packet", { json: input, timeout }).blob();
   }
 
   // ---- Vault ----
@@ -1130,12 +1140,32 @@ export async function accountProblem(err: unknown): Promise<AccountProblem | nul
   return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
 }
 
-/** What the doctor packet can't show, in words for the person. Null for other failures. */
-export async function packetProblem(err: unknown): Promise<string | null> {
-  if (!hasStatus(err, 422)) return null;
+const TOO_MANY_PACKETS = "too_many_packets";
+
+/** Why there is no doctor packet, if the API said so. */
+export type PacketProblem =
+  /** It can't show some letters, and these are the places. Never what is written there. */
+  | { is: "unprintable"; places: UnprintablePlace[] }
+  /** A chosen item is gone or has another ID now. Load the choices again. */
+  | { is: "choiceChanged" }
+  | { is: "tooLarge" }
+  | { is: "tooMany"; seconds: number };
+
+export async function packetProblem(err: unknown): Promise<PacketProblem | null> {
+  if (!(err instanceof HTTPError)) return null;
   const body = await errorBody(err.response);
-  const known = body?.error === "packet_unprintable_text" && typeof body.message === "string";
-  return known ? (body.message as string) : null;
+  switch (body?.error) {
+    case "packet_unprintable_text":
+      return { is: "unprintable", places: (body.places ?? []) as UnprintablePlace[] };
+    case "packet_choice_changed":
+      return { is: "choiceChanged" };
+    case "packet_too_large":
+      return { is: "tooLarge" };
+    case TOO_MANY_PACKETS:
+      return { is: "tooMany", seconds: secondsToWait(err.response) };
+    default:
+      return null;
+  }
 }
 
 /** Why a code from the authenticator app was refused. */
@@ -1207,7 +1237,7 @@ async function errorCode(response: Response): Promise<unknown> {
   return (await errorBody(response))?.error;
 }
 
-type ErrorBody = { error?: unknown; methods?: unknown; message?: unknown };
+type ErrorBody = { error?: unknown; methods?: unknown; places?: unknown };
 
 async function errorBody(response: Response): Promise<ErrorBody | null> {
   try {

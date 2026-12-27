@@ -147,7 +147,7 @@ async function store(
 }
 
 /** Everything that the person answered. */
-async function profileOf(tx: ReadTx, userId: string) {
+export async function profileOf(tx: ReadTx, userId: string) {
   const { sexAtBirth, ownedProfiles } = await tx.user.findUniqueOrThrow({
     where: { id: userId },
     select: {

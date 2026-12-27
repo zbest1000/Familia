@@ -12,7 +12,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |
 | `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/vault/documents`                                                                            | uploaded documents                                                          |
-| `/exports/doctor-packet`                                                                      | PDF summary for a doctor                                                    |
+| `/exports/doctor-packet`                                                                      | PDF summary for a doctor, and `GET …/sensitive`: what to choose for it      |
 | `/audit`                                                                                      | the person's activity log                                                   |
 | `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
@@ -148,8 +148,17 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 
 ## Doctor packet
 
-- Everything in it that a person or another system wrote goes through `printable()` in `src/exports/printable.ts`. The font has Latin, Greek and Cyrillic letters and the usual medical signs. Other text is refused with 422 `packet_unprintable_text`, the `field`, the `characters`, for a record the name of the `entry`, and a `message` to show, and nothing goes into the activity log. For a name, there is a line to write it by hand.
-- Every page ends with the name, the birth date and "Page 1 of 3", and no entry runs over two pages.
+A doctor may decide by it. So it must never look as if there were nothing where something may be missing.
+
+- `POST /exports/doctor-packet` takes `reason`, `sections` and `includeSensitive`. Sections that are missing from the list are left out, and the PDF names them. Any other key gets 400, so that an older client doesn't believe that something was left out.
+- `GET /exports/doctor-packet/sensitive` lists what is sensitive, by kind and the day it was added, with the words that the PDF would have. Also among them are the answers about the person's own cancer and genes, and "I'd rather not say" about relatives. The ID of an answer changes when the person answers again. This list also tells if records from a document are unchecked, and if the name can't be printed.
+- **A sensitive item is in the PDF only if its ID is in `includeSensitive`.** Any other leaves no trace: the PDF is the one that the person would get without that item, and says "This summary may not be complete." It says the same when a section was left out or a record is unchecked, so that nobody can tell which it was. Never add anything that differs between these, such as a number, a gap or a word in the file's properties.
+- A chosen ID that isn't theirs, is gone or never was gets 409 `packet_choice_changed`, which doesn't say which one. An item that became sensitive after the person chose is left out.
+- "Not recorded", "the patient doesn't know" and "the patient prefers not to say" are three lines, and none may read as "no". "No known allergies" has its date, and stands there only if there is no current allergy, also counting the hidden and the unchecked ones. All of it is read with `UserDbService.snapshot`, as it was at one moment.
+- What it never has: check-ins, documents, gender identity, anything about families, and who prescribed something or saw the patient.
+- Everything that a person or another system wrote goes through `Printer` in `src/exports/printable.ts`. The font has Latin, Greek and Cyrillic letters and the usual medical signs. Other text is refused with 422 `packet_unprintable_text` and the `places` where it is: kind, ID, field, and whether it is sensitive, but never the text. A field that no form has says in the PDF that it can't be shown. For the person's own name there is a line to write it by hand. An emoji becomes "[emoji]".
+- Limits: 30 in an hour for each person, counted in the audit trail; one at a time for each person and two at a time on each server (429 `too_many_packets` with `Retry-After`); and 2,000 records (422 `packet_too_large`, never a shorter list). Drawing gives way to other requests every 10 ms.
+- The file has tags for screen readers. Every page has the name, the birth date and "Page 1 of 3", and no entry runs over two pages unless it is longer than one.
 - Test it with the text of the finished file (`tests/support/pdf.ts`), not with what the code asked to print.
 
 ## When something fails

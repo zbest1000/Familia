@@ -30,7 +30,7 @@ test("the pages use plain words", async ({ page }) => {
     ["/records/documents", ["Scan", "Prescription", "PDF", "less than 1 KB", "Text not read yet"]],
     ["/records/medications", ["completed", "50 mcg"]],
     ["/records/conditions", ["in remission", "Mild"]],
-    ["/packet", ["A short summary", "no information about allergies"]],
+    ["/packet", ["A summary of your records", "It never has your check-ins"]],
     ["/audit", ["A document was uploaded."]],
   ] as const) {
     await page.goto(path);
@@ -45,14 +45,6 @@ test("the pages use plain words", async ({ page }) => {
       /\w_\w|\b0 KB|application\/|status:|clinic|audit|policy|vault|one-page|generic|highly/i,
     );
   }
-});
-
-test("the doctor packet offers only what the app can record", async ({ page }) => {
-  await signUp(page, "packet-choices@example.com");
-  await page.goto("/packet");
-  await expect(page.getByRole("checkbox")).toHaveCount(2);
-  await expect(page.getByLabel("Current medications")).toBeChecked();
-  await expect(page.getByLabel("Current conditions")).toBeChecked();
 });
 
 test("each field has a label that stays when something is typed", async ({ page }) => {

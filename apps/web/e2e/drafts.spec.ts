@@ -44,7 +44,7 @@ async function typeBoth(page: Page): Promise<void> {
   await note(page).fill(NOTE);
   await packet(page);
   await reason(page).fill(REASON);
-  await page.getByLabel("Current medications").uncheck();
+  await page.getByLabel("Medications", { exact: true }).uncheck();
 }
 
 /** Everything that the browser keeps for this site, as text. */
@@ -103,7 +103,7 @@ test("typed text is still there after Home and back, and stored nowhere", async 
   await expect(button(page, "headache")).toHaveAttribute("aria-pressed", "true");
   await packet(page);
   await expect(reason(page)).toHaveValue(REASON);
-  await expect(page.getByLabel("Current medications")).not.toBeChecked();
+  await expect(page.getByLabel("Medications", { exact: true })).not.toBeChecked();
   expect(await stored(page)).not.toContain("Zebra");
 
   // The same with the browser's own Back button.
@@ -202,7 +202,7 @@ test("after signing out, nothing is there for the next person", async ({ page, b
   await expect(note(page)).toHaveValue("");
   await packet(page);
   await expect(reason(page)).toHaveValue("");
-  await expect(page.getByLabel("Current medications")).toBeChecked();
+  await expect(page.getByLabel("Medications", { exact: true })).toBeChecked();
   // Nor with the Back button, through everything that this tab has shown.
   for (let i = 0; i < 12; i++) {
     await page.evaluate(() => history.back()).catch(() => {});
