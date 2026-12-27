@@ -1,7 +1,7 @@
-import { RelationshipAnswer, TEXT_LIMITS } from "@familia/domain";
+import { RelationshipAnswer, TEXT_LIMITS, Uuid } from "@familia/domain";
 import { z } from "zod";
 
-import { visibleText } from "../common/visible-text";
+import { nameText, visibleText } from "../common/visible-text";
 
 /** The version of the text that they were shown. Strict, as nothing else is agreed to here. */
 const ShowNameAndAge = z.strictObject({ family_name_age: z.string().max(40) });
@@ -13,8 +13,10 @@ const ShowNameAndAge = z.strictObject({ family_name_age: z.string().max(40) });
 const LinkToken = z.string().max(200).catch("");
 
 export const CreateFamilyDto = z.object({
-  name: visibleText(TEXT_LIMITS.familyName),
+  name: nameText(TEXT_LIMITS.familyName),
   accept: ShowNameAndAge,
+  /** Without it, sending the same form again makes another family. */
+  draftId: Uuid.optional(),
 });
 export type CreateFamilyDto = z.infer<typeof CreateFamilyDto>;
 
@@ -54,9 +56,10 @@ export const CreateAlertDto = z.object({
   type: z.enum(["hereditary_risk", "general_health_update", "wellness_trend", "emergency"]),
   topic: visibleText(TEXT_LIMITS.alertTopic),
   recipientUserIds: z.array(z.uuid()).min(1).max(50),
-  disclosureMode: z
-    .enum(["anonymous", "relationship_only", "partial", "identified"])
-    .default("identified"),
+  /** Always with the sender's name. The other modes are only in alerts from before that. */
+  disclosureMode: z.literal("identified").default("identified"),
   personalNote: z.string().max(2000).optional(),
+  /** Without it, sending the same form again sends another alert. */
+  draftId: Uuid.optional(),
 });
 export type CreateAlertDto = z.infer<typeof CreateAlertDto>;

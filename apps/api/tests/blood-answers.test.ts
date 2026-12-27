@@ -113,7 +113,7 @@ describe("what someone said about blood", () => {
     name: string,
     relationship: string,
     said: [Said, Said],
-    alert: { type: string; disclosureMode: string },
+    alert: { type: string },
   ) {
     const types: [string, string] = [relationship, inverseRelationship(relationship)];
     const [one, two] = await pair(name, types, said, proposeFamily);
@@ -172,22 +172,20 @@ describe("what someone said about blood", () => {
   }
 
   it.each([
-    ["sibling", "hereditary_risk", "identified"],
-    ["step_parent", "hereditary_risk", "identified"],
-    ["spouse", "hereditary_risk", "identified"],
-    ["caregiver", "hereditary_risk", "relationship_only"],
-    ["sibling", "hereditary_risk", "anonymous"],
-    ["caregiver", "general_health_update", "identified"],
-    ["sibling", "emergency", "identified"],
+    ["sibling", "hereditary_risk"],
+    ["step_parent", "hereditary_risk"],
+    ["spouse", "hereditary_risk"],
+    ["caregiver", "hereditary_risk"],
+    ["caregiver", "general_health_update"],
+    ["sibling", "emergency"],
   ])(
-    "changes nothing that the other person gets, unless both said yes (%s, %s, %s)",
-    async (relationship, type, disclosureMode) => {
-      const alert = { type, disclosureMode };
+    "changes nothing that the other person gets, unless both said yes (%s, %s)",
+    async (relationship, type) => {
       const views = new Map<string, [string, string]>();
       for (const one of ANSWERS) {
         for (const two of ANSWERS) {
-          const name = `all-${relationship}-${type}-${disclosureMode}-${one}-${two}`;
-          views.set(`${one} ${two}`, await everything(name, relationship, [one, two], alert));
+          const name = `all-${relationship}-${type}-${one}-${two}`;
+          views.set(`${one} ${two}`, await everything(name, relationship, [one, two], { type }));
         }
       }
       const view = (one: Said, two: Said, who: 0 | 1) => views.get(`${one} ${two}`)?.[who];
@@ -202,7 +200,7 @@ describe("what someone said about blood", () => {
       expect(view(true, false, 0)).toBe(view(true, undefined, 0));
       expect(view(false, true, 1)).toBe(view(undefined, true, 1));
       // and gets something else only in the words of an alert that is meant for that.
-      const told = type === "hereditary_risk" && disclosureMode !== "anonymous";
+      const told = type === "hereditary_risk";
       const neutral = (text = "") =>
         text.replaceAll(/"renderedMessage":"[^"]*"/g, "WORDS").replaceAll(/"\d+"/g, "SIZE");
       for (const [yes, other] of [

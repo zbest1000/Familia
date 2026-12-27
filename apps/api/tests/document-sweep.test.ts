@@ -28,6 +28,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const NOTHING = {
   codesDeleted: 0,
+  namesDeleted: 0,
   requeued: 0,
   gaveUp: 0,
   failed: 0,
@@ -269,7 +270,9 @@ describe("a document that waits to be read", () => {
     for (const id of others) expect(await getJob(`ocr-${id}`)).toBeDefined();
     expect(warn).not.toHaveBeenCalled();
     expect(log.mock.calls).toEqual([
-      ["codes_deleted=0 requeued=2 gave_up=0 failed=2 files_deleted=0 files_left=0"],
+      [
+        "codes_deleted=0 names_deleted=0 requeued=2 gave_up=0 failed=2 files_deleted=0 files_left=0",
+      ],
     ]);
   });
 
@@ -388,7 +391,9 @@ describe("a stored file", () => {
     expect(await owner.pendingUpload.count()).toBe(0);
     // Counts only
     expect(log.mock.calls).toEqual([
-      ["codes_deleted=0 requeued=0 gave_up=0 failed=0 files_deleted=1 files_left=0"],
+      [
+        "codes_deleted=0 names_deleted=0 requeued=0 gave_up=0 failed=0 files_deleted=1 files_left=0",
+      ],
     ]);
   });
 

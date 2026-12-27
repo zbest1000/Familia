@@ -222,6 +222,9 @@ export const en = {
   "signup.optional": "(optional)",
   "signup.birthDate": "Date of birth",
   "signup.noName": "Write your first name.",
+  // For the name of a person or a family
+  "name.hidden":
+    "This name has hidden characters or line breaks in it. Type it in yourself instead of pasting it.",
   "signup.noBirthDate": "Enter your date of birth, with the day, month and year.",
   "signup.birthDateWrong":
     "Check your date of birth. It has to be a real date, from 1900 until today.",
@@ -573,6 +576,9 @@ export const en = {
   "family.tooMany":
     "You're in 10 families, which is the most you can be in. Leave one before you go on.",
   "family.full": "This family can't take anyone else right now.",
+  // Creating one again, when the first answer was lost and it is over by now
+  "family.alreadyEnded":
+    "You've already created this family, but it's closed or you've left it. Start again to create a new one.",
   "family.agree": "I agree that this family sees my name and age",
   "family.agree.missing": "Tick this box if you agree. Without it, you can't go on.",
 
@@ -587,8 +593,11 @@ export const en = {
   "family.news.offer": "{creator} asks you to take over {name}.",
   "family.news.joined": "You're now in {name}.",
   "family.news.nowCreator": "You now manage {name}, because the person who did has left.",
+  // Also for someone who has just joined, and has blocked a person who is in it.
   "family.news.blockedJoined":
-    "Someone you blocked has joined {name}. You don't see each other there.",
+    "Someone you blocked is in {name}. You don't see each other there, unless one of you manages it.",
+  "family.news.offerDeclined":
+    "The person you asked to take over {name} said no. You still manage it.",
   "family.news.blockedCreator":
     "Someone you blocked now manages {name}. You see each other's name there, but no age.",
   "family.news.notAccepted": "Your request to join a family was not accepted.",
@@ -916,8 +925,13 @@ export const en = {
   "family.alert.failed": "We couldn't send the alert. Try again.",
   "family.alert.unsure":
     "We don't know if your alert was sent. If you send it again, people may get it twice.",
-  "alert.nameInTopic":
-    "The topic has your name in it. Take it out, or send the alert with your name.",
+  // From the API, when someone has sent as many as they can: see ALERT_LIMITS in @familia/domain
+  "alert.tooMany":
+    "You've sent as many alerts of this kind as you can for now. You can send this one {when}.",
+  "alert.tooManyTo":
+    "Someone you chose has had as many alerts of this kind from you as they can get for now. You can send this one {when}, or leave them out.",
+  "alert.when.hour": "in about 1 hour",
+  "alert.when.hours": "in about {hours} hours",
   "alertKind.general_health_update": "Health update",
   "alertKind.hereditary_risk": "Something that can run in families",
   "alertKind.wellness_trend": "How I'm doing lately",

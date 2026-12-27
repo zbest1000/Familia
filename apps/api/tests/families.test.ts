@@ -147,6 +147,7 @@ it("lets people create a family, share its link, ask, approve, and see name and 
       creatorFirstName: "Ada",
       openRequests: 0,
       offerId: null,
+      offeredToUserId: null,
     },
   ]);
 
@@ -186,6 +187,7 @@ it("lets people create a family, share its link, ask, approve, and see name and 
       creatorFirstName: "Ada",
       openRequests: null,
       offerId: null,
+      offeredToUserId: null,
     },
   ]);
   expect((await preview(token).expect(200)).body.members).toBe(2);

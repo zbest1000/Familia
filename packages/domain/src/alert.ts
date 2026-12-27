@@ -12,6 +12,22 @@ export const AlertType = z.enum([
 ]);
 export type AlertType = z.infer<typeof AlertType>;
 
+/**
+ * How many alerts someone can send in 24 hours. app.alert_limit() in the database applies the
+ * same numbers. Something urgent has numbers of its own, so that other alerts never use it up.
+ *
+ * To one person: enough for some news and a few corrections, and too few to flood them. In all,
+ * however many people get each: enough for four families a day with that. Fewer urgent ones, as
+ * they stand out, and still one after another while something is happening.
+ */
+export const ALERT_LIMITS = {
+  perPerson: { ordinary: 5, emergency: 3 },
+  perSender: { ordinary: 20, emergency: 10 },
+  hours: 24,
+  /** The inbox has the newest of each sender, this many urgent ones and as many others. */
+  shownFromEach: 20,
+} as const;
+
 export const AlertState = z.enum([
   "drafting",
   "previewing",

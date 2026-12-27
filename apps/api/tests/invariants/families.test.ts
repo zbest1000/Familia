@@ -10,6 +10,7 @@ import {
   activityOf,
   ageOn,
   canBeSeen,
+  hasHiddenCharacters,
   FAMILY_LIMITS,
   FamilyHandoverState,
   FamilyJoinRequestState,
@@ -579,7 +580,14 @@ describe("creating a family", () => {
   it("makes me its creator and only member", async () => {
     const id = await createFamily(dia, "Dia's");
     expect(await myFamilies(dia)).toEqual([
-      { id, name: "Dia's", isCreator: true, creatorFirstName: `First ${dia}`, openRequests: 0 },
+      {
+        id,
+        name: "Dia's",
+        isCreator: true,
+        creatorFirstName: `First ${dia}`,
+        openRequests: 0,
+        offeredToUserId: null,
+      },
     ]);
     expect(await myFamilies(ben)).toMatchObject([
       { id: first.id, isCreator: false, creatorFirstName: `First ${ada}`, openRequests: null },
@@ -594,14 +602,22 @@ describe("creating a family", () => {
   });
 
   it("trims the name, and refuses one that nobody can see", async () => {
-    const id = await createFamily(dia, `\u3000 Dia's \u200B family\n\uFEFF${" ".repeat(60)}`);
-    expect(await myFamilies(dia)).toMatchObject([{ id, name: "Dia's \u200B family" }]);
-    for (const name of ["   ", "\u200B", " \u2060\uFE0F ", "\u3164", "\u{E0020}"]) {
+    const id = await createFamily(dia, `\u3000 Dia's family\n\uFEFF${" ".repeat(60)}`);
+    expect(await myFamilies(dia)).toMatchObject([{ id, name: "Dia's family" }]);
+    for (const name of [
+      "   ",
+      "\u200B",
+      " \u2060\uFE0F ",
+      "\u3164",
+      "\u{E0020}",
+      "a\nb",
+      "a\u202Eb",
+    ]) {
       expect(await createFamily(dia, name)).toBeNull();
     }
   });
 
-  it("agrees with the app on every character, whether it can be seen and is trimmed", async () => {
+  it("agrees with the app on every character, whether it is refused and is trimmed", async () => {
     const all = Array.from({ length: 0x10ffff }, (_, i) => i + 1).filter(
       (code) => code < 0xd800 || code > 0xdfff,
     );
@@ -612,10 +628,63 @@ describe("creating a family", () => {
         SELECT code FROM generate_series(1, 1114111) code
         WHERE code NOT BETWEEN 55296 AND 57343 AND ${test} ORDER BY code`;
     const hidden = await inDatabase(sql`app.family_name(chr(code)) IS NULL`);
-    expect(hidden.map((row) => row.code)).toEqual(unlike(canBeSeen));
+    expect(hidden.map((row) => row.code)).toEqual(
+      unlike((char) => canBeSeen(char) && !hasHiddenCharacters(char)),
+    );
     const trimmed = await inDatabase(sql`app.family_name(chr(code) || 'x' || chr(code)) = 'x'`);
     expect(trimmed.map((row) => row.code)).toEqual(unlike((char) => char.trim() !== ""));
-  }, 60_000);
+
+    // And next to others, on which the rule depends for some. Without the large blocks in which
+    // all characters are alike, as this asks for each of them many times.
+    const ranges = [
+      [1, 0x3500],
+      [0x9f00, 0xac10],
+      [0xd7a0, 0xd7ff],
+      [0xe000, 0xe010],
+      [0xf800, 0x12100],
+      [0x1b000, 0x1fc00],
+      [0x1fff0, 0x20010],
+      [0x3fff0, 0x40010],
+      [0xe0000, 0xe1010],
+    ] as const;
+    const some = all.filter((code) => ranges.some(([from, to]) => code >= from && code <= to));
+    const refusedOf = async (name: Prisma.Sql) => {
+      const rows = await owner.$queryRaw<{ code: number }[]>`
+        SELECT code FROM unnest(${some}::int[]) code
+        WHERE app.family_name(${name}) IS NULL ORDER BY code`;
+      return rows.map((row) => row.code);
+    };
+    const hiddenIn = (name: (char: string) => string) =>
+      some.filter((code) => hasHiddenCharacters(name(String.fromCodePoint(code))));
+    for (const [before, after] of [
+      ["a", "b"],
+      ["\u0645", "\u0646"], // Arabic
+      ["\u0915\u094D", "\u0937"], // Devanagari
+      ["\u{1F468}", "\u{1F469}"], // emoji
+      ["\u2764\uFE0F", "\u{1F525}"],
+      ["\u8FBB", "\u8FBB"], // Han
+      ["\u1820", "\u1820"], // Mongolian
+      ["\u{1F3F4}", "\u{E007F}"], // a flag
+    ] as const) {
+      expect(await refusedOf(sql`${before} || chr(code) || ${after}`)).toEqual(
+        hiddenIn((char) => before + char + after),
+      );
+    }
+    // Every character before and after those that depend on one.
+    for (const hidden of [
+      "\u200C",
+      "\u200D",
+      "\uFE0F",
+      "\uFE00",
+      "\u{E0100}",
+      "\u180B",
+      "\u{E0062}",
+    ]) {
+      expect(await refusedOf(sql`'a' || chr(code) || ${hidden} || chr(code) || 'a'`)).toEqual(
+        hiddenIn((char) => `a${char}${hidden}${char}a`),
+      );
+    }
+  }, 120_000);
 
   it("stops at 10 families", async () => {
     const { familiesPerPerson } = FAMILY_LIMITS;

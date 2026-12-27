@@ -23,16 +23,13 @@ AS $$
   );
 $$;
 
--- As before, but false for a member, who could otherwise look for someone hidden from them,
--- and nothing about people who blocked me before I blocked them.
-CREATE OR REPLACE FUNCTION app.blocked_in(token_hash text) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+-- As before, but nothing about people who blocked this person first.
+CREATE OR REPLACE FUNCTION app.blocked_someone_in(family_id text, person text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM app.working_link(token_hash) link
-    JOIN public."PersonBlock" b ON b."blockerId" = app.current_user_id()
-    WHERE app.is_family_member(link.family_id, b."blockedId")
-      AND NOT app.is_family_member(link.family_id, b."blockerId")
+  SELECT NOT app.is_family_member(family_id, person) AND EXISTS (
+    SELECT 1 FROM public."PersonBlock" b
+    WHERE b."blockerId" = person AND app.is_family_member(family_id, b."blockedId")
       AND app.blocked_first(b."blockerId", b."blockedId")
   );
 $$;
@@ -52,26 +49,47 @@ AS $$
     AND (about = 'blocked_person_creator' OR app.blocked_first(b."blockerId", person));
 $$;
 
+-- Once there is a block between the two, the sender learns nothing new of the recipient. What
+-- they did before that stays, as it would give the block away if it went.
+--
 -- As before, but not an alert from someone I had muted: I never got it, and the sender would
--- see that I acknowledged it.
+-- see that I acknowledged it. With a block between us, only I see that I have read it, also
+-- after the block is undone. The first time counts: a later one would move it for the sender.
 CREATE OR REPLACE FUNCTION app.acknowledge_alert(alert_id text) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
+  me text := app.current_user_id();
+  utc_now timestamp := timezone('UTC', now());
+  sender text;
   previous public."AlertRecipient";
 BEGIN
+  SELECT a."senderUserId" INTO sender
+  FROM public."AlertRecipient" r JOIN public."Alert" a ON a.id = r."alertId"
+  WHERE r."alertId" = alert_id AND r."recipientUserId" = me AND NOT r.muted;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  -- A block that is being saved at this moment comes first, or waits for this.
+  PERFORM app.lock_two_people(me, sender);
   SELECT * INTO previous FROM public."AlertRecipient"
-  WHERE "alertId" = alert_id AND "recipientUserId" = app.current_user_id() AND NOT muted
+  WHERE "alertId" = alert_id AND "recipientUserId" = me AND NOT muted
   LIMIT 1 FOR UPDATE;
   IF NOT FOUND THEN
     RETURN NULL;
   END IF;
 
-  UPDATE public."AlertRecipient"
-  SET state = 'acknowledged',
-    "acknowledgedAt" = timezone('UTC', now()),
-    "openedAt" = coalesce("openedAt", timezone('UTC', now()))
-  WHERE id = previous.id;
+  IF previous."acknowledgedAt" IS NOT NULL OR previous."readUnseenAt" IS NOT NULL THEN
+    RETURN 'acknowledged';
+  END IF;
+  IF app.has_block_between(me, sender) THEN
+    UPDATE public."AlertRecipient" SET "readUnseenAt" = utc_now WHERE id = previous.id;
+  ELSE
+    UPDATE public."AlertRecipient"
+    SET state = 'acknowledged', "acknowledgedAt" = utc_now,
+      "openedAt" = coalesce("openedAt", utc_now)
+    WHERE id = previous.id;
+  END IF;
   RETURN previous.state;
 END;
 $$;

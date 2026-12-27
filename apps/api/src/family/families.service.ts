@@ -30,6 +30,8 @@ type MyFamily = {
   creatorFirstName: string;
   /** Null if I am not the creator. */
   openRequests: number | null;
+  /** Whom I asked to take over. Null if nobody has to answer, or I am not the creator. */
+  offeredToUserId: string | null;
 };
 /** Names only, until both have agreed. */
 type ProposedFamily = {
@@ -74,14 +76,25 @@ export class FamiliesService {
 
   // ─── Families ───────────────────────────────────────────────────────────
 
-  createFamily({ name, accept }: CreateFamilyDto, meta: Meta): Promise<{ id: string }> {
-    return this.runAgreeing(accept, meta, async (tx) => {
+  /**
+   * The same draft again gets the family that it made, and saves nothing, not even the agreement.
+   * 409 `family_ended` if that family is closed or the person is not in it any more.
+   */
+  createFamily({ name, accept, draftId }: CreateFamilyDto, meta: Meta): Promise<{ id: string }> {
+    const draft = Prisma.sql`${draftId ?? null}::uuid`;
+    const before = async (tx: Tx) => {
+      const id = await call<string | null>(tx, Prisma.sql`app.family_of_draft(${draft})`);
+      if (id === "ended") throw conflict("family_ended");
+      return id ? { id } : null;
+    };
+    const create = async (tx: Tx) => {
       // The name was checked, so the only other reason is the limit.
-      const id = await call<string | null>(tx, Prisma.sql`app.create_family(${name})`);
+      const id = await call<string | null>(tx, Prisma.sql`app.create_family(${name}, ${draft})`);
       if (!id) throw conflict("too_many_families");
       await this.record(tx, "family.created", id, meta);
       return { id };
-    });
+    };
+    return this.runAgreeing(accept, meta, create, before);
   }
 
   /** With the offer to take over a family, if there is one for me. */
@@ -348,18 +361,23 @@ export class FamiliesService {
    * As UserDbService.run(), for what shows my name and age to others: saves the agreement to
    * that first. Saving it locks my own row more strongly than run() does, so two requests at
    * once would wait for each other there. This takes the stronger lock from the start.
+   *
+   * `before` can give the answer without anything being saved.
    */
   private async runAgreeing<T>(
     accept: { family_name_age: string },
     meta: Meta,
     fn: (tx: Tx) => Promise<T>,
+    before: (tx: Tx) => Promise<T | null> = () => Promise.resolve(null),
   ): Promise<T> {
-    requireNewest(accept);
     const { userId } = meta;
     return this.db.runForAnyAccount(userId, async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
       const state = await accountState(tx, userId);
       if (state !== "ready") throw accountNotReady(state);
+      const answer = await before(tx);
+      if (answer !== null) return answer;
+      requireNewest(accept);
       const version = accept.family_name_age;
       await acceptText(tx, this.audit, { ...meta, kind: "family_name_age", version });
       return fn(tx);
