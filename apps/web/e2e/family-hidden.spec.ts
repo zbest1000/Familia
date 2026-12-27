@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { NO_FAMILY_WEB } from "../playwright.config";
 
 import { PAGES, SIGNED_IN_FAMILY } from "./pages";
-import { signIn, signUp, test } from "./people";
+import { signIn, signUp, signUpOnPages, test } from "./people";
 import { addRecords } from "./records";
 
 /** Words that only family features need. */
@@ -24,16 +24,27 @@ const withoutLegal = (path: string, text: string) =>
     ? LEGAL_TEXTS.reduce((left, paragraph) => left.replaceAll(paragraph, ""), text)
     : text;
 
+const ID = "6f0b1f0e-6d0c-4b52-9a39-0f6f3c6a2f11";
 const FAMILY_API = [
+  ["GET", "/api/families"],
+  ["POST", "/api/families"],
+  ["POST", "/api/families/preview"],
+  ["POST", "/api/families/requests"],
+  ["GET", `/api/families/${ID}/people`],
+  ["PUT", `/api/families/people/${ID}/relationship`],
   ["GET", "/api/families/proposed"],
-  ["POST", "/api/families/proposed/x/agree"],
-  ["DELETE", "/api/families/proposed/x"],
+  ["POST", `/api/families/proposed/${ID}/agree`],
+  ["DELETE", `/api/families/proposed/${ID}`],
   ["GET", "/api/family/notes"],
   ["DELETE", "/api/family/notes/x"],
   ["GET", "/api/family/relationships"],
   ["GET", "/api/family/grants"],
   ["GET", "/api/family/alerts"],
   ["GET", "/api/family/alerts/inbox"],
+  ["GET", "/api/blocks"],
+  ["DELETE", `/api/blocks/${ID}`],
+  ["GET", "/api/notices"],
+  ["POST", `/api/notices/${ID}/seen`],
 ] as const;
 
 /** What the page gets from the site's own /api, in full. */
@@ -79,9 +90,10 @@ test.describe("off", () => {
         .replaceAll(/\\"familyEnabled\\":false/g, "");
       expect(source.replaceAll("FAMILIA", ""), path).not.toMatch(/famil(y|ies)|\binbox\b/i);
     };
-    // An old invite link is about sharing, and has its own test.
+    // These are only about families, and have tests of their own below.
+    const about = ["/accept", "/join", "/legal/family_name_age", "/setup/family"];
     const paths = [...PAGES, "/no-such-page"].filter(
-      (path) => !["/accept", "/family", "/inbox"].includes(path),
+      (path) => ![...about, ...SIGNED_IN_FAMILY].includes(path),
     );
     expect(paths).toEqual(expect.arrayContaining(["/me/sessions", "/signin", "/signup", "/audit"]));
     for (const path of ["/", "/signin", "/signup", "/no-such-page"]) await check(path);
@@ -101,9 +113,12 @@ test.describe("off", () => {
     expect(texts.filter(([, text]) => FAMILY_WORDS.test(text))).toEqual([]);
   });
 
-  test("/family and /inbox lead home, signed in or not", async ({ page }) => {
-    expect(SIGNED_IN_FAMILY).toEqual(expect.arrayContaining(["/family", "/inbox"]));
-    for (const path of SIGNED_IN_FAMILY) {
+  test("the pages of families lead home, signed in or not", async ({ page }) => {
+    const pages = [...SIGNED_IN_FAMILY, "/setup/family"];
+    expect(pages).toEqual(
+      expect.arrayContaining(["/family", "/family/new", "/family/x", "/inbox"]),
+    );
+    for (const path of pages) {
       const res = await page.request.get(path, { maxRedirects: 0 });
       expect(res.status()).toBe(307);
       expect(res.headers().location).toBe("/home");
@@ -112,7 +127,7 @@ test.describe("off", () => {
       await expect(page).toHaveURL(`${NO_FAMILY_WEB}/signin?next=%2Fhome`);
     }
     await signUp(page, "redirected@example.com");
-    for (const path of ["/family", "/inbox"]) {
+    for (const path of pages) {
       await page.goto(path);
       await expect(page).toHaveURL(`${NO_FAMILY_WEB}/home`);
       await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
@@ -136,11 +151,36 @@ test.describe("off", () => {
     expect(asked).toEqual([]);
   });
 
+  test("a link to join a family says that there are none, and keeps nothing", async ({ page }) => {
+    const asked: string[] = [];
+    page.on("request", (req) => asked.push(`${req.url()} ${JSON.stringify(req.headers())}`));
+    const token = "a".repeat(43);
+    await page.goto(`/join#${token}`);
+    await expect(page.getByText("Families are not available yet.")).toBeVisible();
+    await expect(page.locator("main").getByRole("button")).toHaveCount(0);
+    expect(asked.filter((one) => one.includes("/api/") || one.includes(token))).toEqual([]);
+    expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+  });
+
+  test("signing up has three steps, and none about a family", async ({ page }) => {
+    await page.goto("/signup");
+    await expect(page.getByText("Your account, step 1 of 3")).toBeVisible();
+    await signUpOnPages(page, "three-steps@example.com");
+    await page.goto("/me/privacy");
+    await expect(page.getByRole("heading", { name: LEGAL.health_data.title })).toBeVisible();
+    await expect(page.getByText(LEGAL.family_name_age.title)).toHaveCount(0);
+    expect((await page.request.get("/legal/family_name_age")).status()).toBe(404);
+  });
+
   test("the forwarder answers as for a route that does not exist", async ({ page }) => {
     await page.goto("/signin");
     const check = async () => {
       for (const [method, path] of FAMILY_API) {
-        const unknown = await call(page, method, path.replace(/famil(y|ies)/, "nothing"));
+        const unknown = await call(
+          page,
+          method,
+          path.replace(/family|families|blocks|notices/, "nothing"),
+        );
         expect(unknown[0]).toBe(404);
         expect(await call(page, method, path), `${method} ${path}`).toEqual(unknown);
       }

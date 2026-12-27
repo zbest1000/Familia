@@ -5,7 +5,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
-import { connect, control, signIn, signUp, test } from "./people";
+import { connect, control, settled, signIn, signUp, test } from "./people";
 
 /** Anything that offers more than there is. */
 const SHARING =
@@ -44,8 +44,19 @@ async function connected(
     ...(two && { otherBlood: two }),
   });
   await page.goto("/family");
-  await expect(page.getByText("Grace")).toBeVisible();
+  await expect(sendAlert(page)).toBeVisible();
   return other;
+}
+
+const sendAlert = (page: Page) => page.getByRole("button", { name: "Send an alert" });
+
+/** Opens the form and chooses the only other person. */
+async function startAlert(page: Page): Promise<void> {
+  await sendAlert(page).click();
+  await expect(page.getByLabel("What kind of alert?")).toBeFocused();
+  // Nobody is chosen for them.
+  await expect(page.getByLabel("Grace")).not.toBeChecked();
+  await page.getByLabel("Grace").check();
 }
 
 /** Two people whom an old invite connected, who have not agreed to be a family yet. */
@@ -61,6 +72,24 @@ async function proposed(page: Page, browser: Browser, name: string) {
 
 const agreeTo = (page: Page) => page.getByRole("button", { name: /^Agree: / });
 const declineFor = (page: Page) => page.getByRole("button", { name: /^Decline: / });
+const onlyYou = (page: Page) => page.getByRole("heading", { name: "You're not in a family yet" });
+
+async function agreeNow(page: Page): Promise<void> {
+  await settled(page);
+  await agreeTo(page).click();
+}
+
+/** The button of a question that has just opened, once it counts. */
+async function confirm(page: Page, name: string): Promise<void> {
+  await settled(page);
+  await page.getByRole("button", { name, exact: true }).click();
+}
+
+async function declineNow(page: Page): Promise<void> {
+  await settled(page);
+  await declineFor(page).click();
+  await confirm(page, "Decline");
+}
 
 test("home shows family as a part of the app, and empty pages say what to do", async ({ page }) => {
   await signUp(page, "family-home@example.com");
@@ -69,10 +98,10 @@ test("home shows family as a part of the app, and empty pages say what to do", a
   await expect(page.getByRole("heading", { name: "Family" })).toBeVisible();
   expect(await main(page)).not.toMatch(SHARING);
   await page.getByRole("link", { name: "Open Family" }).click();
-  await expect(page.getByRole("heading", { name: "No one here yet" })).toBeVisible();
+  await expect(onlyYou(page)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your private notes" })).toHaveCount(0);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
-  await page.goto("/inbox");
+  await page.getByRole("link", { name: "Alerts that people sent you" }).click();
   await expect(page.getByRole("heading", { name: "No alerts yet" })).toBeVisible();
   await page.getByRole("link", { name: "Open Family" }).click();
   await expect(page).toHaveURL(`${WEB}/family`);
@@ -98,11 +127,12 @@ test("two people whom an invite connected become a family once both agree", asyn
     "Name of the family: Family",
     "Agree",
     "Decline",
+    "Block",
   ]);
-  await expect(page.getByRole("button", { name: "Send alert" })).toHaveCount(0);
+  await expect(sendAlert(page)).toHaveCount(0);
 
   const { status, body } = await posted(page, /\/families\/proposed\/.+\/agree$/, () =>
-    agreeTo(page).click(),
+    agreeNow(page),
   );
   expect([status, body]).toEqual([200, { state: "waiting" }]);
   await expect(page.getByRole("status")).toHaveText(
@@ -114,16 +144,23 @@ test("two people whom an invite connected become a family once both agree", asyn
   await other.reload();
   // Not told that Ada agreed.
   expect(await main(other)).not.toMatch(/agreed|waiting/);
-  await agreeTo(other).click();
+  await agreeNow(other);
   await expect(other.getByRole("status")).toHaveText("You and Ada are now a family.");
-  await expect(other.getByRole("button", { name: "Send alert" })).toBeVisible();
+  await expect(sendAlert(other)).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Send alert" })).toBeVisible();
-  // What they said before is there again, each one's own.
-  await expect(page.getByText("You said that you are related by blood.")).toBeVisible();
-  await expect(other.getByText("Child", { exact: true })).toBeVisible();
-  expect(await main(other)).not.toMatch(/related by blood/);
+  await expect(sendAlert(page)).toBeVisible();
   await expect(declineFor(page)).toHaveCount(0);
+  // What they said before is there again, each one's own.
+  for (const [one, name, type, blood] of [
+    [page, "Grace", "Parent", "yes"],
+    [other, "Ada", "Child", ""],
+  ] as const) {
+    await one.getByRole("link", { name: "Family", exact: true }).last().click();
+    await expect(one.getByText(type, { exact: true })).toBeVisible();
+    await one.getByRole("button", { name: `More about ${name}` }).click();
+    await one.getByRole("button", { name: `What is ${name} to you?` }).click();
+    await expect(one.getByLabel("Are you related by blood? (optional)")).toHaveValue(blood);
+  }
 
   await page.goto("/audit");
   await expect(page.getByText("You agreed to be in a family with someone")).toHaveCount(1);
@@ -132,24 +169,19 @@ test("two people whom an invite connected become a family once both agree", asyn
 
 test("someone can decline, and the other finds it gone", async ({ page, browser }) => {
   const other = await proposed(page, browser, "declines");
-  const asked: string[] = [];
-  page.once("dialog", (dialog) => {
-    asked.push(dialog.message());
-    void dialog.dismiss();
-  });
+  await settled(page);
   await declineFor(page).click();
-  await expect.poll(() => asked).toHaveLength(1);
-  expect(asked[0]).toContain("We don't tell Grace");
+  await expect(page.getByText("We don't tell Grace")).toBeVisible();
+  await confirm(page, "Cancel");
   await expect(declineFor(page)).toBeVisible();
 
-  page.once("dialog", (dialog) => void dialog.accept());
-  await declineFor(page).click();
+  await declineNow(page);
   await expect(page.getByRole("status")).toHaveText("Declined.");
-  await expect(page.getByRole("heading", { name: "No one here yet" })).toBeVisible();
+  await expect(onlyYou(page)).toBeVisible();
   await expect(agreeTo(page)).toHaveCount(0);
 
   // The other one still had the page open.
-  await agreeTo(other).click();
+  await agreeNow(other);
   await expect(other.locator("main").getByRole("alert")).toHaveText(
     "This family can't be started any more.",
   );
@@ -162,17 +194,16 @@ test("whoever declines just as the family opens is told that it opened", async (
   browser,
 }) => {
   const other = await proposed(page, browser, "opens-first");
-  await agreeTo(page).click();
+  await agreeNow(page);
   await expect(page.getByRole("status")).toContainText("You agreed.");
   // This page is still open when the other one agrees.
-  await agreeTo(other).click();
+  await agreeNow(other);
   await expect(other.getByRole("status")).toHaveText("You and Ada are now a family.");
-  page.once("dialog", (dialog) => void dialog.accept());
-  await declineFor(page).click();
+  await declineNow(page);
   await expect(page.locator("main").getByRole("alert")).toHaveText(
     "You can't decline any more. Grace has just agreed too, so you're now a family. You can leave it.",
   );
-  await expect(page.getByRole("button", { name: "Send alert" })).toBeVisible();
+  await expect(sendAlert(page)).toBeVisible();
   await expect(declineFor(page)).toHaveCount(0);
   await other.close();
 });
@@ -186,7 +217,7 @@ test("an answer that is not saved says why, in our own words", async ({ page, br
     [500, "raw", "We couldn't save your answer. Try again."],
   ] as const) {
     await page.route(/\/agree$/, (route) => route.fulfill({ status, json: { error } }));
-    await agreeTo(page).click();
+    await agreeNow(page);
     await expect(alert).toContainText(words);
     await expect(alert).not.toContainText("raw");
     await page.unrouteAll();
@@ -208,7 +239,7 @@ test("a private note names nobody, and can be deleted", async ({ page, browser }
   await expect(page.getByText("Aunt or uncle", { exact: true })).toBeVisible();
   expect(await main(page)).not.toMatch(/Grace|unknown|_/i);
   await other.goto("/family");
-  await expect(other.getByRole("heading", { name: "No one here yet" })).toBeVisible();
+  await expect(onlyYou(other)).toBeVisible();
   await expect(other.getByRole("heading", { name: "Your private notes" })).toHaveCount(0);
 
   // Also once the two are in a family: the other learns nothing of it, and it stays.
@@ -219,21 +250,21 @@ test("a private note names nobody, and can be deleted", async ({ page, browser }
   });
   for (const one of [page, other]) {
     await one.reload();
-    await expect(one.getByRole("button", { name: "Send alert" })).toBeVisible();
+    await expect(sendAlert(one)).toBeVisible();
   }
   await expect(page.getByText("Aunt or uncle", { exact: true })).toBeVisible();
   await expect(other.getByRole("heading", { name: "Your private notes" })).toHaveCount(0);
   expect(await main(other)).not.toMatch(/aunt|uncle|nephew|niece/i);
 
   await page.route(/\/family\/notes\/.+$/, (route) => route.fulfill({ status: 500, body: "raw" }));
-  page.on("dialog", (dialog) => void dialog.accept());
-  const remove = page.getByRole("button", { name: /^Delete: Aunt or uncle/ });
-  await remove.click();
+  await settled(page);
+  await page.getByRole("button", { name: /^Delete: Aunt or uncle/ }).click();
+  await confirm(page, "Delete");
   await expect(page.locator("main").getByRole("alert")).toHaveText(
     "We couldn't delete the note. Try again.",
   );
   await page.unrouteAll();
-  await remove.click();
+  await confirm(page, "Delete");
   await expect(page.getByRole("status")).toHaveText("The note is deleted.");
   await expect(page.getByRole("heading", { name: "Your private notes" })).toHaveCount(0);
   await other.close();
@@ -275,7 +306,7 @@ test("an alert says before sending what they get, and is one line in the log", a
   browser,
 }) => {
   const other = await connected(page, browser, "alerts");
-  await page.getByRole("button", { name: "Send alert" }).click();
+  await startAlert(page);
   await expect(page.getByLabel("What kind of alert?")).toHaveValue("");
   await expect(page.getByText("They will see your name, the topic")).toBeVisible();
   await expect(page.getByText("We don't send notifications yet")).toBeVisible();
@@ -312,9 +343,9 @@ test("an alert says before sending what they get, and is one line in the log", a
 test("when an alert fails, the page says so in our own words", async ({ page, browser }) => {
   const other = await connected(page, browser, "fails");
   await page.route(/\/api\/family\/alerts$/, (route) =>
-    route.fulfill({ status: 403, json: { message: "raw: no deliverable recipients" } }),
+    route.fulfill({ status: 500, json: { message: "raw: no deliverable recipients" } }),
   );
-  await page.getByRole("button", { name: "Send alert" }).click();
+  await startAlert(page);
   await page.getByLabel("What kind of alert?").selectOption("Health update");
   await page.getByLabel("What is it about?").fill("Checkup");
   const alert = page.locator("main").getByRole("alert");
@@ -379,7 +410,7 @@ for (const [type, back, blood, words] of [
   }) => {
     const name = `risk-${type}-${blood.join("-")}`;
     const other = await connected(page, browser, name, { type, back, blood });
-    await page.getByRole("button", { name: "Send alert" }).click();
+    await startAlert(page);
     await page.getByLabel("What kind of alert?").selectOption("Health update");
     await expect(page.getByText(NOT_SURE)).toHaveCount(0);
     await page.getByLabel("What kind of alert?").selectOption("Something that can run in families");
@@ -404,7 +435,7 @@ test("an alert needs a topic, and says when they are no longer connected", async
   browser,
 }) => {
   const other = await connected(page, browser, "just-left");
-  await page.getByRole("button", { name: "Send alert" }).click();
+  await startAlert(page);
   await page.getByLabel("What kind of alert?").selectOption("Health update");
   await page.getByLabel("What is it about?").fill("   ");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -415,7 +446,11 @@ test("an alert needs a topic, and says when they are no longer connected", async
 
   await control("part", "just-left-other@example.com");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(alert).toHaveText("You and Grace are no longer connected, so we didn't send it.");
-  await expect(page.getByRole("heading", { name: "No one here yet" })).toBeVisible();
+  await expect(alert).toHaveText(
+    "We didn't send it. The people you chose can't get your alerts any more.",
+  );
+  // It stays, although nobody is left to write to.
+  await expect(page.getByText("You can send alerts once other people are")).toBeVisible();
+  await expect(alert).toBeVisible();
   await other.close();
 });

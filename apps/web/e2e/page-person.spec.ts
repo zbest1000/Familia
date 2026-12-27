@@ -42,6 +42,10 @@ test("no order of late answers gives Ada's page to Bob", async ({ page, context,
   const [ada, bob] = ["ada-orders@example.com", "bob-orders@example.com"];
   // No tab hears of another one, so only the answers tell.
   await page.addInitScript(() => Reflect.deleteProperty(window, "BroadcastChannel"));
+  // Nor may what is new in families, which the page also asks for in someone's name.
+  await page.route("**/api/notices", (route) =>
+    route.fulfill({ json: { unseen: 0, notices: [] } }),
+  );
   await signUp(page, ada);
   const elsewhere = await browser.newPage();
   await signUp(elsewhere, bob, "Bob");

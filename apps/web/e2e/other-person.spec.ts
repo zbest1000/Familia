@@ -7,7 +7,7 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 import { WEB } from "../playwright.config";
 
 import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
-import { connect, control, signIn, signUp, signUpOnPages, test } from "./people";
+import { connect, control, settled, signIn, signUp, signUpOnPages, test } from "./people";
 
 const NOBODY = {
   checkIns: [],
@@ -114,6 +114,7 @@ test("no kind of request reaches the other person's record", async ({ page, cont
     },
     "/packet": async () => () => button("Generate PDF").click(),
     "/family": async () => {
+      await settled(page);
       return () => page.getByRole("button", { name: /^Agree/ }).click();
     },
     "/me/security": async () => () => button("Set up the second step").click(),

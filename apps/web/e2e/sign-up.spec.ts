@@ -18,6 +18,7 @@ import {
   signIn,
   signUp,
   signUpOnPages,
+  skipFamily,
   test,
 } from "./people";
 
@@ -81,13 +82,13 @@ async function changeText(page: Page, version: string, sentence: string): Promis
   );
 }
 
-test("the whole way at 375 px with the keyboard, on three screens", async ({ page }) => {
+test("the whole way at 375 px with the keyboard, on four screens", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   const email = "keyboard-up@example.com";
   let screens = 0;
   const screen = async (step: string) => {
     screens += 1;
-    await expect(page.getByText(`Your account, step ${step} of 3`)).toBeVisible();
+    await expect(page.getByText(`Your account, step ${step} of 4`)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     expect(await hardToRead(page), step).toEqual([]);
     expect(await page.locator("main [style]").count()).toBe(0);
@@ -132,8 +133,14 @@ test("the whole way at 375 px with the keyboard, on three screens", async ({ pag
   await page.keyboard.press("Space");
   await tabTo(page, /^Continue/);
   await page.keyboard.press("Enter");
+
+  await expect(heading(page, "Your family")).toBeFocused();
+  await screen("4");
+  await tabTo(page, /^Not now/);
+  await page.keyboard.press("Enter");
   await expect(heading(page, "Hello, Grace")).toBeVisible();
-  expect(screens).toBeLessThanOrEqual(4);
+  // The code is asked for on the first one.
+  expect(screens).toBe(5);
 
   expect(await account(email)).toMatchObject({
     firstName: "Grace",
@@ -176,6 +183,7 @@ test.describe("the page is loaded again", () => {
     await expect(page.getByLabel("First name")).toHaveValue("");
     await fillDetails(page);
     await agree(page);
+    await skipFamily(page);
     await expect(page).toHaveURL(`${WEB}/health`);
     await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   });
@@ -345,6 +353,7 @@ test.describe("another tab", () => {
     // The birth date was not theirs, so it ended nothing.
     await fillDetails(other);
     await agree(other);
+    await skipFamily(other);
     await expect(heading(other, "Hello, Ada")).toBeVisible();
   });
 
@@ -403,7 +412,7 @@ test.describe("making the account", () => {
       await route.abort();
     });
     await agree(page);
-    await expect(heading(page, "Hello, Ada")).toBeVisible(SLOW);
+    await expect(heading(page, "Your family")).toBeVisible(SLOW);
   });
 
   test("goes on at the second try when nothing at all was heard", async ({ page }) => {
@@ -419,7 +428,7 @@ test.describe("making the account", () => {
     await page.unrouteAll();
     await settled(page);
     await button(page, "Continue").click();
-    await expect(heading(page, "Hello, Ada")).toBeVisible(SLOW);
+    await expect(heading(page, "Your family")).toBeVisible(SLOW);
   });
 
   test("a text that changed is shown, and needs a new yes", async ({ page }) => {
@@ -453,7 +462,7 @@ test.describe("making the account", () => {
     await settled(page);
     await healthData(page).check();
     await button(page, "Continue").click();
-    await expect(heading(page, "Hello, Ada")).toBeVisible();
+    await expect(heading(page, "Your family")).toBeVisible();
     expect(accepted).toEqual([
       { terms: LEGAL.terms.version, health_data: LEGAL.health_data.version },
       { terms: LEGAL.terms.version, health_data: "2027-01-01" },
@@ -530,6 +539,7 @@ test.describe("an account from before", () => {
     await settled(page);
     await button(page, "Yes, that's right").click();
     await agree(page);
+    await skipFamily(page);
     await expect(page).toHaveURL(`${WEB}/health`);
     await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
     expect(await account(email)).toMatchObject({
@@ -752,7 +762,7 @@ test.describe("a double tap", () => {
     await healthData(page).evaluate((box: HTMLInputElement) => box.click());
     await expect(healthData(page)).toBeChecked();
     await button(page, "Continue").evaluate((el: HTMLButtonElement) => el.click());
-    await expect(heading(page, "Hello, Ada")).toBeVisible();
+    await expect(heading(page, "Your family")).toBeVisible();
   });
 });
 
@@ -773,7 +783,7 @@ test.describe("details that were corrected after going back", () => {
     await expect(terms(page)).toHaveCount(0);
     await button(page, "Continue").click();
     await agree(page);
-    await expect(heading(page, "Hello, Ada")).toBeVisible();
+    await expect(heading(page, "Your family")).toBeVisible();
     expect(await account(email)).toMatchObject({ dateOfBirth: "1985-05-01T00:00:00.000Z" });
   });
 
@@ -863,7 +873,7 @@ test("nobody can start over while the account is made, or the other way round", 
   await expect(heading(page, "About you")).toBeVisible();
   await expect(startOver).toBeDisabled();
   release();
-  await expect(heading(page, "Hello, Ada")).toBeVisible();
+  await expect(heading(page, "Your family")).toBeVisible();
 });
 
 test("signing up never leads back to signing up", async ({ page }) => {
@@ -872,6 +882,7 @@ test("signing up never leads back to signing up", async ({ page }) => {
     await confirmEmail(page, `next-signup-${n}@example.com`);
     await fillDetails(page);
     await agree(page);
+    await skipFamily(page);
     await expect(page).toHaveURL(`${WEB}/home`);
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/signin/);
@@ -1053,7 +1064,7 @@ test("the legal texts can be read without an account, except one", async ({ page
   await page.goto("/legal/terms?version=Prize");
   await expect(page.getByText(OTHER_VERSION)).toBeVisible();
   await expect(page.getByText("Prize")).toHaveCount(0);
-  for (const kind of ["family_name_age", "x", "toString"]) {
+  for (const kind of ["x", "toString"]) {
     const res = await page.goto(`/legal/${kind}`);
     expect(res?.status(), kind).toBe(404);
     await expect(heading(page, "Page not found")).toBeVisible();

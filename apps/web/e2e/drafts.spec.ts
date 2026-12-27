@@ -95,7 +95,7 @@ test("typed text is still there after Home and back, and stored nowhere", async 
   await expect(page.locator("body")).not.toContainText("Zebra");
   // Also over Family, which has a layout of its own.
   await place(page, "Family").click();
-  await expect(page.getByText("No one here yet")).toBeVisible();
+  await expect(page.getByText("You're not in a family yet")).toBeVisible();
 
   await checkIn(page);
   await expect(note(page)).toHaveValue(NOTE);

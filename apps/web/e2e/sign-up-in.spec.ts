@@ -11,6 +11,7 @@ import {
   fillDetails,
   signIn,
   signUp,
+  skipFamily,
   test,
 } from "./people";
 
@@ -62,6 +63,7 @@ test.describe("signing up", () => {
 
     await fillDetails(page);
     await agree(page);
+    await skipFamily(page);
     await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
   });
 

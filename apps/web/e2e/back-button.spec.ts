@@ -101,17 +101,15 @@ test("nor after going Home with the link, which stays in the same page", async (
       console.info(prefix + JSON.stringify(seen));
     });
   }, SEEN);
+  const nextSeen = () => page.waitForEvent("console", (message) => message.text().startsWith(SEEN));
   await page.getByRole("link", { name: "Home" }).click();
+  // The sign-in page is a new one and speaks too. Going back before that would take its words
+  // for those of the page behind it.
+  const signedOut = nextSeen();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/signin$/);
-  await expect(page.getByLabel("Email")).toBeVisible();
-  // This page says what it shows as well, once it has loaded.
-  await page.waitForFunction(() =>
-    performance
-      .getEntriesByType("navigation")
-      .some((entry) => (entry as PerformanceNavigationTiming).loadEventEnd > 0),
-  );
-  const said = page.waitForEvent("console", (message) => message.text().startsWith(SEEN));
+  expect((await signedOut).text()).toContain("Welcome back");
+  const said = nextSeen();
   await page.evaluate(() => setTimeout(() => history.back()));
   const { text } = JSON.parse((await said).text().slice(SEEN.length)) as Seen;
   expect(withoutBanner(text)).toBe("Loading…");
