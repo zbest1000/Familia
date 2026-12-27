@@ -93,6 +93,8 @@ export const en = {
   "left.record.changed":
     "Your record isn't saved yet, because it was changed or removed somewhere else. What you typed is still there.",
   "left.record.page": "Go to your record",
+  "left.record.savedAlready":
+    "Your record isn't saved yet. We need to know if it's a change or another one.",
   "left.removal.done": "The record is removed.",
   "left.removal.failed": "We couldn't remove the record. It's still there.",
   "left.removal.unsure": "We don't know if the record was removed. Look at it again to be sure.",
@@ -520,6 +522,14 @@ export const en = {
   "vault.sensitive": "Sensitive document",
   "vault.oneLoadFailed": "We couldn't load this document. Try again in a moment.",
   "vault.gone": "This document isn't here any more.",
+  "vault.notFound": "We can't find this document.",
+  "vault.linkOver": "The link to the file has ended. Open the file again to get a new one.",
+  "vault.hide": "Mark as sensitive",
+  "vault.show": "Not sensitive any more",
+  "vault.hidden": "It's marked as sensitive. Lists don't show its title.",
+  "vault.shown": "It isn't marked as sensitive any more. Lists show its title.",
+  "vault.switchFailed": "We couldn't change this. Try again.",
+  "vault.switchUnsure": "We don't know if this was changed. Try again.",
   "vault.open": "Open the file",
   "vault.opening": "Opening…",
   "vault.openFailed": "We couldn't open the file. Try again.",
@@ -944,6 +954,7 @@ export const en = {
   "vaccines.past": "Vaccines you didn't have",
   "vaccines.none": "No vaccines yet.",
   "vaccines.noCurrent": "None that you had.",
+  "vaccines.unsure": "Not sure",
   "vaccines.sensitive": "Sensitive vaccine",
   "vaccines.all": "All vaccines",
   "visits.title": "Visits",
@@ -954,6 +965,7 @@ export const en = {
   "visits.past": "Past",
   "visits.none": "No visits yet.",
   "visits.noCurrent": "None coming up.",
+  "visits.unsure": "Not sure",
   "visits.sensitive": "Sensitive visit",
   "visits.all": "All visits",
 
@@ -990,15 +1002,32 @@ export const en = {
   "record.removeYes": "Remove it for good",
   "record.removeNo": "Keep it",
   "record.removeFailed": "We couldn't remove it. It's still here. Try again.",
-  "record.removeUnsure": "We don't know if it was removed. Go to the list to see, or try again.",
+  "record.removeUnsure":
+    "We don't know if it was removed. That can take a moment. Look again to see.",
+  "record.removeNotYet":
+    "It was still here when we looked just now, but it may still be removed. Look again in a moment, or remove it again.",
+  "record.lookAgain": "Look again",
   "record.offline":
     "You're offline, and this needs a connection. Nothing is changed. Try again when you're back online.",
   "record.complete": "Mark as completed",
   "record.completed": "It's marked as completed.",
   "record.completeFailed": "We couldn't mark it as completed. Try again.",
   "record.completeUnsure":
-    "We don't know if it was marked as completed. Load this page again to see.",
+    "We don't know if it was marked as completed. That can take a moment. Look again to see.",
+  "record.completeNotYet":
+    "It wasn't marked as completed when we looked just now, but it may still be. Look again in a moment, or save it again.",
+  "record.completeChanged":
+    "This record was changed somewhere else, so it isn't marked as completed yet. The page now shows what it says there.",
+  "record.completeTitle": "When did you stop taking it?",
+  "record.stopped": "When you stopped",
+  "record.completeAbout.today": "We filled in today. Change it if it was another day.",
+  "record.completeAbout.saved":
+    "We filled in the date that you have here already. Change it if it was another day.",
+  "record.completeThere":
+    "This record was already marked as completed somewhere else. The page now shows what it says there.",
   "record.gone": "This record isn't here any more. It was removed.",
+  "record.notFound": "We can't find this record.",
+  "record.visitReason": "Reason: {reason}",
 
   // The form for a record. It says at the top that only the name is needed, so the fields
   // don't each say "optional".
@@ -1016,8 +1045,21 @@ export const en = {
   "form.saving": "Saving…",
   "form.changedElsewhere":
     "This record was changed somewhere else while you had it open. Nothing is saved yet. Your changes are still here, and the rest now shows what it says there. Look at it again, then save.",
-  "form.addedAndChanged":
-    "This record is saved already, and it was changed since. What you typed is still here, but we didn't save it over the change. Look at the list, and make further changes there.",
+  "form.clash":
+    "This record was changed somewhere else while you had it open. Nothing is saved yet. Where the same thing was changed in both places, choose which one to keep.",
+  "form.clash.there": "Saved somewhere else: {value}",
+  "form.clash.nothing": "Saved somewhere else: nothing",
+  "form.clash.mine": "Keep what's in the form",
+  "form.clash.theirs": "Use what was saved",
+  "form.clash.choose": "Choose which one to keep.",
+  "form.savedAlready.title": "The first one is saved already",
+  "form.savedAlready":
+    "We saved a record from this form before, and it says something else than the form does now. Is this a change of that one, or another one? What you typed is kept.",
+  "form.savedAlready.change": "Change that one",
+  "form.savedAlready.another": "Add as another",
+  "form.savedAlready.failed": "We couldn't load the saved one. Try again in a moment.",
+  "form.savedAlready.gone":
+    "The first one was removed. What you typed is still here. Save it to add it.",
   "form.gone":
     "This record was removed somewhere else, so your changes weren't saved. What you typed is still here. You can add it as a new record, or let it go.",
   "form.addAsNew": "Add it as a new record",
@@ -1126,7 +1168,9 @@ export const en = {
   "date.notOverYet":
     "You said that it's over, and this date is still to come. Change one of the two.",
   "date.at": "{date} at {time}",
-  "date.withOffset": "{date} (UTC{offset})",
+  // Where the clock shows another time than here
+  "date.localThere": "{date} (local time there)",
+  "date.notWhole": "This isn't filled in completely. Fill in all of it, or empty it.",
 
   // The switch in every form for a record or a document. Say only what it does today.
   "sensitive.label": "Sensitive",
@@ -1146,6 +1190,8 @@ export const en = {
   "record.provisional": "provisional diagnosis",
   "record.differential": "one of several possible diagnoses",
   "record.confirmationNotStated": "confirmation not stated",
+  // The same, on the page of a record only
+  "record.confirmationNotKnown": "we don't know if a doctor confirmed this",
   "record.unconfirmed": "unconfirmed",
   "record.statusNotStated": "status not stated",
   // The same mark on the person's own screens. They may have said "not sure", or nothing.

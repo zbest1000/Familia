@@ -1175,7 +1175,13 @@ async function errorCode(response: Response): Promise<unknown> {
   return (await errorBody(response))?.error;
 }
 
-type ErrorBody = { error?: unknown; methods?: unknown; message?: unknown };
+type ErrorBody = {
+  error?: unknown;
+  methods?: unknown;
+  message?: unknown;
+  id?: unknown;
+  current?: unknown;
+};
 
 async function errorBody(response: Response): Promise<ErrorBody | null> {
   try {

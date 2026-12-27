@@ -10,10 +10,10 @@ import { useDates } from "@/lib/dates";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import {
-  isAmongCurrent,
   isSensitive,
   label,
   newPage,
+  partOf,
   type RecordKind,
   recordPage,
   type SavedRecord,
@@ -37,8 +37,9 @@ export function RecordList({ kind }: { kind: RecordKind }) {
   }, [kind]);
   useEffect(() => void load(), [load]);
 
-  const current = records?.filter((record) => isAmongCurrent(kind, record)) ?? [];
-  const others = records?.filter((record) => !isAmongCurrent(kind, record)) ?? [];
+  const part = (name: "current" | "unsure" | "past") =>
+    records?.filter((record) => partOf(kind, record) === name) ?? [];
+  const [current, unsure, past] = [part("current"), part("unsure"), part("past")];
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
@@ -71,8 +72,15 @@ export function RecordList({ kind }: { kind: RecordKind }) {
           <Group kind={kind} title={t("en", label(kind, "current"))} records={current}>
             {t("en", label(kind, "noCurrent"))}
           </Group>
-          {others.length > 0 ? (
-            <Group kind={kind} title={t("en", label(kind, "past"))} records={others} />
+          {unsure.length > 0 ? (
+            <Group
+              kind={kind}
+              title={t("en", kind === "visits" ? "visits.unsure" : "vaccines.unsure")}
+              records={unsure}
+            />
+          ) : null}
+          {past.length > 0 ? (
+            <Group kind={kind} title={t("en", label(kind, "past"))} records={past} />
           ) : null}
         </>
       )}

@@ -64,20 +64,24 @@ export function visitTimeOf(record: object, field: "startTime" | "endTime"): Vis
 export const isSensitive = ({ sensitivity }: { sensitivity: string }) => sensitivity !== "standard";
 
 /**
- * Whether it belongs to the first part of its list. One whose status nobody knows does, with
- * a mark, so that it isn't overlooked. A visit is only "coming up" if its day can still come.
+ * Which part of its list it belongs to. Something that a person has or takes counts as current
+ * if nobody knows, with a mark, so that it isn't overlooked. But nobody can say of a vaccine
+ * that they had it, or of a visit that it is coming, if neither its status nor its day tells.
  */
-export function isAmongCurrent(kind: RecordKind, record: SavedRecord): boolean {
+export function partOf(kind: RecordKind, record: SavedRecord): "current" | "unsure" | "past" {
+  const { status } = record;
   switch (kind) {
     case "vaccines":
-      return ["completed", "unknown"].includes(record.status);
-    case "visits":
-      if (["planned", "unknown"].includes(record.status)) {
-        return !isVisitOver(visitTimeOf(record, "startTime"));
-      }
-      return ["arrived", "triaged", "in_progress", "on_leave"].includes(record.status);
+      return status === "unknown" ? "unsure" : status === "completed" ? "current" : "past";
+    case "visits": {
+      const start = visitTimeOf(record, "startTime");
+      if (status === "unknown" && !start) return "unsure";
+      if (["planned", "unknown"].includes(status)) return isVisitOver(start) ? "past" : "current";
+      const isOn = ["arrived", "triaged", "in_progress", "on_leave"].includes(status);
+      return isOn ? "current" : "past";
+    }
     default:
-      return isCurrent(record);
+      return isCurrent(record) ? "current" : "past";
   }
 }
 

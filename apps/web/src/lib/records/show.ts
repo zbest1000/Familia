@@ -60,7 +60,9 @@ export function summaryOf(kind: RecordKind, record: SavedRecord, locale: string)
     const field = fields.find((one) => one.name === name);
     // "Not sure" about how severe it is says nothing without its question.
     if (!field || textOf(record, name) === "unknown") return [];
-    return inWords(field, record, locale) ?? [];
+    const words = inWords(field, record, locale);
+    if (words === null) return [];
+    return name === "reason" ? t("en", "record.visitReason", { reason: words }) : words;
   });
 }
 
@@ -107,8 +109,29 @@ export function rowsOf(kind: RecordKind, record: SavedRecord, locale: string): R
   return [...rows, ...more];
 }
 
+/** What people call the systems that codes come from. A source gives them as addresses. */
+const SYSTEMS: [address: RegExp, name: string][] = [
+  [/snomed\.info\/sct|2\.16\.840\.1\.113883\.6\.96$/, "SNOMED CT"],
+  [/icd-10|2\.16\.840\.1\.113883\.6\.(3|4|90)$/, "ICD-10"],
+  [/icd-9|2\.16\.840\.1\.113883\.6\.(103|104)$/, "ICD-9"],
+  [/icd\/release\/11|icd-11/, "ICD-11"],
+  [/rxnorm|2\.16\.840\.1\.113883\.6\.88$/, "RxNorm"],
+  [/loinc|2\.16\.840\.1\.113883\.6\.1$/, "LOINC"],
+  [/sid\/cvx|2\.16\.840\.1\.113883\.12\.292$/, "CVX"],
+  [/sid\/ndc|2\.16\.840\.1\.113883\.6\.69$/, "NDC"],
+  [/whocc\.no\/atc/, "ATC"],
+  [/ama-assn\.org\/go\/cpt/, "CPT"],
+];
+
+/** Null for an address that we have no name for: it would tell nobody anything. */
+function systemOf(address: string): string | null {
+  const known = SYSTEMS.find(([pattern]) => pattern.test(address.toLowerCase()));
+  if (known) return known[1];
+  return /[/:]/.test(address) ? null : address || null;
+}
+
 function codeOrText(record: object, name: "genericName" | "code"): string | null {
   const text = textOf(record, name) || null;
-  const system = name === "code" && text ? textOf(record, "codeSystem") : "";
+  const system = name === "code" && text ? systemOf(textOf(record, "codeSystem")) : null;
   return system ? `${text} (${system})` : text;
 }
