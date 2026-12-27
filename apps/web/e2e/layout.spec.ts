@@ -154,11 +154,11 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     await goTo(page, "Add");
   }
 
-  // Counts of what is current, and no names.
+  // Counts of what is current, also a condition in remission, and no names.
   await goTo(page, "Home", "Hello, Ada");
   await expect(main.getByRole("heading", { name: "My health" })).toBeVisible();
   for (const [name, path] of [
-    ["Current conditions (1)", "/records/conditions"],
+    ["Current conditions (2)", "/records/conditions"],
     ["Current medications (1)", "/records/medications"],
     ["Current allergies (0)", "/records/allergies"],
     ["Vaccines (0)", "/records/vaccines"],

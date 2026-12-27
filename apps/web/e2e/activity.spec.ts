@@ -9,7 +9,7 @@ test("says in plain words what happened", async ({ page }) => {
   await signUp(page, "reader@example.com");
   await addRecords(page);
   await page.goto("/home");
-  await expect(page.getByText("Current conditions (1)")).toBeVisible();
+  await expect(page.getByText("Current conditions (2)")).toBeVisible();
   await page.goto("/records/documents");
   // Of the kind "mental health".
   await expect(page.getByText("Sensitive document")).toBeVisible();
