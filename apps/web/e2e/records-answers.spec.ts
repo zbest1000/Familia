@@ -634,3 +634,181 @@ test("changes of the first one that aren't saved are not replaced unseen", async
   await expect(heading(page, "Testitis")).toBeVisible();
   expect(await rows(email, CONDITIONS)).toMatchObject([{ id: first?.id, notes: "Typed here" }]);
 });
+
+/** Chooses another country while the page stays, and comes back to the new visit. */
+async function moveTo(page: Page, country: string) {
+  await page.getByRole("navigation").getByRole("link", { name: "Me", exact: true }).click();
+  await main(page).locator('a[href="/me/profile"]').click();
+  await page.getByLabel("Country").selectOption(country);
+  await save(page);
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await page.getByRole("navigation").getByRole("link", { name: "Records", exact: true }).click();
+  await main(page).locator('a[href="/records/visits"]').click();
+  await page.getByRole("link", { name: "Add a visit" }).click();
+  await expect(heading(page, "Add a visit")).toBeVisible();
+}
+
+test("a time that goes on with another clock is never guessed", async ({ page }) => {
+  const email = "two-clocks@example.com";
+  await signUp(page, email);
+  await page.goto("/records/visits/new");
+  await moveTo(page, "United Kingdom");
+  await fillLeast(page, VISITS);
+  const began = page.getByRole("group", { name: "When it is, or when it began" });
+  const [hour, minute, half] = ["Hour", "Minute", "AM or PM"].map((name) =>
+    began.getByLabel(name, { exact: true }),
+  ) as [Locator, Locator, Locator];
+  await began.getByLabel("Year").fill("2025");
+  await began.getByLabel("Month").selectOption("March");
+  await began.getByLabel("Day").fill("4");
+  const asksFor = async (field: Locator) => {
+    await save(page);
+    await expect(began.getByRole("alert")).toHaveText(en["date.notWhole"]);
+    await expect(field).toBeFocused();
+    expect(await rows(email, VISITS)).toEqual([]);
+  };
+
+  // Without an hour nobody knows which half of the day it is.
+  await minute.fill("30");
+  await moveTo(page, "United States");
+  await hour.fill("11");
+  await expect(half).toHaveValue("");
+  await asksFor(half);
+  // Nor on a clock with 24 hours what this 11 is.
+  await moveTo(page, "United Kingdom");
+  await expect(minute).toHaveValue("30");
+  await expect(hour).toHaveValue("");
+  await asksFor(hour);
+
+  // All of it is known: the same time, as the other clock says it.
+  await hour.fill("23");
+  await moveTo(page, "United States");
+  await expect(hour).toHaveValue("11");
+  await expect(half).toHaveValue("pm");
+  await hour.fill("10");
+  await save(page);
+  await expect(main(page)).toContainText("March 4, 2025 at 10:30 PM");
+});
+
+/** Keeps the first request of this kind for one record waiting, until `release`. */
+async function hold(page: Page, method: string, id: string) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let seen = () => {};
+  const asked = new Promise<void>((resolve) => (seen = resolve));
+  let isFirst = true;
+  await page.route(
+    ({ pathname }) => pathname.endsWith(`/conditions/${id}`),
+    async (route) => {
+      if (route.request().method() !== method || !isFirst) return route.fallback();
+      isFirst = false;
+      seen();
+      await released;
+      await route.continue();
+    },
+  );
+  return { asked, release: () => release() };
+}
+
+/** Opens the form of the saved condition through the list. */
+async function openSaved(page: Page) {
+  await page.getByRole("link", { name: "All conditions" }).click();
+  await main(page).getByRole("link", { name: "Testitis" }).click();
+  await main(page).getByRole("link", { name: "Change" }).click();
+  await expect(heading(page, "Change a condition")).toBeVisible();
+}
+
+/** The form for a new one, with other notes than those that were saved. */
+async function askAboutFirst(page: Page, email: string): Promise<string> {
+  await signUp(page, email);
+  await page.goto("/records/conditions/new");
+  await fillLeast(page, CONDITIONS);
+  await loseAnswer(page, "POST", "health/conditions");
+  await save(page);
+  await expect(alert(page)).toHaveText(en["form.unsure"]);
+  await page.unrouteAll();
+  await page.getByLabel("Notes").fill("Typed here");
+  await save(page);
+  await expect(question(page)).toBeFocused();
+  await settled(page);
+  const [first] = await rows(email, CONDITIONS);
+  return String(first?.id);
+}
+
+test("what they type in the first one while it is looked up stays", async ({ page }) => {
+  const id = await askAboutFirst(page, "late-look@example.com");
+  const notes = page.getByLabel("Notes");
+  const late = await hold(page, "GET", id);
+  await button(page, "Change that one").click();
+  await late.asked;
+  await openSaved(page);
+  await notes.fill("Typed meanwhile");
+  late.release();
+  await expect(button(page, "Close this message")).toBeVisible();
+  await expect(notes).toHaveValue("Typed meanwhile");
+  await expect(news(page)).toContainText(en["left.record.savedAlready"]);
+  // The other text is still there too, and the question is asked.
+  await news(page).getByRole("link", { name: "Go to your record" }).click();
+  await expect(heading(page, "Add a condition")).toBeVisible();
+  await expect(notes).toHaveValue("Typed here");
+  await save(page);
+  await expect(question(page)).toBeFocused();
+  await settled(page);
+  await button(page, "Change that one").click();
+  await expect(page.getByRole("heading", { name: en["form.twoDrafts.title"] })).toBeFocused();
+  await settled(page);
+
+  // They agreed to replace what was there then, not what they typed since.
+  const again = await hold(page, "GET", id);
+  await button(page, "Use what I typed here").click();
+  await again.asked;
+  await openSaved(page);
+  await notes.fill("Typed later still");
+  again.release();
+  await expect(news(page)).toContainText(en["left.record.savedAlready"]);
+  await expect(notes).toHaveValue("Typed later still");
+});
+
+test("what takes the place of a change that is being saved stays", async ({ page }) => {
+  const id = await askAboutFirst(page, "late-save@example.com");
+  const notes = page.getByLabel("Notes");
+  await openSaved(page);
+  await notes.fill("Earlier changes");
+  const late = await hold(page, "PATCH", id);
+  await save(page);
+  await late.asked;
+  await page.getByRole("link", { name: "All conditions" }).click();
+  await page.getByRole("link", { name: "Add a condition" }).click();
+  await save(page);
+  await expect(question(page)).toBeFocused();
+  await settled(page);
+  await button(page, "Change that one").click();
+  await settled(page);
+  await button(page, "Use what I typed here").click();
+  await expect(page).toHaveURL(new RegExp(`${id}/edit$`));
+  await expect(notes).toHaveValue("Typed here");
+  late.release();
+  await expect(news(page)).toContainText(en["left.record.saved"]);
+  await expect(notes).toBeEnabled();
+  await expect(notes).toHaveValue("Typed here");
+});
+
+test("what they type while the record is being removed stays", async ({ page }) => {
+  const email = "late-removal@example.com";
+  await signUp(page, email);
+  const id = await imported(email, CONDITIONS, { name: "Testitis", source: "manual" });
+  await page.goto(`/records/conditions/${id}`);
+  await button(page, "Remove").click();
+  await settled(page);
+  const late = await hold(page, "DELETE", id);
+  await button(page, "Remove it for good").click();
+  await late.asked;
+  await openSaved(page);
+  await page.getByLabel("Notes").fill("Typed meanwhile");
+  late.release();
+  await expect(news(page)).toContainText(en["left.removal.done"]);
+  await expect(page.getByLabel("Notes")).toHaveValue("Typed meanwhile");
+  await save(page);
+  await expect(alert(page)).toHaveText(en["form.gone"]);
+  await expect(page.getByLabel("Notes")).toHaveValue("Typed meanwhile");
+});

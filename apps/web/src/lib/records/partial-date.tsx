@@ -4,7 +4,7 @@ import { t } from "@familia/copy";
 import { Text } from "@familia/ui-web";
 
 import { useDates } from "@/lib/dates";
-import { type DatePart, type DateParts, hourOf24, NO_DATE } from "@/lib/records/dates";
+import { type DatePart, type DateParts, NO_DATE } from "@/lib/records/dates";
 
 import type { FieldProblem } from "@/lib/field";
 import type { CopyKey } from "@familia/copy";
@@ -121,8 +121,9 @@ export function PartialDate({
 }
 
 /**
- * The time in fields of its own, on a clock as in the person's country. A browser's own field
- * keeps half a time to itself, so it would be lost with the page.
+ * The time in fields of its own, on the clock of the person's country: the form has it that way
+ * already (`onClock`). A browser's own field keeps half a time to itself, so it would be lost with
+ * the page.
  */
 function Time({
   value,
@@ -137,26 +138,17 @@ function Time({
 }) {
   const { hasHalves } = useDates();
   const digits = { inputMode: "numeric", autoComplete: "off", maxLength: 2 } as const;
-  const inHalves = value.clock === "am" || value.clock === "pm";
-  const saved = !hasHalves && inHalves ? hourOf24(value) : null;
-  const hour = saved === null ? value.hour : String(saved).padStart(2, "0");
-  /** With 24 hours, a saved "11 PM" becomes "23" as soon as they change any of it. */
   const change = (some: { hour?: string; minute?: string }) => {
     if (hasHalves) return set(some);
-    const next = { hour, minute: value.minute, ...some };
-    set({ ...next, clock: next.hour || next.minute ? "24" : "" });
+    const { hour, minute } = { ...value, ...some };
+    set({ ...some, clock: hour || minute ? "24" : "" });
   };
   return (
     <>
       {column(
         "hour",
         "date.hour",
-        <input
-          {...digits}
-          {...box("hour")}
-          value={hour}
-          onChange={(e) => change({ hour: e.target.value })}
-        />,
+        <input {...digits} {...box("hour")} onChange={(e) => change({ hour: e.target.value })} />,
       )}
       {column(
         "minute",
