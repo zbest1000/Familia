@@ -105,6 +105,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     });
     return grant.id;
   },
+  ConsentRecord: async (u) => {
+    const data = { userId: u.userId, kind: "terms", version: secretOf(u) };
+    return (await owner.consentRecord.create({ data })).id;
+  },
   Encounter: async (u) => {
     const data = { ...ownedBy(u), type: "visit", reason: secretOf(u) };
     return (await owner.encounter.create({ data })).id;
@@ -303,6 +307,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   CheckIn: "userId",
   Condition: "userId",
   ConsentGrant: "grantorUserId",
+  ConsentRecord: "userId",
   Encounter: "userId",
   Family: "creatorUserId",
   FamilyHandover: "toUserId",
@@ -578,6 +583,16 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   FamilyMember: NOTHING,
   // People can mark a notice as seen, and change nothing else in it.
   Notice: NOTHING_BUT_READ,
+  // Written by functions only, and never removed.
+  ConsentRecord: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+    creates: BY_GRANT,
+  },
   // An upload is never changed by the app: saved or not, its row goes away.
   PendingUpload: {
     updatesAll: BY_GRANT,

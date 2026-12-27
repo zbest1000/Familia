@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 
+import { AllowUnfinished } from "../account/allow-unfinished.decorator";
 import { requestMeta } from "../common/request-meta";
 import { AUTH_RATE_LIMIT } from "../common/throttler.guard";
 
@@ -14,6 +15,7 @@ import type { Request } from "express";
 
 /** Turning the second sign-in step on and off. For the web and for phones. */
 @UseGuards(AuthGuard)
+@AllowUnfinished()
 @Controller("auth/totp")
 export class TotpController {
   constructor(private readonly totp: TotpService) {}

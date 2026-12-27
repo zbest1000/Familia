@@ -7,6 +7,11 @@ export class UsersService {
   constructor(private readonly db: UserDbService) {}
 
   async findById(id: string) {
-    return this.db.run(id, (tx) => tx.user.findUnique({ where: { id } }));
+    return this.db.run(id, (tx) =>
+      tx.user.findUnique({
+        where: { id },
+        include: { consentRecords: { orderBy: { acceptedAt: "asc" } } },
+      }),
+    );
   }
 }

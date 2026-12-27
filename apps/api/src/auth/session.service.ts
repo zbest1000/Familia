@@ -7,6 +7,7 @@ import { POLICY_VERSION } from "@familia/consent-engine";
 import { sha256 } from "@familia/crypto";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 
+import { ACCOUNT_STATE_FIELDS } from "../account/account-state";
 import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
 
@@ -21,6 +22,13 @@ const TOUCH_EVERY_MS = 5 * 60_000;
 
 /** When a web session that is used now will end. */
 export const webSessionExpiry = () => new Date(Date.now() + WEB_SESSION_MS);
+
+/** Read together, so that checking each request's account takes no transaction of its own. */
+const WITH_ACCOUNT = {
+  user: { select: { email: true, ...ACCOUNT_STATE_FIELDS } },
+} satisfies Prisma.SessionInclude;
+
+export type SessionOfAccount = Prisma.SessionGetPayload<{ include: typeof WITH_ACCOUNT }>;
 
 export type SessionSummary = {
   id: string;
@@ -42,15 +50,18 @@ export class SessionService {
   ) {}
 
   /** A phone's session. How long it lasts is up to its tokens. */
-  async findApp(sessionId: string, userId: string): Promise<Session | null> {
-    const session = await this.db.session.findUnique({ where: { id: sessionId } });
+  async findApp(sessionId: string, userId: string): Promise<SessionOfAccount | null> {
+    const session = await this.db.session.findUnique({
+      where: { id: sessionId },
+      include: WITH_ACCOUNT,
+    });
     return session && !session.revokedAt && session.userId === userId ? session : null;
   }
 
-  async findWeb(token: string): Promise<(Session & { user: { email: string | null } }) | null> {
+  async findWeb(token: string): Promise<SessionOfAccount | null> {
     const session = await this.db.session.findUnique({
       where: { webTokenHash: sha256(token) },
-      include: { user: { select: { email: true } } },
+      include: WITH_ACCOUNT,
     });
     return session && !session.revokedAt && session.expiresAt > new Date() ? session : null;
   }

@@ -150,6 +150,38 @@ it("reads a document whose job was never added", async () => {
   );
 }, 60_000);
 
+it("reads a document only after its owner has agreed again, without another upload", async () => {
+  const person = await createUser(db, "agrees-again@example.com");
+  const consent = (withdrawnAt: Date | null) =>
+    owner.consentRecord.updateMany({
+      where: { userId: person.userId, kind: "health_data" },
+      data: { withdrawnAt },
+    });
+  const add = queue.add.bind(queue);
+  vi.spyOn(queue, "add").mockImplementationOnce(async (...job) => {
+    await consent(new Date());
+    return add(...job);
+  });
+  const id = await upload(person);
+  const job = await queue.getJob(`ocr-${id}`);
+  expect(await job?.waitUntilFinished(events, 25_000)).toEqual({
+    ok: false,
+    reason: "account_not_ready",
+  });
+  const read = () =>
+    owner.vaultDocument.findUniqueOrThrow({ where: { id }, include: { stagedExtraction: true } });
+  expect(await read()).toMatchObject({ extractionState: "ocr_pending", stagedExtraction: null });
+
+  await consent(null);
+  const createdAt = new Date(Date.now() - 11 * 60_000);
+  await owner.vaultDocument.update({ where: { id }, data: { createdAt } });
+  await app.get(DocumentSweepService, { strict: false }).run();
+  await vi.waitFor(async () => expect((await read()).extractionState).toBe("review_pending"), {
+    timeout: 50_000,
+    interval: 200,
+  });
+}, 90_000);
+
 it("keeps its jobs in the Redis database that REDIS_URL names", async () => {
   const keysIn = async (db: number) => {
     const other = new IORedis(new URL(`/${db}`, REDIS_URL).href);

@@ -4,10 +4,11 @@
 import { randomUUID } from "node:crypto";
 
 import { presetScopes } from "@familia/consent-engine";
+import { countingVersions } from "@familia/copy";
 import { ConsentScope, ConsentState, Preset } from "@familia/domain";
 import { consent } from "@familia/state-machines";
 import { ConfigService } from "@nestjs/config";
-import { type Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { UserDbService } from "../../src/common/user-db.service";
@@ -94,7 +95,7 @@ async function sendAlert(sender: string, recipient: string): Promise<string> {
 }
 
 describe("functions that run as the owner", () => {
-  it("are open to the listed roles only, and have a fixed search path", async () => {
+  it("are open only to the roles that need them, and have a fixed search path", async () => {
     const functions = await owner.$queryRaw<{ name: string; roles: string[]; config: string[] }[]>`
       SELECT p.proname AS name, p.proconfig AS config, ARRAY(
         SELECT r.rolname::text FROM pg_roles r
@@ -107,6 +108,7 @@ describe("functions that run as the owner", () => {
       ORDER BY p.proname`;
     expect(functions.map(({ name, roles }) => [name, ...roles])).toEqual([
       ["abandoned_uploads", "familia_system"],
+      ["accept_consent", "familia_app", "familia_system"], // sign-up is on the second one
       ["accept_family_invite", "familia_app"],
       ["acknowledge_alert", "familia_app"],
       ["agreed_blood_relatives", "familia_app"],
@@ -130,9 +132,11 @@ describe("functions that run as the owner", () => {
       ["join_requests", "familia_app"],
       ["leave_all_families", "familia_app"],
       ["leave_family", "familia_app"],
+      ["lock_my_account_if_ready", "familia_worker"],
       ["my_families", "familia_app"],
       ["offer_family", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
+      ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],
       ["relatives", "familia_app"],
       ["remove_family_relationship", "familia_app"],
@@ -141,9 +145,149 @@ describe("functions that run as the owner", () => {
       ["set_family_link", "familia_app"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
+      ["withdraw_consent", "familia_app"],
     ]);
     for (const { config } of functions) {
       expect(config).toEqual(["search_path=pg_catalog, pg_temp"]);
+    }
+  });
+});
+
+describe("agreements", () => {
+  const consentsOf = (userId: string) =>
+    owner.consentRecord.findMany({ where: { userId }, orderBy: { acceptedAt: "asc" } });
+  const call = async (tx: Tx, query: Prisma.Sql) =>
+    (await tx.$queryRaw<{ done: boolean }[]>(query))[0]?.done;
+  const accept = (tx: Tx, version = "2", kind = "terms") =>
+    call(tx, Prisma.sql`SELECT app.accept_consent(${kind}, ${version}) AS done`);
+  const withdraw = (tx: Tx, kind = "terms") =>
+    call(tx, Prisma.sql`SELECT app.withdraw_consent(${kind}) AS done`);
+
+  beforeEach(async () => {
+    await owner.consentRecord.deleteMany();
+  });
+
+  it("are saved for the person who gives them, once for each version", async () => {
+    expect(await as(me, (tx) => accept(tx, "1"))).toBe(true);
+    expect(await as(me, (tx) => accept(tx, "1"))).toBe(false);
+    expect(await as(me, (tx) => accept(tx, "2"))).toBe(true);
+    const saved = await consentsOf(me);
+    expect(saved).toMatchObject([
+      { kind: "terms", version: "1", withdrawnAt: null },
+      { kind: "terms", version: "2", withdrawnAt: null },
+    ]);
+    for (const { acceptedAt } of saved) {
+      expect(Math.abs(acceptedAt.getTime() - Date.now())).toBeLessThan(60_000);
+    }
+    expect(await consentsOf(stranger)).toEqual([]);
+  });
+
+  it("are withdrawn for every version of one kind, and stay as history", async () => {
+    await as(me, (tx) => accept(tx, "1"));
+    await as(me, (tx) => accept(tx, "2"));
+    await as(me, (tx) => accept(tx, "1", "health_data"));
+    await as(stranger, (tx) => accept(tx, "1"));
+
+    expect(await as(me, (tx) => withdraw(tx))).toBe(true);
+    const withdrawn = await consentsOf(me);
+    expect(withdrawn.map((c) => [c.kind, c.version, c.withdrawnAt !== null])).toEqual([
+      ["terms", "1", true],
+      ["terms", "2", true],
+      ["health_data", "1", false],
+    ]);
+    expect((await consentsOf(stranger)).map((c) => c.withdrawnAt)).toEqual([null]);
+
+    // A second time changes nothing, and agreeing again is a new entry.
+    expect(await as(me, (tx) => withdraw(tx))).toBe(false);
+    expect(await as(me, (tx) => accept(tx, "2"))).toBe(true);
+    const [first, second, , again] = await consentsOf(me);
+    expect([first, second]).toEqual(withdrawn.slice(0, 2));
+    expect(again).toMatchObject({ kind: "terms", version: "2", withdrawnAt: null });
+  });
+
+  it("are saved once when a person agrees twice at the same moment", async () => {
+    const answers = await Promise.all([1, 2, 3, 4].map(() => as(me, (tx) => accept(tx))));
+    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(await consentsOf(me)).toHaveLength(1);
+  });
+
+  it("cannot be saved for nobody, or for a text that does not exist", async () => {
+    const nobody = new PrismaClient({ datasourceUrl: db.appUrl });
+    try {
+      // Postgres: a column that must have a value got none.
+      await expect(accept(nobody)).rejects.toThrow("23502");
+      expect(await withdraw(nobody)).toBe(false);
+    } finally {
+      await nobody.$disconnect();
+    }
+    await expect(as(me, (tx) => accept(tx, "1", "other"))).rejects.toThrow("ConsentRecord_kind");
+    expect(await owner.consentRecord.count()).toBe(0);
+  });
+
+  it("can be saved by sign-up, for the person it names, but not withdrawn", async () => {
+    const system = new PrismaClient({ datasourceUrl: db.systemUrl });
+    const asMe = <T>(fn: (tx: Tx) => Promise<T>) =>
+      system.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_user_id', ${me}, true)`;
+        return fn(tx);
+      });
+    try {
+      expect(await asMe((tx) => accept(tx))).toBe(true);
+      await expect(asMe((tx) => withdraw(tx))).rejects.toThrow("permission denied for function");
+      expect(await consentsOf(me)).toMatchObject([{ version: "2", withdrawnAt: null }]);
+    } finally {
+      await system.$disconnect();
+    }
+  });
+});
+
+describe("whether an account is ready", () => {
+  // createUser gives everyone these.
+  const { terms, health_data } = countingVersions();
+
+  it("is told to a sender about the recipients of their own alert only", async () => {
+    const recipients = (tx: Tx, alertId: string) =>
+      tx.$queryRaw<{ id: string }[]>`
+        SELECT * FROM app.ready_recipients(${alertId}, ${terms}::text[], ${health_data}::text[])
+          AS id`;
+    const mine = await sendAlert(me, relative);
+    const theirs = await sendAlert(relative, stranger);
+    await as(me, async (tx) => {
+      expect(await recipients(tx, mine)).toEqual([{ id: relative }]);
+      expect(await recipients(tx, theirs)).toEqual([]);
+    });
+    // And only while the sender is ready too.
+    await owner.user.update({ where: { id: me }, data: { restrictedReason: "under_18" } });
+    expect(await as(me, (tx) => recipients(tx, mine))).toEqual([]);
+  });
+
+  it("is told to the worker about the person it works for, and nothing else is", async () => {
+    const worker = new PrismaClient({ datasourceUrl: db.workerUrl });
+    const ready = (userId: string) =>
+      worker.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
+        const [row] = await tx.$queryRaw<{ ready: boolean }[]>`
+          SELECT app.lock_my_account_if_ready(${terms}::text[], ${health_data}::text[]) AS ready`;
+        return row?.ready;
+      });
+    try {
+      await owner.user.update({
+        where: { id: relative },
+        data: { restrictedReason: "country_closed" },
+      });
+      expect([await ready(me), await ready(relative)]).toEqual([true, false]);
+      // Nobody, and someone who does not exist.
+      expect([await ready(""), await ready("no-such-person")]).toEqual([false, false]);
+      for (const table of ["User", "ConsentRecord"]) {
+        await expect(worker.$queryRawUnsafe(`SELECT id FROM "${table}"`)).rejects.toThrow(
+          `permission denied for table ${table}`,
+        );
+      }
+      await expect(
+        worker.$queryRaw`SELECT app.account_state(${me}, ${terms}::text[], ${health_data}::text[])`,
+      ).rejects.toThrow("permission denied for function");
+    } finally {
+      await worker.$disconnect();
     }
   });
 });

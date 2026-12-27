@@ -266,6 +266,64 @@ describe("a document that waits to be read", () => {
     ]);
   });
 
+  describe("of someone whose account is not ready", () => {
+    const withdraw = () =>
+      owner.consentRecord.updateMany({
+        where: { userId: user.userId, kind: "health_data" },
+        data: { withdrawnAt: new Date() },
+      });
+    const agreeAgain = () =>
+      owner.consentRecord.updateMany({
+        where: { userId: user.userId },
+        data: { withdrawnAt: null },
+      });
+    afterEach(agreeAgain);
+
+    it("is left alone however long it takes, and has its turn once it is ready", async () => {
+      const [lost, lastTurn, oldJob] = [
+        await withoutJob(HOUR),
+        await withoutJob(48 * HOUR, { requeueCount: 4, requeuedAt: ago(47 * HOUR) }),
+        await withoutJob(48 * HOUR, { requeueCount: 5, requeuedAt: ago(47 * HOUR) }),
+      ];
+      await addJob(oldJob, 47 * HOUR);
+      const before = await owner.vaultDocument.findMany({ orderBy: { id: "asc" } });
+      await withdraw();
+      expect(await sweep.run()).toEqual(NOTHING);
+      expect(await sweep.run()).toEqual(NOTHING);
+      expect(await owner.vaultDocument.findMany({ orderBy: { id: "asc" } })).toEqual(before);
+      expect(await queue.getJob(`ocr-${lost}`)).toBeUndefined();
+
+      await (await queue.getJob(`ocr-${oldJob}`))?.remove();
+      await owner.vaultDocument.delete({ where: { id: oldJob } });
+      await agreeAgain();
+      expect(await sweep.run()).toEqual({ ...NOTHING, requeued: 2 });
+      expect(await queue.getJob(`ocr-${lastTurn}`)).toBeDefined();
+    });
+
+    it("is not given up if they withdraw while the sweep looks at it", async () => {
+      const id = await withoutJob(48 * HOUR);
+      await addJob(id, 25 * HOUR);
+      const getJob = queue.getJob.bind(queue);
+      vi.spyOn(queue, "getJob").mockImplementationOnce(async (jobId) => {
+        await withdraw();
+        return getJob(jobId);
+      });
+      expect(await sweep.run()).toEqual(NOTHING);
+      expect((await documentOf(id)).extractionState).toBe("ocr_pending");
+    });
+
+    it("does not take the turns of others", async () => {
+      const other = await createUser(db, `${randomUUID()}@example.com`);
+      const { id: _id, ...document } = await documentOf(await withoutJob(HOUR));
+      await owner.vaultDocument.createMany({ data: Array.from({ length: 150 }, () => document) });
+      const { userId, profileId } = other;
+      const id = await withoutJob(HOUR, { userId, profileId });
+      await withdraw();
+      expect(await sweep.run()).toEqual({ ...NOTHING, requeued: 1 });
+      expect(await queue.getJob(`ocr-${id}`)).toBeDefined();
+    });
+  });
+
   it("loses no turn while Redis is down, and is not given up for that", async () => {
     const id = await withoutJob(48 * HOUR);
     const connection = new IORedis("redis://127.0.0.1:23599", {

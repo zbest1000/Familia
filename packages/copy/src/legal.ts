@@ -83,25 +83,34 @@ export const VERSIONS: Record<ConsentKind, Version[]> = {
   family_name_age: [...EARLIER.family_name_age, LEGAL.family_name_age],
 };
 
-/**
- * Which agreements still count. One to an older version does, unless a later version asks
- * again. Leave out the ones that the person has withdrawn.
- */
+/** The versions that still count: an older one does, unless a later version asks again. */
+export function countingVersions(
+  versions: Record<ConsentKind, Version[]> = VERSIONS,
+): Record<ConsentKind, string[]> {
+  const counting = (history: Version[]) => {
+    // Everything from the last version that asks again.
+    const from = history.map(({ asksAgain }) => asksAgain).lastIndexOf(true);
+    return history.slice(Math.max(from, 0)).map(({ version }) => version);
+  };
+  return {
+    terms: counting(versions.terms),
+    health_data: counting(versions.health_data),
+    family_name_age: counting(versions.family_name_age),
+  };
+}
+
+/** Which agreements still count. Leave out the ones that the person has withdrawn. */
 export function currentConsents(
   accepted: { kind: ConsentKind; version: string }[],
   versions: Record<ConsentKind, Version[]> = VERSIONS,
 ): Record<ConsentKind, "current" | "missing"> {
-  const state = (kind: ConsentKind, history: Version[]) => {
-    // Everything from the last version that asks again.
-    const from = history.map(({ asksAgain }) => asksAgain).lastIndexOf(true);
-    const enough = history.slice(Math.max(from, 0)).map(({ version }) => version);
-    const agreed = accepted.some((a) => a.kind === kind && enough.includes(a.version));
-    return agreed ? "current" : "missing";
-  };
+  const counting = countingVersions(versions);
+  const state = (kind: ConsentKind, enough: string[]) =>
+    accepted.some((a) => a.kind === kind && enough.includes(a.version)) ? "current" : "missing";
   return {
-    terms: state("terms", versions.terms),
-    health_data: state("health_data", versions.health_data),
-    family_name_age: state("family_name_age", versions.family_name_age),
+    terms: state("terms", counting.terms),
+    health_data: state("health_data", counting.health_data),
+    family_name_age: state("family_name_age", counting.family_name_age),
   };
 }
 

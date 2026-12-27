@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { t } from "@familia/copy";
+import { countingVersions, t } from "@familia/copy";
 import {
   containsGeneticLanguage,
   type MessageVariantKey,
@@ -59,118 +59,127 @@ export class AlertsService {
   ) {}
 
   async send(dto: CreateAlertDto, meta: ReqMeta) {
-    const { created, rendered, skipped } = await this.db.run(meta.actorUserId, async (tx) => {
-      const { rendered, skipped } = await this.planRecipients(tx, dto, meta);
+    const { created, rendered, skipped, toNotify } = await this.db.run(
+      meta.actorUserId,
+      async (tx) => {
+        const { rendered, skipped } = await this.planRecipients(tx, dto, meta);
 
-      // Of what the sender wrote. Not of the words that each one gets: the sender
-      // can read this row, and would learn what the recipient said about blood.
-      const contentHash = createHash("sha256")
-        .update(
-          JSON.stringify({
+        // Of what the sender wrote. Not of the words that each one gets: the sender
+        // can read this row, and would learn what the recipient said about blood.
+        const contentHash = createHash("sha256")
+          .update(
+            JSON.stringify({
+              type: dto.type,
+              topic: dto.topic,
+              recipients: rendered.map((r) => r.rid),
+            }),
+          )
+          .digest("hex");
+
+        const created = await tx.alert.create({
+          data: {
+            senderUserId: meta.actorUserId,
             type: dto.type,
             topic: dto.topic,
-            recipients: rendered.map((r) => r.rid),
-          }),
-        )
-        .digest("hex");
-
-      const created = await tx.alert.create({
-        data: {
-          senderUserId: meta.actorUserId,
-          type: dto.type,
-          topic: dto.topic,
-          personalNote: dto.personalNote ?? null,
-          disclosureMode: dto.disclosureMode,
-          state: "sent",
-          contentHash,
-          approvedAt: new Date(),
-          sentAt: new Date(),
-        },
-      });
-      for (const r of rendered) {
-        await tx.alertRecipient.create({
-          data: {
-            alertId: created.id,
-            recipientUserId: r.rid,
-            relationshipClass: r.relationshipClass,
-            messageVariantKey: r.variantKey,
-            renderedMessage: r.text,
-            renderedMessageHash: createHash("sha256").update(r.text).digest("hex"),
-            state: "delivered",
-            deliveredAt: new Date(),
+            personalNote: dto.personalNote ?? null,
+            disclosureMode: dto.disclosureMode,
+            state: "sent",
+            contentHash,
+            approvedAt: new Date(),
+            sentAt: new Date(),
           },
         });
-      }
+        for (const r of rendered) {
+          await tx.alertRecipient.create({
+            data: {
+              alertId: created.id,
+              recipientUserId: r.rid,
+              relationshipClass: r.relationshipClass,
+              messageVariantKey: r.variantKey,
+              renderedMessage: r.text,
+              renderedMessageHash: createHash("sha256").update(r.text).digest("hex"),
+              state: "delivered",
+              deliveredAt: new Date(),
+            },
+          });
+        }
 
-      // Audit transitions (drafting → previewing → queued → sent).
-      const transitions: Array<{
-        from: string | null;
-        to: string;
-        evt: AuditEventType;
-      }> = [
-        { from: null, to: "drafting", evt: "alert.created" },
-        { from: "drafting", to: "previewing", evt: "alert.previewed" },
-        { from: "previewing", to: "queued", evt: "alert.approved" },
-        { from: "queued", to: "sent", evt: "alert.sent" },
-      ];
-      for (const tr of transitions) {
-        await this.audit.write(
-          {
-            eventType: tr.evt,
-            subjectId: created.id,
-            actorUserId: meta.actorUserId,
-            targetUserId: meta.actorUserId,
-            fromState: tr.from,
-            toState: tr.to,
-            metadata: { recipientCount: rendered.length, skipped: skipped.length },
-            policyVersion: POLICY_VERSION,
-            requestSource: "api",
-            clientIp: meta.clientIp ?? null,
-          },
-          tx,
-        );
-      }
+        // Audit transitions (drafting → previewing → queued → sent).
+        const transitions: Array<{
+          from: string | null;
+          to: string;
+          evt: AuditEventType;
+        }> = [
+          { from: null, to: "drafting", evt: "alert.created" },
+          { from: "drafting", to: "previewing", evt: "alert.previewed" },
+          { from: "previewing", to: "queued", evt: "alert.approved" },
+          { from: "queued", to: "sent", evt: "alert.sent" },
+        ];
+        for (const tr of transitions) {
+          await this.audit.write(
+            {
+              eventType: tr.evt,
+              subjectId: created.id,
+              actorUserId: meta.actorUserId,
+              targetUserId: meta.actorUserId,
+              fromState: tr.from,
+              toState: tr.to,
+              metadata: { recipientCount: rendered.length, skipped: skipped.length },
+              policyVersion: POLICY_VERSION,
+              requestSource: "api",
+              clientIp: meta.clientIp ?? null,
+            },
+            tx,
+          );
+        }
 
-      // Per-recipient deliver audits.
-      for (const r of rendered) {
-        await this.audit.write(
-          {
-            eventType: "alert.delivered",
-            subjectId: created.id,
-            actorUserId: meta.actorUserId,
-            targetUserId: r.rid,
-            fromState: "queued",
-            toState: "delivered",
-            metadata: {},
-            policyVersion: POLICY_VERSION,
-            requestSource: "api",
-            clientIp: meta.clientIp ?? null,
-          },
-          tx,
-        );
-      }
-      return { created, rendered, skipped };
-    });
+        // Per-recipient deliver audits.
+        for (const r of rendered) {
+          await this.audit.write(
+            {
+              eventType: "alert.delivered",
+              subjectId: created.id,
+              actorUserId: meta.actorUserId,
+              targetUserId: r.rid,
+              fromState: "queued",
+              toState: "delivered",
+              metadata: {},
+              policyVersion: POLICY_VERSION,
+              requestSource: "api",
+              clientIp: meta.clientIp ?? null,
+            },
+            tx,
+          );
+        }
+        const { terms, health_data } = countingVersions();
+        const toNotify = await tx.$queryRaw<{ id: string }[]>`
+        SELECT * FROM app.ready_recipients(
+          ${created.id}, ${terms}::text[], ${health_data}::text[]) AS id`;
+        return { created, rendered, skipped, toNotify };
+      },
+    );
 
     // Zero-content push notifications. The alert is already in each inbox. Not who sent
     // it either: Redis is outside of the database and its access rules.
-    await Promise.all(
-      rendered.map((r) =>
-        enqueueSaved(
-          this.notifier,
-          {
-            name: "alert.delivered",
-            data: {
-              channel: "push",
-              recipientUserId: r.rid,
-              copyKey: "push.alertReceived",
-            },
-            jobId: `alert:${created.id}:${r.rid}`,
+    //
+    // None for someone whose account is not ready. The sender must not learn that, so the
+    // answer below has them like the others, and it does not wait for the queue: with
+    // nobody to notify it would come sooner. enqueueSaved never throws.
+    for (const { id } of toNotify) {
+      void enqueueSaved(
+        this.notifier,
+        {
+          name: "alert.delivered",
+          data: {
+            channel: "push",
+            recipientUserId: id,
+            copyKey: "push.alertReceived",
           },
-          this.log,
-        ),
-      ),
-    );
+          jobId: `alert:${created.id}:${id}`,
+        },
+        this.log,
+      );
+    }
 
     return {
       id: created.id,

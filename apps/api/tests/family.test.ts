@@ -2,7 +2,7 @@
 
 import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../src/common/user-db.service";
 import { AlertsService } from "../src/family/alerts.service";
@@ -126,6 +126,83 @@ it("reports an alert as sent when the push queue is down", async () => {
       recipientUserIds: [relative.userId],
     })
     .expect(201);
+});
+
+describe("a push message about an alert", () => {
+  let third: TestUser;
+  const recipientIds = () => [relative.userId, third.userId];
+
+  beforeAll(async () => {
+    third = await createUser(db, "third@example.com");
+    await owner.familyRelationship.createMany({
+      data: [
+        { userId: sender.userId, relatedUserId: third.userId, type: "cousin" },
+        { userId: third.userId, relatedUserId: sender.userId, type: "cousin" },
+      ],
+    });
+  });
+
+  const withdraw = (user: TestUser) =>
+    owner.consentRecord.updateMany({
+      where: { userId: user.userId, kind: "health_data" },
+      data: { withdrawnAt: new Date() },
+    });
+  const restrict = (user: TestUser) =>
+    owner.user.update({ where: { id: user.userId }, data: { restrictedReason: "under_18" } });
+  afterEach(async () => {
+    await owner.consentRecord.updateMany({ data: { withdrawnAt: null } });
+    await owner.user.updateMany({ data: { restrictedReason: null } });
+  });
+
+  const send = (recipientUserIds: string[]) =>
+    as(sender, "post", "/family/alerts").send({
+      type: "general_health_update",
+      topic: "Checkup",
+      recipientUserIds,
+    });
+  /** Who got one since the last call. */
+  function pushedTo(): string[] {
+    const { mock } = vi.mocked(app.get<Queue>(NOTIFIER_QUEUE_TOKEN, { strict: false }).add);
+    return mock.calls
+      .splice(0)
+      .map(([, data]) => data.recipientUserId as string)
+      .sort();
+  }
+  beforeEach(() => void pushedTo());
+
+  it.each([
+    ["withdrew", withdraw],
+    ["is restricted", restrict],
+  ])("goes to nobody who %s, and the sender can't tell", async (_, change) => {
+    const ready = await send(recipientIds()).expect(201);
+    expect(pushedTo()).toEqual(recipientIds().sort());
+    await change(third);
+    const notReady = await send(recipientIds()).expect(201);
+    expect(pushedTo()).toEqual([relative.userId]);
+
+    // The same answer, the same list and the same activity, apart from IDs and times.
+    const shape = (body: object) => ({ ...body, id: "", sentAt: "" });
+    expect(shape(notReady.body)).toEqual(shape(ready.body));
+    const { body: sent } = await as(sender, "get", "/family/alerts").expect(200);
+    const listed = (id: string) => sent.find((alert: { id: string }) => alert.id === id);
+    const { id: _a, sentAt: _b, createdAt: _c, ...before } = listed(ready.body.id);
+    expect(listed(notReady.body.id)).toMatchObject(before);
+    const audit = async (subjectId: string) =>
+      (await owner.auditEntry.findMany({ where: { subjectId } }))
+        .map(({ eventType, metadata }) => JSON.stringify([eventType, metadata]))
+        .sort();
+    expect(await audit(notReady.body.id)).toEqual(await audit(ready.body.id));
+  });
+
+  it("does not make the sender wait, which would show that there is one", async () => {
+    const queue = app.get<Queue>(NOTIFIER_QUEUE_TOKEN, { strict: false });
+    // As while Redis is down.
+    vi.mocked(queue.add).mockReturnValue(new Promise(() => {}));
+    const start = Date.now();
+    await send([third.userId]).expect(201);
+    expect(Date.now() - start).toBeLessThan(2_000);
+    expect(pushedTo()).toEqual([third.userId]);
+  });
 });
 
 it("links two people who accept an invite, and unlinks both when one of them leaves", async () => {
