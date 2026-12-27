@@ -2,7 +2,7 @@ import { ConfigService } from "@nestjs/config";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { UserDbService } from "../src/common/user-db.service";
+import { type ReadTx, UserDbService } from "../src/common/user-db.service";
 import { ConsentService } from "../src/consent/consent.service";
 import { ConditionsService } from "../src/health-records/conditions.service";
 
@@ -141,4 +141,34 @@ it("only writes for an account that is ready, and tells what is missing", async 
 
 it("gives no way to reach its client", () => {
   expect(Reflect.ownKeys(userDb)).toEqual([]);
+});
+
+// `read` takes no lock and checks no state, so nothing may be saved through it.
+it("saves nothing in `read` but audit entries", async () => {
+  const entry = { eventType: "test", subjectId: "x", policyVersion: "x", requestSource: "test" };
+  const mine = { ...entry, metadata: {}, actorUserId: a.userId, targetUserId: a.userId };
+  await userDb.read(a.userId, async (tx) => {
+    expect(await tx.$queryRaw`SELECT count(*)::int AS n FROM "Condition"`).toEqual([{ n: 1 }]);
+    await tx.auditEntry.createMany({ data: mine });
+    // Also after an entry, and more than one query.
+    expect(await tx.$queryRaw`SELECT ${a.userId} AS id`).toEqual([{ id: a.userId }]);
+    await tx.auditEntry.createMany({ data: mine });
+  });
+  expect(await owner.auditEntry.count({ where: entry })).toBe(2);
+
+  const writes: ((tx: ReadTx) => Promise<unknown>)[] = [
+    (tx) => tx.$queryRaw`UPDATE "Condition" SET name = 'Changed' RETURNING id`,
+    // A function that runs as the owner of the tables.
+    (tx) => tx.$queryRaw`SELECT app.withdraw_consent('health_data')`,
+    async (tx) => {
+      await tx.auditEntry.createMany({ data: mine });
+      await tx.$queryRaw`UPDATE "Condition" SET name = 'Changed' RETURNING id`;
+    },
+  ];
+  for (const write of writes) {
+    await expect(userDb.read(a.userId, write)).rejects.toThrow("read-only transaction");
+  }
+  expect(await owner.condition.count({ where: { name: "Changed" } })).toBe(0);
+  const withdrawn = { userId: a.userId, withdrawnAt: { not: null } };
+  expect(await owner.consentRecord.count({ where: withdrawn })).toBe(0);
 });

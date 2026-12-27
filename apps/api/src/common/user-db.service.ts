@@ -16,7 +16,9 @@ export type ReadTx = {
     Tx[M],
     Extract<keyof Tx[M], `find${string}` | "count" | "aggregate" | "groupBy">
   >;
-} & Pick<Tx, "$queryRaw"> & { auditEntry: Pick<Tx["auditEntry"], "createMany"> };
+} & {
+  $queryRaw<T>(query: TemplateStringsArray, ...values: unknown[]): Promise<T>;
+} & { auditEntry: Pick<Tx["auditEntry"], "createMany"> };
 
 /**
  * All database access for a signed-in user.
@@ -28,7 +30,8 @@ export type ReadTx = {
  *
  * - `run` saves. It refuses with 403 `account_not_ready` unless the account is
  *   ready, also if that ended after AuthGuard let the request in.
- * - `read` only reads, for which AuthGuard's check is enough.
+ * - `read` only reads, for which AuthGuard's check is enough. It can add audit entries, and
+ *   the database refuses raw SQL that saves something.
  * - `runForAnyAccount` checks nothing. account-state.test.ts lists its uses.
  *
  * Keep `fn` short: it holds a connection. Call file storage, queues and email
@@ -62,7 +65,7 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
   }
 
   read<T>(userId: string, fn: (tx: ReadTx) => Promise<T>): Promise<T> {
-    return this.runForAnyAccount(userId, fn);
+    return this.runForAnyAccount(userId, (tx) => fn(readOnly(tx)));
   }
 
   async runForAnyAccount<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -86,4 +89,26 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.#client.$disconnect();
   }
+}
+
+/**
+ * `tx` with a `$queryRaw` that can't save. The types keep out all other ways. The whole
+ * transaction can't be read-only, because reads add audit entries. So it is read-only from
+ * a savepoint until that is released. Run one raw query at a time.
+ */
+function readOnly(tx: Tx): ReadTx {
+  const $queryRaw: ReadTx["$queryRaw"] = async <T>(
+    query: TemplateStringsArray,
+    ...values: unknown[]
+  ) => {
+    await tx.$executeRaw`SAVEPOINT raw_read`;
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    // If it fails, so does the whole transaction.
+    const rows = await tx.$queryRaw<T>(query, ...values);
+    await tx.$executeRaw`RELEASE SAVEPOINT raw_read`;
+    return rows;
+  };
+  return new Proxy<ReadTx>(tx, {
+    get: (target, key) => (key === "$queryRaw" ? $queryRaw : Reflect.get(target, key)),
+  });
 }

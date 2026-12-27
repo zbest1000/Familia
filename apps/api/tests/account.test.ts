@@ -67,8 +67,11 @@ const send = (me: Person, method: Method, path: string, body?: object) =>
 const setUp = (me: Person, changes: object = {}) =>
   send(me, "post", "/account/setup", { ...SETUP, ...changes });
 const change = (me: Person, body: object) => send(me, "patch", "/account", body);
-const agree = (me: Person, kind: string, version = LEGAL.terms.version) =>
-  send(me, "post", "/account/consents", { kind, version });
+const agree = (
+  me: Person,
+  kind: keyof typeof LEGAL | "marketing",
+  version = LEGAL[kind === "marketing" ? "terms" : kind].version,
+) => send(me, "post", "/account/consents", { kind, version });
 const withdraw = (me: Person) => send(me, "delete", "/account/consents/health_data");
 const stateOf = async (me: Person) =>
   (await send(me, "get", "/users/me").expect(200)).body.accountState as string;
@@ -329,8 +332,8 @@ describe("agreements", () => {
 
   it("are not taken for families, which are not there yet, or for anything else", async () => {
     const me = await person();
-    for (const kind of ["family_name_age", "marketing"]) {
-      await agree(me, kind, LEGAL.family_name_age.version).expect(400);
+    for (const kind of ["family_name_age", "marketing"] as const) {
+      await agree(me, kind).expect(400);
     }
     await send(me, "delete", "/account/consents/terms").expect(404);
     expect((await stored(me)).consentRecords).toHaveLength(2);

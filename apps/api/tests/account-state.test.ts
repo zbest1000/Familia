@@ -523,40 +523,40 @@ it("does not say why an account is restricted", async () => {
 
 // The document worker, the sweep and alerts ask the database, and the API asks stateOf().
 it("is the same in the database and in the API, in every combination", async () => {
-  const now = LEGAL.terms.version;
-  expect(LEGAL.health_data.version).toBe(now);
-  // Of three versions, each never agreed to, agreed to, or withdrawn.
+  // Of three versions of a text, each never agreed to, agreed to, or withdrawn.
   const [never, open, withdrawn] = [[], [null], [new Date()]];
   const each = [never, open, withdrawn];
-  const agreements = each.flatMap((first) =>
-    each.flatMap((second) =>
-      each.map((third) => [
-        ...first.map((withdrawnAt) => ({ version: "2026-01-01", withdrawnAt })),
-        ...second.map((withdrawnAt) => ({ version: "2026-01-02", withdrawnAt })),
-        ...third.map((withdrawnAt) => ({ version: now, withdrawnAt })),
-      ]),
+  const agreementsTo = (now: string) => [
+    ...each.flatMap((first) =>
+      each.flatMap((second) =>
+        each.map((third) => [
+          ...first.map((withdrawnAt) => ({ version: "2026-01-01", withdrawnAt })),
+          ...second.map((withdrawnAt) => ({ version: "2026-01-02", withdrawnAt })),
+          ...third.map((withdrawnAt) => ({ version: now, withdrawnAt })),
+        ]),
+      ),
     ),
-  );
-  // Withdrawn, and then agreed to again.
-  agreements.push([
-    { version: now, withdrawnAt: new Date() },
-    { version: now, withdrawnAt: null },
-  ]);
+    // Withdrawn, and then agreed to again.
+    [
+      { version: now, withdrawnAt: new Date() },
+      { version: now, withdrawnAt: null },
+    ],
+  ];
 
   const users: Prisma.UserCreateManyInput[] = [];
   const consents: Prisma.ConsentRecordCreateManyInput[] = [];
   for (const restrictedReason of [null, "under_18", "country_closed"]) {
     for (const dateOfBirth of [null, new Date("1980-02-03")]) {
       for (const country of [null, "US"]) {
-        for (const terms of agreements) {
-          for (const health of agreements) {
+        for (const terms of agreementsTo(LEGAL.terms.version)) {
+          for (const health of agreementsTo(LEGAL.health_data.version)) {
             const id = randomUUID();
             users.push({ id, firstName: "Parity", restrictedReason, dateOfBirth, country });
             consents.push(
               ...terms.map((record) => ({ ...record, userId: id, kind: "terms" })),
               ...health.map((record) => ({ ...record, userId: id, kind: "health_data" })),
               // Never counts, whatever else there is.
-              { userId: id, kind: "family_name_age", version: now },
+              { userId: id, kind: "family_name_age", version: LEGAL.family_name_age.version },
             );
           }
         }
@@ -573,13 +573,17 @@ it("is the same in the database and in the API, in every combination", async () 
   });
   expect(read).toHaveLength(3 * 2 * 2 * 28 * 28);
 
-  const history = [
+  const history = (now: string) => [
     { version: "2026-01-01", asksAgain: true },
     { version: "2026-01-02", asksAgain: true },
     { version: now, asksAgain: false },
   ];
   // The first has ended, and the second still counts beside the newest.
-  const madeUp = { ...VERSIONS, terms: history, health_data: history };
+  const madeUp = {
+    ...VERSIONS,
+    terms: history(LEGAL.terms.version),
+    health_data: history(LEGAL.health_data.version),
+  };
   for (const versions of [VERSIONS, madeUp]) {
     const { terms, health_data } = countingVersions(versions);
     const answers = await owner.$queryRaw<{ id: string; state: string }[]>`
