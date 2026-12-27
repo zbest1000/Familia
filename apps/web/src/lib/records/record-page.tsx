@@ -1,6 +1,7 @@
 "use client";
 
 import { type CopyKey, t } from "@familia/copy";
+import { isSensitive } from "@familia/domain";
 import { changedSince, isNotFound, mayHaveWorked } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -25,7 +26,6 @@ import { formOf, problemOf } from "@/lib/records/form";
 import {
   draftKey,
   editPage,
-  isSensitive,
   label,
   listPage,
   type RecordKind,

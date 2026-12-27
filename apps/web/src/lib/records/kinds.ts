@@ -60,9 +60,6 @@ export function visitTimeOf(record: object, field: "startTime" | "endTime"): Vis
   return { time, precision };
 }
 
-/** Highly sensitive ones, which only come from elsewhere, are hidden in the same way. */
-export const isSensitive = ({ sensitivity }: { sensitivity: string }) => sensitivity !== "standard";
-
 /**
  * Which part of its list it belongs to. Something that a person has or takes counts as current
  * if nobody knows, with a mark, so that it isn't overlooked. But nobody can say of a vaccine

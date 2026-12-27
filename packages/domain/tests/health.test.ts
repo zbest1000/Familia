@@ -6,9 +6,11 @@ import {
   Immunization,
   PartialDate,
   RECORD_LAYER,
+  SensitivityTier,
   isCurrent,
   isDenied,
   isPartialDateValue,
+  isSensitive,
   recordMarks,
 } from "../src/index.js";
 
@@ -91,6 +93,13 @@ describe("RECORD_LAYER", () => {
     const journal = Object.entries(RECORD_LAYER).filter(([, layer]) => layer === "daily_journal");
     expect(journal.map(([model]) => model)).toEqual(["CheckIn", "WearableSample"]);
   });
+});
+
+it("counts everything as sensitive that is not marked as standard", () => {
+  expect(SensitivityTier.options.filter((sensitivity) => isSensitive({ sensitivity }))).toEqual([
+    "sensitive",
+    "highly_sensitive",
+  ]);
 });
 
 it("treats only a refuted or withdrawn record as denied", () => {

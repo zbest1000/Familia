@@ -3,6 +3,7 @@
 // The questions of each screen. None saves anything: they only change the draft.
 
 import { type CopyKey, t } from "@familia/copy";
+import { isSensitive } from "@familia/domain";
 import { Text } from "@familia/ui-web";
 import { type ReactNode, useState } from "react";
 
@@ -32,7 +33,7 @@ import {
 } from "@/lib/health/form";
 import { type AnsweringKind, isTheirs, STATEMENT_OF, useHealth } from "@/lib/health/use-health";
 import { NO_DATE } from "@/lib/records/dates";
-import { isSensitive, label, type SavedRecord } from "@/lib/records/kinds";
+import { label, type SavedRecord } from "@/lib/records/kinds";
 import { PartialDate } from "@/lib/records/partial-date";
 import { nameOf } from "@/lib/records/show";
 

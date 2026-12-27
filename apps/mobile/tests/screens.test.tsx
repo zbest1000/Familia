@@ -1,4 +1,4 @@
-import { Alert, Linking } from "react-native";
+import { Alert, AppState, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,7 @@ const medication = {
   name: "Levothyroxine",
   status: "active",
   source: "manual",
+  sensitivity: "standard",
   doseText: null,
   doseValue: null,
   doseUnit: null,
@@ -100,6 +101,80 @@ describe("the home screen", () => {
     api.listMedications.mockResolvedValue([coded]);
     await show(<HomeScreen />);
     expect(words()).toContain("Levothyroxine  ·  10 mg · oral");
+  });
+
+  it("only counts sensitive ones, and says nothing else of them", async () => {
+    const hidden = (id: string, name: string, sensitivity: string) => ({
+      ...medication,
+      ...{ id, name, sensitivity, source: "fhir_import", status: "unknown", doseText: "3 drops" },
+    });
+    const sensitive = [
+      hidden("2", "Secretol", "sensitive"),
+      hidden("3", "Hiddenine", "highly_sensitive"),
+    ];
+    api.listMedications.mockResolvedValue([...sensitive, medication]);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Current medications (3)");
+    expect(words()).toContain("Levothyroxine");
+    expect(words()).toContain("And 2 more on the website.");
+    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|status/i);
+    // Nor that they are sensitive.
+    expect(words()).not.toMatch(/sensitive/i);
+    await act(async () => shown.unmount());
+
+    api.listMedications.mockResolvedValue(sensitive);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Current medications (2)");
+    expect(words()).toContain("You can see your medications on the website.");
+    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|None yet/);
+  });
+
+  it("names five, and says how many more there are", async () => {
+    const some = (count: number) =>
+      Array.from({ length: count }, (_, n) => ({ ...medication, id: `${n}`, name: `Med ${n}.` }));
+    api.listMedications.mockResolvedValue(some(7));
+    await show(<HomeScreen />);
+    expect(words().match(/Med \d\./g)).toHaveLength(5);
+    expect(words()).toContain("And 2 more on the website.");
+    await act(async () => shown.unmount());
+    api.listMedications.mockResolvedValue(some(5));
+    await show(<HomeScreen />);
+    expect(words().match(/Med \d\./g)).toHaveLength(5);
+    expect(words()).not.toMatch(/more on the website/);
+  });
+
+  it("asks again when the app comes back to the front, and keeps what it has if that fails", async () => {
+    let hear = (_: string) => {};
+    const stop = vi.fn();
+    vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: typeof hear) => {
+      hear = fn;
+      return { remove: stop };
+    }) as never);
+    const comeBack = () =>
+      act(async () => {
+        hear("background");
+        hear("active");
+      });
+    await show(<HomeScreen />);
+    // Changed on the website meanwhile.
+    api.listMedications.mockResolvedValue([{ ...medication, name: "Metformin" }]);
+    await comeBack();
+    expect(words()).toContain("Metformin");
+    expect(words()).not.toContain("Levothyroxine");
+    api.listMedications.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).toContain("Metformin");
+    expect(words()).not.toContain("We couldn't load your data.");
+    // An old answer that is late replaces nothing.
+    let late = (_: unknown[]) => {};
+    api.listMedications.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+    await comeBack();
+    api.listMedications.mockResolvedValue([]);
+    await comeBack();
+    await act(async () => late([medication]));
+    expect(words()).toContain("Current medications (0)");
+    await act(async () => shown.unmount());
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it("says that there are none only when that is so", async () => {

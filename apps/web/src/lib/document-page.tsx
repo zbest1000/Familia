@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { isSensitive } from "@familia/domain";
 import { isNotFound, mayHaveWorked, type StoredDocument } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { DOCUMENTS, fileOf, kindOf, readingOf } from "@/lib/documents";
 import { LoadFailed } from "@/lib/load-failed";
-import { isSensitive } from "@/lib/records/kinds";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { whyFailed } from "@/lib/why-failed";
@@ -109,7 +109,7 @@ function Known({ name, children }: { name: CopyKey; children: ReactNode }) {
 
 /** Whether lists hide its title. One about mental health is always sensitive. */
 function Sensitivity({
-  document: { id, sensitivity },
+  document,
   onChange,
 }: {
   document: StoredDocument;
@@ -119,7 +119,8 @@ function Sensitivity({
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
-  const isHidden = sensitivity !== "standard";
+  const { id, sensitivity } = document;
+  const isHidden = isSensitive(document);
 
   async function onSwitch() {
     const opener = document.activeElement;

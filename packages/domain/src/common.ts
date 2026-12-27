@@ -45,5 +45,12 @@ export type RecordSource = z.infer<typeof RecordSource>;
 export const SensitivityTier = z.enum(["standard", "sensitive", "highly_sensitive"]);
 export type SensitivityTier = z.infer<typeof SensitivityTier>;
 
+/**
+ * Whether what a record or a document says is shown only on its own page. Highly sensitive
+ * ones, which only come from elsewhere, are hidden in the same way.
+ */
+export const isSensitive = ({ sensitivity }: { sensitivity: string }): boolean =>
+  sensitivity !== "standard";
+
 export const Confidence = z.number().min(0).max(1);
 export type Confidence = z.infer<typeof Confidence>;

@@ -51,7 +51,9 @@ let offline: boolean;
 let nextMe: (() => Response | Promise<Response>) | undefined;
 let got: string[];
 let shown: ReactTestRenderer;
-let hear: (state: string) => void;
+/** Who hears that the app goes away or comes back. */
+const hearing = new Set<(state: string) => void>();
+const hear = (now: string) => hearing.forEach((heard) => heard(now));
 const stopHearing = vi.fn();
 const said = vi.spyOn(Alert, "alert");
 const open = vi.spyOn(Linking, "openURL");
@@ -70,9 +72,10 @@ beforeEach(() => {
   kept.clear();
   kept.set("familia.accessToken", "secret-token");
   kept.set("familia.refreshToken", "secret-refresh");
+  hearing.clear();
   vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, heard: typeof hear) => {
-    hear = heard;
-    return { remove: stopHearing };
+    hearing.add(heard);
+    return { remove: () => (hearing.delete(heard), stopHearing()) };
   }) as never);
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
@@ -85,7 +88,8 @@ beforeEach(() => {
     }
     if (path === "/auth/signout") return new Response(null, { status: 204 });
     if (state !== "ready") return json(403, { error: "account_not_ready", state });
-    return json(200, [{ id: "1", name: "Levothyroxine", status: "active", source: "manual" }]);
+    const about = { status: "active", source: "manual", sensitivity: "standard" };
+    return json(200, [{ id: "1", name: "Levothyroxine", ...about }]);
   });
 });
 afterEach(async () => {
@@ -260,15 +264,17 @@ it("an older answer doesn't replace a newer one", async () => {
   expect(words()).toContain("Levothyroxine");
 });
 
-it("coming back changes nothing for a finished account, also without a connection", async () => {
+it("coming back asks again for a finished account, and changes nothing without a connection", async () => {
   await start();
   const before = got.length;
   await comeBack();
   offline = true;
   await comeBack();
   expect(words()).toContain("Levothyroxine");
-  // Only the question about the account: the screens were not opened again.
-  expect(new Set(got.slice(before))).toEqual(new Set(["GET /users/me"]));
+  // The medicines may have been changed on the website.
+  expect(new Set(got.slice(before))).toEqual(
+    new Set(["GET /users/me", "GET /health/medications"]),
+  );
 });
 
 it("says so when the account can't be asked for at the start, and each time after", async () => {

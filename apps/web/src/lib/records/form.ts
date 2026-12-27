@@ -1,7 +1,7 @@
 // The form for a record: what stands in it, what is wrong with it, and what is sent.
 
 import { doseOf, t } from "@familia/copy";
-import { type PartialDate, sensitiveWords } from "@familia/domain";
+import { isSensitive, type PartialDate, sensitiveWords } from "@familia/domain";
 
 import { type FieldProblem, findProblem } from "@/lib/field";
 import {
@@ -21,7 +21,6 @@ import {
 } from "@/lib/records/dates";
 import { RECORD_FIELDS } from "@/lib/records/fields";
 import {
-  isSensitive,
   type RecordKind,
   type SavedRecord,
   textOf,

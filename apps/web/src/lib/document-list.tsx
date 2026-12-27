@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { TEXT_LIMITS } from "@familia/domain";
+import { isSensitive, TEXT_LIMITS } from "@familia/domain";
 import { isTooLarge, MAX_DOCUMENT_BYTES, type StoredDocument } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -24,7 +24,6 @@ import {
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
-import { isSensitive } from "@/lib/records/kinds";
 import { SensitiveSwitch } from "@/lib/records/sensitive-switch";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";

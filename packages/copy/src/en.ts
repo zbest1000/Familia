@@ -83,6 +83,8 @@ export const en = {
   "home.openFamily": "Open Family",
   "home.alerts": "Family alerts",
   "home.alertsOnPhone": "You can see your alerts on the website.",
+  "home.moreMedicationsOnPhone": "And {count} more on the website.",
+  "home.medicationsOnPhone": "You can see your medications on the website.",
   "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
   "home.checkInOnPhone": "You can do your check-in on the website.",
 

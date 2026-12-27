@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { isSensitive } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -10,7 +11,6 @@ import { useDates } from "@/lib/dates";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import {
-  isSensitive,
   label,
   newPage,
   partOf,
