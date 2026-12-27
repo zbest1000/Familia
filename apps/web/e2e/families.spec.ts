@@ -638,7 +638,7 @@ test("a family can be created in the step after signing up", async ({ page }) =>
 
 test("the step after signing up knows the family that was created there", async ({ page }) => {
   await signUp(page, "created-before@example.com");
-  await page.goto("/setup/family?next=%2Frecords");
+  await page.goto(`/setup/family?next=${encodeURIComponent("/records")}`);
   await button(page, "Create a family").click();
   await page.getByLabel("Name of the family").fill("Only once");
   await settled(page);

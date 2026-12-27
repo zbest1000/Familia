@@ -109,7 +109,7 @@ function Known({ name, children }: { name: CopyKey; children: ReactNode }) {
 
 /** Whether lists hide its title. One about mental health is always sensitive. */
 function Sensitivity({
-  document,
+  document: about,
   onChange,
 }: {
   document: StoredDocument;
@@ -119,8 +119,8 @@ function Sensitivity({
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
-  const { id, sensitivity } = document;
-  const isHidden = isSensitive(document);
+  const { id, sensitivity } = about;
+  const isHidden = isSensitive(about);
 
   async function onSwitch() {
     const opener = document.activeElement;

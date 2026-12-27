@@ -38,7 +38,7 @@ import type { AllDetails, Details } from "@/lib/details-form";
 export type Ended =
   | { why: "over" | "exists" | "adults_only" | "country_closed" }
   /** There is no sign-up any more, but they are signed in: perhaps it has just worked. */
-  | { why: "signedIn"; email: string }
+  | { why: "signedIn"; email: string | null }
   /** All tabs share one sign-up, and another one confirmed another address. */
   | { why: "replaced"; email: string };
 
@@ -289,7 +289,7 @@ function CannotGoOn({ ended }: { ended: Ended }) {
   if (ended.why === "signedIn") {
     return page(
       t("en", "signup.signedIn.title"),
-      [t("en", "signup.signedIn", { email: ended.email })],
+      ended.email ? [t("en", "signup.signedIn", { email: ended.email })] : [],
       <div className="flex flex-wrap items-start gap-3">
         <a href={afterAccount(next, familyEnabled)} className={MAIN_LINK}>
           {t("en", "signup.signedIn.goOn")}

@@ -125,7 +125,7 @@ describe("the home screen", () => {
     api.listMedications.mockResolvedValue(sensitive);
     await show(<HomeScreen />);
     expect(words()).toContain("Current medications (2)");
-    expect(words()).toContain("You can see your medications on the website.");
+    expect(words()).toContain("Your medications are on the website.");
     expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|None yet/);
   });
 

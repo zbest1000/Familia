@@ -140,16 +140,19 @@ test.describe("off", () => {
   });
 
   test("the family step leads on to the health questions, and keeps the way", async ({ page }) => {
+    const next = (to: string) => (to ? `?next=${encodeURIComponent(to)}` : "");
     const ways = [
-      ["/setup/family", "/setup/health/1"],
-      ["/setup/family?next=%2Faudit", "/setup/health/1?next=%2Faudit"],
-      ["/setup/family?a=b&next=%2Frecords%3Fa%3Db", "/setup/health/1?next=%2Frecords%3Fa%3Db"],
+      ["", ""],
+      ["/audit", "/audit"],
+      ["/records?a=b", "/records?a=b"],
       // Not to what isn't there, not round in a circle, and not to another site.
-      ["/setup/family?next=%2Fjoin", "/setup/health/1"],
-      ["/setup/family?next=%2Fsetup%2Ffamily", "/setup/health/1"],
-      ["/setup/family?next=%2F%2Fevil.example", "/setup/health/1"],
+      ["/join", ""],
+      ["/setup/family", ""],
+      ["//evil.example", ""],
     ] as const;
-    for (const [path, to] of ways) {
+    for (const [wanted, then] of ways) {
+      const path = `/setup/family${next(wanted)}`;
+      const to = `/setup/health/1${next(then)}`;
       const headers = { "x-familia-query": "next=%2Finbox" };
       const res = await page.request.get(path, { maxRedirects: 0, headers });
       expect(res.status(), path).toBe(307);
