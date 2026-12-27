@@ -29,13 +29,16 @@ function row<T extends { state: string; at?: string }>(
   answer: T | undefined,
   words: (answered: Extract<T, { state: "answered" }>) => string,
   dates: Dates,
+  unknown: CopyKey = "health.dontKnow",
 ): Row {
   if (!answer) return { label, value: null };
   const { state, at } = answer;
   const value =
-    state === "unknown" || state === "declined"
-      ? said(state)
-      : words(answer as Extract<T, { state: "answered" }>);
+    state === "unknown"
+      ? t("en", unknown)
+      : state === "declined"
+        ? said(state)
+        : words(answer as Extract<T, { state: "answered" }>);
   return { label, value, ...(at && { about: answeredOn(at, dates) }) };
 }
 
@@ -126,12 +129,14 @@ export function cancerRows({ hadCancer, riskGene }: HealthAnswers, dates: Dates)
     ),
     row(
       "health.gene.question",
+      // Its own words: they chose "I don't know, or I had no test".
       riskGene,
       ({ value: { has, which } }) => {
         if (!has) return t("en", "health.gene.no");
         return withWhich("health.gene.yes", typeof which === "string" ? said(which) : which?.name);
       },
       dates,
+      "health.gene.unknown",
     ),
   ];
 }

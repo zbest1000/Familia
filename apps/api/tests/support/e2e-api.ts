@@ -136,7 +136,18 @@ async function main(): Promise<void> {
           where: { email },
           include: { ownedProfiles: true },
         });
-        const where = { where: { profileId: user.ownedProfiles[0]?.id ?? "" } };
+        const profileId = user.ownedProfiles[0]?.id ?? "";
+        const where = { where: { profileId } };
+        // `answers`: as from elsewhere, past what the API checks.
+        const written = url.searchParams.get("answers");
+        if (written) {
+          const answers = JSON.parse(written) as object;
+          await owner.healthProfile.upsert({
+            ...where,
+            create: { profileId, answers },
+            update: { answers },
+          });
+        }
         const row = await owner.healthProfile.findUnique(where);
         return JSON.stringify({
           sexAtBirth: user.sexAtBirth,

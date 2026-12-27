@@ -73,15 +73,19 @@ const typedOf = (detail: number | NoValue | undefined): Typed =>
 
 // ─── Height and weight ────────────────────────────────────────────────────
 
+/** To so many decimals. By its digits, because 171.45 is a little less inside a computer. */
+const rounded = (value: number, decimals: number): number =>
+  Number(`${Math.round(Number(`${Number(value.toPrecision(12))}e${decimals}`))}e-${decimals}`);
+
 /** As it was typed, or with one decimal if it came from elsewhere with more than anyone types. */
 const plain = (value: number): string =>
-  String(Number(value.toFixed(2)) === value ? value : Number(value.toFixed(1)));
+  String(rounded(value, 2) === value ? value : rounded(value, 1));
 
 /** "70.5" inches as 5 feet and 10.5 inches. */
 function feetOf(inches: number): { feet: string; inches: string } {
   const whole = Number(plain(inches));
   const feet = Math.floor(whole / 12);
-  return { feet: String(feet), inches: plain(Number((whole - feet * 12).toFixed(2))) };
+  return { feet: String(feet), inches: plain(rounded(whole - feet * 12, 2)) };
 }
 
 const fieldsOf = (value: number, unit: MeasureUnit) => {
@@ -104,7 +108,7 @@ function valueOf({ unit, a, b }: MeasureForm): number | null {
   const feet = a.trim() ? numberIn(a) : 0;
   const inches = b.trim() ? numberIn(b) : 0;
   if (feet === null || inches === null || !Number.isInteger(feet)) return null;
-  return Number((feet * 12 + inches).toFixed(2));
+  return rounded(feet * 12 + inches, 2);
 }
 
 const isEmpty = ({ a, b }: MeasureForm) => !a.trim() && !b.trim();
@@ -118,7 +122,7 @@ export function shownIn(form: MeasureForm, unit: MeasureUnit): { a: string; b: s
   const value = valueOf(form);
   if (value === null) return { a: form.a, b: form.b };
   // One decimal is as much as anyone wants to read.
-  const other = Number(inUnit({ value, unit: form.unit } as never, unit as never).toFixed(1));
+  const other = rounded(inUnit({ value, unit: form.unit } as never, unit as never), 1);
   return fieldsOf(other, unit);
 }
 

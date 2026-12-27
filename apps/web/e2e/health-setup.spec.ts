@@ -187,7 +187,7 @@ test("finishing later goes on in another browser, and then with the skipped ones
   page,
   browser,
 }) => {
-  const email = "later@example.com";
+  const email = "finishes-later@example.com";
   await signUp(page, email);
   await open(page, 1);
   await press(page, "Skip");
@@ -375,6 +375,41 @@ test("a height is saved as it was typed, whatever unit is looked at", async ({ p
   });
   await page.goto("/me/health");
   await expect(page.getByText("171.5 cm")).toBeVisible();
+});
+
+test("another unit is rounded as people do, and one from elsewhere is never saved again", async ({
+  page,
+}) => {
+  const email = "imported-height@example.com";
+  await signUp(page, email);
+  await open(page, 1);
+  const height = group(page, "Height");
+  await height.getByLabel("Feet").fill("5");
+  await height.getByLabel("Inches").fill("7.5");
+  await button(height, "Use centimeters").click();
+  await expect(height.getByLabel("Centimeters")).toHaveValue("171.5"); // 171.45
+  await press(page, "Skip");
+  await at(page, 2);
+
+  // More digits than the API takes from a person, and a day without a time.
+  const heightCm = {
+    state: "answered",
+    value: 111.506,
+    typed: { value: 111.506, unit: "cm" },
+    at: "2020-02-03",
+  };
+  await control("health", email, { answers: JSON.stringify({ heightCm }) });
+  await page.goto("/me/health");
+  await expect(page.getByText("111.5 cm")).toBeVisible();
+  await expect(page.getByText("Answered on February 3, 2020")).toBeVisible();
+  await open(page, 1);
+  await expect(height.getByLabel("Centimeters")).toHaveValue("111.5");
+  await group(page, "Weight").getByLabel("I don't know").check();
+  await press(page, "Continue");
+  await at(page, 2);
+  const { answers } = await inDatabase(email);
+  expect(answers.heightCm).toEqual(heightCm);
+  expect(answers.weightKg).toMatchObject({ state: "unknown" });
 });
 
 test("the three ways to say nothing are kept apart, and an answer can be taken back", async ({
@@ -756,6 +791,15 @@ test("in Me, cancer, genes and relatives are hidden until they are asked for", a
   const relatives = page.getByRole("region", { name: "Parents, siblings and children" });
   await button(relatives, /^Show/).click();
   await expect(relatives).toContainText("Father: Colorectal cancer");
+
+  // In the words that they chose.
+  await button(cancer, "Show: Cancer and genes").click();
+  await button(cancer, "Change: Cancer and genes").click();
+  await settled(page);
+  await cancer.getByLabel("I don't know, or I had no test").check();
+  await button(cancer, "Save").click();
+  await expect(cancer).toContainText("I don't know, or I had no test");
+  await expect(cancer.getByRole("radio")).toHaveCount(0);
 });
 
 test("someone from before isn't sent to the questions, and finds them on Home", async ({
@@ -882,7 +926,7 @@ test("the controls are large enough, readable, and fit in large text", async ({ 
 test("a few answers take under five minutes, by the count of screens and fields", async ({
   page,
 }) => {
-  await signUp(page, "count@example.com");
+  await signUp(page, "counts-fields@example.com");
   let [screens, controls] = [0, 0];
   await page.setViewportSize({ width: 375, height: 800 });
   for (let screen = 1; screen <= 7; screen++) {
