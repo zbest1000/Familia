@@ -213,6 +213,139 @@ describe("an answer waits for a person", () => {
   });
 });
 
+describe("another code beside one that we know", () => {
+  const local = (display?: string) => ({ system: "urn:oid:1.2.3.4", code: "77", display });
+  const beside = (o: Observation, key: "code" | "valueCodeableConcept", other: object) =>
+    [0, 1].map((i) => {
+      const coding = [...(o[key]?.coding ?? [])];
+      coding.splice(i, 0, other);
+      return { ...o, [key]: { ...o[key], coding } } as Observation;
+    });
+  const current = written<Observation>({ smoking: said({ status: "current" }) });
+  const VALUE = "valueCodeableConcept";
+
+  it.each([
+    [never, ["never", "Never.", "NEVER SMOKED", "Never-smoker", "Never smoked (finding)"]],
+    [former, ["Former", "former smoker", "Ex-smoker", "EX SMOKER", "Ex smoker (finding)"]],
+    [current, ["Current", "current smoker", "Smoker", "Smokes", "Smoker, current"]],
+  ])("passes with words that are on the list for its status", (answer, list) => {
+    for (const words of list) {
+      const text = { ...answer, [VALUE]: worded(answer[VALUE], words) } as Observation;
+      for (const resource of [...beside(answer, VALUE, local(words)), text]) {
+        expect(reviewsOf(fromFhirHealthAnswer(resource).losses), words).toEqual([]);
+      }
+    }
+  });
+
+  it.each<[string, Observation[]]>([
+    ["a local one without words", beside(never, VALUE, local())],
+    ["a local one that agrees", beside(never, VALUE, local("Never Smoker"))],
+    ["a narrower one", beside(current, VALUE, { system: SNOMED, code: "449868002" })],
+    [
+      "LOINC's answer with the same words",
+      beside(never, VALUE, { system: LOINC, code: "LA18978-9", display: "Never smoker" }),
+    ],
+    ["a local one for the question", beside(weight, "code", local())],
+    ["the question in the same words", beside(weight, "code", local("WEIGHT"))],
+  ])("is no reason to ask: %s", (_name, resources) => {
+    for (const resource of resources) {
+      const back = fromFhirHealthAnswer(resource);
+      expect(reviewsOf(back.losses)).toEqual([]);
+      expect(Object.keys(back.answers)).toHaveLength(1);
+    }
+  });
+
+  it.each<[string, Observation[]]>([
+    ...(
+      [
+        ...["Smoking", "Yes", "No", "Tobacco abuse", "Nicotine dependence", "Cigarettes", "SMK-0"],
+        ...["Never asked", "Never used tobacco", "Never, former", "Never/current", "?"],
+      ] as const
+    ).map((words): [string, Observation[]] => [
+      `never, and ${words}`,
+      [
+        ...beside(never, VALUE, local(words)),
+        { ...never, [VALUE]: worded(never[VALUE], words) } as Observation,
+      ],
+    ]),
+    ...["Smoking", "Non-smoker", "Never", "Current"].map((words): [string, Observation[]] => [
+      `former, and ${words}`,
+      beside(former, VALUE, local(words)),
+    ]),
+    ...["Ceased", "Smoking", "Heavy smoker, 20/day", "Former"].map(
+      (words): [string, Observation[]] => [
+        `current, and ${words}`,
+        beside(current, VALUE, local(words)),
+      ],
+    ),
+    [
+      "another word for the same code",
+      beside(current, VALUE, { system: SNOMED, code: "449868002", display: "Ceased" }),
+    ],
+    ["a smoker", beside(never, VALUE, local("Current every day smoker"))],
+    ["a former smoker", beside(never, VALUE, local("Ex-smoker"))],
+    ["an amount", beside(never, VALUE, local("20/day"))],
+    ["a doubt", beside(never, VALUE, local("Never smoker?"))],
+    ["not known", beside(never, VALUE, local("Unknown if ever smoked"))],
+    ["never", beside(current, VALUE, local("Never smoker"))],
+    ["not a smoker", beside(current, VALUE, local("Does not smoke"))],
+    ["never, for someone who stopped", beside(former, VALUE, local("Never smoked"))],
+    ["another status in SNOMED CT", beside(never, VALUE, { system: SNOMED, code: "77176002" })],
+    ["an unknown public code", beside(never, VALUE, { system: LOINC, code: "LA18976-3" })],
+    [
+      "an extension",
+      beside(never, VALUE, { ...local(), extension: [{ url: "http://example.org/x" }] }),
+    ],
+    ["another question", beside(weight, "code", local("Birth weight"))],
+  ])("waits for a person: %s", (_name, resources) => {
+    for (const resource of resources) {
+      expect(reviewsOf(fromFhirHealthAnswer(resource).losses)).not.toEqual([]);
+    }
+  });
+});
+
+describe("words beside the status of an answer", () => {
+  const status = (words: string, change: "display" | "text") => {
+    const [coding] = none.verificationStatus?.coding ?? [];
+    const verificationStatus =
+      change === "text"
+        ? { coding: [coding], text: words }
+        : { coding: [{ ...coding, display: words }] };
+    return reviewsOf(fromFhirHealthAnswer({ ...none, verificationStatus } as Answer).losses);
+  };
+  it.each(["Pending", "To be checked", "Confirmed by mother", "Confirmed?"])("%s asks", (words) => {
+    expect(status(words, "display")).not.toEqual([]);
+    expect(status(words, "text")).not.toEqual([]);
+  });
+  it.each(["Confirmed", "CONFIRMED."])("%s doesn't", (words) => {
+    expect(status(words, "display")).toEqual([]);
+    expect(status(words, "text")).toEqual([]);
+  });
+});
+
+describe("a day without a time", () => {
+  it("is kept as it is written", () => {
+    const date = "2020-05-04";
+    const answer = { ...never, effectiveDateTime: date };
+    expect(fromFhirHealthAnswer(answer).at).toBe(date);
+    expect(fromFhirHealthAnswer({ ...cancer, authored: date }).at).toBe(date);
+    expect(fromFhirHealthAnswer({ ...none, recordedDate: date }).at).toBe(date);
+    expect(fromFhirFamilyHistory({ ...mother, date }).at).toBe(date);
+    expect(fromFhirHealthAnswer(answer).losses).toEqual([]);
+    const saved = { smoking: { ...said({ status: "never" as const }), at: date } };
+    expect(written<Observation>(saved).effectiveDateTime).toBe(date);
+  });
+
+  it.each(["2020", "2020-05", "2020-02-30", "2020-5-4", "20200504", "May 2020"])(
+    "%s is none",
+    (date) => {
+      const { at, losses } = fromFhirHealthAnswer({ ...never, effectiveDateTime: date });
+      expect(at).toBeNull();
+      expect(losses).toContainEqual({ path: "Observation.effectiveDateTime", kind: "missing" });
+    },
+  );
+});
+
 describe("a relative's cancer waits for a person", () => {
   const [breast] = mother.condition ?? [];
   if (!breast) throw new Error("no condition");
@@ -256,10 +389,27 @@ describe("a relative's cancer waits for a person", () => {
     ],
     ["a note about it all", { ...mother, note }],
     ["a reason for no answer", { ...mother, dataAbsentReason: { text: "Withheld" } }],
+    ["words about the death", { ...mother, deceasedString: "Of another illness" }],
     ["modified as a whole", { ...mother, modifierExtension }],
     ["another cancer", { ...mother, condition: [breast, { code: { text: "No breast cancer" } }] }],
   ])("%s", (_name, resource) => {
     expect(reviewsOf(fromFhirFamilyHistory(resource).losses)).not.toEqual([]);
+  });
+});
+
+describe("the name of a relative", () => {
+  it.each(["Stephanie", "Godfrey", "Stephen Halford", "Christina Lawson", "Stepan"])(
+    "%s says nothing about how they are related",
+    (name) => {
+      expect(reviewsOf(fromFhirFamilyHistory({ ...mother, name }).losses)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ...["Stepmother", "step mother", "Step-Mum", "Half-sister", "halfbrother", "Foster mother"],
+    ...["Mother (adoptive)", "Adopted", "Mother-in-law", "mother in law", "Godmother"],
+  ])("%s waits for a person", (name) => {
+    expect(reviewsOf(fromFhirFamilyHistory({ ...mother, name }).losses)).not.toEqual([]);
   });
 });
 
@@ -348,6 +498,25 @@ describe("a broken resource", () => {
     for (const wrong of all<AllergyIntolerance>(allergy)) {
       expect(() => fromFhirAllergy(wrong), JSON.stringify(wrong)).not.toThrow();
     }
+  });
+
+  it("does not throw when it is nested without end, and asks for a review", () => {
+    const nest = (key: string) => {
+      let inner: object = {};
+      for (let i = 0; i < 20_000; i++) inner = { [key]: [inner] };
+      return inner;
+    };
+    const deep = nest("item") as never;
+    expect(fromFhirHealthAnswer({ ...cancer, ...deep }).answers).toEqual({});
+    const item = cancer.item?.map((i) => ({ ...i, answer: [...(i.answer ?? []), deep] })) ?? [];
+    expect(reviewsOf(fromFhirHealthAnswer({ ...cancer, item }).losses)).not.toEqual([]);
+    const extended = nest("extension");
+    expect(reviewsOf(fromFhirHealthAnswer({ ...never, ...extended }).losses)).not.toEqual([]);
+    expect(reviewsOf(fromFhirFamilyHistory({ ...mother, ...extended }).losses)).not.toEqual([]);
+    expect(() => fromFhirAllergy({ ...none, ...extended })).not.toThrow();
+    let list: unknown = [];
+    for (let i = 0; i < 20_000; i++) list = [list];
+    expect(() => fromFhirHealthAnswer({ ...never, note: list as never })).not.toThrow();
   });
 
   it("asks for a review when an empty place was in a list", () => {

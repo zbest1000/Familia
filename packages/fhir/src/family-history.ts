@@ -3,7 +3,7 @@
 import { FamilyHistoryInput } from "@familia/domain";
 
 import { readReason, reasonExtension } from "./answers.js";
-import { fromTimestamp, toTimestamp } from "./dates.js";
+import { fromAnswerDate, toAnswerDate } from "./dates.js";
 import {
   SNOMED,
   assertResourceType,
@@ -79,7 +79,7 @@ function build({ entries, at, status }: History, ref: PatientRef): FamilyMemberH
     meta: toMeta("sensitive", ref.region),
     status,
     patient: patientReference(ref),
-    date: at ? fromTimestamp(at) : undefined,
+    date: at ? fromAnswerDate(at) : undefined,
     _date: at ? undefined : unknownValue(),
     relationship: { coding: [{ system: ROLES, code: relative?.code }], text: relative?.text },
     note: [{ text: SCOPE }],
@@ -119,16 +119,26 @@ const SEX: Partial<Record<Relative, string>> = {
   ...{ mother: "female", sister: "female", daughter: "female" },
   ...{ father: "male", brother: "male", son: "male" },
 };
-const NOT_BY_BIRTH = /step|half|foster|adopt|in-law|god/i;
+/** Whole words, or "Stephanie" and "Godfrey" would be among them. */
+const NOT_BY_BIRTH = new RegExp(
+  "\\b(step|half|foster|adopt(ed|ive|ion)?|in[- ]law|" +
+    "(step|half|foster|god)(mother|mum|mom|father|dad|sister|brother|daughter|son|" +
+    "parent|sibling|child))\\b",
+  "i",
+);
 
-/** What we don't keep about the relative and what doesn't change who had which cancer. */
+/**
+ * What we don't keep about the relative and what doesn't change who had which cancer. Free
+ * text isn't among it, apart from the name: names can't be listed, so there we look for words
+ * that say how they are related.
+ */
 function harmlessFields({ name, sex }: FamilyMemberHistory, relative: Relative): string[] {
   const code = codeIn(sex, "http://hl7.org/fhir/administrative-gender");
   const isSexFitting = [code, undefined].includes(fromCode(SEX, relative));
   return [
     ...["identifier", "date", "_date", "meta.security", "condition.contributedToDeath"],
-    ...["bornPeriod", "bornDate", "bornString", "ageAge", "ageRange", "ageString", "estimatedAge"],
-    ...["deceasedBoolean", "deceasedAge", "deceasedRange", "deceasedDate", "deceasedString"],
+    ...["bornPeriod", "bornDate", "ageAge", "ageRange", "estimatedAge"],
+    ...["deceasedBoolean", "deceasedAge", "deceasedRange", "deceasedDate"],
     ...(NOT_BY_BIRTH.test(String(name)) ? [] : ["name"]),
     ...(isSexFitting ? ["sex"] : []),
   ];
@@ -163,7 +173,7 @@ export function fromFhirFamilyHistory(
     }
     return success ? [data] : [];
   });
-  const at = toTimestamp(resource.date);
+  const at = toAnswerDate(resource.date);
   // Either says that there is something. Other statuses take it back, or say there is nothing.
   const status = resource.status === "completed" ? "completed" : "partial";
   const rebuilt = entries.length > 0 ? build({ entries, at, status }, REBUILD_REF) : {};

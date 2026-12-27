@@ -1,5 +1,4 @@
 import { fromPartialDate, fromTimestamp, toPartialDate, toTimestamp } from "./dates.js";
-import { castsDoubt } from "./doubt.js";
 import {
   DATA_ABSENT_REASON_CODES,
   IS_US,
@@ -8,7 +7,7 @@ import {
   cleanText,
   codeIn,
   conceptText,
-  inPlainWords,
+  saysOnly,
   joinTexts,
   originalText,
   readOriginalText,
@@ -299,13 +298,12 @@ function readRecordedSex(extension: Extension): SexReading {
   const sex = answers[0];
   if (!sex) return UNREADABLE;
   const own = toCode(SEX_WORDS, sex, "User.sexAtBirth");
-  const known = Object.values(SEX_WORDS).flat();
   // Every coding must give this same answer; one we do not map might not.
   const isAgreed = answers.length === codings.length && answers.every((answer) => answer === sex);
-  const isContradicted = [value?.text, ...codings.map((c) => c.display)].some((words) =>
-    castsDoubt(words, own, known),
+  const isConfirmed = [value?.text, ...codings.map((c) => c.display)].every((words) =>
+    saysOnly(words, own),
   );
-  return { sex, isDoubtful: isContradicted || !isAgreed };
+  return { sex, isDoubtful: !isConfirmed || !isAgreed };
 }
 
 function readConcept(extension: Extension, url: string): CodeableConcept | undefined {
@@ -340,8 +338,7 @@ function readGender(concept: CodeableConcept | undefined): GenderReading {
     return { words: conceptText(concept), isDeclined: false, isDoubtful: false };
   }
   // As with sex at birth, the code decides and words beside it can only confirm it.
-  const saysTheSame = (words: string | undefined) =>
-    !cleanText(words) || SEX_WORDS.prefer_not_to_say.includes(inPlainWords(words));
+  const saysTheSame = (words: string | undefined) => saysOnly(words, SEX_WORDS.prefer_not_to_say);
   const isConfirmed =
     codings.every((coding) => declines(coding) && saysTheSame(coding.display)) &&
     saysTheSame(concept?.text);

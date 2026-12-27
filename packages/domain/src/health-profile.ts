@@ -3,7 +3,7 @@
 // Each answer is one of three things, and they are never mixed up: a value, "I don't know"
 // (`unknown`) or "I'd rather not say" (`declined`). A question without an entry was not answered.
 
-import { Iso8601, PartialDate, Uuid } from "./common.js";
+import { Iso8601, PartialDate, Uuid, isPartialDateValue } from "./common.js";
 import { isDenied } from "./health.js";
 import { TEXT_LIMITS, canBeSeen } from "./limits.js";
 import { z } from "./zod.js";
@@ -12,7 +12,13 @@ import { z } from "./zod.js";
 export const NoValue = z.enum(["unknown", "declined"]);
 export type NoValue = z.infer<typeof NoValue>;
 
-/** `at` is when they last gave the answer. The server sets it. */
+/** An answer from elsewhere can have only a day, "2019-06-14", and then stays so. */
+const AnsweredAt = z.union([
+  Iso8601,
+  z.string().refine((at) => isPartialDateValue(at, "day"), "a time or a day"),
+]);
+
+/** `at` is when they last gave the answer. The server sets it, or takes it from an import. */
 export type Answer<T> =
   | { state: "answered"; value: T; at: string }
   | { state: NoValue; at: string };
@@ -38,18 +44,26 @@ export type MeasureUnit = keyof typeof MEASURE_LIMITS;
 /** At most two decimals. `toFixed` and back is exact for the numbers that can be typed. */
 const isTypable = (value: number) => Number(value.toFixed(2)) === value;
 
-const typedIn = <U extends MeasureUnit>(unit: U) => {
+const measureIn = <U extends MeasureUnit>(unit: U) => {
   // eslint-disable-next-line security/detect-object-injection -- one of our own units
   const { min, max } = MEASURE_LIMITS[unit];
-  const value = z.number().min(min).max(max).refine(isTypable, "at most two decimals");
-  return z.strictObject({ value, unit: z.literal(unit) });
+  return z.strictObject({ value: z.number().min(min).max(max), unit: z.literal(unit) });
 };
+const typedIn = <U extends MeasureUnit>(unit: U) =>
+  measureIn(unit).refine(({ value }) => isTypable(value), {
+    message: "at most two decimals",
+    path: ["value"],
+  });
 
 /** As the person typed it. Feet and inches are typed as inches: 5 ft 10 in is 70. */
 export const TypedHeight = z.discriminatedUnion("unit", [typedIn("cm"), typedIn("in")]);
 export type TypedHeight = z.infer<typeof TypedHeight>;
 export const TypedWeight = z.discriminatedUnion("unit", [typedIn("kg"), typedIn("lb")]);
 export type TypedWeight = z.infer<typeof TypedWeight>;
+
+/** Typed or measured elsewhere, with all decimals that it came with: 111.506 cm. */
+const AnyHeight = z.discriminatedUnion("unit", [measureIn("cm"), measureIn("in")]);
+const AnyWeight = z.discriminatedUnion("unit", [measureIn("kg"), measureIn("lb")]);
 
 /** Centimetres for lengths and kilograms for weights. Both factors are exact by definition. */
 const METRIC: Record<MeasureUnit, number> = { cm: 1, in: 2.54, kg: 1, lb: 0.45359237 };
@@ -169,18 +183,25 @@ export const HealthAnswersInput = z.strictObject({
 });
 export type HealthAnswersInput = z.infer<typeof HealthAnswersInput>;
 
+/** What an import can bring. Sex at birth comes with the person instead. */
+export const ImportedHealthAnswers = HealthAnswersInput.omit({ sexAtBirth: true }).extend({
+  heightCm: measured(AnyHeight).optional(),
+  weightKg: measured(AnyWeight).optional(),
+});
+export type ImportedHealthAnswers = z.infer<typeof ImportedHealthAnswers>;
+
 export const AnswerKey = HealthAnswersInput.keyof();
 export type AnswerKey = z.infer<typeof AnswerKey>;
 
 const savedAnswerTo = <T extends z.ZodType>(value: T) =>
   z.discriminatedUnion("state", [
-    z.strictObject({ state: z.literal("answered"), value, at: Iso8601 }),
-    z.strictObject({ state: NoValue, at: Iso8601 }),
+    z.strictObject({ state: z.literal("answered"), value, at: AnsweredAt }),
+    z.strictObject({ state: NoValue, at: AnsweredAt }),
   ]);
 const savedMeasure = <T extends z.ZodType>(typed: T) =>
   z.discriminatedUnion("state", [
-    z.strictObject({ state: z.literal("answered"), value: z.number(), typed, at: Iso8601 }),
-    z.strictObject({ state: NoValue, at: Iso8601 }),
+    z.strictObject({ state: z.literal("answered"), value: z.number(), typed, at: AnsweredAt }),
+    z.strictObject({ state: NoValue, at: AnsweredAt }),
   ]);
 
 /** All that someone answered. */
@@ -188,9 +209,9 @@ export const HealthAnswers = z.strictObject({
   /** Without a date, because the account does not keep one. */
   sexAtBirth: answerTo(BirthSex).optional(),
   organs: savedAnswerTo(VALUES.organs).optional(),
-  /** `value` is in cm or kg. `typed` is what they typed, and is what to show and export. */
-  heightCm: savedMeasure(TypedHeight).optional(),
-  weightKg: savedMeasure(TypedWeight).optional(),
+  /** `value` is in cm or kg. `typed` is what they typed or what was imported: show and export it. */
+  heightCm: savedMeasure(AnyHeight).optional(),
+  weightKg: savedMeasure(AnyWeight).optional(),
   noAllergies: savedAnswerTo(VALUES.noAllergies).optional(),
   noMedications: savedAnswerTo(VALUES.noMedications).optional(),
   noConditions: savedAnswerTo(VALUES.noConditions).optional(),

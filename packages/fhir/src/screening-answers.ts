@@ -2,7 +2,7 @@
 // date and privacy label. That includes every "I don't know" and "I'd rather not say".
 
 import { answerId, importAnswer, readReason, reasonExtension, sensitivityOf } from "./answers.js";
-import { fromTimestamp } from "./dates.js";
+import { fromAnswerDate } from "./dates.js";
 import {
   assertResourceType,
   clean,
@@ -90,7 +90,7 @@ function build({ answers, at }: AnswerInput, ref: PatientRef): QuestionnaireResp
     questionnaire: HEALTH_QUESTIONS,
     status: "completed",
     subject: patientReference(ref),
-    authored: at ? fromTimestamp(at) : undefined,
+    authored: at ? fromAnswerDate(at) : undefined,
     _authored: at ? undefined : unknownValue(),
     item: [{ linkId: key, text, answer: toAnswers(answers) }],
   });
