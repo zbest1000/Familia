@@ -12,8 +12,6 @@ import {
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 
-import { AccountService } from "../account/account.service";
-import { AllowUnfinished } from "../account/allow-unfinished.decorator";
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
 import { requestMeta } from "../common/request-meta";
 
@@ -235,20 +233,5 @@ export class NoticesController {
   @HttpCode(204)
   async markNoticeSeen(@Id() id: string, @CurrentUser() me: RequestUser): Promise<void> {
     await this.families.markNoticeSeen(id, me.userId);
-  }
-}
-
-/** Here and not in AccountController, so that it is not there while family features are off. */
-@UseGuards(AuthGuard)
-@Controller("account/consents/family_name_age")
-export class FamilyConsentController {
-  constructor(private readonly account: AccountService) {}
-
-  @LimitAsking()
-  @AllowUnfinished()
-  @Delete()
-  @HttpCode(204)
-  async withdrawNameAndAge(@CurrentUser() me: RequestUser, @Req() req: Request): Promise<void> {
-    await this.account.withdraw("family_name_age", metaOf(me, req));
   }
 }

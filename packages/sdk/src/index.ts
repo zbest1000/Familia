@@ -184,7 +184,7 @@ export type FamiliaClientOptions = {
   newIdempotencyKey?: () => string;
   /** Per-request timeout in ms. */
   timeoutMs?: number;
-  /** How many times to retry transient failures. */
+  /** How many times to retry transient failures, when reading. */
   retry?: number;
 };
 
@@ -201,6 +201,9 @@ export class FamiliaClient {
       timeout: opts.timeoutMs ?? 10_000,
       retry: {
         limit: opts.retry ?? 2,
+        // Only what reads. A DELETE may have worked although its answer was lost, and the
+        // second one would then say that there is nothing to remove.
+        methods: ["get", "head"],
         // Not 429: the API says to wait for up to a minute, and the person would only see
         // that something is loading. For the same reason, no long wait for a 503.
         statusCodes: [408, 500, 502, 503, 504],

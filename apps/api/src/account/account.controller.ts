@@ -51,4 +51,13 @@ export class AccountController {
   async withdrawHealthData(@CurrentUser() me: RequestUser, @Req() req: Request) {
     await this.account.withdraw("health_data", metaOf(me, req));
   }
+
+  /** Here and not with the families, so that it works while family features are off. */
+  @Throttle({ default: AUTH_RATE_LIMIT })
+  @AllowUnfinished()
+  @Delete("consents/family_name_age")
+  @HttpCode(204)
+  async withdrawNameAndAge(@CurrentUser() me: RequestUser, @Req() req: Request) {
+    await this.account.withdraw("family_name_age", metaOf(me, req));
+  }
 }

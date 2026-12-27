@@ -32,6 +32,12 @@ export class FamilyLinksService {
     return made?.expiresAt ? { url: this.urlOf(token), expiresAt: made.expiresAt } : null;
   }
 
+  /** Whether a link works now, also if we can't read its token any more. */
+  async exists(tx: ReadTx, familyId: string): Promise<boolean> {
+    const links = await tx.$queryRaw<unknown[]>`SELECT 1 FROM app.family_link(${familyId})`;
+    return links.length > 0;
+  }
+
   /** The link that works now. Null if there is none, or the family is not mine to manage. */
   async current(tx: ReadTx, familyId: string): Promise<FamilyLink | null> {
     const [link] = await tx.$queryRaw<
