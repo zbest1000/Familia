@@ -19,7 +19,12 @@ import type { Region } from "@familia/fhir";
 import type { INestApplication } from "@nestjs/common";
 
 type Bundle = ReturnType<typeof toBundle>;
-type Resource = NonNullable<NonNullable<Bundle["entry"]>[number]["resource"]>;
+/** What these exports hold. */
+type Resource =
+  | Parameters<typeof fromFhirPatient>[0]
+  | Parameters<typeof fromFhirHealthAnswer>[0]
+  | Parameters<typeof fromFhirFamilyHistory>[0];
+type Answer = Parameters<typeof fromFhirHealthAnswer>[0];
 
 const PROFILE = "/health-profile";
 const FAMILY = "/family-history";
@@ -58,7 +63,7 @@ async function exportOf(who: TestUser, region: Region): Promise<Bundle> {
   return JSON.parse(JSON.stringify(bundle));
 }
 
-const resources = (bundle: Bundle) => bundle.entry?.flatMap((e) => e.resource ?? []) ?? [];
+const resources = (bundle: Bundle) => (bundle.entry ?? []).map((e) => e.resource as Resource);
 
 /** As an importer would, with nothing that needs a review. */
 async function importInto(who: TestUser, bundle: Bundle) {
@@ -74,7 +79,7 @@ async function importInto(who: TestUser, bundle: Bundle) {
     }
   }
 }
-const isAnswer = (r: Resource) =>
+const isAnswer = (r: Resource): r is Answer =>
   r.resourceType === "Observation" ||
   r.resourceType === "QuestionnaireResponse" ||
   (r.resourceType === "AllergyIntolerance" && isNoKnownAllergy(r));
@@ -171,7 +176,7 @@ describe.each(["us", "international"] as const)("%s", (region) => {
     await send(to, "post", "/health/allergies", allergy).expect(201);
     const [, incoming] = resources(statement);
     if (!incoming || !isAnswer(incoming)) throw new Error("no statement");
-    const { answers } = fromFhirHealthAnswer(incoming as never);
+    const { answers } = fromFhirHealthAnswer(incoming);
     await send(to, "patch", PROFILE, { answers }).expect(409);
   });
 });
