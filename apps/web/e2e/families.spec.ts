@@ -7,7 +7,16 @@ import { WEB } from "../playwright.config";
 
 import { hardToRead } from "./contrast";
 import { ask, familyOf, makeFamily, someone, tokenOf } from "./families";
-import { agree, confirmEmail, fillDetails, finishLater, settled, signIn, signUp, test } from "./people";
+import {
+  agree,
+  confirmEmail,
+  fillDetails,
+  finishLater,
+  settled,
+  signIn,
+  signUp,
+  test,
+} from "./people";
 import { watch } from "./watch";
 
 const button = (on: Page | Locator, name: string | RegExp) =>

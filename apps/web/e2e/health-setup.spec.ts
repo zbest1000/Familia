@@ -17,6 +17,7 @@ import {
   settled,
   signIn,
   signUp,
+  skipFamily,
   test,
   turnOn,
 } from "./people";
@@ -28,6 +29,8 @@ test("signing up goes on with the seven screens, and all of them are saved", asy
   await confirmEmail(page, email);
   await fillDetails(page);
   await agree(page);
+  await expect(page.getByText("Your account, step 4 of 4")).toBeVisible();
+  await skipFamily(page);
 
   await at(page, 1);
   await page.getByLabel("Female", { exact: true }).check();
@@ -599,7 +602,7 @@ test.describe("a request without an answer", () => {
   };
 
   test("saves an answer once, and says that it isn't sure", async ({ page }) => {
-    const email = "lost-answer@example.com";
+    const email = "lost-answer-health@example.com";
     await signUp(page, email);
     await open(page, 5);
     await loseAnswer(page, /\/api\/health-profile/, "PATCH");
@@ -801,6 +804,7 @@ test("where they wanted to go stays the end of the way", async ({ page }) => {
   await confirmEmail(page, "wanted@example.com");
   await fillDetails(page);
   await agree(page);
+  await skipFamily(page);
   await at(page, 1);
   await press(page, "Skip");
   await at(page, 2);
@@ -836,6 +840,23 @@ test("without family features, it says nothing about families", async ({ browser
   await expect(heading(page, "That's it for now")).toBeVisible();
   const { seenScreens } = await inDatabase("alone-health@example.com", PORTS.noFamilyControl);
   expect(seenScreens).toEqual([7]);
+  await page.close();
+});
+
+test("without family features, the health questions follow the third step", async ({ browser }) => {
+  const page = await browser.newPage({ baseURL: NO_FAMILY_WEB });
+  const step = (text: string) => expect(page.getByRole("main").getByText(text)).toBeVisible();
+  await page.goto("/signup");
+  await step("Your account, step 1 of 3");
+  await confirmEmail(page, "three-steps@example.com");
+  await step("Your account, step 2 of 3");
+  await fillDetails(page);
+  await step("Your account, step 3 of 3");
+  await agree(page);
+  await at(page, 1);
+  expect(await page.locator("body").innerText()).not.toMatch(/famil(y|ies)\b/i);
+  await finishLater(page);
+  await expect(page).toHaveURL(`${NO_FAMILY_WEB}/home`);
   await page.close();
 });
 

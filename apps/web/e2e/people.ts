@@ -67,7 +67,9 @@ export async function signUp(page: Page, email: string, firstName = "Ada"): Prom
   await post("web/auth/signup/confirm", { challengeId, code });
   await post("web/auth/signup/complete", details(email, firstName));
   await page.goto("/home");
-  await expect(page.getByRole("heading", { name: `Hello, ${firstName}` })).toBeVisible();
+  // A name that is written from the right stands between two characters that nobody sees.
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText(new RegExp(`^Hello, \u2068?${firstName}\u2069?$`));
 }
 
 /** Signs up as a person does, from the page that is open or from the first one. */

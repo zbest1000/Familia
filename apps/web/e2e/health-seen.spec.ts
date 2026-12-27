@@ -254,7 +254,7 @@ test.describe("an answer that another tab saved meanwhile", () => {
   });
 
   test("is seen too when they come back to what they had begun", async ({ page, context }) => {
-    const email = "comes-back@example.com";
+    const email = "comes-back-health@example.com";
     await signUp(page, email);
     await page.goto("/me/health");
     const part = page.getByRole("region", { name: "Smoking" });

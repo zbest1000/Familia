@@ -78,7 +78,12 @@ it("keeps every row of people with families, records and agreements as it was", 
   const family = await shareFamily(owner, "ada", "ben");
   await proposeFamily(owner, "ada", "cleo");
   const link = await owner.familyLink.create({
-    data: { familyId: family, tokenHash: "hash", tokenEncrypted: "secret", expiresAt: new Date(Date.now() + 86_400_000) },
+    data: {
+      familyId: family,
+      tokenHash: "hash",
+      tokenEncrypted: "secret",
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
   });
   await owner.familyJoinRequest.create({
     data: {
