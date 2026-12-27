@@ -36,5 +36,6 @@ export {
   hasDrafts,
   LEGAL,
   refuseDrafts,
+  WAS_MEMBER_NOTE,
   VERSIONS,
 } from "./legal.js";

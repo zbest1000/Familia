@@ -570,15 +570,18 @@ export class FamiliaClient {
   }
 
   /**
-   * What a link opens. Works before signing in, but then `someoneYouBlocked` is missing. It is
-   * false for a member, and can be if the other person blocked this one too: never say that
-   * nobody they blocked is there.
+   * What a link opens. Works before signing in, but then `someoneYouBlocked` and `wasMember`
+   * are missing. `someoneYouBlocked` is false for a member, and can be if the other person
+   * blocked this one too: never say that nobody they blocked is there. `wasMember`: they were
+   * in this family, and are not now. Then it is only true for whoever manages the family, so
+   * if it is false, show WAS_MEMBER_NOTE from @familia/copy.
    */
   async previewFamily(token: string): Promise<{
     name: string;
     creatorFirstName: string;
     members: number;
     someoneYouBlocked?: boolean;
+    wasMember?: boolean;
   }> {
     return this.http.post("families/preview", { json: { token } }).json();
   }

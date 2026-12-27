@@ -8,6 +8,7 @@ import {
   hasDrafts,
   LEGAL,
   refuseDrafts,
+  WAS_MEMBER_NOTE,
 } from "../src/index.js";
 import { VERSIONS } from "../src/legal.js";
 
@@ -191,13 +192,17 @@ describe("the texts", () => {
     const health = text("health_data");
     expect(health).toMatch(/sees your name and can agree, as you can, to become a family of two/);
     expect(health).toMatch(/declines, blocks the other or withdraws, we delete what you said/);
-    expect(health).toMatch(/stays as a private note, which you can delete/);
+    expect(health).toMatch(/also delete it when you leave the last family that you share/);
+    expect(health).toMatch(/couldn't become a family, it stays as a private note.*can delete/);
+    expect(health).toMatch(/keep which account it was about, but don't show that to anyone/);
     // Nobody can make or use one any more.
     expect(health).not.toMatch(/if you invite|accept an invite|has its link/i);
   });
 
   it("say what a block does, and what it can't hide", () => {
     expect(text("family_name_age")).toMatch(/can block a person.*We don't tell them/);
+    // Those two were never in a family together.
+    expect(text("family_name_age")).toMatch(/also block the other person in.*only proposed/);
     // The same sentences as before the confirmation.
     expect(text("family_name_age")).toContain(`can't hide everything: ${BLOCK_LIMITS.join(" ")}`);
     const limits = BLOCK_LIMITS.join("\n");
@@ -206,6 +211,14 @@ describe("the texts", () => {
     expect(limits).toMatch(/mention.*number of people/);
     expect(limits).toMatch(/both blocked each other.*only warn the one who was the first/);
     expect(limits).toMatch(/missing warning can show.*blocked you first/);
+    expect(limits).toMatch(/were in a family before, we can't tell you.*unless they manage it/);
+    expect(WAS_MEMBER_NOTE).toBe(
+      "You were in this family before. We can't tell you if someone you blocked is in it.",
+    );
+    expect(limits).toMatch(/is in one that you want to join and were never in\./);
+    expect(limits).toMatch(/blocked you first can keep you from being warned.*block stands/);
+    expect(limits).toMatch(/still warned about you.*undid that first block and have blocked/);
+    expect(limits).toMatch(/warning that comes or goes can show.*undid.*or blocked you again/);
     expect(limits).toMatch(/keep which of you blocked the other first, even after.*undone/);
     expect(limits).toMatch(/Someone who blocked you can learn from a family's link whether you/);
     expect(text("family_name_age")).toMatch(/or other families\. There's one exception/);

@@ -436,6 +436,40 @@ describe("after Ben blocks Dia", () => {
     expect(JSON.stringify(redone)).toContain('\\"someoneYouBlocked\\":true');
   });
 
+  it("Dia can't tell it from leaving by leaving herself, if she was the first long ago", async () => {
+    const leavesAfter =
+      (then: (at: World) => Promise<unknown>) =>
+      async (at: World): Promise<void> => {
+        await blockBack(at);
+        await unblock(at.who.Dia, at.who.Ben).expect(204);
+        await then(at);
+        await blockBack(at);
+        for (const id of [at.family, at.others[0]]) {
+          await send(at.who.Dia, "delete", `/families/${id}/me`).expect(204);
+        }
+      };
+    const hidden = await allAnswers(
+      "Dia",
+      "nothing",
+      leavesAfter((at) => block(at.who.Ben, at.who.Dia).expect(204)),
+    );
+    const gone = oneMore(
+      await allAnswers(
+        "Dia",
+        "Ben has left",
+        leavesAfter(async () => {}),
+      ),
+    );
+    const preview = "POST /families/preview";
+    // Signed out, then the two families she was in, then one that is new to her.
+    const [mine, his] = [hidden, gone].map((seen) => seen[preview] as { text: string }[]);
+    expect(mine?.slice(0, 3)).toEqual(his?.slice(0, 3));
+    expect(mine?.[1]?.text).toContain('"someoneYouBlocked":false,"wasMember":true');
+    // There the warning is meant to be, whether he blocks her or not.
+    expect(mine?.[3]?.text).toContain('"someoneYouBlocked":true,"wasMember":false');
+    expect({ ...hidden, [preview]: null }).toEqual({ ...gone, [preview]: null });
+  });
+
   it.each(["Ada", "Cem"] as const)("%s gets the same from every route as before", async (name) => {
     expect(await allAnswers(name, "a block")).toEqual(await allAnswers(name, "nothing"));
   });
@@ -761,7 +795,7 @@ describe("the preview of a link", () => {
     expect(await preview(ben, token)).toMatchObject({ members: 2, someoneYouBlocked: true });
     expect(await preview(ada, token)).toMatchObject({ members: 2, someoneYouBlocked: false });
     expect(await preview(dia, tokenOfBen)).toMatchObject({ members: 1, someoneYouBlocked: false });
-    // Not signed in, so the answer can't say it.
+    // Not signed in, so the answer can't say it, nor whether they were in the family.
     expect(Object.keys(await preview(null, token)).sort()).toEqual([
       "creatorFirstName",
       "members",
@@ -769,6 +803,117 @@ describe("the preview of a link", () => {
     ]);
     await unblock(ben, dia).expect(204);
     expect(await preview(ben, token)).toMatchObject({ someoneYouBlocked: false });
+  });
+
+  it("says whether the person asking was in the family, however that ended", async () => {
+    const [ada, sam] = [await person("Ada"), await person("Sam")];
+    const family = await shareFamily(owner, ada.userId);
+    const token = await linkOf(ada, family);
+    const preview = async (link = token) =>
+      (await send(sam, "post", "/families/preview", { token: link }).expect(200)).body;
+    const ask = async (link = token): Promise<string> =>
+      (await send(sam, "post", "/families/requests", { token: link, accept: ACCEPT }).expect(200))
+        .body.requestId;
+    const answer = async (id: string, approve: boolean) =>
+      send(ada, "post", `/families/${family}/requests/${id}`, { approve }).expect(204);
+
+    expect(await preview()).toMatchObject({ wasMember: false });
+    // Asking and being let in. Someone who is in it now is not someone who was.
+    const request = await ask();
+    expect(await preview()).toMatchObject({ wasMember: false });
+    await answer(request, true);
+    expect(await preview()).toMatchObject({ wasMember: false });
+    await send(sam, "delete", `/families/${family}/me`).expect(204);
+    expect(await preview()).toMatchObject({ wasMember: true });
+    // Also while asking to come back, and after being removed, which ends the old link.
+    const again = await ask();
+    expect(await preview()).toMatchObject({ wasMember: true });
+    await answer(again, true);
+    expect(await preview()).toMatchObject({ wasMember: false });
+    await send(ada, "delete", `/families/${family}/people/${sam.userId}`).expect(204);
+    const link = await linkOf(ada, family);
+    expect(await preview(link)).toMatchObject({ wasMember: true });
+
+    await send(ada, "delete", `/families/${family}`).expect(204);
+    await send(sam, "post", "/families/preview", { token: link }).expect(404, {
+      error: "link_not_working",
+    });
+  });
+
+  it("does not take someone who was declined or only proposed for a former member", async () => {
+    const [ada, sam] = [await person("Ada"), await person("Sam")];
+    const family = await shareFamily(owner, ada.userId);
+    const token = await linkOf(ada, family);
+    const wasMember = async () =>
+      (await send(sam, "post", "/families/preview", { token }).expect(200)).body.wasMember;
+    const { body } = await send(sam, "post", "/families/requests", { token, accept: ACCEPT });
+    await send(ada, "post", `/families/${family}/requests/${body.requestId}`, {
+      approve: false,
+    }).expect(204);
+    expect(await wasMember()).toBe(false);
+    const { id } = await owner.familyMember.create({
+      data: { familyId: family, userId: sam.userId, state: "proposed" },
+    });
+    expect(await wasMember()).toBe(false);
+    await owner.familyMember.update({
+      where: { id },
+      data: { state: "ended", endedAt: new Date() },
+    });
+    expect(await wasMember()).toBe(false);
+  });
+
+  it("says that only by what the person asking did, whatever others do", async () => {
+    const [ada, sam, tia, ben] = [
+      await person("Ada"),
+      await person("Sam"),
+      await person("Tia"),
+      await person("Ben"),
+    ];
+    const family = await shareFamily(owner, ada.userId, sam.userId, ben.userId);
+    await shareFamily(owner, ben.userId, sam.userId, tia.userId);
+    await send(sam, "delete", `/families/${family}/me`).expect(204);
+    const token = await linkOf(ada, family);
+    const both = async () =>
+      Promise.all(
+        [sam, tia].map(
+          async (me) =>
+            (await send(me, "post", "/families/preview", { token }).expect(200)).body.wasMember,
+        ),
+      );
+    for (const change of [
+      () => block(ben, sam).expect(204),
+      () => block(ben, tia).expect(204),
+      () => block(sam, ben).expect(204),
+      () => block(tia, ben).expect(204),
+      () => unblock(ben, sam).expect(204),
+      () =>
+        owner.family.update({ where: { id: family }, data: { creatorUserId: ben.userId } }).then(),
+      () =>
+        owner.family.update({ where: { id: family }, data: { creatorUserId: ada.userId } }).then(),
+      () => send(ben, "delete", `/families/${family}/me`).expect(204),
+    ]) {
+      await change();
+      expect(await both()).toEqual([true, false]);
+    }
+  });
+
+  it("warns a former member only of the manager, whose name it shows", async () => {
+    const [ada, ben, dia] = [await person("Ada"), await person("Ben"), await person("Dia")];
+    const family = await shareFamily(owner, ada.userId, ben.userId, dia.userId);
+    const token = await linkOf(ada, family);
+    const preview = async () =>
+      (await send(dia, "post", "/families/preview", { token }).expect(200)).body;
+    await block(dia, ben).expect(204);
+    await send(dia, "delete", `/families/${family}/me`).expect(204);
+    expect(await preview()).toMatchObject({ someoneYouBlocked: false, wasMember: true });
+    await owner.family.update({ where: { id: family }, data: { creatorUserId: ben.userId } });
+    expect(await preview()).toMatchObject({ someoneYouBlocked: true, wasMember: true });
+    // Not someone who is a member now.
+    await owner.familyMember.updateMany({
+      where: { familyId: family, userId: dia.userId },
+      data: { state: "member", endedAt: null },
+    });
+    expect(await preview()).toMatchObject({ someoneYouBlocked: false, wasMember: false });
   });
 
   it("does not leave out the warning for a session that has ended", async () => {

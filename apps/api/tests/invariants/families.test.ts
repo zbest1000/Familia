@@ -1394,10 +1394,14 @@ describe("a block", () => {
     expect(await notices(cem)).not.toContain("blocked_person_joined");
     expect(await notices(dia)).not.toContain("blocked_person_joined");
 
-    expect(await blockedIn(ben, first.hash)).toBe(true);
+    const other = await newFamily(ada);
+    await join(ada, other.hash, dia);
+    expect(await blockedIn(ben, other.hash)).toBe(true);
     expect(await blockedIn(dia, second.hash)).toBe(false); // says nothing about being blocked
-    await leave(dia, first.id);
+    // Dia is in the first one too, but Ben was: leaving must not be a way to look for someone.
     expect(await blockedIn(ben, first.hash)).toBe(false);
+    await leave(dia, other.id);
+    expect(await blockedIn(ben, other.hash)).toBe(false);
   });
 
   it("tells nobody outside the family that someone they blocked has joined", async () => {

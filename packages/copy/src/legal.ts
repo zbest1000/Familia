@@ -19,11 +19,17 @@ export const BLOCK_LIMITS = [
   "The person may notice that you're gone from their list at once. Someone who leaves a family is still listed for 30 days, as no longer in it.",
   "If one of you manages a family that the other is in or asks to join, now or later, you still see each other's name there, but no age. The other person can work out from this that there is a block.",
   "Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
-  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join. If you have both blocked each other, we only warn the one who was the first ever to do it, unless the other one manages the family.",
-  "So a missing warning can show that the other person blocked you first. To know this, we keep which of you blocked the other first, even after a block is undone.",
+  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join and were never in. If you were in a family before, we can't tell you if someone you blocked is in it, unless they manage it.",
+  "If you have both blocked each other, we only warn the one who was the first ever to do it, unless the other one manages the family.",
+  "So someone who blocked you first can keep you from being warned about them for as long as their block stands. They are still warned about you. This is also true if they undid that first block and have blocked you again.",
+  "A missing warning can show that the other person blocked you first. A warning that comes or goes can show that they undid their block or blocked you again. To know who was first, we keep which of you blocked the other first, even after a block is undone.",
   "Someone who blocked you can learn from a family's link whether you're in that family.",
   "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. So the other person can notice that there was a block. If you still don't see them, they may have blocked you too.",
 ];
+
+/** For the page that a family link opens, if the person was in that family and gets no warning. */
+export const WAS_MEMBER_NOTE =
+  "You were in this family before. We can't tell you if someone you blocked is in it.";
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
@@ -58,7 +64,8 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "You can withdraw this agreement in the app at any time. Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.",
       "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.",
       "Before there were families, an invite could connect you with a relative. We keep who sent and accepted it, and what you both said about how you're related. The other person sees your name and can agree, as you can, to become a family of two. Until then, either of you can decline, or block the other.",
-      "If one of you declines, blocks the other or withdraws, we delete what you said about each other, unless you share another family. We also delete it when you leave the last family that you share. We keep that the invite connected you. If only you said something about a person, or the two of you couldn't become a family, it stays as a private note, which you can delete. We keep which account it was about, but don't show that to anyone.",
+      "If one of you declines, blocks the other or withdraws, we delete what you said about each other, unless you share another family. We also delete it when you leave the last family that you share. We keep that the invite connected you.",
+      "If only you said something about a person before there were families, or the two of you couldn't become a family, it stays as a private note, which you can delete. We keep which account it was about, but don't show that to anyone.",
       "We also keep the alerts you send.",
       "If you create a family or ask to join one, we first ask you separately about showing your name and age. We then keep the family's name, who is or was in it, its link, requests to join, offers to take over, and your notices about them. We keep all this after it ends, too.",
       "We email you when someone asks to join a family that you manage, and when you are let into one. The email doesn't say which family it is, or who it is about.",
@@ -83,7 +90,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "You can say how you're related to each member. Only that person can see it. You can turn off alerts from someone, and we don't tell them.",
       "You can also say whether you're related by blood. We don't show the other person your answer. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered. That's also possible for someone who says yes only to find out.",
       "When you no longer share a family, we delete all of this: how you're related, your answer about blood, and whether you turned off alerts.",
-      "You can block a person you are or were in a family with. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
+      "You can block a person you are or were in a family with. You can also block the other person in a family that was only proposed. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
       "A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
       "Blocking can't hide everything:",
       ...BLOCK_LIMITS,

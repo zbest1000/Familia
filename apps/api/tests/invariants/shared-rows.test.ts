@@ -154,6 +154,7 @@ describe("functions that run as the owner", () => {
       ["set_relationship", "familia_app"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
+      ["was_member", "familia_app"],
       ["withdraw_consent", "familia_app"],
     ]);
     for (const { config } of functions) {
