@@ -645,6 +645,11 @@ export class FamiliaClient {
     await this.http.post(`families/${id}/handover`, { json: { userId } });
   }
 
+  /** Whoever was asked is not told. Again, it changes nothing. 404 once they have accepted. */
+  async takeBackFamilyOffer(id: string): Promise<void> {
+    await this.http.delete(`families/${id}/handover`);
+  }
+
   async answerFamilyOffer(offerId: string, accept: boolean): Promise<void> {
     await this.http.post(`families/handovers/${offerId}`, { json: { accept } });
   }
@@ -748,8 +753,8 @@ export class FamiliaClient {
     disclosureMode?: "identified";
     personalNote?: string;
     /**
-     * A random UUID. With the same one again, the answer is that of the first time. Nothing is
-     * sent or changed, whatever else comes with it.
+     * A random UUID. With the same one again, the answer is that of the first time, with
+     * `repeated`. Nothing is sent or changed, whatever else comes with it.
      */
     draftId?: string;
   }): Promise<{
@@ -758,6 +763,8 @@ export class FamiliaClient {
     sentAt: string | null;
     recipients: Array<{ recipientUserId: string }>;
     skipped: Array<{ rid: string; error: string }>;
+    /** This request sent nothing: the alert was already sent, at `sentAt`. */
+    repeated: boolean;
   }> {
     return this.http.post("family/alerts", { json: input }).json();
   }

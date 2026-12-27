@@ -13,6 +13,11 @@ const nextConfig = {
   // Node.js runs it before the server, so nothing imports it.
   outputFileTracingIncludes: { "/*": ["./preload.mjs"] },
   typedRoutes: true,
+  // A link waits for its page, and only then does anything change. With what was fetched in
+  // advance, which for our pages is only their names, Next.js goes on to the new page first and
+  // asks for its content afterwards. If that fails, it stays between the two: see
+  // src/lib/failed-pages.ts.
+  experimental: { staleTimes: { static: 0 } },
   // ESLint runs separately via `pnpm lint` (with the workspace import resolver
   // properly configured). Skipping during `next build` keeps Next from
   // re-running ESLint with its own resolver, which can't see workspace links.

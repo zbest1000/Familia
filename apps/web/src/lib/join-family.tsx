@@ -217,7 +217,14 @@ function Opened({
         </Card>
       ) : null}
       {signedIn ? (
-        <Ask family={family} token={token} onAsked={onAsked} notNow={notNow} drop={onNotWorking} />
+        <Ask
+          family={family}
+          token={token}
+          mayBeIn={mine !== null}
+          onAsked={onAsked}
+          notNow={notNow}
+          drop={onNotWorking}
+        />
       ) : (
         <div className="mt-6 space-y-4">
           <Text>{t("en", "join.accountFirst")}</Text>
@@ -242,12 +249,15 @@ function Opened({
 function Ask({
   family,
   token,
+  mayBeIn,
   onAsked,
   notNow,
   drop,
 }: {
   family: Family;
   token: string;
+  /** Then opening the family is what stands out. */
+  mayBeIn: boolean;
   onAsked: (asked: Asked) => void;
   notNow: (busy: boolean) => ReactNode;
   drop: (why: string) => void;
@@ -308,7 +318,12 @@ function Ask({
         >
           {box}
           <div className="flex flex-wrap items-end gap-3">
-            <button type="submit" data-focus disabled={busy} className={MAIN_BUTTON}>
+            <button
+              type="submit"
+              data-focus
+              disabled={busy}
+              className={mayBeIn ? SECOND_BUTTON : MAIN_BUTTON}
+            >
               {t("en", "join.ask")}
             </button>
             {notNow(busy)}

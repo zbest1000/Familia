@@ -132,6 +132,13 @@ test("someone in the family hears it before they agree to anything", async ({ pa
     "href",
     `/family/${family.id}`,
   );
+  // That is what most want, so it stands out, and asking doesn't.
+  const DARK = "rgb(24, 24, 27)";
+  await expect(grace.getByRole("link", { name: "Open the family" })).toHaveCSS(
+    "background-color",
+    DARK,
+  );
+  await expect(button(grace, "Ask to join")).not.toHaveCSS("background-color", DARK);
   // Another one with the same name is another one.
   const twin = await makeFamily(page, "Already in");
   await page.goto(twin.url);
@@ -203,7 +210,8 @@ test("when no answer comes, nobody is told that nothing was sent or created", as
   await ben.getByLabel(AGREE).check();
   await ben.route("**/api/families", (route) => route.abort());
   await button(ben, "Create the family").click();
-  await expect(alert(ben)).toContainText("We don't know if your family was created.");
-  await expect(alert(ben)).not.toContainText("Look under Family");
+  await expect(alert(ben)).toHaveText(
+    "We don't know if your family was created. If it was, you'll find it under Family once you're done here.",
+  );
   await ben.close();
 });

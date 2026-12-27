@@ -97,6 +97,8 @@ const close = (me: string, id: string) => value<Grants>(me, sql`app.close_family
 const leaveAll = (me: string) => value<Grants>(me, sql`app.leave_all_families()`);
 const offer = (me: string, id: string, to: string) =>
   value<boolean>(me, sql`app.offer_family(${id}, ${to})`);
+/** Null if it is not my family, or else whether there was an offer. */
+const takeBack = (me: string, id: string) => value<boolean>(me, sql`app.take_back_offer(${id})`);
 const answer = (me: string, offerId: string, accept: boolean) =>
   value<boolean>(me, sql`app.answer_offer(${offerId}, ${accept})`);
 const block = (me: string, userId: string) => value<boolean>(me, sql`app.block_person(${userId})`);
@@ -479,6 +481,7 @@ describe("a refusal", () => {
     remove_member: (me: string, id: string, member: string) => removeMember(me, id, member),
     close_family: (me: string, id: string) => close(me, id),
     offer_family: (me: string, id: string, member: string) => offer(me, id, member),
+    take_back_offer: (me: string, id: string) => takeBack(me, id),
   };
 
   /** Every row of every family table. */
@@ -1119,6 +1122,29 @@ describe("the creator", () => {
     expect(await close(ada, first.id)).toBeNull();
     expect(await leave(ada, first.id)).toEqual([]);
     expect(await creatorOf(first.id)).toBe(ben);
+  });
+
+  it("takes an offer back: it can't be accepted, and leaves nothing new to read", async () => {
+    await offer(ada, first.id, ben);
+    const id = await openOffer(first.id);
+    expect(await takeBack(ada, first.id)).toBe(true);
+    expect(await myOffers(ben)).toEqual([]);
+    expect(await answer(ben, id, true)).toBe(false);
+    expect(await answer(ben, id, false)).toBe(false);
+    expect(await creatorOf(first.id)).toBe(ada);
+    const left = await owner.notice.findMany({ where: { userId: ben, familyId: first.id } });
+    expect(left.filter(({ seenAt }) => !seenAt).map(({ kind }) => kind)).not.toContain(
+      "handover_offered",
+    );
+    // Again, it changes nothing.
+    const count = await owner.notice.count();
+    expect(await takeBack(ada, first.id)).toBe(false);
+    expect(await owner.notice.count()).toBe(count);
+    // They can be asked again, and hear of that.
+    expect(await offer(ada, first.id, ben)).toBe(true);
+    expect(await myOffers(ben)).toHaveLength(1);
+    const unseen = { userId: ben, kind: "handover_offered", seenAt: null };
+    expect(await owner.notice.count({ where: unseen })).toBe(1);
   });
 
   it("stays the creator after a no, or when the offer is not open any more", async () => {
@@ -2181,6 +2207,30 @@ describe("two things at the same moment", () => {
     TIMEOUT,
   );
 
+  it.each([true, false])(
+    "take an offer back while it is answered with %s: exactly one of the two counts",
+    async (accept) => {
+      await rounds(async (together) => {
+        const { id } = await newFamily(ada, ben);
+        await offer(ada, id, ben);
+        const offerId = await openOffer(id);
+        const [taken, answered] = await together(
+          () => takeBack(ada, id),
+          () => answer(ben, offerId, accept),
+        );
+        expect(answered).toBe(taken !== true);
+        // After a yes the family is not Ada's any more. After a no there was nothing left.
+        if (answered) expect(taken).toBe(accept ? null : false);
+        const isBens = answered === true && accept;
+        expect(await creatorOf(id)).toBe(isBens ? ben : ada);
+        const { state } = await owner.familyHandover.findUniqueOrThrow({ where: { id: offerId } });
+        expect(state).toBe(!answered ? "ended" : accept ? "accepted" : "declined");
+        await close(isBens ? ben : ada, id);
+      });
+    },
+    TIMEOUT,
+  );
+
   it(
     "agree at once: the second of the two opens the family",
     async () => {
@@ -2296,6 +2346,7 @@ describe("two things at the same moment", () => {
         withdrawC: ["c", withdraw],
         withdrawG: ["g", withdraw],
         offerC1: ["a", (w) => sql`app.offer_family(${w.one.id}, ${w.c})`],
+        takeBack1: ["a", (w) => sql`app.take_back_offer(${w.one.id})`],
         acceptB1: ["b", (w) => sql`app.answer_offer(${w.one.offer}, true)`],
         acceptC2: ["c", (w) => sql`app.answer_offer(${w.two.offer}, true)`],
         blockBC: ["b", block("c")],

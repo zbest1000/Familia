@@ -219,7 +219,10 @@ describe("what someone said about blood", () => {
     const { body } = await as(one, "post", "/family/alerts")
       .send({ type: "hereditary_risk", topic: "BRCA1", recipientUserIds: [two.userId] })
       .expect(201);
-    expect(Object.keys(body).sort()).toEqual(["id", "recipients", "sentAt", "skipped", "state"]);
+    const fields = ["id", "recipients", "repeated", "sentAt", "skipped", "state"];
+    expect(Object.keys(body).sort()).toEqual(fields);
+    // Whether the sender sent it before, and nothing about anyone else.
+    expect(body.repeated).toBe(false);
     // Nor is there one that depends on it where the sender's own rows are.
     const hashOf = async (id: string) =>
       (await owner.alert.findUniqueOrThrow({ where: { id } })).contentHash;

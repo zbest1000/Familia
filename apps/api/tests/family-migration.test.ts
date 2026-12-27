@@ -479,3 +479,75 @@ describe("old connections become proposed families", () => {
     expect(await everything()).toEqual(first);
   });
 });
+
+describe("an offer to take over a family from before it could be taken back", () => {
+  const MIGRATION = "20261228500010_take_back_handover";
+  let db: TestDb;
+  let owner: PrismaClient;
+  let app: PrismaClient;
+  let before: Awaited<ReturnType<typeof migrations>>;
+  let upTo: Awaited<ReturnType<typeof migrations>>;
+
+  beforeAll(async () => {
+    before = await migrations((name) => name < MIGRATION);
+    upTo = await migrations((name) => name <= MIGRATION);
+    db = await createTestDb(before.schema);
+    owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+    app = new PrismaClient({ datasourceUrl: db.appUrl });
+  });
+
+  afterAll(async () => {
+    await app?.$disconnect();
+    await owner?.$disconnect();
+    await db?.drop();
+    await before?.remove();
+    await upTo?.remove();
+  });
+
+  /** As the API does it, with the rights of its own login. */
+  const as = async (me: string, call: string) => {
+    const [, rows] = await app.$transaction([
+      app.$executeRaw`SELECT set_config('app.current_user_id', ${me}, true)`,
+      app.$queryRawUnsafe<{ value: unknown }[]>(`SELECT app.${call} AS value`),
+    ]);
+    return rows[0]?.value;
+  };
+
+  it("is still open after the migration, and can then be taken back", async () => {
+    for (const statement of [
+      `INSERT INTO "User" (id, "firstName", "updatedAt")
+       VALUES ('a', 'Ada', now()), ('b', 'Ben', now()), ('c', 'Cem', now())`,
+      `INSERT INTO "Family" (id, name, "creatorUserId", state) VALUES ('f', 'Ours', 'a', 'open')`,
+      `INSERT INTO "FamilyMember" (id, "familyId", "userId", state, "joinedAt")
+       VALUES ('ma', 'f', 'a', 'member', now()), ('mb', 'f', 'b', 'member', now()),
+         ('mc', 'f', 'c', 'member', now())`,
+    ]) {
+      await owner.$executeRawUnsafe(statement);
+    }
+    // Made by the function of before.
+    expect(await as("a", "offer_family('f', 'b')")).toBe(true);
+    const offers = () => owner.familyHandover.findMany({ orderBy: { toUserId: "asc" } });
+    const unseen = () =>
+      owner.notice.findMany({ where: { seenAt: null }, select: { userId: true, kind: true } });
+    const open = await offers();
+    expect(open).toMatchObject([{ familyId: "f", toUserId: "b", state: "offered" }]);
+    await expect(as("a", "take_back_offer('f')")).rejects.toThrow("does not exist");
+
+    await runPrismaCli(["migrate", "deploy", "--schema", upTo.schema], db.ownerUrl);
+
+    expect(await offers()).toEqual(open);
+    expect(await unseen()).toEqual([{ userId: "b", kind: "handover_offered" }]);
+    expect(await as("b", "take_back_offer('f')")).toBeNull();
+    expect(await as("a", "take_back_offer('f')")).toBe(true);
+    expect(await as("a", "take_back_offer('f')")).toBe(false);
+    expect(await offers()).toMatchObject([{ toUserId: "b", state: "ended" }]);
+    expect(await unseen()).toEqual([]);
+    expect(await as("b", `answer_offer('${open[0]?.id}', true)`)).toBe(false);
+
+    // The replaced function kept its rights, and ends an earlier offer in the same way.
+    expect(await as("a", "offer_family('f', 'b')")).toBe(true);
+    expect(await as("a", "offer_family('f', 'c')")).toBe(true);
+    expect(await unseen()).toEqual([{ userId: "c", kind: "handover_offered" }]);
+    await expect(as("a", "end_offer('f')")).rejects.toThrow("permission denied");
+  });
+});

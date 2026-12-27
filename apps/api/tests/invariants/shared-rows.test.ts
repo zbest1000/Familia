@@ -156,6 +156,7 @@ describe("functions that run as the owner", () => {
       ["set_family_link", "familia_app"],
       ["set_muted", "familia_app"],
       ["set_relationship", "familia_app"],
+      ["take_back_offer", "familia_app"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
       ["was_member", "familia_app"],

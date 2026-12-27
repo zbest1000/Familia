@@ -609,6 +609,43 @@ describe("an offer to take over a family", () => {
     expect((await get(ada, "/notices")).unseen).toBe(1);
   });
 
+  it("ends when it is taken back, without a word to anyone, and again it changes nothing", async () => {
+    const { ada, ben, cem, family, offer, answer } = await three();
+    const takeBack = (who: Person) => send(who, "delete", `/families/${family}/handover`);
+    const log = async () =>
+      (await owner.auditEntry.findMany({ where: { actorUserId: ada.userId } })).filter(
+        ({ eventType }) => eventType === "family.handover_taken_back",
+      );
+    await takeBack(ada).expect(204);
+    expect(await log()).toEqual([]);
+
+    await offer(ben);
+    const [{ offerId }] = await get(ben, "/families");
+    for (const other of [ben, cem]) await takeBack(other).expect(404);
+    expect(await offers(ada)).toEqual([ben.userId]);
+    await takeBack(ada).expect(204);
+    await takeBack(ada).expect(204);
+    expect(await log()).toHaveLength(1);
+    expect(await offers(ada)).toEqual([null]);
+    expect(await get(ben, "/families")).toMatchObject([{ offerId: null, isCreator: false }]);
+    for (const who of [ada, ben, cem]) expect((await get(who, "/notices")).unseen).toBe(0);
+    await send(ben, "post", `/families/handovers/${offerId}`, { accept: true }).expect(404);
+
+    // Once they have accepted, it is not this person's to take back.
+    await offer(ben);
+    await answer(ben, true);
+    await takeBack(ada).expect(404);
+    expect(await get(ben, "/families")).toMatchObject([{ isCreator: true }]);
+  });
+
+  it("asks only the last one: whoever was asked before has nothing left to read", async () => {
+    const { ben, cem, offer } = await three();
+    await offer(ben);
+    await offer(cem);
+    expect((await get(ben, "/notices")).unseen).toBe(0);
+    expect((await get(cem, "/notices")).unseen).toBe(1);
+  });
+
   it("ends when the person leaves, and the creator sees that they have left", async () => {
     const { ada, ben, family, offer } = await three();
     await offer(ben);
