@@ -4,6 +4,7 @@ import { t } from "@familia/copy";
 import { RelationshipType, TEXT_LIMITS } from "@familia/domain";
 import { isConflict, isForbidden, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
@@ -28,8 +29,8 @@ type AlertKind = (typeof ALERT_KINDS)[number];
 
 const FIELD = "w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm";
 const MAIN_BUTTON =
-  "rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
-const BUTTON = "rounded-md border border-zinc-300 px-3 py-2 text-sm";
+  "min-h-11 rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const BUTTON = "min-h-11 rounded-md border border-zinc-300 px-3 py-2 text-sm";
 
 export default function FamilyPage() {
   const [relationships, setRelationships] = useState<Relationship[] | null>(null);
@@ -113,15 +114,14 @@ export default function FamilyPage() {
 
   return (
     <Page ref={area}>
-      <Text emphasis="secondary" className="mt-2">
-        {t("en", "family.intro")}
-      </Text>
       <Said failed>{error}</Said>
       <Said>{said}</Said>
 
       {relationships.length === 0 ? (
         <Card className="mt-6">
-          <Heading level={3}>{t("en", "family.empty")}</Heading>
+          <Heading level={2} className="!text-xl">
+            {t("en", "family.empty")}
+          </Heading>
           <Text emphasis="secondary" className="mt-1">
             {t("en", "family.emptyIntro")}
           </Text>
@@ -149,12 +149,13 @@ export default function FamilyPage() {
 function Page({ ref, children }: { ref?: Ref<HTMLElement>; children: ReactNode }) {
   return (
     <main ref={ref} className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "nav.family")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          {t("en", "nav.home")}
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "nav.family")}</Heading>
+      <Text emphasis="secondary" className="mt-2">
+        {t("en", "family.intro")}
+      </Text>
+      <Link href="/inbox" className="mt-2 inline-flex min-h-11 items-center text-sm underline">
+        {t("en", "family.inbox")}
+      </Link>
       {children}
     </main>
   );
@@ -368,7 +369,9 @@ function Invite({ onAnswered }: { onAnswered: () => void }) {
         {/* First, so that it gets the focus before the button does. */}
         <Said className="mb-3">{said}</Said>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Heading level={3}>{t("en", "family.invite")}</Heading>
+          <Heading level={2} className="!text-xl">
+            {t("en", "family.invite")}
+          </Heading>
           {/* With a link, "Cancel" could mean the link too. The form has its own buttons. */}
           {step === "link" ? null : (
             <button

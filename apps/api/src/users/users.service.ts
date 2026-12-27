@@ -15,6 +15,7 @@ const SELECT = {
   lastName: true,
   sexAtBirth: true,
   genderIdentity: true,
+  genderDeclined: true,
   preferredUnits: true,
   primaryLanguage: true,
   timezone: true,

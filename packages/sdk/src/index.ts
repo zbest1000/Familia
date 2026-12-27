@@ -120,6 +120,8 @@ export type AccountChanges = {
   preferredUnits?: User["preferredUnits"];
   sexAtBirth?: User["sexAtBirth"];
   genderIdentity?: string | null;
+  /** They would rather not say. It takes genderIdentity out, and a new one takes this back. */
+  genderDeclined?: boolean;
   timezone?: string;
 };
 
@@ -427,6 +429,8 @@ export class FamiliaClient {
     pain?: number;
     symptoms?: string[];
     freeText?: string;
+    /** A random UUID. Sending the same one again changes that check-in instead of adding one. */
+    draftId?: string;
   }): Promise<CheckIn> {
     return this.http.post("health/check-ins", { json: input }).json();
   }
@@ -705,9 +709,10 @@ const ACCOUNT_PROBLEMS = [
 ] as const;
 export type AccountProblem = (typeof ACCOUNT_PROBLEMS)[number];
 
-/** Why the API refused to make or finish an account. Null for other failures. */
+/** Why the API refused to make, finish or change an account. Null for other failures. */
 export async function accountProblem(err: unknown): Promise<AccountProblem | null> {
-  if (!hasStatus(err, 403) && !hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  if (!hasStatus(err, 403) && !hasStatus(err, 404) && !hasStatus(err, 409) && !hasStatus(err, 422))
+    return null;
   const code = await errorCode(err.response);
   return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
 }
@@ -753,6 +758,16 @@ export function isForbidden(err: unknown): boolean {
 /** True if a request failed because something changed meanwhile, on another device. */
 export function isConflict(err: unknown): boolean {
   return hasStatus(err, 409);
+}
+
+/**
+ * True if a request that failed may have done its work all the same: no answer came, or one that
+ * says nothing about that, such as from a load balancer. Only a refusal by the API is a clear no.
+ */
+export function mayHaveWorked(err: unknown): boolean {
+  if (!(err instanceof HTTPError)) return true;
+  const { status } = err.response;
+  return status >= 500 || status === 408;
 }
 
 /** True if a request failed because nobody is signed in. */

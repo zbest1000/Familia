@@ -31,6 +31,8 @@ export const User = z.object({
   dateOfBirth: z.string().nullable(), // ISO date
   sexAtBirth: SexAtBirth.nullable(),
   genderIdentity: z.string().nullable(),
+  /** They would rather not say. Then genderIdentity is null. */
+  genderDeclined: z.boolean(),
   preferredUnits: z.enum(["imperial", "metric"]).default("imperial"),
   primaryLanguage: z.string().default("en"),
   timezone: z.string().nullable(),

@@ -14,7 +14,7 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 
 ## Family features
 
-`FAMILY_ENABLED` is read when the server starts, and is on unless it is 0. Pages for families go in `src/app/(gated)`, whose layout sends everyone home when it is off. Elsewhere use `useSession().familyEnabled`. `src/lib/api-proxy.ts` then does not forward `/family` either.
+`FAMILY_ENABLED` is read when the server starts, and is on unless it is 0. Pages for families go in `src/app/(app)/(gated)`, whose layout sends everyone home when it is off. Add their addresses to `FAMILY_PAGES` in `src/lib/family.ts` too, or the server answers 200 before the browser goes home. Elsewhere use `useSession().familyEnabled`. `src/lib/api-proxy.ts` then does not forward `/family` either.
 
 ## Testers
 
@@ -24,7 +24,11 @@ Production does not start while a legal text (`packages/copy/src/legal.ts`) is a
 
 - Pages call this site's own `/api`, and `src/app/api/[...path]/route.ts` forwards the routes listed in `src/lib/api-proxy.ts`. The browser never learns the API's address.
 - `API_INTERNAL_URL`, `WEB_PROXY_SECRET` and `TRUSTED_PROXY_HOPS` are read when the server starts (and `SUPPORT_EMAIL`, and `API_STALL_SECONDS`, `FAMILY_ENABLED` and `TESTERS_ONLY`, which have defaults), so one build works everywhere. Production does not start if one is missing or wrong. See `.env.example`.
-- The session is an HttpOnly cookie. Keep nothing about it in browser storage. `RequireSession` guards every page under `(app)`, `(gated)` and `(setup)` and handles sessions that end, so pages need no 401 handling. It also empties a page that the browser keeps for the Back button, and checks again when it comes back.
+- One layout, `src/app/(app)/layout.tsx`, is around every page behind sign-in, with the bar of `src/lib/navigation.tsx`. A new page belongs to a place there: add its address to `has`. A page starts with `<main>` and its `<h1>`, which gets the focus.
+- Links to our own pages use `Link` from `next/link`, which keeps the layout and what someone typed. The linter refuses a plain `<a>`. Use `NewPageLink` where nothing of the page may be left.
+- What someone types about their health stays while they look at other pages: `useDraft` (`src/lib/drafts.tsx`) keeps it in memory. Never put it in browser storage or in an address.
+- Saving a form that has a draft goes on when its page is left. `useSaving` (`src/lib/saving.tsx`) keeps the form disabled until the answer is there, gives the draft an ID by which the API knows a repeat (a new one is given once the form is empty again, and for other answers more than an hour after the first try or on another day), and says above every page what became of it. That message must say nothing about health.
+- The session is an HttpOnly cookie. Keep nothing about it in browser storage. `RequireSession` guards every page under `(app)` and `(setup)` and handles sessions that end, so pages need no 401 handling. It also empties a page that the browser keeps for the Back button, and checks again when it comes back.
 - `RequireSession` also asks for an account that is ready. Someone whose details or agreement are missing goes to `/setup/account` and comes back afterwards. A closed account, or one whose agreement was withdrawn, gets a page that says so (`src/lib/account-closed.tsx`). The same happens after any request that the API refuses with `account_not_ready`.
 - Signing up is `/signup`, `/signup/details` and `/signup/privacy`. What someone types there about themselves is only in the memory that these pages share (`src/app/(auth)/signup/sign-up.tsx`), so go from one to the other with the router. Never put it in an address, the history or browser storage. The history has only the ID of the code that `/signup` waits for.
 - Put `Settled` (`src/lib/settled.tsx`) around every box or button with which someone agrees or confirms something that can't be undone. Without it, the second tap of a double tap presses what the next step puts in the same place. Browser tests wait with `settled(page)` before they press there.

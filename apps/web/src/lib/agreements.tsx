@@ -2,6 +2,7 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -112,14 +113,14 @@ export function useAgreements(
                 {t("en", needed)}
               </Text>
             ) : null}
-            <a
+            <Link
               href={`/legal/${kind}?version=${version}`}
               target="_blank"
               rel="noreferrer"
               className="self-start py-1 text-sm underline"
             >
               {t("en", "agree.read", { title })}
-            </a>
+            </Link>
           </Card>
         );
       })}

@@ -222,20 +222,27 @@ const checkIns: fc.Arbitrary<CheckIn> = fc
   })
   .map((c) => ({ ...fx.checkIn, ...c }));
 
-const patients: fc.Arbitrary<PatientInput> = fc.record({
-  firstName: maybeText,
-  lastName: maybeText,
-  displayName: maybeText,
-  dateOfBirth: fc.option(day),
-  sexAtBirth: fc.option(
-    fc.constantFrom(...(["female", "male", "intersex", "unknown", "prefer_not_to_say"] as const)),
-  ),
-  genderIdentity: maybeText,
-  email: maybeText,
-  phone: maybeText,
-  primaryLanguage: fc.option(fc.constantFrom("en", "es-MX", "zh-Hant")),
-  deceasedAt: fc.option(fc.oneof(day, fc.constantFrom("2019", "2020-05-06T07:08:09Z"))),
-});
+const patients: fc.Arbitrary<PatientInput> = fc
+  .record({
+    firstName: maybeText,
+    lastName: maybeText,
+    displayName: maybeText,
+    dateOfBirth: fc.option(day),
+    sexAtBirth: fc.option(
+      fc.constantFrom(...(["female", "male", "intersex", "unknown", "prefer_not_to_say"] as const)),
+    ),
+    // Not answered, declined, or their own words.
+    gender: fc.oneof(
+      fc.constant({ genderIdentity: null, genderDeclined: false }),
+      fc.constant({ genderIdentity: null, genderDeclined: true }),
+      text.map((genderIdentity) => ({ genderIdentity, genderDeclined: false })),
+    ),
+    email: maybeText,
+    phone: maybeText,
+    primaryLanguage: fc.option(fc.constantFrom("en", "es-MX", "zh-Hant")),
+    deceasedAt: fc.option(fc.oneof(day, fc.constantFrom("2019", "2020-05-06T07:08:09Z"))),
+  })
+  .map(({ gender, ...rest }) => ({ ...rest, ...gender }));
 
 // ─── Round trips ──────────────────────────────────────────────────────────
 

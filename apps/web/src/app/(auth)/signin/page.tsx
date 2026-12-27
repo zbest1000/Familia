@@ -9,6 +9,7 @@ import { Suspense, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
 import { whyNotSent, whyRefused, workedAnyway } from "@/lib/emailed-code";
+import { NewPageLink } from "@/lib/new-page-link";
 import { useRefocus } from "@/lib/refocus";
 import { safeNext } from "@/lib/safe-next";
 import { EmptiedForm, goOnSignedIn } from "@/lib/session";
@@ -219,9 +220,9 @@ function SignInForm() {
 
       <Text emphasis="tertiary" className="mt-6 text-center text-xs">
         New here?{" "}
-        <a className="underline" href={`/signup?next=${encodeURIComponent(next)}`}>
+        <NewPageLink className="underline" href={`/signup?next=${encodeURIComponent(next)}`}>
           Create an account
-        </a>
+        </NewPageLink>
         .
       </Text>
     </main>

@@ -77,6 +77,12 @@ async function readAccess(): Promise<typeof ACCESS> {
   return result;
 }
 
+/** The columns of a user that the app can't change. */
+const notChangeable = () => owner.$queryRaw<{ name: string }[]>`
+  SELECT attname AS name FROM pg_attribute
+  WHERE attrelid = '"User"'::regclass AND attnum > 0 AND NOT attisdropped
+    AND NOT has_column_privilege('familia_app', attrelid, attnum, 'UPDATE')`;
+
 it("gives the group roles no login, no special powers and nothing to own", async () => {
   const rows = await owner.$queryRaw<{ name: string; special: boolean; owned: bigint }[]>`
     SELECT rolname AS name,
@@ -128,21 +134,22 @@ it("closes a table added by a later migration until access is granted", async ()
 });
 
 it("leaves access unchanged when the roles migration runs again", async () => {
-  for (const file of [ROLES_MIGRATION, migration("20261228100030_restricted_reason")]) {
+  for (const file of [
+    ROLES_MIGRATION,
+    migration("20261228100030_restricted_reason"),
+    migration("20261228120010_gender_declined_access"),
+  ]) {
     await runPrismaCli(
       ["db", "execute", "--schema", "prisma/schema.prisma", "--file", file],
       db.ownerUrl,
     );
   }
   expect(await readAccess()).toEqual(ACCESS);
+  expect(await notChangeable()).toEqual([{ name: "restrictedReason" }]);
 });
 
 it("lets the app change every column of a user except why they are restricted", async () => {
-  const rows = await owner.$queryRaw<{ name: string }[]>`
-    SELECT attname AS name FROM pg_attribute
-    WHERE attrelid = '"User"'::regclass AND attnum > 0 AND NOT attisdropped
-      AND NOT has_column_privilege('familia_app', attrelid, attnum, 'UPDATE')`;
-  expect(rows).toEqual([{ name: "restrictedReason" }]);
+  expect(await notChangeable()).toEqual([{ name: "restrictedReason" }]);
 });
 
 it("has row-level security on every table", async () => {

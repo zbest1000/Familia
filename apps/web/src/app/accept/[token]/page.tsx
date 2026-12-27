@@ -2,6 +2,7 @@ import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 
 import { familyOn } from "@/lib/family";
+import { NewPageLink } from "@/lib/new-page-link";
 
 import { AcceptInvite } from "./accept-invite";
 
@@ -18,9 +19,9 @@ export default function AcceptInvitePage() {
       <Heading level={1}>{t("en", "share.notAvailableTitle")}</Heading>
       <Card className="mt-6">
         <Text emphasis="secondary">{t("en", "share.notAvailable")}</Text>
-        <a href="/home" className="mt-4 inline-block text-sm underline">
+        <NewPageLink href="/home" className="mt-4 inline-block text-sm underline">
           {t("en", "page.goHome")}
-        </a>
+        </NewPageLink>
       </Card>
     </main>
   );

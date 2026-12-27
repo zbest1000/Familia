@@ -15,6 +15,10 @@ export type ConsentKind = "terms" | "health_data" | "family_name_age";
 type Version = { version: string; asksAgain: boolean };
 type LegalText = Version & { draft: boolean; title: string; body: string[] };
 
+/** What withdrawing does, in the words of the text that people agree to. Shown before it. */
+export const WITHDRAWING =
+  "Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.";
+
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
     version: "2026-12-26",
@@ -45,7 +49,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "We use this, your email address and your time zone to sign you in, to email you about your account, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date.",
       "When someone asks us to email a code, we keep the email address and their internet address for about a day, even if they don't get an account. This lets us count wrong codes.",
       "Your birth date and country tell us whether you can use the app, and your country which units are usual there. We don't use your sex at birth or gender for anything yet. We only keep them and show them to you.",
-      "You can withdraw this agreement in the app at any time. Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.",
+      `You can withdraw this agreement in the app at any time. ${WITHDRAWING}`,
       "If you invite a relative or accept an invite, we keep the invite, who you're connected with, and how you're related. The other person sees that too. We also keep the alerts you send.",
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
       "Other people can then learn your name. Until an invite is answered or ends, anyone who has its link can see your first name and how you said you're related, without signing in. People you're connected with see your first and last name. So do people who get an alert that you send with your name.",

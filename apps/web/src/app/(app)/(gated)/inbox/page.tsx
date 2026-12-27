@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
@@ -86,13 +87,15 @@ export default function InboxPage() {
 
       {items.length === 0 ? (
         <Card className="mt-6">
-          <Heading level={3}>{t("en", "inbox.empty")}</Heading>
+          <Heading level={2} className="!text-xl">
+            {t("en", "inbox.empty")}
+          </Heading>
           <Text emphasis="secondary" className="mt-1">
             {t("en", "inbox.emptyIntro")}
           </Text>
-          <a href="/family" className="mt-3 inline-block text-sm underline">
+          <Link href="/family" className="mt-1 inline-flex min-h-11 items-center text-sm underline">
             {t("en", "home.openFamily")}
-          </a>
+          </Link>
         </Card>
       ) : (
         <ul className="mt-6 space-y-3">
@@ -117,7 +120,7 @@ export default function InboxPage() {
                 {it.state !== "acknowledged" ? (
                   <button
                     onClick={() => void onRead(it.alertId)}
-                    className="mt-3 rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                    className="mt-3 min-h-11 rounded-md border border-zinc-300 px-3 py-2 text-sm"
                   >
                     {t("en", "inbox.markRead")}
                   </button>
@@ -134,12 +137,7 @@ export default function InboxPage() {
 function Page({ ref, children }: { ref?: Ref<HTMLElement>; children: ReactNode }) {
   return (
     <main ref={ref} className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "nav.inbox")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          {t("en", "nav.home")}
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "nav.inbox")}</Heading>
       {children}
     </main>
   );

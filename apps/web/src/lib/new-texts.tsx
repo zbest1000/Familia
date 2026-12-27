@@ -2,11 +2,12 @@
 
 import { t } from "@familia/copy";
 import { Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { SECOND_BUTTON } from "@/lib/buttons";
 import { type Kind, KINDS, TEXTS } from "@/lib/legal-texts";
+import { Notice } from "@/lib/notice";
 
 import type { Me } from "@familia/sdk";
 
@@ -80,18 +81,13 @@ export function NewTexts({ user }: { user: Me }) {
   }
 
   const shown = notices.map(({ kind, mark }) => (
-    <aside key={mark} className="border-b border-zinc-300 bg-surface2 px-4 py-3">
-      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        {/* eslint-disable-next-line security/detect-object-injection -- one of two names */}
-        <Text>{t("en", "notice.changed", { title: TEXTS[kind].title })}</Text>
-        <a href={`/legal/${kind}`} target="_blank" rel="noreferrer" className="py-1 underline">
-          {t("en", "notice.read")}
-        </a>
-        <button type="button" onClick={() => onClose(mark)} className={SECOND_BUTTON}>
-          {t("en", "notice.close")}
-        </button>
-      </div>
-    </aside>
+    <Notice key={mark} onClose={() => onClose(mark)}>
+      {/* eslint-disable-next-line security/detect-object-injection -- one of two names */}
+      <Text>{t("en", "notice.changed", { title: TEXTS[kind].title })}</Text>
+      <Link href={`/legal/${kind}`} target="_blank" rel="noreferrer" className="py-1 underline">
+        {t("en", "notice.read")}
+      </Link>
+    </Notice>
   ));
   return (
     <div ref={place} tabIndex={-1} className="outline-none">

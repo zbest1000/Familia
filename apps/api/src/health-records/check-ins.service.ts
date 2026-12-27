@@ -1,11 +1,16 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { TEXT_LIMITS } from "@familia/domain";
+import { TEXT_LIMITS, Uuid } from "@familia/domain";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 import { visibleText } from "../common/visible-text";
+
+import type { Prisma } from "@prisma/client";
 
 const Answers = z.object({
   cadence: z.enum(["daily", "weekly", "monthly"]).optional(),
@@ -15,6 +20,8 @@ const Answers = z.object({
   pain: z.int().min(0).max(10).optional(),
   symptoms: z.array(visibleText(60)).max(40).default([]),
   freeText: z.string().max(TEXT_LIMITS.checkInNote).optional(),
+  /** Without it, sending the same check-in again saves another one. */
+  draftId: Uuid.optional(),
 });
 
 export const NewCheckInDto = Answers.refine(
@@ -40,39 +47,69 @@ export class CheckInsService {
       });
       if (!profile) throw new NotFoundException("self-profile missing");
 
-      const created = await tx.checkIn.create({
+      const answers = {
+        cadence: dto.cadence ?? null,
+        physical: dto.physical ?? null,
+        mental: dto.mental ?? null,
+        energy: dto.energy ?? null,
+        pain: dto.pain ?? null,
+        symptoms: dto.symptoms,
+        freeText: dto.freeText ?? null,
+      };
+      const id = randomUUID();
+      // If the same draft arrives twice at once, the second waits here for the first.
+      const { count } = await tx.checkIn.createMany({
         data: {
+          id,
           userId,
           profileId: profile.id,
-          cadence: dto.cadence ?? null,
           scoredAt: new Date(),
-          physical: dto.physical ?? null,
-          mental: dto.mental ?? null,
-          energy: dto.energy ?? null,
-          pain: dto.pain ?? null,
-          symptoms: dto.symptoms,
-          freeText: dto.freeText ?? null,
+          draftId: dto.draftId ?? null,
+          ...answers,
         },
+        skipDuplicates: true,
       });
+      if (count === 1) {
+        const { cadence } = dto;
+        await this.write(tx, "record.created", id, userId, meta, cadence ? { cadence } : {});
+        return tx.checkIn.findUniqueOrThrow({ where: { id } });
+      }
 
-      await this.audit.write(
-        {
-          eventType: "record.created",
-          subjectId: created.id,
-          actorUserId: userId,
-          targetUserId: userId,
-          fromState: null,
-          toState: "saved",
-          metadata: { kind: "check_in", ...(dto.cadence ? { cadence: dto.cadence } : {}) },
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.clientIp ?? null,
-        },
-        tx,
-      );
-
-      return created;
+      // Saved before, though the form may not know that. It has what they want saved.
+      const before = await tx.checkIn.findFirstOrThrow({
+        where: { userId, draftId: dto.draftId ?? null },
+      });
+      if (isDeepStrictEqual({ ...before, ...answers }, before)) return before;
+      await this.write(tx, "record.updated", before.id, userId, meta);
+      // Never scoredAt: it says when they answered. They corrected that check-in, and did not do
+      // another one, so it keeps its day and its place among the others.
+      return tx.checkIn.update({ where: { id: before.id }, data: answers });
     });
+  }
+
+  private async write(
+    tx: Prisma.TransactionClient,
+    eventType: "record.created" | "record.updated",
+    subjectId: string,
+    userId: string,
+    meta: { clientIp?: string | null },
+    more: { cadence?: string } = {},
+  ): Promise<void> {
+    await this.audit.write(
+      {
+        eventType,
+        subjectId,
+        actorUserId: userId,
+        targetUserId: userId,
+        fromState: null,
+        toState: "saved",
+        metadata: { kind: "check_in", ...more },
+        policyVersion: POLICY_VERSION,
+        requestSource: "api",
+        clientIp: meta.clientIp ?? null,
+      },
+      tx,
+    );
   }
 
   async list(userId: string, limit: number, meta: { clientIp?: string | null }) {

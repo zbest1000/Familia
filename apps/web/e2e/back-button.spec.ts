@@ -55,7 +55,9 @@ async function goBack(page: Page, path: string): Promise<Seen> {
 }
 
 async function signOutAtHome(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Home" }).click();
+  // Not with the link: that stays in the same page, and signing out then leaves nothing of it
+  // for the browser to keep.
+  await page.goto("/home");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/signin/);
 }
@@ -84,6 +86,38 @@ test("new recovery codes do not come back either", async ({ page }) => {
   await signOutAtHome(page);
   const { text } = await goBack(page, "/me/security");
   for (const code of codes) expect(text).not.toContain(code);
+});
+
+test("nor after going Home with the link, which stays in the same page", async ({ page }) => {
+  const email = "back-link@example.com";
+  await keepPages(page);
+  await signUp(page, email);
+  const { secret, recoveryCodes } = await startSetup(page, email);
+  await watch(page);
+  // The browser may load the page again instead, so that one says what it shows too.
+  await page.addInitScript((prefix) => {
+    window.addEventListener("pageshow", (e) => {
+      const seen = { fromCache: e.persisted, text: document.body.innerText };
+      console.info(prefix + JSON.stringify(seen));
+    });
+  }, SEEN);
+  const nextSeen = () => page.waitForEvent("console", (message) => message.text().startsWith(SEEN));
+  await page.getByRole("link", { name: "Home" }).click();
+  // The sign-in page is a new one and speaks too. Going back before that would take its words
+  // for those of the page behind it.
+  const signedOut = nextSeen();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  expect((await signedOut).text()).toContain("Welcome back");
+  const said = nextSeen();
+  await page.evaluate(() => setTimeout(() => history.back()));
+  const { text } = JSON.parse((await said).text().slice(SEEN.length)) as Seen;
+  expect(withoutBanner(text)).toBe("Loading…");
+  await expect(page).toHaveURL(/\/signin\?next=/);
+  const after = await page.locator("body").innerText();
+  for (const hidden of [secret.slice(0, 4), ...recoveryCodes]) {
+    expect(text + after).not.toContain(hidden);
+  }
 });
 
 for (const [name, site, pages] of [

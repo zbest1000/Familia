@@ -53,8 +53,9 @@ function unsureText(unsure: Unsure): CopyKey {
 
 const FEW_CODES = 3;
 const PRIMARY =
-  "rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
-const SECONDARY = "rounded-md border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50";
+  "min-h-11 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const SECONDARY =
+  "min-h-11 rounded-md border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50";
 
 export default function SecurityPage() {
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
@@ -209,12 +210,7 @@ export default function SecurityPage() {
 
   return (
     <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "secondStep.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          {t("en", "nav.home")}
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "secondStep.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "secondStep.intro")}
       </Text>
@@ -242,7 +238,9 @@ function TurnedOff({ busy, onSetUp }: { busy: boolean; onSetUp: () => Promise<vo
       <Text emphasis="secondary" className="text-sm">
         {t("en", "secondStep.need")}
       </Text>
-      <Heading level={3}>{t("en", "secondStep.lossTitle")}</Heading>
+      <Heading level={2} className="!text-xl">
+        {t("en", "secondStep.lossTitle")}
+      </Heading>
       <Text className="text-sm">{t("en", "secondStep.loss")}</Text>
       <Text className="text-sm">{t("en", "secondStep.othersOut")}</Text>
       <button type="button" disabled={busy} onClick={() => void onSetUp()} className={PRIMARY}>
@@ -321,13 +319,14 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
           {t("en", "secondStep.nothingYet")}
         </Text>
       )}
-      <Heading level={3} data-focus tabIndex={-1} className="mt-3 outline-none">
+      <Heading level={2} data-focus tabIndex={-1} className="!text-xl mt-3 outline-none">
         {t("en", "secondStep.scanTitle")}
       </Heading>
       <Text className="mt-2 text-sm">{t("en", "secondStep.scan")}</Text>
       <div className="mt-3">
         <QrCode text={setup.uri} label={t("en", "secondStep.qrLabel")} />
       </div>
+      {/* eslint-disable-next-line no-restricted-syntax -- an otpauth: address, for another app */}
       <a href={setup.uri} className="mt-3 inline-block py-1 text-sm underline">
         {t("en", "secondStep.openApp")}
       </a>
@@ -343,12 +342,12 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
         {copied}
       </Text>
 
-      <Heading level={3} className="mt-6">
+      <Heading level={2} className="!text-xl mt-6">
         {t("en", "secondStep.saveTitle")}
       </Heading>
       <SaveCodes codes={setup.recoveryCodes} saved={saved} onSaved={setSaved} />
 
-      <Heading level={3} className="mt-6">
+      <Heading level={2} className="!text-xl mt-6">
         {t("en", "secondStep.codeTitle")}
       </Heading>
       <Text className="mt-2 text-sm">{t("en", "secondStep.undoNote")}</Text>
@@ -425,7 +424,7 @@ function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
 
   return (
     <Card>
-      <Heading level={3} data-focus tabIndex={-1} className="outline-none">
+      <Heading level={2} data-focus tabIndex={-1} className="!text-xl outline-none">
         {t("en", "secondStep.codesTitle")}
       </Heading>
       {error === "secondStep.noAnswerCodes" ? null : (

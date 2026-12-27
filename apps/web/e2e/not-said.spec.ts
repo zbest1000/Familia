@@ -203,9 +203,7 @@ test("a dose that is only a number, a unit and a route is shown", async ({ page 
     await fromPage(page),
   );
   expect(status).toBe(201);
-  for (const path of ["/home", "/health"]) {
-    await page.goto(path);
-    const testol = page.getByRole("listitem").filter({ hasText: "Testol" });
-    await expect(testol, path).toHaveText(/^Testol · 10 mg · oral/);
-  }
+  await page.goto("/health");
+  const testol = page.getByRole("listitem").filter({ hasText: "Testol" });
+  await expect(testol).toHaveText(/^Testol · 10 mg · oral/);
 });

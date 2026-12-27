@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
+import { usePathname } from "next/navigation";
 import {
   Component,
   createContext,
@@ -18,8 +19,9 @@ import { flushSync } from "react-dom";
 
 import { AccountClosed } from "@/lib/account-closed";
 import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
+import { MAIN_LINK } from "@/lib/buttons";
 import { LoadFailed } from "@/lib/load-failed";
-import { NewTexts } from "@/lib/new-texts";
+import { NewPageLink } from "@/lib/new-page-link";
 import { onOtherTab, tellOtherTabs } from "@/lib/other-tabs";
 import { safeNext, withNext } from "@/lib/safe-next";
 import { TestersBanner } from "@/lib/testers";
@@ -37,11 +39,16 @@ type Session = {
    * For what a page does outside of itself, such as saving a file.
    */
   shown: () => Promise<void>;
+  /**
+   * After the person changed their account: gets it anew. The page closes if it can't be
+   * used any more, and hides itself if there is no answer.
+   */
+  refresh: () => Promise<void>;
 };
 
 const SessionContext = createContext<Session | null>(null);
 
-/** Only inside RequireSession, so in every page under (app), (gated) and (setup). */
+/** Only inside RequireSession, so in every page under (app) and (setup). */
 export function useSession(): Session {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useSession needs RequireSession around it");
@@ -82,7 +89,8 @@ type View =
  * - it is left. Browsers keep pages for the Back button as they were, with all their
  *   data, so coming back starts from nothing.
  *
- * It also asks when it is looked at again, without hiding.
+ * It also asks when it is looked at again, and when the person goes on to another page of
+ * the site, without hiding.
  *
  * `onSignedOut` decides what happens when nobody is signed in, and `viewFor` what a person
  * gets, which depends on the state of their account.
@@ -130,18 +138,19 @@ function usePagePerson(
     [become, forgetQuestions],
   );
 
+  /** False if there was no answer. */
   const check = useCallback(async () => {
-    if (leaving.current) return;
+    if (leaving.current) return true;
     const mine = ++asked.current;
     const answer = await whoIsSignedIn();
-    if (leaving.current || mine <= known.current) return;
+    if (leaving.current || mine <= known.current) return true;
     const page = now.current;
     if (answer.is === "unknown") {
       // A page that is not hidden goes on as it is, and a newer question may tell yet.
-      if (mine !== asked.current) return;
+      if (mine !== asked.current) return true;
       if (page.is === "loading") become({ is: "failed" });
       if (page.is === "person" && page.hidden) become({ ...page, hidden: "failed" });
-      return;
+      return false;
     }
     known.current = mine;
     if (answer.is === "nobody") {
@@ -151,8 +160,9 @@ function usePagePerson(
     } else {
       const next = viewFor(answer.user);
       if (page.is !== "person" || next.is !== "person") become(next);
-      else if (page.hidden) become({ ...page, hidden: null });
+      else if (page.hidden || !isSame(page.user, next.user)) become(next);
     }
+    return true;
   }, [become, onSignedOut, viewFor]);
 
   const hideAndCheck = useCallback(() => {
@@ -207,8 +217,14 @@ function usePagePerson(
     [],
   );
 
-  return { view, become: becomeNow, hideAndCheck, shown };
+  const refresh = useCallback(async () => {
+    if (!(await check())) hideAndCheck();
+  }, [check, hideAndCheck]);
+
+  return { view, become: becomeNow, check, hideAndCheck, shown, refresh };
 }
+
+const isSame = (one: Me, other: Me) => JSON.stringify(one) === JSON.stringify(other);
 
 function toSignIn({ signedIn }: { signedIn: boolean }): View {
   const query = new URLSearchParams({
@@ -222,7 +238,12 @@ const SETUP = "/setup/account";
 /** How someone signs in is theirs to look after, whatever state their account is in. */
 const ABOUT_SIGNING_IN = ["/me/security", "/me/sessions"];
 
-const person = (user: Me): View => ({ is: "person", user, hidden: null });
+const person = (user: Me) => ({ is: "person", user, hidden: null }) as const;
+const isHidden = (view: View) => view.is === "person" && view.hidden !== null;
+
+/** What a closed account gets on a page. */
+const closedOn = (pathname: string, user: Me): View =>
+  ABOUT_SIGNING_IN.includes(pathname) ? person(user) : { is: "closed", user };
 
 function onlyReady(user: Me): View {
   const { pathname, search } = window.location;
@@ -230,7 +251,7 @@ function onlyReady(user: Me): View {
   if (user.accountState === "needs_details" || user.accountState === "needs_consent") {
     return { is: "leaving", to: withNext(SETUP, pathname + search) };
   }
-  return ABOUT_SIGNING_IN.includes(pathname) ? person(user) : { is: "closed", user };
+  return closedOn(pathname, user);
 }
 
 /** The other way round: someone whose account is ready goes where they wanted to go. */
@@ -254,6 +275,8 @@ function onlyUnfinished(user: Me): View {
  * - The account is closed, or the agreement withdrawn: a page that says so, in place of
  *   this one.
  *
+ * It stays while the person goes from page to page, and looks again each time.
+ *
  * `setup`: for the pages where an account is finished.
  */
 export function RequireSession({
@@ -265,19 +288,33 @@ export function RequireSession({
   setup?: boolean;
   children: ReactNode;
 }) {
-  const { view, become, hideAndCheck, shown } = usePagePerson(
-    toSignIn,
-    setup ? onlyUnfinished : onlyReady,
-  );
-
+  const {
+    view: known,
+    become,
+    check,
+    hideAndCheck,
+    shown,
+    refresh,
+  } = usePagePerson(toSignIn, setup ? onlyUnfinished : onlyReady);
   const signOut = useSignOut(become);
+
+  const pathname = usePathname();
+  const lookedAt = useRef(pathname);
+  useEffect(() => {
+    if (lookedAt.current === pathname) return;
+    lookedAt.current = pathname;
+    void check();
+  }, [pathname, check]);
+
+  // For a closed account, some pages open and others don't. That can't wait for the answer.
+  const isClosed = "user" in known && known.user.accountState !== "ready" && !setup;
+  const view = isClosed && !isHidden(known) ? closedOn(pathname, known.user) : known;
 
   if (view.is === "person") {
     const { user, hidden } = view;
     return (
       <Hideable hidden={hidden} onRetry={hideAndCheck}>
-        <SessionContext value={{ user, familyEnabled, signOut, shown }}>
-          <NewTexts user={user} />
+        <SessionContext value={{ user, familyEnabled, signOut, shown, refresh }}>
           {children}
         </SessionContext>
       </Hideable>
@@ -458,15 +495,12 @@ function OtherPerson() {
       </div>
       <Card className="mt-6 flex flex-col items-start gap-4">
         {/* New pages, for whoever is signed in then. */}
-        <a
-          href="/home"
-          className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white"
-        >
+        <NewPageLink href="/home" className={MAIN_LINK}>
           {t("en", "page.goHome")}
-        </a>
-        <a href="/signin" className="text-sm underline">
+        </NewPageLink>
+        <NewPageLink href="/signin" className="text-sm underline">
           {t("en", "session.otherSignIn")}
-        </a>
+        </NewPageLink>
       </Card>
     </main>
   );

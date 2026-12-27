@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB } from "../playwright.config";
 
-import { PAGES } from "./pages";
+import { PAGES, SIGNED_IN_FAMILY } from "./pages";
 import { signIn, signUp, test } from "./people";
 import { addRecords } from "./records";
 
@@ -100,7 +100,8 @@ test.describe("off", () => {
   });
 
   test("/family and /inbox lead home, signed in or not", async ({ page }) => {
-    for (const path of ["/family", "/inbox"]) {
+    expect(SIGNED_IN_FAMILY).toEqual(expect.arrayContaining(["/family", "/inbox"]));
+    for (const path of SIGNED_IN_FAMILY) {
       const res = await page.request.get(path, { maxRedirects: 0 });
       expect(res.status()).toBe(307);
       expect(res.headers().location).toBe("/home");
