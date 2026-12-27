@@ -26,5 +26,9 @@ export function readDate(at: string | null): AnswerDate | null {
 export const isAfter = (one: AnswerDate, other: AnswerDate): boolean =>
   one.isTime || other.isTime ? one.first > other.last : one.at > other.at;
 
+/** Whether one may be after the other, where nobody can tell: a time and a day close to it. */
+export const canBeAfter = (one: AnswerDate, other: AnswerDate): boolean =>
+  one.isTime !== other.isTime && one.last > other.first;
+
 /** Whether it has not been anywhere yet. */
 export const isFuture = ({ first }: AnswerDate): boolean => first > Date.now();

@@ -2,8 +2,8 @@
 // to FHIR and compares that with what came in, so anything the mapper ignored,
 // changed or did not understand is listed without the mapper having to know it.
 
-import { castsDoubt, disagree } from "./doubt.js";
-import { cleanText, conceptText, inPlainWords, isUnknownCoding } from "./elements.js";
+import { disagree } from "./doubt.js";
+import { cleanText, conceptText, isUnknownCoding, saysOnly } from "./elements.js";
 
 import type { PatientRef } from "./elements.js";
 import type { CodeableConcept } from "fhir/r4";
@@ -78,29 +78,8 @@ const DOSES = [
   /^MedicationStatement\.dosage\[\d+\]\.doseAndRate\[\d+\]$/,
 ];
 
-// The statuses FHIR defines. Their published displays are the same words.
-const CLINICAL_STATUSES = [
-  "active",
-  "recurrence",
-  "relapse",
-  "inactive",
-  "remission",
-  "resolved",
-  "unknown",
-];
-const VERIFICATION_STATUSES = [
-  "unconfirmed",
-  "provisional",
-  "differential",
-  "presumed",
-  "confirmed",
-  "refuted",
-  "entered-in-error",
-];
-const CODED_STATUSES = new Map([
-  ["clinicalStatus", CLINICAL_STATUSES],
-  ["verificationStatus", VERIFICATION_STATUSES],
-]);
+// The published display of each of their codes is the same word.
+const CODED_STATUSES = new Set(["clinicalStatus", "verificationStatus"]);
 
 type Texts = ReadonlyArray<string | null | undefined>;
 /** Texts the record kept elsewhere, and paths that only repeat a kept status code. */
@@ -131,9 +110,8 @@ export function findLosses(
           ?.map(cleanText)
           .filter((t) => t !== undefined),
       );
-      const statuses = CODED_STATUSES.get(key);
-      const repeats = statuses
-        ? findRepeats(value as CodeableConcept, targets.get(key) as CodeableConcept, path, statuses)
+      const repeats = CODED_STATUSES.has(key)
+        ? findRepeats(value as CodeableConcept, targets.get(key) as CodeableConcept, path)
         : new Set<string>();
       return compare(value, targets.get(key), path, { texts: keptHere, repeats }).losses;
     });
@@ -151,29 +129,24 @@ export function findLosses(
 }
 
 /**
- * When a status code was kept, its version adds nothing, and neither does its
- * display or a text with the same words, in any language. Words that contradict
- * or question the code still count.
+ * When a status code was kept, its version adds nothing, and neither do a display
+ * and a text with exactly its words. Any other words count, also those of another
+ * language: nothing here could tell what they say.
  */
 function findRepeats(
   source: CodeableConcept | undefined,
   rebuilt: CodeableConcept | undefined,
   path: string,
-  statuses: readonly string[],
 ): Set<string> {
   const repeats = new Set<string>();
-  const keptCode = rebuilt?.coding?.[0];
-  if (!keptCode?.code) return repeats;
+  const { system, code } = rebuilt?.coding?.[0] ?? {};
+  if (!code) return repeats;
   source?.coding?.forEach((coding, i) => {
-    if (coding.system !== keptCode.system || coding.code !== keptCode.code) return;
-    const contradicts = (words: string | undefined) =>
-      castsDoubt(words, [keptCode.code ?? ""], statuses);
+    if (coding.system !== system || coding.code !== code) return;
     repeats.add(`${path}.coding[${i}].version`);
     repeats.add(`${path}.coding[${i}].userSelected`);
-    if (!contradicts(coding.display)) repeats.add(`${path}.coding[${i}].display`);
-    const text = inPlainWords(source.text);
-    const isSame = [coding.code, coding.display].some((w) => w && text === inPlainWords(w));
-    if (isSame && !contradicts(source.text)) repeats.add(`${path}.text`);
+    if (saysOnly(coding.display, [code])) repeats.add(`${path}.coding[${i}].display`);
+    if (saysOnly(source.text, [code])) repeats.add(`${path}.text`);
   });
   return repeats;
 }

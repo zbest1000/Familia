@@ -4,7 +4,7 @@ import { ConflictException, Injectable } from "@nestjs/common";
 import { AuditService } from "../audit/audit.service";
 import { type ReadTx, UserDbService } from "../common/user-db.service";
 
-import { isAfter, isFuture, readDate } from "./answer-dates";
+import { canBeAfter, isAfter, isFuture, readDate } from "./answer-dates";
 import { lockOwnProfile, type Meta, toEntry, writeChange } from "./shared";
 
 import type { ChangeHealthProfileDto } from "./dto";
@@ -103,7 +103,9 @@ export class HealthProfileService {
               : contradicted.includes(key)
                 ? "has_records"
                 : before && !isAfter(date, before)
-                  ? "older"
+                  ? canBeAfter(date, before)
+                    ? "unclear"
+                    : "older"
                   : null;
           if (reason) skipped.push({ key, reason });
           if (reason || !date) continue;
@@ -127,8 +129,14 @@ export class HealthProfileService {
 /** As `fromFhirHealthAnswer` in @familia/fhir returns it. */
 export type ImportedAnswer = { answers: z.input<typeof ImportedHealthAnswers>; at: string | null };
 
-/** `older` is also as old, and `has_records` is the answer that a record contradicts. */
-type SkippedAnswer = { key: string; reason: "no_date" | "future" | "has_records" | "older" };
+/**
+ * `older` is also as old. `unclear` is a day that can be the one of the answer that is there,
+ * or the next. `has_records` is an answer that a record contradicts.
+ */
+type SkippedAnswer = {
+  key: string;
+  reason: "no_date" | "future" | "has_records" | "older" | "unclear";
+};
 
 /** Of the answers that a record ended, those that the person has yet to hear about. */
 function endedWithout(row: HealthProfile | null, told: string[]) {

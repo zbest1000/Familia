@@ -41,26 +41,6 @@ function toWords(text: string): string {
 
 const hasMarker = (words: string) => MARKER_LIST.some((marker) => words.includes(` ${marker} `));
 
-/**
- * Whether the text beside a code contradicts it or casts doubt on it: it names
- * one of the known values other than its own, says no, or asks a question.
- */
-export function castsDoubt(
-  text: string | undefined,
-  own: readonly string[],
-  known: readonly string[],
-): boolean {
-  if (isTooLong(text)) return true;
-  const spaced = (value: string) => ` ${inPlainWords(value)} `;
-  const rest = own.reduce(
-    (words, name) => words.replaceAll(spaced(name), "  "),
-    toWords(text ?? ""),
-  );
-  return (
-    hasMarker(rest) || known.some((name) => !own.includes(name) && rest.includes(spaced(name)))
-  );
-}
-
 /** A name without the parts that say nothing about whether the patient has it. */
 function toName(text: string): string {
   const words = toWords(

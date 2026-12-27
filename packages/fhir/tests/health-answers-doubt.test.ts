@@ -224,13 +224,22 @@ describe("another code beside one that we know", () => {
   const current = written<Observation>({ smoking: said({ status: "current" }) });
   const VALUE = "valueCodeableConcept";
 
+  it.each([
+    [never, ["never", "Never.", "NEVER SMOKED", "Never-smoker", "Never smoked (finding)"]],
+    [former, ["Former", "former smoker", "Ex-smoker", "EX SMOKER", "Ex smoker (finding)"]],
+    [current, ["Current", "current smoker", "Smoker", "Smokes", "Smoker, current"]],
+  ])("passes with words that are on the list for its status", (answer, list) => {
+    for (const words of list) {
+      const text = { ...answer, [VALUE]: worded(answer[VALUE], words) } as Observation;
+      for (const resource of [...beside(answer, VALUE, local(words)), text]) {
+        expect(reviewsOf(fromFhirHealthAnswer(resource).losses), words).toEqual([]);
+      }
+    }
+  });
+
   it.each<[string, Observation[]]>([
     ["a local one without words", beside(never, VALUE, local())],
     ["a local one that agrees", beside(never, VALUE, local("Never Smoker"))],
-    ["a local one in other words", beside(never, VALUE, local("NEVER USED TOBACCO"))],
-    ["a local one that we can't read", beside(never, VALUE, local("SMK-0"))],
-    ["a local non-smoker who stopped", beside(former, VALUE, local("Non-smoker"))],
-    ["a local one that says how much", beside(current, VALUE, local("Heavy smoker, 20/day"))],
     ["a narrower one", beside(current, VALUE, { system: SNOMED, code: "449868002" })],
     [
       "LOINC's answer with the same words",
@@ -247,6 +256,32 @@ describe("another code beside one that we know", () => {
   });
 
   it.each<[string, Observation[]]>([
+    ...(
+      [
+        ...["Smoking", "Yes", "No", "Tobacco abuse", "Nicotine dependence", "Cigarettes", "SMK-0"],
+        ...["Never asked", "Never used tobacco", "Never, former", "Never/current", "?"],
+      ] as const
+    ).map((words): [string, Observation[]] => [
+      `never, and ${words}`,
+      [
+        ...beside(never, VALUE, local(words)),
+        { ...never, [VALUE]: worded(never[VALUE], words) } as Observation,
+      ],
+    ]),
+    ...["Smoking", "Non-smoker", "Never", "Current"].map((words): [string, Observation[]] => [
+      `former, and ${words}`,
+      beside(former, VALUE, local(words)),
+    ]),
+    ...["Ceased", "Smoking", "Heavy smoker, 20/day", "Former"].map(
+      (words): [string, Observation[]] => [
+        `current, and ${words}`,
+        beside(current, VALUE, local(words)),
+      ],
+    ),
+    [
+      "another word for the same code",
+      beside(current, VALUE, { system: SNOMED, code: "449868002", display: "Ceased" }),
+    ],
     ["a smoker", beside(never, VALUE, local("Current every day smoker"))],
     ["a former smoker", beside(never, VALUE, local("Ex-smoker"))],
     ["an amount", beside(never, VALUE, local("20/day"))],
@@ -266,6 +301,25 @@ describe("another code beside one that we know", () => {
     for (const resource of resources) {
       expect(reviewsOf(fromFhirHealthAnswer(resource).losses)).not.toEqual([]);
     }
+  });
+});
+
+describe("words beside the status of an answer", () => {
+  const status = (words: string, change: "display" | "text") => {
+    const [coding] = none.verificationStatus?.coding ?? [];
+    const verificationStatus =
+      change === "text"
+        ? { coding: [coding], text: words }
+        : { coding: [{ ...coding, display: words }] };
+    return reviewsOf(fromFhirHealthAnswer({ ...none, verificationStatus } as Answer).losses);
+  };
+  it.each(["Pending", "To be checked", "Confirmed by mother", "Confirmed?"])("%s asks", (words) => {
+    expect(status(words, "display")).not.toEqual([]);
+    expect(status(words, "text")).not.toEqual([]);
+  });
+  it.each(["Confirmed", "CONFIRMED."])("%s doesn't", (words) => {
+    expect(status(words, "display")).toEqual([]);
+    expect(status(words, "text")).toEqual([]);
   });
 });
 
@@ -335,6 +389,7 @@ describe("a relative's cancer waits for a person", () => {
     ],
     ["a note about it all", { ...mother, note }],
     ["a reason for no answer", { ...mother, dataAbsentReason: { text: "Withheld" } }],
+    ["words about the death", { ...mother, deceasedString: "Of another illness" }],
     ["modified as a whole", { ...mother, modifierExtension }],
     ["another cancer", { ...mother, condition: [breast, { code: { text: "No breast cancer" } }] }],
   ])("%s", (_name, resource) => {

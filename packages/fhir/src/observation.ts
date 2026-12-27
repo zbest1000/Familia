@@ -15,15 +15,18 @@ import {
   SNOMED,
   assertResourceType,
   clean,
+  cleanText,
   codeIn,
   fromCode,
+  isOneOf,
   patientReference,
+  saysOnly,
   toCode,
   toMeta,
   unknownValue,
 } from "./elements.js";
-import { contradictsSmoking, isLocal, isPlainCoding } from "./other-codes.js";
-import { UNIT_NAMES, toName } from "./strict.js";
+import { isLocal, isPlainCoding } from "./other-codes.js";
+import { UNIT_NAMES } from "./strict.js";
 import { tidy } from "./tidy.js";
 
 import type { AnswerInput, Answered, ImportedAnswer } from "./answers.js";
@@ -163,10 +166,18 @@ const CODE_NAMES: Record<MeasuredKey, readonly string[]> = {
   smoking: ["tobacco smoking status", "tobacco smoking status nhis", "smoking status"],
 };
 const SMOKING_NAMES: Record<Smoking["status"], readonly string[]> = {
-  never: ["never smoked", "never smoked tobacco", "never smoker"],
-  former: ["ex-smoker", "ex smoker", "former smoker", "smoked before, and stopped"],
+  never: ["never", "never smoked", "never smoked tobacco", "never smoker"],
+  former: ["former", "former smoker", "ex-smoker", "smoked before, and stopped"],
   current: [
-    ...["smokes", "smoker", "current smoker", "smokes tobacco daily", "current every day smoker"],
+    ...[
+      "current",
+      "smokes",
+      "smoker",
+      "current smoker",
+      "smoker, current",
+      "smokes tobacco daily",
+      "current every day smoker",
+    ],
     ...["occasional tobacco smoker", "current some day smoker", "light tobacco smoker"],
     ...["heavy tobacco smoker"],
   ],
@@ -201,20 +212,22 @@ function namesFor(key: MeasuredKey, resource: Observation) {
 
 /** Whether a second code asks the same. */
 function isSameQuestion(coding: Coding, key: MeasuredKey): boolean {
-  const { display } = coding;
-  const isNamed =
-    display !== undefined && toCode(CODE_NAMES, key, "HealthAnswers").includes(toName(display));
-  return isPlainCoding(coding) && (isNamed || (isLocal(coding) && display === undefined));
+  return isSame(coding, toCode(CODE_NAMES, key, "HealthAnswers"));
 }
 
-/** Whether a second code says the same, or is a local one that doesn't contradict it. */
+/** Whether a second code says the same status. */
 function isSameStatus(coding: Coding, status: Smoking["status"]): boolean {
-  const { system, code, display } = coding;
-  if (!isPlainCoding(coding) || contradictsSmoking(display, status)) return false;
-  if (isLocal(coding)) return true;
-  if (system === SNOMED) return fromCode(SMOKING_FROM_CODE, code) === status;
   const names = toCode(SMOKING_NAMES, status, "smoking.status");
-  return display !== undefined && names.includes(toName(display));
+  if (coding.system !== SNOMED) return isSame(coding, names);
+  const isSameCode = fromCode(SMOKING_FROM_CODE, coding.code) === status;
+  return isPlainCoding(coding) && isSameCode && saysOnly(coding.display, names);
+}
+
+/** Its words must be on the list. Without words, only a system's own code passes. */
+function isSame(coding: Coding, names: readonly string[]): boolean {
+  const { display } = coding;
+  const hasWords = cleanText(display) !== undefined;
+  return isPlainCoding(coding) && (hasWords ? isOneOf(display ?? "", names) : isLocal(coding));
 }
 
 export function fromFhirObservation(source: Observation): ImportedAnswer {

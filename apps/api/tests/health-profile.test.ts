@@ -279,8 +279,7 @@ describe("answers from an import", () => {
     // Where it is already tomorrow, that day can be the same.
     for (const hours of [0, 10]) {
       const at = new Date(typedAt + hours * 3_600_000).toISOString().slice(0, 10);
-      const { saved } = await take({ answers: declined, at });
-      expect(saved).toEqual([]);
+      expect(await take({ answers: declined, at })).toEqual(late("smoking", "unclear"));
     }
     expect(await smoking()).toMatchObject({ state: "answered" });
   });
@@ -288,9 +287,16 @@ describe("answers from an import", () => {
   it("compare a day with a time by when the day began and ended anywhere", async () => {
     const from = "2020-05-04T12:00:00.000Z";
     await take({ answers: never, at: from });
-    expect((await take({ answers: declined, at: "2020-05-05" })).saved).toEqual([]);
+    for (const at of ["2020-05-04", "2020-05-05"]) {
+      expect(await take({ answers: declined, at })).toEqual(late("smoking", "unclear"));
+    }
+    // It ended at that very moment, in the last place on earth.
+    expect(await take({ answers: declined, at: "2020-05-03" })).toEqual(late("smoking", "older"));
     expect((await take({ answers: declined, at: "2020-05-06" })).saved).toEqual(["smoking"]);
-    expect((await take({ answers: never, at: "2020-05-07T11:00:00Z" })).saved).toEqual([]);
+    const during = await take({ answers: never, at: "2020-05-07T11:00:00Z" });
+    expect(during).toEqual(late("smoking", "unclear"));
+    const before = await take({ answers: never, at: "2020-05-05T09:00:00Z" });
+    expect(before).toEqual(late("smoking", "older"));
     expect((await take({ answers: never, at: "2020-05-07T13:00:00Z" })).saved).toHaveLength(1);
   });
 

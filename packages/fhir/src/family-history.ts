@@ -127,14 +127,18 @@ const NOT_BY_BIRTH = new RegExp(
   "i",
 );
 
-/** What we don't keep about the relative and what doesn't change who had which cancer. */
+/**
+ * What we don't keep about the relative and what doesn't change who had which cancer. Free
+ * text isn't among it, apart from the name: names can't be listed, so there we look for words
+ * that say how they are related.
+ */
 function harmlessFields({ name, sex }: FamilyMemberHistory, relative: Relative): string[] {
   const code = codeIn(sex, "http://hl7.org/fhir/administrative-gender");
   const isSexFitting = [code, undefined].includes(fromCode(SEX, relative));
   return [
     ...["identifier", "date", "_date", "meta.security", "condition.contributedToDeath"],
-    ...["bornPeriod", "bornDate", "bornString", "ageAge", "ageRange", "ageString", "estimatedAge"],
-    ...["deceasedBoolean", "deceasedAge", "deceasedRange", "deceasedDate", "deceasedString"],
+    ...["bornPeriod", "bornDate", "ageAge", "ageRange", "estimatedAge"],
+    ...["deceasedBoolean", "deceasedAge", "deceasedRange", "deceasedDate"],
     ...(NOT_BY_BIRTH.test(String(name)) ? [] : ["name"]),
     ...(isSexFitting ? ["sex"] : []),
   ];
