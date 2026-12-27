@@ -6,7 +6,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { WEB } from "../playwright.config";
 
 import { hardToRead } from "./contrast";
-import { ask, familyOf, makeFamily, someone, tokenOf } from "./families";
+import { ask, familyOf, join, makeFamily, someone, tokenOf } from "./families";
 import {
   agree,
   confirmEmail,
@@ -690,6 +690,40 @@ test("the step after signing up finds a family whose answer was lost", async ({ 
   await expect(page.getByText("Unheard")).toBeVisible();
 });
 
+test("nobody goes back to the choices while a family is being created", async ({ page }) => {
+  await signUp(page, "created-slowly@example.com");
+  await page.goto("/setup/family");
+  await button(page, "Create a family").click();
+  const back = button(page, "Back to the choices");
+  const create = async (name: string) => {
+    await page.getByLabel("Name of the family").fill(name);
+    await settled(page);
+    await page.getByLabel(AGREE).check();
+    await button(page, "Create the family").click();
+  };
+  // Without a connection they get the way back as soon as it is known.
+  await page.route("**/api/families", (route) => route.abort());
+  await create("Slow");
+  await expect(page.getByText("We don't know if your family was created.")).toBeVisible();
+  await expect(back).toBeEnabled();
+  await page.unroute("**/api/families");
+
+  let answer = () => {};
+  const waits = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/families", async (route) => {
+    if (route.request().method() === "POST") await waits;
+    await route.continue();
+  });
+  await press(page, "Create the family");
+  await expect(button(page, "Create the family")).toBeDisabled();
+  await expect(back).toBeDisabled();
+  answer();
+  await expect(heading(page, "Your family is created")).toBeFocused();
+  await expect(back).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Slow", { exact: true })).toHaveCount(1);
+});
+
 test("the step after signing up knows a request that waits", async ({ page, browser }) => {
   const creator = await someone(browser, "waited-for@example.com", "Grace");
   const { url } = await makeFamily(creator, "Waited for");
@@ -715,6 +749,40 @@ test("the step after signing up knows a request that waits", async ({ page, brow
   await button(page, "Not now").click();
   await finishLater(page);
   await expect(page).toHaveURL(`${WEB}/audit`);
+  await creator.close();
+});
+
+test("the step after signing up knows a family that let them in meanwhile", async ({
+  page,
+  browser,
+}) => {
+  const creator = await someone(browser, "lets-in@example.com", "Grace");
+  const family = await makeFamily(creator, "Let in");
+  const other = await makeFamily(creator, "Still waiting");
+  await signUp(page, "let-in-at-setup@example.com");
+  await page.goto("/setup/family?next=%2Faudit");
+  await join(creator, page, family);
+  await page.reload();
+  const joined = page.getByText("You're in Let in now.");
+  await expect(joined).toBeVisible();
+  await expect(button(page, "Create a family")).toHaveCount(0);
+  await expect(button(page, "Join a family")).toHaveCount(0);
+  expect(await hardToRead(page)).toEqual([]);
+
+  await ask(page, other);
+  await page.reload();
+  await expect(joined).toBeVisible();
+  await expect(page.getByText("You asked to join Still waiting.")).toBeVisible();
+  // They may want one of their own too.
+  await button(page, "Back to the choices").click();
+  await expect(button(page, "Create a family")).toBeFocused();
+
+  await page.reload();
+  await button(page, "Continue").click();
+  await expect(page.getByText("Your health, step 1 of 7")).toBeVisible();
+  await finishLater(page);
+  await expect(heading(page, "Let in")).toBeVisible();
+  await expect(page).toHaveURL(`${WEB}/family/${family.id}`);
   await creator.close();
 });
 

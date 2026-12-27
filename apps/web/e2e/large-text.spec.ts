@@ -411,6 +411,9 @@ for (const width of [375, 320]) {
     await expect(other.getByRole("main").getByRole("alert")).toBeVisible();
     await check("joining a family, with a mistake", other);
     await other.goto("/setup/family");
+    await expect(other.getByText(/^You're in Wolfe.* now\.$/)).toBeVisible();
+    await check("in a family already, at sign-up", other);
+    await button("Back to the choices", other).click();
     await button("Create a family", other).click();
     await other.getByLabel("Name of the family").fill("Wolfeschlegelsteinhausenbergerdorff");
     await settled(other);

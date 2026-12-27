@@ -198,6 +198,8 @@ export const en = {
   "privacy.withdraw.title": "Withdraw this agreement?",
   "privacy.withdraw.yes": "Yes, withdraw it",
   "privacy.withdraw.no": "Keep it",
+  "privacy.withdraw.proposed":
+    "If an invite connected you with someone before there were families, and you two aren't a family yet, that ends for both of you. We then delete what you said about each other. Agreeing again doesn't bring it back.",
   "privacy.leftFamilies": "You withdrew it. You left all your families.",
   "privacy.withdraw.unsure": "We don't know if that worked. Try again.",
 
@@ -697,6 +699,9 @@ export const en = {
     "You can create a family, or join one that someone else has created. You can also do this later.",
   "family.setup.others": "Back to the choices",
   "family.setup.asked": "You asked to join {name}.",
+  "family.setup.joined": "You're in {name} now.",
+  "family.setup.joinedNext":
+    "Next come a few questions about your health. You can skip them. After that, you can look around under Family.",
   "family.setup.loadFailed":
     "We couldn't check whether you have created or asked to join a family already. Try again in a moment.",
 

@@ -8,7 +8,7 @@ import { type ReactNode, Suspense, useCallback, useEffect, useState } from "reac
 import { afterFamily, toHealthQuestions } from "@/lib/after-sign-up";
 import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
-import { CreateFamily } from "@/lib/create-family";
+import { CreateFamily, NEW_FAMILY } from "@/lib/create-family";
 import { FocusedTitle } from "@/lib/focused-title";
 import { JoinFamily } from "@/lib/join-family";
 import { useJoinToken } from "@/lib/join-link";
@@ -16,6 +16,7 @@ import { LoadFailed } from "@/lib/load-failed";
 import { Progress } from "@/lib/progress";
 import { useRefocus } from "@/lib/refocus";
 import { safeNext } from "@/lib/safe-next";
+import { useSaving } from "@/lib/saving";
 import { Settled } from "@/lib/settled";
 
 /** After the three steps of (auth)/signup/sign-up.tsx. */
@@ -30,13 +31,18 @@ export default function SetUpFamilyPage() {
 }
 
 type Choice = "create" | "join" | "open";
-/** What they did here before, if the page was loaded again or they came back to it. */
-type Before = { families: { id: string; name: string }[]; asked: { id: string; name: string }[] };
+type Named = { id: string; name: string };
+/**
+ * What they did here before, if the page was loaded again or they came back to it. `joined`:
+ * someone has let them in since.
+ */
+type Before = { families: Named[]; joined: Named[]; asked: Named[] };
 
 async function whatWasDone(): Promise<Before> {
   const [families, requests] = await Promise.all([api.listFamilies(), api.myJoinRequests()]);
   return {
-    families: families.filter(({ isCreator }) => isCreator).map(({ id, name }) => ({ id, name })),
+    families: families.filter(({ isCreator }) => isCreator),
+    joined: families.filter(({ isCreator }) => !isCreator),
     asked: requests.map(({ id, familyName }) => ({ id, name: familyName })),
   };
 }
@@ -47,6 +53,7 @@ function SetUpFamily() {
   const [created, setCreated] = useState<string | null>(null);
   const [before, setBefore] = useState<Before | null>(null);
   const [failed, setFailed] = useState(false);
+  const { busy: isCreating } = useSaving(NEW_FAMILY);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
   const next = afterFamily(safeNext(useSearchParams().get("next")));
@@ -75,9 +82,9 @@ function SetUpFamily() {
     if (token) setChoice((some) => some ?? "join");
   }, [token]);
 
-  // Where they can invite others.
-  const [own] = before?.families ?? [];
-  const toOwn = own && before?.families.length === 1 ? `/family/${own.id}` : "/family";
+  /** Where they can invite others, or see who is there. */
+  const toThe = ([one, ...more]: Named[]) =>
+    one && more.length === 0 ? `/family/${one.id}` : "/family";
 
   function choose(what: Choice) {
     setChoice(what);
@@ -105,7 +112,9 @@ function SetUpFamily() {
         {created ? (
           <Created onGoOn={() => goOn(`/family/${created}`)} />
         ) : choice === "create" ? (
-          <Chosen title={t("en", "family.new.title")} onBack={onBack}>
+          // Not while it is being created, or they could create it again without knowing. That
+          // ends soon, also without a connection.
+          <Chosen title={t("en", "family.new.title")} onBack={onBack} busy={isCreating}>
             <CreateFamily
               // There is no Family to look under yet.
               unsure="family.setup.unsure"
@@ -139,18 +148,31 @@ function SetUpFamily() {
             {t("en", "state.loading")}
           </Text>
         ) : before.families.length > 0 ? (
-          <Created names={before.families.map(({ name }) => name)} onGoOn={() => goOn(toOwn)} />
-        ) : before.asked.length > 0 && !choice ? (
+          <Created
+            names={before.families.map(({ name }) => name)}
+            onGoOn={() => goOn(toThe(before.families))}
+          />
+        ) : before.joined.length + before.asked.length > 0 && !choice ? (
           <Card className="mt-6 flex flex-col items-start gap-3">
             <div className="max-w-full space-y-2 break-words">
+              {before.joined.map(({ id, name }) => (
+                <Text key={id}>
+                  <strong>{t("en", "family.setup.joined", { name })}</strong>
+                </Text>
+              ))}
               {before.asked.map(({ id, name }) => (
                 <Text key={id}>
                   <strong>{t("en", "family.setup.asked", { name })}</strong>
                 </Text>
               ))}
-              <Text>{t("en", "join.waiting.next")}</Text>
+              {before.asked.length > 0 ? <Text>{t("en", "join.waiting.next")}</Text> : null}
+              {before.joined.length > 0 ? <Text>{t("en", "family.setup.joinedNext")}</Text> : null}
             </div>
-            <button type="button" onClick={() => goOn()} className={MAIN_BUTTON}>
+            <button
+              type="button"
+              onClick={() => goOn(before.joined.length > 0 ? toThe(before.joined) : next)}
+              className={MAIN_BUTTON}
+            >
               {t("en", "action.continue")}
             </button>
             <ToChoices onClick={() => choose("open")} />
@@ -203,10 +225,12 @@ function Created({ names = [], onGoOn }: { names?: string[]; onGoOn: () => void 
 function Chosen({
   title,
   onBack,
+  busy = false,
   children,
 }: {
   title: string;
   onBack: () => void;
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -216,17 +240,18 @@ function Chosen({
       </Heading>
       {children}
       <div className="mt-6">
-        <ToChoices onClick={onBack} />
+        <ToChoices onClick={onBack} disabled={busy} />
       </div>
     </>
   );
 }
 
-const ToChoices = ({ onClick }: { onClick: () => void }) => (
+const ToChoices = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => (
   <button
     type="button"
     onClick={onClick}
-    className="inline-flex min-h-11 items-center text-left underline"
+    disabled={disabled}
+    className="inline-flex min-h-11 items-center text-left underline disabled:opacity-50"
   >
     {t("en", "family.setup.others")}
   </button>

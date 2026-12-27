@@ -18,6 +18,8 @@ import { whyNotSurelySaved } from "@/lib/why-failed";
 import { whyNoFamily } from "@/lib/why-no-family";
 
 const NAME = "family-name";
+/** Of its draft, and for useSaving. */
+export const NEW_FAMILY = "new-family";
 
 /** Makes a family and its first link. */
 export function CreateFamily({
@@ -28,8 +30,8 @@ export function CreateFamily({
   /** What to do if no answer came. */
   unsure?: CopyKey;
 }) {
-  const [name, setName, forget] = useDraft("new-family", "");
-  const { busy, begin, end, draftIdOfSame, endDraft, isHere, tell } = useSaving("new-family");
+  const [name, setName, forget] = useDraft(NEW_FAMILY, "");
+  const { busy, begin, end, draftIdOfSame, endDraft, isHere, tell } = useSaving(NEW_FAMILY);
   const { agreed, box } = useNameAndAge(t("en", "family.new.whoSees"));
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
