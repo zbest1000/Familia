@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 
+import { hasDrafts } from "@familia/copy";
 import { expect, test } from "@playwright/test";
 
 import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
@@ -288,7 +289,8 @@ for (const [name, value, why = name] of [
   ["SUPPORT_EMAIL", ""],
   ["SUPPORT_EMAIL", "support"],
   ["TESTERS_ONLY", "yes"],
-  ["TESTERS_ONLY", "", "these legal texts are drafts"],
+  // Once every text is approved, it starts.
+  ...(hasDrafts() ? ([["TESTERS_ONLY", "", "these legal texts are drafts"]] as const) : []),
 ] as const) {
   test(`does not start with ${name}="${value}"`, async () => {
     const [node = "", ...args] = webCommand();

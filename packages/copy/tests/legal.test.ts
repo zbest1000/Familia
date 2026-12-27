@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { type ConsentKind, currentConsents, LEGAL, refuseDrafts } from "../src/index.js";
+import { type ConsentKind, currentConsents, hasDrafts, LEGAL, refuseDrafts } from "../src/index.js";
+import { VERSIONS } from "../src/legal.js";
 
 type Versions = NonNullable<Parameters<typeof currentConsents>[1]>;
 
@@ -59,25 +60,63 @@ describe("currentConsents", () => {
   });
 });
 
-describe("refuseDrafts", () => {
-  it("lets testers use drafts, and nobody else", () => {
+describe("drafts", () => {
+  // Not the texts' own flags: these tests hold before and after a text is approved.
+  const real = Object.values(LEGAL).map((text) => ({ text, draft: text.draft }));
+  afterEach(() => {
+    for (const { text, draft } of real) text.draft = draft;
+  });
+  const setAll = (draft: boolean) => {
+    for (const { text } of real) text.draft = draft;
+  };
+
+  it("are for testers and nobody else", () => {
+    setAll(true);
+    expect(hasDrafts()).toBe(true);
     expect(() => refuseDrafts({ testersOnly: true })).not.toThrow();
     expect(() => refuseDrafts({ testersOnly: false })).toThrow(
       "Refusing to start: these legal texts are drafts: terms, health_data, family_name_age.",
     );
+  });
+
+  it("stop nobody once every text is approved", () => {
+    setAll(false);
+    expect(hasDrafts()).toBe(false);
+    expect(() => refuseDrafts({ testersOnly: false })).not.toThrow();
+    LEGAL.health_data.draft = true;
+    expect(hasDrafts()).toBe(true);
+    expect(() => refuseDrafts({ testersOnly: false })).toThrow("drafts: health_data.");
   });
 });
 
 describe("the texts", () => {
   const text = (kind: ConsentKind) => LEGAL[kind].body.join(" ");
 
-  it("are drafts, with a title and short paragraphs", () => {
-    for (const { draft, title, body } of Object.values(LEGAL)) {
-      expect(draft).toBe(true);
+  it("never use a version twice for the same kind", () => {
+    for (const versions of Object.values(VERSIONS)) {
+      const names = versions.map(({ version }) => version);
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+
+  it("have a title and short paragraphs", () => {
+    for (const { title, body } of Object.values(LEGAL)) {
       expect(title).not.toBe("");
       expect(body.length).toBeGreaterThan(1);
       for (const paragraph of body) expect(paragraph.split(" ").length).toBeLessThan(60);
     }
+  });
+
+  it("say what is kept but can't be seen or deleted yet", () => {
+    expect(text("health_data")).toMatch(/can't see in the app yet: your check-ins, and the text/);
+    expect(text("health_data")).toMatch(/can't delete.*only marked as ended, and we keep it/);
+  });
+
+  it("say who learns the name and where the birth date is printed", () => {
+    expect(text("health_data")).toMatch(/link can see your first name.*without signing in/);
+    expect(text("health_data")).toMatch(/connected with see your first and last name/);
+    expect(text("health_data")).toMatch(/an alert that you send with your name/);
+    expect(text("health_data")).toMatch(/printed on the summary.*birth date/);
   });
 
   it("say what the design asks for", () => {
@@ -86,5 +125,6 @@ describe("the texts", () => {
     expect(text("health_data")).toMatch(/HIPAA.*generally doesn't cover/);
     expect(text("health_data")).toMatch(/court can order/);
     expect(text("family_name_age")).toMatch(/name.*age in years.*join later/);
+    expect(text("family_name_age")).toMatch(/block.*still mention.*number of people/);
   });
 });

@@ -18,7 +18,7 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 
 ## Testers
 
-Production does not start while a legal text (`packages/copy/src/legal.ts`) is a draft, unless `TESTERS_ONLY=1`. Then every page has the banner of `src/lib/testers.tsx` at the top. Something that covers a whole page needs a `TestersBanner` of its own, as in `src/lib/session.tsx`. Only `global-error.tsx`, for when the root layout itself fails, has none.
+Production does not start while a legal text (`packages/copy/src/legal.ts`) is a draft, unless `TESTERS_ONLY=1`. Then every page has the banner of `src/lib/testers.tsx` at the top. Something that covers a whole page needs a `TestersBanner` of its own, as in `src/lib/session.tsx`. `global-error.tsx`, for when the root layout itself fails, can't read the setting: it shows the banner while any legal text is a draft. After that it has none, even with `TESTERS_ONLY=1`.
 
 ## API and sessions
 
