@@ -76,12 +76,12 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
   - `ageOn(dateOfBirth: string, today: string): number`, both `YYYY-MM-DD`; born on 29 February counts from 1 March in other years
 - Produces, in `@familia/copy`: `ConsentKind = "terms" | "health_data" | "family_name_age"` and `LEGAL: Record<ConsentKind, { version: string; draft: boolean; asksAgain: boolean; title: string; body: string[] }>`; `currentConsents(accepted: { kind: ConsentKind; version: string }[]): Record<ConsentKind, "current" | "missing">`, where an older version is still current if no later one has `asksAgain`. Earlier versions stay in the file as `{ version, asksAgain }` only.
 
-- [ ] **Step 1: Write the failing tests.** `ageOn("2008-02-29", "2026-02-28")` is 17 and on `"2026-03-01"` 18. `usualUnits("DE")` is metric. `openCountries("US,XX")` throws. `openCountries("")` is `["US"]`. `testersOnly("yes")` throws. An accepted `terms` version stays current after a new version with `asksAgain: false`, and is missing after one with `asksAgain: true`.
-- [ ] **Step 2: Run them.** `pnpm --filter @familia/domain --filter @familia/copy test`. Expected: FAIL, not exported.
-- [ ] **Step 3: Implement.** Draft texts cover sections 5.1 and 8 of the part 1 design: what is kept and why, that HIPAA generally does not cover it here, that a court can order data to be handed over, no sale and no ads. All three have `draft: true`.
-- [ ] **Step 4: Start-up test** (`apps/api/tests/startup.test.ts`): outside development, the API refuses to start without `SUPPORT_EMAIL`, and with any `draft: true` unless `TESTERS_ONLY=1`. The web server does the same. The k8s config has `SUPPORT_EMAIL: ""` with a comment that the owner supplies it, and never `TESTERS_ONLY`.
-- [ ] **Step 5: Banner.** With `TESTERS_ONLY=1` every website page shows "For testers only. Use made-up data." It is announced once, cannot be dismissed, and does not cover anything at 200% text size.
-- [ ] **Step 6: Run all checks, then commit** `feat: countries, legal texts and the settings they need`.
+- [x] **Step 1: Write the failing tests.** `ageOn("2008-02-29", "2026-02-28")` is 17 and on `"2026-03-01"` 18. `usualUnits("DE")` is metric. `openCountries("US,XX")` throws. `openCountries("")` is `["US"]`. `testersOnly("yes")` throws. An accepted `terms` version stays current after a new version with `asksAgain: false`, and is missing after one with `asksAgain: true`.
+- [x] **Step 2: Run them.** `pnpm --filter @familia/domain --filter @familia/copy test`. Expected: FAIL, not exported.
+- [x] **Step 3: Implement.** Draft texts cover sections 5.1 and 8 of the part 1 design: what is kept and why, that HIPAA generally does not cover it here, that a court can order data to be handed over, no sale and no ads. All three have `draft: true`.
+- [x] **Step 4: Start-up test** (`apps/api/tests/startup.test.ts`): outside development, the API refuses to start without `SUPPORT_EMAIL`, and with any `draft: true` unless `TESTERS_ONLY=1`. The web server does the same. The k8s config has `SUPPORT_EMAIL: ""` with a comment that the owner supplies it, and never `TESTERS_ONLY`.
+- [x] **Step 5: Banner.** With `TESTERS_ONLY=1` every website page shows "For testers only. Use made-up data." It is announced once, cannot be dismissed, and does not cover anything at 200% text size.
+- [x] **Step 6: Run all checks, then commit** `feat: countries, legal texts and the settings they need`.
 
 ### Task 2: Account state and consent
 
