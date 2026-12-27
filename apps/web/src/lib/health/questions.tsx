@@ -19,15 +19,16 @@ import {
 } from "@/lib/health/fields";
 import {
   type Draft,
+  fittingOrgans,
   type HealthForm,
   isForAnotherSex,
   type MeasureForm,
   MOST,
   NOTHING,
   ORGANS,
+  sexOf,
   shownIn,
   suggestedOrgans,
-  usualOrgans,
 } from "@/lib/health/form";
 import { type AnsweringKind, STATEMENT_OF, useHealth } from "@/lib/health/use-health";
 import { NO_DATE } from "@/lib/records/dates";
@@ -70,13 +71,15 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
     // Nothing ticked is not the same as "None of these", which they would have to say.
     say({ state: value.length > 0 ? "answered" : "", value });
   };
-  const usual = usualOrgans(form.sexAtBirth);
+  const fitting = fittingOrgans(draft, profile.answers);
   const wasKept = isForAnotherSex(draft, profile.answers);
   // The sex at birth was saved before, so nothing is ticked by itself.
-  const isOffered = usual && !suggested && !draft.organs && !profile.answers.organs;
+  const isOffered = fitting && !suggested && !draft.organs && !profile.answers.organs;
+
+  const isSaved = profile.answers.organs && form.sexAtBirth === sexOf(profile.answers);
 
   function onFit() {
-    if (usual) say({ state: "answered", value: usual });
+    if (fitting) say(fitting);
     // The button goes away, and the keyboard goes on from what it ticked.
     document.getElementById(`organ-${ORGANS[0]}`)?.focus();
   }
@@ -110,8 +113,10 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
                 ? t("en", "health.organs.offer")
                 : null}
         </Text>
-        {isOffered || (wasKept && usual) ? (
-          <TextButton onClick={onFit}>{t("en", "health.organs.fit")}</TextButton>
+        {isOffered || (wasKept && fitting) ? (
+          <TextButton onClick={onFit}>
+            {t("en", isSaved ? "health.organs.useSaved" : "health.organs.fit")}
+          </TextButton>
         ) : null}
         {ORGANS.map((organ) => (
           <Box

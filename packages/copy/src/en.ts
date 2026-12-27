@@ -1310,6 +1310,7 @@ export const en = {
   "health.organs.offer":
     "Nothing is ticked yet. If you like, we can tick what usually fits your sex at birth, and you change what isn't right for you.",
   "health.organs.fit": "Tick what usually fits",
+  "health.organs.useSaved": "Use my saved answer",
   "health.organ.cervix": "Cervix",
   "health.organ.uterus": "Uterus",
   "health.organ.ovaries": "Ovaries",

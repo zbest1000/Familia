@@ -179,7 +179,7 @@ const USUAL: Partial<Record<HealthForm["sexAtBirth"], Organ[]>> = {
 };
 
 /** The organs that fit a sex at birth, or null if nothing can be guessed. */
-export const usualOrgans = (sexAtBirth: HealthForm["sexAtBirth"]): Organ[] | null =>
+const usualOrgans = (sexAtBirth: HealthForm["sexAtBirth"]): Organ[] | null =>
   // eslint-disable-next-line security/detect-object-injection -- one of our own answers
   USUAL[sexAtBirth] ?? null;
 
@@ -194,19 +194,34 @@ export function suggestedOrgans(draft: Draft, answers: HealthAnswers): Organ[] |
 }
 
 /**
- * Whether the organs were said for another sex at birth than the one that they chose now. They
- * stay, because surgery and much else can be the reason, but the person should look at them.
+ * Whether the organs were said for another sex at birth than the one that is shown now, which can
+ * be the saved one again. They stay, because surgery and much else can be the reason, but the
+ * person should look at them.
  */
 export function isForAnotherSex(draft: Draft, answers: HealthAnswers): boolean {
-  if (!draft.sexAtBirth || !(draft.organs?.state ?? answers.organs?.state)) return false;
+  const now = draft.sexAtBirth ?? sexOf(answers);
+  if (!(draft.organs?.state ?? answers.organs?.state)) return false;
   const before = draft.organs ? (draft.organsFor ?? "") : sexOf(answers);
-  if (before === "" || before === draft.sexAtBirth) return false;
-  const value =
-    draft.organs?.value ?? (answers.organs?.state === "answered" ? answers.organs.value : []);
-  return !isSame(value, usualOrgans(draft.sexAtBirth));
+  if (before === "" || before === now) return false;
+  // Who takes back only the sex at birth says nothing about what was saved before.
+  if (now === "") return draft.organs !== undefined;
+  return !isSame(draft.organs ?? organsOf(answers), fittingOrgans(draft, answers));
 }
 
-const sexOf = ({ sexAtBirth }: HealthAnswers): HealthForm["sexAtBirth"] =>
+/** What a button can put in for the sex at birth that is shown: what they said for it, if any. */
+export function fittingOrgans(draft: Draft, answers: HealthAnswers): OrgansForm | null {
+  const now = draft.sexAtBirth ?? sexOf(answers);
+  if (answers.organs && now !== "" && now === sexOf(answers)) return organsOf(answers);
+  const value = usualOrgans(now);
+  return value && { state: "answered", value };
+}
+
+const organsOf = ({ organs }: HealthAnswers): OrgansForm => ({
+  state: organs?.state ?? "",
+  value: organs?.state === "answered" ? organs.value : [],
+});
+
+export const sexOf = ({ sexAtBirth }: HealthAnswers): HealthForm["sexAtBirth"] =>
   !sexAtBirth ? "" : sexAtBirth.state === "answered" ? sexAtBirth.value : sexAtBirth.state;
 
 // ─── All of them ──────────────────────────────────────────────────────────
@@ -215,7 +230,7 @@ const noneOf = (saved: HealthAnswers[NoneStatement]): None | "answered" => saved
 
 /** The questions as they were answered. */
 export function formOf(answers: HealthAnswers, units: "metric" | "imperial"): HealthForm {
-  const { organs, smoking, hadCancer, riskGene } = answers;
+  const { smoking, hadCancer, riskGene } = answers;
   const smoked = smoking?.state === "answered" ? smoking.value : null;
   const stopped = smoked?.stopped;
   const cancer = hadCancer?.state === "answered" ? hadCancer.value : null;
@@ -223,10 +238,7 @@ export function formOf(answers: HealthAnswers, units: "metric" | "imperial"): He
   const which = gene?.which;
   return {
     sexAtBirth: sexOf(answers),
-    organs: {
-      state: organs?.state ?? "",
-      value: organs?.state === "answered" ? organs.value : [],
-    },
+    organs: organsOf(answers),
     heightCm: measureOf(answers.heightCm, units === "metric" ? "cm" : "in"),
     weightKg: measureOf(answers.weightKg, units === "metric" ? "kg" : "lb"),
     noAllergies: noneOf(answers.noAllergies),
