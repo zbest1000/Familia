@@ -13,6 +13,9 @@ const NOBODY = {
   checkIns: [],
   medications: [],
   conditions: [],
+  allergies: [],
+  vaccines: [],
+  visits: [],
   documents: [],
   alerts: 0,
   packets: 0,
@@ -75,9 +78,8 @@ for (const hears of [true, false]) {
       await signUp(page, ada);
       const second = await context.newPage();
       if (!hears) await makeDeaf(second);
-      await second.goto("/health");
-      await second.getByRole("button", { name: "Add", exact: true }).first().click();
-      await second.getByLabel("Name").fill("Lithium");
+      await second.goto("/records/medications/new");
+      await second.getByLabel("Name", { exact: true }).fill("Lithium");
 
       await page.getByRole("button", { name: "Sign out" }).click();
       await expect(page).toHaveURL(`${WEB}/signin`);
@@ -108,7 +110,7 @@ test("no kind of request reaches the other person's record", async ({ page, cont
   const pdf = { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") };
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const acts: Record<string, () => Promise<unknown>> = {
-    "/vault": async () => {
+    "/records/documents": async () => {
       await page.getByLabel("File (a PDF or a photo)").setInputFiles(pdf);
       return () => button("Upload").click();
     },
@@ -160,9 +162,8 @@ test("every open page is empty as soon as someone signs out", async ({ page, con
 test("a tab that is looked at again checks who is signed in", async ({ page, context }) => {
   await makeDeaf(page);
   await signUp(page, "ada-look@example.com");
-  await page.goto("/health");
-  await page.getByRole("button", { name: "Add", exact: true }).first().click();
-  await page.getByLabel("Name").fill("Lithium");
+  await page.goto("/records/medications/new");
+  await page.getByLabel("Name", { exact: true }).fill("Lithium");
   const look = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
   // Nobody else: nothing is lost, also without a connection.
@@ -171,7 +172,7 @@ test("a tab that is looked at again checks who is signed in", async ({ page, con
   await look();
   await page.waitForTimeout(500);
   await context.setOffline(false);
-  await expect(page.getByLabel("Name")).toHaveValue("Lithium");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Lithium");
 
   const other = await context.newPage();
   await signUpOnPages(other, "bob-look@example.com", "Bob");

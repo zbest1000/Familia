@@ -12,6 +12,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useDates } from "@/lib/dates";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { QrCode } from "@/lib/qr-code";
 import { useRefocus } from "@/lib/refocus";
@@ -473,10 +474,11 @@ function SaveCodes({
 }) {
   // In the file and its name, to tell it from an earlier one.
   const [madeAt] = useState(() => new Date());
+  const { moment } = useDates();
 
   function onDownload() {
     const text = t("en", "secondStep.file", {
-      date: madeAt.toLocaleString(),
+      date: moment(madeAt.toISOString()),
       codes: codes.join("\n"),
     });
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -521,6 +523,7 @@ function TurnedOn({
 }) {
   const [asking, setAsking] = useState(false);
   const { area, refocus } = useRefocus<HTMLDivElement>();
+  const { day } = useDates();
 
   function ask(now: boolean) {
     setAsking(now);
@@ -532,7 +535,7 @@ function TurnedOn({
       <Text data-focus tabIndex={-1} className="outline-none">
         <strong>
           {status.turnedOnAt
-            ? t("en", "secondStep.on", { date: new Date(status.turnedOnAt).toLocaleDateString() })
+            ? t("en", "secondStep.on", { date: day(status.turnedOnAt) })
             : t("en", "secondStep.onNoDate")}
         </strong>
       </Text>

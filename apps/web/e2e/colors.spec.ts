@@ -20,9 +20,6 @@ for (const colorScheme of ["dark", "light"] as const) {
         await page.goto(path);
         await page.waitForLoadState("networkidle");
         await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
-        // The two forms on the health page
-        const add = page.getByRole("button", { name: "Add", exact: true });
-        while ((await add.count()) > 0) await add.first().click();
         examples += await page.locator(":placeholder-shown[placeholder]").count();
         const found = await hardToRead(page);
         if (found.length > 0) bad[path] = found;
@@ -34,8 +31,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       await addRecords(page);
       for (const path of PAGES) await visit(path);
       expect(bad).toEqual({});
-      // Four on the health page, where one more field is already filled in, and one on the packet page.
-      expect(examples).toBeGreaterThanOrEqual(5);
+      // On the packet page. The forms for records say it above the field instead.
+      expect(examples).toBeGreaterThanOrEqual(1);
     });
 
     test("the page is light, with light form fields", async ({ page }) => {

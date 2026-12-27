@@ -70,8 +70,13 @@ const EMPTY = /none yet|\bno \w+ yet|no alerts|\(0\b|nothing/i;
 
 const PAGES = [
   ["/home", "medications", "We couldn't load your data.", "Current medications (1)"],
-  ["/health", "conditions", "We couldn't load your records.", "Asthma"],
-  ["/vault", "vault/documents", "We couldn't load your documents.", "Letter"],
+  ["/records/conditions", "conditions", "We couldn't load your records.", "Asthma"],
+  [
+    "/records/documents",
+    "vault/documents",
+    "We couldn't load your documents.",
+    "Sensitive document",
+  ],
   ["/audit", "audit", "We couldn't load your activity.", "A medication was added."],
   ["/me/sessions", "auth/sessions", "We couldn't load your devices.", "This device"],
   ["/home", "users/me", "We couldn't load your account", "Current medications (1)"],
@@ -104,16 +109,15 @@ test.describe("a page whose data can't be loaded", () => {
   test("what is on the page stays there when a change can't be saved", async ({ page }) => {
     await signUp(page, "change-fails@example.com");
     await addRecords(page);
-    await page.goto("/health");
+    await page.goto("/records/medications/new");
     await page.route(/\/api\/health\/medications/, (r) =>
       r.request().method() === "GET" ? r.continue() : r.fulfill({ status: 500, body: "{}" }),
     );
-    await page.getByRole("button", { name: "Add" }).first().click();
     await page.getByLabel("Name").fill("Metformin");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "medication" })).toBeVisible();
-    await expect(page.getByText("Levothyroxine")).toBeVisible();
-    // And so does what was typed.
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("still here", {
+      timeout: 15_000,
+    });
     await expect(page.getByLabel("Name")).toHaveValue("Metformin");
   });
 

@@ -1,7 +1,7 @@
 // What the pages say must be true today, and in plain words.
 
 import { en } from "@familia/copy";
-import { expect, type Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { confirmEmail, fillDetails, signUp, test } from "./people";
 import { addRecords } from "./records";
@@ -27,8 +27,9 @@ test("the pages use plain words", async ({ page }) => {
   await signUp(page, "plain-words@example.com");
   await addRecords(page);
   for (const [path, words] of [
-    ["/vault", ["Letter", "Mental health", "PDF", "less than 1 KB", "Text not read yet"]],
-    ["/health", ["completed", "in remission", "mild"]],
+    ["/records/documents", ["Scan", "Prescription", "PDF", "less than 1 KB", "Text not read yet"]],
+    ["/records/medications", ["completed", "50 mcg"]],
+    ["/records/conditions", ["in remission", "Mild"]],
     ["/packet", ["A short summary", "no information about allergies"]],
     ["/audit", ["A document was uploaded."]],
   ] as const) {
@@ -56,7 +57,7 @@ test("the doctor packet offers only what the app can record", async ({ page }) =
 
 test("each field has a label that stays when something is typed", async ({ page }) => {
   await signUp(page, "titled@example.com");
-  await page.goto("/vault");
+  await page.goto("/records/documents");
   await expect(page.getByLabel("File (a PDF or a photo)")).toHaveAttribute("type", "file");
   await expect(page.getByText("File (a PDF or a photo)", { exact: true })).toBeVisible();
   await page.getByLabel("Title (optional)").fill("Letter");
@@ -64,24 +65,14 @@ test("each field has a label that stays when something is typed", async ({ page 
   await page.getByLabel("Kind of document").selectOption("Prescription");
   await expect(page.getByText("Kind of document (optional)", { exact: true })).toBeVisible();
 
-  await page.goto("/health");
-  const [medication, condition] = [0, 1].map((i) => page.locator("form").nth(i)) as [
-    Locator,
-    Locator,
-  ];
-  for (let i = 0; i < 2; i++) {
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  // Of the others, one for each kind of field.
+  await page.goto("/records/medications/new");
+  for (const label of ["Name", "Dose", "How often", "Why you take it", "Notes"]) {
+    await page.getByLabel(label, { exact: true }).fill("Levothyroxine");
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
   }
-  for (const [form, label, text] of [
-    [medication, "Name", "Levothyroxine"],
-    [medication, "Dose (optional)", "50 mcg"],
-    [medication, "How often (optional)", "once daily"],
-    [medication, "Why you take it (optional)", "Hashimoto's"],
-    [condition, "Name", "Asthma"],
-  ] as const) {
-    await form.getByLabel(label).fill(text);
-    await expect(form.getByText(label, { exact: true })).toBeVisible();
-  }
-  await condition.getByLabel("How severe it is").selectOption("Severe");
-  await expect(condition.getByText("How severe it is (optional)", { exact: true })).toBeVisible();
+  const began = page.getByRole("group", { name: "When you started" });
+  await began.getByLabel("Year").fill("2019");
+  await expect(began.getByText("Year", { exact: true })).toBeVisible();
+  await expect(began.getByText("When you started")).toBeVisible();
 });

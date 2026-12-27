@@ -61,8 +61,6 @@ for (const width of [375, 320]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
-      const add = page.getByRole("button", { name: "Add", exact: true });
-      while ((await add.count()) > 0) await add.first().click();
       await check(path);
     };
     for (const path of ["/", "/signin", "/signup", "/accept", "/no-such-page"]) await visit(path);
@@ -86,17 +84,17 @@ for (const width of [375, 320]) {
 const FORMS = {
   "app/(app)/(gated)/family/page.tsx": 1,
   "app/(app)/checkin/page.tsx": 1,
-  "app/(app)/health/page.tsx": 2,
   "app/(app)/me/security/page.tsx": 1,
   "app/(app)/me/profile/page.tsx": 1,
   "app/(app)/packet/page.tsx": 1,
-  "app/(app)/vault/page.tsx": 1,
   "app/(auth)/signin/page.tsx": 2,
   "app/(auth)/signup/page.tsx": 2,
   "lib/account-closed.tsx": 1,
   "lib/agree-form.tsx": 1,
   "lib/details-form.tsx": 1,
+  "lib/document-list.tsx": 1,
   "lib/fresh-auth.tsx": 2,
+  "lib/records/record-form.tsx": 1,
   "lib/session.tsx": 1,
 };
 
@@ -186,24 +184,36 @@ for (const width of [375, 320]) {
     await before.close();
 
     // What is written down.
-    await page.goto("/health");
-    for (const [i, what] of ["medication", "condition"].entries()) {
-      await button("Add").nth(i).click();
-      await page.locator(`#${what}-name`).fill("x".repeat(201));
-      await button("Save").first().click();
+    for (const kind of ["conditions", "medications", "allergies", "vaccines", "visits"]) {
+      await page.goto(`/records/${kind}/new`);
+      await button("Save").click();
       await expect(alert).toBeVisible();
-      await check(`a ${what}, with a mistake`);
-      await page.locator(`#${what}-name`).fill("Levothyroxinesodiummonohydrate");
-      await button("Save").first().click();
-      await expect(page.getByRole("status")).toBeVisible();
-      await check(`a ${what} was added`);
+      await check(`${kind}, with something missing`);
+      const name = page.locator("#name, #allergen");
+      if (await name.count()) await name.fill("Levothyroxinesodiummonohydrate".repeat(4));
+      const type = page.locator("#allergyType, #type");
+      if (await type.count()) await type.selectOption({ index: 1 });
+      await page.locator("#notes").fill("HIV");
+      const day = page.getByLabel("Day", { exact: true }).first();
+      await day.fill("31");
+      await button("Save").click();
+      await expect(alert).toBeVisible();
+      await check(`${kind}, with a mistake in a date`);
+      await day.fill("");
+      await page.getByLabel("Year", { exact: true }).first().fill("2019");
+      await button("Save").click();
+      await expect(button("Remove")).toBeVisible();
+      await check(`${kind}: one of them`);
+      await button("Remove").click();
+      await expect(button("Keep it")).toBeVisible();
+      await check(`${kind}: removing it`);
     }
     await page.goto("/checkin");
     await page.getByLabel("Pain").selectOption("7");
     await button("Save check-in").click();
     await expect(button("Save check-in")).toHaveCount(0);
     await check("a check-in was saved");
-    await page.goto("/vault");
+    await page.goto("/records/documents");
     await page.locator("#document-title").fill("x".repeat(201));
     await page.getByLabel("File (a PDF or a photo)").setInputFiles({
       name: "a.pdf",

@@ -1,18 +1,25 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { isCurrent } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { api } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
 import { LoadFailed } from "@/lib/load-failed";
+import { CALLS } from "@/lib/records/calls";
+import { isAmongCurrent, listPage, RECORD_KINDS, type RecordKind } from "@/lib/records/kinds";
 import { useSession } from "@/lib/session";
 
-/** How many records are current. */
-type Counts = { conditions: number; medications: number };
+type Counts = { kind: RecordKind; count: number }[];
+
+/** How many are current. Of visits, all: most of them are over. */
+async function countOf(kind: RecordKind) {
+  // eslint-disable-next-line security/detect-object-injection -- one of five names
+  const records = await CALLS[kind].list();
+  const counted = records.filter((record) => kind === "visits" || isAmongCurrent(kind, record));
+  return { kind, count: counted.length };
+}
 
 export default function HomePage() {
   const { user: me, familyEnabled, signOut } = useSession();
@@ -25,14 +32,7 @@ export default function HomePage() {
   async function load() {
     setFailed(false);
     try {
-      const [medications, conditions] = await Promise.all([
-        api.listMedications(),
-        api.listConditions(),
-      ]);
-      setCounts({
-        conditions: conditions.filter(isCurrent).length,
-        medications: medications.filter(isCurrent).length,
-      });
+      setCounts(await Promise.all(RECORD_KINDS.map(countOf)));
     } catch {
       setFailed(true);
     }
@@ -90,11 +90,13 @@ export default function HomePage() {
             />
           ) : counts ? (
             <ul className="mt-1">
-              {(["conditions", "medications"] as const).map((kind) => (
+              {counts.map(({ kind, count }) => (
                 <li key={kind}>
-                  <Link href="/health" className="inline-flex min-h-11 items-center underline">
-                    {/* eslint-disable-next-line security/detect-object-injection -- one of two names */}
-                    {t("en", `home.${kind}`, { count: counts[kind] })}
+                  <Link
+                    href={listPage(kind)}
+                    className="inline-flex min-h-11 items-center underline"
+                  >
+                    {t("en", `home.${kind}`, { count })}
                   </Link>
                 </li>
               ))}

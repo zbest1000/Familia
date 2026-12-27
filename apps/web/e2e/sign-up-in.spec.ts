@@ -124,20 +124,20 @@ test.describe("signing up", () => {
   test("says that there is an account already, and leads to sign-in", async ({ page }) => {
     const email = "has-account@example.com";
     await signUp(page, email);
-    await page.goto("/signup?next=/health");
+    await page.goto("/signup?next=/records/medications");
     await enterCode(page, await askForCode(page, email), "Continue");
     await expect(alert(page)).toContainText(`There is already an account for ${email}.`);
     await expect(alert(page)).not.toContainText("code didn't work");
     await page.getByRole("link", { name: "Sign in instead" }).click();
-    await expect(page).toHaveURL(/\/signin\?next=%2Fhealth$/);
+    await expect(page).toHaveURL(/\/signin\?next=%2Frecords%2Fmedications$/);
   });
 
   test("the way to sign-in keeps the page they wanted", async ({ page }) => {
-    await page.goto("/signin?next=/health");
+    await page.goto("/signin?next=/records/medications");
     await page.getByRole("link", { name: "Create an account" }).click();
-    await expect(page).toHaveURL(/\/signup\?next=%2Fhealth$/);
+    await expect(page).toHaveURL(/\/signup\?next=%2Frecords%2Fmedications$/);
     await page.getByRole("link", { name: "Sign in", exact: true }).click();
-    await expect(page).toHaveURL(/\/signin\?next=%2Fhealth$/);
+    await expect(page).toHaveURL(/\/signin\?next=%2Frecords%2Fmedications$/);
   });
 
   test("goes on when the answer to a right code was lost", async ({ page }) => {

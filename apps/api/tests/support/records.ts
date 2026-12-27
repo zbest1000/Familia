@@ -50,7 +50,7 @@ export type Kind = (typeof KINDS)[number];
 /** A record that did not come from the person. Returns its ID. */
 export async function importRecord(
   owner: PrismaClient,
-  { userId, profileId }: TestUser,
+  { userId, profileId }: Pick<TestUser, "userId" | "profileId">,
   { kind, name, least }: Kind,
   fields: object = {},
 ): Promise<string> {

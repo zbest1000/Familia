@@ -7,6 +7,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { NewTexts } from "@/lib/new-texts";
 import { NewsOfForms } from "@/lib/saving";
+import { SensitiveNotice } from "@/lib/sensitive-notice";
 import { useSession } from "@/lib/session";
 
 import type { CopyKey } from "@familia/copy";
@@ -32,7 +33,7 @@ const PLACES: Place[] = [
   {
     href: "/records",
     name: "nav.records",
-    has: ["/records", "/health", "/vault", "/packet"],
+    has: ["/records", "/packet"],
     icon: "M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h3",
   },
   {
@@ -95,6 +96,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       </nav>
       <div className="min-w-0 flex-1">
         <NewTexts user={user} />
+        <SensitiveNotice />
         <NewsOfForms />
         {children}
       </div>

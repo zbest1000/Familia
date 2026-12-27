@@ -1,0 +1,61 @@
+// The requests about the five kinds of health record, under one set of names.
+
+import { api } from "@/lib/api";
+
+import type { RecordKind, SavedRecord } from "@/lib/records/kinds";
+import type { Listed, NewRecord, Opened } from "@familia/sdk";
+
+type Calls = {
+  list: () => Promise<SavedRecord[]>;
+  get: (id: string) => Promise<SavedRecord>;
+  add: (fields: NewRecord<object>) => Promise<SavedRecord>;
+  update: (id: string, fields: object) => Promise<SavedRecord>;
+  /** For good. */
+  remove: (id: string) => Promise<unknown>;
+};
+
+const calls = <T extends Omit<SavedRecord, "changedByUser">>(some: {
+  list: () => Promise<Listed<T>[]>;
+  get: (id: string) => Promise<Opened<T>>;
+  add: (fields: NewRecord<T>) => Promise<Listed<T>>;
+  update: (id: string, fields: Partial<T>) => Promise<Listed<T>>;
+  remove: (id: string) => Promise<unknown>;
+}): Calls => some;
+
+export const CALLS: Record<RecordKind, Calls> = {
+  conditions: calls({
+    list: () => api.listConditions(),
+    get: (id) => api.getCondition(id),
+    add: (fields) => api.addCondition(fields),
+    update: (id, fields) => api.updateCondition(id, fields),
+    remove: (id) => api.deleteCondition(id),
+  }),
+  medications: calls({
+    list: () => api.listMedications(),
+    get: (id) => api.getMedication(id),
+    add: (fields) => api.addMedication(fields),
+    update: (id, fields) => api.updateMedication(id, fields),
+    remove: (id) => api.deleteMedication(id),
+  }),
+  allergies: calls({
+    list: () => api.listAllergies(),
+    get: (id) => api.getAllergy(id),
+    add: (fields) => api.addAllergy(fields),
+    update: (id, fields) => api.updateAllergy(id, fields),
+    remove: (id) => api.deleteAllergy(id),
+  }),
+  vaccines: calls({
+    list: () => api.listImmunizations(),
+    get: (id) => api.getImmunization(id),
+    add: (fields) => api.addImmunization(fields),
+    update: (id, fields) => api.updateImmunization(id, fields),
+    remove: (id) => api.deleteImmunization(id),
+  }),
+  visits: calls({
+    list: () => api.listVisits(),
+    get: (id) => api.getVisit(id),
+    add: (fields) => api.addVisit(fields),
+    update: (id, fields) => api.updateVisit(id, fields),
+    remove: (id) => api.deleteVisit(id),
+  }),
+};

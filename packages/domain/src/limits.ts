@@ -11,6 +11,9 @@ export const TEXT_LIMITS = {
   dose: 200,
   frequency: 120,
   medicationReason: 300,
+  medicationRoute: 40,
+  /** Who prescribed it, or the pharmacy. */
+  medicationSupplier: 120,
   conditionName: 200,
   allergen: 200,
   reaction: 300,

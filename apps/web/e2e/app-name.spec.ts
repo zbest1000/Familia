@@ -57,7 +57,7 @@ test("each page has its own title, with the name in it, and the first one has th
   };
   const titles = await visit([...PAGES, "/no-such-page"]);
   expect(titles["/"]).toBe(APP_NAME);
-  expect(titles["/health"]).toBe(`Health · ${APP_NAME}`);
+  expect(titles["/records/medications"]).toBe(`Medications · ${APP_NAME}`);
   expect(new Set(Object.values(titles)).size).toBe(PAGES.length + 1);
   // As the browser shows it.
   await page.goto("/signin");

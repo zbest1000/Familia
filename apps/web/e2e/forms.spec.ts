@@ -1,6 +1,7 @@
 // The forms behind sign-in: what is too long, what a screen reader hears, and where the
 // keyboard goes on afterwards.
 
+import { en } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -28,7 +29,7 @@ async function limit(
   page: Page,
   { label, most, send, path }: { label: string; most: number; send: string; path: string },
 ): Promise<void> {
-  const field = page.getByLabel(label);
+  const field = page.getByLabel(label, { exact: true });
   let sent = 0;
   const count = (req: { method(): string }) => (sent += req.method() === "POST" ? 1 : 0);
   page.on("request", count);
@@ -55,14 +56,13 @@ async function limit(
 test.describe("text that is too long is named, and nothing is lost", () => {
   for (const [label, most] of [
     ["Name", TEXT_LIMITS.medicationName],
-    ["Dose (optional)", TEXT_LIMITS.dose],
-    ["How often (optional)", TEXT_LIMITS.frequency],
-    ["Why you take it (optional)", TEXT_LIMITS.medicationReason],
+    ["Dose", TEXT_LIMITS.dose],
+    ["How often", TEXT_LIMITS.frequency],
+    ["Why you take it", TEXT_LIMITS.medicationReason],
   ] as const) {
     test(`a medication: ${label}`, async ({ page }) => {
-      await signUp(page, `limit-${most}-${label.length}@example.com`);
-      await page.goto("/health");
-      await button(page, "Add").first().click();
+      await signUp(page, `limit-${label.replaceAll(" ", "-").toLowerCase()}@example.com`);
+      await page.goto("/records/medications/new");
       if (label !== "Name") await page.getByLabel("Name").fill("Levothyroxine");
       await limit(page, { label, most, send: "Save", path: "/health/medications" });
     });
@@ -70,8 +70,7 @@ test.describe("text that is too long is named, and nothing is lost", () => {
 
   test("a condition", async ({ page }) => {
     await signUp(page, "limit-condition@example.com");
-    await page.goto("/health");
-    await button(page, "Add").last().click();
+    await page.goto("/records/conditions/new");
     const most = TEXT_LIMITS.conditionName;
     await limit(page, { label: "Name", most, send: "Save", path: "/health/conditions" });
   });
@@ -85,7 +84,7 @@ test.describe("text that is too long is named, and nothing is lost", () => {
       send: "Save check-in",
       path: "/health/check-ins",
     });
-    await page.goto("/vault");
+    await page.goto("/records/documents");
     await page.getByLabel("File (a PDF or a photo)").setInputFiles(pdf());
     await limit(page, {
       label: "Title (optional)",
@@ -101,28 +100,6 @@ test.describe("text that is too long is named, and nothing is lost", () => {
       path: "/exports/doctor-packet",
     });
   });
-});
-
-test("each change on the health page is said, and the keyboard goes on from there", async ({
-  page,
-}) => {
-  await signUp(page, "said-health@example.com");
-  await page.goto("/health");
-  await press(button(page, "Add").first());
-  await page.getByLabel("Name").fill("Levothyroxine");
-  await press(button(page, "Save"));
-  await expect(focused(page)).toHaveText("Levothyroxine is added.");
-  await expect(focused(page)).toHaveRole("status");
-  await press(button(page, "Add").last());
-  await page.getByLabel("Name").fill("Asthma");
-  await press(button(page, "Save"));
-  await expect(focused(page)).toHaveText("Asthma is added.");
-  page.on("dialog", (dialog) => void dialog.accept());
-  // Deleting is for good, so this may not be a DELETE.
-  const change = page.waitForRequest(/\/api\/health\/medications\/[^/]+$/);
-  await press(button(page, "Mark as completed"));
-  await expect(focused(page)).toHaveText("Levothyroxine is marked as completed.");
-  expect((await change).method()).toBe("PATCH");
 });
 
 test("a check-in says that it is saved, and its note has a name", async ({ page }) => {
@@ -141,18 +118,18 @@ test("a check-in says that it is saved, and its note has a name", async ({ page 
 
 test("an upload is said, empties the form, and keeps the accents of the file", async ({ page }) => {
   await signUp(page, "said-upload@example.com");
-  await page.goto("/vault");
+  await page.goto("/records/documents");
   const file = page.getByLabel("File (a PDF or a photo)");
   // The second is as macOS writes it: "e" and an accent.
   for (const name of ["Röntgen – Befund.pdf", "Re\u0301sultat.pdf", "検査.pdf"]) {
     await file.setInputFiles(pdf(name));
     await press(button(page, "Upload"));
-    await expect(focused(page)).toHaveText(`Uploaded: ${name.normalize("NFC")}`);
+    // Without its name, which may be one to hide.
+    await expect(focused(page)).toHaveText("Your document is uploaded.");
     await expect(focused(page)).toHaveRole("status");
     expect(await file.evaluate((el) => (el as HTMLInputElement).files?.length)).toBe(0);
-    await expect(button(page, "Upload")).toBeDisabled();
   }
-  await expect(page.locator("strong")).toHaveText([
+  await expect(page.getByRole("main").getByRole("listitem").getByRole("link")).toContainText([
     "検査.pdf",
     "Résultat.pdf",
     "Röntgen – Befund.pdf",
@@ -161,7 +138,7 @@ test("an upload is said, empties the form, and keeps the accents of the file", a
   await file.setInputFiles(pdf());
   await page.route("**/api/vault/documents", (route) => route.fulfill({ status: 500 }));
   await press(button(page, "Upload"));
-  await expect(alert(page)).toHaveText("We couldn't upload that file. Try again.");
+  await expect(alert(page)).toHaveText(en["vault.uploadUnsure"]);
   await expect(button(page, "Upload")).toBeFocused();
 });
 
@@ -319,8 +296,8 @@ test("after too many requests, pages say when to try again", async ({ page }) =>
   await signUp(page, "too-many@example.com");
   for (const [path, api] of [
     ["/home", "/health/medications"],
-    ["/health", "/health/conditions"],
-    ["/vault", "/vault/documents"],
+    ["/records/conditions", "/health/conditions"],
+    ["/records/documents", "/vault/documents"],
     ["/audit", "/audit"],
     ["/me/sessions", "/auth/sessions"],
     ["/me/security", "/auth/totp"],

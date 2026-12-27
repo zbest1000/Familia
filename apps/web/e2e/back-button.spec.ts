@@ -155,24 +155,24 @@ for (const [name, site, pages] of [
 test("someone who is still signed in finds the page again", async ({ page }) => {
   await keepPages(page);
   await signUp(page, "back-in@example.com");
-  await page.goto("/health");
+  await page.goto("/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   await watch(page);
   await page.goto("/signin");
-  await goBack(page, "/health");
+  await goBack(page, "/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
-  await expect(page).toHaveURL(/\/health/);
+  await expect(page).toHaveURL(/\/records\/medications/);
 });
 
 test("going back without a connection offers to try again", async ({ page }) => {
   await keepPages(page);
   await signUp(page, "back-offline@example.com");
-  await page.goto("/health");
+  await page.goto("/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   await watch(page);
   await page.goto("/signin");
   await page.context().setOffline(true);
-  await goBack(page, "/health");
+  await goBack(page, "/records/medications");
   const again = page.getByRole("button", { name: "Try again" });
   await expect(again).toBeVisible({ timeout: 15_000 });
   await again.focus();

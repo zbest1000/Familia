@@ -7,9 +7,12 @@ import { LinkList, type LinkListItem } from "@/lib/link-list";
 
 const KINDS: LinkListItem[] = [
   { href: "/checkin", name: "add.checkIn", about: "add.checkIn.about" },
-  { href: "/health?add=condition", name: "add.condition", about: "add.condition.about" },
-  { href: "/health?add=medication", name: "add.medication", about: "add.medication.about" },
-  { href: "/vault", name: "add.document", about: "add.document.about" },
+  { href: "/records/conditions/new", name: "add.condition", about: "add.condition.about" },
+  { href: "/records/medications/new", name: "add.medication", about: "add.medication.about" },
+  { href: "/records/allergies/new", name: "add.allergy", about: "add.allergy.about" },
+  { href: "/records/vaccines/new", name: "add.vaccine", about: "add.vaccine.about" },
+  { href: "/records/visits/new", name: "add.visit", about: "add.visit.about" },
+  { href: "/records/documents", name: "add.document", about: "add.document.about" },
 ];
 
 export default function AddPage() {

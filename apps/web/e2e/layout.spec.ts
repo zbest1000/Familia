@@ -74,8 +74,9 @@ test("every place opens, and says which one it is", async ({ page }) => {
 
   // A page inside a place belongs to it, but is not the page that the link leads to.
   for (const [path, name] of [
-    ["/health", "Records"],
-    ["/vault", "Records"],
+    ["/records/visits", "Records"],
+    ["/records/visits/new", "Records"],
+    ["/records/documents", "Records"],
     ["/packet", "Records"],
     ["/checkin", "Add"],
     ["/inbox", "Family"],
@@ -109,9 +110,9 @@ test("by keyboard, the focus goes to the heading of the new page", async ({ page
   // The same for a link in the page, and for the Back button.
   await page.getByRole("link", { name: "Current medications (1)" }).focus();
   await page.keyboard.press("Enter");
-  await expect(title(page, "Health")).toBeFocused();
+  await expect(title(page, "Medications")).toBeFocused();
   await expect(page.getByText("Levothyroxine")).toBeVisible();
-  await expect(title(page, "Health")).toBeFocused();
+  await expect(title(page, "Medications")).toBeFocused();
   await page.goBack();
   await expect(title(page, "Hello, Ada")).toBeFocused();
 });
@@ -122,31 +123,48 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
   const main = page.getByRole("main");
   await goTo(page, "Records");
   for (const [name, path] of [
-    [/^Conditions and medications/, "/health"],
-    [/^Documents/, "/vault"],
+    [/^Conditions/, "/records/conditions"],
+    [/^Medications/, "/records/medications"],
+    [/^Allergies/, "/records/allergies"],
+    [/^Vaccines/, "/records/vaccines"],
+    [/^Visits/, "/records/visits"],
+    [/^Documents/, "/records/documents"],
     [/^Doctor packet/, "/packet"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
-  await expect(main.getByRole("link")).toHaveCount(3);
+  await expect(main.getByRole("link")).toHaveCount(7);
 
   await goTo(page, "Add");
-  await expect(main.getByRole("link")).toHaveCount(4);
+  await expect(main.getByRole("link")).toHaveCount(7);
   await expect(main.getByRole("link", { name: /^Check-in/ })).toHaveAttribute("href", "/checkin");
-  await expect(main.getByRole("link", { name: /^Document/ })).toHaveAttribute("href", "/vault");
-  await main.getByRole("link", { name: /^Medication/ }).click();
-  await expect(page.locator("#medication-name")).toBeFocused();
-  await expect(page.locator("#condition-name")).toHaveCount(0);
-  await goTo(page, "Add");
-  await main.getByRole("link", { name: /^Condition/ }).click();
-  await expect(page.locator("#condition-name")).toBeFocused();
-  await expect(page.locator("#medication-name")).toHaveCount(0);
+  await expect(main.getByRole("link", { name: /^Document/ })).toHaveAttribute(
+    "href",
+    "/records/documents",
+  );
+  for (const [name, heading] of [
+    [/^Condition/, "Add a condition"],
+    [/^Medication/, "Add a medication"],
+    [/^Allergy/, "Add an allergy"],
+    [/^Vaccine/, "Add a vaccine"],
+    [/^Visit/, "Add a visit"],
+  ] as const) {
+    await main.getByRole("link", { name }).click();
+    await expect(title(page, heading)).toBeFocused();
+    await goTo(page, "Add");
+  }
 
   // Counts of what is current, and no names.
   await goTo(page, "Home", "Hello, Ada");
   await expect(main.getByRole("heading", { name: "My health" })).toBeVisible();
-  for (const name of ["Current conditions (1)", "Current medications (1)"]) {
-    await expect(main.getByRole("link", { name })).toHaveAttribute("href", "/health");
+  for (const [name, path] of [
+    ["Current conditions (1)", "/records/conditions"],
+    ["Current medications (1)", "/records/medications"],
+    ["Current allergies (0)", "/records/allergies"],
+    ["Vaccines (0)", "/records/vaccines"],
+    ["Visits (0)", "/records/visits"],
+  ] as const) {
+    await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
   await expect(main).not.toContainText(/Levothyroxine|Ibuprofen|Asthma|Anemia/);
   await expect(main.getByRole("link", { name: "Start a check-in" })).toBeVisible();

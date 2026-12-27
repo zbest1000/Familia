@@ -73,7 +73,7 @@ test("stays signed in after the whole browser is closed", async ({ page, context
 });
 
 test("tells other sites nothing about the page someone came from", async ({ page }) => {
-  const res = await page.goto("/signin?next=/health");
+  const res = await page.goto("/signin?next=/records/medications");
   // "no-referrer" would hide our own address from ourselves too: with it, some
   // browsers send "Origin: null", which the API refuses.
   expect(res?.headers()["referrer-policy"]).toBe("same-origin");
@@ -109,7 +109,7 @@ test("the browser talks only to this site, and never sees the API's address", as
   });
   await signIn(page, EMAIL);
   await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
-  await page.goto("/health");
+  await page.goto("/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   expect([...hosts]).toEqual([WEB]);
   const code = (await Promise.all(scripts)).join("\n");
@@ -145,12 +145,12 @@ test("returns to sign-in once when the session is ended from another browser", a
   await expect(page.getByText("You've been signed out.")).toBeVisible();
   // Time for a loop to show itself.
   await page.waitForTimeout(1_000);
-  expect(addresses).toEqual(["/health", "/signin"]);
+  expect(addresses).toEqual(["/records/medications", "/signin"]);
   expect(await cookieNames(page)).toEqual(["__Host-device"]);
 
   // And afterwards to the page they wanted.
   await enterCode(page, await askForCode(page, EMAIL));
-  await expect(page).toHaveURL(`${WEB}/health`);
+  await expect(page).toHaveURL(`${WEB}/records/medications`);
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   await other.close();
 });
@@ -195,8 +195,8 @@ test("an open page returns to sign-in at the next action, without a reload", asy
 });
 
 test("a visitor who was not signed in is not told that they were", async ({ page }) => {
-  await page.goto("/health");
-  await expect(page).toHaveURL(`${WEB}/signin?next=%2Fhealth`);
+  await page.goto("/records/medications");
+  await expect(page).toHaveURL(`${WEB}/signin?next=%2Frecords%2Fmedications`);
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByText("You've been signed out.")).toHaveCount(0);
 });

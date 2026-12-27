@@ -16,11 +16,14 @@ export async function addRecords(page: Page): Promise<void> {
             body: JSON.stringify(body),
           })
         ).status;
-      const form = new FormData();
-      form.append("kind", "mental_health");
-      form.append("title", "Letter");
-      form.append("file", new Blob(["x"], { type: "application/pdf" }), "letter.pdf");
-      const upload = await fetch("/api/vault/documents", { method: "POST", headers, body: form });
+      const upload = async (kind: string, title: string) => {
+        const form = new FormData();
+        form.append("kind", kind);
+        form.append("title", title);
+        form.append("file", new Blob(["x"], { type: "application/pdf" }), "scan.pdf");
+        return (await fetch("/api/vault/documents", { method: "POST", headers, body: form }))
+          .status;
+      };
       return [
         await add("health/medications", {
           ...{ name: "Levothyroxine", doseText: "50 mcg" },
@@ -30,10 +33,11 @@ export async function addRecords(page: Page): Promise<void> {
         await add("health/conditions", { name: "Asthma", severity: "mild", status: "active" }),
         await add("health/conditions", { name: "Anemia", status: "in_remission" }),
         await add("health/check-ins", { physical: 7 }),
-        upload.status,
+        await upload("mental_health", "Letter"),
+        await upload("prescription", "Scan"),
       ];
     },
     await fromPage(page),
   );
-  expect(statuses).toEqual([201, 201, 201, 201, 201, 201]);
+  expect(statuses).toEqual([201, 201, 201, 201, 201, 201, 201]);
 }

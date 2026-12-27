@@ -150,7 +150,7 @@ test("the whole way at 375 px with the keyboard, on three screens", async ({ pag
 test.describe("the page is loaded again", () => {
   test("while the person reads the email: the code still works", async ({ page }) => {
     const email = "reload-code@example.com";
-    await page.goto("/signup?next=/health");
+    await page.goto("/signup?next=/records/medications");
     const code = await askForCode(page, email);
     await page.reload();
     await expect(page.getByLabel("Code from our email")).toBeVisible();
@@ -158,12 +158,14 @@ test.describe("the page is loaded again", () => {
     await enterCode(page, code, "Continue");
     await expect(heading(page, "About you")).toBeVisible();
     await expect(page.getByText(`You're signing up with ${email}.`)).toBeVisible();
-    await expect(page).toHaveURL(`${WEB}/signup/details?next=%2Fhealth`);
+    await expect(page).toHaveURL(
+      `${WEB}/signup/details?next=${encodeURIComponent("/records/medications")}`,
+    );
   });
 
   test("after the code and after the details: the same sign-up goes on", async ({ page }) => {
     const email = "reload-details@example.com";
-    await page.goto("/signup?next=/health");
+    await page.goto("/signup?next=/records/medications");
     await confirmEmail(page, email);
     await page.reload();
     await expect(page.getByText(`You're signing up with ${email}.`)).toBeVisible();
@@ -176,7 +178,7 @@ test.describe("the page is loaded again", () => {
     await expect(page.getByLabel("First name")).toHaveValue("");
     await fillDetails(page);
     await agree(page);
-    await expect(page).toHaveURL(`${WEB}/health`);
+    await expect(page).toHaveURL(`${WEB}/records/medications`);
     await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   });
 });
@@ -498,8 +500,8 @@ test.describe("an account from before", () => {
   test("is led through what is missing, and lands where it was going", async ({ page }) => {
     const email = "from-before@example.com";
     await fromBefore(page, email);
-    await signIn(page, email, "/signin?next=/health");
-    await expect(page).toHaveURL(`${WEB}/setup/account?next=%2Fhealth`);
+    await signIn(page, email, "/signin?next=/records/medications");
+    await expect(page).toHaveURL(`${WEB}/setup/account?next=%2Frecords%2Fmedications`);
     await expect(heading(page, "About you")).toBeFocused();
     await expect(page.getByText("Your account, step 1 of 2")).toBeVisible();
     await expect(page.getByLabel("First name")).toHaveValue("Ada");
@@ -530,7 +532,7 @@ test.describe("an account from before", () => {
     await settled(page);
     await button(page, "Yes, that's right").click();
     await agree(page);
-    await expect(page).toHaveURL(`${WEB}/health`);
+    await expect(page).toHaveURL(`${WEB}/records/medications`);
     await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
     expect(await account(email)).toMatchObject({
       firstName: "Ada",
@@ -584,7 +586,7 @@ test.describe("an account from before", () => {
     );
 
     // The same on every page but those about signing in.
-    for (const path of ["/health", "/family", "/audit", "/setup/account"]) {
+    for (const path of ["/records/medications", "/family", "/audit", "/setup/account"]) {
       await page.goto(path);
       await expect(heading(page, title), path).toBeVisible();
     }
@@ -867,7 +869,7 @@ test("nobody can start over while the account is made, or the other way round", 
 });
 
 test("signing up never leads back to signing up", async ({ page }) => {
-  for (const [n, next] of ["/signup/details", "/signup?next=/health"].entries()) {
+  for (const [n, next] of ["/signup/details", "/signup?next=/records/medications"].entries()) {
     await page.goto(`/signup?next=${encodeURIComponent(next)}`);
     await confirmEmail(page, `next-signup-${n}@example.com`);
     await fillDetails(page);
@@ -894,8 +896,8 @@ test.describe("a new version of a text", () => {
       agreed = route.request().postDataJSON();
       return route.fulfill({ status: 204 });
     });
-    await page.goto("/health");
-    await expect(page).toHaveURL(`${WEB}/setup/account?next=%2Fhealth`);
+    await page.goto("/records/medications");
+    await expect(page).toHaveURL(`${WEB}/setup/account?next=%2Frecords%2Fmedications`);
     const wait = page.getByText("we can't show you the new one yet");
     await expect(wait).toBeVisible();
     await expect(heading(page, "Your privacy")).toBeVisible();
@@ -912,7 +914,7 @@ test.describe("a new version of a text", () => {
     await settled(page);
     await healthData(page).check();
     await button(page, "Continue").click();
-    await expect(page).toHaveURL(`${WEB}/health`);
+    await expect(page).toHaveURL(`${WEB}/records/medications`);
     await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
     expect(agreed).toEqual({ kind: "health_data", version: "2027-01-01" });
   });
@@ -962,13 +964,13 @@ test.describe("a new version of a text", () => {
     expect(await hardToRead(page)).toEqual([]);
     const link = page.getByRole("link", { name: /^Read the new text/ });
     await expect(link).toHaveAttribute("href", "/legal/health_data");
-    await page.goto("/health");
+    await page.goto("/records/medications");
     await expect(notice).toBeVisible();
     await button(page, "Close this message").click();
     await expect(notice).toHaveCount(0);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("main").locator(":focus")).toHaveCount(1);
-    for (const path of ["/home", "/health"]) {
+    for (const path of ["/home", "/records/medications"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(notice).toHaveCount(0);
@@ -1027,8 +1029,8 @@ test("someone who withdrew can agree again, or write to support", async ({ page,
 
 test("a finished account does not stay on the setup page", async ({ page }) => {
   await signUp(page, "finished@example.com");
-  await page.goto("/setup/account?next=/health");
-  await expect(page).toHaveURL(`${WEB}/health`);
+  await page.goto("/setup/account?next=/records/medications");
+  await expect(page).toHaveURL(`${WEB}/records/medications`);
   await page.goto("/setup/account?next=//evil.example");
   await expect(page).toHaveURL(`${WEB}/home`);
 });

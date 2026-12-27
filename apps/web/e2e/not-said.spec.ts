@@ -13,80 +13,68 @@ async function saved(page: Page, path: string, act: () => Promise<void>): Promis
   return (await (await answered).json()) as object;
 }
 const save = (page: Page) => page.getByRole("button", { name: "Save" }).click();
-const add = async (page: Page, nth: number) => {
-  // An open form turns its own button into "Cancel".
-  await page.getByRole("button", { name: "Add", exact: true }).nth(nth).click();
+/** On the page for a new one: nothing of the last one is in it. */
+const openNew = async (page: Page, kind: "medications" | "conditions") => {
+  await page.goto(`/records/${kind}/new`);
+  for (const box of await page.locator("main").getByRole("textbox").all()) {
+    await expect(box).toHaveValue("");
+  }
 };
+const name = (page: Page) => page.getByLabel("Name", { exact: true });
 
 test("a medicine without how often, and one with it", async ({ page }) => {
   await signUp(page, "not-said-medicine@example.com");
-  await page.goto("/health");
-  await add(page, 0);
-  await expect(page.getByLabel("How often (optional)")).toHaveValue("");
-  await page.getByLabel("Name").fill("Testol");
+  await openNew(page, "medications");
+  await name(page).fill("Testol");
   let record = await saved(page, "/health/medications", () => save(page));
   expect(record).toMatchObject({
-    name: "Testol",
-    doseText: null,
-    frequencyText: null,
-    reason: null,
+    ...{ name: "Testol", status: "unknown", doseText: null, frequencyText: null, reason: null },
   });
-  const testol = page.getByRole("listitem").filter({ hasText: "Testol" });
-  await expect(testol).toHaveText(/^Testol · added by you/);
+  await expect(page.getByRole("heading", { name: "Testol" })).toBeVisible();
 
-  await add(page, 0);
-  await page.getByLabel("Name").fill("Testrin");
-  await page.getByLabel("How often (optional)").fill("twice daily");
+  await openNew(page, "medications");
+  await name(page).fill("Testrin");
+  await page.getByLabel("How often").fill("twice daily");
   record = await saved(page, "/health/medications", () => save(page));
   expect(record).toMatchObject({ frequencyText: "twice daily" });
+  await expect(page.getByRole("heading", { name: "Testrin" })).toBeVisible();
   // The doctor's PDF prints it, so the page shows it too.
-  const testrin = page.getByRole("listitem").filter({ hasText: "Testrin" });
-  await expect(testrin).toHaveText(/^Testrin · twice daily · added by you/);
-
-  // The next one does not start with the last one's answer.
-  await add(page, 0);
-  await expect(page.getByLabel("How often (optional)")).toHaveValue("");
+  await page.goto("/records/medications");
+  const item = (text: string) => page.getByRole("listitem").filter({ hasText: text });
+  await expect(item("Testrin")).toContainText("twice daily");
+  await expect(item("Testol")).toHaveText(/^Testoladded by you · not known if you take it now$/);
 });
 
-test("what was typed and then cancelled does not come back", async ({ page }) => {
+test("what was typed and then thrown away does not come back", async ({ page }) => {
   await signUp(page, "not-said-cancelled@example.com");
-  await page.goto("/health");
-  await add(page, 0);
-  const fields = ["Name", "Dose (optional)", "How often (optional)", "Why you take it (optional)"];
-  for (const field of fields) await page.getByLabel(field).fill("Testol");
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await add(page, 0);
-  for (const field of fields) await expect(page.getByLabel(field)).toHaveValue("");
-  await page.getByRole("button", { name: "Cancel" }).click();
-
-  await add(page, 1);
-  await page.getByLabel("Name").fill("Testitis");
-  await page.getByLabel("How severe it is (optional)").selectOption("Severe");
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await add(page, 1);
-  await expect(page.getByLabel("Name")).toHaveValue("");
-  await expect(page.getByLabel("How severe it is (optional)")).toHaveValue("");
+  await openNew(page, "conditions");
+  await name(page).fill("Testitis");
+  await page.getByLabel("How severe it is").selectOption("Severe");
+  await page.getByRole("button", { name: "Throw away what I typed" }).click();
+  await page.getByRole("link", { name: "Add a condition" }).click();
+  await expect(name(page)).toHaveValue("");
+  await expect(page.getByLabel("How severe it is")).toHaveValue("");
 });
 
 test("a condition, without saying how severe it is", async ({ page }) => {
   await signUp(page, "not-said-condition@example.com");
-  await page.goto("/health");
-  for (const [name, choice, stored] of [
+  for (const [called, choice, stored] of [
     ["Testitis", undefined, null],
-    ["Testemia", "Not sure", null],
+    // An answer too, and not the same as none.
+    ["Testemia", "Not sure", "unknown"],
     ["Testosis", "Moderate", "moderate"],
-    ["Testalgia", undefined, null], // not what the last one had
   ] as const) {
-    await add(page, 1);
-    const severity = page.getByLabel("How severe it is (optional)");
+    await openNew(page, "conditions");
+    const severity = page.getByLabel("How severe it is");
     await expect(severity).toHaveValue("");
-    await page.getByLabel("Name").fill(name);
+    await name(page).fill(called);
     if (choice) await severity.selectOption(choice);
     const record = await saved(page, "/health/conditions", () => save(page));
-    expect(record).toMatchObject({ name, severity: stored });
-    await expect(page.getByRole("listitem").filter({ hasText: name })).toHaveText(
-      stored ? `${name} · ${stored} · added by you` : `${name} · added by you`,
-    );
+    expect(record).toMatchObject({ name: called, severity: stored });
+    await expect(page.getByRole("heading", { name: called })).toBeVisible();
+    const row = page.getByText("How severe it is");
+    if (!choice) await expect(row).toHaveCount(0);
+    else await expect(row.locator("xpath=following-sibling::dd")).toHaveText(choice);
   }
 });
 
@@ -162,7 +150,7 @@ test("a pain scale from 0 to 10, where 0 is an answer", async ({ page }) => {
 
 test("a document, without saying what kind it is", async ({ page }) => {
   await signUp(page, "not-said-document@example.com");
-  await page.goto("/vault");
+  await page.goto("/records/documents");
   const kind = page.getByLabel("Kind of document (optional)");
   for (const [title, choice] of [
     ["Scan one", undefined],
@@ -184,9 +172,9 @@ test("a document, without saying what kind it is", async ({ page }) => {
     expect(document).toMatchObject({ kind: choice === "Dental" ? "dental" : "generic_medical" });
     await expect(page.getByText(title, { exact: true })).toBeVisible();
   }
-  const main = page.locator("main");
-  await expect(main.getByText("— Dental")).toHaveCount(1);
-  await expect(main.getByText(/^— /)).toHaveCount(1);
+  const list = page.locator("main").getByRole("list");
+  await expect(list.getByText("Dental", { exact: true })).toHaveCount(1);
+  await expect(list).not.toContainText("Other, or not sure");
 });
 
 test("a dose that is only a number, a unit and a route is shown", async ({ page }) => {
@@ -206,7 +194,7 @@ test("a dose that is only a number, a unit and a route is shown", async ({ page 
     await fromPage(page),
   );
   expect(status).toBe(201);
-  await page.goto("/health");
+  await page.goto("/records/medications");
   const testol = page.getByRole("listitem").filter({ hasText: "Testol" });
-  await expect(testol).toHaveText(/^Testol · 10 mg · oral/);
+  await expect(testol).toContainText("10 mg · oral");
 });

@@ -22,13 +22,23 @@ const paths = (some: string[]) =>
     .flatMap((path) => KNOWN[path] ?? path)
     .sort();
 
+const KINDS = ["conditions", "medications", "allergies", "vaccines", "visits"];
+/** Of nothing: its pages say that it isn't there. */
+const NO_ID = "00000000-0000-4000-8000-000000000000";
 /** Which pages a folder such as "[kind]" stands for. A page for anything else is "x". */
-const KNOWN: Record<string, string[]> = { "/legal/x": ["/legal/health_data", "/legal/terms"] };
+const KNOWN: Record<string, string[]> = {
+  "/legal/x": ["/legal/health_data", "/legal/terms"],
+  "/records/x": KINDS.map((kind) => `/records/${kind}`),
+  "/records/x/new": KINDS.map((kind) => `/records/${kind}/new`),
+  "/records/x/x": [`/records/conditions/${NO_ID}`],
+  "/records/x/x/edit": [`/records/visits/${NO_ID}/edit`],
+  "/records/documents/x": [`/records/documents/${NO_ID}`],
+};
 
 /** What can be read on a page, apart from the banner that every page has. */
 export const withoutBanner = (text: string) => text.replaceAll(en["testers.banner"], "").trim();
 
-/** Paths such as "/health" and "/accept". */
+/** Paths such as "/home" and "/accept". */
 export const PAGES = paths(files);
 
 /** Behind sign-in: on every site, and only with family features. */

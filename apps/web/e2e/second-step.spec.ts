@@ -106,7 +106,7 @@ test("turns the second step on, after confirming by email", async ({ page }, inf
 });
 
 test("asks for the app's code after the emailed one", async ({ page, context }, info) => {
-  await signIn(page, EMAIL, "/signin?next=/health");
+  await signIn(page, EMAIL, "/signin?next=/records/medications");
   await expect(page.getByLabel(APP_CODE)).toBeVisible();
   expect(await context.cookies()).toEqual([]);
   await look(page, "signin", info.outputPath.bind(info));

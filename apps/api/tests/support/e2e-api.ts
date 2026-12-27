@@ -22,6 +22,7 @@ import { appCode } from "./app-code";
 import { createTestDb } from "./db";
 import { proposeFamily, shareFamily } from "./families";
 import { emailedCode, startFakeSes } from "./fake-ses";
+import { importRecord, KINDS } from "./records";
 
 async function main(): Promise<void> {
   const db = await createTestDb();
@@ -119,12 +120,37 @@ async function main(): Promise<void> {
           checkIns: (await owner.checkIn.findMany(where)).map((c) => c.freeText),
           medications: (await owner.medication.findMany(where)).map((m) => m.name),
           conditions: (await owner.condition.findMany(where)).map((c) => c.name),
+          allergies: (await owner.allergy.findMany(where)).map((a) => a.allergen),
+          vaccines: (await owner.immunization.findMany(where)).map((v) => v.name),
+          visits: (await owner.encounter.findMany(where)).map((v) => v.reason),
           documents: (await owner.vaultDocument.findMany(where)).map((d) => d.title),
           alerts: await owner.alert.count(alerts),
           packets: await owner.auditEntry.count({
             where: { actorUserId: userId, eventType: { startsWith: "export" } },
           }),
         });
+      }
+      if (url.pathname === "/rows" || url.pathname === "/import") {
+        // The records of one kind as the database has them, or a new one that did not come
+        // from the person, with "fields" as JSON. "kind" is the name of its table.
+        const kind = KINDS.find((one) => one.kind === url.searchParams.get("kind"));
+        if (!kind) throw new Error("no such kind");
+        const user = await owner.user.findUniqueOrThrow({
+          where: { email },
+          include: { ownedProfiles: true },
+        });
+        if (url.pathname === "/rows") {
+          const table = Reflect.get(owner, kind.kind) as typeof owner.condition;
+          return JSON.stringify(await table.findMany({ where: { userId: user.id } }));
+        }
+        const fields = JSON.parse(url.searchParams.get("fields") ?? "{}") as object;
+        const profileId = user.ownedProfiles[0]?.id ?? "";
+        return await importRecord(owner, { userId: user.id, profileId }, kind, fields);
+      }
+      if (url.pathname === "/marked-sensitive") {
+        // As after scripts/mark-sensitive.ts has marked something of theirs.
+        await owner.user.update({ where: { email }, data: { sensitiveNoticeAt: new Date() } });
+        return "";
       }
       if (url.pathname === "/connect" || url.pathname === "/note") {
         // Two people whom an invite connected, before there were families: with "proposed",

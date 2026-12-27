@@ -6,6 +6,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useDates } from "@/lib/dates";
 import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
 
@@ -13,6 +14,7 @@ type AuditItem = Awaited<ReturnType<typeof api.listAudit>>["items"][number];
 
 export default function AuditPage() {
   const { familyEnabled } = useSession();
+  const { moment } = useDates();
   const [scope, setScope] = useState<"mine" | "by_me">("mine");
   const [items, setItems] = useState<AuditItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -110,7 +112,7 @@ export default function AuditPage() {
               {oneForEach(items).map((it) => (
                 <tr key={it.eventId} className="border-b border-zinc-100 dark:border-zinc-800">
                   <td className="py-2 pr-3 align-top text-xs text-zinc-500">
-                    {new Date(it.createdAt).toLocaleString()}
+                    {moment(it.createdAt)}
                   </td>
                   <td className="py-2 align-top [overflow-wrap:anywhere]">
                     {t("en", `activity.${activityOf(it, { familyEnabled })}`)}

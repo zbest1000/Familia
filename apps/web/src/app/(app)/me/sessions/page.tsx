@@ -6,6 +6,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useDates } from "@/lib/dates";
 import { LoadFailed } from "@/lib/load-failed";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
@@ -17,14 +18,15 @@ function deviceLabel({ kind, browser, system }: SessionSummary): string {
   return system ? t("en", "sessions.deviceOn", { what, system }) : what;
 }
 
-const timesOf = (s: SessionSummary) =>
-  t("en", "sessions.times", {
-    lastUsed: new Date(s.lastSeenAt).toLocaleString(),
-    signedIn: new Date(s.signedInAt).toLocaleString(),
-  });
-
 export default function SessionsPage() {
   const { signOut } = useSession();
+  // Two devices of the same kind can have signed in within a minute.
+  const { second } = useDates();
+  const timesOf = (s: SessionSummary) =>
+    t("en", "sessions.times", {
+      lastUsed: second(s.lastSeenAt),
+      signedIn: second(s.signedInAt),
+    });
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);

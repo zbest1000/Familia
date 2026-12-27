@@ -240,18 +240,17 @@ test.describe("the policy", () => {
     const { urls, refused } = await watch(context);
     await signUp(page, "worker@example.com");
 
-    await page.goto("/health");
-    await page.getByRole("button", { name: "Add" }).first().click();
-    await page.getByLabel("Name").fill("Levothyroxine");
+    await page.goto("/records/medications/new");
+    await page.getByLabel("Name", { exact: true }).fill("Levothyroxine");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Levothyroxine" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Levothyroxine" })).toBeVisible();
 
     await page.goto("/checkin");
     await page.getByLabel("Pain").selectOption("0");
     await page.getByRole("button", { name: "Save check-in" }).click();
     await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 
-    await page.goto("/vault");
+    await page.goto("/records/documents");
     await page
       .locator("input[type=file]")
       .setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("x") });

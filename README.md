@@ -11,9 +11,9 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 | Sign up and sign in with a code sent by email              | yes     | yes         |
 | Second sign-in step: a code from an authenticator app      | yes     | asks for it |
 | See your current medications                               | yes     | yes         |
-| See your conditions                                        | yes     | no          |
-| Add conditions and medications                             | yes     | no          |
-| Mark a medication as completed                             | yes     | no          |
+| See your conditions, allergies, vaccines and visits        | yes     | no          |
+| Add, change and delete health records                      | yes     | no          |
+| Mark a record as sensitive, so that lists hide its name    | yes     | no          |
 | Daily check-in                                             | yes     | no          |
 | Upload documents, and have their text read by a worker     | yes     | no          |
 | Print a summary for a doctor (PDF)                         | yes     | no          |
@@ -29,12 +29,12 @@ Family features are on: people in one family can send each other alerts, which a
 - Exporting or deleting your account and all your data. Build both before anyone else uses the app.
 - Turning the second sign-in step on or off in the phone app.
 - A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
-- Correcting or deleting a record on the website. The API can do both, but the only change that the website makes is to mark a medication as completed.
-- Allergies, vaccines and visits on the website, in the phone app and in the summary for a doctor. The API can add, show, change and delete them. The summary for a doctor says that it has no information about allergies.
+- Allergies, vaccines and visits in the phone app and in the summary for a doctor, which says that it has no information about allergies. It also still includes records that are marked as sensitive.
+- Changing or deleting a check-in or a document.
 - Seeing your check-ins after you save them.
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
 - Staying signed in on the phone. The app does not renew its session, so people have to sign in again after about 15 minutes.
-- Opening an uploaded document again on the website. The API can give a link to it, but only with S3 storage.
+- Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.
 - Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.
 - Creating, joining and leaving families on the website, a family tree, and doing so when you sign up.
 - Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.

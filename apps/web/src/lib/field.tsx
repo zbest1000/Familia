@@ -18,14 +18,16 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "value" | "
   value: string;
   onChange: (value: string) => void;
   problem: FieldProblem | null;
+  /** What helps to fill it in, below the label. */
+  hint?: string | undefined;
   /** For a text of several lines. */
   rows?: number;
 };
 
 /** A field with its label, and with what is wrong with it. */
-export function Field({ id, label, value, onChange, problem, rows, ...rest }: FieldProps) {
+export function Field({ id, label, value, onChange, problem, hint, rows, ...rest }: FieldProps) {
   return (
-    <Labelled id={id} label={label} problem={problem}>
+    <Labelled id={id} label={label} problem={problem} hint={hint}>
       {(box) => {
         const shared = {
           ...box,
@@ -44,11 +46,13 @@ export function Labelled({
   id,
   label,
   problem,
+  hint,
   children,
 }: {
   id: string;
   label: ReactNode;
   problem: FieldProblem | null;
+  hint?: string | undefined;
   children: (box: {
     id: string;
     className: string;
@@ -57,16 +61,22 @@ export function Labelled({
   }) => ReactNode;
 }) {
   const message = problem?.id === id ? problem.message : null;
+  const about = [hint && `${id}-hint`, message && `${id}-problem`].filter(Boolean).join(" ");
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
+      {hint ? (
+        <Text id={`${id}-hint`} emphasis="secondary" className="text-sm">
+          {hint}
+        </Text>
+      ) : null}
       {children({
         id,
         className: BOX,
         "aria-invalid": message ? true : undefined,
-        "aria-describedby": message ? `${id}-problem` : undefined,
+        "aria-describedby": about || undefined,
       })}
       {message ? (
         <Text id={`${id}-problem`} role="alert" emphasis="error" className="text-sm">
