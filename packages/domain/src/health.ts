@@ -144,7 +144,8 @@ export const Allergy = z.object({
     .default("unconfirmed"),
   allergyType: z.enum(["drug", "food", "environment", "other"]),
   reaction: z.string().nullable(),
-  severity: z.enum(["mild", "moderate", "severe", "anaphylaxis", "unknown"]),
+  // "unknown" is "not sure". Null is "not said".
+  severity: z.enum(["mild", "moderate", "severe", "anaphylaxis", "unknown"]).nullable(),
   firstObserved: PartialDate,
   source: RecordSource,
   sensitivity: SensitivityTier.default("standard"),

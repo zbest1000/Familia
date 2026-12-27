@@ -298,7 +298,10 @@ describe("completing it", () => {
     const as = { cookie: sessionCookie(res) };
     const me = await flow.send("get", "/users/me", as).expect(200);
     expect(me.body).toMatchObject({ id: user.id, accountState: "ready", country: "DE" });
-    await flow.send("post", "/health/conditions", as).send({ name: "Asthma" }).expect(201);
+    await flow
+      .send("post", "/health/conditions", as)
+      .send({ name: "Asthma", status: "active" })
+      .expect(201);
 
     // It is used up.
     expect(await confirmations(email)).toEqual([]);

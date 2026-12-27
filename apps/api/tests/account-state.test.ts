@@ -337,13 +337,17 @@ describe.each([
       await changeAccount(userId);
       return create(...args);
     });
-    await flow.send("post", "/health/conditions", as).send({ name: "Asthma" }).expect(403, REFUSED);
+    await flow
+      .send("post", "/health/conditions", as)
+      .send({ name: "Asthma", status: "active" })
+      .expect(403, REFUSED);
     await nothingSaved(userId);
   });
 
   it("is first or second, but never both, when it is the same moment", async () => {
     const { userId, as } = await signedIn();
-    const post = () => flow.send("post", "/health/conditions", as).send({ name: "Asthma" });
+    const post = () =>
+      flow.send("post", "/health/conditions", as).send({ name: "Asthma", status: "active" });
     // First: the record waits for it, and is refused. Reading does not wait.
     const answer = await owner.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
@@ -386,6 +390,7 @@ it("lists all that may write for an account that is not ready", async () => {
     // These lock the row and check the state themselves.
     "account/account.service.ts", // POST /account/setup
     "account/account.service.ts", // PATCH /account, only for a ready one
+    "account/account.service.ts", // DELETE /account/sensitive-notice, only for a ready one
     "account/account.service.ts", // POST /account/consents
     "account/account.service.ts", // DELETE /account/consents/health_data
     "family/family.service.ts", // what an invite says to someone who is not signed in
@@ -488,7 +493,13 @@ it("tells a ready person what User in @familia/domain has, and no other column",
   const as = await flow.signInOnPhone((await person()).email);
   const { body } = await flow.send("get", "/users/me", as).expect(200);
   expect(Object.keys(body).sort()).toEqual(
-    [...Object.keys(User.shape), "accountState", "consents", "familyEnabled"].sort(),
+    [
+      ...Object.keys(User.shape),
+      "accountState",
+      "consents",
+      "familyEnabled",
+      "sensitiveNoticeAt",
+    ].sort(),
   );
 });
 

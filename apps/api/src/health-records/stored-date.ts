@@ -43,3 +43,26 @@ export const isInFuture = (date: Date): boolean => date.getTime() > Date.now();
 export function today(): PartialDate {
   return { value: new Date().toISOString().slice(0, 10), precision: "day" };
 }
+
+const MS_PER_MINUTE = 60_000;
+
+/** Minutes ahead of UTC, as written at the end of a time: 330 for "+05:30". */
+export function offsetOf(time: string): number {
+  const [, sign, hours, minutes] = /([+-])(\d{2}):(\d{2})$/.exec(time) ?? [];
+  const ahead = Number(hours ?? 0) * 60 + Number(minutes ?? 0);
+  // Not -0, which is not equal to 0 everywhere.
+  return sign === "-" && ahead > 0 ? -ahead : ahead;
+}
+
+/**
+ * A visit's time with the offset that it was given with, so that it stays on the day the
+ * person knows. In UTC if there is none, as for one that is known to the day only.
+ */
+export function fromStoredTime(time: Date | null, offsetMinutes: number | null): string | null {
+  if (!time || !offsetMinutes) return time?.toISOString() ?? null;
+  const there = new Date(time.getTime() + offsetMinutes * MS_PER_MINUTE).toISOString();
+  const [hours, minutes] = [Math.trunc(Math.abs(offsetMinutes) / 60), Math.abs(offsetMinutes) % 60];
+  const twoDigits = (n: number) => String(n).padStart(2, "0");
+  const sign = offsetMinutes < 0 ? "-" : "+";
+  return there.replace("Z", `${sign}${twoDigits(hours)}:${twoDigits(minutes)}`);
+}

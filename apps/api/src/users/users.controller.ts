@@ -38,6 +38,8 @@ export class UsersController {
         preferredUnits: user.preferredUnits,
         primaryLanguage: user.primaryLanguage,
         timezone: user.timezone,
+        // Some records were marked as sensitive for them, and they have not been told yet.
+        sensitiveNoticeAt: user.sensitiveNoticeAt,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
         deletedAt: user.deletedAt,

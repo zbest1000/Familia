@@ -181,7 +181,7 @@ export default function HealthPage() {
   function onComplete({ id, name }: Medication) {
     if (!confirm("Mark this medication as completed?")) return;
     void save(
-      () => api.deleteMedication(id),
+      () => api.updateMedication(id, { status: "completed" }),
       t("en", "health.completed", { name }),
       t("en", "record.changeMedicationFailed"),
     );

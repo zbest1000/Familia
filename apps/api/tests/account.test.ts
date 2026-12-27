@@ -316,7 +316,7 @@ describe("agreements", () => {
   it("can be withdrawn and given again", async () => {
     const me = await person();
     const { version } = LEGAL.health_data;
-    await send(me, "post", "/health/conditions", { name: "Asthma" }).expect(201);
+    await send(me, "post", "/health/conditions", { name: "Asthma", status: "active" }).expect(201);
     for (let i = 0; i < 2; i++) await withdraw(me).expect(204);
     expect(await stateOf(me)).toBe("consent_withdrawn");
     await send(me, "get", "/health/conditions").expect(403, notReady("consent_withdrawn"));

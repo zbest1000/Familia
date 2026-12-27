@@ -60,14 +60,14 @@ const upload = (fields: Record<string, string>, filename = "scan.pdf") =>
 describe("the API takes as much text as the forms allow, and no more", () => {
   const post = (path: string, body: object) => flow.send("post", path, { bearer }).send(body);
   const medication = (field: string) => (text: string) =>
-    post("/health/medications", { name: "Synthetic", [field]: text });
+    post("/health/medications", { name: "Synthetic", status: "active", [field]: text });
 
   it.each<[keyof typeof TEXT_LIMITS, (text: string) => request.Test]>([
     ["medicationName", medication("name")],
     ["dose", medication("doseText")],
     ["frequency", medication("frequencyText")],
     ["medicationReason", medication("reason")],
-    ["conditionName", (name) => post("/health/conditions", { name })],
+    ["conditionName", (name) => post("/health/conditions", { name, status: "active" })],
     ["checkInNote", (freeText) => post("/health/check-ins", { freeText })],
     ["documentTitle", (title) => upload({ title })],
     ["packetReason", (reason) => post("/exports/doctor-packet", { reason })],

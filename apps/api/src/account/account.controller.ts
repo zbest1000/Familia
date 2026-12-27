@@ -35,6 +35,13 @@ export class AccountController {
     await this.account.change(ChangeAccountDto.parse(body), metaOf(me, req));
   }
 
+  /** The person has seen that some of their records were marked as sensitive. */
+  @Delete("sensitive-notice")
+  @HttpCode(204)
+  async endSensitiveNotice(@CurrentUser() me: RequestUser) {
+    await this.account.endSensitiveNotice(me.userId);
+  }
+
   // Agreeing and withdrawing in turn adds a row each time, and each request reads them all.
   @Throttle({ default: AUTH_RATE_LIMIT })
   @AllowUnfinished()

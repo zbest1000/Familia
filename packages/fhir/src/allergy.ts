@@ -26,7 +26,12 @@ import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
 import type { RecordInput } from "./record.js";
 import type { Allergy } from "@familia/domain";
-import type { AllergyIntolerance, AllergyIntoleranceReaction, CodeableConcept } from "fhir/r4";
+import type {
+  AllergyIntolerance,
+  AllergyIntoleranceReaction,
+  Annotation,
+  CodeableConcept,
+} from "fhir/r4";
 
 export type AllergyInput = RecordInput<Allergy>;
 
@@ -76,8 +81,17 @@ const CATEGORY_FROM_CODE: Record<string, Allergy["allergyType"]> = {
   environment: "environment",
 };
 
+// "unknown" ("not sure") is an answer too, and FHIR has no code for it. A severity with only
+// a data-absent-reason is not valid, so it travels as a note, marked by its id. Without a
+// severity there is neither: nobody said how severe it is.
+const UNSURE_NOTE: Annotation = { id: "severity-unknown", text: "Severity: not known" };
+const isUnsureNote = (n: Annotation) => n.id === UNSURE_NOTE.id && n.text === UNSURE_NOTE.text;
+
 // FHIR's severity stops at severe. Anaphylaxis is a coded kind of reaction.
-const SEVERITY_CODE: Record<Allergy["severity"], AllergyIntoleranceReaction["severity"]> = {
+const SEVERITY_CODE: Record<
+  NonNullable<Allergy["severity"]>,
+  AllergyIntoleranceReaction["severity"]
+> = {
   mild: "mild",
   moderate: "moderate",
   severe: "severe",
@@ -133,13 +147,15 @@ function build(input: AllergyInput, ref: PatientRef): AllergyIntolerance {
     code: toCodedConcept({ ...input, name: input.allergen }),
     patient: patientReference(ref),
     onsetDateTime: fromPartialDate(input.firstObserved),
-    note: toNotes(input.notes),
+    note: [...toNotes(input.notes), ...(input.severity === "unknown" ? [UNSURE_NOTE] : [])],
     reaction: toReactions(input),
   });
 }
 
 function toReactions(input: AllergyInput): AllergyIntoleranceReaction[] {
-  const severity = toCode(SEVERITY_CODE, input.severity, "Allergy.severity");
+  const severity = input.severity
+    ? toCode(SEVERITY_CODE, input.severity, "Allergy.severity")
+    : undefined;
   const described = textConcept(input.reaction);
   const manifestation = [
     ...(input.severity === "anaphylaxis" ? [ANAPHYLAXIS] : []),
@@ -161,6 +177,16 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
     .filter((c) => !isAnaphylaxis(c) || (c.text !== undefined && c.text !== ANAPHYLAXIS.text))
     .map(conceptText);
 
+  const notes = resource.note ?? [];
+  const isUnsure = notes.some(isUnsureNote) || reactions.some((r) => r.severity ?? r._severity);
+
+  // One severity for the whole allergy: the worst that was recorded.
+  const severity = manifestations.some(isAnaphylaxis)
+    ? "anaphylaxis"
+    : (SEVERITIES_WORST_FIRST.find((s) => reactions.some((r) => r.severity === s)) ??
+      // One that we don't know, or a reason for having none. Otherwise nobody said it.
+      (isUnsure ? "unknown" : null));
+
   const input: AllergyInput = {
     allergen,
     ...standardCode,
@@ -170,24 +196,22 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
       "unknown",
     allergyType: fromCode(CATEGORY_FROM_CODE, resource.category?.[0]) ?? "other",
     reaction: joinTexts(described, "; "),
-    // One severity for the whole allergy: the worst that was recorded.
-    severity: manifestations.some(isAnaphylaxis)
-      ? "anaphylaxis"
-      : (SEVERITIES_WORST_FIRST.find((s) => reactions.some((r) => r.severity === s)) ?? "unknown"),
+    severity,
     firstObserved: toPartialDate(resource.onsetDateTime),
     sensitivity: fromMeta(resource.meta),
-    notes: fromNotes(resource.note),
+    notes: fromNotes(severity === "unknown" ? notes.filter((n) => !isUnsureNote(n)) : notes),
   };
 
   const losses: MappingLoss[] = findLosses(resource, build(input, REBUILD_REF), {
     code: [allergen],
     reaction: described,
-    note: resource.note?.map((n) => n.text),
+    note: notes.map((n) => n.text),
   });
   reviewWords(losses, "AllergyIntolerance.code", resource.code, allergen);
   const reviewSeverity = (path: string, concept: CodeableConcept | undefined) => {
     for (const { path: textPath, text } of textsIn(path, concept)) {
-      if (namesOtherSeverity(text, input.severity)) reportLoss(losses, textPath, "needs_review");
+      if (namesOtherSeverity(text, input.severity ?? ""))
+        reportLoss(losses, textPath, "needs_review");
     }
   };
   reviewSeverity("AllergyIntolerance.code", resource.code);
@@ -205,7 +229,7 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
     const names = joinTexts(reaction.manifestation?.map(conceptText) ?? [], "; ") ?? "";
     if (
       description &&
-      (disagree(description, names) || namesOtherSeverity(description, input.severity))
+      (disagree(description, names) || namesOtherSeverity(description, input.severity ?? ""))
     ) {
       reportLoss(losses, `${path}.description`, "needs_review");
     }

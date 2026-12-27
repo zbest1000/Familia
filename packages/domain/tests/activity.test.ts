@@ -78,6 +78,12 @@ describe("activityOf", () => {
       expect(of({ eventType: "record.soft_deleted", metadata: { kind } })).toBe("recordEnded");
     }
   });
+
+  it("never says what kind of record was deleted", () => {
+    for (const kind of [undefined, "condition", "medication", "allergy"]) {
+      expect(of({ eventType: "record.deleted", metadata: { kind } })).toBe("recordDeleted");
+    }
+  });
 });
 
 describe("oneForEach", () => {

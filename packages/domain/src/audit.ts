@@ -53,6 +53,8 @@ export const AuditEventType = z.enum([
   "record.read",
   "record.created",
   "record.updated",
+  "record.deleted",
+  // Only in entries from before records were deleted.
   "record.soft_deleted",
   "record.hard_deleted",
 

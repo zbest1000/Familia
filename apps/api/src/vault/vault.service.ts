@@ -94,7 +94,11 @@ export class VaultService {
   async upload(
     userId: string,
     file: { buffer: Buffer; mimetype: string; originalname: string; size: number },
-    args: { kind: (typeof ALLOWED_KINDS)[number]; title?: string },
+    args: {
+      kind: (typeof ALLOWED_KINDS)[number];
+      title?: string;
+      sensitivity: "standard" | "sensitive";
+    },
     meta: ReqMeta,
   ) {
     const documentId = randomUUID();
@@ -133,7 +137,7 @@ export class VaultService {
             sizeBytes: file.size,
             contentHash,
             source: "manual",
-            sensitivity: args.kind === "mental_health" ? "highly_sensitive" : "standard",
+            sensitivity: args.kind === "mental_health" ? "highly_sensitive" : args.sensitivity,
             extractionState: "ocr_pending",
           },
         });

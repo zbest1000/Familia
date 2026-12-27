@@ -52,6 +52,7 @@ const BY_TYPE = {
   "record.read": "recordsViewed",
   "record.created": "recordAdded",
   "record.updated": "recordChanged",
+  "record.deleted": "recordDeleted",
   "record.soft_deleted": "recordEnded",
   "record.hard_deleted": "recordDeleted",
 

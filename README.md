@@ -29,8 +29,8 @@ Family features are on: you can invite a relative with a link, connect with them
 - Exporting or deleting your account and all your data. Build both before anyone else uses the app.
 - Turning the second sign-in step on or off in the phone app.
 - A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
-- Correcting or deleting a record on the website. The only change it can make is to mark a medication as completed.
-- Allergies and visits. The database has tables for them, but nothing adds or shows them. The summary for a doctor says that it has no information about allergies.
+- Correcting or deleting a record on the website. The API can do both, but the only change that the website makes is to mark a medication as completed.
+- Allergies, vaccines and visits on the website, in the phone app and in the summary for a doctor. The API can add, show, change and delete them. The summary for a doctor says that it has no information about allergies.
 - Seeing your check-ins after you save them.
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
 - Staying signed in on the phone. The app does not renew its session, so people have to sign in again after about 15 minutes.

@@ -112,10 +112,14 @@ it("never logs the code, email body or a condition name", async () => {
     const bearer = session.accessToken;
     const created = await post(
       "/health/conditions",
-      { name: "Zebra-condition", notes: "Zebra-notes" },
+      { name: "Zebra-condition", notes: "Zebra-notes", status: "active" },
       bearer,
     ).expect(201);
-    await post("/health/medications", { name: "Zebra-medication" }, bearer).expect(201);
+    await post(
+      "/health/medications",
+      { name: "Zebra-medication", status: "active" },
+      bearer,
+    ).expect(201);
     await request(app.getHttpServer())
       .patch(`/health/conditions/${created.body.id}`)
       .set("Authorization", `Bearer ${bearer}`)

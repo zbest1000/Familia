@@ -1,7 +1,23 @@
-import { PartialDate, TEXT_LIMITS } from "@familia/domain";
+import {
+  Allergy,
+  Condition,
+  Encounter,
+  Immunization,
+  isPartialDateValue,
+  Iso8601,
+  Medication,
+  PartialDate,
+  TEXT_LIMITS,
+  VisitTimePrecision,
+} from "@familia/domain";
 import { z } from "zod";
 
 import { visibleText } from "../common/visible-text";
+
+import { offsetOf } from "./stored-date";
+
+// In all of these, null empties a field and a missing key leaves it as it is. A new record
+// needs a status, because nobody else can say it: "unknown" is "not sure".
 
 // How much of a date is known, or null when it is not known. Older clients send
 // a plain "YYYY-MM-DD", "YYYY-MM" or "YYYY", which says as much by its length.
@@ -14,50 +30,53 @@ function readPlainDate(value: string) {
   return { value, precision };
 }
 
+const text = (maxLength: number) => z.string().max(maxLength).nullable().optional();
+
 const standardCode = {
   // A URI, for example "http://snomed.info/sct".
-  codeSystem: z.string().max(255).optional(),
-  code: z.string().max(40).optional(),
+  codeSystem: text(255),
+  code: text(40),
 };
 
-// The "active" default belongs to creation only. Zod applies defaults inside
-// `.partial()` too, so an update schema carrying it would reset the status.
-const MedicationFields = z.object({
+const ownWords = {
+  notes: text(TEXT_LIMITS.recordNote),
+  // "highly_sensitive" comes only from elsewhere.
+  sensitivity: z.enum(["standard", "sensitive"]).optional(),
+};
+
+export const NewMedicationDto = z.object({
   name: visibleText(TEXT_LIMITS.medicationName),
-  genericName: z.string().max(200).optional(),
+  genericName: text(200),
   ...standardCode,
-  doseValue: z.number().nonnegative().optional(),
-  doseUnit: z.string().max(20).optional(),
-  doseText: z.string().max(TEXT_LIMITS.dose).optional(),
-  route: z.string().max(40).optional(),
-  frequencyText: z.string().max(TEXT_LIMITS.frequency).optional(),
-  status: z.enum(["active", "paused", "completed", "stopped", "unknown"]),
+  doseValue: z.number().nonnegative().nullable().optional(),
+  doseUnit: text(20),
+  doseText: text(TEXT_LIMITS.dose),
+  route: text(40),
+  frequencyText: text(TEXT_LIMITS.frequency),
+  status: Medication.shape.status,
   startDate: DateInput,
   stopDate: DateInput,
-  prescriber: z.string().max(120).optional(),
-  pharmacy: z.string().max(120).optional(),
-  reason: z.string().max(TEXT_LIMITS.medicationReason).optional(),
-  notes: z.string().max(2000).optional(),
-});
-export const NewMedicationDto = MedicationFields.extend({
-  status: MedicationFields.shape.status.default("active"),
+  prescriber: text(120),
+  pharmacy: text(120),
+  reason: text(TEXT_LIMITS.medicationReason),
+  ...ownWords,
 });
 export type NewMedicationDto = z.infer<typeof NewMedicationDto>;
 
-export const UpdateMedicationDto = MedicationFields.partial();
+export const UpdateMedicationDto = NewMedicationDto.partial();
 export type UpdateMedicationDto = z.infer<typeof UpdateMedicationDto>;
 
 const ConditionFields = z.object({
   name: visibleText(TEXT_LIMITS.conditionName),
   ...standardCode,
-  status: z.enum(["active", "inactive", "resolved", "in_remission", "unknown"]),
+  status: Condition.shape.status,
   onset: DateInput,
   resolved: DateInput,
   // What older clients call the two dates above.
   onsetDate: DateInput,
   resolvedDate: DateInput,
-  severity: z.enum(["mild", "moderate", "severe", "unknown"]).optional(),
-  notes: z.string().max(2000).optional(),
+  severity: Condition.shape.severity.optional(),
+  ...ownWords,
 });
 type Dates = Pick<z.infer<typeof ConditionFields>, "onset" | "resolved">;
 type OldDates = Pick<z.infer<typeof ConditionFields>, "onsetDate" | "resolvedDate">;
@@ -81,10 +100,110 @@ function renameOldDates<T extends Dates & OldDates>(
   };
 }
 
-export const NewConditionDto = ConditionFields.extend({
-  status: ConditionFields.shape.status.default("active"),
-}).transform(renameOldDates);
+export const NewConditionDto = ConditionFields.transform(renameOldDates);
 export type NewConditionDto = z.infer<typeof NewConditionDto>;
 
 export const UpdateConditionDto = ConditionFields.partial().transform(renameOldDates);
 export type UpdateConditionDto = z.infer<typeof UpdateConditionDto>;
+
+export const NewAllergyDto = z.object({
+  allergen: visibleText(TEXT_LIMITS.allergen),
+  allergyType: Allergy.shape.allergyType,
+  ...standardCode,
+  status: Allergy.shape.status.removeDefault(),
+  reaction: text(TEXT_LIMITS.reaction),
+  severity: Allergy.shape.severity.optional(),
+  firstObserved: DateInput,
+  ...ownWords,
+});
+export type NewAllergyDto = z.infer<typeof NewAllergyDto>;
+
+export const UpdateAllergyDto = NewAllergyDto.partial();
+export type UpdateAllergyDto = z.infer<typeof UpdateAllergyDto>;
+
+export const NewImmunizationDto = z.object({
+  name: visibleText(TEXT_LIMITS.vaccineName),
+  ...standardCode,
+  // The person deletes what is wrong. Only a source marks it as an error.
+  status: Immunization.shape.status.removeDefault().exclude(["entered_in_error"]),
+  administeredAt: DateInput,
+  lotNumber: text(TEXT_LIMITS.lotNumber),
+  ...ownWords,
+});
+export type NewImmunizationDto = z.infer<typeof NewImmunizationDto>;
+
+export const UpdateImmunizationDto = NewImmunizationDto.partial();
+export type UpdateImmunizationDto = z.infer<typeof UpdateImmunizationDto>;
+
+const VisitFields = z.object({
+  type: Encounter.shape.type,
+  ...standardCode,
+  status: Encounter.shape.status.removeDefault().exclude(["entered_in_error"]),
+  // Null is "unknown", which is what a visit has if nobody said where it was.
+  setting: Encounter.shape.setting.removeDefault().nullable().optional(),
+  providerName: text(TEXT_LIMITS.visitProvider),
+  facilityName: text(TEXT_LIMITS.visitFacility),
+  location: text(TEXT_LIMITS.visitLocation),
+  // As in Encounter of @familia/domain. A time without a precision is a full one.
+  startTime: Iso8601.nullable().optional(),
+  startTimePrecision: VisitTimePrecision.optional(),
+  endTime: Iso8601.nullable().optional(),
+  endTimePrecision: VisitTimePrecision.optional(),
+  reason: text(TEXT_LIMITS.visitReason),
+  ...ownWords,
+});
+type VisitTimes = Partial<
+  Pick<
+    z.infer<typeof VisitFields>,
+    "startTime" | "startTimePrecision" | "endTime" | "endTimePrecision"
+  >
+>;
+
+const MOST_MINUTES_AHEAD = 14 * 60; // that FHIR allows
+const EARLIEST = Date.parse("0001-01-01T00:00:00.000Z");
+const LATEST = Date.parse("9999-12-31T23:59:59.999Z");
+const KNOWN_LENGTH = { year: 4, month: 7, day: 10 };
+
+/** Whether it is as exact as the precision says, and a moment that can be stored. */
+function isVisitTime(time: string, precision: VisitTimePrecision): boolean {
+  const moment = Date.parse(time);
+  if (precision === "time") {
+    const isPossible = moment >= EARLIEST && moment <= LATEST;
+    return isPossible && Math.abs(offsetOf(time)) <= MOST_MINUTES_AHEAD;
+  }
+  // eslint-disable-next-line security/detect-object-injection -- one of the three names above
+  const known = time.slice(0, KNOWN_LENGTH[precision]);
+  const firstMoment = `${`${known}-01-01`.slice(0, 10)}T00:00:00.000Z`;
+  return (
+    time.endsWith("Z") &&
+    isPartialDateValue(known, precision) &&
+    new Date(moment).toISOString() === firstMoment
+  );
+}
+
+/** Checks each time together with its precision, which says how to read it. */
+function readVisitTimes<T extends VisitTimes>(visit: T, ctx: z.RefinementCtx): T {
+  const read = (field: "startTime" | "endTime") => {
+    const time = visit[`${field}`];
+    const precision = visit[`${field}Precision`];
+    if (time === undefined) {
+      if (precision !== undefined) {
+        const path = [`${field}Precision`];
+        ctx.addIssue({ code: "custom", path, message: `send ${field} too` });
+      }
+      return {};
+    }
+    const known = time === null ? "time" : (precision ?? "time");
+    if (time !== null && !isVisitTime(time, known)) {
+      ctx.addIssue({ code: "custom", path: [field], message: "does not match its precision" });
+    }
+    return { [`${field}Precision`]: known };
+  };
+  return { ...visit, ...read("startTime"), ...read("endTime") };
+}
+
+export const NewVisitDto = VisitFields.transform(readVisitTimes);
+export type NewVisitDto = z.infer<typeof NewVisitDto>;
+
+export const UpdateVisitDto = VisitFields.partial().transform(readVisitTimes);
+export type UpdateVisitDto = z.infer<typeof UpdateVisitDto>;

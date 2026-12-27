@@ -6,9 +6,12 @@ import ky, { HTTPError, type KyInstance } from "ky";
 
 import type {
   AccountConsent,
+  Allergy,
   CheckIn,
   Condition,
   CountryCode,
+  Encounter,
+  Immunization,
   Medication,
   RelationshipType,
   User,
@@ -98,6 +101,15 @@ export type SignupDetails = {
   accept: Agreements;
 };
 
+/** What the API returns for a record: in a list, and after adding or changing it. */
+export type Listed<T> = T & {
+  /** The person changed it, and it did not come from them. */
+  changedByUser: boolean;
+};
+
+/** One record, with what its changed fields said before the person first changed them. */
+export type Opened<T> = Listed<T> & { originalValues: Partial<T> | null };
+
 type AboutAccount = { consents: AccountConsent[]; familyEnabled: boolean };
 type WhoTheyAre = Pick<User, "id" | "email" | "firstName" | "lastName">;
 type HasDetails = { dateOfBirth: string; country: CountryCode };
@@ -105,7 +117,11 @@ type HasDetails = { dateOfBirth: string; country: CountryCode };
 /** The signed-in person. Only a finished account has all of `User`. */
 export type Me = AboutAccount &
   (
-    | ({ accountState: "ready" } & User & HasDetails)
+    | ({ accountState: "ready" } & User &
+        HasDetails & {
+          /** Set if records were marked as sensitive for them. See `endSensitiveNotice`. */
+          sensitiveNoticeAt: string | null;
+        })
     | ({ accountState: "needs_consent" | "consent_withdrawn" } & WhoTheyAre & HasDetails)
     | ({ accountState: "needs_details" | "restricted" } & WhoTheyAre &
         Pick<User, "dateOfBirth" | "country">)
@@ -372,49 +388,144 @@ export class FamiliaClient {
     await this.http.delete("account/consents/health_data");
   }
 
+  /** The person has seen that some of their records were marked as sensitive. */
+  async endSensitiveNotice(): Promise<void> {
+    await this.http.delete("account/sensitive-notice");
+  }
+
   // ---- Users ----
   async me(): Promise<Me> {
     return this.http.get("users/me").json();
   }
 
+  // ---- Records ----
+  // Null empties a field, and a missing one stays as it is. A new record needs its name
+  // and status. An allergy also needs its type, and a visit has a type instead of a name.
+
   // ---- Medications ----
-  async listMedications(userId?: string): Promise<Medication[]> {
+  async listMedications(userId?: string): Promise<Listed<Medication>[]> {
     const path = userId
       ? `health/medications?userId=${encodeURIComponent(userId)}`
       : "health/medications";
     return this.http.get(path).json();
   }
 
-  async addMedication(input: Partial<Medication>): Promise<Medication> {
+  async getMedication(id: string): Promise<Opened<Medication>> {
+    return this.http.get(`health/medications/${id}`).json();
+  }
+
+  async addMedication(input: Partial<Medication>): Promise<Listed<Medication>> {
     return this.http.post("health/medications", { json: input }).json();
   }
 
-  async updateMedication(id: string, input: Partial<Medication>): Promise<Medication> {
+  async updateMedication(id: string, input: Partial<Medication>): Promise<Listed<Medication>> {
     return this.http.patch(`health/medications/${id}`, { json: input }).json();
   }
 
+  /** For good. */
   async deleteMedication(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/medications/${id}`).json();
   }
 
   // ---- Conditions ----
-  async listConditions(userId?: string): Promise<Condition[]> {
+  async listConditions(userId?: string): Promise<Listed<Condition>[]> {
     const path = userId
       ? `health/conditions?userId=${encodeURIComponent(userId)}`
       : "health/conditions";
     return this.http.get(path).json();
   }
 
-  async addCondition(input: Partial<Condition>): Promise<Condition> {
+  async getCondition(id: string): Promise<Opened<Condition>> {
+    return this.http.get(`health/conditions/${id}`).json();
+  }
+
+  async addCondition(input: Partial<Condition>): Promise<Listed<Condition>> {
     return this.http.post("health/conditions", { json: input }).json();
   }
 
-  async updateCondition(id: string, input: Partial<Condition>): Promise<Condition> {
+  async updateCondition(id: string, input: Partial<Condition>): Promise<Listed<Condition>> {
     return this.http.patch(`health/conditions/${id}`, { json: input }).json();
   }
 
+  /** For good. */
   async deleteCondition(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/conditions/${id}`).json();
+  }
+
+  // ---- Allergies ----
+  async listAllergies(userId?: string): Promise<Listed<Allergy>[]> {
+    const path = userId
+      ? `health/allergies?userId=${encodeURIComponent(userId)}`
+      : "health/allergies";
+    return this.http.get(path).json();
+  }
+
+  async getAllergy(id: string): Promise<Opened<Allergy>> {
+    return this.http.get(`health/allergies/${id}`).json();
+  }
+
+  async addAllergy(input: Partial<Allergy>): Promise<Listed<Allergy>> {
+    return this.http.post("health/allergies", { json: input }).json();
+  }
+
+  async updateAllergy(id: string, input: Partial<Allergy>): Promise<Listed<Allergy>> {
+    return this.http.patch(`health/allergies/${id}`, { json: input }).json();
+  }
+
+  /** For good. */
+  async deleteAllergy(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/allergies/${id}`).json();
+  }
+
+  // ---- Vaccines ----
+  async listImmunizations(userId?: string): Promise<Listed<Immunization>[]> {
+    const path = userId
+      ? `health/immunizations?userId=${encodeURIComponent(userId)}`
+      : "health/immunizations";
+    return this.http.get(path).json();
+  }
+
+  async getImmunization(id: string): Promise<Opened<Immunization>> {
+    return this.http.get(`health/immunizations/${id}`).json();
+  }
+
+  async addImmunization(input: Partial<Immunization>): Promise<Listed<Immunization>> {
+    return this.http.post("health/immunizations", { json: input }).json();
+  }
+
+  async updateImmunization(
+    id: string,
+    input: Partial<Immunization>,
+  ): Promise<Listed<Immunization>> {
+    return this.http.patch(`health/immunizations/${id}`, { json: input }).json();
+  }
+
+  /** For good. */
+  async deleteImmunization(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/immunizations/${id}`).json();
+  }
+
+  // ---- Visits ----
+  async listVisits(userId?: string): Promise<Listed<Encounter>[]> {
+    const path = userId ? `health/visits?userId=${encodeURIComponent(userId)}` : "health/visits";
+    return this.http.get(path).json();
+  }
+
+  async getVisit(id: string): Promise<Opened<Encounter>> {
+    return this.http.get(`health/visits/${id}`).json();
+  }
+
+  async addVisit(input: Partial<Encounter>): Promise<Listed<Encounter>> {
+    return this.http.post("health/visits", { json: input }).json();
+  }
+
+  async updateVisit(id: string, input: Partial<Encounter>): Promise<Listed<Encounter>> {
+    return this.http.patch(`health/visits/${id}`, { json: input }).json();
+  }
+
+  /** For good. */
+  async deleteVisit(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/visits/${id}`).json();
   }
 
   // ---- Check-ins ----
@@ -553,7 +664,12 @@ export class FamiliaClient {
   }
 
   // ---- Vault ----
-  async uploadDocument(args: { file: Blob | File; kind?: string; title?: string }): Promise<{
+  async uploadDocument(args: {
+    file: Blob | File;
+    kind?: string;
+    title?: string;
+    sensitivity?: "standard" | "sensitive";
+  }): Promise<{
     id: string;
     kind: string;
     title: string;
@@ -567,6 +683,7 @@ export class FamiliaClient {
     fd.append("file", args.file as Blob, (args.file as File).name ?? "upload");
     if (args.kind) fd.append("kind", args.kind);
     if (args.title) fd.append("title", args.title);
+    if (args.sensitivity) fd.append("sensitivity", args.sensitivity);
     // On a slow connection this takes minutes. The server gives up on uploads that
     // stop moving.
     return this.http.post("vault/documents", { body: fd, timeout: UPLOAD_TIMEOUT_MS }).json();

@@ -2,19 +2,20 @@
 
 The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 
-| Routes                                             | For                                                                         |
-| -------------------------------------------------- | --------------------------------------------------------------------------- |
-| `/auth/*`                                          | sign-up and sign-in codes, the second step, phone tokens, signed-in devices |
-| `/web/auth/*`                                      | the website's sign-up and session cookies                                   |
-| `/users/me`                                        | the signed-in person, and `familyEnabled`                                   |
-| `/account`, `/account/setup`, `/account/consents`  | finishing and changing an account, and agreeing to our texts                |
-| `/health/conditions`, `/medications`, `/check-ins` | health records                                                              |
-| `/vault/documents`                                 | uploaded documents                                                          |
-| `/exports/doctor-packet`                           | PDF summary for a doctor                                                    |
-| `/audit`                                           | the person's activity log                                                   |
-| `/wearables/*`                                     | wearable samples. No app sends any yet.                                     |
-| `/family/*`                                        | invites, relatives, alerts. Not with `FAMILY_ENABLED=0`.                    |
-| `/health/live`, `/health/ready`, `/health/startup` | checks for the platform                                                     |
+| Routes                                                                                        | For                                                                         |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `/auth/*`                                                                                     | sign-up and sign-in codes, the second step, phone tokens, signed-in devices |
+| `/web/auth/*`                                                                                 | the website's sign-up and session cookies                                   |
+| `/users/me`                                                                                   | the signed-in person, and `familyEnabled`                                   |
+| `/account`, `/account/setup`, `/account/consents`                                             | finishing and changing an account, and agreeing to our texts                |
+| `/account/sensitive-notice`                                                                   | `DELETE`: the person has seen that records were marked as sensitive         |
+| `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |
+| `/vault/documents`                                                                            | uploaded documents                                                          |
+| `/exports/doctor-packet`                                                                      | PDF summary for a doctor                                                    |
+| `/audit`                                                                                      | the person's activity log                                                   |
+| `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
+| `/family/*`                                                                                   | invites, relatives, alerts. Not with `FAMILY_ENABLED=0`.                    |
+| `/health/live`, `/health/ready`, `/health/startup`                                            | checks for the platform                                                     |
 
 Not built: export or deletion of all data, push notifications, FHIR import and export.
 
@@ -100,6 +101,15 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - Nobody can turn off the second step for someone who lost both the app and the recovery codes. Do not do it by hand in the database without a way to be sure who is asking.
 - `X-Device-Id` and the `__Host-device` cookie only decide whether to send the new-device email. They never give access.
 - `AuthService.startSignin` must do the same work for every address. If you add a step, add it for people with and without an account.
+
+## Records
+
+- A new record needs a status, because nobody else can say it: `unknown` is "not sure". In a change, null empties a field and a missing one stays as it is.
+- `DELETE` removes the row for good. The activity log keeps its ID and kind.
+- The first change of a record that did not come from the person keeps what the changed fields said, in `originalValues`. This is as private as the record itself: only `GET /health/…/:id` returns it. Lists have `changedByUser` instead. It never goes into logs, the audit trail, FHIR or the doctor packet.
+- A visit's time keeps the offset that it was given with, in `startOffsetMinutes` and `endOffsetMinutes`. The API returns both as one text, such as `2025-03-04T23:30:00.000-05:00`.
+- `sensitivity` is `standard` or `sensitive`. A record can come from elsewhere as `highly_sensitive`. Sending `sensitive` leaves it so, and only `standard` lowers it.
+- The word list in `packages/domain/src/sensitive-words.ts` only suggests. `src/scripts/mark-sensitive.ts` uses it once for the records from before it, as the database owner: see `deploy/k8s/README.md`.
 
 ## Doctor packet
 

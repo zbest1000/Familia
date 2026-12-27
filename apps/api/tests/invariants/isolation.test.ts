@@ -628,6 +628,15 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
   "GET /health/medications/:id": F.Medication,
   "PATCH /health/medications/:id": F.Medication,
   "DELETE /health/medications/:id": F.Medication,
+  "GET /health/allergies/:id": F.Allergy,
+  "PATCH /health/allergies/:id": F.Allergy,
+  "DELETE /health/allergies/:id": F.Allergy,
+  "GET /health/immunizations/:id": F.Immunization,
+  "PATCH /health/immunizations/:id": F.Immunization,
+  "DELETE /health/immunizations/:id": F.Immunization,
+  "GET /health/visits/:id": F.Encounter,
+  "PATCH /health/visits/:id": F.Encounter,
+  "DELETE /health/visits/:id": F.Encounter,
   "DELETE /family/invites/:id": F.FamilyInvite,
   "DELETE /family/relationships/:id": F.FamilyRelationship,
   "DELETE /family/grants/:id": F.ConsentGrant,
@@ -696,6 +705,18 @@ const QUERY_AND_BODY_ROUTES: Record<
     await F.Medication(b);
     return as(a, "get", `/health/medications?userId=${b.userId}`).expect(403);
   },
+  "GET /health/allergies": async (a, b) => {
+    await F.Allergy(b);
+    return as(a, "get", `/health/allergies?userId=${b.userId}`).expect(403);
+  },
+  "GET /health/immunizations": async (a, b) => {
+    await F.Immunization(b);
+    return as(a, "get", `/health/immunizations?userId=${b.userId}`).expect(403);
+  },
+  "GET /health/visits": async (a, b) => {
+    await F.Encounter(b);
+    return as(a, "get", `/health/visits?userId=${b.userId}`).expect(403);
+  },
   "POST /family/alerts": async (a, b) => {
     const alert = { type: "emergency", topic: "Topic", recipientUserIds: [b.userId] };
     const res = await as(a, "post", "/family/alerts").send(alert).expect(403);
@@ -708,6 +729,12 @@ const QUERY_AND_BODY_ROUTES: Record<
   "PATCH /health/conditions/:id": NO_ID, // in the body; the path is tested above
   "POST /health/medications": NO_ID,
   "PATCH /health/medications/:id": NO_ID, // likewise
+  "POST /health/allergies": NO_ID,
+  "PATCH /health/allergies/:id": NO_ID, // likewise
+  "POST /health/immunizations": NO_ID,
+  "PATCH /health/immunizations/:id": NO_ID, // likewise
+  "POST /health/visits": NO_ID,
+  "PATCH /health/visits/:id": NO_ID, // likewise
   "POST /family/invites": NO_ID,
   "POST /family/invites/by-token/:token/accept": NO_ID,
   "POST /exports/doctor-packet": NO_ID,

@@ -114,6 +114,8 @@ model User {
   country         String? // ISO 3166-1, such as "US"
   /// under_18 | country_closed. If set, the person can only sign in and out.
   restrictedReason String?
+  /// Some records were marked as sensitive for them, and they have not been told yet.
+  sensitiveNoticeAt DateTime?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -358,6 +360,11 @@ model Condition {
   sourceUpdatedAt       DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal          Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  originalValues        Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt       DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -400,6 +407,11 @@ model Medication {
   sourceUpdatedAt    DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal       Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  originalValues     Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt    DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -423,7 +435,7 @@ model Allergy {
   status                 String    @default("active") // active | inactive | resolved | unknown
   verificationStatus     String    @default("unconfirmed") // see Allergy in @familia/domain
   reaction               String?
-  severity               String
+  severity               String? // null is not said, unknown is not sure
   firstObserved          DateTime?
   firstObservedPrecision String    @default("day") // day | month | year
   source                 String
@@ -435,6 +447,11 @@ model Allergy {
   sourceUpdatedAt        DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal           Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  originalValues         Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt        DateTime?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
@@ -467,6 +484,11 @@ model Immunization {
   sourceUpdatedAt         DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal            Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  originalValues          Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt         DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
@@ -493,8 +515,10 @@ model Encounter {
   location           String?
   startTime          DateTime?
   startTimePrecision String    @default("time") // time | day | month | year
+  startOffsetMinutes Int? // the offset that the time was given with, from -840 to 840
   endTime            DateTime?
   endTimePrecision   String    @default("time") // time | day | month | year
+  endOffsetMinutes   Int? // the offset that the time was given with, from -840 to 840
   reason             String?
   notes              String?
   source             String
@@ -505,6 +529,11 @@ model Encounter {
   sourceUpdatedAt    DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal       Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  originalValues     Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt    DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

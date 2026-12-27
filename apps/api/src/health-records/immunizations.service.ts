@@ -1,0 +1,139 @@
+import { Injectable, NotFoundException } from "@nestjs/common";
+
+import { AuditService } from "../audit/audit.service";
+import { type ReadTx, UserDbService } from "../common/user-db.service";
+import { ConsentService } from "../consent/consent.service";
+
+import { auditedRead } from "./audited-read";
+import { NewImmunizationDto, UpdateImmunizationDto } from "./dto";
+import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
+import {
+  deleteRecord,
+  keepOriginals,
+  lockRecord,
+  ownProfileId,
+  type ReqMeta,
+  writeRecordEntry,
+} from "./record-changes";
+import { IMMUNIZATION_SELECT, ORIGINALS, toImmunization, withOriginals } from "./record-rows";
+import { toStoredDate } from "./stored-date";
+
+@Injectable()
+export class ImmunizationsService {
+  constructor(
+    private readonly db: UserDbService,
+    private readonly consent: ConsentService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(targetUserId: string, meta: ReqMeta) {
+    return this.readAs(meta, targetUserId, async (tx) => {
+      const rows = await tx.immunization.findMany({
+        where: { userId: targetUserId },
+        orderBy: [{ administeredAt: { sort: "desc", nulls: "last" } }, { name: "asc" }],
+        select: IMMUNIZATION_SELECT,
+      });
+      return rows.map(toImmunization);
+    });
+  }
+
+  async getById(id: string, meta: ReqMeta) {
+    return this.readAs(meta, meta.actorUserId, async (tx) => {
+      const row = await tx.immunization.findFirst({
+        where: { id, userId: meta.actorUserId },
+        select: { ...IMMUNIZATION_SELECT, ...ORIGINALS },
+      });
+      if (!row) throw new NotFoundException();
+      return withOriginals(toImmunization(row), row);
+    });
+  }
+
+  /** Adds one to the person's own records. */
+  async create(dto: NewImmunizationDto, meta: ReqMeta) {
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const administeredAt = toStoredDate(dto.administeredAt ?? null);
+      const created = await tx.immunization.create({
+        select: IMMUNIZATION_SELECT,
+        data: {
+          userId: meta.actorUserId,
+          profileId: await ownProfileId(tx, meta.actorUserId),
+          name: dto.name,
+          codeSystem: dto.codeSystem ?? null,
+          code: dto.code ?? null,
+          status: dto.status,
+          administeredAt: administeredAt.date,
+          administeredAtPrecision: administeredAt.precision,
+          lotNumber: dto.lotNumber ?? null,
+          notes: dto.notes ?? null,
+          source: "manual",
+          sensitivity: dto.sensitivity ?? "standard",
+        },
+      });
+      await writeRecordEntry(
+        this.audit,
+        tx,
+        "created",
+        { kind: "immunization", id: created.id },
+        meta,
+      );
+      return toImmunization(created);
+    });
+  }
+
+  async update(id: string, dto: UpdateImmunizationDto, meta: ReqMeta) {
+    return this.db.run(meta.actorUserId, async (tx) => {
+      await lockRecord(tx, "immunization", id);
+      const existing = await tx.immunization.findFirst({
+        where: { id, userId: meta.actorUserId },
+        select: { ...IMMUNIZATION_SELECT, ...ORIGINALS },
+      });
+      if (!existing) throw new NotFoundException();
+
+      const administeredAt = toStoredDate(dto.administeredAt);
+      const data = {
+        ...(dto.name !== undefined && dto.name !== existing.name && NO_CODE),
+        ...stripUndef({
+          name: dto.name,
+          codeSystem: dto.codeSystem,
+          code: dto.code,
+          status: dto.status,
+          administeredAt: administeredAt.date,
+          administeredAtPrecision: administeredAt.precision,
+          lotNumber: dto.lotNumber,
+          sensitivity: sensitivityToSave(dto.sensitivity, existing.sensitivity),
+          notes: dto.notes,
+        }),
+      };
+      const [before, after] = [toImmunization(existing), toImmunization({ ...existing, ...data })];
+      const updated = await tx.immunization.update({
+        where: { id },
+        select: IMMUNIZATION_SELECT,
+        data: { ...data, ...keepOriginals(existing, before, after) },
+      });
+
+      const changedKeys = Object.keys(dto);
+      await writeRecordEntry(
+        this.audit,
+        tx,
+        "updated",
+        { kind: "immunization", id, changedKeys },
+        meta,
+      );
+      return toImmunization(updated);
+    });
+  }
+
+  async remove(id: string, meta: ReqMeta): Promise<{ ok: true }> {
+    return deleteRecord({ db: this.db, audit: this.audit }, "immunization", id, meta);
+  }
+
+  private readAs<T>(meta: ReqMeta, target: string, read: (tx: ReadTx) => Promise<T>): Promise<T> {
+    const args = {
+      scope: "immunizations" as const,
+      actor: meta.actorUserId,
+      target,
+      ip: meta.clientIp,
+    };
+    return auditedRead({ db: this.db, consent: this.consent, audit: this.audit }, args, read);
+  }
+}

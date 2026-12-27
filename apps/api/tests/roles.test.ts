@@ -128,7 +128,11 @@ it("closes a table added by a later migration until access is granted", async ()
 });
 
 it("leaves access unchanged when the roles migration runs again", async () => {
-  for (const file of [ROLES_MIGRATION, migration("20261228100030_restricted_reason")]) {
+  for (const file of [
+    ROLES_MIGRATION,
+    migration("20261228100030_restricted_reason"),
+    migration("20261228600010_sensitive_notice_access"),
+  ]) {
     await runPrismaCli(
       ["db", "execute", "--schema", "prisma/schema.prisma", "--file", file],
       db.ownerUrl,

@@ -326,6 +326,28 @@ kubectl apply -f deploy/k8s/20-api-deployment.yaml \
 
 Then [check it](#check-a-release). A change of `01-configmap.yaml` or of a secret alone restarts nothing: use `kubectl -n familia rollout restart deploy`.
 
+### The release with `20261228600000_record_editing`
+
+- **Back up first.** The migration deletes the conditions that people had removed, which until then were only marked as resolved. That cannot be undone without the backup. Afterwards, this says how many:
+
+  ```sql
+  SELECT count(*) FROM "AuditEntry"
+  WHERE "eventType" = 'record.deleted' AND "requestSource" = 'scheduled_job';
+  ```
+
+- **Roll out the website before the API.** The old website marks a medication as completed with a request that deletes it in the new API.
+- **After the rollout, mark the older records that look sensitive,** once, with the migration Job and another command. It prints how many it marked. Those people see a notice on the website. Running it again is safe.
+
+  ```bash
+  sed -e 's/^  name: familia-migrate$/  name: familia-mark-sensitive/' \
+      -e 's#^\( *\)./node_modules/.bin/prisma migrate deploy.*#\1node dist/scripts/mark-sensitive.js#' \
+      deploy/k8s/10-migrate-job.yaml | kubectl apply -f -
+  kubectl -n familia wait --for=condition=complete job/familia-mark-sensitive --timeout=300s
+  kubectl -n familia logs job/familia-mark-sensitive
+  ```
+
+- **Going back:** the older API works with the migrated database, and removing a condition only marks it as resolved again. The deleted conditions come back only from the backup.
+
 ## Check a release
 
 ```bash

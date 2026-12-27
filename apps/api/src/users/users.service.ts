@@ -18,6 +18,7 @@ const SELECT = {
   preferredUnits: true,
   primaryLanguage: true,
   timezone: true,
+  sensitiveNoticeAt: true,
   createdAt: true,
   updatedAt: true,
   deletedAt: true,

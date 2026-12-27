@@ -87,6 +87,17 @@ export class AccountService {
     });
   }
 
+  /** Without an entry in the audit trail: it says nothing that the person changed. */
+  async endSensitiveNotice(userId: string): Promise<void> {
+    await this.db.runForAnyAccount(userId, async (tx) => {
+      requireState(stateOf(await lockAccount(tx, userId)), ["ready"]);
+      await tx.user.updateMany({
+        where: { id: userId, sensitiveNoticeAt: { not: null } },
+        data: { sensitiveNoticeAt: null },
+      });
+    });
+  }
+
   /** Also to agree again after withdrawing. */
   async accept({ kind, version }: AcceptTextDto, meta: Meta): Promise<void> {
     requireNewest({ [kind]: version });

@@ -135,8 +135,8 @@ const allergies: fc.Arbitrary<Allergy> = fc
       ...(["unconfirmed", "confirmed", "refuted", "unknown"] as const),
     ),
     reaction: maybeText,
-    severity: fc.constantFrom(
-      ...(["mild", "moderate", "severe", "anaphylaxis", "unknown"] as const),
+    severity: fc.option(
+      fc.constantFrom(...(["mild", "moderate", "severe", "anaphylaxis", "unknown"] as const)),
     ),
     firstObserved: partialDate,
     sensitivity,

@@ -197,7 +197,10 @@ test("a dose that is only a number, a unit and a route is shown", async ({ page 
         await fetch("/api/health/medications", {
           method: "POST",
           headers: { ...headers, "Content-Type": "application/json" },
-          body: JSON.stringify({ name: "Testol", doseValue: 10, doseUnit: "mg", route: "oral" }),
+          body: JSON.stringify({
+            ...{ name: "Testol", doseValue: 10, doseUnit: "mg", route: "oral" },
+            status: "active",
+          }),
         })
       ).status,
     await fromPage(page),

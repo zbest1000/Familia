@@ -284,7 +284,7 @@ describe("allergy", () => {
     expectComplete(statusOut, shape.status.removeDefault().options);
     expectComplete(verificationOut, shape.verificationStatus.removeDefault().options);
     expectComplete(typeOut, shape.allergyType.options);
-    expectComplete(severityOut, shape.severity.options);
+    expectComplete(severityOut, shape.severity.unwrap().options);
   });
 });
 

@@ -80,7 +80,7 @@ export class ConditionsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.conditions.softDelete(id, {
+    return this.conditions.remove(id, {
       actorUserId: me.userId,
       clientIp: requestMeta(req).ipAddress,
     });

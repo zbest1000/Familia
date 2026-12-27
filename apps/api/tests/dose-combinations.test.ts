@@ -133,7 +133,7 @@ it.each<[string, Sent | undefined]>([
       const before = await find();
       const { status } = before
         ? await send("patch", `${MEDICATIONS}/${before.id}`, sent)
-        : await send("post", MEDICATIONS, { name, ...sent });
+        : await send("post", MEDICATIONS, { name, status: "active", ...sent });
       if (status === 200 || status === 201) {
         saved.set(name, sent);
         continue;

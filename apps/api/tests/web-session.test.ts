@@ -324,7 +324,10 @@ describe("the person that a page was opened for", () => {
     for (const person of [{}, { [PERSON_HEADER]: "someone" }]) {
       const auth = { Authorization: `Bearer ${accessToken}`, ...person };
       await send("get", "/health/conditions").set(auth).expect(200);
-      await send("post", "/health/conditions").set(auth).send({ name: "Asthma" }).expect(201);
+      await send("post", "/health/conditions")
+        .set(auth)
+        .send({ name: "Asthma", status: "active" })
+        .expect(201);
     }
   });
 });
@@ -345,14 +348,14 @@ describe("requests from other sites", () => {
     const token = await signInOnWeb();
     const { body: condition } = await withCookie("post", "/health/conditions", token)
       .set(FROM_PAGE)
-      .send({ name: "Asthma" })
+      .send({ name: "Asthma", status: "active" })
       .expect(201);
     const path = `/health/conditions/${condition.id}`;
     const count = await owner.condition.count();
 
     await withCookie("post", "/health/conditions", token)
       .set(headers)
-      .send({ name: "Added" })
+      .send({ name: "Added", status: "active" })
       .expect(403);
     await withCookie("patch", path, token).set(headers).send({ name: "Changed" }).expect(403);
     await withCookie("delete", path, token).set(headers).expect(403);
@@ -367,7 +370,7 @@ describe("requests from other sites", () => {
     const token = await signInOnWeb();
     const { body } = await withCookie("post", "/health/conditions", token)
       .set(FROM_PAGE)
-      .send({ name: "Asthma" })
+      .send({ name: "Asthma", status: "active" })
       .expect(201);
     const path = `/health/conditions/${body.id}`;
     await withCookie("patch", path, token).set(FROM_PAGE).send({ name: "Changed" }).expect(200);
@@ -378,7 +381,7 @@ describe("requests from other sites", () => {
     const auth = `Bearer ${(await signInOnPhone()).accessToken}`;
     const { body } = await send("post", "/health/conditions")
       .set("Authorization", auth)
-      .send({ name: "Asthma" })
+      .send({ name: "Asthma", status: "active" })
       .expect(201);
     const path = `/health/conditions/${body.id}`;
     await send("patch", path).set("Authorization", auth).send({ name: "Changed" }).expect(200);

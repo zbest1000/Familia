@@ -86,11 +86,11 @@ describe("dates", () => {
         resolvedDatePrecision: date.precision,
       });
 
-      const body = { name: "Testamol", startDate: sent, stopDate: sent };
+      const body = { name: "Testamol", status: "active", startDate: sent, stopDate: sent };
       const medication = await send("post", MEDICATIONS, body).expect(201);
       expect(medication.body).toMatchObject({ startDate: date, stopDate: date });
       const detail = await send("get", `${MEDICATIONS}/${medication.body.id}`).expect(200);
-      expect(detail.body).toEqual(medication.body);
+      expect(detail.body).toEqual({ ...medication.body, originalValues: null });
       const list = await send("get", MEDICATIONS).expect(200);
       expect(list.body).toContainEqual(medication.body);
     }
@@ -99,6 +99,7 @@ describe("dates", () => {
   it("are accepted under the names older clients use", async () => {
     const { body } = await send("post", CONDITIONS, {
       name: "Testitis",
+      status: "active",
       onsetDate: "2018-02-03",
     }).expect(201);
     expect(body).toMatchObject({ onset: { value: "2018-02-03", precision: "day" } });
@@ -113,6 +114,7 @@ describe("dates", () => {
   it("change only when sent, and can be cleared", async () => {
     const { body } = await send("post", MEDICATIONS, {
       name: "Testamol",
+      status: "active",
       startDate: { value: "2019", precision: "year" },
       stopDate: { value: "2020-05", precision: "month" },
     }).expect(201);
@@ -137,7 +139,7 @@ describe("dates", () => {
     { onset: "2019", onsetDate: "2018" },
     { resolved: null, resolvedDate: "2018" },
   ])("are refused when they make no sense: %j", async (dates) => {
-    await send("post", CONDITIONS, { name: "Testitis", ...dates }).expect(400);
+    await send("post", CONDITIONS, { name: "Testitis", status: "active", ...dates }).expect(400);
   });
 
   it("are stored only as the first moment of their period", async () => {
@@ -164,7 +166,11 @@ describe("dates", () => {
 
 it("keeps 2019 as 2019 after saving, exporting and importing again", async () => {
   const onset = { value: "2019", precision: "year" };
-  const saved = await send("post", CONDITIONS, { name: "Testitis", onset }).expect(201);
+  const saved = await send("post", CONDITIONS, {
+    name: "Testitis",
+    status: "active",
+    onset,
+  }).expect(201);
   const ref = { patientId: a.profileId, region: fhirRegion("US") };
   const resource = toFhirCondition(saved.body, ref);
   expect(resource).toMatchObject({
@@ -185,7 +191,9 @@ describe("statuses and codes", () => {
   it("accept inactive conditions and stopped medicines", async () => {
     const condition = { name: "Testitis", status: "inactive" };
     expect((await send("post", CONDITIONS, condition).expect(201)).body.status).toBe("inactive");
-    const { body } = await send("post", MEDICATIONS, { name: "Testamol" }).expect(201);
+    const { body } = await send("post", MEDICATIONS, { name: "Testamol", status: "active" }).expect(
+      201,
+    );
     const one = `${MEDICATIONS}/${body.id}`;
     const stopped = await send("patch", one, { status: "stopped" }).expect(200);
     // Nobody said when, so no date is made up.
@@ -196,9 +204,18 @@ describe("statuses and codes", () => {
   it("allow a code system of 255 characters", async () => {
     const codeSystem = `http://example.org/${"x".repeat(236)}`;
     for (const path of [CONDITIONS, MEDICATIONS]) {
-      const { body } = await send("post", path, { name: "x", codeSystem, code: "1" }).expect(201);
+      const { body } = await send("post", path, {
+        name: "x",
+        status: "active",
+        codeSystem,
+        code: "1",
+      }).expect(201);
       expect(body).toMatchObject({ codeSystem, code: "1" });
-      await send("post", path, { name: "x", codeSystem: `${codeSystem}y` }).expect(400);
+      await send("post", path, {
+        name: "x",
+        status: "active",
+        codeSystem: `${codeSystem}y`,
+      }).expect(400);
     }
   });
 });
@@ -366,7 +383,9 @@ describe("changing a part of a record", () => {
       { name: "Testitis", severity: "mild", ...code },
     ],
   ])("%s", async (_what, path, before, change, after) => {
-    const { body } = await send("post", path, { name: "x", ...before }).expect(201);
+    const { body } = await send("post", path, { name: "x", status: "active", ...before }).expect(
+      201,
+    );
     const changed = await send("patch", `${path}/${body.id}`, change).expect(200);
     expect(changed.body).toMatchObject(after);
   });
@@ -520,7 +539,9 @@ describe("changing a part of a record", () => {
       ["two doses that differ", { ...TEN_MG, doseValue: 20 }, "doseText"],
     ])("refuses a new medicine with %s", async (_what, dose, field) => {
       const name = `Testol ${field} ${JSON.stringify(dose)}`;
-      const { body } = await send("post", MEDICATIONS, { name, ...dose }).expect(400);
+      const { body } = await send("post", MEDICATIONS, { name, status: "active", ...dose }).expect(
+        400,
+      );
       expect(body).toMatchObject({ error: "validation_error", issues: [{ path: [field] }] });
       expect(await owner.medication.count({ where: { name } })).toBe(0);
     });
@@ -546,77 +567,14 @@ describe("changing a part of a record", () => {
 
   it("does not take a name that nobody can see", async () => {
     for (const path of [CONDITIONS, MEDICATIONS]) {
-      const { body } = await send("post", path, { name: "  Testol " }).expect(201);
+      const { body } = await send("post", path, { name: "  Testol ", status: "active" }).expect(
+        201,
+      );
       expect(body.name).toBe("Testol");
       for (const name of ["", "   ", "\u00a0\t", "\u200b", " \u2060\u00ad "]) {
-        await send("post", path, { name }).expect(400);
+        await send("post", path, { name, status: "active" }).expect(400);
         await send("patch", `${path}/${body.id}`, { name }).expect(400);
       }
-    }
-  });
-});
-
-describe("removing a record", () => {
-  const removed = async (path: string, record: object) => {
-    const { body } = await send("post", path, { name: "x", ...record }).expect(201);
-    await send("delete", `${path}/${body.id}`).expect(200);
-    return (await send("get", `${path}/${body.id}`).expect(200)).body;
-  };
-  const year = { value: "2019", precision: "year" };
-
-  it("ends what was still going on, today", async () => {
-    const date = { value: today(), precision: "day" };
-    for (const status of ["active", "paused", "unknown"]) {
-      expect(await removed(MEDICATIONS, { status })).toMatchObject({
-        status: "completed",
-        stopDate: date,
-      });
-    }
-    for (const status of ["active", "unknown"]) {
-      expect(await removed(CONDITIONS, { status })).toMatchObject({
-        status: "resolved",
-        resolved: date,
-      });
-    }
-  });
-
-  it("keeps an end date that somebody gave", async () => {
-    for (const status of ["active", "paused", "unknown", "stopped", "completed"]) {
-      expect(await removed(MEDICATIONS, { status, stopDate: year })).toMatchObject({
-        status: status === "stopped" ? "stopped" : "completed",
-        stopDate: year,
-      });
-    }
-    for (const status of ["active", "unknown", "resolved", "inactive", "in_remission"]) {
-      expect(await removed(CONDITIONS, { status, resolved: year })).toMatchObject({
-        status: "resolved",
-        resolved: year,
-      });
-    }
-  });
-
-  it("ends today what was to end later", async () => {
-    const date = { value: today(), precision: "day" };
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-    for (const later of [tomorrow, "2090-01", "2090"]) {
-      expect(await removed(MEDICATIONS, { stopDate: later })).toMatchObject({ stopDate: date });
-      expect(await removed(CONDITIONS, { resolved: later })).toMatchObject({ resolved: date });
-    }
-    // This year and month have begun, so they may well be right.
-    for (const now of [today(), today().slice(0, 7), today().slice(0, 4)]) {
-      const kept = { value: now };
-      expect(await removed(MEDICATIONS, { stopDate: now })).toMatchObject({ stopDate: kept });
-      expect(await removed(CONDITIONS, { resolved: now })).toMatchObject({ resolved: kept });
-    }
-  });
-
-  it("dates the end of an inactive condition that has no end date", async () => {
-    const date = { value: today(), precision: "day" };
-    for (const status of ["inactive", "in_remission"]) {
-      expect(await removed(CONDITIONS, { status })).toMatchObject({
-        status: "resolved",
-        resolved: date,
-      });
     }
   });
 });
@@ -662,7 +620,12 @@ it("never returns or logs the imported FHIR resource", async () => {
       const detail = await send("get", one).expect(200);
       const changed = await send("patch", one, { notes: "x" }).expect(200);
       // Cannot be written through the API either.
-      const sneaky = { name: "x", fhirOriginal: { a: marker }, sourceSystem: "x" };
+      const sneaky = {
+        name: "x",
+        status: "active",
+        fhirOriginal: { a: marker },
+        sourceSystem: "x",
+      };
       const created = await send("post", path, sneaky).expect(201);
       expect(created.body.sourceSystem).toBeNull();
       const removed = await send("delete", one).expect(200);
@@ -761,13 +724,21 @@ it("prints nothing about what the person did not say", async () => {
       .set("Authorization", `Bearer ${user.bearer}`)
       .send(body)
       .expect(201);
-  expect((await send("/health/medications", { name: "Testol" })).body.frequencyText).toBeNull();
-  await send("/health/medications", { name: "Testrin", frequencyText: "once daily" });
-  expect((await send("/health/conditions", { name: "Testitis" })).body.severity).toBeNull();
+  expect(
+    (await send("/health/medications", { name: "Testol", status: "active" })).body.frequencyText,
+  ).toBeNull();
+  await send("/health/medications", {
+    name: "Testrin",
+    status: "active",
+    frequencyText: "once daily",
+  });
+  expect(
+    (await send("/health/conditions", { name: "Testitis", status: "active" })).body.severity,
+  ).toBeNull();
   // What another system sends when it does not know. The word alone could be read
   // as something about the condition itself.
-  await send("/health/conditions", { name: "Testemia", severity: "unknown" });
-  await send("/health/conditions", { name: "Testosis", severity: "mild" });
+  await send("/health/conditions", { name: "Testemia", status: "active", severity: "unknown" });
+  await send("/health/conditions", { name: "Testosis", status: "active", severity: "mild" });
   const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
   try {
     await send("/exports/doctor-packet", {});

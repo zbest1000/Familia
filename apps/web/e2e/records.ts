@@ -22,9 +22,12 @@ export async function addRecords(page: Page): Promise<void> {
       form.append("file", new Blob(["x"], { type: "application/pdf" }), "letter.pdf");
       const upload = await fetch("/api/vault/documents", { method: "POST", headers, body: form });
       return [
-        await add("health/medications", { name: "Levothyroxine", doseText: "50 mcg" }),
+        await add("health/medications", {
+          ...{ name: "Levothyroxine", doseText: "50 mcg" },
+          status: "active",
+        }),
         await add("health/medications", { name: "Ibuprofen", status: "completed" }),
-        await add("health/conditions", { name: "Asthma", severity: "mild" }),
+        await add("health/conditions", { name: "Asthma", severity: "mild", status: "active" }),
         await add("health/conditions", { name: "Anemia", status: "in_remission" }),
         await add("health/check-ins", { physical: 7 }),
         upload.status,

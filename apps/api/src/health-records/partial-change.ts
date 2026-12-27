@@ -1,7 +1,5 @@
 import { isInFuture, toStoredDate, today } from "./stored-date";
 
-import type { Prisma } from "@prisma/client";
-
 /** The standard code belongs to the name, and nobody sees it when they change that. */
 export const NO_CODE = { code: null, codeSystem: null };
 
@@ -13,13 +11,17 @@ export const endWhenBack = (end: Date | null) =>
 export const endWhenOver = (end: Date | null) =>
   end && isInFuture(end) ? toStoredDate(today()) : undefined;
 
-/** The same for a record that someone removes, which also needs an end date. */
-export const endWhenRemoved = (end: Date | null) =>
-  end && !isInFuture(end) ? toStoredDate(undefined) : toStoredDate(today());
+/**
+ * How sensitive a record is after a change. A form knows only whether it is sensitive, so
+ * sending that does not lower one that its source called highly sensitive.
+ */
+export const sensitivityToSave = (
+  sent: "standard" | "sensitive" | undefined,
+  stored: string,
+): string | undefined => (sent === "sensitive" && stored === "highly_sensitive" ? undefined : sent);
 
 /** Leaves out what was not sent, so that it stays as it is. */
-export function stripUndef<T extends Record<string, unknown>>(obj: T): Prisma.JsonObject {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[k] = v;
-  return out as Prisma.JsonObject;
+export function stripUndef<T extends object>(obj: T) {
+  const sent = Object.entries(obj).filter(([, value]) => value !== undefined);
+  return Object.fromEntries(sent) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }

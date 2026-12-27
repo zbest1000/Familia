@@ -73,24 +73,35 @@ async function storedFiles(): Promise<string[]> {
 
 it("creates, reads, changes and removes a user's own records", async () => {
   for (const path of ["/health/conditions", "/health/medications"]) {
-    const created = await as(a, "post", path).send({ name: "First name" }).expect(201);
+    const created = await as(a, "post", path)
+      .send({ name: "First name", status: "active" })
+      .expect(201);
     const one = `${path}/${created.body.id}`;
     await as(a, "patch", one).send({ name: "Second name" }).expect(200);
     expect((await as(a, "get", one).expect(200)).body.name).toBe("Second name");
-    await as(a, "delete", one).expect(200);
-    const list = await as(a, "get", path).expect(200);
-    expect(list.body.map((r: { id: string }) => r.id)).toEqual([created.body.id]);
+    const ids = async () =>
+      (await as(a, "get", path).expect(200)).body.map((r: { id: string }) => r.id);
+    expect(await ids()).toEqual([created.body.id]);
 
     // Another user cannot see the record, so it does not exist for them.
     await as(b, "get", one).expect(404);
     await as(b, "patch", one).send({ name: "Mine now" }).expect(404);
     await as(b, "delete", one).expect(404);
+
+    await as(a, "delete", one).expect(200);
+    expect(await ids()).toEqual([]);
   }
 });
 
 it("refuses to list another user's records and tells that user about the attempt", async () => {
-  for (const scope of ["conditions", "medications"]) {
-    await as(b, "get", `/health/${scope}?userId=${a.userId}`).expect(403);
+  for (const [scope, route] of [
+    ["conditions", "conditions"],
+    ["medications", "medications"],
+    ["allergies", "allergies"],
+    ["immunizations", "immunizations"],
+    ["encounters", "visits"],
+  ]) {
+    await as(b, "get", `/health/${route}?userId=${a.userId}`).expect(403);
     const audit = await as(a, "get", "/audit?eventType=consent.access_evaluated").expect(200);
     expect(audit.body.items).toContainEqual(
       expect.objectContaining({
@@ -103,8 +114,8 @@ it("refuses to list another user's records and tells that user about the attempt
     // The entry itself still says who it was.
     const stored = { subjectId: `${scope}:${a.userId}`, actorUserId: b.userId, toState: "deny" };
     expect(await owner.auditEntry.count({ where: stored })).toBe(1);
-    await as(b, "get", `/health/${scope}?userId=00000000-0000-4000-8000-000000000000`).expect(404);
-    await as(b, "get", `/health/${scope}?userId=nobody`).expect(404);
+    await as(b, "get", `/health/${route}?userId=00000000-0000-4000-8000-000000000000`).expect(404);
+    await as(b, "get", `/health/${route}?userId=nobody`).expect(404);
   }
 });
 
@@ -288,7 +299,7 @@ it("puts no health content anywhere in the audit trail", async () => {
     expect(entries.map((e) => [e.eventType, e.fromState, e.toState])).toEqual([
       ["record.created", null, "saved"],
       ["record.updated", "saved", "saved"],
-      ["record.soft_deleted", "saved", "removed"],
+      ["record.deleted", "saved", "removed"],
     ]);
   }
   await as(a, "post", "/health/check-ins").send({ freeText: secret, symptoms: [secret] });

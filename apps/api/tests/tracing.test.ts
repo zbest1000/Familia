@@ -204,7 +204,7 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   // Health records: words, and an ID in a path.
   const medicine = await send("POST", "/health/medications", 201, {
     bearer,
-    body: { name: "Markedicine", doseText: "77 markedmg" },
+    body: { name: "Markedicine", doseText: "77 markedmg", status: "active" },
   });
   await send("PATCH", `/health/medications/${medicine.id}`, 200, {
     bearer,
@@ -266,7 +266,10 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   await owner.$executeRawUnsafe(
     `CREATE TRIGGER refuse BEFORE INSERT ON "Condition" FOR EACH ROW EXECUTE FUNCTION refuse()`,
   );
-  await send("POST", "/health/conditions", 500, { bearer, body: { name: "Markeditis" } });
+  await send("POST", "/health/conditions", 500, {
+    bearer,
+    body: { name: "Markeditis", status: "active" },
+  });
 
   // All of it has arrived. Metrics come each minute, and when a server stops.
   await Promise.all(children.map(stop));

@@ -74,7 +74,7 @@ it("signs up, signs in, refreshes and signs out", async () => {
   await http()
     .post("/health/conditions")
     .set("Authorization", auth)
-    .send({ name: "Asthma" })
+    .send({ name: "Asthma", status: "active" })
     .expect(201);
 
   await http().delete("/auth/signout").set("Authorization", auth).expect(204);

@@ -9,6 +9,7 @@ export * from "./family.js";
 export * from "./consent.js";
 export * from "./alert.js";
 export * from "./health.js";
+export * from "./sensitive-words.js";
 export * from "./layers.js";
 export * from "./document.js";
 export * from "./audit.js";

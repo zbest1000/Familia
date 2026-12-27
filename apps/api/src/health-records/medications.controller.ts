@@ -77,7 +77,7 @@ export class MedicationsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ) {
-    return this.meds.softDelete(id, {
+    return this.meds.remove(id, {
       actorUserId: me.userId,
       clientIp: requestMeta(req).ipAddress,
     });

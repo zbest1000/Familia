@@ -255,6 +255,33 @@ describe("allergy", () => {
     expect(imported).toMatchObject({ severity: "severe", reaction: "Anaphylaxis" });
   });
 
+  it("keeps a severity that nobody stated apart from one that they were not sure of", () => {
+    const allergy = { ...fx.allergy, reaction: null };
+    const unsaid = toFhirAllergy({ ...allergy, severity: null }, ref);
+    expect(unsaid).not.toHaveProperty("reaction");
+    expect(fromFhirAllergy(unsaid).severity).toBeNull();
+
+    const hives = toFhirAllergy({ ...fx.allergy, reaction: "Hives", severity: null }, ref);
+    expect(hives.reaction).toEqual([{ manifestation: [{ text: "Hives" }] }]);
+    expect(fromFhirAllergy(hives)).toMatchObject({ reaction: "Hives", severity: null });
+
+    const unsure = toFhirAllergy({ ...allergy, severity: "unknown" }, ref);
+    expect(unsure).not.toHaveProperty("reaction");
+    const { notes } = allergy;
+    const again = fromFhirAllergy(unsure);
+    expect(again).toMatchObject({ reaction: null, severity: "unknown", notes });
+
+    // Another system may give a reason for having none instead.
+    const reason = { url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason" };
+    const [reaction] = hives.reaction ?? [];
+    const withReason = {
+      ...reaction,
+      _severity: { extension: [{ ...reason, valueCode: "unknown" }] },
+    };
+    const other = { ...hives, reaction: [withReason] } as typeof hives;
+    expect(fromFhirAllergy(other).severity).toBe("unknown");
+  });
+
   it("says the reaction is unknown when only its severity is known", () => {
     const record = { ...fx.allergy, severity: "mild", reaction: null } as const;
     const resource = toFhirAllergy(record, ref);

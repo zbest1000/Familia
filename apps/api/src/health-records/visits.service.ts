@@ -1,0 +1,160 @@
+import { Injectable, NotFoundException } from "@nestjs/common";
+
+import { AuditService } from "../audit/audit.service";
+import { type ReadTx, UserDbService } from "../common/user-db.service";
+import { ConsentService } from "../consent/consent.service";
+
+import { auditedRead } from "./audited-read";
+import { NewVisitDto, UpdateVisitDto } from "./dto";
+import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
+import {
+  deleteRecord,
+  keepOriginals,
+  lockRecord,
+  ownProfileId,
+  type ReqMeta,
+  writeRecordEntry,
+} from "./record-changes";
+import { ENCOUNTER_SELECT, ORIGINALS, toEncounter, withOriginals } from "./record-rows";
+import { offsetOf } from "./stored-date";
+
+@Injectable()
+export class VisitsService {
+  constructor(
+    private readonly db: UserDbService,
+    private readonly consent: ConsentService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(targetUserId: string, meta: ReqMeta) {
+    return this.readAs(meta, targetUserId, async (tx) => {
+      const rows = await tx.encounter.findMany({
+        where: { userId: targetUserId },
+        orderBy: [{ startTime: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+        select: ENCOUNTER_SELECT,
+      });
+      return rows.map(toEncounter);
+    });
+  }
+
+  async getById(id: string, meta: ReqMeta) {
+    return this.readAs(meta, meta.actorUserId, async (tx) => {
+      const row = await tx.encounter.findFirst({
+        where: { id, userId: meta.actorUserId },
+        select: { ...ENCOUNTER_SELECT, ...ORIGINALS },
+      });
+      if (!row) throw new NotFoundException();
+      return withOriginals(toEncounter(row), row);
+    });
+  }
+
+  /** Adds one to the person's own records. */
+  async create(dto: NewVisitDto, meta: ReqMeta) {
+    return this.db.run(meta.actorUserId, async (tx) => {
+      const created = await tx.encounter.create({
+        select: ENCOUNTER_SELECT,
+        data: {
+          userId: meta.actorUserId,
+          profileId: await ownProfileId(tx, meta.actorUserId),
+          type: dto.type,
+          codeSystem: dto.codeSystem ?? null,
+          code: dto.code ?? null,
+          status: dto.status,
+          setting: dto.setting ?? "unknown",
+          providerName: dto.providerName ?? null,
+          facilityName: dto.facilityName ?? null,
+          location: dto.location ?? null,
+          ...stripUndef(timesToSave(dto)),
+          reason: dto.reason ?? null,
+          notes: dto.notes ?? null,
+          source: "manual",
+          sensitivity: dto.sensitivity ?? "standard",
+        },
+      });
+      await writeRecordEntry(
+        this.audit,
+        tx,
+        "created",
+        { kind: "encounter", id: created.id },
+        meta,
+      );
+      return toEncounter(created);
+    });
+  }
+
+  async update(id: string, dto: UpdateVisitDto, meta: ReqMeta) {
+    return this.db.run(meta.actorUserId, async (tx) => {
+      await lockRecord(tx, "encounter", id);
+      const existing = await tx.encounter.findFirst({
+        where: { id, userId: meta.actorUserId },
+        select: { ...ENCOUNTER_SELECT, ...ORIGINALS },
+      });
+      if (!existing) throw new NotFoundException();
+
+      const data = {
+        // The code says more exactly what the type says.
+        ...(dto.type !== undefined && dto.type !== existing.type && NO_CODE),
+        ...stripUndef({
+          type: dto.type,
+          codeSystem: dto.codeSystem,
+          code: dto.code,
+          status: dto.status,
+          setting: dto.setting === null ? "unknown" : dto.setting,
+          providerName: dto.providerName,
+          facilityName: dto.facilityName,
+          location: dto.location,
+          ...timesToSave(dto),
+          reason: dto.reason,
+          sensitivity: sensitivityToSave(dto.sensitivity, existing.sensitivity),
+          notes: dto.notes,
+        }),
+      };
+      const [before, after] = [toEncounter(existing), toEncounter({ ...existing, ...data })];
+      const updated = await tx.encounter.update({
+        where: { id },
+        select: ENCOUNTER_SELECT,
+        data: { ...data, ...keepOriginals(existing, before, after) },
+      });
+
+      const changedKeys = Object.keys(dto);
+      await writeRecordEntry(
+        this.audit,
+        tx,
+        "updated",
+        { kind: "encounter", id, changedKeys },
+        meta,
+      );
+      return toEncounter(updated);
+    });
+  }
+
+  async remove(id: string, meta: ReqMeta): Promise<{ ok: true }> {
+    return deleteRecord({ db: this.db, audit: this.audit }, "encounter", id, meta);
+  }
+
+  private readAs<T>(meta: ReqMeta, target: string, read: (tx: ReadTx) => Promise<T>): Promise<T> {
+    const args = {
+      scope: "encounters" as const,
+      actor: meta.actorUserId,
+      target,
+      ip: meta.clientIp,
+    };
+    return auditedRead({ db: this.db, consent: this.consent, audit: this.audit }, args, read);
+  }
+}
+
+/** Each time with its offset, which the column for the time can't hold. */
+function timesToSave(dto: UpdateVisitDto) {
+  const offset = (time: string | null | undefined, precision: string | undefined) =>
+    time && precision === "time" ? offsetOf(time) : time === undefined ? undefined : null;
+  const moment = (time: string | null | undefined) =>
+    time === null || time === undefined ? time : new Date(time);
+  return {
+    startTime: moment(dto.startTime),
+    startTimePrecision: dto.startTimePrecision,
+    startOffsetMinutes: offset(dto.startTime, dto.startTimePrecision),
+    endTime: moment(dto.endTime),
+    endTimePrecision: dto.endTimePrecision,
+    endOffsetMinutes: offset(dto.endTime, dto.endTimePrecision),
+  };
+}

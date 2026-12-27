@@ -66,9 +66,12 @@ const ALLOWED = [
   "auth/signup/start",
   "auth/totp", // with auth/totp/undo, which works signed out
   "exports",
+  "health/allergies",
   "health/check-ins",
   "health/conditions",
+  "health/immunizations",
   "health/medications",
+  "health/visits",
   "users",
   "vault",
   "wearables",

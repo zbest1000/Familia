@@ -359,7 +359,7 @@ describe("a NUL character", () => {
 
   it("leaves other text alone", async () => {
     const name = "Größe \\u0000 \n 家族 💊";
-    const body = JSON.stringify({ name });
+    const body = JSON.stringify({ name, status: "active" });
     const res = await send("/health/conditions", { "Content-Type": JSON_TYPE }, body);
     expect([res.status, res.body]).toMatchObject([201, { name }]);
   });

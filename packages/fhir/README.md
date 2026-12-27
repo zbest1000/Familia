@@ -90,6 +90,7 @@ The rule for these: quiet needs a positive match. The code lists what is allowed
 | Code system that is not a URI                         | HL7 `originalText` extension on the coding's system      |
 | Medication prescriber and pharmacy                    | Contained MedicationRequest and MedicationDispense       |
 | Medication generic name                               | A second coding with only a display name                 |
+| Allergy severity "unknown", which is "not sure"       | A note with the id `severity-unknown`                    |
 | Allergy severity "anaphylaxis"                        | Severity `severe` and the SNOMED CT code for anaphylaxis |
 | Visit notes                                           | HL7 `note` extension                                     |
 | Sensitivity                                           | Confidentiality label in `meta.security`                 |

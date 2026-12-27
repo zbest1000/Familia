@@ -67,7 +67,7 @@ export function sampleBundle(region: Region): Bundle {
       status: Allergy.shape.status.removeDefault().options.filter((s) => s !== "unknown"),
       verificationStatus: Allergy.shape.verificationStatus.removeDefault().options,
       allergyType: Allergy.shape.allergyType.options,
-      severity: Allergy.shape.severity.options,
+      severity: [...Allergy.shape.severity.unwrap().options, null],
       firstObserved: PARTIAL_DATES,
     }),
     immunizations: vary(fx.immunization, {

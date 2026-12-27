@@ -15,7 +15,7 @@ const FOREIGN_KEY_VIOLATION = "P2003";
 export async function auditedRead<T>(
   services: { db: UserDbService; consent: ConsentService; audit: AuditService },
   args: {
-    scope: "conditions" | "medications";
+    scope: "conditions" | "medications" | "allergies" | "immunizations" | "encounters";
     actor: string;
     target: string;
     ip: string | null | undefined;
