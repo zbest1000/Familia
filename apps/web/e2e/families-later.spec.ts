@@ -188,6 +188,23 @@ test("coming back to a tab keeps what was being written", async ({ page, browser
   for (const one of [...pages, cleo]) await one.close();
 });
 
+test("Cancel on a new alert leads the keyboard back to the button that opened it", async ({
+  page,
+  browser,
+}) => {
+  const { pages } = await familyOf(page, browser, "Not sent", ["Ben"]);
+  await page.goto("/family");
+  await button(page, "Send an alert").click();
+  await page.getByLabel("What is it about?").fill("Checkup");
+  await button(page, "Cancel").focus();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Send an alert")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("What kind of alert?")).toBeFocused();
+  await expect(page.getByLabel("What is it about?")).toHaveValue("");
+  for (const one of pages) await one.close();
+});
+
 test("a new alert: told on Home and Family and in the bar, without what it is about", async ({
   page,
   browser,

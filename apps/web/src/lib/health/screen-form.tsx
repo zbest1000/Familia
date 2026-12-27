@@ -331,7 +331,7 @@ export function ScreenForm({
     <Settled key="questions" onlyFirst step={`${step ?? ""}${turn}`} className="mt-6">
       <div ref={area}>
         <Said className="mb-4">{said}</Said>
-        {statement ? <EndedNotice statement={statement} /> : null}
+        {statement ? <EndedNotice statement={statement} onGone={refocus} /> : null}
         {/* noValidate: the browser would say what is missing in its own words. */}
         <form noValidate onSubmit={onFormSubmit} className="flex flex-col gap-4">
           {/* Not while it saves: what is saved is always what is on the page. */}
@@ -368,14 +368,19 @@ export function ScreenForm({
 }
 
 /** Says that a record from elsewhere ended what they said, until they have seen it. */
-function EndedNotice({ statement }: { statement: NoneStatement }) {
+function EndedNotice({ statement, onGone }: { statement: NoneStatement; onGone: () => void }) {
   const { profile, change } = useHealth();
   const [failed, setFailed] = useState(false);
   if (!profile.endedAnswers.includes(statement)) return null;
 
   async function onSeen() {
     setFailed(false);
-    await change({ endedSeen: [statement] }).catch(() => setFailed(true));
+    try {
+      await change({ endedSeen: [statement] });
+      onGone();
+    } catch {
+      setFailed(true);
+    }
   }
 
   return (

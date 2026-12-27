@@ -532,6 +532,11 @@ test("a statement that a document ended is told until it was seen", async ({ pag
   await settled(page);
   await button(part, "OK, I've seen it").click();
   await expect(part.getByText("You had answered")).toHaveCount(0);
+  // The button is gone, and the keyboard goes on at the questions below it.
+  const questions = part.locator("fieldset").first();
+  await expect(questions).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(questions.locator(":focus")).toHaveCount(1);
   await page.goto("/home");
   await expect(page.getByText("Finish setting up")).toBeVisible();
   await expect(page.getByText(en["home.ended"])).toHaveCount(0);

@@ -185,6 +185,7 @@ export function AlertForm({
         ) : null}
         <button
           type="button"
+          data-focus
           onClick={() => {
             setSaid(null);
             setRepeated(null);
@@ -279,6 +280,7 @@ export function AlertForm({
                 setOpened(false);
                 setProblem(null);
                 setError(null);
+                refocus();
               }}
               className={SECOND_BUTTON}
             >
