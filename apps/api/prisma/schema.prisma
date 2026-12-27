@@ -202,6 +202,8 @@ model Profile {
   encounters     Encounter[]
   checkIns       CheckIn[]
   vaultDocuments VaultDocument[]
+  healthProfile  HealthProfile?
+  familyHistory  FamilyHistoryEntry[]
 
   @@index([ownerUserId])
 }
@@ -753,6 +755,41 @@ model CheckIn {
 
   @@unique([userId, draftId])
   @@index([userId, scoredAt])
+}
+
+// ─── The health questions that are not records ─────────────────────────────
+
+/// Triggers keep "I have none" and a current record apart: see the health_profile migration.
+model HealthProfile {
+  id                String    @id @default(uuid())
+  profileId         String    @unique
+  profile           Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// HealthAnswers in @familia/domain, without sexAtBirth, which is on User.
+  answers           Json      @default("{}")
+  seenScreens       Int[]     @default([])
+  promptDismissedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+/// A cancer that a parent, sibling or child had. Never who they are.
+model FamilyHistoryEntry {
+  id             String   @id @default(uuid())
+  profileId      String
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// See Relative in @familia/domain.
+  relative       String
+  /// breast | ovarian | colorectal
+  condition      String
+  ageAtDiagnosis Int?
+  /// unknown | declined, instead of an age. Null with no age is "not answered".
+  ageNotGiven    String?
+  /// From the form, so that sending it again with the same one does not add another.
+  draftId        String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([profileId, draftId])
 }
 
 // ─── Wearable signals ─────────────────────────────────────────────────────

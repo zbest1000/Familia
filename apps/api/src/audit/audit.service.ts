@@ -54,7 +54,7 @@ export class AuditService {
   async writeOwnRead(
     userId: string,
     what: {
-      kind: "check_in" | "wearable_samples" | "document" | "document_list";
+      kind: "check_in" | "wearable_samples" | "document" | "document_list" | "health_profile";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

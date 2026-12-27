@@ -121,6 +121,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { familyId: await createFamily(u), toUserId: u.userId, state: "offered" };
     return (await owner.familyHandover.create({ data })).id;
   },
+  FamilyHistoryEntry: async (u) => {
+    const data = { profileId: u.profileId, relative: "mother", condition: "breast" };
+    return (await owner.familyHistoryEntry.create({ data })).id;
+  },
   FamilyInvite: async (u) => {
     const invite = await owner.familyInvite.create({
       data: {
@@ -155,6 +159,12 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const relatedUserId = (await newUser()).userId;
     const data = { userId: u.userId, relatedUserId, type: "cousin", notes: secretOf(u) };
     return (await owner.familyRelationship.create({ data })).id;
+  },
+  HealthProfile: async (u) => {
+    const at = new Date().toISOString();
+    const which = { state: "answered", value: { has: true, which: secretOf(u) }, at };
+    const data = { profileId: u.profileId, answers: { riskGene: which } };
+    return (await owner.healthProfile.create({ data })).id;
   },
   Immunization: async (u) =>
     (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
@@ -350,12 +360,14 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   Encounter: "userId",
   Family: "creatorUserId",
   FamilyHandover: "toUserId",
+  FamilyHistoryEntry: "profileId",
   FamilyInvite: "senderUserId",
   FamilyJoinRequest: "userId",
   FamilyLink: "familyId",
   FamilyMember: "userId",
   FamilyRelationship: "userId",
   FirstBlock: "firstId",
+  HealthProfile: "profileId",
   Immunization: "userId",
   Medication: "userId",
   Notice: "userId",
@@ -626,6 +638,20 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   // Only the functions reach these. See families.test.ts.
   Family: NOTHING,
   FamilyHandover: NOTHING,
+  // Neither can move to another person, and the answers go only with the account.
+  FamilyHistoryEntry: {
+    updatesAll: BY_GRANT, // its first date is when it was added, which stays
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  HealthProfile: {
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
   FamilyInvite: NOTHING, // no longer read
   FamilyJoinRequest: NOTHING,
   FamilyLink: NOTHING,
@@ -770,6 +796,11 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/visits/:id": F.Encounter,
   "PATCH /health/visits/:id": F.Encounter,
   "DELETE /health/visits/:id": F.Encounter,
+  "PATCH /family-history/:id": async (u) => ({
+    params: { id: await F.FamilyHistoryEntry(u) },
+    body: { relative: "father" },
+  }),
+  "DELETE /family-history/:id": F.FamilyHistoryEntry,
   "DELETE /family/notes/:id": F.PrivateNote,
   "POST /families/proposed/:id/agree": async (u) => ({
     params: { id: await proposeFamily(owner, (await newUser()).userId, u.userId) },
@@ -932,6 +963,9 @@ const QUERY_AND_BODY_ROUTES: Record<
     expect(await owner.personBlock.count({ where: { blockedId: b.userId } })).toBe(0);
     return res;
   },
+  "PATCH /health-profile": NO_ID,
+  "POST /family-history": NO_ID,
+  "PATCH /family-history/:id": NO_ID, // in the body; the path is tested above
   "GET /health/check-ins": NO_ID,
   "POST /health/check-ins": NO_ID,
   "POST /health/conditions": NO_ID,
@@ -1025,7 +1059,7 @@ describe("routes", () => {
     const filled = Object.entries(params).reduce((p, [k, id]) => p.replace(`:${k}`, id), path);
     const send = (user: TestUser) =>
       as(user, method.toLowerCase() as Method, filled + query).send(
-        method === "PATCH" ? { notes: "changed" } : body,
+        body ?? (method === "PATCH" ? { notes: "changed" } : undefined),
       );
 
     const before = await wholeDatabase();

@@ -287,12 +287,14 @@ describe("the tables", () => {
         AND r.rolname IN ('familia_app', 'familia_system', 'familia_worker')
         AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
       ORDER BY 1`;
-    // All from before there were families.
+    // None is about families. They run as whoever calls them.
     expect(functions.map((f) => f.name)).toEqual([
       "current_user_id",
+      "is_against_none",
       "keep_grant_recipient",
       "lock_two_people",
       "preset_scopes",
+      "statements_with_records",
     ]);
   });
 });
