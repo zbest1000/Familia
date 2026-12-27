@@ -24,13 +24,21 @@ export function isDenied({ verificationStatus }: { verificationStatus: string })
   return verificationStatus === "refuted" || verificationStatus === "entered_in_error";
 }
 
-/** What to list as current. A status nobody stated counts, and is marked. */
+/**
+ * What counts as something that the person has or takes now, wherever that matters: in the
+ * lists of the app and the doctor's summary, and for "I have none", which can't stand beside
+ * it. A paused medicine and a condition in remission count: a doctor has to know of them. So
+ * does a status that nobody stated. Whoever shows one of these says so beside it.
+ *
+ * The database decides by the same rule, in app.is_against_none().
+ */
 export function isCurrent(record: {
   status: string;
   verificationStatus?: string | undefined;
 }): boolean {
   const { status, verificationStatus = "" } = record;
-  return ["active", "unknown"].includes(status) && !isDenied({ verificationStatus });
+  const counts = ["active", "unknown", "paused", "in_remission"].includes(status);
+  return counts && !isDenied({ verificationStatus });
 }
 
 export type RecordMark =

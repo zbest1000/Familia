@@ -28,18 +28,21 @@ import type {
 // published. Never change it, or earlier exports stop being recognised.
 const HEALTH_QUESTIONS = "urn:uuid:2f6c5a0e-8f0b-4c57-9b1e-6a7d3c9e4b12";
 
-/** Worded so that "true" says the same as our answer. */
+/** Worded so that "true" says the same as our answer, and "false" too, without the app. */
 const QUESTIONS: Record<ExportedKey, string> = {
   organs: "Organs that the person has: cervix, uterus, ovaries, breasts, prostate",
   heightCm: "Height",
   weightKg: "Weight",
   noAllergies: "Has no known allergies",
-  noMedications: "Takes no medications",
-  noConditions: "Has no health conditions",
+  noMedications: "Takes no medications that the person knows of",
+  noConditions: "Has no health conditions that the person knows of",
   smoking: "Smoking",
   hadCancer: "Has or had cancer",
-  riskGene: "Has a gene that raises the risk of cancer",
-  familyHistoryNone: "No parent, sibling or child had breast, ovarian or colorectal cancer",
+  riskGene:
+    "Has a test found a gene change that raises the risk of cancer, such as BRCA or Lynch syndrome? " +
+    '"False" means that a test found none.',
+  familyHistoryNone:
+    "No parent, sibling or child had breast, ovarian or colorectal cancer that the person knows of",
 };
 /** Without an answer, a question: who ignores the reason must not read that there is nothing. */
 const ASKED: Record<ExportedKey, string> = {
@@ -51,12 +54,13 @@ const ASKED: Record<ExportedKey, string> = {
   noConditions: "Health conditions?",
   smoking: "Smoking?",
   hadCancer: "Cancer, now or before?",
-  riskGene: "A gene that raises the risk of cancer?",
+  riskGene:
+    "Has a test found a gene change that raises the risk of cancer, such as BRCA or Lynch syndrome?",
   // Some of them may be known, and are then exported beside it.
   familyHistoryNone:
     "Breast, ovarian or colorectal cancer of any parent, sibling or child who is not already listed?",
 };
-const WHICH = { hadCancer: "Which kind of cancer", riskGene: "Which gene" };
+const WHICH = { hadCancer: "Which kind of cancer", riskGene: "Which gene change" };
 
 // Words, because we have not found one list of codes for "has this organ".
 const ORGAN_TEXT: Record<Organ, string> = {

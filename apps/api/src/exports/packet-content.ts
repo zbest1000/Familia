@@ -8,8 +8,7 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import {
-  isAgainstNone,
-  isDenied,
+  isCurrent,
   PACKET_SECTION_OF as SECTION_OF,
   PacketSection,
   SENSITIVE_ANSWERS,
@@ -265,6 +264,11 @@ export function contentOf(
     PacketSection.options.some((section) => !wanted.has(section)) ||
     leftOutOf(stored, { sections, chosen, dates }).length > 0;
 
+  // A doctor counts it as a condition, now or before. Whether it is printed makes no difference,
+  // and what then stands there is the same as beside a hidden condition.
+  const { hadCancer, riskGene } = answers;
+  const isCancerKnown = hadCancer?.state === "answered" && hadCancer.value.had;
+
   const lists = <K extends RecordKind>(kind: K) => {
     // eslint-disable-next-line security/detect-object-injection -- one of five names
     const all = (stored.records[kind] ?? []) as Records[K][];
@@ -291,7 +295,7 @@ export function contentOf(
       unsure: inPart("unsure"),
       past: inPart("past"),
       /** Also hidden ones. The statement that there are none would be wrong beside them. */
-      endsNone: all.some((record) => isAgainstNone(record)),
+      endsNone: all.some((record) => isCurrent(record)) || (kind === "condition" && isCancerKnown),
     };
   };
 
@@ -325,7 +329,6 @@ export function contentOf(
   addList("medication", "noMedications");
   addList("condition", "noConditions");
 
-  const { hadCancer, riskGene } = answers;
   const answerPlace = printer.at({ kind: "answer", id: null, sensitive: true });
   if (hadCancer && isChosen.has(`answer ${answerId("hadCancer", hadCancer)}`)) {
     first.push(cancerSection(hadCancer, answerPlace, dates));
@@ -473,8 +476,9 @@ function familySection(
     // "None" can't stand beside an entry. It is then as if nothing had been said of others.
     const ofOthers = answer?.state === "answered" ? undefined : answer;
     const text = withoutValue(others, ofOthers, dates) ?? "";
+    const eachLine: Block = { type: "text", text: words("pdf.familyHistory.eachLine") };
     const list: Block = { type: "list", entries: familyHistory.map(describeRelative) };
-    return { title: what, blocks: [about, list, { type: "text", text }] };
+    return { title: what, blocks: [about, eachLine, list, { type: "text", text }] };
   }
   if (answer?.state === "answered") {
     const text = said(words(NONE_TEXT.familyHistoryNone), answer.at, dates);
@@ -521,10 +525,7 @@ function partOf(kind: RecordKind, record: Records[RecordKind], dates: Dates, now
     const isOn = ["arrived", "triaged", "in_progress", "on_leave"].includes(status);
     return isOn ? "current" : "past";
   }
-  const verificationStatus = "verificationStatus" in record ? record.verificationStatus : undefined;
-  const isPaused = status === "paused" || status === "in_remission";
-  const isNow = isPaused || status === "active" || status === "unknown";
-  return isNow && !(verificationStatus && isDenied({ verificationStatus })) ? "current" : "past";
+  return isCurrent(record) ? "current" : "past";
 }
 
 const DANGER = ["anaphylaxis", "severe", "unknown", null, "moderate", "mild"];

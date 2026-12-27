@@ -185,6 +185,7 @@ model Profile {
   id          String    @id @default(uuid())
   kind        String // self | minor | managed_adult | ghost
   ownerUserId String?
+  // A person's own goes with them, by a trigger on "User".
   owner       User?     @relation("ProfileOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   displayName String
   dateOfBirth DateTime? @db.Date
@@ -308,9 +309,10 @@ model FamilyInvite {
 model Family {
   id            String    @id @default(uuid())
   name          String
-  creatorUserId String
-  // Restrict: another member must take over before an account can go.
-  creator       User      @relation(fields: [creatorUserId], references: [id], onDelete: Restrict)
+  /// Null only if it is closed, and its creator's account was deleted.
+  creatorUserId String?
+  // Restrict: another member must take over before an account can go. See app.delete_account().
+  creator       User?     @relation(fields: [creatorUserId], references: [id], onDelete: Restrict)
   state         String // proposed | open | closed
   createdAt     DateTime  @default(now())
   closedAt      DateTime?
@@ -777,6 +779,8 @@ model CheckIn {
   freeText  String?
   /// From the form, so that sending it again with the same one does not add another.
   draftId   String?  @db.Uuid
+  /// Which try to save it these answers are from, counted by the form.
+  draftTry  Int?
   createdAt DateTime @default(now())
 
   @@unique([userId, draftId])

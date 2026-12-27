@@ -40,7 +40,6 @@ Found while building step 1. Each must be done or consciously accepted before re
 
 - Alarm on unusual numbers of wrong sign-in codes across all accounts. With eight digits, an attack on 10,000 accounts has about a 0.3% chance a day of opening one of them.
 - Alarm on the email sending quota, and a way to handle floods of code emails to one address without letting an attacker block its owner.
-- Clean-up job for old sign-in codes: the rows hold email and IP addresses.
 - Confirm the load balancer passes real client addresses to the API. If it does not, everyone shares one rate limit.
 - The production database must not use a Turkish locale, which lower-cases the letter I differently in email addresses.
 - Read-only storage key for the document worker.
@@ -61,9 +60,22 @@ Found while building step 1. Each must be done or consciously accepted before re
   - "6. 7 %" and "3·4"
   - "Goals" and "LDL 100" on two lines, and "Urine" and "Glucose 100" on two lines
   - a date "12-26", taken for a range
-- The doctor PDF for names in Chinese, Arabic, Hebrew and Hindi letters. It leaves a line to write such a name by hand, and is refused for a medication or condition in them. A Chinese font is large, and the other three need letters that are joined or run from right to left.
+- The doctor PDF for names in Chinese, Arabic, Hebrew and Hindi letters. It leaves a line to write such a name by hand, and is refused for a medication or condition in them. The same goes for Japanese. A Chinese font is large, and the other three need letters that are joined or run from right to left.
 - Back up the database before the first deployment of step 1, and confirm that nobody has a real account. Two of its migrations clear answers that people never gave themselves.
 - A way to reach a person for somebody who is locked out of their account.
-- Keep people signed in on the phone. The app signs them out after about 15 minutes.
-- Try the website once with a real screen reader.
+- Try the website once with a real screen reader, and the doctor PDF too.
+- Limit how many records a list can have, or load it in parts. A list has no maximum today.
+- One rule for how long internet addresses are kept: those of ended sessions, and those in the activity log of other people after an account was deleted. There is none yet.
+- Remove the phone permissions that nothing uses (camera, storage, biometrics and Health Connect in `apps/mobile/app.json`), or build what they are for. Stores ask why an app needs them.
 - Limit how many large uploads the API holds in memory at once, or stream them to storage.
+
+## Carried over from step 2
+
+- **Before a FHIR export leaves the app:** a clinician or a FHIR expert checks three codes: SNOMED CT 781382000 (cancer of colon or rectum) and 1003774007 (latex), and LOINC 67741-9 (years of smoking).
+- **Before an import route:** an answer that has only a day shows the day before in the doctor PDF for people west of UTC (`saidOn` in `apps/api/src/exports/packet-dates.ts`). And decide what "confirmed" means after the person changes such a record: the PDF then leaves it out, and the export keeps it.
+- Ask whether two cancers were found in the same relative. Two sisters are another risk than one with two. Until then, the PDF and the export say only that several lines can be about the same relative, and not that nobody asked.
+- Step 3: let people see, correct and delete the check-ins that they saved.
+- A new version of the text about sharing name and age does not ask again those who agreed to the old one (`apps/api/src/account/account-state.ts`). Build that before changing the text.
+- Phone: when the answer to a renewal of the session is lost, the person has to sign in again.
+- Phone, once it can make the doctor PDF: tell the person what was left out (`leftOut`), and that a name has to be written by hand (`nameByHand`).
+- When co-managing a profile is designed, decide what happens to it when its owner deletes their account. Today a co-managed profile stays, but nobody can see it, and the records that the owner had added to it are gone.

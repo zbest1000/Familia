@@ -341,11 +341,11 @@ Then [check it](#check-a-release). A change of `01-configmap.yaml` or of a secre
 
 ## Upgrade to step 2
 
-From step 1 to the release with families and records that can be corrected, whose last migration is `20261228600010_sensitive_notice_access`. The app is down from step 1 to step 4. Read all of it first, with [going back](#going-back-from-step-2).
+From step 1 to the release with families, health questions and records that can be corrected, whose last migration is `20261228720010_check_in_tries`. The app is down from step 1 to step 4. Read all of it first, with [going back](#going-back-from-step-2).
 
 **Before you stop anything**, prepare the files, because the new servers refuse to start without these:
 
-- In `01-configmap.yaml`: `SUPPORT_EMAIL`, `WEB_ORIGINS`, and `OPEN_COUNTRIES`, the countries where people can sign up. In `60-ingress.yaml`: your own addresses.
+- In `01-configmap.yaml`: `SUPPORT_EMAIL`, `WEB_ORIGINS`, and `OPEN_COUNTRIES`, the countries where people can sign up. Also `S3_ENDPOINT`, if you do not use Amazon S3: the file of this release has it empty. In `60-ingress.yaml`: your own addresses.
 - [The tag of the new images](#build--push-images) in all files.
 - The legal texts in `packages/copy/src/legal.ts` must be the final ones when you build the images. While one says `draft: true`, the API and the web server stop at once.
 
@@ -361,7 +361,7 @@ kubectl -n familia get pods -l 'app.kubernetes.io/component in (api,web,worker)'
 
 Repeat the last command until it says `No resources found`. Until then, something can still write to the database.
 
-**2. Back up**, after stopping, so that the copy has everything. The migration joins rows, ends open invites and moves what people said about each other, so [going back](#going-back-from-step-2) needs it. Make a copy of the database, for example a Neon branch, or as its owner:
+**2. Back up**, after stopping, so that the copy has everything. The migration joins rows, ends open invites and moves what people said about each other, so [going back](#going-back-from-step-2) needs it. Make a dump, as the owner of the database. **Do it also if you make a Neon branch**: a branch is quick to make, but it goes when its project goes, and the steps for going back use the dump.
 
 ```bash
 pg_dump --format=custom --file=familia-before-step-2.dump "$OWNER_DATABASE_URL"
@@ -370,7 +370,7 @@ kubectl -n familia get deploy -o custom-columns='NAME:.metadata.name,IMAGE:.spec
 
 Restore it once into an empty database, to be sure that it works, with the `pg_restore` command in [Going back from step 2](#going-back-from-step-2). Keep the list of images: going back needs it.
 
-**3. Change the settings and migrate**, with blocks 1 and 2 of [Later releases](#later-releases), one at a time. Go on only when the second says `job.batch/familia-migrate condition met`. If it does not, leave the servers stopped and see [When a migration fails](#when-a-migration-fails). The migration waits at most 5 seconds for a lock, and then fails without a change.
+**3. Change the settings and migrate**, with blocks 1 and 2 of [Later releases](#later-releases), one at a time. Go on only when the second says `job.batch/familia-migrate condition met`. If it does not, leave the servers stopped and see [When a migration fails](#when-a-migration-fails). Some of the migrations wait at most 5 seconds for a lock, and then fail without a change. Those before them are done, and the next run goes on from there.
 
 **4. Start this release**, with block 3 there. Then [check it](#check-a-release).
 
@@ -422,7 +422,7 @@ It must say `restored`, then `20261227080000_document_sweep`, the last migration
 git worktree add ../familia-step-1 c7f4800
 ```
 
-In `../familia-step-1/deploy/k8s`, put your own `WEB_ORIGINS` in `01-configmap.yaml`, and the images from the list in 20, 30, 40 and 50. Then:
+In `../familia-step-1/deploy/k8s`, put your own `WEB_ORIGINS`, and `S3_ENDPOINT` if you set one, in `01-configmap.yaml`, and the images from the list in 20, 30, 40 and 50. Then:
 
 ```bash
 kubectl apply -f ../familia-step-1/deploy/k8s/01-configmap.yaml \
@@ -459,7 +459,42 @@ The images must be those from the list. Then [check it](#check-a-release).
 
 #### Undoing the migrations by hand
 
-Only if the owner does not want to lose what people saved since the backup. It needs someone who knows the database, and a rehearsal on a copy. This is not a full list of steps, only what is easy to get wrong.
+Only if the owner does not want to lose what people saved since the backup. It needs someone who knows the database, and a rehearsal on a copy. This is not a full list of steps, only what is easy to get wrong. Undo the newest migration first.
+
+**The last five,** `20261228700000_record_drafts` to `20261228720010_check_in_tries`. Triggers go first, then functions, then tables and columns: a trigger that is left behind makes every new medication, condition or allergy fail.
+
+```sql
+BEGIN;
+-- 20261228720010_check_in_tries
+ALTER TABLE "CheckIn" DROP COLUMN "draftTry";
+-- 20261228720000_delete_account
+DROP TRIGGER user_delete_own_profile ON "User";
+DROP FUNCTION app.delete_account(text, text), app.delete_own_profile();
+ALTER TABLE "Family" DROP CONSTRAINT "Family_creator_check";
+-- 20261228710001_ended_answers and 20261228710000_health_profile
+DROP TRIGGER end_none_statement_insert ON "Allergy";
+DROP TRIGGER end_none_statement_update ON "Allergy";
+DROP TRIGGER end_none_statement_insert ON "Medication";
+DROP TRIGGER end_none_statement_update ON "Medication";
+DROP TRIGGER end_none_statement_insert ON "Condition";
+DROP TRIGGER end_none_statement_update ON "Condition";
+DROP TRIGGER end_none_statement_insert ON "FamilyHistoryEntry";
+DROP TRIGGER refuse_none_statement ON "HealthProfile";
+DROP FUNCTION app.take_ended_answers(), app.end_none_statement(), app.refuse_none_statement(),
+  app.statements_with_records(text), app.is_against_none(text, text);
+DROP TABLE "FamilyHistoryEntry", "HealthProfile";
+-- 20261228700000_record_drafts. The unique indexes go with the columns.
+ALTER TABLE "Condition" DROP COLUMN "draftId";
+ALTER TABLE "Medication" DROP COLUMN "draftId";
+ALTER TABLE "Allergy" DROP COLUMN "draftId";
+ALTER TABLE "Immunization" DROP COLUMN "draftId";
+ALTER TABLE "Encounter" DROP COLUMN "draftId";
+COMMIT;
+```
+
+What is lost: **every answer to the health questions and every relative's cancer**, which are nowhere else. Copy those two tables first, and store the copy like the database. The records and check-ins stay, but a form that is sent once more can then add a second one. Accounts that were deleted stay deleted, but from then on, deleting a row of `User` leaves the person's profile behind.
+
+`Family.creatorUserId` can stay empty: a closed family has no creator if the account was deleted.
 
 **Copying the private notes back.** The migration moved them from `FamilyRelationship` to `PrivateNote`. If the author has given the same answer about the same person again, a plain copy fails. List those first, as the owner of the database:
 
@@ -521,10 +556,108 @@ MIGRATION_DATABASE_URL="$OWNER_DATABASE_URL" DATABASE_URL="$OWNER_DATABASE_URL" 
   pnpm --filter @familia/api prisma migrate resolve --rolled-back <name of the migration>
 ```
 
+**`canceling statement due to lock timeout`** (`55P03`), in the upgrade to step 2: another connection held a table for more than 5 seconds. That migration changed nothing and needs no correcting. Look for a server or worker that still runs, a dump, or an open `psql`, and end it. Then mark the migration as not done and run the Job again. Three have this limit: `20261228500000_connections_to_families`, `20261228720000_delete_account` and `20261228720010_check_in_tries`. The others wait, so if the Job seems to hang, look for the same.
+
 Two that can happen in the upgrade to step 1:
 
 - `20260427013000_rls_per_user`, with the error `P3009`: nothing needs correcting, so mark it and run the Job again. The [API README](../../apps/api/README.md#local) says why it failed. Its other way out, dropping the database, is for a development database only.
 - `20261227020200_normalise_emails`: two accounts have the same address except for capital letters or spaces. The log has their IDs. Which one keeps it is a decision for the owner.
+
+## Deleting an account
+
+The app has no button for it yet, and its texts tell people to write to support. Only the owner of the database can do this, with `app.delete_account()`. **It cannot be undone.** First try it on a copy, once.
+
+**1. Be sure who is asking.** The request must come from the email address of the account. Write to that address, say what is deleted and that nobody can bring it back, and wait for a clear yes from it. If they can no longer read that address, the owner decides.
+
+**2. Find the account,** and keep its ID in the same shell for the next steps:
+
+```bash
+read -r -p 'Email address of the account: ' ADDRESS
+psql "$OWNER_DATABASE_URL" -v address="$ADDRESS" <<'SQL'
+SELECT id, "createdAt" FROM "User" WHERE email = lower(trim(:'address'));
+SQL
+read -r -p 'ID of the account: ' PERSON
+```
+
+**3. List their files, before the rows go.** Afterwards the database no longer has the names of those that are already deleted. If the ID and the address do not belong together, the list is empty:
+
+```bash
+umask 077
+psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="${PERSON:?}" -v address="${ADDRESS:?}" -At \
+  > familia-files.txt <<'SQL'
+WITH account AS (
+  SELECT id FROM "User" WHERE id = :'person' AND email = lower(trim(:'address'))
+)
+SELECT "storageKey" FROM "VaultDocument" WHERE "userId" IN (SELECT id FROM account)
+UNION SELECT "storageKey" FROM "PendingUpload" WHERE "userId" IN (SELECT id FROM account);
+SQL
+wc -l familia-files.txt
+```
+
+**4. Delete.** Both the ID and the address must fit, or nothing happens. It prints how many files there are to delete, and adds the ID and the day to `familia-deleted.txt`:
+
+```bash
+FILES=$(psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="${PERSON:?}" -v address="${ADDRESS:?}" -At <<'SQL'
+SELECT app.delete_account(:'person', lower(trim(:'address')));
+SQL
+) && echo "$PERSON $(date -u +%F)" >> familia-deleted.txt && echo "$FILES"
+```
+
+**Stop unless this printed a number.** Then nothing was deleted, and the ID can be that of someone else: start again at step 2. Only if the connection broke, it can have worked all the same: if step 2 no longer finds the address, add the line to `familia-deleted.txt` by hand.
+
+It ends their requests to join and leaves their families, as withdrawing the agreement does: a family that they manage passes to the member who has been there longest, who gets a notice. Then it deletes their records, answers, documents, alerts, agreements, sign-ins and log. It is one transaction, so an error leaves everything as it was. After a `deadlock detected`, run it again.
+
+**5. Check the files.** First, that this is the account that step 4 deleted. The next commands refuse to run without it:
+
+```bash
+unset GONE
+LEFT=$(psql "$OWNER_DATABASE_URL" -v person="${PERSON:?}" -At <<'SQL'
+SELECT count(*) FROM "User" WHERE id = :'person';
+SQL
+)
+if [ "$LEFT" = 0 ] && cut -d' ' -f1 familia-deleted.txt | grep -qxF -e "${PERSON:?}"; then
+  GONE=$PERSON; echo "Deleted: $GONE"
+else
+  echo 'STOP: step 4 did not delete an account with this ID'
+fi
+```
+
+The API's sweep deletes the files within 10 to 20 minutes. An upload that was not finished takes a day. This must say 0:
+
+```bash
+psql "$OWNER_DATABASE_URL" -v person="${GONE:?}" -At <<'SQL'
+SELECT count(*) FROM "PendingUpload" WHERE "userId" = :'person';
+SQL
+```
+
+Then look in the bucket too. This must print nothing:
+
+```bash
+aws s3api list-object-versions --bucket "$S3_BUCKET" --prefix "users/${GONE:?}/" \
+  --query '[Versions, DeleteMarkers][][].[Key, VersionId]' --output text
+```
+
+For a service like Amazon S3, add `--endpoint-url "$S3_ENDPOINT"`. If the bucket keeps old versions, the sweep only hides a file: delete each version that this prints with `aws s3api delete-object --version-id`. If a file is there that the database no longer knows, `familia-files.txt` or the ID in its name says whose it was: delete it by hand.
+
+**6. Tell them, and delete `familia-files.txt`** and the messages about it in the support mailbox. Keep only `familia-deleted.txt`, which has the ID and the day, until the last backup from before that day is gone.
+
+What stays, and how long:
+
+- **Backups** still have everything: Neon's history, for as long as the project keeps it, and each dump, such as the one from an upgrade. Do not change them. **If you ever restore one from before that day, delete the account again**, before anyone can use the app. Do this for each ID in `familia-deleted.txt`. It takes the address from the backup, and prints the number of files, or nothing if the backup has no account with this ID:
+
+  ```bash
+  read -r -p 'ID from familia-deleted.txt: ' PERSON
+  psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="${PERSON:?}" -At <<'SQL'
+  SELECT app.delete_account(id, email) FROM "User" WHERE id = :'person';
+  SQL
+  ```
+
+  Then do step 5 for it.
+
+- **The log of other people** says what was done, such as that they got an alert, with the internet address that it came from. It no longer says who it was. There is no limit yet for how long.
+- **The name of a family that goes on** stays, also if they chose it. So does what others typed themselves, such as a private note.
+- **Redis:** finished jobs have the ID of the account and of its documents, for a day, and failed ones for 7 days. Nothing in them says anything about health.
+- **Logs of the servers and of the email service**, for as long as those keep them. The servers' logs have no address and nothing about health.
 
 ## Argo CD and Flux
 

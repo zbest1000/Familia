@@ -94,30 +94,21 @@ it("creates, reads, changes and removes a user's own records", async () => {
   }
 });
 
-it("refuses to list another user's records and tells that user about the attempt", async () => {
-  for (const [scope, route] of [
-    ["conditions", "conditions"],
-    ["medications", "medications"],
-    ["allergies", "allergies"],
-    ["immunizations", "immunizations"],
-    ["encounters", "visits"],
-  ]) {
-    await as(b, "get", `/health/${route}?userId=${a.userId}`).expect(403);
-    const audit = await as(a, "get", "/audit?eventType=consent.access_evaluated").expect(200);
-    expect(audit.body.items).toContainEqual(
-      expect.objectContaining({
-        subjectId: `${scope}:${a.userId}`,
-        byMe: false,
-        toState: "deny",
-      }),
-    );
-    expect(audit.text).not.toContain(b.userId);
-    // The entry itself still says who it was.
-    const stored = { subjectId: `${scope}:${a.userId}`, actorUserId: b.userId, toState: "deny" };
-    expect(await owner.auditEntry.count({ where: stored })).toBe(1);
-    await as(b, "get", `/health/${route}?userId=00000000-0000-4000-8000-000000000000`).expect(404);
-    await as(b, "get", `/health/${route}?userId=nobody`).expect(404);
+it("answers for another user's records as for a user that does not exist, and notes nothing", async () => {
+  const before = await owner.auditEntry.count();
+  for (const route of ["conditions", "medications", "allergies", "immunizations", "visits"]) {
+    const list = (id: string) => as(b, "get", `/health/${route}?userId=${id}`).expect(404);
+    const theirs = await list(a.userId);
+    for (const id of ["00000000-0000-4000-8000-000000000000", "nobody", ""]) {
+      expect((await list(id)).body).toEqual(theirs.body);
+    }
   }
+  expect(await owner.auditEntry.count()).toBe(before);
+
+  // Their own is read, and noted, with the ID or without.
+  await as(b, "get", `/health/conditions?userId=${b.userId}`).expect(200);
+  await as(b, "get", "/health/conditions").expect(200);
+  expect(await owner.auditEntry.count()).toBe(before + 2);
 });
 
 it.each([
@@ -181,6 +172,54 @@ describe("a check-in with the ID of its draft", () => {
       "record.created",
       "record.updated",
     ]);
+  });
+
+  it("keeps a correction when an earlier try arrives after it", async () => {
+    const me = await createUser(db, "repeats-late@example.com");
+    const saved = async (draftId: string) => {
+      const { freeText } = await owner.checkIn.findFirstOrThrow({ where: { draftId } });
+      return freeText;
+    };
+    for (const [arriving, expected] of [
+      [[2, 1], "Try 2"],
+      [[1, 3, 2], "Try 3"],
+      [[1, 2, 3], "Try 3"],
+    ] as const) {
+      const draftId = randomUUID();
+      for (const draftTry of arriving) {
+        const { status } = await post(me, { draftId, draftTry, freeText: `Try ${draftTry}` });
+        expect(status).toBe(201);
+      }
+      expect(await saved(draftId)).toBe(expected);
+    }
+    // They went back to what they had written first, and that was saved already.
+    const draftId = randomUUID();
+    await post(me, { draftId, draftTry: 1, freeText: "One" });
+    await post(me, { draftId, draftTry: 3, freeText: "One" });
+    await post(me, { draftId, draftTry: 2, freeText: "Two" });
+    expect(await saved(draftId)).toBe("One");
+    // A form that doesn't count is taken as it comes.
+    await post(me, { draftId, freeText: "Not counted" });
+    expect(await saved(draftId)).toBe("Not counted");
+    for (const draftTry of [0, 1.5, -1, "2", 2 ** 31]) {
+      expect((await post(me, { draftId, draftTry, pain: 1 })).status).toBe(400);
+    }
+  });
+
+  it("keeps the latest try when two arrive at the same moment", async () => {
+    const me = await createUser(db, "repeats-race@example.com");
+    const kept: (string | null)[] = [];
+    for (let round = 0; round < 40; round++) {
+      const draftId = randomUUID();
+      const send = (draftTry: number) =>
+        post(me, { draftId, draftTry, freeText: `Try ${draftTry}` });
+      await send(1);
+      const answers = await Promise.all([send(3), send(2)]);
+      expect(answers.map(({ status }) => status)).toEqual([201, 201]);
+      const { freeText } = await owner.checkIn.findFirstOrThrow({ where: { draftId } });
+      kept.push(freeText);
+    }
+    expect(kept.filter((text) => text !== "Try 3")).toEqual([]);
   });
 
   it("neither blocks nor shows anything with the ID of someone else", async () => {

@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { isAgainstNone, MOST_FAMILY_HISTORY } from "@familia/domain";
+import { isCurrent, MOST_FAMILY_HISTORY } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -617,7 +617,7 @@ it("decides what is current by the same rule in the database and in the code", a
       const [row] = await owner.$queryRaw<{ counts: boolean }[]>`
         SELECT app.is_against_none(${status}, ${verificationStatus ?? null}) AS counts`;
       expect(row?.counts, `${status}, ${verificationStatus}`).toBe(
-        isAgainstNone({ status, verificationStatus }),
+        isCurrent({ status, verificationStatus }),
       );
     }
   }

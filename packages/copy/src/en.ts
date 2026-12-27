@@ -1305,7 +1305,7 @@ export const en = {
   "pdf.familyHistory": "Cancer in close relatives",
   "pdf.basics": "About the patient",
   "pdf.hadCancer": "Cancer",
-  "pdf.riskGene": "Genes that raise the risk of cancer",
+  "pdf.riskGene": "Gene changes that raise the risk of cancer",
   "pdf.past.allergies": "Past allergies",
   "pdf.past.medications": "Past medications",
   "pdf.past.conditions": "Past conditions",
@@ -1338,6 +1338,9 @@ export const en = {
 
   "pdf.familyHistory.about":
     "The patient was asked about breast, ovarian and colorectal cancer in a parent, sibling or child.",
+  // Two sisters look the same as one who had two.
+  "pdf.familyHistory.eachLine":
+    "Each line is one cancer. Several lines can be about the same relative.",
   "pdf.familyHistory.others": "Relatives who are not listed",
   "pdf.relative.mother": "Mother",
   "pdf.relative.father": "Father",
@@ -1362,8 +1365,8 @@ export const en = {
 
   "pdf.hadCancer.no": "Has not had cancer",
   "pdf.hadCancer.yes": "Has or had cancer",
-  "pdf.riskGene.no": "No such gene that the patient knows of",
-  "pdf.riskGene.yes": "Has such a gene",
+  "pdf.riskGene.no": "A test found no such gene change",
+  "pdf.riskGene.yes": "A test found such a gene change",
   "pdf.which": "Which",
 
   "pdf.sexAtBirth": "Sex at birth",
@@ -1473,11 +1476,11 @@ export const en = {
   "medications.one": "Medication",
   "medications.add": "Add a medication",
   "medications.edit": "Change a medication",
-  "medications.current": "Taking now",
-  "medications.past": "Not taking now",
+  "medications.current": "Now",
+  "medications.past": "Past",
   "medications.none":
     "No medications yet. You can add supplements and what you buy without a prescription, too.",
-  "medications.noCurrent": "None that you take now.",
+  "medications.noCurrent": "None that are current.",
   "medications.sensitive": "Sensitive medication",
   "medications.all": "All medications",
   "allergies.title": "Allergies",
@@ -1723,7 +1726,7 @@ export const en = {
 
   "health.relatives": "Parents, siblings and children",
   "health.relatives.why":
-    "Some cancers can be passed on through genes, so doctors ask who else had one, and at what age.",
+    "The risk of some cancers can be passed on through genes, so doctors ask who else had one, and at what age.",
   "health.relatives.question":
     "Has a parent, sibling or child of yours had breast, ovarian or colorectal cancer?",
   "health.relatives.hint":

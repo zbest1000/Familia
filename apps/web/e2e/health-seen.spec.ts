@@ -356,6 +356,26 @@ test.describe("'Yes, I'll add them' and then one that is over", () => {
   });
 });
 
+test("what is in the records says if it is paused or in remission", async ({ page }) => {
+  const email = "marks-in-questions@example.com";
+  await signUp(page, email);
+  for (const [kind, name, status] of [
+    ["condition", "Asthma", "in_remission"],
+    ["medication", "Ibuprofen", "paused"],
+    ["medication", "Metformin", "active"],
+  ]) {
+    await control("import", email, { kind, fields: JSON.stringify({ name, status }) });
+  }
+  const line = (name: string) => main(page).getByRole("listitem").filter({ hasText: name });
+  await open(page, 4);
+  await expect(main(page)).toContainText(en["health.records.now"]);
+  await expect(line("Asthma")).toContainText(en["record.status.in_remission"]);
+  await page.goto("/me/health");
+  await button(page, "Change: Medications").click();
+  await expect(line("Ibuprofen")).toContainText(en["record.status.paused"]);
+  await expect(line("Metformin")).not.toContainText(en["record.status.paused"]);
+});
+
 test.describe("'Save and finish later' with a problem on another screen", () => {
   test("says there what is wrong", async ({ page }) => {
     const email = "says-why@example.com";

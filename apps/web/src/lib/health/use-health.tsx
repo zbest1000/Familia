@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { isAgainstNone, isDenied, type HealthProfile, type NoneStatement } from "@familia/domain";
+import { type HealthProfile, isCurrent, isDenied, type NoneStatement } from "@familia/domain";
 import { Text } from "@familia/ui-web";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
@@ -25,7 +25,7 @@ export const STATEMENT_OF = {
 } as const satisfies Record<AnsweringKind, NoneStatement>;
 
 /** Those that "I have none" can't stand beside. */
-const thatCount = (records: SavedRecord[]) => records.filter(isAgainstNone);
+const thatCount = (records: SavedRecord[]) => records.filter(isCurrent);
 
 /** Not one that a doctor has ruled out: the person doesn't have it, and never had. */
 export const isTheirs = (record: SavedRecord) => !isDenied({ verificationStatus: "", ...record });

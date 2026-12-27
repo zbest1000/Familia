@@ -730,6 +730,11 @@ export class FamiliaClient {
     freeText?: string;
     /** A random UUID. Sending the same one again changes that check-in instead of adding one. */
     draftId?: string;
+    /**
+     * Which try with this `draftId` it is, from 1. An earlier one that arrives after a later
+     * one changes nothing.
+     */
+    draftTry?: number;
   }): Promise<CheckIn> {
     return this.http.post("health/check-ins", { json: input }).json();
   }

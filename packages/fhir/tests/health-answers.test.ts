@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { AnswerKey, FamilyCondition, NoValue, Relative } from "@familia/domain";
 import { describe, expect, it } from "vitest";
 
@@ -120,6 +122,26 @@ describe("the resources", () => {
     ]);
   });
 
+  it("is worded so that nobody reads more in it than the person said", () => {
+    const textOf = (answers: HealthAnswers) =>
+      (exported(answers) as QuestionnaireResponse).item?.[0]?.text;
+    const yes = { state: "answered", value: true, at } as const;
+    for (const key of ["noConditions", "noMedications", "familyHistoryNone"] as const) {
+      expect(textOf({ [key]: yes }), key).toMatch(/ that the person knows of$/);
+    }
+    // "No" is that a test found none, and not that nobody has looked.
+    const found = "Has a test found a gene change that raises the risk of cancer";
+    const gene = textOf({ riskGene: { state: "answered", value: { has: false }, at } });
+    expect(gene).toContain(found);
+    expect(gene).toContain('"False" means that a test found none.');
+    expect(textOf({ riskGene: { state: "unknown", at } })).toMatch(/^Has a test found .*\?$/);
+  });
+
+  it("says that several cancers can be of one relative", () => {
+    const [note] = toFhirFamilyHistory(fx.relativeIllness, fx.abroad).note ?? [];
+    expect(note?.text).toContain("Several entries can be about the same relative.");
+  });
+
   it("gives an answer the same ID in every export, and each its own", () => {
     const ids = (patientId: string) =>
       KEYS.map(
@@ -133,6 +155,21 @@ describe("the resources", () => {
     expect(exported({ smoking: { state: "answered", value: { status: "never" }, at } }).id).toBe(
       exported({ smoking: { state: "declined", at } }).id,
     );
+  });
+
+  it("makes the ID from SHA-256, and says so: a UUID of version 8", () => {
+    // Worked out here once more, so that a change of the rule can't pass unseen. It would
+    // give every answer that a receiver already has a new ID.
+    const hash = createHash("sha256")
+      .update(Buffer.from("7c1f0b0e4d0a4b6e9d3b5a2f8e6c1d47", "hex"))
+      .update(`${fx.PATIENT_ID.toLowerCase()}/smoking`)
+      .digest("hex");
+    const { id = "" } = exported({ smoking: { state: "unknown", at } });
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    const plain = id.replaceAll("-", "");
+    // All but the version and the variant.
+    const kept = (hex: string) => hex.slice(0, 12) + hex.slice(13, 16) + hex.slice(17, 32);
+    expect(kept(plain)).toBe(kept(hash));
   });
 });
 
@@ -383,6 +420,17 @@ describe("an export", () => {
       ]);
       expect(JSON.stringify(bundle)).toContain("not already listed");
     }
+  });
+
+  it("does not say that someone who has or had cancer has no conditions", () => {
+    const bundleWith = (had: boolean) => {
+      const hadCancer = { state: "answered", value: { had }, at } as const;
+      const answers = { noConditions: none, hadCancer };
+      return idsOf(toBundle({ ...input, healthProfile: { ...input.healthProfile, answers } }));
+    };
+    expect(bundleWith(false)).toContain(idOf("noConditions"));
+    expect(bundleWith(true)).not.toContain(idOf("noConditions"));
+    expect(bundleWith(true)).toHaveLength(2);
   });
 
   it("keeps a statement beside what is over or was ruled out", () => {

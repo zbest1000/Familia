@@ -80,11 +80,11 @@ afterAll(async () => {
 const ago = (ms: number) => new Date(Date.now() - ms);
 let requests = 0;
 
-const upload = () =>
+const upload = (me = user) =>
   request(app.getHttpServer())
     .post("/vault/documents")
     .set("X-Forwarded-For", `10.2.0.${++requests}`)
-    .set("Authorization", `Bearer ${user.bearer}`)
+    .set("Authorization", `Bearer ${me.bearer}`)
     .field("kind", "lab_report")
     .attach("file", Buffer.from("synthetic file"), {
       filename: "note.txt",
@@ -418,6 +418,17 @@ describe("a stored file", () => {
     await app.get(StorageService).put("users/x/documents/y", Buffer.from("x"), "text/plain");
     expect(await sweep.run()).toEqual(NOTHING);
     expect((await files()).sort()).toEqual([id, "y"].sort());
+  });
+
+  it("is deleted soon after its owner's account", async () => {
+    const email = "deleted@example.com";
+    const other = await createUser(db, email);
+    await upload(other).expect(201);
+    const { id } = (await upload().expect(201)).body;
+    await owner.$queryRaw`SELECT app.delete_account(${other.userId}, ${email})`;
+    expect(await sweep.run()).toEqual({ ...NOTHING, filesDeleted: 1 });
+    expect(await files()).toEqual([id]);
+    expect(await owner.pendingUpload.count()).toBe(0);
   });
 
   it("never gets a document once it is about to be deleted", async () => {

@@ -112,6 +112,35 @@ test("a check-in whose answer was lost is not saved twice, also after a change",
   expect((await checkInsOf(email)).sort()).toEqual(["One", "Two, and more"]);
 });
 
+test("a first try that arrives late does not undo the correction", async ({ page }) => {
+  const email = "saving-late@example.com";
+  await signUp(page, email);
+  await checkIn(page);
+  await note(page).fill("One");
+  let first: unknown;
+  await page.route(CHECK_INS, async (route) => {
+    first = route.request().postDataJSON();
+    await route.abort();
+  });
+  await button(page, "Save check-in").click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await page.unroute(CHECK_INS);
+  await note(page).fill("Two");
+  await button(page, "Save check-in").click();
+  await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
+
+  const late = await page.evaluate(
+    async ([body, headers]) => {
+      const more = { "Content-Type": "application/json", ...headers };
+      const init = { method: "POST", headers: more, body };
+      return (await fetch("/api/health/check-ins", init)).status;
+    },
+    [JSON.stringify(first), await fromPage(page)] as const,
+  );
+  expect(late).toBe(201);
+  expect(await checkInsOf(email)).toEqual(["Two"]);
+});
+
 type Stored = { freeText: string | null; pain: number | null; scoredAt: string };
 
 /** What the person has, with the oldest first. */

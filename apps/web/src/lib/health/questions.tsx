@@ -34,6 +34,7 @@ import {
 import { type AnsweringKind, isTheirs, STATEMENT_OF, useHealth } from "@/lib/health/use-health";
 import { NO_DATE } from "@/lib/records/dates";
 import { label, type SavedRecord } from "@/lib/records/kinds";
+import { Marks } from "@/lib/records/marks";
 import { PartialDate } from "@/lib/records/partial-date";
 import { nameOf } from "@/lib/records/show";
 
@@ -302,7 +303,13 @@ function Names({ kind, records }: { kind: AnsweringKind; records: SavedRecord[] 
     <ul className="my-2 list-disc pl-5 text-sm">
       {records.map((record) => (
         <li key={record.id} className="py-1 [overflow-wrap:anywhere]">
-          {isSensitive(record) ? t("en", label(kind, "sensitive")) : nameOf(kind, record)}
+          {isSensitive(record) ? (
+            t("en", label(kind, "sensitive"))
+          ) : (
+            <>
+              {nameOf(kind, record)} <Marks kind={kind} record={record} />
+            </>
+          )}
         </li>
       ))}
     </ul>

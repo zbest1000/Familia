@@ -187,7 +187,7 @@ describe.each(NEW_KINDS)("$path", ({ path, kind, name, least }) => {
       expect(refused.body).toEqual(missing.body);
     }
     expect((await send(b, "get", path).expect(200)).body).toEqual([]);
-    await send(b, "get", `${path}?userId=${a.userId}`).expect(403);
+    await send(b, "get", `${path}?userId=${a.userId}`).expect(404);
     // Sending the owner's ID adds it to the sender's own records.
     const own = await send(b, "post", path, { ...full, userId: a.userId }).expect(201);
     expect(own.body.userId).toBe(b.userId);

@@ -129,6 +129,20 @@ describe("the home screen", () => {
     expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|None yet/);
   });
 
+  it("counts a paused one as current and says so, but not of a sensitive one", async () => {
+    api.listMedications.mockResolvedValue([
+      { ...medication, status: "paused" },
+      { ...medication, id: "2", name: "Secretol", sensitivity: "sensitive", status: "paused" },
+      { ...medication, id: "3", name: "Overol", status: "completed" },
+    ]);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Current medications (2)");
+    expect(words()).toMatch(/Levothyroxine[^•]*·  paused/);
+    expect(words().match(/paused/g)).toHaveLength(1);
+    expect(words()).toContain("And 1 more on the website.");
+    expect(words()).not.toMatch(/Secretol|Overol/);
+  });
+
   it("names five, and says how many more there are", async () => {
     const some = (count: number) =>
       Array.from({ length: count }, (_, n) => ({ ...medication, id: `${n}`, name: `Med ${n}.` }));

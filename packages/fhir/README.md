@@ -29,7 +29,7 @@ Someone who would rather not say gets the code `asked-declined` for either answe
 
 "International" does not claim any country's own profile. Imports read both forms.
 
-The API takes its region from one constant, `apps/api/src/health-records/fhir-region.ts`.
+In the API, the region depends on the country: `fhirRegion(country)` in `apps/api/src/health-records/fhir-region.ts`. Only tests use it so far, because no route exports FHIR yet.
 
 ## Health answers
 
@@ -47,8 +47,10 @@ Each answer is a resource of its own, because each has its own date and privacy 
 - **Three things stay apart.** "I don't know" is `asked-unknown`, "I'd rather not say" is `asked-declined`, and a question without an answer is not in the export. The first two are worded as a question ("Known allergies?"), so that a reader who ignores the reason sees no denial.
 - **Height and weight go out as typed,** in that unit. Nothing is converted.
 - **Cancer, gene and family history are labelled restricted** in every state, also "I'd rather not say". An answer about cancer never becomes a Condition.
-- **A record wins over "I have none".** `toBundle` leaves the statement out, in every state, beside a current record of that kind, by the same rule as the API (`isAgainstNone`). Family history differs: "I don't know" stays beside a relative's cancer, because it is about the others, and its text says so. That includes a record read from a document that nobody has confirmed. Such a record is itself never exported.
-- **"partial"** and a note say that we asked about three cancers only. "completed" could be read as "this relative had nothing else".
+- **A record wins over "I have none".** `toBundle` leaves the statement out, in every state, beside a current record of that kind, by the same rule as everywhere (`isCurrent`): a paused medicine and a condition in remission count. "No conditions" is also left out beside "I have or had cancer". Family history differs: "I don't know" stays beside a relative's cancer, because it is about the others, and its text says so. That includes a record read from a document that nobody has confirmed. Such a record is itself never exported.
+- **"partial"** and a note say that we asked about three cancers only. "completed" could be read as "this relative had nothing else". The note also says that each entry is one cancer, and that several can be about the same relative: we don't ask that.
+- **A gene answer of "false" means that a test found none.** Without a test, the answer is "I don't know". The text says so.
+- **Pass `healthProfile` to `toBundle` in every export.** It is optional, and without it the bundle has no "no known allergies" and no answer at all, and nothing says that they are missing.
 - **Family history names no relative** and links to none of the person's family members in the app.
 - R4 also allows an empty List with `nilknown` for "no medications" and "no conditions". We use the response, so that all three states have one form.
 
@@ -59,6 +61,8 @@ The date of an answer can be only a day, and stays as written. A month or year c
 One FamilyMemberHistory can hold several cancers, so `fromFhirFamilyHistory` returns `entries`.
 
 ## Before an importer saves a record
+
+No route imports yet. Whoever builds one has to **tell the person which records are held**, and why, as long as they are: allergies first, because someone who sees a list without one relies on it. Until a held record is decided, the answer that there is none of its kind may not be saved or exported either: "no known allergies" for an allergy, "I take none" for a medicine, "no conditions" for a condition.
 
 Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take those two off before saving: `const { losses, subjectReference, ...input } = fromFhirCondition(resource)`.
 
