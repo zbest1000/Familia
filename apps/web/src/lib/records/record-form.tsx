@@ -5,7 +5,7 @@ import { isConflict, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
@@ -73,8 +73,11 @@ type Inside = {
   /** Where the form is, for the message after the page was left. */
   page: Route;
   onSaved: () => void;
-  /** Back without saving. What was typed stays. */
-  onBack: () => void;
+  /**
+   * Back without saving. What was typed stays. `tried`: they tried to save it, so it may be
+   * there although no answer came.
+   */
+  onBack: (tried: boolean) => void;
 };
 
 /** The form for a new record inside another page. Its title gets the focus. */
@@ -191,6 +194,7 @@ function RecordForm({
         ? { text: t("en", "form.changedElsewhere") }
         : null,
   );
+  const tried = useRef(false);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
   function set(some: Partial<Form>) {
@@ -236,6 +240,7 @@ function RecordForm({
     if (found) return goToProblem(found);
     const opener = document.activeElement;
     if (!begin()) return;
+    tried.current = true;
     const wasOnline = navigator.onLine;
     let sent = false;
     const failed = (here: Outcome, left: string) => {
@@ -286,7 +291,7 @@ function RecordForm({
   function onDiscard() {
     forget();
     endDraft();
-    if (inside) return inside.onBack();
+    if (inside) return inside.onBack(tried.current);
     router.replace(record ? recordPage(kind, id) : listPage(kind));
   }
 
@@ -343,7 +348,7 @@ function RecordForm({
           <button
             type="button"
             disabled={busy}
-            onClick={inside.onBack}
+            onClick={() => inside.onBack(tried.current)}
             className={`${SECOND_BUTTON} bg-white`}
           >
             {t("en", "action.back")}

@@ -170,6 +170,13 @@ export function ScreenForm({
     flushSync(() => setOpened("closing"));
     close(addedText(await reload(), "health.records.added"));
   }
+  /** What they tried to save may be there although no answer came, and may have ended an answer. */
+  async function onBack(tried: boolean) {
+    if (!tried) return close(null);
+    flushSync(() => setOpened("closing"));
+    const ended = await reload();
+    close(ended.length > 0 ? addedText(ended, "health.records.added") : null);
+  }
 
   function onFormSubmit(e: FormEvent) {
     e.preventDefault();
@@ -193,14 +200,14 @@ export function ScreenForm({
             {...(opened.name && { start: { name: opened.name.trim(), sensitive: true } })}
             page={page}
             onSaved={() => void onRecordSaved()}
-            onBack={() => close(null)}
+            onBack={(tried) => void onBack(tried)}
           />
         ) : (
           <RelativeForm
             id={opened.id}
             page={page}
             onSaved={(ended) => close(addedText(ended, "health.relatives.added"))}
-            onBack={() => close(null)}
+            onBack={(tried) => void onBack(tried)}
           />
         )}
       </Settled>

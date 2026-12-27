@@ -11,7 +11,7 @@ import {
 } from "@familia/domain";
 import { healthProfileProblem, isNotFound } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { api } from "@/lib/api";
@@ -224,7 +224,8 @@ export function RelativeForm({
   page: Route;
   /** Which statements it ended. */
   onSaved: (ended: NoneStatement[]) => void;
-  onBack: () => void;
+  /** `tried`: as in `AddRecord`. */
+  onBack: (tried: boolean) => void;
 }) {
   const { profile, reload } = useHealth();
   const entry = profile.familyHistory.find((one) => one.id === id) ?? null;
@@ -232,6 +233,7 @@ export function RelativeForm({
   const key = relativeKey(id);
   const [form, setForm, forget] = useDraft<Form>(key, saved);
   const { busy, begin, end, draftId, endDraft, isHere, tell } = useSaving(key);
+  const tried = useRef(false);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { refocus } = useRefocus<HTMLDivElement>();
@@ -263,6 +265,7 @@ export function RelativeForm({
     if (found) return goToProblem(found);
     const opener = document.activeElement;
     if (!begin()) return;
+    tried.current = true;
     const wasOnline = navigator.onLine;
     const text = form.age.text.trim();
     const all = {
@@ -356,7 +359,12 @@ export function RelativeForm({
         <button type="submit" disabled={busy} className={MAIN_BUTTON}>
           {t("en", busy ? "form.saving" : "action.save")}
         </button>
-        <button type="button" disabled={busy} onClick={onBack} className={SECOND_BUTTON}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onBack(tried.current)}
+          className={SECOND_BUTTON}
+        >
           {t("en", "action.back")}
         </button>
       </form>

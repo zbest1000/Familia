@@ -685,6 +685,26 @@ test.describe("a request without an answer", () => {
     await expect(page.getByText('"Melanoma" is in your conditions.')).toBeVisible();
     expect(await rows(email, "condition")).toHaveLength(1);
   });
+
+  test("and Back instead of a second try: the page has looked again", async ({ page }) => {
+    const email = "lost-then-back@example.com";
+    await signUp(page, email);
+    await open(page, 2);
+    await page.getByLabel("I have no known allergies").check();
+    await press(page, "Continue");
+    await at(page, 3);
+    await open(page, 2);
+    await loseAnswer(page, /\/api\/health\/allergies/, "POST");
+    await press(page, "Add an allergy");
+    await page.getByLabel("What you're allergic to").fill("Penicillin");
+    await page.getByLabel("Type").selectOption({ index: 1 });
+    await press(page, "Save");
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText(en["form.unsure"]);
+    await button(page, "Back").click();
+    await expect(page.getByRole("listitem").getByText("Penicillin")).toBeVisible();
+    await expect(page.getByText("That answer has ended.")).toBeVisible();
+    await expect(page.getByLabel("I have no known allergies")).toHaveCount(0);
+  });
 });
 
 test("without a connection, what was typed stays, and nothing is said to be saved", async ({
