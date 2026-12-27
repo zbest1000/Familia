@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
+import { familyProblem } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
 import { type FormEvent, useState } from "react";
 
@@ -13,6 +14,7 @@ import { useNameAndAge } from "@/lib/name-and-age";
 import { useRefocus } from "@/lib/refocus";
 import { useSaving } from "@/lib/saving";
 import { Settled } from "@/lib/settled";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 import { whyNoFamily } from "@/lib/why-no-family";
 
 const NAME = "family-name";
@@ -43,6 +45,7 @@ export function CreateFamily({ onCreated }: { onCreated: (id: string) => void })
     const accept = agreed();
     if (!accept || !begin()) return;
     let made = false;
+    const wasOnline = navigator.onLine;
     try {
       const { id } = await api.createFamily(name.trim(), accept);
       made = true;
@@ -52,7 +55,14 @@ export function CreateFamily({ onCreated }: { onCreated: (id: string) => void })
       if (isHere()) onCreated(id);
       else tell({ text: t("en", "left.family.created") });
     } catch (err) {
-      const why = await whyNoFamily(err, t("en", "family.new.failed"));
+      const why = (await familyProblem(err))
+        ? await whyNoFamily(err, "")
+        : // A second try would make a second family.
+          whyNotSurelySaved(err, {
+            wasOnline,
+            failed: t("en", "family.new.failed"),
+            unsure: t("en", "family.new.unsure"),
+          });
       if (isHere()) {
         setError(why);
         refocus();

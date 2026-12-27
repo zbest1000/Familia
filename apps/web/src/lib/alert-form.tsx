@@ -14,7 +14,7 @@ import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
-import { whyNotSaved } from "@/lib/why-failed";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 
 const KINDS = ["general_health_update", "hereditary_risk", "wellness_trend", "emergency"] as const;
 type Draft = { kind: (typeof KINDS)[number] | ""; topic: string; to: string[] };
@@ -72,6 +72,7 @@ export function AlertForm({
     if (!draft.kind || !begin()) return;
     const opener = document.activeElement;
     let sent = false;
+    const wasOnline = navigator.onLine;
     try {
       const { recipients, skipped } = await api.sendAlert({
         type: draft.kind,
@@ -96,7 +97,11 @@ export function AlertForm({
     } catch (err) {
       const why = isForbidden(err)
         ? t("en", "family.alert.notConnected")
-        : whyNotSaved(err, t("en", "family.alert.failed"));
+        : whyNotSurelySaved(err, {
+            wasOnline,
+            failed: t("en", "family.alert.failed"),
+            unsure: t("en", "family.alert.unsure"),
+          });
       if (!isHere()) {
         tell({ failed: true, text: why, page: { href: "/family", name: t("en", "nav.family") } });
       }

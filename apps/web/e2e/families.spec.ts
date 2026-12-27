@@ -537,6 +537,25 @@ test("by keyboard alone at 375 px: create, ask, approve and block", async ({ pag
   await other.close();
 });
 
+test("when no answer comes, it doesn't say that nothing was created", async ({ page }) => {
+  await signUp(page, "lost-answer@example.com");
+  await page.goto("/family/new");
+  await page.getByLabel("Name of the family").fill("Maybe");
+  await settled(page);
+  await page.getByLabel(AGREE).check();
+  await page.route("**/api/families", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Create the family" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "We don't know if your family was created. Look under Family before you try again.",
+  );
+  await page.unroute("**/api/families");
+  await page.goto("/family");
+  await expect(page.getByRole("link", { name: "Maybe" })).toBeVisible();
+});
+
 test("a family's name is a draft, and offline keeps it", async ({ page, context }) => {
   await signUp(page, "name-draft@example.com");
   await page.goto("/family/new");
@@ -658,7 +677,8 @@ test("when something can't be saved, the page says why in our own words", async 
   for (const [status, error, words] of [
     [409, "too_many_families", "You're in 10 families"],
     [409, "text_changed", "The text about your name and age has changed."],
-    [500, "raw", "We couldn't create the family."],
+    [500, "raw", "We don't know if your family was created."],
+    [400, "raw", "We couldn't create the family."],
   ] as const) {
     await page.route(/\/api\/families$/, (route) => route.fulfill({ status, json: { error } }));
     await settled(page);

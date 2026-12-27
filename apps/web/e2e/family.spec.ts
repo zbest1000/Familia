@@ -350,7 +350,9 @@ test("when an alert fails, the page says so in our own words", async ({ page, br
   await page.getByLabel("What is it about?").fill("Checkup");
   const alert = page.locator("main").getByRole("alert");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(alert).toHaveText("We couldn't send the alert. Try again.");
+  await expect(alert).toHaveText(
+    "We don't know if your alert was sent. If you send it again, people may get it twice.",
+  );
   // What was typed is still there.
   await expect(page.getByLabel("What is it about?")).toHaveValue("Checkup");
   expect(await main(page)).not.toMatch(/raw|deliverable/);

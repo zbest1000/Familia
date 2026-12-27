@@ -603,6 +603,8 @@ export const en = {
     "Everyone in the family sees your name and your age in years. So do people who join later. Anyone who has the link sees your first name, the family's name and how many people are in it.",
   "family.new.create": "Create the family",
   "family.new.failed": "We couldn't create the family. Try again.",
+  "family.new.unsure":
+    "We don't know if your family was created. Look under Family before you try again.",
   "left.family.created": "Your family is created.",
 
   // The step after signing up
@@ -901,6 +903,8 @@ export const en = {
   "family.alert.notConnected":
     "We didn't send it. The people you chose can't get your alerts any more.",
   "family.alert.failed": "We couldn't send the alert. Try again.",
+  "family.alert.unsure":
+    "We don't know if your alert was sent. If you send it again, people may get it twice.",
   "alert.nameInTopic":
     "The topic has your name in it. Take it out, or send the alert with your name.",
   "alertKind.general_health_update": "Health update",
