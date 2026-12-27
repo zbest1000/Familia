@@ -137,7 +137,7 @@ describe("the home screen", () => {
     ]);
     await show(<HomeScreen />);
     expect(words()).toContain("Current medications (2)");
-    expect(words()).toMatch(/Levothyroxine[^•]*·  paused/);
+    expect(words()).toContain("Levothyroxine  ·  paused");
     expect(words().match(/paused/g)).toHaveLength(1);
     expect(words()).toContain("And 1 more on the website.");
     expect(words()).not.toMatch(/Secretol|Overol/);
