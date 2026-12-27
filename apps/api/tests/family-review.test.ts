@@ -202,6 +202,7 @@ describe("someone who joins a family with a person they blocked in it", () => {
         "/audit",
         "/blocks",
         "/family/alerts/inbox",
+        "/family/alerts/unread",
         "/family/alerts",
       ];
       return {
@@ -301,6 +302,7 @@ describe("sharing from before there were families", () => {
     "/notices",
     "/family/alerts",
     "/family/alerts/inbox",
+    "/family/alerts/unread",
     "/blocks",
   ];
 

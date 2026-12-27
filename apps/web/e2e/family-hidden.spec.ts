@@ -44,6 +44,7 @@ const FAMILY_API = [
   ["GET", "/api/family/grants"],
   ["GET", "/api/family/alerts"],
   ["GET", "/api/family/alerts/inbox"],
+  ["GET", "/api/family/alerts/unread"],
   ["GET", "/api/blocks"],
   ["DELETE", `/api/blocks/${ID}`],
   ["GET", "/api/notices"],

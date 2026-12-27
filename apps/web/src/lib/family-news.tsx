@@ -27,26 +27,38 @@ import type { Family, Notice } from "@familia/sdk";
 import type { Route } from "next";
 
 type FamilyNewsState = {
-  /** How many this person has not seen, of all. */
+  /** How many this person has not seen, of all, together with unread alerts. */
   unseen: number;
+  /** The alerts in the inbox that are not marked as read. */
+  alerts: Alerts;
   /** The newest of those. */
   notices: Notice[];
   /** This person's families, never older than the notices. Null until they are loaded. */
   families: Family[] | null;
   /** Marks these as seen. */
   see: (ids: string[]) => Promise<void>;
+  /** After an alert was marked as read. */
+  countAlerts: () => Promise<void>;
 };
+type Alerts = { unread: number; urgent: boolean };
 
-const NOTHING: Omit<FamilyNewsState, "see"> = { unseen: 0, notices: [], families: null };
-const NewsContext = createContext<FamilyNewsState>({ ...NOTHING, see: () => Promise.resolve() });
+const NOTHING = { unseen: 0, notices: [] as Notice[], families: null as Family[] | null };
+const NO_ALERTS: Alerts = { unread: 0, urgent: false };
+const nothing = () => Promise.resolve();
+const NewsContext = createContext<FamilyNewsState>({
+  ...NOTHING,
+  ...{ alerts: NO_ALERTS, see: nothing, countAlerts: nothing },
+});
 
 export const useFamilyNews = () => useContext(NewsContext);
 
-/** Asks for the notices on each page, and when the tab is looked at again. */
+/** Asks for the notices and the alerts on each page, and when the tab is looked at again. */
 export function FamilyNewsProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [news, setNews] = useState(NOTHING);
+  const [alerts, setAlerts] = useState(NO_ALERTS);
   const ask = useInOrder();
+  const askForAlerts = useInOrder();
 
   const load = useCallback(async () => {
     const isNewest = ask();
@@ -61,8 +73,23 @@ export function FamilyNewsProvider({ children }: { children: ReactNode }) {
     }
   }, [ask]);
 
-  useEffect(() => void load(), [load, pathname]);
-  useOnReturn(load);
+  // On its own, so that a new alert shows also if the rest can't be loaded.
+  const countAlerts = useCallback(async () => {
+    const isNewest = askForAlerts();
+    try {
+      const found = await api.unreadAlerts();
+      if (isNewest()) setAlerts(found);
+    } catch {
+      // As above.
+    }
+  }, [askForAlerts]);
+
+  const loadAll = useCallback(() => {
+    void load();
+    void countAlerts();
+  }, [load, countAlerts]);
+  useEffect(loadAll, [loadAll, pathname]);
+  useOnReturn(loadAll);
 
   const see = useCallback(
     async (ids: string[]) => {
@@ -71,7 +98,10 @@ export function FamilyNewsProvider({ children }: { children: ReactNode }) {
     },
     [load],
   );
-  const value = useMemo(() => ({ ...news, see }), [news, see]);
+  const value = useMemo(
+    () => ({ ...news, unseen: news.unseen + alerts.unread, alerts, see, countAlerts }),
+    [news, alerts, see, countAlerts],
+  );
   return <NewsContext value={value}>{children}</NewsContext>;
 }
 
@@ -91,18 +121,28 @@ const WITHOUT_FAMILY: Partial<Record<NoticeKind, CopyKey>> = {
 
 /** What is new in this person's families, for Home and the Family page. */
 export function FamilyNews() {
-  const { notices, families, see } = useFamilyNews();
-  // If they can't be loaded, there is nothing here, and all stays new.
-  return families ? <News notices={notices} families={families} see={see} /> : null;
+  const { notices, families, alerts, see } = useFamilyNews();
+  if (!families && alerts.unread === 0) return null;
+  // If the families can't be loaded, their notices are not here, and stay new.
+  return (
+    <News
+      notices={families ? notices : []}
+      families={families ?? []}
+      alerts={alerts}
+      see={see}
+    />
+  );
 }
 
 function News({
   notices,
   families,
+  alerts,
   see,
 }: {
   notices: Notice[];
   families: Family[];
+  alerts: Alerts;
   see: (ids: string[]) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -132,6 +172,20 @@ function News({
         ]
       : []),
   ]);
+
+  // Not what they are about, nor that one is urgent, because someone else may see the screen.
+  // An urgent one is only in the first place.
+  const newAlerts = alerts.unread
+    ? [
+        {
+          id: "alerts",
+          href: "/inbox" as Route,
+          text: t("en", alerts.unread === 1 ? "family.news.alert" : "family.news.alerts", {
+            count: alerts.unread,
+          }),
+        },
+      ]
+    : [];
 
   const toRead: { id: string; text: string; href?: Route }[] = [];
   /** Answered already, or about a family that this person has left. Nothing to say. */
@@ -165,7 +219,9 @@ function News({
     refocus();
   }
 
-  if (toAnswer.length + toRead.length === 0) {
+  const others = [...toAnswer, ...toRead];
+  const all = alerts.urgent ? [...newAlerts, ...others] : [...others, ...newAlerts];
+  if (all.length === 0) {
     // The last one was read just now, and the keyboard goes on from here.
     return <section ref={area} />;
   }
@@ -186,14 +242,14 @@ function News({
         </Text>
       ) : null}
       <ul className="mt-2 space-y-2">
-        {[...toAnswer, ...toRead].map(({ id, text, href }) => (
+        {all.map(({ id, text, href }) => (
           <li key={id}>
             <Card className="break-words">
               <Text>{text}</Text>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                 {href ? (
                   <Link href={href} className="inline-flex min-h-11 items-center underline">
-                    {t("en", "family.news.open")}
+                    {t("en", id === "alerts" ? "family.news.toInbox" : "family.news.open")}
                   </Link>
                 ) : null}
                 {toRead.some((one) => one.id === id) ? (

@@ -250,6 +250,7 @@ describe("a private note", () => {
     for (const path of [
       ...["/families", "/families/proposed", "/families/requests/mine", "/notices", "/blocks"],
       ...["/family/relationships", "/family/notes", "/family/alerts", "/family/alerts/inbox"],
+      ...["/family/alerts/unread"],
       ...["/family/grants", "/audit?limit=200", `/families/people/${them.userId}`],
     ]) {
       const { status, text } = await send(me, "get", path);

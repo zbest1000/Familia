@@ -157,6 +157,7 @@ describe("what someone said about blood", () => {
         "/family/grants",
         "/family/alerts",
         "/family/alerts/inbox",
+        "/family/alerts/unread",
         "/audit?limit=200",
         "/audit?limit=200&scope=by_me",
       ]) {

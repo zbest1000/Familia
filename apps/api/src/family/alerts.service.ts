@@ -274,6 +274,21 @@ export class AlertsService {
     );
   }
 
+  /**
+   * How many alerts of the inbox this person has not marked as read, and whether one of them is
+   * urgent. Nothing else about them, because it is asked for on every page.
+   */
+  async unread(meta: ReqMeta): Promise<{ unread: number; urgent: boolean }> {
+    return this.db.read(meta.actorUserId, async (tx) => {
+      // From the inbox itself, so that the two never differ.
+      const [found] = await tx.$queryRaw<{ unread: number; urgent: boolean }[]>`
+        SELECT count(*)::int AS unread, coalesce(bool_or(type = 'emergency'), false) AS urgent
+        FROM app.received_alerts(${ALERT_LIMITS.shownFromEach}::int)
+        WHERE state <> 'acknowledged'`;
+      return found ?? { unread: 0, urgent: false };
+    });
+  }
+
   // Looks up relationships, chooses message variant per recipient, renders text,
   // runs the genetic-language guard. Throws if no recipients are deliverable.
   private async planRecipients(tx: Prisma.TransactionClient, dto: CreateAlertDto, meta: ReqMeta) {

@@ -3,10 +3,13 @@
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
+import { useFamilyNews } from "@/lib/family-news";
+import { useInOrder } from "@/lib/in-order";
 import { LoadFailed } from "@/lib/load-failed";
+import { useOnReturn } from "@/lib/on-return";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { whyFailed } from "@/lib/why-failed";
@@ -27,16 +30,26 @@ export default function InboxPage() {
   const [said, setSaid] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
 
-  useEffect(() => void load(), []);
-
-  async function load() {
-    setFailed(false);
-    try {
-      setItems((await api.listAlertInbox()) as InboxItem[]);
-    } catch {
-      setFailed(true);
-    }
-  }
+  const { countAlerts } = useFamilyNews();
+  const ask = useInOrder();
+  /** `quietly`: what is shown stays if there is no answer. */
+  const load = useCallback(
+    async (quietly = false) => {
+      const isNewest = ask();
+      if (!quietly) setFailed(false);
+      try {
+        const found = (await api.listAlertInbox()) as InboxItem[];
+        if (!isNewest()) return;
+        setItems(found);
+        setFailed(false);
+      } catch {
+        if (!quietly && isNewest()) setFailed(true);
+      }
+    },
+    [ask],
+  );
+  useEffect(() => void load(), [load]);
+  useOnReturn(useCallback(() => void load(true), [load]));
 
   async function onRead(id: string) {
     setError(null);
@@ -49,7 +62,7 @@ export default function InboxPage() {
     }
     setSaid(t("en", "inbox.markedRead"));
     refocus();
-    await load();
+    await Promise.all([load(), countAlerts()]);
   }
 
   if (failed) {

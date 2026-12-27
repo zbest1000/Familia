@@ -224,6 +224,7 @@ const ROUTES: Record<string, Call> = {
   "GET /family/relationships": call("get", "/family/relationships"),
   "GET /family/alerts": call("get", "/family/alerts"),
   "GET /family/alerts/inbox": call("get", "/family/alerts/inbox"),
+  "GET /family/alerts/unread": call("get", "/family/alerts/unread"),
   "GET /family/grants": call("get", "/family/grants"),
   "GET /family/notes": call("get", "/family/notes"),
   "GET /families/proposed": call("get", "/families/proposed"),

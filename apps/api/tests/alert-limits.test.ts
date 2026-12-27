@@ -267,6 +267,46 @@ describe("the inbox", () => {
   });
 });
 
+describe("the number of unread alerts", () => {
+  const unread = (me: Person) => get(me, "/family/alerts/unread");
+
+  it("is that of the inbox, with nothing about what they say", async () => {
+    const [ada, ben, cem] = await family("Ada", "Ben", "Cem");
+    expect(await unread(ben)).toEqual({ unread: 0, urgent: false });
+    await alert(ada, [ben]).expect(201);
+    await alert(cem, [ben]).expect(201);
+    expect(await unread(ben)).toEqual({ unread: 2, urgent: false });
+    const { body: urgent } = await alert(ada, [ben], { type: "emergency" }).expect(201);
+    expect(await unread(ben)).toEqual({ unread: 3, urgent: true });
+    // Of nobody else.
+    for (const other of [ada, cem]) expect(await unread(other)).toMatchObject({ unread: 0 });
+
+    await send(ben, "post", `/family/alerts/${urgent.id}/ack`).expect(201);
+    expect(await unread(ben)).toEqual({ unread: 2, urgent: false });
+    for (const { alertId } of await get(ben, "/family/alerts/inbox")) {
+      await send(ben, "post", `/family/alerts/${alertId}/ack`).expect(201);
+    }
+    expect(await unread(ben)).toEqual({ unread: 0, urgent: false });
+  });
+
+  it("leaves out what the inbox leaves out", async () => {
+    const [ada, ben, cem] = await family("Ada", "Ben", "Cem");
+    await send(ben, "put", `/families/people/${ada.userId}/mute`, { muted: true }).expect(204);
+    await alert(ada, [ben], { type: "emergency" }).expect(201);
+    expect(await unread(ben)).toEqual({ unread: 0, urgent: false });
+    // What came before a block is still in the inbox, and counts until it is read.
+    const { body: before } = await alert(cem, [ben]).expect(201);
+    await block(ben, cem);
+    expect(await get(ben, "/family/alerts/inbox")).toHaveLength(1);
+    expect(await unread(ben)).toEqual({ unread: 1, urgent: false });
+    await send(ben, "post", `/family/alerts/${before.id}/ack`).expect(201);
+    expect(await unread(ben)).toEqual({ unread: 0, urgent: false });
+    // More than the inbox shows would never reach zero.
+    await earlier(ada, [cem], ALERT_LIMITS.shownFromEach + 5, 30);
+    expect((await unread(cem)).unread).toBe((await get(cem, "/family/alerts/inbox")).length);
+  });
+});
+
 describe("sending an alert again with the same draft", () => {
   it("answers as the first time, and sends nothing", async () => {
     const [ada, ben, cem] = await family("Ada", "Ben", "Cem");

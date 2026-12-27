@@ -187,3 +187,65 @@ test("coming back to a tab keeps what was being written", async ({ page, browser
   await expect(page.getByLabel("What is it about?")).toHaveValue("Checkup");
   for (const one of [...pages, cleo]) await one.close();
 });
+
+test("a new alert: told on Home and Family and in the bar, without what it is about", async ({
+  page,
+  browser,
+}) => {
+  const { pages } = await familyOf(page, browser, "Alerted", ["Ben"]);
+  const [ben] = pages as [Page];
+  const to = await idOf(ben);
+  const alertBen = (type: string, topic: string) =>
+    send(page, "POST", "family/alerts", { type, topic, recipientUserIds: [to] });
+  const count = (n: number) =>
+    ben.getByRole("navigation", { name: "Main" }).getByRole("link", { name: `Family ${n} new` });
+  // The notice that Ben was let in stays, so that there is something else in the list.
+  await ben.goto("/home");
+  await expect(news(ben)).toContainText("You're now in Alerted.");
+  await expect(count(1)).toBeVisible();
+
+  // Left open, and looked at again.
+  await away(ben, () => alertBen("general_health_update", "Zebra results"));
+  const lines = news(ben).getByRole("listitem");
+  await expect(lines).toHaveText([/You're now in Alerted\./, /^You have a new alert\./]);
+  await expect(count(2)).toBeVisible();
+
+  // An urgent one comes first, and only that shows it: someone else may see the screen.
+  await away(ben, () => alertBen("emergency", "Zebra attack"));
+  for (const path of ["/home", "/family"]) {
+    await ben.goto(path);
+    await expect(lines).toHaveText([/^You have 2 new alerts\./, /You're now in Alerted\./]);
+    await expect(count(3)).toBeVisible();
+    expect(await ben.locator("body").innerText()).not.toMatch(/zebra|urgent|emergency|Ada shared/i);
+  }
+
+  await lines.first().getByRole("link", { name: "Open your inbox" }).click();
+  await expect(ben.getByText("Marked as urgent")).toBeVisible();
+  const read = ben.getByRole("button", { name: "Mark as read" });
+  await expect(read).toHaveCount(2);
+  // The inbox too shows one that came meanwhile, and stays as it is without an answer.
+  await away(ben, () => alertBen("wellness_trend", "Third topic"));
+  await expect(ben.getByText("Third topic")).toBeVisible();
+  await ben.route("**/api/family/alerts/inbox", (route) => route.abort());
+  await away(ben, () => Promise.resolve());
+  await ben.waitForTimeout(500);
+  await expect(ben.getByText("Third topic")).toBeVisible();
+  await ben.unroute("**/api/family/alerts/inbox");
+
+  await expect(count(4)).toBeVisible();
+  for (const left of [2, 1, 0]) {
+    await read.first().click();
+    await expect(read).toHaveCount(left);
+    await expect(count(left + 1)).toBeVisible();
+  }
+  await ben.goto("/home");
+  await expect(lines).toHaveText([/You're now in Alerted\./]);
+
+  // Nothing of an alert from someone muted.
+  await send(ben, "PUT", `families/people/${await idOf(page)}/mute`, { muted: true });
+  await alertBen("emergency", "Unheard");
+  await ben.reload();
+  await expect(lines).toHaveText([/You're now in Alerted\./]);
+  await expect(count(1)).toBeVisible();
+  await ben.close();
+});

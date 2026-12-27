@@ -985,6 +985,11 @@ export class FamiliaClient {
     return this.http.get("family/alerts/inbox").json();
   }
 
+  /** How many alerts of the inbox are not marked as read, and whether one of them is urgent. */
+  async unreadAlerts(): Promise<{ unread: number; urgent: boolean }> {
+    return this.http.get("family/alerts/unread").json();
+  }
+
   async acknowledgeAlert(id: string): Promise<{ ok: true }> {
     return this.http.post(`family/alerts/${id}/ack`, { json: {} }).json();
   }
