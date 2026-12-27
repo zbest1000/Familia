@@ -20,7 +20,6 @@ vi.mock("../src/lib/api", () => ({
   },
   setSession: held.setSession,
   signOut: vi.fn(),
-  clearSession: vi.fn(),
 }));
 
 vi.mock("expo-constants", () => ({

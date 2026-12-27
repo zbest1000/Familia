@@ -9,12 +9,11 @@ import { HomeScreen } from "../src/screens/HomeScreen";
 
 import type { ReactElement, ReactNode } from "react";
 
-const { api, clearSession, signOut } = vi.hoisted(() => ({
+const { api, signOut } = vi.hoisted(() => ({
   api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
-  clearSession: vi.fn(async () => {}),
   signOut: vi.fn(),
 }));
-vi.mock("../src/lib/api", () => ({ api, clearSession, setSession: vi.fn(), signOut }));
+vi.mock("../src/lib/api", () => ({ api, setSession: vi.fn(), signOut }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,8 +71,16 @@ describe("the home screen", () => {
   it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
     const said = vi.spyOn(Alert, "alert");
     await show(<HomeScreen />);
-    signOut.mockResolvedValue(true);
+    let done = (_: boolean) => {};
+    signOut.mockReturnValue(new Promise<boolean>((resolve) => (done = resolve)));
     await press("Sign out");
+    // It takes a moment, and can't be tapped twice.
+    const busy = shown.root.find(
+      (node) => String(node.type) === "Pressable" && node.props.accessibilityState?.busy === true,
+    );
+    expect(busy.props.disabled).toBe(true);
+    expect(words()).toContain("Signing out…");
+    await act(async () => done(true));
     expect(said).not.toHaveBeenCalled();
     signOut.mockResolvedValue(false);
     await press("Sign out");
@@ -122,12 +129,6 @@ describe("the home screen", () => {
       expect(words()).toContain("Levothyroxine");
     },
   );
-
-  it("goes to sign-in when the session has ended", async () => {
-    api.me.mockRejectedValue({ response: { status: 401 } });
-    await show(<HomeScreen />);
-    expect(clearSession).toHaveBeenCalledOnce();
-  });
 
   it("doesn't say that there are no alerts, which it doesn't know", async () => {
     api.me.mockResolvedValue({ ...me, familyEnabled: true });

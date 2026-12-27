@@ -34,7 +34,7 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
   const asked = useRef(0);
   const known = useRef(0);
 
-  const check = useCallback(async () => {
+  const ask = useCallback(async () => {
     const mine = ++asked.current;
     try {
       const me = await whoIsSignedIn();
@@ -52,6 +52,16 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
     }
   }, []);
 
+  /** The newest question that has no answer yet. */
+  const running = useRef<Promise<string | null> | null>(null);
+  const check = useCallback(() => {
+    const mine = ask().finally(() => {
+      if (running.current === mine) running.current = null;
+    });
+    running.current = mine;
+    return mine;
+  }, [ask]);
+
   useEffect(() => {
     const forgetQuestions = () => {
       known.current = asked.current;
@@ -62,7 +72,9 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
       void check();
     });
     const front = AppState.addEventListener("change", (state) => {
-      if (state === "active") void check();
+      // They may finish on the website now, so a question from before is too old then.
+      if (state === "background") running.current = null;
+      if (state === "active" && !running.current) void check();
     });
     void check();
     return () => {

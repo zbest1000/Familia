@@ -244,6 +244,8 @@ export const en = {
   "phone.checkAgain": "Check again",
   "phone.stillNotReady": "This account isn't ready yet.",
   "phone.checkFailed": "We couldn't check your account. Try again in a moment.",
+  "phone.stillFailed": "We tried again, and it didn't work.",
+  "phone.signingOut": "Signing out…",
   "phone.notOpened": "That didn't open",
   "phone.noBrowser": "You can go to {address} in your browser.",
   "phone.noEmailApp": "You can write to {email} from your email app.",

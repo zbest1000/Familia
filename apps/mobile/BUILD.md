@@ -44,7 +44,7 @@ eas login
 
 # From apps/mobile/, link the project to an EAS project
 cd apps/mobile
-eas init
+EXPO_PUBLIC_ENV=development eas init
 # This populates extra.eas.projectId in app.json — commit it.
 ```
 
@@ -123,8 +123,12 @@ default in `app.json:extra.apiBaseUrl`. So:
 - `production` → `https://api.familia.example.com`
 
 `EXPO_PUBLIC_WEB_BASE_URL` is the address of the website in the same way.
-`EXPO_PUBLIC_SUPPORT_EMAIL` is where people write for help. Preview and production
-builds fail until `eas.json` has a real address there.
+`app-staging.familia.example.com` is only an example. `EXPO_PUBLIC_SUPPORT_EMAIL` is
+where people write for help. Preview and production builds fail until `eas.json` has
+a real address there, or if the website's address is not https.
+
+Every other `expo` or `eas` command also needs `EXPO_PUBLIC_ENV`, such as
+`EXPO_PUBLIC_ENV=development eas init`.
 
 Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
 (deploy/k8s/60-ingress.yaml) terminates.
