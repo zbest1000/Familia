@@ -130,6 +130,7 @@ describe("functions that run as the owner", () => {
       ["end_family_link", "familia_app"],
       ["family_link", "familia_app"],
       ["family_people", "familia_app"],
+      ["forget_names_of_former_members", "familia_system"],
       ["forget_upload", "familia_system"],
       ["give_up_on_document", "familia_system"],
       ["join_requests", "familia_app"],

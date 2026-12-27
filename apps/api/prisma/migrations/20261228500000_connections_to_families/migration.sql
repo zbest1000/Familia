@@ -416,12 +416,14 @@ BEGIN
   )
   SELECT me, user_id, seen."firstName", seen."lastName", timezone('UTC', now())
   FROM (SELECT) always LEFT JOIN (
-    SELECT p."firstName", p."lastName"
+    -- Today's name only while I can see it somewhere, or else the one that they left with.
+    SELECT p."firstName", p."lastName", p.state = 'member' AS today, p."joinedAt"
     FROM public."FamilyMember" mine CROSS JOIN LATERAL app.family_people(mine."familyId") p
     WHERE mine."userId" = me AND mine.state = 'member' AND p."userId" = block_person.user_id
     UNION ALL
-    SELECT u."firstName", u."lastName" FROM public."User" u
+    SELECT u."firstName", u."lastName", true, NULL FROM public."User" u
     WHERE u.id = block_person.user_id AND app.proposals_with(u.id) <> '{}'
+    ORDER BY today DESC, "joinedAt" DESC NULLS LAST
     LIMIT 1
   ) seen ON true
   ON CONFLICT DO NOTHING;

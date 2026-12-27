@@ -333,6 +333,11 @@ model FamilyMember {
   endedAt     DateTime?
   /// When they agreed to a proposed family. Null once it opens.
   agreedAt    DateTime?
+  /// What the others see of someone who left: the name from then, for 30 days.
+  leftFirstName String?
+  leftLastName  String?
+  /// From the form that they made this family with, so that sending it again makes no other.
+  draftId     String?   @db.Uuid
   /// From before that, if they left and came back.
   pastPeriods Unsupported("tsmultirange") @default(dbgenerated("'{}'::tsmultirange"))
 

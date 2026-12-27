@@ -25,6 +25,13 @@ CREATE TABLE "FamilyMember" (
   "joinedAt" TIMESTAMP(3),
   "pastPeriods" tsmultirange NOT NULL DEFAULT '{}'::tsmultirange,
   "endedAt" TIMESTAMP(3),
+  -- What they were called when they left. The others see this and never a later name, so that
+  -- nobody can follow someone who has gone. See app.forget_names_of_former_members().
+  "leftFirstName" TEXT,
+  "leftLastName" TEXT,
+  -- From the form that they made this family with, so that sending it again makes no other.
+  -- Here and not in "Family", as it stays theirs when someone else takes over.
+  "draftId" UUID,
 
   CONSTRAINT "FamilyMember_pkey" PRIMARY KEY ("id")
 );
@@ -395,19 +402,46 @@ $$;
 CREATE FUNCTION app.end_membership(family_id text, person text) RETURNS void
 LANGUAGE sql SET search_path = pg_catalog, pg_temp
 AS $$
-  UPDATE public."FamilyMember"
-  SET state = 'ended', "endedAt" = timezone('UTC', clock_timestamp())
-  WHERE "familyId" = family_id AND "userId" = person AND state <> 'ended';
+  UPDATE public."FamilyMember" m
+  SET state = 'ended', "endedAt" = timezone('UTC', clock_timestamp()),
+    -- Someone who was only proposed was never seen there.
+    "leftFirstName" = CASE WHEN m."joinedAt" IS NOT NULL THEN u."firstName" END,
+    "leftLastName" = CASE WHEN m."joinedAt" IS NOT NULL THEN u."lastName" END
+  FROM public."User" u
+  WHERE m."familyId" = family_id AND m."userId" = person AND m.state <> 'ended'
+    AND u.id = person;
   UPDATE public."FamilyHandover" SET state = 'ended'
   WHERE "familyId" = family_id AND "toUserId" = person AND state = 'offered';
 $$;
 
--- Closes a family that is locked, for everyone who is still in it.
+-- For the API's regular sweep (apps/api/src/sweep): nobody sees that someone left after 30 days,
+-- and then the name that they had goes too. Returns how many it deleted. Several servers can do
+-- this at once: each skips the rows that someone else is using.
+CREATE FUNCTION app.forget_names_of_former_members(max_rows integer) RETURNS integer
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH old AS MATERIALIZED (
+    SELECT m.id FROM public."FamilyMember" m
+    WHERE m."leftFirstName" IS NOT NULL
+      AND m."endedAt" <= timezone('UTC', now()) - interval '30 days'
+    LIMIT max_rows
+    FOR UPDATE SKIP LOCKED
+  ), forgotten AS (
+    UPDATE public."FamilyMember" m SET "leftFirstName" = NULL, "leftLastName" = NULL
+    FROM old WHERE m.id = old.id RETURNING 1
+  )
+  SELECT count(*)::int FROM forgotten;
+$$;
+
+-- Closes a family that is locked, for everyone who is still in it. Nobody can see who was in
+-- it after that, so no name of someone who left stays.
 CREATE FUNCTION app.end_family(family_id text) RETURNS void
 LANGUAGE sql SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT app.end_membership(family_id, m."userId") FROM public."FamilyMember" m
   WHERE m."familyId" = family_id AND m.state <> 'ended';
+  UPDATE public."FamilyMember" SET "leftFirstName" = NULL, "leftLastName" = NULL
+  WHERE "familyId" = family_id AND "leftFirstName" IS NOT NULL;
   UPDATE public."FamilyLink" SET "endedAt" = timezone('UTC', now())
   WHERE "familyId" = family_id AND "endedAt" IS NULL;
   UPDATE public."FamilyJoinRequest" SET state = 'ended', "decidedAt" = timezone('UTC', now())
@@ -553,7 +587,8 @@ AS $$
 $$;
 
 -- The other people in a family of mine, without those that a block hides. Those who are no
--- longer in it stay for 30 days, without an age, for whoever was in it with them.
+-- longer in it stay for 30 days, without an age, for whoever was in it with them, and by the
+-- name that they had when they left.
 --
 -- The creator decides who is in the family, so a block does not hide the creator and a
 -- member from each other, only their ages.
@@ -568,7 +603,9 @@ RETURNS TABLE (
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT u.id, u."firstName", u."lastName",
+  SELECT u.id,
+    CASE them.state WHEN 'member' THEN u."firstName" ELSE them."leftFirstName" END,
+    CASE them.state WHEN 'member' THEN u."lastName" ELSE them."leftLastName" END,
     CASE WHEN them.state = 'member' AND NOT block.exists
       THEN app.age_in_years(u."dateOfBirth", u.timezone) END,
     them.state, them."joinedAt"
@@ -587,6 +624,7 @@ AS $$
       WHEN 'ended' THEN
         NOT block.exists AND them."joinedAt" IS NOT NULL AND them."endedAt" > mine."joinedAt"
           AND them."endedAt" > timezone('UTC', now()) - interval '30 days'
+          AND them."leftFirstName" IS NOT NULL
       ELSE false
     END
   ORDER BY them."joinedAt", u.id;
@@ -851,7 +889,7 @@ BEGIN
   VALUES (gen_random_uuid()::text, request."familyId", person, 'member', utc_now)
   ON CONFLICT ("familyId", "userId") DO UPDATE
   SET state = 'member', "joinedAt" = utc_now, "endedAt" = NULL,
-    "pastPeriods" = app.member_periods(m);
+    "pastPeriods" = app.member_periods(m), "leftFirstName" = NULL, "leftLastName" = NULL;
   UPDATE public."FamilyJoinRequest" SET state = 'approved', "decidedAt" = utc_now
   WHERE id = request_id;
   PERFORM app.add_notice(person, 'joined', request."familyId");
@@ -1236,6 +1274,7 @@ REVOKE EXECUTE ON FUNCTION
   app.warn_blockers(text, text, text, text),
   app.blocked_someone_in(text, text),
   app.end_membership(text, text),
+  app.forget_names_of_former_members(integer),
   app.end_family(text),
   app.policy_version(),
   app.end_connections(text[], text[]),
@@ -1296,3 +1335,4 @@ GRANT EXECUTE ON FUNCTION
 TO familia_app;
 -- A link can be opened before signing in.
 GRANT EXECUTE ON FUNCTION app.preview_family(text) TO familia_system;
+GRANT EXECUTE ON FUNCTION app.forget_names_of_former_members(integer) TO familia_system;
