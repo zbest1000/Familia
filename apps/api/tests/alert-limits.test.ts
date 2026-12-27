@@ -139,6 +139,9 @@ describe("the limit on alerts", () => {
     });
     const wait = new Date(refused.body.nextAt).getTime() - Date.now();
     expect(Math.abs(wait - 4 * HOUR)).toBeLessThan(60_000);
+    // Nobody would be left, so it doesn't say to leave someone out.
+    const all = await alert(ada, [ben]).expect(409);
+    expect(all.body.message).toMatch(/^Everyone you chose .* in about 4 hours\.$/);
     // Nothing was sent, to nobody, and the others can still get it.
     expect(await get(cem, "/family/alerts/inbox")).toEqual([]);
     await alert(ada, [cem]).expect(201);
@@ -276,7 +279,8 @@ describe("sending an alert again with the same draft", () => {
     const log = await owner.auditEntry.count({ where: { targetUserId: ada.userId } });
 
     const again = await alert(ada, to, { draftId }).expect(201);
-    expect(again.body).toEqual(first.body);
+    expect(first.body.repeated).toBe(false);
+    expect(again.body).toEqual({ ...first.body, repeated: true });
     // Not changed either, whatever comes with it.
     const other = await alert(ada, [cem], { draftId, topic: "Other", type: "emergency" });
     expect(other.status).toBe(201);
@@ -293,7 +297,8 @@ describe("sending an alert again with the same draft", () => {
     const answers = await Promise.all(
       Array.from({ length: 8 }, () => alert(ada, [ben], { draftId }).expect(201)),
     );
-    expect(new Set(answers.map(({ body }) => JSON.stringify(body))).size).toBe(1);
+    expect(new Set(answers.map(({ body }) => body.id)).size).toBe(1);
+    expect(answers.filter(({ body }) => !body.repeated)).toHaveLength(1);
     expect(await get(ben, "/family/alerts/inbox")).toHaveLength(1);
     expect(jobs).toHaveBeenCalledTimes(1);
   });
@@ -302,11 +307,12 @@ describe("sending an alert again with the same draft", () => {
     const [ada, ben] = await family("Ada", "Ben");
     const draftId = randomUUID();
     const first = await alert(ada, [ben], { draftId }).expect(201);
+    const repeat = { ...first.body, repeated: true };
     await earlier(ada, [ben], ALERT_LIMITS.perSender.ordinary, 1);
     await alert(ada, [ben]).expect(409);
-    expect((await alert(ada, [ben], { draftId }).expect(201)).body).toEqual(first.body);
+    expect((await alert(ada, [ben], { draftId }).expect(201)).body).toEqual(repeat);
     await block(ben, ada);
-    expect((await alert(ada, [ben], { draftId }).expect(201)).body).toEqual(first.body);
+    expect((await alert(ada, [ben], { draftId }).expect(201)).body).toEqual(repeat);
   });
 
   it("is about one's own drafts only, and one that failed can be sent", async () => {

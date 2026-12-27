@@ -14,6 +14,7 @@ const heading = (page: Page, name: string) => page.getByRole("heading", { name, 
 const alert = (page: Page) => page.locator("main").getByRole("alert");
 const news = (page: Page) => page.getByRole("region", { name: "New in your families" });
 const topic = (page: Page) => page.getByLabel("What is it about?");
+const MINUTE = 60_000;
 const AGREE = "I agree that this family sees my name and age";
 const HIDDEN =
   "This name has hidden characters or line breaks in it. Type it in yourself instead of pasting it.";
@@ -34,15 +35,15 @@ const familiesOf = (page: Page) =>
     all.map(({ name }) => name).sort(),
   );
 
-async function createWithoutAnswer(page: Page, name: string) {
-  await page.goto("/family/new");
+async function createWithoutAnswer(page: Page, name: string, open = true) {
+  if (open) await page.goto("/family/new");
   await page.getByLabel("Name of the family").fill(name);
   await settled(page);
   await page.getByLabel(AGREE).check();
   await page.route("**/api/families", loseAnswer);
   await button(page, "Create the family").click();
   await expect(alert(page)).toHaveText(
-    "We don't know if your family was created. You can try again: with the same name, you won't get a second one.",
+    "We don't know if your family was created. Look under Family first, before you try again.",
   );
   await page.unroute("**/api/families");
 }
@@ -61,6 +62,33 @@ test("creating a family again after a lost answer makes no second one", async ({
   await press(page, "Create the family");
   await expect(heading(page, "Thrice")).toBeVisible();
   expect(await familiesOf(page)).toEqual(["Once", "Thrice", "Twice"]);
+
+  // Another one that worked in between doesn't make the first one new.
+  await page.goto("/family");
+  await page.getByRole("link", { name: "Create a family" }).click();
+  await createWithoutAnswer(page, "Alpha", false);
+  await page.getByLabel("Name of the family").fill("Beta");
+  await press(page, "Create the family");
+  await expect(heading(page, "Beta")).toBeVisible();
+  await page.getByRole("navigation").getByRole("link", { name: "Family", exact: true }).click();
+  await page.getByRole("link", { name: "Create a family" }).click();
+  await page.getByLabel("Name of the family").fill("Alpha");
+  await settled(page);
+  await page.getByLabel(AGREE).check();
+  await press(page, "Create the family");
+  await expect(heading(page, "Alpha")).toBeVisible();
+  expect((await familiesOf(page)).filter((name) => name === "Alpha")).toHaveLength(1);
+});
+
+test("the same family name more than an hour later is another family", async ({ page }) => {
+  await signUp(page, "again-later@example.com");
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
+  await createWithoutAnswer(page, "Later");
+  await page.clock.setFixedTime(now + 61 * MINUTE);
+  await press(page, "Create the family");
+  await expect(heading(page, "Later")).toBeVisible();
+  expect(await familiesOf(page)).toEqual(["Later", "Later"]);
 });
 
 test("a family that was closed before the second try: says so, and the next one is new", async ({
@@ -80,6 +108,9 @@ test("a family that was closed before the second try: says so, and the next one 
 async function writeAlert(page: Page, kind: string, about: string, to = ["Grace"]) {
   await page.goto("/family");
   await button(page, "Send an alert").click();
+  await fillAlert(page, kind, about, to);
+}
+async function fillAlert(page: Page, kind: string, about: string, to = ["Grace"]) {
   await page.getByLabel("What kind of alert?").selectOption(kind);
   for (const name of to) await page.getByLabel(name).check();
   await topic(page).fill(about);
@@ -89,42 +120,73 @@ const topicsFor = (page: Page) =>
     all.map((one) => one.topic).sort(),
   );
 
-test("sending an alert again after a lost answer sends no second one", async ({
+const SENT = "Sent. It's in their inbox.";
+const ALREADY = /^This alert was already sent at \d{1,2}:\d{2}/;
+const ANEW = "Send it again as a new one";
+
+async function sendWithoutAnswer(page: Page) {
+  await page.route(/\/api\/family\/alerts$/, loseAnswer);
+  await button(page, "Send").click();
+  await expect(alert(page)).toHaveText(
+    "We don't know if your alert was sent. If you send it again now and change nothing, we'll say if it was already sent.",
+  );
+  await page.unroute(/\/api\/family\/alerts$/);
+}
+
+test("an alert again after a lost answer: says when it was sent, and can send a new one", async ({
   page,
   browser,
 }) => {
   const { pages } = await familyOf(page, browser, "Again alert", ["Grace"]);
   const [grace] = pages as [Page];
-  const sendWithoutAnswer = async () => {
-    await page.route(/\/api\/family\/alerts$/, loseAnswer);
-    await button(page, "Send").click();
-    await expect(alert(page)).toHaveText(
-      "We don't know if your alert was sent. You can send it again: if you change nothing, nobody gets it twice.",
-    );
-    await page.unroute(/\/api\/family\/alerts$/);
-  };
   await writeAlert(page, "Health update", "Knee");
-  await sendWithoutAnswer();
+  await sendWithoutAnswer(page);
   await button(page, "Send").click();
-  await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
+  await expect(page.getByText(ALREADY)).toBeFocused();
+  await expect(page.getByText(SENT)).toHaveCount(0);
   expect(await topicsFor(grace)).toEqual(["Knee"]);
+  await press(page, ANEW);
+  await expect(page.getByText(SENT)).toBeVisible();
+  await expect(button(page, ANEW)).toHaveCount(0);
+  expect(await topicsFor(grace)).toEqual(["Knee", "Knee"]);
 
   // What they changed must arrive, and not be taken for the first one.
   await writeAlert(page, "Health update", "Hip");
-  await sendWithoutAnswer();
+  await sendWithoutAnswer(page);
   await topic(page).fill("Hip, on Monday");
   await button(page, "Send").click();
-  await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
-  expect(await topicsFor(grace)).toEqual(["Hip", "Hip, on Monday", "Knee"]);
+  await expect(page.getByText(SENT)).toBeVisible();
+  expect(await topicsFor(grace)).toEqual(["Hip", "Hip, on Monday", "Knee", "Knee"]);
 
-  // The same words after Cancel are a new alert.
+  // Written anew after Cancel, they still hear of the first one.
   await writeAlert(page, "Health update", "Call me");
-  await sendWithoutAnswer();
+  await sendWithoutAnswer(page);
   await button(page, "Cancel").click();
-  await writeAlert(page, "Health update", "Call me");
+  await button(page, "Send an alert").click();
+  await fillAlert(page, "Health update", "Call me");
   await button(page, "Send").click();
-  await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
-  expect((await topicsFor(grace)).filter((one) => one === "Call me")).toHaveLength(2);
+  await expect(page.getByText(ALREADY)).toBeVisible();
+  expect((await topicsFor(grace)).filter((one) => one === "Call me")).toHaveLength(1);
+
+  // If the new one can't go, what they wrote is there again.
+  await page.route(/\/api\/family\/alerts$/, (route) => route.fulfill({ status: 500 }));
+  await press(page, ANEW);
+  await expect(alert(page)).toBeVisible();
+  await expect(topic(page)).toHaveValue("Call me");
+  await grace.close();
+});
+
+test("the same emergency ten minutes later is a new alert", async ({ page, browser }) => {
+  const { pages } = await familyOf(page, browser, "Again emergency", ["Grace"]);
+  const [grace] = pages as [Page];
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
+  await writeAlert(page, "Emergency", "Come now");
+  await sendWithoutAnswer(page);
+  await page.clock.setFixedTime(now + 11 * MINUTE);
+  await button(page, "Send").click();
+  await expect(page.getByText(SENT)).toBeVisible();
+  expect(await topicsFor(grace)).toEqual(["Come now", "Come now"]);
   await grace.close();
 });
 
@@ -133,7 +195,7 @@ test("too many alerts: says when the next one can go, whom it is about, and whom
   browser,
 }) => {
   const { pages } = await familyOf(page, browser, "Too many alerts", ["Grace", "Ben"]);
-  const grace = await idOf(pages[0] as Page);
+  const [grace, ben] = [await idOf(pages[0] as Page), await idOf(pages[1] as Page)];
   for (const [type, count] of [
     ["general_health_update", 5],
     ["emergency", 3],
@@ -165,7 +227,21 @@ test("too many alerts: says when the next one can go, whom it is about, and whom
   // Without them it goes.
   await page.getByLabel("Grace").uncheck();
   await button(page, "Send").click();
-  await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
+  await expect(page.getByText(SENT)).toBeVisible();
+
+  // If it is everyone they chose, leaving them out would leave nobody.
+  for (let i = 0; i < 2; i++) {
+    await send(page, "POST", "family/alerts", {
+      type: "emergency",
+      topic: `Ben ${i}`,
+      recipientUserIds: [ben],
+    });
+  }
+  await writeAlert(page, "Emergency", "Both", ["Grace", "Ben"]);
+  await button(page, "Send").click();
+  await expect(alert(page)).toContainText("Everyone you chose has had as many alerts");
+  await expect(alert(page)).toContainText(URGENT);
+  await expect(alert(page)).not.toContainText(/leave/);
   for (const one of pages) await one.close();
 });
 

@@ -68,6 +68,8 @@ type Sent = {
   sentAt: string | null;
   recipients: { recipientUserId: string }[];
   skipped: Skipped[];
+  /** It was sent by an earlier request with the same draft, and this one sent nothing. */
+  repeated: boolean;
 };
 
 const HOUR_MS = 3_600_000;
@@ -85,8 +87,8 @@ export class AlertsService {
   ) {}
 
   /**
-   * The same draft again gets the first answer, whatever has happened since, and changes
-   * nothing. 409 `too_many_alerts` says when the sender can send this one, and to whom not yet.
+   * The same draft again gets the first answer with `repeated`, whatever has happened since, and
+   * changes nothing. 409 `too_many_alerts` says when the sender can send this one, and to whom not yet.
    */
   async send(dto: CreateAlertDto, meta: ReqMeta): Promise<Sent> {
     const { sent, toNotify } = await this.db.run(
@@ -204,6 +206,7 @@ export class AlertsService {
           created,
           rendered.map((r) => r.rid),
           skipped,
+          false,
         );
         return { sent, toNotify };
       },
@@ -384,12 +387,14 @@ const answerFor = (
   alert: { id: string; state: string; sentAt: Date | null },
   recipientIds: string[],
   skipped: Skipped[],
+  repeated: boolean,
 ): Sent => ({
   id: alert.id,
   state: alert.state,
   sentAt: alert.sentAt?.toISOString() ?? null,
   recipients: recipientIds.map((recipientUserId) => ({ recipientUserId })),
   skipped,
+  repeated,
 });
 
 /** What became of this draft, if it was sent. */
@@ -411,7 +416,13 @@ async function sentBefore(
   const skipped = chosen
     .filter((rid) => !got.has(rid))
     .map((rid) => ({ rid, error: "no_relationship" as const }));
-  return answerFor(alert, inOrder, skipped);
+  return answerFor(alert, inOrder, skipped, true);
+}
+
+function tooManyFor(full: string[], chosen: string[]) {
+  if (full.length === 0) return "alert.tooMany";
+  // Without them nobody would be left.
+  return full.length === chosen.length ? "alert.tooManyToAll" : "alert.tooManyTo";
 }
 
 /** The database counts, also what recipients never see because they muted the sender. */
@@ -427,7 +438,7 @@ async function refuseTooMany(
   const when = t("en", hours === 1 ? "alert.when.hour" : "alert.when.hours", { hours });
   throw new ConflictException({
     error: "too_many_alerts",
-    message: t("en", limit.userIds.length > 0 ? "alert.tooManyTo" : "alert.tooMany", { when }),
+    message: t("en", tooManyFor(limit.userIds, recipientIds), { when }),
     nextAt: limit.nextAt.toISOString(),
     recipientUserIds: limit.userIds,
   });

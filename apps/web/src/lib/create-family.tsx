@@ -1,6 +1,6 @@
 "use client";
 
-import { t } from "@familia/copy";
+import { type CopyKey, t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { familyProblem } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
@@ -12,15 +12,22 @@ import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useNameAndAge } from "@/lib/name-and-age";
 import { useRefocus } from "@/lib/refocus";
-import { useSaving } from "@/lib/saving";
+import { MINUTE, useSaving } from "@/lib/saving";
 import { Settled } from "@/lib/settled";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 import { whyNoFamily } from "@/lib/why-no-family";
 
 const NAME = "family-name";
 
-/** Makes a family and its first link. `onCreated` gets the family's id. */
-export function CreateFamily({ onCreated }: { onCreated: (id: string) => void }) {
+/** Makes a family and its first link. */
+export function CreateFamily({
+  onCreated,
+  unsure = "family.new.unsure",
+}: {
+  onCreated: (id: string) => void;
+  /** What to do if no answer came. */
+  unsure?: CopyKey;
+}) {
   const [name, setName, forget] = useDraft("new-family", "");
   const { busy, begin, end, draftIdOfSame, endDraft, isHere, tell } = useSaving("new-family");
   const { agreed, box } = useNameAndAge(t("en", "family.new.whoSees"));
@@ -49,7 +56,7 @@ export function CreateFamily({ onCreated }: { onCreated: (id: string) => void })
     const wasOnline = navigator.onLine;
     try {
       const called = name.trim();
-      const { id } = await api.createFamily(called, accept, draftIdOfSame(called));
+      const { id } = await api.createFamily(called, accept, draftIdOfSame(called, 60 * MINUTE));
       made = true;
       // The family's page has a button for it, if this fails.
       await api.createFamilyLink(id).catch(() => null);
@@ -65,7 +72,7 @@ export function CreateFamily({ onCreated }: { onCreated: (id: string) => void })
         : whyNotSurelySaved(err, {
             wasOnline,
             failed: t("en", "family.new.failed"),
-            unsure: t("en", "family.new.unsure"),
+            unsure: t("en", unsure),
           });
       if (isHere()) {
         setError(why);

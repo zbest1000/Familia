@@ -748,8 +748,8 @@ export class FamiliaClient {
     disclosureMode?: "identified";
     personalNote?: string;
     /**
-     * A random UUID. With the same one again, the answer is that of the first time. Nothing is
-     * sent or changed, whatever else comes with it.
+     * A random UUID. With the same one again, the answer is that of the first time, with
+     * `repeated`. Nothing is sent or changed, whatever else comes with it.
      */
     draftId?: string;
   }): Promise<{
@@ -758,6 +758,8 @@ export class FamiliaClient {
     sentAt: string | null;
     recipients: Array<{ recipientUserId: string }>;
     skipped: Array<{ rid: string; error: string }>;
+    /** This request sent nothing: the alert was already sent, at `sentAt`. */
+    repeated: boolean;
   }> {
     return this.http.post("family/alerts", { json: input }).json();
   }

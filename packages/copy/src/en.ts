@@ -613,7 +613,9 @@ export const en = {
   "family.new.create": "Create the family",
   "family.new.failed": "We couldn't create the family. Try again.",
   "family.new.unsure":
-    "We don't know if your family was created. You can try again: with the same name, you won't get a second one.",
+    "We don't know if your family was created. Look under Family first, before you try again.",
+  "family.setup.unsure":
+    "We don't know if your family was created. If it was, you'll find it under Family once you're done here.",
   "left.family.created": "Your family is created.",
 
   // The step after signing up
@@ -924,7 +926,9 @@ export const en = {
     "We didn't send it. The people you chose can't get your alerts any more.",
   "family.alert.failed": "We couldn't send the alert. Try again.",
   "family.alert.unsure":
-    "We don't know if your alert was sent. You can send it again: if you change nothing, nobody gets it twice.",
+    "We don't know if your alert was sent. If you send it again now and change nothing, we'll say if it was already sent.",
+  "family.alert.alreadySent": "This alert was already sent at {time}.",
+  "family.alert.sendAnew": "Send it again as a new one",
   // After the text about too many alerts
   "family.alert.leaveOut": "To send it now, leave out: {names}.",
   "family.alert.phoneInstead":
@@ -934,6 +938,8 @@ export const en = {
     "You've sent as many alerts of this kind as you can for now. You can send this one {when}.",
   "alert.tooManyTo":
     "Someone you chose has had as many alerts of this kind from you as they can get for now. You can send this one {when}, or leave them out.",
+  "alert.tooManyToAll":
+    "Everyone you chose has had as many alerts of this kind from you as they can get for now. You can send this one {when}.",
   "alert.when.hour": "in about 1 hour",
   "alert.when.hours": "in about {hours} hours",
   "alertKind.general_health_update": "Health update",

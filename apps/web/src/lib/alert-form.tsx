@@ -13,12 +13,16 @@ import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/
 import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
-import { useSaving } from "@/lib/saving";
+import { MINUTE, useSaving } from "@/lib/saving";
+import { Settled } from "@/lib/settled";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 
 const KINDS = ["general_health_update", "hereditary_risk", "wellness_trend", "emergency"] as const;
 type Draft = { kind: (typeof KINDS)[number] | ""; topic: string; to: string[] };
 const NOTHING: Draft = { kind: "", topic: "", to: [] };
+
+const timeOf = (time: string | null) =>
+  new Date(time ?? Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** Writes one alert to people from this person's families. Nobody is chosen in advance. */
 export function AlertForm({
@@ -30,16 +34,20 @@ export function AlertForm({
   onChanged: () => void;
 }) {
   const [draft, setDraft, forget] = useDraft<Draft>("alert", NOTHING);
-  const { busy, begin, end, draftIdOfSame, endDraft, isHere, tell } = useSaving("alert");
+  const { busy, begin, end, draftIdOfSame, isHere, tell } = useSaving("alert");
   const [opened, setOpened] = useState(false);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  /** What the API had already sent. They may mean a new one with the same words. */
+  const [repeated, setRepeated] = useState<Draft | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
   const isOpen = opened || busy || draft !== NOTHING;
   // Someone may have left since they were chosen.
-  const to = draft.to.filter((id) => people.some(({ userId }) => userId === id));
+  const stillHere = (ids: string[]) =>
+    ids.filter((id) => people.some(({ userId }) => userId === id));
+  const to = stillHere(draft.to);
 
   function edit(some: Partial<Draft>) {
     setDraft({ ...draft, ...some });
@@ -69,31 +77,45 @@ export function AlertForm({
     const found = missing();
     setProblem(found);
     if (found) return goToProblem(found);
+    await send(draft);
+  }
+
+  async function send(draft: Draft) {
+    const to = stillHere(draft.to);
     if (!draft.kind || !begin()) return;
     const opener = document.activeElement;
     let sent = false;
     const wasOnline = navigator.onLine;
     try {
-      const { recipients, skipped } = await api.sendAlert({
+      const { recipients, skipped, repeated, sentAt } = await api.sendAlert({
         type: draft.kind,
         topic: draft.topic.trim(),
         recipientUserIds: to,
         disclosureMode: "identified",
         // Going by whom they chose: someone who has left since doesn't make it another alert.
-        draftId: draftIdOfSame({ ...draft, topic: draft.topic.trim(), to: [...draft.to].sort() }),
+        // Not for long, or a new emergency in the same words would never be sent.
+        draftId: draftIdOfSame(
+          { ...draft, topic: draft.topic.trim(), to: [...draft.to].sort() },
+          10 * MINUTE,
+        ),
       });
       sent = true;
       forget();
-      const done =
-        skipped.length > 0
-          ? t("en", "family.alert.sentToSome", {
-              count: recipients.length,
-              all: recipients.length + skipped.length,
-            })
-          : t("en", "family.alert.sent");
+      const toSome =
+        skipped.length > 0 &&
+        t("en", "family.alert.sentToSome", {
+          count: recipients.length,
+          all: recipients.length + skipped.length,
+        });
+      const done = repeated
+        ? [t("en", "family.alert.alreadySent", { time: timeOf(sentAt) }), toSome]
+            .filter(Boolean)
+            .join(" ")
+        : toSome || t("en", "family.alert.sent");
       if (!isHere()) tell({ text: done });
       setOpened(false);
       setSaid(done);
+      setRepeated(repeated ? draft : null);
       refocus();
       if (skipped.length > 0) onChanged();
     } catch (err) {
@@ -115,13 +137,23 @@ export function AlertForm({
       }
       const full = people.filter(({ userId }) => limit?.recipientUserIds.includes(userId));
       const names = full.map(fullName).join(", ");
-      const isClear = full.length === 0 || to.length === 1;
+      // Without all of them nobody would be left.
+      const isClear = full.length === 0 || full.length === to.length;
       setError(isClear ? why : `${why} ${t("en", "family.alert.leaveOut", { names })}`);
       refocus(opener);
       if (isForbidden(err)) onChanged();
     } finally {
       end(sent);
     }
+  }
+
+  function onSendAnew() {
+    if (!repeated) return;
+    setSaid(null);
+    setRepeated(null);
+    // Back in the form, where it is still there if it can't be sent.
+    setDraft(repeated);
+    void send(repeated);
   }
 
   if (people.length === 0) {
@@ -141,10 +173,19 @@ export function AlertForm({
     return (
       <div ref={area} className="flex flex-col items-start gap-3">
         <Said className="">{said}</Said>
+        {repeated ? (
+          // Where Send was a moment ago.
+          <Settled>
+            <button type="button" onClick={onSendAnew} className={SECOND_BUTTON}>
+              {t("en", "family.alert.sendAnew")}
+            </button>
+          </Settled>
+        ) : null}
         <button
           type="button"
           onClick={() => {
             setSaid(null);
+            setRepeated(null);
             setOpened(true);
             refocus();
           }}
@@ -233,7 +274,6 @@ export function AlertForm({
               type="button"
               onClick={() => {
                 forget();
-                endDraft();
                 setOpened(false);
                 setProblem(null);
                 setError(null);
