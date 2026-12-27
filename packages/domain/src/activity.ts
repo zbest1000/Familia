@@ -51,6 +51,10 @@ const BY_TYPE = {
   "family.handover_offered": "familyHandoverOffered",
   "family.handover_accepted": "familyHandoverAccepted",
   "family.handover_declined": "familyHandoverDeclined",
+  "family.relationship_changed": "familyRelationshipChanged",
+  "family.alerts_setting_changed": "familyAlertsSettingChanged",
+  "family.person_blocked": "familyBlocked",
+  "family.person_unblocked": "familyUnblocked",
 
   "alert.created": "alertWritten",
   "alert.previewed": "alertPreviewed",

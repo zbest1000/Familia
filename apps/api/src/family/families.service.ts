@@ -154,14 +154,25 @@ export class FamiliesService {
     });
   }
 
-  /** What a link opens, for whoever has it. */
-  async previewFamily(token: string): Promise<FamilyPreview> {
-    const [family] = await this.db.read(
-      SIGNED_OUT,
-      (tx) => tx.$queryRaw<FamilyPreview[]>`SELECT * FROM app.preview_family(${sha256(token)})`,
-    );
-    if (!family) throw linkNotWorking();
-    return family;
+  /**
+   * What a link opens, for whoever has it. Someone who is signed in is also told whether they
+   * blocked anyone in the family. Nobody is told that they are blocked themselves.
+   */
+  async previewFamily(
+    token: string,
+    userId?: string,
+  ): Promise<FamilyPreview & { someoneYouBlocked?: boolean }> {
+    const hash = sha256(token);
+    return this.db.read(userId ?? SIGNED_OUT, async (tx) => {
+      const [family] = await tx.$queryRaw<FamilyPreview[]>`
+        SELECT * FROM app.preview_family(${hash})`;
+      if (!family) throw linkNotWorking();
+      if (!userId) return family;
+      return {
+        ...family,
+        someoneYouBlocked: await call<boolean>(tx, Prisma.sql`app.blocked_in(${hash})`),
+      };
+    });
   }
 
   // ─── Requests to join ───────────────────────────────────────────────────
@@ -361,7 +372,7 @@ export class FamiliesService {
 }
 
 /** The answer of a function that returns one value. */
-async function call<T>(tx: Tx, fn: Prisma.Sql): Promise<T> {
+async function call<T>(tx: Pick<ReadTx, "$queryRaw">, fn: Prisma.Sql): Promise<T> {
   const [row] = await tx.$queryRaw<{ value: T }[]>`SELECT ${fn} AS value`;
   if (!row) throw new Error("a function returned no row");
   return row.value;

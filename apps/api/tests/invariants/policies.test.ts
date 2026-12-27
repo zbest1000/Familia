@@ -31,7 +31,7 @@ const POLICIES = [
     "INSERT",
     "familia_app",
     "-",
-    '((EXISTS ( SELECT 1 FROM "Alert" a WHERE (a.id = "AlertRecipient"."alertId"))) AND ("recipientUserId" IN ( SELECT relatives.id FROM app.relatives() relatives(id, "firstName", "lastName"))))',
+    '((EXISTS ( SELECT 1 FROM "Alert" a WHERE (a.id = "AlertRecipient"."alertId"))) AND ("recipientUserId" IN ( SELECT connected_people."userId" FROM app.connected_people() connected_people("userId", "firstName", "lastName", age))))',
   ],
   [
     "AlertRecipient",
@@ -118,7 +118,7 @@ const POLICIES = [
     "family_relationship_self",
     "SELECT",
     "familia_app",
-    '("userId" = app.current_user_id())',
+    '(("userId" = app.current_user_id()) AND (id IN ( SELECT app.my_relationships() AS my_relationships)))',
     "-",
   ],
   ["Immunization", "immunization_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],

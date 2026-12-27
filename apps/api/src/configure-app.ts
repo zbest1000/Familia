@@ -26,7 +26,7 @@ export function configureApp(app: INestApplication): void {
   app.useGlobalPipes(new StorableTextPipe());
   app.enableCors({
     origin: webOrigins(config),
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
     credentials: false,
     maxAge: 600,

@@ -56,19 +56,21 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "A court can order us to hand over your data.",
     ],
   },
-  // Blocking someone is not in the app yet, so the text does not mention it. Whoever adds it
-  // says here what a block hides and what it can't (section 6.3 of the design of step 2).
   family_name_age: {
-    version: "2026-12-27",
+    version: "2026-12-27-2",
     draft: true,
     asksAgain: true,
     title: "Your name and age in a family",
     body: [
-      "If you create or join a family, its members see your name and your age in years. So do people who join later.",
-      "If you ask to join, the person who manages the family sees your name and age before they decide. That is the person who created it, or a member who took over from them.",
+      "If you create or join a family, its members see your name and your age in years. So do people who join later. Blocking is the exception, and it's explained below.",
+      "If you ask to join, the person who manages the family sees your name and age before they decide. That is the person who created it, or a member who took over from them. If one of you has blocked the other, they see only your name.",
       "If you manage a family, anyone who has its link can see your first name, the family's name and the number of members, without signing in.",
       "Members don't see your birth date, email address, country, health records or other families.",
       "If you change your name or birth date, the family sees your new name or age.",
+      "You can say how you're related to each member. Only that person can see it. If you also say whether you're related by blood, we don't show them that. You can turn off alerts from someone, and we don't tell them. When you no longer share a family, we delete all of this.",
+      "You can block a person you are or were in a family with. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
+      "But if one of you manages the family, you still see each other's name there, just not the age. A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
+      "Blocking can't hide everything. Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
       "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
       "After that, nobody in the family sees your name there any more. We still keep that you were in it.",
       "You can withdraw this agreement in the app at any time. You then leave all your families, and your requests to join end. The others still see your name for 30 days. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.",
@@ -80,7 +82,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 const EARLIER: Record<ConsentKind, Version[]> = {
   terms: [],
   health_data: [],
-  family_name_age: [{ version: "2026-12-26", asksAgain: true }],
+  family_name_age: [
+    { version: "2026-12-26", asksAgain: true },
+    { version: "2026-12-27", asksAgain: true },
+  ],
 };
 
 /** All versions of each text, oldest first. The last one is in LEGAL. */

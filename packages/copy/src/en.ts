@@ -452,6 +452,7 @@ export const en = {
   "relationship.care_recipient": "Person I care for",
   "relationship.custom": "Other",
   "relationship.not_said": "Rather not say",
+  "relationship.not_sure": "Not sure",
 
   // An invite, for the person who gets the link
   "invite.title": "Invite",
@@ -639,6 +640,10 @@ export const en = {
   "activity.familyHandoverOffered": "You asked someone to take over your family.",
   "activity.familyHandoverAccepted": "You took over a family.",
   "activity.familyHandoverDeclined": "You chose not to take over a family.",
+  "activity.familyRelationshipChanged": "You changed how someone in your family is related to you.",
+  "activity.familyAlertsSettingChanged": "You changed whether you get alerts from someone.",
+  "activity.familyBlocked": "You blocked someone.",
+  "activity.familyUnblocked": "You unblocked someone.",
   "activity.alertWritten": "A family alert was written.",
   "activity.alertPreviewed": "A family alert was checked before sending.",
   "activity.alertApproved": "A family alert was approved for sending.",

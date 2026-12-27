@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { UserDbService } from "../../src/common/user-db.service";
 import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "../support/db";
+import { shareFamily } from "../support/families";
 
 type Tx = Prisma.TransactionClient;
 
@@ -113,7 +114,9 @@ describe("functions that run as the owner", () => {
       ["acknowledge_alert", "familia_app"],
       ["address_for_request", "familia_app"],
       ["agreed_blood_relatives", "familia_app"],
+      ["alert_recipients", "familia_app"],
       ["answer_offer", "familia_app"],
+      ["answers_with", "familia_app"],
       ["ask_to_join", "familia_app"],
       ["audit_trail", "familia_app"],
       ["block_person", "familia_app"],
@@ -141,6 +144,7 @@ describe("functions that run as the owner", () => {
       ["my_family_of_link", "familia_app"],
       ["my_join_requests", "familia_app"],
       ["my_offers", "familia_app"],
+      ["my_relationships", "familia_app"],
       ["offer_family", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
       ["ready_recipients", "familia_app"],
@@ -151,6 +155,8 @@ describe("functions that run as the owner", () => {
       ["requeue_document", "familia_system"],
       ["restrict_my_account", "familia_app"],
       ["set_family_link", "familia_app"],
+      ["set_muted", "familia_app"],
+      ["set_relationship", "familia_app"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
       ["withdraw_consent", "familia_app"],
@@ -770,7 +776,8 @@ describe("alerts", () => {
     expect(await recipients(stranger)).toBe(0);
   });
 
-  it("can be sent to my own relatives only", async () => {
+  it("can be sent only to someone I share a family with, without a block", async () => {
+    await shareFamily(owner, me, relative);
     const send = (recipient: string) =>
       as(me, async (tx) => {
         const alert = await tx.alert.create({ data: alertData(me) });
@@ -778,6 +785,8 @@ describe("alerts", () => {
       });
     await send(relative);
     await expect(send(stranger)).rejects.toThrow(REFUSED);
+    await owner.personBlock.create({ data: { blockerId: relative, blockedId: me } });
+    await expect(send(relative)).rejects.toThrow(REFUSED);
   });
 
   it("cannot be joined or redirected by someone who wants to read them", async () => {
@@ -825,8 +834,10 @@ it("does not let someone make themselves co-manager of another profile", async (
 });
 
 describe("alerts", () => {
-  it("cannot be put in the inbox of someone who has no connection on their side", async () => {
+  it("cannot be put in the inbox of someone who is connected only by an old invite", async () => {
     await relate(me, stranger);
+    await relate(stranger, me);
+    await shareFamily(owner, me, relative);
     const send = (to: string) =>
       as(me, async (tx) => {
         const { id } = await tx.alert.create({ data: alertData(me) });

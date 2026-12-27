@@ -14,7 +14,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/audit`                                           | the person's activity log                                                   |
 | `/wearables/*`                                     | wearable samples. No app sends any yet.                                     |
 | `/family/*`                                        | invites, relatives, alerts. Not with `FAMILY_ENABLED=0`.                    |
-| `/families/*`, `/notices`                          | families, joining by link, news about them. Likewise.                       |
+| `/families/*`, `/blocks`, `/notices`               | families, their people, blocks, news about them. Likewise.                  |
 | `/health/live`, `/health/ready`, `/health/startup` | checks for the platform                                                     |
 
 Not built: export or deletion of all data, push notifications, FHIR import and export.
@@ -58,6 +58,8 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A signed-in user: `UserDbService`, the only way to query. `run(userId, (tx) => …)` saves: it holds the account's state until the end of the transaction, and refuses with 403 `account_not_ready` if the person has withdrawn or was restricted since the request started. `read` only reads, without a lock. It can add audit entries, and the database refuses raw SQL in it that saves something. If raw SQL in it fails, so does the whole `read`, also if you catch the error, because its audit entries are gone. `runForAnyAccount` checks nothing, for an account that is not ready; `tests/account-state.test.ts` lists its uses. Row-level security limits each query to that user's rows, and no user means no rows.
 - Steps that involve another person's rows, such as accepting an invite or reading a relative's name: a function in the `app` schema (`SELECT … FROM app.relatives()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
 - Families: only through the functions in `prisma/migrations/20261228200010_families`. They decide what one person learns about another, and refuse with the same answer whatever the reason. They write the audit entries for the grants they revoke, so the caller writes none.
+- How two people are related, muting and blocks: only through `app.set_relationship`, `app.set_muted`, `app.block_person` and `app.unblock_person`. The other person gets the type of relationship and nothing else. A mute, a block and an answer about blood must not show in any answer, error, count, log or notice that they get. `tests/blocks.test.ts` compares all that each person gets with and without a block, and fails for a family route that is not in its list.
+- Alerts go only to people from `app.alert_recipients()`. The API knows there who muted the sender: such an alert is saved as `muted`, and the recipient never sees it. The sender's answer, list and log are as for any other.
 - Locks last until the transaction ends, and everyone takes them in this order. Otherwise two transactions can wait for each other, and Postgres ends one with an error.
   1. The person's own row in `User`. `run` locks it before `fn` starts, so that the account stays ready. Withdrawing and restricting take a stronger lock on it, in `runForAnyAccount`. No transaction locks another person's row.
   2. One person's families (`app.lock_person`).

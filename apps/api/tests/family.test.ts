@@ -6,11 +6,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { UserDbService } from "../src/common/user-db.service";
 import { AlertsService } from "../src/family/alerts.service";
-import { FamilyService } from "../src/family/family.service";
+import { FamiliesService } from "../src/family/families.service";
 import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
+import { shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -35,6 +36,7 @@ beforeAll(async () => {
       { userId: relative.userId, relatedUserId: sender.userId, type: "cousin" },
     ],
   });
+  await shareFamily(owner, sender.userId, relative.userId);
 });
 
 beforeEach(() => {
@@ -140,6 +142,7 @@ describe("a push message about an alert", () => {
         { userId: third.userId, relatedUserId: sender.userId, type: "cousin" },
       ],
     });
+    await shareFamily(owner, sender.userId, third.userId);
   });
 
   const withdraw = (user: TestUser) =>
@@ -332,7 +335,7 @@ it("does not tell the sender an invite was answered when it had just expired", a
   expect(answer.message).toBe("this invite is no longer open");
 });
 
-describe("an alert while the other person removes the sender", () => {
+describe("an alert while the other person leaves the family", () => {
   const alertTo = (from: TestUser, to: TestUser) =>
     as(from, "post", "/family/alerts").send({
       type: "general_health_update",
@@ -341,16 +344,16 @@ describe("an alert while the other person removes the sender", () => {
     });
   const refusal = ({ userId }: TestUser) =>
     `no deliverable recipients (skipped: ${userId}:no_relationship)`;
+  const familyOf = async ({ userId }: TestUser) =>
+    (await owner.familyMember.findFirstOrThrow({ where: { userId } })).familyId;
 
   it("is refused as at any other time", async () => {
     const [one, two] = await pair("remove-first", ["cousin", "cousin"]);
-    const { id } = await owner.familyRelationship.findFirstOrThrow({
-      where: { userId: two.userId },
-    });
-    // Removed, but the change is not saved yet when the alert is sent.
+    const family = await familyOf(two);
+    // They left, but the change is not saved yet when the alert is sent.
     const { sent } = await owner.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.current_user_id', ${two.userId}, true)`;
-      await tx.$queryRaw`SELECT app.remove_family_relationship(${id}, 'cousin')`;
+      await tx.$queryRaw`SELECT app.leave_family(${family})`;
       const sent = alertTo(one, two).then((res) => res);
       await waitUntilBlocked(owner, 1);
       return { sent };
@@ -364,15 +367,13 @@ describe("an alert while the other person removes the sender", () => {
 
   it("is sent or refused, whichever comes first", async () => {
     // Without a limit on requests: what is tested here is the database.
-    const service = app.get(FamilyService, { strict: false });
+    const families = app.get(FamiliesService, { strict: false });
     const alerts = app.get(AlertsService, { strict: false });
     const dto = { type: "general_health_update", topic: "Zebrafever" } as const;
     const outcomes: string[] = [];
     for (let round = 0; round < 25; round++) {
       const [one, two] = await pair(`race-${round}`, ["cousin", "cousin"]);
-      const { id } = await owner.familyRelationship.findFirstOrThrow({
-        where: { userId: two.userId },
-      });
+      const family = await familyOf(two);
       const send = () =>
         alerts
           .send(
@@ -384,7 +385,7 @@ describe("an alert while the other person removes the sender", () => {
             (err: Error) => (err.message === refusal(two) ? "refused" : err.message),
           );
       const [, ...sent] = await Promise.all([
-        service.removeRelationship(id, { actorUserId: two.userId }),
+        families.leaveFamily(family, { userId: two.userId, clientIp: null }),
         send(),
         send(),
         send(),
@@ -396,11 +397,12 @@ describe("an alert while the other person removes the sender", () => {
   });
 });
 
-/** Two new people. With `types`, connected: what the second is to the first, and back. */
+/** Two new people. With `types`, in a family: what the second is to the first, and back. */
 async function pair(name: string, types?: [string, string], blood: [boolean?, boolean?] = []) {
   const one = await createUser(db, `${name}-one@example.com`);
   const two = await createUser(db, `${name}-two@example.com`);
   if (types) {
+    await shareFamily(owner, one.userId, two.userId);
     await owner.familyRelationship.createMany({
       data: [
         {
@@ -659,7 +661,7 @@ describe("the words of an alert", () => {
     expect((await send(one, two, { topic: "  " })).status).toBe(400);
   });
 
-  it("go only to someone connected on both sides, and otherwise say the same as to a stranger", async () => {
+  it("go only to someone in a family with the sender, and otherwise say the same as to a stranger", async () => {
     const [one, two] = await pair("half");
     const [, stranger] = await pair("half-stranger");
     // From before both had to agree. The other has nothing to remove.
@@ -713,6 +715,7 @@ describe("an anonymous alert", () => {
         { userId: spouse.userId, relatedUserId: userId, type: "spouse" },
       ],
     });
+    await shareFamily(owner, userId, spouse.userId);
     const add = vi
       .spyOn(app.get<Queue>(NOTIFIER_QUEUE_TOKEN, { strict: false }), "add")
       .mockResolvedValue({} as never);

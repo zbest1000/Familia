@@ -33,6 +33,10 @@ export const RelationshipType = z.enum([
 ]);
 export type RelationshipType = z.infer<typeof RelationshipType>;
 
+/** What someone answers about a person in their family. "not_sure" is not "not_said". */
+export const RelationshipAnswer = z.enum([...RelationshipType.options, "not_sure"]);
+export type RelationshipAnswer = z.infer<typeof RelationshipAnswer>;
+
 export const RelationshipVisibility = z.enum([
   "private", // Only the relator sees this edge
   "visible_to_family", // Other family members can see this edge
@@ -47,7 +51,8 @@ export const FamilyRelationship = z.object({
   // The connected person â€” either a real account or a ghost profile.
   relatedUserId: Uuid.nullable(),
   relatedProfileGhostId: Uuid.nullable(),
-  type: RelationshipType,
+  // Null if they only muted the person.
+  type: RelationshipAnswer.nullable(),
   // Whether there's a confirmed biological link, with confidence (0..1).
   // Drives hereditary alert routing â€” see docs/05 Â§6 and docs/13 Â§3.
   // Null if they did not say. Shown to nobody else.

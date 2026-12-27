@@ -223,11 +223,13 @@ model FamilyRelationship {
   relatedUserId          String?
   relatedUser            User?     @relation("RelatedUser", fields: [relatedUserId], references: [id], onDelete: SetNull)
   relatedProfileGhostId  String?
-  type                   String
+  /// Null if they only muted them.
+  type                   String?
   /// What `user` said. Null if they did not. Not for the related user.
   biologicalLink         Boolean?
   biologicalConfidence   Float     @default(0)
   visibility             String    @default("private")
+  /// `user` gets no alerts from the related user, who is never told.
   doNotAlert             Boolean   @default(false)
   deceased               Boolean   @default(false)
   deceasedAt             DateTime?
@@ -448,6 +450,8 @@ model AlertRecipient {
   deliveredAt           DateTime?
   openedAt              DateTime?
   acknowledgedAt        DateTime?
+  /// They had muted the sender, and never see this.
+  muted                 Boolean  @default(false)
 
   @@index([alertId])
   @@index([recipientUserId, state])

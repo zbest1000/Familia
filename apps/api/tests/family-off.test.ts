@@ -2,8 +2,6 @@
 // features exist, and nothing in the background runs for them.
 
 import { LEGAL } from "@familia/copy";
-import { RequestMethod } from "@nestjs/common";
-import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { ModulesContainer } from "@nestjs/core";
 import { PrismaClient } from "@prisma/client";
 import request, { type Response } from "supertest";
@@ -13,6 +11,7 @@ import { FamilyModule } from "../src/family/family.module";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { familyRoutes, shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -53,20 +52,9 @@ const hasFamily = (app: INestApplication) =>
   [...app.get(ModulesContainer).values()].some((module) => module.metatype === FamilyModule);
 
 /** Every route of the family module, so that a new one is tested too. */
-const CONTROLLERS = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, FamilyModule) as {
-  prototype: object;
-}[];
-const ROUTES = CONTROLLERS.flatMap((controller) => {
-  const base: string = Reflect.getMetadata(PATH_METADATA, controller);
-  return Object.getOwnPropertyNames(controller.prototype).flatMap((name) => {
-    const handler = Reflect.get(controller.prototype, name) as object;
-    const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
-    if (method === undefined) return [];
-    const path: string = Reflect.getMetadata(PATH_METADATA, handler);
-    const id = "0b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11";
-    const full = `/${base}/${path === "/" ? "" : path}`.replace(/\/$/, "").replace(/:\w+/g, id);
-    return [[RequestMethod[method] ?? "", full] as const];
-  });
+const ROUTES = familyRoutes().map((route) => {
+  const [method = "", path = ""] = route.split(" ");
+  return [method, path.replace(/:\w+/g, "0b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11")] as const;
 });
 
 /** All that a client can see of an answer, apart from the time and the path it asked for. */
@@ -77,7 +65,7 @@ function seen(res: Response, path: string) {
 
 function send(app: INestApplication, method: string, path: string, bearer?: string) {
   const req = request(app.getHttpServer())[
-    method.toLowerCase() as "get" | "post" | "delete" | "patch"
+    method.toLowerCase() as "get" | "post" | "put" | "patch" | "delete"
   ](path);
   return bearer ? req.set("Authorization", `Bearer ${bearer}`) : req;
 }
@@ -97,7 +85,7 @@ describe("the setting", () => {
 });
 
 it("answers every family route as it answers a route that does not exist", async () => {
-  expect(ROUTES.length).toBeGreaterThanOrEqual(32);
+  expect(ROUTES.length).toBeGreaterThanOrEqual(38);
   await withSetting("0", async (app) => {
     for (const bearer of [undefined, sender.bearer]) {
       for (const [method, path] of ROUTES) {
@@ -174,6 +162,7 @@ it("says in the activity log whether it was the person, and never who else", asy
 });
 
 it("keeps what is there, and shows it again when the setting is back on", async () => {
+  await shareFamily(owner, sender.userId, relative.userId);
   await owner.familyRelationship.create({
     data: { userId: sender.userId, relatedUserId: relative.userId, type: "cousin" },
   });

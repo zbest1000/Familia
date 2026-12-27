@@ -12,7 +12,9 @@ import {
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 
+import { AllowUnfinished } from "../account/allow-unfinished.decorator";
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
+import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { requestMeta } from "../common/request-meta";
 
 import {
@@ -25,7 +27,7 @@ import {
 } from "./dto";
 import { FamiliesService } from "./families.service";
 
-import type { RequestUser } from "../auth/auth.types";
+import type { AuthedRequest, RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
 
 const perMinute = (limit: number) => Throttle({ default: { ttl: 60_000, limit } });
@@ -33,11 +35,11 @@ const perMinute = (limit: number) => Throttle({ default: { ttl: 60_000, limit } 
 const LimitGuesses = () => perMinute(20);
 /** What reaches someone else, or makes something new. A family may share one address. */
 const LimitAsking = () => perMinute(10);
-const LimitChanges = () => perMinute(30);
+export const LimitChanges = () => perMinute(30);
 
-const Id = (name = "id") => Param(name, new ParseUUIDPipe());
+export const Id = (name = "id") => Param(name, new ParseUUIDPipe());
 
-const metaOf = (me: RequestUser, req: Request) => ({
+export const metaOf = (me: RequestUser, req: Request) => ({
   userId: me.userId,
   clientIp: requestMeta(req).ipAddress,
 });
@@ -47,11 +49,13 @@ export class FamiliesController {
   constructor(private readonly families: FamiliesService) {}
 
   /** Works before signing in. The token is in the body, as addresses end up in logs. */
+  @UseGuards(OptionalAuthGuard)
+  @AllowUnfinished()
   @LimitGuesses()
   @Post("preview")
   @HttpCode(200)
-  async previewFamily(@Body() body: unknown) {
-    return this.families.previewFamily(PreviewFamilyDto.parse(body).token);
+  async previewFamily(@Body() body: unknown, @Req() req: AuthedRequest) {
+    return this.families.previewFamily(PreviewFamilyDto.parse(body).token, req.user?.userId);
   }
 
   @UseGuards(AuthGuard)

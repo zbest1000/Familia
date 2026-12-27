@@ -186,9 +186,15 @@ describe("the texts", () => {
     expect(text("family_name_age")).toMatch(/withdraw.*others still see your name for 30 days/);
   });
 
-  it("promise no blocking, which the app does not have yet", () => {
-    for (const kind of Object.keys(LEGAL) as ConsentKind[]) {
-      expect(text(kind)).not.toMatch(/block/i);
-    }
+  it("say what a block does, and what it can't hide", () => {
+    expect(text("family_name_age")).toMatch(/can block a person.*We don't tell them/);
+    expect(text("family_name_age")).toMatch(/one of you manages the family.*still see.*name/);
+    expect(text("family_name_age")).toMatch(/can't hide everything.*mention.*number of people/);
+  });
+
+  it("say who sees how two people are related, and until when", () => {
+    expect(text("family_name_age")).toMatch(/related to each member\. Only that person can see it/);
+    expect(text("family_name_age")).toMatch(/related by blood, we don't show them that/);
+    expect(text("family_name_age")).toMatch(/no longer share a family, we delete all of this/);
   });
 });

@@ -10,6 +10,7 @@ import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -51,11 +52,12 @@ function as(user: TestUser, method: "get" | "post", path: string) {
     .set("X-Forwarded-For", address);
 }
 
-/** Two new people. With `types`, connected: what the second is to the first, and back. */
+/** Two new people in a family. With `types`: what the second is to the first, and back. */
 async function pair(name: string, types?: [string, string], blood: [boolean?, boolean?] = []) {
   address = `10.100.100.${100 + pairs++}`;
   const one = await createUser(db, `${name}-one@example.com`);
   const two = await createUser(db, `${name}-two@example.com`);
+  await shareFamily(owner, one.userId, two.userId);
   if (types) {
     await owner.familyRelationship.createMany({
       data: [

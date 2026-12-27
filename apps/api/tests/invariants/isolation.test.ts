@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UserDbService } from "../../src/common/user-db.service";
 import { createTestApp } from "../support/app";
 import { createTestDb, createUser, type TestDb } from "../support/db";
+import { shareFamily } from "../support/families";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -410,12 +411,12 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
   };
 }
 
-// Of those rows, what A can read. "B gives A" is the only one that is B's.
+// Of those rows, what A can read. "B gives A" is the only one that is B's. What A said about B
+// is missing, because of the blocks.
 const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
   Alert: ["from A"],
   AlertRecipient: ["from A"],
   ConsentGrant: ["A gives B", "B gives A"],
-  FamilyRelationship: ["A's side"],
   PersonBlock: ["A blocked B"],
 };
 
@@ -716,6 +717,12 @@ const F = ISOLATION_FIXTURES;
 /** The ID, or what goes in for each parameter of the route, and in the body. */
 type Target = string | { params: Record<string, string>; body?: object };
 
+const inMyFamily = async (u: TestUser) => {
+  const { userId } = await newUser();
+  await shareFamily(owner, u.userId, userId);
+  return { params: { userId } };
+};
+
 /** For every route that takes a record's ID: creates such a record for `owner`. */
 const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "DELETE /auth/sessions/:id": F.Session,
@@ -782,6 +789,20 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     return { params: { id }, body: { accept: true } };
   },
   "POST /notices/:id/seen": F.Notice,
+  "GET /families/people/:userId": inMyFamily,
+  "PUT /families/people/:userId/relationship": async (u) => ({
+    ...(await inMyFamily(u)),
+    body: { type: "cousin", biologicalLink: true },
+  }),
+  "PUT /families/people/:userId/mute": async (u) => ({
+    ...(await inMyFamily(u)),
+    body: { muted: true },
+  }),
+  "DELETE /blocks/:userId": async (u) => {
+    const them = await newUser();
+    await owner.personBlock.create({ data: { blockerId: u.userId, blockedId: them.userId } });
+    return { params: { userId: them.userId } };
+  },
 };
 
 // Open to whoever holds the secret link. See family.test.ts.
@@ -855,6 +876,13 @@ const QUERY_AND_BODY_ROUTES: Record<
     expect(await owner.familyHandover.count({ where: { toUserId: b.userId } })).toBe(0);
     return res;
   },
+  "PUT /families/people/:userId/relationship": NO_ID, // likewise
+  "PUT /families/people/:userId/mute": NO_ID, // likewise
+  "POST /blocks": async (a, b) => {
+    const res = await as(a, "post", "/blocks").send({ userId: b.userId }).expect(404);
+    expect(await owner.personBlock.count({ where: { blockedId: b.userId } })).toBe(0);
+    return res;
+  },
   "GET /health/check-ins": NO_ID,
   "POST /health/check-ins": NO_ID,
   "POST /health/conditions": NO_ID,
@@ -892,7 +920,7 @@ function routesWithQueryOrBody(): string[] {
   return routes;
 }
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 function as(user: TestUser, method: Method, path: string) {
   const http = request(app.getHttpServer());

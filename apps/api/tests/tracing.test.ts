@@ -13,6 +13,7 @@ import IORedis from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { shareFamily } from "./support/families";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
 import { DETAILS, FROM_PAGE } from "./support/sign-in";
 import { collectOutput, startNotifier, startWorker, stop } from "./support/worker";
@@ -233,6 +234,7 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     bearer: relative.bearer,
     body: {},
   });
+  await shareFamily(owner, userId, relative.userId);
   const alert = await send("POST", "/family/alerts", 201, {
     bearer,
     body: {

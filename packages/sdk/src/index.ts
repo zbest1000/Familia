@@ -12,6 +12,7 @@ import type {
   CountryCode,
   Medication,
   NoticeKind,
+  RelationshipAnswer,
   RelationshipType,
   User,
 } from "@familia/domain";
@@ -126,6 +127,28 @@ export type FamilyPerson = {
 export type JoinRequest = Omit<FamilyPerson, "userId" | "state"> & {
   id: string;
   iBlockedThem: boolean;
+};
+
+/** What this person and someone in their families say about each other. */
+export type FamilyAnswers = {
+  mine: {
+    type: RelationshipAnswer | null;
+    /** The other person never learns this. */
+    biologicalLink: boolean | null;
+  };
+  theirs: RelationshipAnswer | null;
+  /** What `mine` would be, going by `theirs`. Never saved unless the person confirms it. */
+  suggested: RelationshipAnswer | null;
+  /** This person gets no alerts from them. They are not told. */
+  muted: boolean;
+};
+
+export type BlockedPerson = {
+  userId: string;
+  /** As this person saw it when they blocked them, or null if they could not see it. */
+  firstName: string | null;
+  lastName: string | null;
+  blockedAt: string;
 };
 
 /** The address has a secret after the "#". Never log it or send it to a server. */
@@ -498,10 +521,13 @@ export class FamiliaClient {
     await this.http.delete(`families/${id}/link`);
   }
 
-  /** What a link opens. Works before signing in. */
-  async previewFamily(
-    token: string,
-  ): Promise<{ name: string; creatorFirstName: string; members: number }> {
+  /** What a link opens. Works before signing in, but then `someoneYouBlocked` is missing. */
+  async previewFamily(token: string): Promise<{
+    name: string;
+    creatorFirstName: string;
+    members: number;
+    someoneYouBlocked?: boolean;
+  }> {
     return this.http.post("families/preview", { json: { token } }).json();
   }
 
@@ -550,6 +576,41 @@ export class FamiliaClient {
 
   async closeFamily(id: string): Promise<void> {
     await this.http.delete(`families/${id}`);
+  }
+
+  /** 404, as for all of these, for someone who is in none of this person's families. */
+  async familyAnswers(userId: string): Promise<FamilyAnswers> {
+    return this.http.get(`families/people/${userId}`).json();
+  }
+
+  /**
+   * How they are related to this person. Null takes back all that was said. Leave out
+   * `biologicalLink` to keep it as it is.
+   */
+  async setRelationship(
+    userId: string,
+    answer: { type: RelationshipAnswer | null; biologicalLink?: boolean | null },
+  ): Promise<void> {
+    await this.http.put(`families/people/${userId}/relationship`, { json: answer });
+  }
+
+  /** Whether this person gets no alerts from them. */
+  async setMuted(userId: string, muted: boolean): Promise<void> {
+    await this.http.put(`families/people/${userId}/mute`, { json: { muted } });
+  }
+
+  // ---- Blocks ----
+  /** Also works for someone who has left. 404 for anyone who was in no family with them. */
+  async blockPerson(userId: string): Promise<void> {
+    await this.http.post("blocks", { json: { userId } });
+  }
+
+  async listBlocks(): Promise<BlockedPerson[]> {
+    return this.http.get("blocks").json();
+  }
+
+  async unblockPerson(userId: string): Promise<void> {
+    await this.http.delete(`blocks/${userId}`);
   }
 
   // ---- Notices ----
@@ -611,7 +672,7 @@ export class FamiliaClient {
   async listRelationships(): Promise<
     Array<{
       id: string;
-      type: RelationshipType;
+      type: RelationshipAnswer;
       /** What this person said themselves, or null. */
       biologicalLink: boolean | null;
       visibility: string;

@@ -52,6 +52,11 @@ export const AuditEventType = z.enum([
   "family.handover_offered",
   "family.handover_accepted",
   "family.handover_declined",
+  // Only in the log of whoever did it. The other person must not find out.
+  "family.relationship_changed",
+  "family.alerts_setting_changed",
+  "family.person_blocked",
+  "family.person_unblocked",
 
   "alert.created",
   "alert.previewed",

@@ -153,7 +153,7 @@ function servedRoutes(): string[] {
   );
 }
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 /** Without a body, and with an ID that is none: a pipe or a handler would answer 400. */
 function call(route: string, as: Credential) {

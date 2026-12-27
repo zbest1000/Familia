@@ -123,26 +123,33 @@ export class FamilyService {
 
   async listRelationships(meta: ReqMeta) {
     const [rows, relatives] = await this.db.read(meta.actorUserId, async (tx) => [
+      // Without a type, they only muted the person.
       await tx.familyRelationship.findMany({
-        where: { userId: meta.actorUserId },
+        where: { userId: meta.actorUserId, type: { not: null } },
         orderBy: { createdAt: "desc" },
       }),
-      await tx.$queryRaw<
-        { id: string; firstName: string; lastName: string | null }[]
-      >`SELECT * FROM app.relatives()`,
+      await tx.$queryRaw<{ id: string; firstName: string; lastName: string | null }[]>`
+        SELECT id, "firstName", "lastName" FROM app.relatives()
+        UNION
+        SELECT "userId", "firstName", "lastName" FROM app.connected_people()`,
     ]);
     const byId = new Map(relatives.map((relative) => [relative.id, relative]));
-    return rows.map((r) => ({
-      id: r.id,
-      type: r.type,
-      // What this person said themselves.
-      biologicalLink: r.biologicalLink,
-      visibility: r.visibility,
-      doNotAlert: r.doNotAlert,
-      deceased: r.deceased,
-      createdAt: r.createdAt,
-      relatedUser: byId.get(r.relatedUserId ?? "") ?? null,
-    }));
+    return rows.flatMap((r) => {
+      const relatedUser = byId.get(r.relatedUserId ?? "");
+      // Left out, as after someone left. A name that goes blank would tell of a block.
+      if (!relatedUser) return [];
+      return {
+        id: r.id,
+        type: r.type,
+        // What this person said themselves.
+        biologicalLink: r.biologicalLink,
+        visibility: r.visibility,
+        doNotAlert: r.doNotAlert,
+        deceased: r.deceased,
+        createdAt: r.createdAt,
+        relatedUser,
+      };
+    });
   }
 
   async listOutgoingGrants(meta: ReqMeta) {
@@ -174,7 +181,7 @@ export class FamilyService {
   async removeRelationship(relationshipId: string, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
       const rel = await tx.familyRelationship.findUnique({ where: { id: relationshipId } });
-      if (!rel) throw new NotFoundException();
+      if (!rel?.type) throw new NotFoundException();
       if (rel.userId !== meta.actorUserId) {
         throw new ForbiddenException("you can only remove your own relationships");
       }

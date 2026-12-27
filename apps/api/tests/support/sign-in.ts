@@ -33,7 +33,7 @@ export const pageOf = (cookie: string): Record<string, string> => {
   return person ? { [PERSON_HEADER]: person } : {};
 };
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 /** A phone's access token, or a browser's session cookie. */
 export type Credential = { bearer: string } | { cookie: string };
 type Headers = Record<string, string>;
