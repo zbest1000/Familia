@@ -102,11 +102,11 @@ export class FamiliesService {
   /** Replaces the link, if there is one, so that they can't come back with it. */
   async removeMember(id: string, person: string, meta: Meta): Promise<void> {
     await this.db.run(meta.userId, async (tx) => {
-      const link = await this.links.current(tx, id);
+      const hadLink = await this.links.exists(tx, id);
       if (!(await isDone(tx, Prisma.sql`app.remove_member(${id}, ${person})`))) throw notFound();
       // Not who: the log is shown, and names nobody else.
       await this.record(tx, "family.member_removed", id, meta);
-      if (link) await this.makeLink(tx, id, meta);
+      if (hadLink) await this.makeLink(tx, id, meta);
     });
   }
 
@@ -191,8 +191,7 @@ export class FamiliesService {
       if (waiting.some(({ id }) => id === said)) {
         return { state: "waiting" as const, requestId: said, notify: null };
       }
-      const notify = await this.creatorToEmail(tx, said, meta.userId);
-      await this.record(tx, "family.join_requested", said, meta, notify ? { emailed: true } : {});
+      const notify = await this.recordWithEmail(tx, "family.join_requested", said, meta);
       return { state: "waiting" as const, requestId: said, notify };
     });
     // Not awaited: the request stands, whatever becomes of the email.
@@ -237,8 +236,7 @@ export class FamiliesService {
       const answer = waits ? await call<string | null>(tx, decision) : null;
       let joined: string | null = null;
       if (answer === "approved") {
-        joined = await addressFor(tx, requestId);
-        await this.record(tx, "family.request_approved", requestId, meta);
+        joined = await this.recordWithEmail(tx, "family.request_approved", requestId, meta);
       } else if (answer === "declined") {
         await this.record(tx, "family.request_declined", requestId, meta);
       }
@@ -309,22 +307,31 @@ export class FamiliesService {
   }
 
   /**
-   * Who gets an email about my new request, or null if they had one about me in the last 24
-   * hours: asking and cancelling in turn must not flood anyone. A person has one request ID
-   * for each family, however often they ask, and the audit log keeps when we emailed.
+   * Records it, and returns who gets an email about it once this is saved. That is null if my
+   * last try to email about the same person and family is less than 24 hours old: asking and
+   * cancelling in turn, or joining and leaving, must not flood anyone. A person has one request
+   * ID for each family, however often they ask. My log keeps when we tried, whether or not
+   * the email arrived, and GET /audit leaves that out.
    */
-  private async creatorToEmail(tx: Tx, requestId: string, me: string): Promise<string | null> {
-    const emailed = await tx.auditEntry.count({
+  private async recordWithEmail(
+    tx: Tx,
+    eventType: "family.join_requested" | "family.request_approved",
+    requestId: string,
+    meta: Meta,
+  ): Promise<string | null> {
+    const tried = await tx.auditEntry.count({
       where: {
-        actorUserId: me,
-        targetUserId: me,
-        eventType: "family.join_requested" satisfies AuditEventType,
+        actorUserId: meta.userId,
+        targetUserId: meta.userId,
+        eventType,
         subjectId: requestId,
         createdAt: { gt: new Date(Date.now() - DAY_MS) },
-        metadata: { path: ["emailed"], equals: true },
+        metadata: { path: ["emailTried"], equals: true },
       },
     });
-    return emailed > 0 ? null : addressFor(tx, requestId);
+    const to = tried > 0 ? null : await addressFor(tx, requestId);
+    await this.record(tx, eventType, requestId, meta, to ? { emailTried: true } : {});
+    return to;
   }
 
   /** In my own log. The database writes the entries for sharing that a function ended. */

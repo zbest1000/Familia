@@ -10,6 +10,8 @@ import { PrismaClient } from "@prisma/client";
 import request, { type Response } from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AuditService } from "../src/audit/audit.service";
+
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
@@ -79,8 +81,8 @@ const send = (me: Person, method: Method, path: string, body?: object) =>
 const tokenOf = (res: Response) => (res.body.url as string).split("#")[1] ?? "";
 const newLink = async (me: Person, id: string) =>
   tokenOf(await send(me, "post", `/families/${id}/link`).expect(201));
-const preview = (token: string) => flow.send("post", "/families/preview").send({ token });
-const ask = (me: Person, token: string, accept: object = ACCEPT) =>
+const preview = (token: unknown) => flow.send("post", "/families/preview").send({ token });
+const ask = (me: Person, token: unknown, accept: object = ACCEPT) =>
   send(me, "post", "/families/requests", { token, accept });
 const answer = (me: Person, id: string, requestId: string, approve = true) =>
   send(me, "post", `/families/${id}/requests/${requestId}`, { approve });
@@ -258,6 +260,11 @@ describe("the link", () => {
     const dead = {
       wrong: "x".repeat(43),
       "not a token": "%",
+      empty: "",
+      missing: undefined,
+      "a number": 7,
+      "an object": { token: old.token },
+      "far too long": "x".repeat(50_000),
       old: old.token,
       replaced: replaced.token,
       ended: ended.token,
@@ -524,6 +531,63 @@ describe("the emails", () => {
     await emails(4);
   });
 
+  it("reach someone who was let in once a day for the same family", async () => {
+    const [ada, ben] = [await person("Ada"), await person("Ben")];
+    const { id, token } = await familyOf(ada, ben);
+    await emails(2);
+    for (let i = 0; i < 2; i++) {
+      await send(ben, "delete", `/families/${id}/me`).expect(204);
+      await answer(ada, id, await askOk(ben, token)).expect(204);
+    }
+    await emails(2);
+    await familyOf(ada, ben);
+    await emails(4);
+  });
+
+  it("leave no trace in the log that people can read", async () => {
+    const [ada, ben] = [await person("Ada"), await person("Ben")];
+    await familyOf(ada, ben);
+    for (const who of [ada, ben]) {
+      const log = await send(who, "get", "/audit").expect(200);
+      const entries = (log.body.items as { eventType: string; metadata: object }[]).filter((e) =>
+        /^family\.(join_requested|request_approved)$/.test(e.eventType),
+      );
+      expect(entries.map((e) => e.metadata)).toEqual([{}]);
+    }
+  });
+
+  it("are not sent when something fails after the address was read", async () => {
+    const [ada, ben] = [await person("Ada"), await person("Ben")];
+    const { id, token } = await familyOf(ada);
+    const audit = app.get(AuditService);
+    const write = audit.write.bind(audit);
+    const failOn = (type: string) =>
+      vi.spyOn(audit, "write").mockImplementation(async (entry, tx) => {
+        if (entry.eventType === type) throw new Error("synthetic");
+        await write(entry, tx);
+      });
+
+    const asking = failOn("family.join_requested");
+    await ask(ben, token).expect(500);
+    asking.mockRestore();
+    expect(await owner.familyJoinRequest.count({ where: { userId: ben.userId } })).toBe(0);
+    expect(await consentsOf(ben)).toEqual([]);
+    expect((await notices(ada)).unseen).toBe(0);
+    await emails(0);
+
+    const requestId = await askOk(ben, token);
+    await emails(1);
+    const approving = failOn("family.request_approved");
+    await answer(ada, id, requestId).expect(500);
+    approving.mockRestore();
+    expect(await requestState(requestId)).toBe("waiting");
+    expect(await people(ada, id)).toEqual([]);
+    await emails(1);
+    // The one that failed does not count.
+    await answer(ada, id, requestId).expect(204);
+    await emails(2);
+  });
+
   it("change nothing when they can't be sent", async () => {
     ses.reply = "reject";
     const [ada, ben] = [await person("Ada"), await person("Ben")];
@@ -604,6 +668,16 @@ describe("ending it", () => {
     const log = await owner.auditEntry.findMany({ where: { targetUserId: ada.userId } });
     expect(log.map((entry) => entry.eventType)).toContain("family.member_removed");
     expect(JSON.stringify(log)).not.toContain(ben.userId);
+  });
+
+  it("removes a member also if the link can't be read any more", async () => {
+    const [ada, ben] = [await person("Ada"), await person("Ben")];
+    const { id, token } = await familyOf(ada, ben);
+    await owner.familyLink.updateMany({ where: { familyId: id }, data: { tokenEncrypted: "?" } });
+    await send(ada, "delete", `/families/${id}/people/${ben.userId}`).expect(204);
+    expect(await families(ben)).toEqual([]);
+    const link = await send(ada, "get", `/families/${id}/link`).expect(200);
+    expect(tokenOf(link)).not.toBe(token);
   });
 
   it("makes no new link on removing someone if there was none", async () => {
@@ -692,6 +766,41 @@ describe("leaving all families", () => {
     await askOk(ben, token);
     expect((await consentsOf(ben)).filter((c) => c.withdrawnAt === null)).toHaveLength(1);
   });
+
+  it.each(["health_data", "family_name_age"])(
+    "leaves nothing behind when %s is withdrawn while asking or being approved",
+    async (kind) => {
+      const ada = await person("Ada");
+      const { id, token } = await familyOf(ada);
+      const open = async (who: Person) => ({
+        agreed: (await consentsOf(who)).some((c) => c.withdrawnAt === null),
+        member: await owner.familyMember.count({ where: { userId: who.userId, state: "member" } }),
+        waiting: await owner.familyJoinRequest.count({
+          where: { userId: who.userId, state: "waiting" },
+        }),
+      });
+      for (let round = 0; round < 8; round++) {
+        const [ben, cem] = [await person("Ben"), await person("Cem")];
+        const [asked, withdrawn] = await Promise.all([ask(ben, token), withdraw(ben, kind)]);
+        expect(withdrawn.status).toBe(204);
+        expect([200, 403]).toContain(asked.status);
+        const after = await open(ben);
+        // Asking after withdrawing the family text agrees to it again. Then both are there.
+        if (kind === "health_data") expect(after).toMatchObject({ member: 0, waiting: 0 });
+        else
+          expect(after).toEqual({ agreed: after.waiting === 1, member: 0, waiting: after.waiting });
+
+        const requestId = await askOk(cem, token);
+        const [approved, left] = await Promise.all([
+          answer(ada, id, requestId),
+          withdraw(cem, kind),
+        ]);
+        expect(left.status).toBe(204);
+        expect([204, 409]).toContain(approved.status);
+        expect(await open(cem)).toMatchObject({ member: 0, waiting: 0 });
+      }
+    },
+  );
 
   it("works for an account that is not ready", async () => {
     const [ada, ben] = [await person("Ada"), await person("Ben")];

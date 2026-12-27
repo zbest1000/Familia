@@ -23,8 +23,11 @@ export type AcceptInviteDto = z.infer<typeof AcceptInviteDto>;
 
 /** The version of the text that they were shown. Strict, as nothing else is agreed to here. */
 const ShowNameAndAge = z.strictObject({ family_name_age: z.string().max(40) });
-/** What comes after the # in a link. One that can't be right gets the same answer as an old one. */
-const LinkToken = z.string().max(200);
+/**
+ * What comes after the # in a link. One that can't be right, in whatever form, gets the same
+ * answer as an old one: "" is the token of no link.
+ */
+const LinkToken = z.string().max(200).catch("");
 
 export const CreateFamilyDto = z.object({
   name: visibleText(TEXT_LIMITS.familyName),

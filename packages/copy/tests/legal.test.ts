@@ -177,6 +177,15 @@ describe("the texts", () => {
     expect(text("family_name_age")).toMatch(/same happens if you withdraw.*health data/);
   });
 
+  it("say what we keep and email about families, and what withdrawing ends", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/keep the family's name, who is or was in it.*requests.*notices/);
+    expect(health).toMatch(/email you when someone asks to join/);
+    expect(health).toMatch(/Withdrawing.*leave all your families.*requests to join end/);
+    expect(health).toMatch(/passes to the member.*Agreeing again doesn't bring/);
+    expect(text("family_name_age")).toMatch(/withdraw.*others still see your name for 30 days/);
+  });
+
   it("promise no blocking, which the app does not have yet", () => {
     for (const kind of Object.keys(LEGAL) as ConsentKind[]) {
       expect(text(kind)).not.toMatch(/block/i);

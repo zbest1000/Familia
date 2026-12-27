@@ -1,6 +1,7 @@
 // Family features are there unless FAMILY_ENABLED turns them off. Off, nothing shows that family
 // features exist, and nothing in the background runs for them.
 
+import { LEGAL } from "@familia/copy";
 import { RequestMethod } from "@nestjs/common";
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { ModulesContainer } from "@nestjs/core";
@@ -96,7 +97,7 @@ describe("the setting", () => {
 });
 
 it("answers every family route as it answers a route that does not exist", async () => {
-  expect(ROUTES.length).toBeGreaterThanOrEqual(33);
+  expect(ROUTES.length).toBeGreaterThanOrEqual(32);
   await withSetting("0", async (app) => {
     for (const bearer of [undefined, sender.bearer]) {
       for (const [method, path] of ROUTES) {
@@ -109,6 +110,30 @@ it("answers every family route as it answers a route that does not exist", async
       }
     }
   });
+});
+
+it("still lets people withdraw the agreement to show their name and age", async () => {
+  const { userId, bearer } = await createUser(db, "withdraws@example.com");
+  const family = { name: "Synthetic", creatorUserId: relative.userId, state: "open" };
+  const { id: familyId } = await owner.family.create({ data: family });
+  await owner.familyMember.createMany({
+    data: [userId, relative.userId].map((id) => ({
+      familyId,
+      userId: id,
+      state: "member",
+      joinedAt: new Date(),
+    })),
+  });
+  const consent = { userId, kind: "family_name_age", version: LEGAL.family_name_age.version };
+  await owner.consentRecord.create({ data: consent });
+
+  const path = "/account/consents/family_name_age";
+  const res = await withSetting("0", async (app) => send(app, "DELETE", path, bearer));
+  expect(res.status).toBe(204);
+  const { withdrawnAt } = await owner.consentRecord.findFirstOrThrow({ where: consent });
+  expect(withdrawnAt).not.toBeNull();
+  const member = { familyId_userId: { familyId, userId } };
+  expect((await owner.familyMember.findUniqueOrThrow({ where: member })).state).toBe("ended");
 });
 
 it("tells the phone app whether to show family features", async () => {
