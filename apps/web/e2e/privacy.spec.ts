@@ -29,11 +29,13 @@ for (const [name, site] of [
   test.describe(`with ${name}`, () => {
     test.use({ baseURL: site });
 
-    test("no page asks another site for anything, signed out or in", async ({ page, context }) => {
-      test.setTimeout(60_000);
-      expect(PAGES).toEqual(expect.arrayContaining(["/", "/home", "/signin", "/accept"]));
-      const { urls, refused } = await watch(context);
-      const visitAll = async () => {
+    // Two tests, because each visits every page.
+    for (const who of ["signed out", "signed in"]) {
+      test(`no page asks another site for anything, ${who}`, async ({ page, context }) => {
+        test.setTimeout(60_000);
+        expect(PAGES).toEqual(expect.arrayContaining(["/", "/home", "/signin", "/accept"]));
+        const { urls, refused } = await watch(context);
+        if (who === "signed in") await signUp(page, "visitor@example.com");
         for (const path of [...PAGES, "/no-such-page"]) {
           await page.goto(path);
           await page.waitForLoadState("networkidle");
@@ -42,26 +44,29 @@ for (const [name, site] of [
           await expect(page.getByText("Loading…"), path).toHaveCount(0);
           expect(await namedOrigins(page), path).toEqual([]);
         }
-      };
-      await visitAll();
-      await signUp(page, "visitor@example.com");
-      await visitAll();
-      expect(urls.length).toBeGreaterThan(100);
-      expect(strangers(urls, site)).toEqual([]);
-      expect(refused).toEqual([]);
-    });
+        expect(urls.length).toBeGreaterThan(100);
+        expect(strangers(urls, site)).toEqual([]);
+        expect(refused).toEqual([]);
+      });
+    }
   });
 }
 
-test("no page is wider than a small phone", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 667 });
-  await signUp(page, "phone-sized@example.com");
-  for (const path of PAGES) {
-    await page.goto(path);
-    await page.waitForLoadState("networkidle");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(375);
-  }
-});
+const HALF = Math.ceil(PAGES.length / 2);
+for (const [half, paths] of [
+  ["first", PAGES.slice(0, HALF)],
+  ["second", PAGES.slice(HALF)],
+] as const) {
+  test(`no page is wider than a small phone, ${half} half`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await signUp(page, `phone-sized-${half}@example.com`);
+    for (const path of paths) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(375);
+    }
+  });
+}
 
 test.describe("the policy", () => {
   let elsewhere: Server;
