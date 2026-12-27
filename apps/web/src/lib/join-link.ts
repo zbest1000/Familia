@@ -3,6 +3,8 @@
 import { type CopyKey } from "@familia/copy";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 
+import { pagePerson } from "@/lib/api";
+
 // The secret of a link to join a family. Whoever has it can ask to join, so it is never in a
 // request's address, a title, the history or a log. It comes after the "#", which browsers
 // send to nobody, and leaves the address bar at once.
@@ -10,8 +12,12 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 // Until it is used, it is kept for this one tab: phones load a page again when someone looks
 // at their email, as they do for the sign-up code.
 
-/** RemoveOldTokens (lib/session.tsx) leaves this one. */
-export const JOIN_TOKEN = "familia.join";
+const JOIN_TOKEN = "familia.join";
+/** The ID of who was signed in while it was kept, if anyone was. */
+const WHOSE = "familia.join.whose";
+
+/** RemoveOldTokens (lib/session.tsx) leaves these. */
+export const isAboutJoining = (key: string) => key === JOIN_TOKEN || key === WHOSE;
 
 /** As the API makes them: 32 random bytes. */
 const WELL_FORMED = /^[A-Za-z0-9_-]{43}$/;
@@ -19,22 +25,46 @@ const WELL_FORMED = /^[A-Za-z0-9_-]{43}$/;
 /** In case the browser allows no storage: then it lasts until the page is loaded again. */
 let inMemory: string | null = null;
 
+/** The page that shows what the link opens, if this is one. */
+let onForgotten: (() => void) | null = null;
+
 export function keepJoinToken(token: string): void {
   inMemory = token;
   try {
     window.sessionStorage.setItem(JOIN_TOKEN, token);
+    // Known already if it was scanned or pasted, or opened in a tab that has this page.
+    const person = pagePerson();
+    if (person) window.sessionStorage.setItem(WHOSE, person);
+    else window.sessionStorage.removeItem(WHOSE);
   } catch {
     // Only in memory, then.
   }
 }
 
-/** When it was used, declined or skipped, and when someone signs out. */
+/**
+ * When it was used, declined or skipped, and when someone signs out, in any tab. Not when a
+ * session ends by itself: the same person then signs in again.
+ */
 export function forgetJoinToken(): void {
   inMemory = null;
   try {
     window.sessionStorage.removeItem(JOIN_TOKEN);
+    window.sessionStorage.removeItem(WHOSE);
   } catch {
     // It was never there.
+  }
+  onForgotten?.();
+}
+
+/** This person is signed in. Someone else's invitation is not for them. */
+export function joinTokenIsFor(userId: string): void {
+  if (!keptJoinToken()) return;
+  try {
+    const whose = window.sessionStorage.getItem(WHOSE);
+    if (whose && whose !== userId) forgetJoinToken();
+    else window.sessionStorage.setItem(WHOSE, userId);
+  } catch {
+    // Only in memory, so it does not outlast the page.
   }
 }
 
@@ -52,8 +82,11 @@ function keptJoinToken(): string | null {
  */
 function cleanAddress(): void {
   const { hash, pathname, search } = window.location;
-  const state = JSON.stringify(window.history.state).replaceAll(hash, "");
-  window.history.replaceState(JSON.parse(state), "", pathname + search);
+  // Text by text. As a whole, a "\\" in the address would be written in another way.
+  const state: unknown = JSON.parse(JSON.stringify(window.history.state), (_, value: unknown) =>
+    typeof value === "string" ? value.replaceAll(hash, "") : value,
+  );
+  window.history.replaceState(state, "", pathname + search);
 }
 
 /**
@@ -94,8 +127,12 @@ export function useJoinToken() {
       tellRouter();
     };
     look();
+    onForgotten = () => setToken(null);
     window.addEventListener("hashchange", lookAgain);
-    return () => window.removeEventListener("hashchange", lookAgain);
+    return () => {
+      onForgotten = null;
+      window.removeEventListener("hashchange", lookAgain);
+    };
   }, []);
   useEffect(() => {
     // After all other effects, because Next.js listens only from then on.
@@ -110,7 +147,7 @@ export function useJoinToken() {
   }, []);
   const forget = useCallback(() => {
     forgetJoinToken();
-    setToken(null);
+    setIsCutOff(false);
   }, []);
   return { token, isCutOff, keep, forget };
 }

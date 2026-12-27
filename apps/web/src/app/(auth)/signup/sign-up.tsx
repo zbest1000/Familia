@@ -16,6 +16,7 @@ import {
 
 import { api } from "@/lib/api";
 import { FocusedTitle } from "@/lib/focused-title";
+import { forgetJoinToken } from "@/lib/join-link";
 import { LoadFailed } from "@/lib/load-failed";
 import { Progress } from "@/lib/progress";
 import { useRefocus } from "@/lib/refocus";
@@ -185,6 +186,8 @@ function WhoseSignUp({ email }: { email: string }) {
     setError(null);
     try {
       await api.forgetSignup();
+      // The link was for whoever opened it.
+      forgetJoinToken();
       // A new page, so that nothing of this one is left in memory.
       window.location.replace(withNext("/signup", next));
     } catch (err) {

@@ -20,7 +20,7 @@ import { flushSync } from "react-dom";
 import { AccountClosed } from "@/lib/account-closed";
 import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
-import { forgetJoinToken, JOIN_TOKEN } from "@/lib/join-link";
+import { forgetJoinToken, isAboutJoining, joinTokenIsFor } from "@/lib/join-link";
 import { LoadFailed } from "@/lib/load-failed";
 import { NewPageLink } from "@/lib/new-page-link";
 import { onOtherTab, tellOtherTabs } from "@/lib/other-tabs";
@@ -157,8 +157,10 @@ function usePagePerson(
     if (answer.is === "nobody") {
       become(onSignedOut({ signedIn: answer.sessionEnded || pagePerson() !== null }));
     } else if (answer.is === "other" || !isPageOf(answer.user.id)) {
+      forgetJoinToken();
       become({ is: "other" });
     } else {
+      joinTokenIsFor(answer.user.id);
       const next = viewFor(answer.user);
       if (page.is !== "person" || next.is !== "person") become(next);
       else if (page.hidden || !isSame(page.user, next.user)) become(next);
@@ -181,9 +183,12 @@ function usePagePerson(
       onRefused({
         onSignedOut: askOnce,
         onNotReady: askOnce,
-        onOtherPerson: () => becomeNow({ is: "other" }),
+        onOtherPerson: () => {
+          forgetJoinToken();
+          becomeNow({ is: "other" });
+        },
       }),
-      onOtherTab(hideAndCheck),
+      onOtherTab(() => hideAndCheck()),
     ];
     const onHide = (e: PageTransitionEvent) => {
       if (e.persisted) becomeNow({ is: "loading" });
@@ -334,7 +339,7 @@ const useSignOut = (become: (next: View) => void) =>
       return false;
     }
     forgetJoinToken();
-    tellOtherTabs();
+    tellOtherTabs("signedOut");
     become({ is: "leaving", to: "/signin" });
     return true;
   }, [become]);
@@ -550,7 +555,7 @@ export function goOnSignedIn(next: string): void {
   window.location.assign(next);
 }
 
-/** Earlier versions of the site kept sign-in tokens in browser storage. Not JOIN_TOKEN. */
+/** Earlier versions of the site kept sign-in tokens in browser storage. */
 export function RemoveOldTokens() {
   useEffect(() => {
     for (const area of ["localStorage", "sessionStorage"] as const) {
@@ -558,12 +563,24 @@ export function RemoveOldTokens() {
         // eslint-disable-next-line security/detect-object-injection -- a fixed set of keys
         const storage = window[area];
         for (const key of Object.keys(storage)) {
-          if (key.startsWith("familia.") && key !== JOIN_TOKEN) storage.removeItem(key);
+          if (key.startsWith("familia.") && !isAboutJoining(key)) storage.removeItem(key);
         }
       } catch {
         // Storage is blocked, so nothing was kept there.
       }
     }
   }, []);
+  return null;
+}
+
+/** On every page, whether it needs a session or not: an invitation stays for nobody else. */
+export function ForgetsInvitation() {
+  useEffect(
+    () =>
+      onOtherTab((news) => {
+        if (news === "signedOut") forgetJoinToken();
+      }),
+    [],
+  );
   return null;
 }
