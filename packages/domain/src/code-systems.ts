@@ -41,11 +41,15 @@ const WITH_EDITIONS: [address: RegExp, name: string][] = [
   [/^id\.who\.int\/icd\/release\/11(\/[\d-]+)?(\/mms)?$/, "ICD-11"],
 ];
 
-/** An address or a number, and not a name such as "Clinic list". */
-const isAddress = (system: string) => /[/:]|^\S+\.\S+$/.test(system);
+/** Whether an address or a number (OID) is in it, unlike in "Clinic list, ed. 2.1". */
+const hasAddress = (system: string) =>
+  /[/:@]|[\p{L}\p{N}-][.\u3002]\p{L}{2}|\d\.\d+\.\d/u.test(
+    // Signs that nobody can see would only hide it here.
+    system.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, ""),
+  );
 
 /**
- * The name of a code system, or what the source calls it if that is not an address. Null if
+ * The name of a code system, or what the source calls it if that has no address in it. Null if
  * nobody can tell: then say so, or leave it out, but never show the address.
  */
 export function codeSystemName(system: string | null | undefined): string | null {
@@ -56,5 +60,5 @@ export function codeSystemName(system: string | null | undefined): string | null
     .replace(/^(https?:\/\/(www\.)?|urn:oid:)/, "")
     .replace(/\/$/, "");
   const known = NAMES.get(address) ?? WITH_EDITIONS.find(([pattern]) => pattern.test(address))?.[1];
-  return known ?? (isAddress(given) ? null : given || null);
+  return known ?? (hasAddress(given) ? null : given || null);
 }

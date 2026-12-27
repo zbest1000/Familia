@@ -1433,6 +1433,7 @@ export const en = {
   "record.status.in_progress": "going on now",
   "record.status.on_leave": "away for a while",
   "record.status.cancelled": "cancelled",
+  "record.status.not_done": "not given",
 
   // Above every page while TESTERS_ONLY is set
   "testers.banner": "For testers only. Use made-up data.",

@@ -22,6 +22,7 @@ describe("codeSystemName", () => {
     ["http://www.ama-assn.org/go/cpt", "CPT"],
     // Not an address, but what the source calls it.
     [" Clinic list ", "Clinic list"],
+    ["Clinic list, ed. 2.1", "Clinic list, ed. 2.1"],
   ])("knows %s", (system, name) => {
     expect(codeSystemName(system)).toBe(name);
   });
@@ -38,6 +39,12 @@ describe("codeSystemName", () => {
     "urn:oid:9.2.16.840.1.113883.6.96",
     "1.2.3.4",
     "codes.example",
+    "Clinic list codes.example",
+    "Clinic list (Codes.Example)",
+    "ICD-10 by someone@codes.example",
+    "Clinic list codes.\u200bexample",
+    "Clinic list 1.2.3.4",
+    "Liste kliniken.例え",
     "",
     null,
     undefined,
