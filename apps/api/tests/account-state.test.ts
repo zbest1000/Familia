@@ -6,11 +6,11 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { LEGAL } from "@familia/copy";
+import { countingVersions, LEGAL, VERSIONS } from "@familia/copy";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { accountState } from "../src/account/account-state";
+import { ACCOUNT_STATE_FIELDS, accountState, stateOf } from "../src/account/account-state";
 import { UserDbService } from "../src/common/user-db.service";
 
 import { createTestApp } from "./support/app";
@@ -333,3 +333,74 @@ it("does not say why an account is restricted", async () => {
   expect(body.accountState).toBe("restricted");
   expect(text).not.toMatch(/under_18|restrictedReason/);
 });
+
+// The document worker, the sweep and alerts ask the database, and the API asks stateOf().
+it("is the same in the database and in the API, in every combination", async () => {
+  const now = LEGAL.terms.version;
+  expect(LEGAL.health_data.version).toBe(now);
+  // Of three versions, each never agreed to, agreed to, or withdrawn.
+  const [never, open, withdrawn] = [[], [null], [new Date()]];
+  const each = [never, open, withdrawn];
+  const agreements = each.flatMap((first) =>
+    each.flatMap((second) =>
+      each.map((third) => [
+        ...first.map((withdrawnAt) => ({ version: "first", withdrawnAt })),
+        ...second.map((withdrawnAt) => ({ version: "second", withdrawnAt })),
+        ...third.map((withdrawnAt) => ({ version: now, withdrawnAt })),
+      ]),
+    ),
+  );
+  // Withdrawn, and then agreed to again.
+  agreements.push([
+    { version: now, withdrawnAt: new Date() },
+    { version: now, withdrawnAt: null },
+  ]);
+
+  const users: Prisma.UserCreateManyInput[] = [];
+  const consents: Prisma.ConsentRecordCreateManyInput[] = [];
+  for (const restrictedReason of [null, "under_18", "country_closed"]) {
+    for (const dateOfBirth of [null, new Date("1980-02-03")]) {
+      for (const country of [null, "US"]) {
+        for (const terms of agreements) {
+          for (const health of agreements) {
+            const id = randomUUID();
+            users.push({ id, firstName: "Parity", restrictedReason, dateOfBirth, country });
+            consents.push(
+              ...terms.map((record) => ({ ...record, userId: id, kind: "terms" })),
+              ...health.map((record) => ({ ...record, userId: id, kind: "health_data" })),
+              // Never counts, whatever else there is.
+              { userId: id, kind: "family_name_age", version: now },
+            );
+          }
+        }
+      }
+    }
+  }
+  await owner.user.createMany({ data: users });
+  for (let i = 0; i < consents.length; i += 5000) {
+    await owner.consentRecord.createMany({ data: consents.slice(i, i + 5000) });
+  }
+  const read = await owner.user.findMany({
+    where: { firstName: "Parity" },
+    select: { id: true, ...ACCOUNT_STATE_FIELDS },
+  });
+  expect(read).toHaveLength(3 * 2 * 2 * 28 * 28);
+
+  const history = [
+    { version: "first", asksAgain: true },
+    { version: "second", asksAgain: true },
+    { version: now, asksAgain: false },
+  ];
+  // The first has ended, and the second still counts beside the newest.
+  const madeUp = { ...VERSIONS, terms: history, health_data: history };
+  for (const versions of [VERSIONS, madeUp]) {
+    const { terms, health_data } = countingVersions(versions);
+    const answers = await owner.$queryRaw<{ id: string; state: string }[]>`
+      SELECT id, app.account_state(id, ${terms}::text[], ${health_data}::text[]) AS state
+      FROM "User" WHERE "firstName" = 'Parity'`;
+    const inDatabase = new Map(answers.map(({ id, state }) => [id, state]));
+    const different = read.filter((user) => inDatabase.get(user.id) !== stateOf(user, versions));
+    expect(different).toEqual([]);
+    expect(new Set(inDatabase.values()).size).toBe(5);
+  }
+}, 120_000);

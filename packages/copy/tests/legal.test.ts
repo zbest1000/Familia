@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { type ConsentKind, currentConsents, hasDrafts, LEGAL, refuseDrafts } from "../src/index.js";
+import {
+  type ConsentKind,
+  countingVersions,
+  currentConsents,
+  hasDrafts,
+  LEGAL,
+  refuseDrafts,
+} from "../src/index.js";
 import { VERSIONS } from "../src/legal.js";
 
 type Versions = NonNullable<Parameters<typeof currentConsents>[1]>;
@@ -38,6 +45,14 @@ describe("currentConsents", () => {
     expect(state(terms(["1", true], ["2", true]))).toBe("missing");
     // Also when the one that asks again is not the newest.
     expect(state(terms(["1", true], ["2", true], ["3", false]))).toBe("missing");
+  });
+
+  it("lists the versions that count", () => {
+    const counting = (...versions: [string, boolean][]) =>
+      countingVersions(terms(...versions)).terms;
+    expect(counting(["1", true])).toEqual(["1"]);
+    expect(counting(["1", true], ["2", false])).toEqual(["1", "2"]);
+    expect(counting(["1", true], ["2", true], ["3", false])).toEqual(["2", "3"]);
   });
 
   it("counts any accepted version that is still current", () => {

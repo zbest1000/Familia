@@ -867,6 +867,9 @@ importers:
       '@familia/audit':
         specifier: workspace:*
         version: link:../../packages/audit
+      '@familia/copy':
+        specifier: workspace:*
+        version: link:../../packages/copy
       '@familia/domain':
         specifier: workspace:*
         version: link:../../packages/domain

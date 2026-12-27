@@ -3,11 +3,14 @@
 //
 // A document is started at most `attempts` times (the API sets 3), counting every
 // start: also one that ended because the whole worker did.
+//
+// A document whose owner's account is not ready is neither read nor given up. Its job ends,
+// and the sweep in the API adds another one once the account is ready.
 
 import { DelayedError, type Job, UnrecoverableError } from "bullmq";
 
 import { isWaiting } from "./documents.js";
-import { errorClass, ReadError } from "./errors.js";
+import { AccountNotReady, errorClass, ReadError } from "./errors.js";
 import { storable } from "./storable.js";
 
 import type { ExtractionResult } from "./answer.js";
@@ -60,6 +63,7 @@ export function createProcessor({
     try {
       return await readAndStage();
     } catch (err) {
+      if (err instanceof AccountNotReady) return notReady();
       const failure = { documentId, attempt, errorClass: errorClass(err) };
       const retry = !(err instanceof ReadError) || err.retry;
       if (retry && attempt < maxAttempts) {
@@ -71,6 +75,7 @@ export function createProcessor({
       try {
         marked = await documents.markUnavailable(owned);
       } catch (saveErr) {
+        if (saveErr instanceof AccountNotReady) return notReady();
         // Without this the person would see "not read yet" for ever.
         log.error(
           { ...failure, saveErrorClass: errorClass(saveErr) },
@@ -89,6 +94,11 @@ export function createProcessor({
     function alreadyRead() {
       log.info({ documentId, attempt }, "document no longer waits to be read; nothing changed");
       return { ok: false, reason: "already_read" };
+    }
+
+    function notReady() {
+      log.info({ documentId, attempt }, "the document has to wait; nothing changed");
+      return { ok: false, reason: "account_not_ready" };
     }
 
     async function readAndStage() {
