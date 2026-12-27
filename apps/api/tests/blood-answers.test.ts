@@ -2,14 +2,17 @@
 // adoption or a donor. The other person must not be able to work it out from anything
 // that the API gives them, so whole answers are compared here.
 
+import { LEGAL } from "@familia/copy";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { inverseRelationship } from "../src/family/family.service";
 import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { proposeFamily, shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -51,11 +54,20 @@ function as(user: TestUser, method: "get" | "post", path: string) {
     .set("X-Forwarded-For", address);
 }
 
-/** Two new people. With `types`, connected: what the second is to the first, and back. */
-async function pair(name: string, types?: [string, string], blood: [boolean?, boolean?] = []) {
+/**
+ * Two new people in a family, or connected by an old invite. With `types`: what the second is
+ * to the first, and back.
+ */
+async function pair(
+  name: string,
+  types?: [string, string],
+  blood: [boolean?, boolean?] = [],
+  connect = shareFamily,
+) {
   address = `10.100.100.${100 + pairs++}`;
   const one = await createUser(db, `${name}-one@example.com`);
   const two = await createUser(db, `${name}-two@example.com`);
+  await connect(owner, one.userId, two.userId);
   if (types) {
     await owner.familyRelationship.createMany({
       data: [
@@ -81,12 +93,10 @@ describe("what someone said about blood", () => {
   type Said = boolean | undefined;
   const ANSWERS: Said[] = [true, false, undefined];
 
-  /** Everything that differs in each run: IDs, link tokens and times. */
-  const plain = (value: unknown, tokens: string[]) => {
+  /** Without everything that differs in each run: IDs and times. */
+  const plain = (value: unknown) => {
     const ids: string[] = [];
-    let text = JSON.stringify(value);
-    for (const token of tokens) text = text.replaceAll(token, "TOKEN");
-    return text
+    return JSON.stringify(value)
       .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (id) => {
         if (!ids.includes(id)) ids.push(id);
         return `ID${ids.indexOf(id)}`;
@@ -95,14 +105,18 @@ describe("what someone said about blood", () => {
       .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "TIME");
   };
 
-  /** Two people connect and alert each other. Returns all that each one gets to see. */
+  /**
+   * Two people whom an old invite connected become a family and alert each other. Returns all
+   * that each one gets to see.
+   */
   async function everything(
     name: string,
     relationship: string,
     said: [Said, Said],
-    alert: { type: string; disclosureMode: string },
+    alert: { type: string },
   ) {
-    const [one, two] = await pair(name);
+    const types: [string, string] = [relationship, inverseRelationship(relationship)];
+    const [one, two] = await pair(name, types, said, proposeFamily);
     const seen: [unknown[], unknown[]] = [[], []];
     const queue = app.get<Queue>(NOTIFIER_QUEUE_TOKEN, { strict: false });
     const push = vi.mocked(queue.add);
@@ -119,12 +133,12 @@ describe("what someone said about blood", () => {
       seen[who].push([method, path, status, answer, headers["content-length"]]);
       return answer;
     };
-    const { token } = await call(0, "post", "/family/invites", {
-      proposedRelationship: relationship,
-      proposedBiologicalLink: said[0],
-    });
-    await call(1, "get", `/family/invites/by-token/${token}`);
-    await call(1, "post", `/family/invites/by-token/${token}/accept`, { biologicalLink: said[1] });
+    const [proposed] = await call(0, "get", "/families/proposed");
+    await call(1, "get", "/families/proposed");
+    const agree = { accept: { family_name_age: LEGAL.family_name_age.version } };
+    for (const who of [0, 1] as const) {
+      await call(who, "post", `/families/proposed/${proposed.id}/agree`, agree);
+    }
     for (const [from, to] of [
       [0, two],
       [1, one],
@@ -136,7 +150,9 @@ describe("what someone said about blood", () => {
     }
     for (const who of [0, 1] as const) {
       for (const path of [
-        "/family/invites",
+        "/families/proposed",
+        "/family/notes",
+        `/families/people/${(who === 0 ? two : one).userId}`,
         "/family/relationships",
         "/family/grants",
         "/family/alerts",
@@ -152,26 +168,24 @@ describe("what someone said about blood", () => {
       const recipient = (data as { recipientUserId: string }).recipientUserId;
       seen[recipient === one.userId ? 0 : 1].push([job, data]);
     }
-    return seen.map((all) => plain(all, [token])) as [string, string];
+    return seen.map((all) => plain(all)) as [string, string];
   }
 
   it.each([
-    ["sibling", "hereditary_risk", "identified"],
-    ["step_parent", "hereditary_risk", "identified"],
-    ["spouse", "hereditary_risk", "identified"],
-    ["caregiver", "hereditary_risk", "relationship_only"],
-    ["sibling", "hereditary_risk", "anonymous"],
-    ["caregiver", "general_health_update", "identified"],
-    ["sibling", "emergency", "identified"],
+    ["sibling", "hereditary_risk"],
+    ["step_parent", "hereditary_risk"],
+    ["spouse", "hereditary_risk"],
+    ["caregiver", "hereditary_risk"],
+    ["caregiver", "general_health_update"],
+    ["sibling", "emergency"],
   ])(
-    "changes nothing that the other person gets, unless both said yes (%s, %s, %s)",
-    async (relationship, type, disclosureMode) => {
-      const alert = { type, disclosureMode };
+    "changes nothing that the other person gets, unless both said yes (%s, %s)",
+    async (relationship, type) => {
       const views = new Map<string, [string, string]>();
       for (const one of ANSWERS) {
         for (const two of ANSWERS) {
-          const name = `all-${relationship}-${type}-${disclosureMode}-${one}-${two}`;
-          views.set(`${one} ${two}`, await everything(name, relationship, [one, two], alert));
+          const name = `all-${relationship}-${type}-${one}-${two}`;
+          views.set(`${one} ${two}`, await everything(name, relationship, [one, two], { type }));
         }
       }
       const view = (one: Said, two: Said, who: 0 | 1) => views.get(`${one} ${two}`)?.[who];
@@ -186,7 +200,7 @@ describe("what someone said about blood", () => {
       expect(view(true, false, 0)).toBe(view(true, undefined, 0));
       expect(view(false, true, 1)).toBe(view(undefined, true, 1));
       // and gets something else only in the words of an alert that is meant for that.
-      const told = type === "hereditary_risk" && disclosureMode !== "anonymous";
+      const told = type === "hereditary_risk";
       const neutral = (text = "") =>
         text.replaceAll(/"renderedMessage":"[^"]*"/g, "WORDS").replaceAll(/"\d+"/g, "SIZE");
       for (const [yes, other] of [

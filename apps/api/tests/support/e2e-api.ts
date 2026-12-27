@@ -6,6 +6,7 @@
 // Settings: PORT for the API, CONTROL_PORT for what the tests need to know, and
 // the API's own settings, such as WEB_ORIGINS.
 
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -19,6 +20,7 @@ import IORedis from "ioredis";
 
 import { appCode } from "./app-code";
 import { createTestDb } from "./db";
+import { proposeFamily, shareFamily } from "./families";
 import { emailedCode, startFakeSes } from "./fake-ses";
 
 async function main(): Promise<void> {
@@ -112,18 +114,49 @@ async function main(): Promise<void> {
         // Everything that this person's pages can save, as the database has it.
         const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
         const where = { where: { userId } };
-        const invites = { where: { senderUserId: userId } };
+        const alerts = { where: { senderUserId: userId } };
         return JSON.stringify({
           checkIns: (await owner.checkIn.findMany(where)).map((c) => c.freeText),
           medications: (await owner.medication.findMany(where)).map((m) => m.name),
           conditions: (await owner.condition.findMany(where)).map((c) => c.name),
           documents: (await owner.vaultDocument.findMany(where)).map((d) => d.title),
-          invites: await owner.familyInvite.count(invites),
-          alerts: await owner.alert.count(invites),
+          alerts: await owner.alert.count(alerts),
           packets: await owner.auditEntry.count({
             where: { actorUserId: userId, eventType: { startsWith: "export" } },
           }),
         });
+      }
+      if (url.pathname === "/connect" || url.pathname === "/note") {
+        // Two people whom an invite connected, before there were families: with "proposed",
+        // as the migration left them, or else in an open family. "type" is what the other is
+        // to this one, and "back" the other way round. For a note, only this one said so.
+        const { searchParams: said } = url;
+        const idOf = async (address: string) =>
+          (await owner.user.findUniqueOrThrow({ where: { email: address } })).id;
+        const [one, two] = [await idOf(email), await idOf(said.get("other") ?? "")];
+        const row = (userId: string, relatedUserId: string, type: string, blood: string) => ({
+          ...{ userId, relatedUserId, type: said.get(type) ?? "cousin" },
+          biologicalLink: said.has(blood) ? said.get(blood) === "yes" : null,
+        });
+        const mine = row(one, two, "type", "blood");
+        if (url.pathname === "/note") {
+          const data = { id: randomUUID(), createdAt: new Date(), ...mine };
+          await owner.privateNote.create({ data });
+          return "";
+        }
+        await owner.familyRelationship.createMany({
+          data: [mine, row(two, one, "back", "otherBlood")],
+        });
+        await (said.has("proposed") ? proposeFamily : shareFamily)(owner, one, two);
+        return "";
+      }
+      if (url.pathname === "/part") {
+        // As when they left all their families.
+        await owner.familyMember.updateMany({
+          where: { user: { email } },
+          data: { state: "ended", endedAt: new Date() },
+        });
+        return "";
       }
       if (url.pathname === "/document-read") {
         // As the document reader saves it. Without "of", as it did before it counted pages.

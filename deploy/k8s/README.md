@@ -271,6 +271,13 @@ pg_restore --no-owner --dbname="$NEW_DATABASE_URL" familia-before-step-1.dump
 
 **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
 
+If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
+
+```sql
+UPDATE _prisma_migrations SET finished_at = NULL
+WHERE migration_name = '20261228500000_connections_to_families' AND rolled_back_at IS NULL;
+```
+
 **3. The settings.** In the secret backend, set `familia/prod/jwt-secret` back to its old value, and `familia/prod/database-url` to its old value or, after step 2, to the URL of the new database's owner. Then:
 
 ```bash
@@ -324,7 +331,46 @@ kubectl apply -f deploy/k8s/20-api-deployment.yaml \
               -f deploy/k8s/80-pdb.yaml
 ```
 
+**For step 2, this is not enough:** see [Upgrade to step 2](#upgrade-to-step-2).
+
 Then [check it](#check-a-release). A change of `01-configmap.yaml` or of a secret alone restarts nothing: use `kubectl -n familia rollout restart deploy`.
+
+## Upgrade to step 2
+
+From step 1 to the release with families, whose last migration is `20261228500000_connections_to_families`. The app is down from step 1 to step 4.
+
+**1. Stop the old release.** The old API cannot work with the new database: the migration drops functions that it calls, such as `app.relatives()`, and takes away its access to `FamilyInvite`. So the rollout above, where old servers run until the new ones are ready, would give errors to everyone who opens the family page or an invite. The autoscaler leaves a deployment with 0 replicas alone.
+
+```bash
+kubectl -n familia scale deploy/familia-api deploy/familia-web --replicas=0
+kubectl -n familia wait --for=delete pod -l 'app.kubernetes.io/component in (api,web)' --timeout=120s
+```
+
+**2. Back up**, after stopping, so that the copy has everything. The migration joins rows, ends open invites and moves what people said about each other, so [going back](#going-back-from-step-2) needs it. Make a copy of the database, for example a Neon branch, or as its owner:
+
+```bash
+pg_dump --format=custom --file=familia-before-step-2.dump "$OWNER_DATABASE_URL"
+kubectl -n familia get deploy -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image'
+```
+
+Restore it once into an empty database, to be sure that it works. Keep the list of images.
+
+**3. Change the settings and migrate**, with the first two blocks of [Later releases](#later-releases). If the migration does not end well, see [When a migration fails](#when-a-migration-fails). It waits at most 5 seconds for a lock, and then fails without a change.
+
+**4. Start this release**, with the last block there. Then [check it](#check-a-release).
+
+Keep the backup until the owner says otherwise: it holds health data, so store it like the database.
+
+### Going back from step 2
+
+Stop the servers as in [Going back](#going-back) for step 1. Restore `familia-before-step-2.dump` into a **new, empty** database, set the database URLs in the secret backend to it, and start the images from step 2 above. **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
+
+If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
+
+```sql
+UPDATE _prisma_migrations SET finished_at = NULL
+WHERE migration_name = '20261228500000_connections_to_families' AND rolled_back_at IS NULL;
+```
 
 ## Check a release
 
@@ -358,7 +404,7 @@ Two that can happen in the upgrade to step 1:
 
 ## Argo CD and Flux
 
-- **First release and upgrade to step 1:** by hand, with automatic syncing off. A sync does not stop the old API first, and cannot create the logins.
+- **First release, and upgrades to step 1 and step 2:** by hand, with automatic syncing off. A sync does not stop the old API first, and cannot create the logins.
 - **Argo CD, later:** the `PreSync` hook on the migration Job makes it run before the rest of the sync. It therefore runs with the settings, Secrets and network policies of the release before. If a release changes what the migration needs, sync files 01, 02 and 70 first.
 - **Flux** ignores that hook, and would apply the Job together with the servers. Put the Job in a Kustomization of its own that the one with the servers depends on.
 

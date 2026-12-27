@@ -132,8 +132,19 @@ model User {
   comanagerships      ProfileCoManager[]
   outgoingRelations   FamilyRelationship[] @relation("RelationOwner")
   incomingRelations   FamilyRelationship[] @relation("RelatedUser")
+  privateNotes         PrivateNote[]        @relation("NoteAuthor")
+  notesAbout           PrivateNote[]        @relation("NoteSubject")
   sentInvites         FamilyInvite[]       @relation("InviteSender")
   receivedInvites     FamilyInvite[]       @relation("InviteRecipient")
+  createdFamilies     Family[]
+  familyMemberships   FamilyMember[]
+  familyJoinRequests  FamilyJoinRequest[]
+  familyHandovers     FamilyHandover[]
+  blocksMade          PersonBlock[]        @relation("Blocker")
+  blocksReceived      PersonBlock[]        @relation("Blocked")
+  firstBlocks         FirstBlock[]         @relation("First")
+  firstBlocksReceived FirstBlock[]         @relation("Other")
+  notices             Notice[]
   outgoingGrants      ConsentGrant[]       @relation("Grantor")
   incomingGrants      ConsentGrant[]       @relation("Recipient")
   sentAlerts          Alert[]              @relation("AlertSender")
@@ -218,11 +229,13 @@ model FamilyRelationship {
   relatedUserId          String?
   relatedUser            User?     @relation("RelatedUser", fields: [relatedUserId], references: [id], onDelete: SetNull)
   relatedProfileGhostId  String?
-  type                   String
+  /// Null if they only muted them.
+  type                   String?
   /// What `user` said. Null if they did not. Not for the related user.
   biologicalLink         Boolean?
   biologicalConfidence   Float     @default(0)
   visibility             String    @default("private")
+  /// `user` gets no alerts from the related user, who is never told.
   doNotAlert             Boolean   @default(false)
   deceased               Boolean   @default(false)
   deceasedAt             DateTime?
@@ -231,6 +244,28 @@ model FamilyRelationship {
   updatedAt              DateTime  @updatedAt
 
   @@unique([userId, relatedUserId, type])
+  @@index([userId])
+  @@index([relatedUserId])
+}
+
+/// What someone said, before there were families, about a person they are not connected with.
+/// For its author only: nothing about answers, alerts or leaving may read it.
+model PrivateNote {
+  id                    String    @id
+  userId                String
+  user                  User      @relation("NoteAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  /// Only for going back to the release before. Never shown, not to the author either.
+  relatedUserId         String?
+  relatedUser           User?     @relation("NoteSubject", fields: [relatedUserId], references: [id], onDelete: SetNull)
+  relatedProfileGhostId String?
+  type                  String
+  biologicalLink        Boolean?
+  doNotAlert            Boolean   @default(false)
+  deceased              Boolean   @default(false)
+  deceasedAt            DateTime?
+  notes                 String?
+  createdAt             DateTime
+
   @@index([userId])
   @@index([relatedUserId])
 }
@@ -260,6 +295,145 @@ model FamilyInvite {
 
   @@index([senderUserId])
   @@index([state, expiresAt])
+}
+
+// Families that people create and join. The app reaches these tables only through the
+// functions of the migration "families", which say who may do and see what. The states
+// are in packages/domain/src/family-group.ts, and the database refuses others.
+
+model Family {
+  id            String    @id @default(uuid())
+  name          String
+  creatorUserId String
+  // Restrict: another member must take over before an account can go.
+  creator       User      @relation(fields: [creatorUserId], references: [id], onDelete: Restrict)
+  state         String // proposed | open | closed
+  createdAt     DateTime  @default(now())
+  closedAt      DateTime?
+
+  members   FamilyMember[]
+  links     FamilyLink[]
+  requests  FamilyJoinRequest[]
+  handovers FamilyHandover[]
+  notices   Notice[]
+
+  @@index([creatorUserId])
+}
+
+/// Kept after someone leaves, so that they can still block people and be blocked.
+model FamilyMember {
+  id          String    @id @default(uuid())
+  familyId    String
+  family      Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state       String // proposed | member | ended
+  /// The last time that they joined.
+  joinedAt    DateTime?
+  endedAt     DateTime?
+  /// When they agreed to a proposed family. Null once it opens.
+  agreedAt    DateTime?
+  /// What the others see of someone who left: the name from then, for 30 days.
+  leftFirstName String?
+  leftLastName  String?
+  /// From the form that they made this family with, so that sending it again makes no other.
+  draftId     String?   @db.Uuid
+  /// From before that, if they left and came back.
+  pastPeriods Unsupported("tsmultirange") @default(dbgenerated("'{}'::tsmultirange"))
+
+  @@unique([familyId, userId])
+  @@unique([userId, draftId])
+  @@index([userId, state])
+}
+
+model FamilyLink {
+  id             String    @id @default(uuid())
+  familyId       String
+  family         Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  tokenHash      String    @unique
+  /// For the creator, who can show the link again. The context is "familyLink:" + tokenHash.
+  tokenEncrypted String
+  expiresAt      DateTime
+  endedAt        DateTime?
+
+  requests FamilyJoinRequest[]
+
+  @@index([familyId])
+}
+
+/// The last one of each person for each family.
+model FamilyJoinRequest {
+  id        String     @id @default(uuid())
+  familyId  String
+  family    Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  linkId    String
+  link      FamilyLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state     String // waiting | approved | declined | cancelled | ended
+  createdAt DateTime   @default(now())
+  /// From then on it counts as ended, whatever its state.
+  expiresAt DateTime
+  decidedAt DateTime?
+
+  @@unique([familyId, userId])
+  @@index([linkId])
+  @@index([userId, state])
+}
+
+/// The creator's last offer to each member to take over the family.
+model FamilyHandover {
+  id        String   @id @default(uuid())
+  familyId  String
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  toUserId  String
+  to        User     @relation(fields: [toUserId], references: [id], onDelete: Cascade)
+  state     String // offered | accepted | declined | ended
+  createdAt DateTime @default(now())
+
+  @@unique([familyId, toUserId])
+  @@index([toUserId, state])
+}
+
+model PersonBlock {
+  blockerId String
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  /// Is never told.
+  blockedId String
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  /// Their name as the blocker could see it then, if at all. Never brought up to date.
+  firstName String?
+  lastName  String?
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+/// Who of two people ever blocked the other first, also after that was undone. One row for two
+/// people. For the database only: see app.may_warn.
+model FirstBlock {
+  firstId String
+  first   User   @relation("First", fields: [firstId], references: [id], onDelete: Cascade)
+  otherId String
+  other   User   @relation("Other", fields: [otherId], references: [id], onDelete: Cascade)
+
+  @@id([firstId, otherId])
+  @@index([otherId])
+}
+
+/// Something about a family that a person should know. It names nobody.
+model Notice {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // see NoticeKind in @familia/domain
+  familyId  String?
+  family    Family?   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  seenAt    DateTime?
+
+  @@index([userId, seenAt])
 }
 
 // ─── Consent ───────────────────────────────────────────────────────────────
@@ -303,10 +477,13 @@ model Alert {
   approvedAt      DateTime?
   sentAt          DateTime?
   recalledAt      DateTime?
+  /// From the form, so that sending the same alert again does not send another.
+  draftId         String?  @db.Uuid
 
   recipients AlertRecipient[]
 
-  @@index([senderUserId])
+  @@unique([senderUserId, draftId])
+  @@index([senderUserId, createdAt])
   @@index([state])
 }
 
@@ -324,6 +501,10 @@ model AlertRecipient {
   deliveredAt           DateTime?
   openedAt              DateTime?
   acknowledgedAt        DateTime?
+  /// When they read it, if there was a block by then. For them only, never for the sender.
+  readUnseenAt          DateTime?
+  /// They had muted the sender, and never see this.
+  muted                 Boolean  @default(false)
 
   @@index([alertId])
   @@index([recipientUserId, state])

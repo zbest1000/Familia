@@ -8,7 +8,9 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
+import { FamilyNews } from "@/lib/family-news";
 import { LoadFailed } from "@/lib/load-failed";
+import { shownName } from "@/lib/names";
 import { useSession } from "@/lib/session";
 
 /** How many records are current. */
@@ -47,7 +49,7 @@ export default function HomePage() {
     <main className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <Heading level={1} className="min-w-0 break-words">
-          {t("en", "home.hello", { name: me.firstName })}
+          {t("en", "home.hello", { name: shownName(me.firstName) })}
         </Heading>
         <button
           onClick={() => void onSignout()}
@@ -114,6 +116,7 @@ export default function HomePage() {
             <Text emphasis="secondary" className="mt-1">
               {t("en", "home.family")}
             </Text>
+            <FamilyNews />
             <Link href="/family" className="mt-1 inline-flex min-h-11 items-center underline">
               {t("en", "home.openFamily")}
             </Link>

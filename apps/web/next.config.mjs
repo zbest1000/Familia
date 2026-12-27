@@ -43,10 +43,21 @@ const nextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(), geolocation=()",
+            value: "camera=(), microphone=(), geolocation=()",
           },
         ],
       },
+      // The only two that scan a code. A browser keeps the policy of the page that it loaded,
+      // so links to and from them load a new one (lib/new-page-link.tsx).
+      ...["/join", "/setup/family"].map((source) => ({
+        source,
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(), geolocation=()",
+          },
+        ],
+      })),
       {
         // Its address holds a secret at first. The page's own requests still say
         // where they come from, because scripts send Origin in every case.

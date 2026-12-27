@@ -76,6 +76,7 @@ export async function signUpOnPages(page: Page, email: string, firstName = "Ada"
   await confirmEmail(page, email);
   await fillDetails(page, { firstName });
   await agree(page);
+  await skipFamily(page);
   await expect(page.getByRole("heading", { name: `Hello, ${firstName}` })).toBeVisible();
 }
 
@@ -97,16 +98,16 @@ export async function fillDetails(
   await expect(page.getByRole("heading", { name: "Your privacy" })).toBeVisible();
 }
 
-/** Until presses count in the part of a page that needs a deliberate one (lib/settled.tsx). */
+/** Until presses count in each part of a page that needs a deliberate one (lib/settled.tsx). */
 export async function settled(page: Page): Promise<void> {
   // Its title can be there before, while the rest is still loading.
-  const part = page.locator("[data-settled]");
-  await expect(part).toBeVisible();
+  const parts = page.locator("[data-settled]");
+  await expect(parts.first()).toBeVisible();
   // The page notices what has moved with its next picture.
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
-  await expect(part).toHaveAttribute("data-settled", "true");
+  await expect(page.locator('[data-settled]:not([data-settled="true"])')).toHaveCount(0);
 }
 
 /** The two boxes, and on. */
@@ -115,6 +116,12 @@ export async function agree(page: Page): Promise<void> {
   await page.getByLabel("I agree to the terms").check();
   await page.getByLabel(/^I agree that .* keeps my health data/).check();
   await page.getByRole("button", { name: "Continue" }).click();
+}
+
+/** The step about a family, on a site that has it. */
+export async function skipFamily(page: Page): Promise<void> {
+  if (page.url().startsWith(NO_FAMILY_WEB)) return;
+  await page.getByRole("button", { name: "Not now" }).click();
 }
 
 /** On the sign-up or sign-in page, up to the screen that asks for the code. */
@@ -209,3 +216,19 @@ export async function undoLink(email: string): Promise<string> {
   await expect.poll(link).toBeTruthy();
   return (await link()) ?? "";
 }
+
+/**
+ * Two people whom an invite connected before there were families, each with an account
+ * already: in an open family, or with `proposed` in one that both have yet to agree to.
+ */
+export const connect = (
+  email: string,
+  other: string,
+  more: {
+    type?: string;
+    back?: string;
+    blood?: "yes" | "no";
+    otherBlood?: "yes" | "no";
+    proposed?: "1";
+  } = {},
+) => control("connect", email, { other, ...more });

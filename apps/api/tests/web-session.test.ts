@@ -46,7 +46,7 @@ afterAll(async () => {
   await db?.drop();
 });
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 /** A request from a new address each time, so that no rate limit applies. */
 const send = (method: Method, path: string) =>
@@ -241,7 +241,6 @@ describe("the person that a page was opened for", () => {
     "post /auth/signin/second-step",
     "post /auth/refresh",
     "post /auth/totp/undo",
-    "get /family/invites/by-token/:token",
     "post /web/auth/signup/confirm",
     "get /web/auth/signup",
     "delete /web/auth/signup",

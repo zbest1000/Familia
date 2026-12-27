@@ -95,7 +95,7 @@ test("typed text is still there after Home and back, and stored nowhere", async 
   await expect(page.locator("body")).not.toContainText("Zebra");
   // Also over Family, which has a layout of its own.
   await place(page, "Family").click();
-  await expect(page.getByText("No one here yet")).toBeVisible();
+  await expect(page.getByText("You're not in a family yet")).toBeVisible();
 
   await checkIn(page);
   await expect(note(page)).toHaveValue(NOTE);
@@ -220,7 +220,10 @@ test("a session that ended takes the text along, wherever the person is", async 
   await signUp(page, email);
   const seen = answerWith(page, false);
   await typeBoth(page);
+  // The last request of that page. Later, it would be the one to find out.
+  const news = page.waitForResponse("**/api/families");
   await place(page, "Me").click();
+  await news;
   await expect(button(page, "Sign out")).toBeVisible();
   await page.context().clearCookies();
   await place(page, "Home").click();

@@ -1,8 +1,7 @@
 // The texts that people agree to. Each agreement is stored with the version of its text.
 //
 // These are drafts for testers. A privacy lawyer writes the real ones. Until then, say
-// only what the app does today, and check each sentence against the code. The one exception
-// is marked below.
+// only what the app does today, and check each sentence against the code.
 //
 // To change a text, give it a new version and add the old one to EARLIER. Set `asksAgain`
 // if people must agree to the new one before they go on. A version is the day of the text,
@@ -15,9 +14,35 @@ export type ConsentKind = "terms" | "health_data" | "family_name_age";
 type Version = { version: string; asksAgain: boolean };
 type LegalText = Version & { draft: boolean; title: string; body: string[] };
 
+/** What a block can't do. Also shown before someone confirms one. */
+export const BLOCK_LIMITS = [
+  "The person may notice that you're gone from their list at once. Someone who leaves a family is still listed for 30 days, as no longer in it.",
+  "If one of you manages a family that the other is in or asks to join, now or later, you still see each other's name there, but no age. The other person can work out from this that there is a block.",
+  "Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
+  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join and were never in. If you were in a family before, we can't tell you if someone you blocked is in it, unless they manage it.",
+  "If you have both blocked each other, we only warn the one who was the first ever to do it, unless the other one manages the family.",
+  "So someone who blocked you first can keep you from being warned about them for as long as their block stands. They are still warned about you. This is also true if they undid that first block and have blocked you again.",
+  "A missing warning can show that the other person blocked you first. A warning that comes or goes can show that they undid their block or blocked you again. To know who was first, we keep which of you blocked the other first, even after a block is undone.",
+  "Someone who blocked you can learn from a family's link whether you're in that family.",
+  "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. So the other person can notice that there was a block. If you still don't see them, they may have blocked you too.",
+  "Before there were families, two people could save a choice about sharing. It never let anyone see records. If you two still have one, a block ends it for good, also if you undo the block, and the other person can see that it ended, and when. If you have none, nothing ends.",
+];
+
+/** For the page that a family link opens, if the person was in that family and gets no warning. */
+export const WAS_MEMBER_NOTE =
+  "You were in this family before. We can't tell you if someone you blocked is in it.";
+
 /** What withdrawing does, in the words of the text that people agree to. Shown before it. */
 export const WITHDRAWING =
   "Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.";
+
+/** The same for families, as people who withdraw it also leave them. */
+export const WITHDRAWING_ENDS_FAMILIES =
+  "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.";
+
+/** What withdrawing the agreement about a name and age does. */
+export const WITHDRAWING_NAME_AND_AGE =
+  "You then leave all your families, and your requests to join end. The others see your current name for 30 days. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.";
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
@@ -35,7 +60,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     ],
   },
   health_data: {
-    version: "2026-12-26",
+    version: "2026-12-27-3",
     draft: true,
     asksAgain: true,
     title: "Keeping your health data",
@@ -46,35 +71,46 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "You can't delete a record or a document yet. A condition or medication that is removed is only marked as ended, and we keep it for now.",
       "We also keep your name, email address, birth date, country, units and time zone, and your sex at birth and gender if you give them. We keep which texts you agreed to, and when.",
       "For signing in, we keep the devices you use, their internet addresses, and your second step if you turn it on. We keep a log of what was done with your data.",
-      "We use this, your email address and your time zone to sign you in, to email you about your account, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date.",
+      "We use this, your email address and your time zone to sign you in, to email you about your account and your families, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date.",
       "When someone asks us to email a code, we keep the email address and their internet address for about a day, even if they don't get an account. This lets us count wrong codes.",
       "Your birth date and country tell us whether you can use the app, and your country which units are usual there. We don't use your sex at birth or gender for anything yet. We only keep them and show them to you.",
       `You can withdraw this agreement in the app at any time. ${WITHDRAWING}`,
-      "If you invite a relative or accept an invite, we keep the invite, who you're connected with, and how you're related. The other person sees that too. We also keep the alerts you send.",
+      WITHDRAWING_ENDS_FAMILIES,
+      "Before there were families, an invite could connect you with a relative. We keep who sent and accepted it, and what you both said about how you're related. The other person sees your name and can agree, as you can, to become a family of two. Until then, either of you can decline, or block the other.",
+      "If one of you declines, blocks the other or withdraws, we delete what you said about each other, unless you share another family. We also delete it when you leave the last family that you share. We keep that the invite connected you.",
+      "If only you said something about a person before there were families, or the two of you couldn't become a family, it stays as a private note, which you can delete. We keep which account it was about, but don't show that to anyone.",
+      "We also keep the alerts you send.",
+      "If you create a family or ask to join one, we first ask you separately about showing your name and age. We then keep the family's name, who is or was in it, its link, requests to join, offers to take over, and your notices about them. We keep all this after it ends, too.",
+      "We email you when someone asks to join a family that you manage, and when you are let into one. The email doesn't say which family it is, or who it is about.",
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
-      "Other people can then learn your name. Until an invite is answered or ends, anyone who has its link can see your first name and how you said you're related, without signing in. People you're connected with see your first and last name. So do people who get an alert that you send with your name.",
+      "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send, as it always has your name.",
       "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
       "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
       "A court can order us to hand over your data.",
     ],
   },
-  // The one text that describes more than the app does today: families as they will be
-  // when they are finished (sections 6.1 to 6.3 of the design of step 2). Until all of
-  // that works, blocking and leaving too, no page may show this text and no route may
-  // record an agreement to it.
   family_name_age: {
-    version: "2026-12-26",
+    version: "2026-12-27-4",
     draft: true,
     asksAgain: true,
     title: "Your name and age in a family",
     body: [
-      "If you join a family, its members see your name and your age in years. So do people who join later. Blocking is the exception, and it's explained below.",
-      "The person who created the family sees both before they decide whether you can join. If one of you has blocked the other, they see only your name.",
-      "Members don't see your birth date, email address, country, health records or other families.",
-      "If you change your name or birth date, the family sees the change.",
-      "You can block a person you are or were connected with. We don't tell them. In a family, the two of you then don't see each other's name or age, or that the other one is no longer in it. But if one of you created the family, you still see each other's name, just not the age.",
-      "Blocking can't hide everything. Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
-      "You can leave at any time. If you created the family, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
+      "If you create or join a family, its members see your name and your age in years. So do people who join later. Blocking is the exception, and it's explained below.",
+      "If you ask to join, the person who manages the family sees your name and age before they decide. That is the person who created it, or a member who took over from them. If one of you has blocked the other, they see only your name.",
+      "If you manage a family, anyone who has its link can see your first name, the family's name and the number of members, without signing in.",
+      "Members don't see your birth date, email address, country, health records or other families. There's one exception for other families: someone who blocked you, as explained below.",
+      "If you change your name or birth date, the family sees your new name or age.",
+      "You can say how you're related to each member. Only that person can see it. You can turn off alerts from someone, and we don't tell them.",
+      "You can also say whether you're related by blood. We don't show the other person your answer. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered. That's also possible for someone who says yes only to find out.",
+      "When you no longer share a family, we delete all of this: how you're related, your answer about blood, and whether you turned off alerts.",
+      "You can block a person you are or were in a family with. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
+      "You can also block a person if we asked the two of you to become a family. A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
+      "Blocking can't hide everything:",
+      ...BLOCK_LIMITS,
+      "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it.",
+      "For 30 days, the others see that you are no longer in the family, but not why. They see the name you had when you left, and not a later one. They see the same if you are removed.",
+      "After that, nobody in the family sees your name there any more, and we delete the name that we had kept for that. We still keep that you were in it.",
+      `You can withdraw this agreement in the app at any time. ${WITHDRAWING_NAME_AND_AGE}`,
     ],
   },
 };
@@ -82,8 +118,17 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 /** The versions before the ones above, oldest first. */
 const EARLIER: Record<ConsentKind, Version[]> = {
   terms: [],
-  health_data: [],
-  family_name_age: [],
+  health_data: [
+    { version: "2026-12-26", asksAgain: true },
+    { version: "2026-12-27", asksAgain: true },
+    { version: "2026-12-27-2", asksAgain: true },
+  ],
+  family_name_age: [
+    { version: "2026-12-26", asksAgain: true },
+    { version: "2026-12-27", asksAgain: true },
+    { version: "2026-12-27-2", asksAgain: true },
+    { version: "2026-12-27-3", asksAgain: true },
+  ],
 };
 
 /** All versions of each text, oldest first. The last one is in LEGAL. */

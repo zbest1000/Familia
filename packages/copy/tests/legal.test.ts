@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  BLOCK_LIMITS,
   type ConsentKind,
   countingVersions,
   currentConsents,
   hasDrafts,
   LEGAL,
   refuseDrafts,
+  t,
+  WAS_MEMBER_NOTE,
 } from "../src/index.js";
 import { VERSIONS } from "../src/legal.js";
 
@@ -135,9 +138,9 @@ describe("the texts", () => {
   });
 
   it("say who learns the name and where the birth date is printed", () => {
-    expect(text("health_data")).toMatch(/link can see your first name.*without signing in/);
-    expect(text("health_data")).toMatch(/connected with see your first and last name/);
-    expect(text("health_data")).toMatch(/an alert that you send with your name/);
+    expect(text("health_data")).toMatch(/in your families see your first and last name/);
+    expect(text("health_data")).toMatch(/invite connected you with, until one of you declines/);
+    expect(text("health_data")).toMatch(/an alert that you send, as it always has your name/);
     expect(text("health_data")).toMatch(/printed on the summary.*birth date/);
   });
 
@@ -167,6 +170,79 @@ describe("the texts", () => {
     expect(text("health_data")).toMatch(/HIPAA.*generally doesn't cover/);
     expect(text("health_data")).toMatch(/court can order/);
     expect(text("family_name_age")).toMatch(/name.*age in years.*join later/);
-    expect(text("family_name_age")).toMatch(/block.*still mention.*number of people/);
+  });
+
+  it("say who else sees a name, and what ending the agreement does", () => {
+    expect(text("family_name_age")).toMatch(
+      /has its link can see your first name.*without signing/,
+    );
+    expect(text("family_name_age")).toMatch(/withdraw this agreement.*leave all your families/);
+    expect(text("family_name_age")).toMatch(/same happens if you withdraw.*health data/);
+  });
+
+  it("say what we keep and email about families, and what withdrawing ends", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/keep the family's name, who is or was in it.*requests.*notices/);
+    expect(health).toMatch(/email you when someone asks to join/);
+    expect(health).toMatch(/Withdrawing.*leave all your families.*requests to join end/);
+    expect(health).toMatch(/passes to the member.*Agreeing again doesn't bring/);
+    expect(text("family_name_age")).toMatch(/withdraw.*others see your current name for 30 days/);
+    expect(text("family_name_age")).toMatch(/name you had when you left, and not a later one/);
+  });
+
+  it("say what becomes of someone whom an invite connected them with", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/sees your name and can agree, as you can, to become a family of two/);
+    expect(health).toMatch(/declines, blocks the other or withdraws, we delete what you said/);
+    expect(health).toMatch(/also delete it when you leave the last family that you share/);
+    expect(health).toMatch(/couldn't become a family, it stays as a private note.*can delete/);
+    expect(health).toMatch(/keep which account it was about, but don't show that to anyone/);
+    // Nobody can make or use one any more.
+    expect(health).not.toMatch(/if you invite|accept an invite|has its link/i);
+  });
+
+  it("say what a block does, and what it can't hide", () => {
+    expect(text("family_name_age")).toMatch(/can block a person.*We don't tell them/);
+    // Those two were never in a family together.
+    expect(text("family_name_age")).toMatch(/also block a person if we asked the two of you/);
+    // The same sentences as before the confirmation.
+    expect(text("family_name_age")).toContain(`can't hide everything: ${BLOCK_LIMITS.join(" ")}`);
+    const limits = BLOCK_LIMITS.join("\n");
+    expect(limits).toMatch(/gone from their list at once.*leaves.*30 days/);
+    expect(limits).toMatch(/manages a family.*asks to join.*name.*no age.*there is a block/);
+    expect(limits).toMatch(/mention.*number of people/);
+    expect(limits).toMatch(/both blocked each other.*only warn the one who was the first/);
+    expect(limits).toMatch(/missing warning can show.*blocked you first/);
+    expect(limits).toMatch(/were in a family before, we can't tell you.*unless they manage it/);
+    expect(WAS_MEMBER_NOTE).toBe(
+      "You were in this family before. We can't tell you if someone you blocked is in it.",
+    );
+    expect(limits).toMatch(/is in one that you want to join and were never in\./);
+    expect(limits).toMatch(/blocked you first can keep you from being warned.*block stands/);
+    expect(limits).toMatch(/still warned about you.*undid that first block and have blocked/);
+    expect(limits).toMatch(/warning that comes or goes can show.*undid.*or blocked you again/);
+    expect(limits).toMatch(/keep which of you blocked the other first, even after.*undone/);
+    expect(limits).toMatch(/Someone who blocked you can learn from a family's link whether you/);
+    expect(text("family_name_age")).toMatch(/or other families\. There's one exception/);
+    expect(limits).toMatch(/undo a block.*as before.*said about each other/);
+    expect(limits).toMatch(/other person can notice that there was a block/);
+    expect(limits).toMatch(/still don't see them.*may have blocked you too/);
+    expect(limits).toMatch(
+      /never let anyone see records.*block ends it for good, also if you undo/,
+    );
+    expect(limits).toMatch(/other person can see that it ended, and when/);
+    expect(limits).toMatch(/If you have none, nothing ends/);
+    expect(t("en", "blocked.undo.does")).toMatch(/old choice about sharing.*stays ended/);
+  });
+
+  it("say who sees how two people are related, and until when", () => {
+    expect(text("family_name_age")).toMatch(/related to each member\. Only that person can see it/);
+    expect(text("family_name_age")).toMatch(/related by blood\. We don't show/);
+    expect(text("family_name_age")).toMatch(/both say yes, an alert.*can then tell what you/);
+    expect(text("family_name_age")).toMatch(/says yes only to find out/);
+    // After all three, so that it is about all of them.
+    expect(text("family_name_age")).toMatch(
+      /turn off alerts.*related by blood\..*no longer share a family, we delete all of this: how you're related, your answer about blood.*alerts/,
+    );
   });
 });

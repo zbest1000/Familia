@@ -23,12 +23,14 @@ const paths = (some: string[]) =>
     .sort();
 
 /** Which pages a folder such as "[kind]" stands for. A page for anything else is "x". */
-const KNOWN: Record<string, string[]> = { "/legal/x": ["/legal/health_data", "/legal/terms"] };
+const KNOWN: Record<string, string[]> = {
+  "/legal/x": ["/legal/family_name_age", "/legal/health_data", "/legal/terms"],
+};
 
 /** What can be read on a page, apart from the banner that every page has. */
 export const withoutBanner = (text: string) => text.replaceAll(en["testers.banner"], "").trim();
 
-/** Paths such as "/health" and "/accept/x". */
+/** Paths such as "/health" and "/accept". */
 export const PAGES = paths(files);
 
 /** Behind sign-in: on every site, and only with family features. */

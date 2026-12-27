@@ -303,7 +303,7 @@ describe("a NUL character", () => {
     ["/health/check-ins", { more: [{ deep: { [NUL]: 1 } }] }],
     ["/wearables/samples", { samples: [{ rid: NUL }] }],
     ["/exports/doctor-packet", { reason: NUL }],
-    ["/family/invites", { proposedRelationship: NUL }],
+    [`/families/proposed/${ID}/agree`, { accept: { family_name_age: NUL } }],
     ["/family/alerts", { type: "emergency", topic: NUL, recipientUserIds: [ID] }],
   ])("is refused in JSON: %s %j", async (route, body, headers = {}) => {
     await refusedText(route, { "Content-Type": JSON_TYPE, ...headers }, JSON.stringify(body));
@@ -335,8 +335,8 @@ describe("a NUL character", () => {
     "GET /audit?cursor=Zebra%00",
     "GET /audit?eventType=Zebra%00",
     "GET /audit?Zebra%00=1",
-    "GET /family/invites/by-token/Zebra%00",
-    "POST /family/invites/by-token/Zebra%00/decline",
+    "DELETE /family/notes/Zebra%00",
+    "DELETE /families/proposed/Zebra%00",
     "DELETE /auth/sessions/Zebra%00",
     `GET /vault/documents/Zebra%00`,
   ])("is refused in the address: %s", async (route) => {

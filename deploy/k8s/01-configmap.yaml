@@ -9,7 +9,7 @@ data:
   NODE_ENV: "production"
   LOG_LEVEL: "info"
 
-  # Family features (invites, alerts): 0 = off. The API, the web server and the notifier read it when
+  # Family features (families, alerts): 0 = off. The API, the web server and the notifier read it when
   # they start, so restart all three after a change. Nothing is deleted.
   FAMILY_ENABLED: "1"
 

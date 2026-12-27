@@ -10,7 +10,8 @@ import type {
   Condition,
   CountryCode,
   Medication,
-  RelationshipType,
+  NoticeKind,
+  RelationshipAnswer,
   User,
 } from "@familia/domain";
 
@@ -98,6 +99,85 @@ export type SignupDetails = {
   accept: Agreements;
 };
 
+/** The version of the text about showing a name and age, as the person was shown it. */
+export type FamilyAgreement = { family_name_age: string };
+
+/** Names only: the age comes once both have agreed. */
+export type ProposedFamily = {
+  id: string;
+  name: string;
+  userId: string;
+  firstName: string;
+  lastName: string | null;
+  /** The other person has yet to answer. */
+  iAgreed: boolean;
+};
+
+export type Family = {
+  id: string;
+  name: string;
+  isCreator: boolean;
+  creatorFirstName: string;
+  /** How many people wait for an answer. Null for anyone but the creator. */
+  openRequests: number | null;
+  /** The creator asks this person to take over: for `answerFamilyOffer`. */
+  offerId: string | null;
+  /**
+   * Whom the creator has asked to take over, until they answer or leave: one of `familyPeople`.
+   * Null for anyone but the creator. After a no, the creator gets the notice `handover_declined`.
+   */
+  offeredToUserId: string | null;
+};
+
+export type FamilyPerson = {
+  userId: string;
+  firstName: string;
+  lastName: string | null;
+  /** In years. Null for someone who left, or if there is a block. */
+  age: number | null;
+  /** `ended` for 30 days after someone left or was removed, with the name that they had then. */
+  state: "member" | "ended";
+};
+
+/** Someone who asks to join a family of this person. */
+export type JoinRequest = Omit<FamilyPerson, "userId" | "state"> & {
+  id: string;
+  iBlockedThem: boolean;
+};
+
+/** What this person and someone in their families say about each other. */
+export type FamilyAnswers = {
+  mine: {
+    type: RelationshipAnswer | null;
+    /** The other person never learns this. */
+    biologicalLink: boolean | null;
+  };
+  theirs: RelationshipAnswer | null;
+  /** What `mine` would be, going by `theirs`. Never saved unless the person confirms it. */
+  suggested: RelationshipAnswer | null;
+  /** This person gets no alerts from them. They are not told. */
+  muted: boolean;
+};
+
+export type BlockedPerson = {
+  userId: string;
+  /** As this person saw it when they blocked them, or null if they could not see it. */
+  firstName: string | null;
+  lastName: string | null;
+  blockedAt: string;
+};
+
+/** The address has a secret after the "#". Never log it or send it to a server. */
+export type FamilyLink = { url: string; expiresAt: string };
+
+export type Notice = {
+  id: string;
+  kind: NoticeKind;
+  familyId: string | null;
+  createdAt: string;
+  seenAt: string | null;
+};
+
 type AboutAccount = { consents: AccountConsent[]; familyEnabled: boolean };
 type WhoTheyAre = Pick<User, "id" | "email" | "firstName" | "lastName">;
 type HasDetails = { dateOfBirth: string; country: CountryCode };
@@ -160,11 +240,14 @@ export type FamiliaClientOptions = {
   newIdempotencyKey?: () => string;
   /** Per-request timeout in ms. */
   timeoutMs?: number;
-  /** How many times to retry transient failures. */
+  /** How many times to retry transient failures, when reading or signing out. */
   retry?: number;
 };
 
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
+/** For a DELETE that ends a session or a sign-up. A second one does no harm. */
+const REPEATABLE = { retry: { methods: ["delete"] } };
 
 export class FamiliaClient {
   private readonly http: KyInstance;
@@ -177,6 +260,9 @@ export class FamiliaClient {
       timeout: opts.timeoutMs ?? 10_000,
       retry: {
         limit: opts.retry ?? 2,
+        // Only what reads. A DELETE may have worked although its answer was lost, and the
+        // second one would then say that there is nothing to remove. See also REPEATABLE.
+        methods: ["get", "head"],
         // Not 429: the API says to wait for up to a minute, and the person would only see
         // that something is loading. For the same reason, no long wait for a 503.
         statusCodes: [408, 500, 502, 503, 504],
@@ -250,7 +336,7 @@ export class FamiliaClient {
   }
 
   async signout(): Promise<void> {
-    await this.http.delete("auth/signout");
+    await this.http.delete("auth/signout", REPEATABLE);
   }
 
   // ---- Web sign-in: the session is an HttpOnly cookie, so no token is returned ----
@@ -270,7 +356,7 @@ export class FamiliaClient {
   }
 
   async forgetSignup(): Promise<void> {
-    await this.http.delete("web/auth/signup");
+    await this.http.delete("web/auth/signup", REPEATABLE);
   }
 
   /**
@@ -291,7 +377,7 @@ export class FamiliaClient {
   }
 
   async webSignout(): Promise<void> {
-    await this.http.delete("web/auth/session");
+    await this.http.delete("web/auth/session", REPEATABLE);
   }
 
   // ---- Sessions: web and phones ----
@@ -374,6 +460,11 @@ export class FamiliaClient {
     await this.http.delete("account/consents/health_data");
   }
 
+  /** Leaves all families, and ends all requests to join one. */
+  async withdrawNameAndAge(): Promise<void> {
+    await this.http.delete("account/consents/family_name_age");
+  }
+
   // ---- Users ----
   async me(): Promise<Me> {
     return this.http.get("users/me").json();
@@ -444,70 +535,200 @@ export class FamiliaClient {
     return this.http.get("health/check-ins/latest").json();
   }
 
-  // ---- Family invites ----
-  async createInvite(input: {
-    proposedRelationship: RelationshipType;
-    proposedBiologicalLink?: boolean;
-  }): Promise<{
-    id: string;
-    state: string;
-    expiresAt: string;
-    proposedRelationship: RelationshipType;
-    token: string;
+  // ---- Families ----
+  /**
+   * `draftId`: a random UUID. With the same one again, the answer is the family that it made the
+   * first time, and nothing else happens. If that one is over for this person, 409 `family_ended`.
+   */
+  async createFamily(
+    name: string,
+    accept: FamilyAgreement,
+    draftId?: string,
+  ): Promise<{ id: string }> {
+    return this.http.post("families", { json: { name, accept, draftId } }).json();
+  }
+
+  async listFamilies(): Promise<Family[]> {
+    return this.http.get("families").json();
+  }
+
+  /** Families of two that wait for both people to agree. Made from connections by invite. */
+  async proposedFamilies(): Promise<ProposedFamily[]> {
+    return this.http.get("families/proposed").json();
+  }
+
+  /**
+   * `open` once both have. 409 `text_changed` for an older text, `too_many_families`, or
+   * `already_open` if the other person has just agreed too.
+   */
+  async agreeToFamily(id: string, accept: FamilyAgreement): Promise<{ state: "open" | "waiting" }> {
+    return this.http.post(`families/proposed/${id}/agree`, { json: { accept } }).json();
+  }
+
+  /** Also after agreeing, until it opens: then 409 `already_open`. The other isn't told. */
+  async declineProposedFamily(id: string): Promise<void> {
+    await this.http.delete(`families/proposed/${id}`);
+  }
+
+  /** Everyone but this person. */
+  async familyPeople(id: string): Promise<FamilyPerson[]> {
+    return this.http.get(`families/${id}/people`).json();
+  }
+
+  /** The link before it stops working. */
+  async createFamilyLink(id: string): Promise<FamilyLink> {
+    return this.http.post(`families/${id}/link`).json();
+  }
+
+  /** The link that works now. 404 if there is none. */
+  async familyLink(id: string): Promise<FamilyLink> {
+    return this.http.get(`families/${id}/link`).json();
+  }
+
+  async endFamilyLink(id: string): Promise<void> {
+    await this.http.delete(`families/${id}/link`);
+  }
+
+  /**
+   * What a link opens. Works before signing in, but then `someoneYouBlocked` and `wasMember`
+   * are missing. `someoneYouBlocked` is false for a member, and can be if the other person
+   * blocked this one too: never say that nobody they blocked is there. `wasMember`: they were
+   * in this family, and are not now. Then it is only true for whoever manages the family, so
+   * if it is false, show WAS_MEMBER_NOTE from @familia/copy.
+   */
+  async previewFamily(token: string): Promise<{
+    name: string;
+    creatorFirstName: string;
+    members: number;
+    someoneYouBlocked?: boolean;
+    wasMember?: boolean;
   }> {
-    return this.http.post("family/invites", { json: input }).json();
+    return this.http.post("families/preview", { json: { token } }).json();
   }
 
-  /** The ones that this person made. */
-  async listInvites(): Promise<Array<{ id: string }>> {
-    return this.http.get("family/invites").json();
-  }
-
-  async revokeInvite(id: string): Promise<{ state: string }> {
-    return this.http.delete(`family/invites/${id}`).json();
-  }
-
-  async previewInvite(token: string): Promise<{
-    id: string;
-    state: string;
-    proposedRelationship: RelationshipType;
-    /** Blank if they have none. */
-    senderFirstName: string;
-    expiresAt: string;
-  }> {
-    return this.http.get(`family/invites/by-token/${token}`).json();
-  }
-
-  async acceptInvite(
+  async askToJoin(
     token: string,
-    input?: { acceptedRelationship?: RelationshipType; biologicalLink?: boolean },
-  ): Promise<{ state: string; relationship: RelationshipType }> {
-    return this.http.post(`family/invites/by-token/${token}/accept`, { json: input ?? {} }).json();
+    accept: FamilyAgreement,
+  ): Promise<{ state: "waiting"; requestId: string } | { state: "member"; familyId: string }> {
+    return this.http.post("families/requests", { json: { token, accept } }).json();
   }
 
-  async declineInvite(token: string): Promise<{ state: string }> {
-    return this.http.post(`family/invites/by-token/${token}/decline`, { json: {} }).json();
+  /** The families that this person asked to join, and that have not answered. */
+  async myJoinRequests(): Promise<Array<{ id: string; familyName: string; expiresAt: string }>> {
+    return this.http.get("families/requests/mine").json();
+  }
+
+  async cancelJoinRequest(requestId: string): Promise<void> {
+    await this.http.delete(`families/requests/${requestId}`);
+  }
+
+  /** Who asks to join a family of this person. */
+  async joinRequests(id: string): Promise<JoinRequest[]> {
+    return this.http.get(`families/${id}/requests`).json();
+  }
+
+  async answerJoinRequest(id: string, requestId: string, approve: boolean): Promise<void> {
+    await this.http.post(`families/${id}/requests/${requestId}`, { json: { approve } });
+  }
+
+  async leaveFamily(id: string): Promise<void> {
+    await this.http.delete(`families/${id}/me`);
+  }
+
+  /** If the family has a link, a new one replaces it. */
+  async removeFamilyMember(id: string, userId: string): Promise<void> {
+    await this.http.delete(`families/${id}/people/${userId}`);
+  }
+
+  /** Asks a member to take over. They see it as `offerId`. */
+  async offerFamily(id: string, userId: string): Promise<void> {
+    await this.http.post(`families/${id}/handover`, { json: { userId } });
+  }
+
+  async answerFamilyOffer(offerId: string, accept: boolean): Promise<void> {
+    await this.http.post(`families/handovers/${offerId}`, { json: { accept } });
+  }
+
+  async closeFamily(id: string): Promise<void> {
+    await this.http.delete(`families/${id}`);
+  }
+
+  /** 404, as for all of these, for someone who is in none of this person's families. */
+  async familyAnswers(userId: string): Promise<FamilyAnswers> {
+    return this.http.get(`families/people/${userId}`).json();
+  }
+
+  /**
+   * How they are related to this person. Null takes back all that was said. Leave out
+   * `biologicalLink` to keep it as it is.
+   */
+  async setRelationship(
+    userId: string,
+    answer: { type: RelationshipAnswer | null; biologicalLink?: boolean | null },
+  ): Promise<void> {
+    await this.http.put(`families/people/${userId}/relationship`, { json: answer });
+  }
+
+  /** Whether this person gets no alerts from them. */
+  async setMuted(userId: string, muted: boolean): Promise<void> {
+    await this.http.put(`families/people/${userId}/mute`, { json: { muted } });
+  }
+
+  // ---- Blocks ----
+  /** Also works for someone who has left. 404 for anyone they were never connected with. */
+  async blockPerson(userId: string): Promise<void> {
+    await this.http.post("blocks", { json: { userId } });
+  }
+
+  async listBlocks(): Promise<BlockedPerson[]> {
+    return this.http.get("blocks").json();
+  }
+
+  async unblockPerson(userId: string): Promise<void> {
+    await this.http.delete(`blocks/${userId}`);
+  }
+
+  // ---- Notices ----
+  /** The newest ones. `unseen` counts all. */
+  async listNotices(): Promise<{ unseen: number; notices: Notice[] }> {
+    return this.http.get("notices").json();
+  }
+
+  async markNoticeSeen(id: string): Promise<void> {
+    await this.http.post(`notices/${id}/seen`);
   }
 
   // ---- Family relationships + grants ----
   async listRelationships(): Promise<
     Array<{
       id: string;
-      type: RelationshipType;
+      type: RelationshipAnswer;
       /** What this person said themselves, or null. */
       biologicalLink: boolean | null;
       visibility: string;
       doNotAlert: boolean;
       deceased: boolean;
       createdAt: string;
-      relatedUser: { id: string; firstName: string; lastName: string | null } | null;
+      relatedUser: { id: string; firstName: string; lastName: string | null };
     }>
   > {
     return this.http.get("family/relationships").json();
   }
 
-  async removeRelationship(id: string): Promise<{ ok: true; revokedGrants: number }> {
-    return this.http.delete(`family/relationships/${id}`).json();
+  /** What this person said about others before there were families. It names nobody. */
+  async listNotes(): Promise<
+    Array<{
+      id: string;
+      type: RelationshipAnswer;
+      biologicalLink: boolean | null;
+      createdAt: string;
+    }>
+  > {
+    return this.http.get("family/notes").json();
+  }
+
+  async deleteNote(id: string): Promise<void> {
+    await this.http.delete(`family/notes/${id}`);
   }
 
   async listGrants(): Promise<unknown[]> {
@@ -519,12 +740,18 @@ export class FamiliaClient {
   }
 
   // ---- Alerts ----
+  /** Always with the sender's name. 409 if they have sent too many: see `alertLimit`. */
   async sendAlert(input: {
     type: "hereditary_risk" | "general_health_update" | "wellness_trend" | "emergency";
     topic: string;
     recipientUserIds: string[];
-    disclosureMode?: "anonymous" | "relationship_only" | "partial" | "identified";
+    disclosureMode?: "identified";
     personalNote?: string;
+    /**
+     * A random UUID. With the same one again, the answer is that of the first time. Nothing is
+     * sent or changed, whatever else comes with it.
+     */
+    draftId?: string;
   }): Promise<{
     id: string;
     state: string;
@@ -706,6 +933,8 @@ const ACCOUNT_PROBLEMS = [
   "signup_replaced",
   /** In another tab or on another device. */
   "already_set_up",
+  /** The proposed family: the other person has just agreed too. */
+  "already_open",
 ] as const;
 export type AccountProblem = (typeof ACCOUNT_PROBLEMS)[number];
 
@@ -715,6 +944,46 @@ export async function accountProblem(err: unknown): Promise<AccountProblem | nul
     return null;
   const code = await errorCode(err.response);
   return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
+}
+
+const FAMILY_PROBLEMS = [
+  /** The text about names and ages is newer than the one that they agreed to. */
+  "text_changed",
+  "too_many_families",
+  /** With its members, or with people who wait for an answer. */
+  "family_full",
+  /** The one that this draft made is closed, or this person has left it. */
+  "family_ended",
+  "request_declined",
+  /** Answered or taken back meanwhile, or the family can't take them any more. */
+  "request_ended",
+  "creator_must_hand_over",
+  /** Unknown, old, replaced or switched off. The API doesn't say which. */
+  "link_not_working",
+] as const;
+export type FamilyProblem = (typeof FAMILY_PROBLEMS)[number];
+
+/** Why the API refused something about a family. Null for other failures. */
+export async function familyProblem(err: unknown): Promise<FamilyProblem | null> {
+  if (!hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return FAMILY_PROBLEMS.find((problem) => problem === code) ?? null;
+}
+
+export type AlertLimit = {
+  /** In words for the person, with how long they have to wait. */
+  message: string;
+  /** When they can send this alert to everyone they chose. */
+  nextAt: string;
+  /** Leave these out to send it now. Empty if they have sent too many in all. */
+  recipientUserIds: string[];
+};
+
+/** Whether an alert was refused because of how many they have sent. Null otherwise. */
+export async function alertLimit(err: unknown): Promise<AlertLimit | null> {
+  if (!hasStatus(err, 409)) return null;
+  const body = await errorBody(err.response);
+  return body?.error === "too_many_alerts" ? (body as unknown as AlertLimit) : null;
 }
 
 /** What the doctor packet can't show, in words for the person. Null for other failures. */

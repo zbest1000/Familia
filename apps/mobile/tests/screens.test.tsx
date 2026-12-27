@@ -1,4 +1,4 @@
-import { Alert } from "react-native";
+import { Alert, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ const { api, signOut } = vi.hoisted(() => ({
   api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
   signOut: vi.fn(),
 }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", () => ({ api, setSession: vi.fn(), signOut }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -169,8 +170,16 @@ describe("the Family tab", () => {
 
 it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
   await show(<FamilyScreen />);
-  expect(words()).toContain("You can see your family on the website.");
-  expect(words()).not.toMatch(EMPTY);
+  expect(words().trim()).toBe("Family\nYou can see your family on the website.\nOpen the website");
+  // Nor does it ask for anything about them.
+  for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
+});
+
+it("the family screen opens the page on the website, with nothing about the person", async () => {
+  const opened = vi.spyOn(Linking, "openURL");
+  await show(<FamilyScreen />);
+  await press("Open the website");
+  expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/family");
 });
 
 describe("the check-in", () => {

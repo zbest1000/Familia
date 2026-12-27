@@ -3,8 +3,8 @@ import { countingVersions, LEGAL } from "@familia/copy";
 import type { AccountConsent } from "@familia/domain";
 
 /**
- * The texts that people agree to on this site. The one about families is not here, because
- * nothing shows it or records an agreement to it yet (see its text in @familia/copy).
+ * The texts that people agree to for their account. The one about families is shown where
+ * they agree to it: see lib/name-and-age.tsx and lib/proposed-families.tsx.
  */
 export const KINDS = ["terms", "health_data"] as const;
 export type Kind = (typeof KINDS)[number];

@@ -8,14 +8,14 @@ import {
 } from "@familia/domain";
 import { z } from "zod";
 
-import { visibleText } from "../common/visible-text";
+import { nameText, visibleText } from "../common/visible-text";
 
 import { isTimeZone } from "./rules";
 
 /** The date where it is latest: for some people it is tomorrow already. */
 const latestToday = () => new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
 
-const Name = visibleText(TEXT_LIMITS.personName);
+const Name = nameText(TEXT_LIMITS.personName);
 const BirthDate = z
   .string()
   .refine((date) => isBirthDate(date, latestToday()), "not a possible date of birth");
@@ -69,6 +69,6 @@ export const ChangeAccountDto = z
   );
 export type ChangeAccountDto = z.infer<typeof ChangeAccountDto>;
 
-/** Not family_name_age: see its text in @familia/copy. */
+/** Not family_name_age: people agree to that when they create or join a family. */
 export const AcceptTextDto = z.object({ kind: z.enum(["terms", "health_data"]), version: Version });
 export type AcceptTextDto = z.infer<typeof AcceptTextDto>;

@@ -10,7 +10,7 @@ import { TEXT_LIMITS } from "@familia/domain";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { CreateAlertDto } from "../src/family/dto";
+import { CreateAlertDto, CreateFamilyDto } from "../src/family/dto";
 import { OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
@@ -76,6 +76,14 @@ describe("the API takes as much text as the forms allow, and no more", () => {
     const most = TEXT_LIMITS[name];
     expect((await send("x".repeat(most))).ok).toBe(true);
     await send("x".repeat(most + 1)).expect(400);
+  });
+
+  it("familyName", () => {
+    const accept = { family_name_age: "2026-12-27" };
+    const accepts = (name: string) => CreateFamilyDto.safeParse({ name, accept }).success;
+    expect(accepts("x".repeat(TEXT_LIMITS.familyName))).toBe(true);
+    expect(accepts("x".repeat(TEXT_LIMITS.familyName + 1))).toBe(false);
+    expect(accepts("\u200b ")).toBe(false);
   });
 
   it("alertTopic", () => {

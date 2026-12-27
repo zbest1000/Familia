@@ -2,6 +2,8 @@
 
 import { join } from "node:path";
 
+import { LEGAL } from "@familia/copy";
+import { sha256 } from "@familia/crypto";
 import { ConsoleLogger, Logger } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -9,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { TotpService } from "../src/auth/totp.service";
 import { SystemDbService } from "../src/common/system-db.service";
+import { FamilyLinksService } from "../src/family/family-links.service";
 import { ConditionsService } from "../src/health-records/conditions.service";
 
 import { createTestApp } from "./support/app";
@@ -80,6 +83,74 @@ async function captureLogs(
   }
   return lines.join("\n");
 }
+
+it("keeps the secret of a family link, names and ages out of logs, audit entries and answers", async () => {
+  const [ada, ben] = [
+    await createUser(db, "zebra-ada@example.com"),
+    await createUser(db, "zebra-ben@example.com"),
+  ];
+  for (const [who, firstName] of [
+    [ada, "Zebra-ada"],
+    [ben, "Zebra-ben"],
+  ] as const) {
+    await owner.user.update({ where: { id: who.userId }, data: { firstName } });
+  }
+  const accept = { family_name_age: LEGAL.family_name_age.version };
+  const secrets = ["Zebra", "zebra-", "/join"];
+  const answers: string[] = [];
+
+  const logs = await captureLogs({}, async (app) => {
+    const send = async (
+      who: { bearer: string },
+      method: "get" | "post",
+      path: string,
+      body?: object,
+    ) => {
+      const http = request(app.getHttpServer());
+      // eslint-disable-next-line security/detect-object-injection -- one of two names
+      const res = await http[method](path).set("Authorization", `Bearer ${who.bearer}`).send(body);
+      answers.push(JSON.stringify(res.headers));
+      if (res.status >= 400) answers.push(res.text);
+      return res;
+    };
+    const { body: family } = await send(ada, "post", "/families", { name: "Zebra-family", accept });
+    const link = await send(ada, "post", `/families/${family.id}/link`);
+    const token = (link.body.url as string).split("#")[1] ?? "";
+    expect(token).toHaveLength(43);
+    secrets.push(token, sha256(token));
+
+    expect((await send(ben, "post", "/families/preview", { token })).status).toBe(200);
+    // The rest fail, and an unexpected error is the likeliest to quote what was sent.
+    await send(ben, "post", "/families/preview", { token: { token } });
+    await send(ben, "post", "/families/requests", { token, accept: token });
+    await send(ben, "post", "/families/requests", { token, accept: { family_name_age: token } });
+    await send(ben, "get", `/families/${token}/people`);
+    await send(ada, "post", "/families", { name: { token }, accept });
+    const broken = vi
+      .spyOn(app.get(FamilyLinksService), "current")
+      .mockRejectedValue(new Error(`can't open ${token}`));
+    expect((await send(ada, "get", `/families/${family.id}/link`)).status).toBe(500);
+    broken.mockRestore();
+
+    const asked = await send(ben, "post", "/families/requests", { token, accept });
+    expect(asked.status).toBe(200);
+    const path = `/families/${family.id}/requests/${asked.body.requestId}`;
+    expect((await send(ada, "post", path, { approve: true })).status).toBe(204);
+    // Dead now, and refused.
+    await send(ada, "post", `/families/${family.id}/link`);
+    expect((await send(ben, "post", "/families/preview", { token })).status).toBe(404);
+  });
+
+  const where = { actorUserId: { in: [ada.userId, ben.userId] } };
+  const audit = await owner.auditEntry.findMany({ where });
+  expect(audit.length).toBeGreaterThan(5);
+  expect(logs).toContain("request failed");
+  for (const secret of secrets) {
+    expect(logs).not.toContain(secret);
+    expect(JSON.stringify(audit)).not.toContain(secret);
+    expect(answers.join("\n")).not.toContain(secret);
+  }
+});
 
 it("never logs the code, email body or a condition name", async () => {
   const secrets: string[] = [];

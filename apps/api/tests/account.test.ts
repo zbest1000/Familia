@@ -386,7 +386,7 @@ describe("agreements", () => {
     expect((await stored(me)).consentRecords).toHaveLength(2);
   });
 
-  it("are not taken for families, which are not there yet, or for anything else", async () => {
+  it("are not taken here for families, which ask for it themselves, or for anything else", async () => {
     const me = await person();
     for (const kind of ["family_name_age", "marketing"] as const) {
       await agree(me, kind).expect(400);

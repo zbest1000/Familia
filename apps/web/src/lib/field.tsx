@@ -4,6 +4,8 @@ import { t } from "@familia/copy";
 import { canBeSeen } from "@familia/domain";
 import { Text } from "@familia/ui-web";
 
+import { isHiddenIn } from "@/lib/names";
+
 import type { ChangeEvent, InputHTMLAttributes, ReactNode } from "react";
 
 /** Why a form was not sent. One at a time, below the field that it is about. */
@@ -86,13 +88,16 @@ type Checked = {
   limit: number;
   /** What to say if there is nothing in it that can be seen. */
   needed?: string;
+  /** The name of a person or a family, which others see inside sentences. */
+  isName?: boolean;
 };
 
 /** The first field that the API would refuse. Its limits count what is left after trimming. */
 export function findProblem(fields: Checked[]): FieldProblem | null {
-  for (const { id, label, value, limit, needed } of fields) {
+  for (const { id, label, value, limit, needed, isName } of fields) {
     const { length } = value.trim();
     if (needed && !canBeSeen(value)) return { id, message: needed };
+    if (isName && isHiddenIn(value)) return { id, message: t("en", "name.hidden") };
     if (length > limit) {
       const name = label.replace(/ \(.*\)$/, "");
       return { id, message: t("en", "form.tooLong", { label: name, limit, length }) };

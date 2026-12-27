@@ -3,8 +3,6 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import { WEB } from "../playwright.config";
-
 import { withoutBanner } from "./pages";
 import { control, signIn, signUp, signUpOnPages, test } from "./people";
 
@@ -44,6 +42,11 @@ test("no order of late answers gives Ada's page to Bob", async ({ page, context,
   const [ada, bob] = ["ada-orders@example.com", "bob-orders@example.com"];
   // No tab hears of another one, so only the answers tell.
   await page.addInitScript(() => Reflect.deleteProperty(window, "BroadcastChannel"));
+  // Nor may what is new in families, which the page also asks for in someone's name.
+  await page.route("**/api/notices", (route) =>
+    route.fulfill({ json: { unseen: 0, notices: [] } }),
+  );
+  await page.route("**/api/families", (route) => route.fulfill({ json: [] }));
   await signUp(page, ada);
   const elsewhere = await browser.newPage();
   await signUp(elsewhere, bob, "Bob");
@@ -263,31 +266,4 @@ test("signed out in another tab: the sign-in page says that what was typed is go
   await expect(page.getByText("You've been signed out.")).toContainText(
     "If you typed something and didn't save it, it's gone.",
   );
-});
-
-test("signed out in another tab: an open invite says so, and starts afresh", async ({
-  page,
-  context,
-  browser,
-}) => {
-  const sender = await browser.newPage({ baseURL: WEB });
-  await signUp(sender, "carol-open@example.com", "Carol");
-  await sender.goto("/family");
-  await sender.getByRole("button", { name: "Make an invite" }).click();
-  await sender.getByLabel("They are my…").selectOption({ index: 1 });
-  await sender.getByRole("button", { name: "Make a link" }).click();
-  const link = (await sender.getByText(/\/accept\//).textContent()) ?? "";
-  await sender.close();
-
-  await page.goto(link);
-  await expect(page.getByRole("button", { name: "Accept and connect" })).toBeVisible();
-  await expect(page.getByText("You've been signed out.")).toHaveCount(0);
-  await signUp(page, "ada-open@example.com");
-  await page.goto(link);
-  await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
-  const other = await context.newPage();
-  await other.goto("/home");
-  await other.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText("You've been signed out.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Decline" })).toHaveCount(0);
 });

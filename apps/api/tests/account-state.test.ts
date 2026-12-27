@@ -44,7 +44,7 @@ const FOR_ANYONE = [
   "POST /web/auth/signup/complete",
   "POST /web/auth/signin/verify",
   "POST /web/auth/signin/second-step",
-  "GET /family/invites/by-token/:token",
+  "POST /families/preview",
 ];
 
 /**
@@ -58,6 +58,7 @@ const FOR_ANY_ACCOUNT = [
   "POST /account/setup",
   "POST /account/consents",
   "DELETE /account/consents/health_data",
+  "DELETE /account/consents/family_name_age",
   "GET /auth/sessions",
   "DELETE /auth/sessions/:id",
   "GET /auth/totp",
@@ -151,7 +152,7 @@ function servedRoutes(): string[] {
   );
 }
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 /** Without a body, and with an ID that is none: a pipe or a handler would answer 400. */
 function call(route: string, as: Credential) {
@@ -387,8 +388,8 @@ it("lists all that may write for an account that is not ready", async () => {
     "account/account.service.ts", // POST /account/setup
     "account/account.service.ts", // PATCH /account, only for a ready one
     "account/account.service.ts", // POST /account/consents
-    "account/account.service.ts", // DELETE /account/consents/health_data
-    "family/family.service.ts", // what an invite says to someone who is not signed in
+    "account/account.service.ts", // DELETE /account/consents/health_data and family_name_age
+    "family/families.service.ts", // creates a family or asks to join one, only for a ready one
     "users/users.service.ts", // GET /users/me
     "vault/vault.service.ts", // forgets a file that was stored and is deleted again
   ]);
