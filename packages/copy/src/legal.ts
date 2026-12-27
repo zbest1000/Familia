@@ -90,7 +90,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "You can say how you're related to each member. Only that person can see it. You can turn off alerts from someone, and we don't tell them.",
       "You can also say whether you're related by blood. We don't show the other person your answer. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered. That's also possible for someone who says yes only to find out.",
       "When you no longer share a family, we delete all of this: how you're related, your answer about blood, and whether you turned off alerts.",
-      "You can block a person you are or were in a family with. You can also block the other person in a family that was only proposed. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
+      "You can block a person you are or were in a family with. You can also block a person if we asked the two of you to become a family. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
       "A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
       "Blocking can't hide everything:",
       ...BLOCK_LIMITS,

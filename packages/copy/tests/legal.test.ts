@@ -202,7 +202,7 @@ describe("the texts", () => {
   it("say what a block does, and what it can't hide", () => {
     expect(text("family_name_age")).toMatch(/can block a person.*We don't tell them/);
     // Those two were never in a family together.
-    expect(text("family_name_age")).toMatch(/also block the other person in.*only proposed/);
+    expect(text("family_name_age")).toMatch(/also block a person if we asked the two of you/);
     // The same sentences as before the confirmation.
     expect(text("family_name_age")).toContain(`can't hide everything: ${BLOCK_LIMITS.join(" ")}`);
     const limits = BLOCK_LIMITS.join("\n");
