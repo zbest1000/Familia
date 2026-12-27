@@ -579,31 +579,53 @@ SQL
 read -r -p 'ID of the account: ' PERSON
 ```
 
-**3. List their files, before the rows go.** Afterwards the database no longer has the names of those that are already deleted:
+**3. List their files, before the rows go.** Afterwards the database no longer has the names of those that are already deleted. If the ID and the address do not belong together, the list is empty:
 
 ```bash
 umask 077
-psql "$OWNER_DATABASE_URL" -v person="$PERSON" -At > familia-files.txt <<'SQL'
-SELECT "storageKey" FROM "VaultDocument" WHERE "userId" = :'person'
-UNION SELECT "storageKey" FROM "PendingUpload" WHERE "userId" = :'person';
+psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="${PERSON:?}" -v address="${ADDRESS:?}" -At \
+  > familia-files.txt <<'SQL'
+WITH account AS (
+  SELECT id FROM "User" WHERE id = :'person' AND email = lower(trim(:'address'))
+)
+SELECT "storageKey" FROM "VaultDocument" WHERE "userId" IN (SELECT id FROM account)
+UNION SELECT "storageKey" FROM "PendingUpload" WHERE "userId" IN (SELECT id FROM account);
 SQL
 wc -l familia-files.txt
 ```
 
-**4. Delete.** Both the ID and the address must fit, or nothing happens. It prints how many files there are to delete:
+**4. Delete.** Both the ID and the address must fit, or nothing happens. It prints how many files there are to delete, and adds the ID and the day to `familia-deleted.txt`:
 
 ```bash
-psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="$PERSON" -v address="$ADDRESS" <<'SQL'
+FILES=$(psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="${PERSON:?}" -v address="${ADDRESS:?}" -At <<'SQL'
 SELECT app.delete_account(:'person', lower(trim(:'address')));
 SQL
+) && echo "$PERSON $(date -u +%F)" >> familia-deleted.txt && echo "$FILES"
 ```
+
+**Stop unless this printed a number.** Then nothing was deleted, and the ID can be that of someone else: start again at step 2. Only if the connection broke, it can have worked all the same: if step 2 no longer finds the address, add the line to `familia-deleted.txt` by hand.
 
 It ends their requests to join and leaves their families, as withdrawing the agreement does: a family that they manage passes to the member who has been there longest, who gets a notice. Then it deletes their records, answers, documents, alerts, agreements, sign-ins and log. It is one transaction, so an error leaves everything as it was. After a `deadlock detected`, run it again.
 
-**5. Check the files.** The API's sweep deletes them within 10 to 20 minutes. An upload that was not finished takes a day. This must say 0:
+**5. Check the files.** First, that this is the account that step 4 deleted. The next commands refuse to run without it:
 
 ```bash
-psql "$OWNER_DATABASE_URL" -v person="$PERSON" -At <<'SQL'
+unset GONE
+LEFT=$(psql "$OWNER_DATABASE_URL" -v person="${PERSON:?}" -At <<'SQL'
+SELECT count(*) FROM "User" WHERE id = :'person';
+SQL
+)
+if [ "$LEFT" = 0 ] && cut -d' ' -f1 familia-deleted.txt | grep -qxF -e "${PERSON:?}"; then
+  GONE=$PERSON; echo "Deleted: $GONE"
+else
+  echo 'STOP: step 4 did not delete an account with this ID'
+fi
+```
+
+The API's sweep deletes the files within 10 to 20 minutes. An upload that was not finished takes a day. This must say 0:
+
+```bash
+psql "$OWNER_DATABASE_URL" -v person="${GONE:?}" -At <<'SQL'
 SELECT count(*) FROM "PendingUpload" WHERE "userId" = :'person';
 SQL
 ```
@@ -611,17 +633,27 @@ SQL
 Then look in the bucket too. This must print nothing:
 
 ```bash
-aws s3api list-object-versions --bucket "$S3_BUCKET" --prefix "users/$PERSON/" \
+aws s3api list-object-versions --bucket "$S3_BUCKET" --prefix "users/${GONE:?}/" \
   --query '[Versions, DeleteMarkers][][].[Key, VersionId]' --output text
 ```
 
 For a service like Amazon S3, add `--endpoint-url "$S3_ENDPOINT"`. If the bucket keeps old versions, the sweep only hides a file: delete each version that this prints with `aws s3api delete-object --version-id`. If a file is there that the database no longer knows, `familia-files.txt` or the ID in its name says whose it was: delete it by hand.
 
-**6. Tell them, and delete `familia-files.txt`** and the messages about it in the support mailbox. Keep only the ID and the day, outside the database, until the last backup from before that day is gone.
+**6. Tell them, and delete `familia-files.txt`** and the messages about it in the support mailbox. Keep only `familia-deleted.txt`, which has the ID and the day, until the last backup from before that day is gone.
 
 What stays, and how long:
 
-- **Backups** still have everything: Neon's history, for as long as the project keeps it, and each dump, such as the one from an upgrade. Do not change them. **If you ever restore one from before that day, run step 4 again** for each ID that you kept, before anyone can use the app.
+- **Backups** still have everything: Neon's history, for as long as the project keeps it, and each dump, such as the one from an upgrade. Do not change them. **If you ever restore one from before that day, delete the account again**, before anyone can use the app. Do this for each ID in `familia-deleted.txt`. It takes the address from the backup, and prints the number of files, or nothing if the backup has no account with this ID:
+
+  ```bash
+  read -r -p 'ID from familia-deleted.txt: ' PERSON
+  psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="${PERSON:?}" -At <<'SQL'
+  SELECT app.delete_account(id, email) FROM "User" WHERE id = :'person';
+  SQL
+  ```
+
+  Then do step 5 for it.
+
 - **The log of other people** says what was done, such as that they got an alert, with the internet address that it came from. It no longer says who it was. There is no limit yet for how long.
 - **The name of a family that goes on** stays, also if they chose it. So does what others typed themselves, such as a private note.
 - **Redis:** finished jobs have the ID of the account and of its documents, for a day, and failed ones for 7 days. Nothing in them says anything about health.

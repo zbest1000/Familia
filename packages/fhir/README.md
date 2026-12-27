@@ -29,7 +29,7 @@ Someone who would rather not say gets the code `asked-declined` for either answe
 
 "International" does not claim any country's own profile. Imports read both forms.
 
-The API takes its region from one constant, `apps/api/src/health-records/fhir-region.ts`.
+In the API, the region depends on the country: `fhirRegion(country)` in `apps/api/src/health-records/fhir-region.ts`. Only tests use it so far, because no route exports FHIR yet.
 
 ## Health answers
 
@@ -62,7 +62,7 @@ One FamilyMemberHistory can hold several cancers, so `fromFhirFamilyHistory` ret
 
 ## Before an importer saves a record
 
-No route imports yet. Whoever builds one has to **tell the person which records are held**, and why, as long as they are: allergies first, because someone who sees a list without one relies on it. Until a held allergy is decided, "no known allergies" may not be saved or exported either.
+No route imports yet. Whoever builds one has to **tell the person which records are held**, and why, as long as they are: allergies first, because someone who sees a list without one relies on it. Until a held record is decided, the answer that there is none of its kind may not be saved or exported either: "no known allergies" for an allergy, "I take none" for a medicine, "no conditions" for a condition.
 
 Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take those two off before saving: `const { losses, subjectReference, ...input } = fromFhirCondition(resource)`.
 

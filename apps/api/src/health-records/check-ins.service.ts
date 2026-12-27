@@ -80,6 +80,10 @@ export class CheckInsService {
       }
 
       // Saved before, though the form may not know that. It has what they want saved.
+      // Another try at the same moment waits here, so that each knows which one is saved.
+      await tx.$queryRaw`
+        SELECT 1 FROM "CheckIn"
+        WHERE "userId" = ${userId} AND "draftId" = ${dto.draftId}::uuid FOR UPDATE`;
       const before = await tx.checkIn.findFirstOrThrow({
         where: { userId, draftId: dto.draftId ?? null },
       });

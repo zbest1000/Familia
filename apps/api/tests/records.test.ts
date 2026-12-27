@@ -206,6 +206,22 @@ describe("a check-in with the ID of its draft", () => {
     }
   });
 
+  it("keeps the latest try when two arrive at the same moment", async () => {
+    const me = await createUser(db, "repeats-race@example.com");
+    const kept: (string | null)[] = [];
+    for (let round = 0; round < 40; round++) {
+      const draftId = randomUUID();
+      const send = (draftTry: number) =>
+        post(me, { draftId, draftTry, freeText: `Try ${draftTry}` });
+      await send(1);
+      const answers = await Promise.all([send(3), send(2)]);
+      expect(answers.map(({ status }) => status)).toEqual([201, 201]);
+      const { freeText } = await owner.checkIn.findFirstOrThrow({ where: { draftId } });
+      kept.push(freeText);
+    }
+    expect(kept.filter((text) => text !== "Try 3")).toEqual([]);
+  });
+
   it("neither blocks nor shows anything with the ID of someone else", async () => {
     const [me, other] = [
       await createUser(db, "repeats-mine@example.com"),
