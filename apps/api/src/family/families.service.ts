@@ -152,6 +152,15 @@ export class FamiliesService {
     });
   }
 
+  /** Harmless if there is none, as after a lost answer. */
+  async takeBackOffer(id: string, meta: Meta): Promise<void> {
+    await this.db.run(meta.userId, async (tx) => {
+      const taken = await call<boolean | null>(tx, Prisma.sql`app.take_back_offer(${id})`);
+      if (taken === null) throw notFound();
+      if (taken) await this.record(tx, "family.handover_taken_back", id, meta);
+    });
+  }
+
   async answerOffer(offerId: string, accept: boolean, meta: Meta): Promise<void> {
     await this.db.run(meta.userId, async (tx) => {
       const open = await call<boolean>(tx, Prisma.sql`app.answer_offer(${offerId}, ${accept})`);

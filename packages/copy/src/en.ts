@@ -780,6 +780,13 @@ export const en = {
   "family.handOver.waiting": "You've asked {name} to take over. They haven't answered yet.",
   "family.handOver.instead": "If you ask someone else, {name} can't take over any more.",
   "family.handOver.failed": "We couldn't ask. Try again.",
+  "family.takeBack": "Take it back",
+  "family.takeBack.title": "Take back what you asked {name}?",
+  "family.takeBack.does":
+    "{name} can't take over then. We don't tell them, but they may have seen that you asked.",
+  "family.takeBack.done":
+    "You took it back. {name} can't take over, and you still manage the family.",
+  "family.takeBack.failed": "We couldn't take it back. Try again.",
   "family.leave.section": "Leaving",
   "family.leave": "Leave this family",
   "family.leave.title": "Leave {name}?",
@@ -1081,6 +1088,8 @@ export const en = {
   "activity.familyMemberRemoved": "You removed someone from your family.",
   "activity.familyClosed": "You closed a family.",
   "activity.familyHandoverOffered": "You asked someone to take over your family.",
+  "activity.familyHandoverTakenBack":
+    "You took back your question to someone about taking over your family.",
   "activity.familyHandoverAccepted": "You took over a family.",
   "activity.familyHandoverDeclined": "You chose not to take over a family.",
   "activity.familyRelationshipChanged": "You changed how someone in your family is related to you.",

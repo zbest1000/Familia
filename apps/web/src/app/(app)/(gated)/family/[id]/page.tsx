@@ -547,16 +547,42 @@ function HandOver({
   const people = all.filter(({ userId }) => userId !== asked?.userId);
   const person = people.find(({ userId }) => userId === chosen);
   const waiting = asked ? (
-    <Text className="text-sm font-semibold">
-      {t("en", "family.handOver.waiting", { name: asked.firstName })}
-    </Text>
+    <>
+      <Text className="text-sm font-semibold">
+        {t("en", "family.handOver.waiting", { name: asked.firstName })}
+      </Text>
+      <AskFirst
+        key={`back ${asked.userId}`}
+        open={t("en", "family.takeBack")}
+        title={t("en", "family.takeBack.title", { name: asked.firstName })}
+        yes={t("en", "family.takeBack")}
+        no={t("en", "action.cancel")}
+        failed={t("en", "family.takeBack.failed")}
+        onYes={async () => {
+          try {
+            await api.takeBackFamilyOffer(familyId);
+          } catch (err) {
+            return onMissing(
+              err,
+              orNotManager(() => t("en", "family.takeBack.failed")),
+            );
+          }
+          onDone(t("en", "family.takeBack.done", { name: asked.firstName }));
+        }}
+      >
+        <Text className="text-sm">
+          {t("en", "family.takeBack.does", { name: asked.firstName })}
+        </Text>
+      </AskFirst>
+    </>
   ) : null;
-  if (people.length === 0) return waiting;
+  const column = "flex w-full flex-col items-start gap-3 [&>*]:max-w-full";
+  if (people.length === 0) return waiting && <div className={column}>{waiting}</div>;
   return (
-    <div className="flex w-full flex-col items-start gap-3 [&>*]:max-w-full">
+    <div className={column}>
       {waiting}
       {asked ? (
-        // The only way to take it back: the API ends the first offer when there is another.
+        // The API ends the first offer when there is another.
         <Text className="text-sm">
           {t("en", "family.handOver.instead", { name: asked.firstName })}
         </Text>

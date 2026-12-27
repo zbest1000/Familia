@@ -288,6 +288,14 @@ const ROUTES: Record<string, Call> = {
     if (me !== world.who.Ada) await send(world.who.Ada, "post", path, { userId: me.userId });
     return send(me, "post", path, { userId: them.userId });
   },
+  "DELETE /families/:id/handover": async ({ me, them, world }) => {
+    const path = `/families/${world.family}/handover`;
+    await send(me, "post", path, { userId: them.userId });
+    const taken = await send(me, "delete", path);
+    // For the next one, which needs an offer.
+    if (me !== world.who.Ada) await send(world.who.Ada, "post", path, { userId: me.userId });
+    return taken;
+  },
   "POST /families/handovers/:id": async ({ me, world }) => {
     const { body } = await send(me, "get", "/families").expect(200);
     const offer = body.find(({ id }: { id: string }) => id === world.family)?.offerId;

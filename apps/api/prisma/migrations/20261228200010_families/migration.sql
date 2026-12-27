@@ -1093,6 +1093,26 @@ BEGIN
 END;
 $$;
 
+-- Ends the open offer to take over a family, if there is one. Whoever was asked has nothing left
+-- to answer, so a notice of it that they have not seen is not new any more.
+CREATE FUNCTION app.end_offer(family_id text) RETURNS boolean
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  person text;
+BEGIN
+  UPDATE public."FamilyHandover" SET state = 'ended'
+  WHERE "familyId" = family_id AND state = 'offered' RETURNING "toUserId" INTO person;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  UPDATE public."Notice" SET "seenAt" = timezone('UTC', now())
+  WHERE "userId" = person AND kind = 'handover_offered'
+    AND "familyId" = family_id AND "seenAt" IS NULL;
+  RETURN true;
+END;
+$$;
+
 -- Offers a member to take over a family that I manage, in place of any earlier offer. True
 -- if they now have it.
 CREATE FUNCTION app.offer_family(family_id text, to_user_id text) RETURNS boolean
@@ -1106,8 +1126,7 @@ BEGIN
   IF to_user_id = app.current_user_id() OR NOT app.is_family_member(family_id, to_user_id) THEN
     RETURN false;
   END IF;
-  UPDATE public."FamilyHandover" SET state = 'ended'
-  WHERE "familyId" = family_id AND state = 'offered';
+  PERFORM app.end_offer(family_id);
   -- Otherwise a "no" from before, which I have not looked at, would seem to be about this one.
   UPDATE public."Notice" SET "seenAt" = timezone('UTC', now())
   WHERE "userId" = app.current_user_id() AND kind = 'handover_declined'
@@ -1118,6 +1137,19 @@ BEGIN
   SET state = 'offered', "createdAt" = EXCLUDED."createdAt";
   PERFORM app.add_notice(to_user_id, 'handover_offered', family_id);
   RETURN true;
+END;
+$$;
+
+-- Takes back the open offer to take over a family that I manage. NULL if I don't manage it, also
+-- because they have accepted, or else whether there was one. Nobody is told.
+CREATE FUNCTION app.take_back_offer(family_id text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT app.lock_my_family(family_id, true) THEN
+    RETURN NULL;
+  END IF;
+  RETURN app.end_offer(family_id);
 END;
 $$;
 
@@ -1311,6 +1343,7 @@ REVOKE EXECUTE ON FUNCTION
   app.age_in_years(date, text, timestamptz),
   app.working_link(text),
   app.add_notice(text, text, text),
+  app.end_offer(text),
   app.warn_blockers(text, text, text, text),
   app.blocked_someone_in(text, text),
   app.end_membership(text, text),
@@ -1341,6 +1374,7 @@ REVOKE EXECUTE ON FUNCTION
   app.leave_all_families(),
   app.offer_family(text, text),
   app.my_offers(),
+  app.take_back_offer(text),
   app.answer_offer(text, boolean),
   app.block_person(text),
   app.unblock_person(text),
@@ -1370,6 +1404,7 @@ GRANT EXECUTE ON FUNCTION
   app.leave_all_families(),
   app.offer_family(text, text),
   app.my_offers(),
+  app.take_back_offer(text),
   app.answer_offer(text, boolean),
   app.block_person(text),
   app.unblock_person(text),

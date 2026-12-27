@@ -645,6 +645,11 @@ export class FamiliaClient {
     await this.http.post(`families/${id}/handover`, { json: { userId } });
   }
 
+  /** Whoever was asked is not told. Again, it changes nothing. 404 once they have accepted. */
+  async takeBackFamilyOffer(id: string): Promise<void> {
+    await this.http.delete(`families/${id}/handover`);
+  }
+
   async answerFamilyOffer(offerId: string, accept: boolean): Promise<void> {
     await this.http.post(`families/handovers/${offerId}`, { json: { accept } });
   }

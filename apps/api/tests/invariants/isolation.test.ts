@@ -813,6 +813,14 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     const member = await newUser();
     return { params: { id: await openFamily(u, member) }, body: { userId: member.userId } };
   },
+  "DELETE /families/:id/handover": async (u) => {
+    const member = await newUser();
+    const id = await openFamily(u, member);
+    await owner.familyHandover.create({
+      data: { familyId: id, toUserId: member.userId, state: "offered" },
+    });
+    return id;
+  },
   "POST /families/handovers/:id": async (u) => {
     const data = {
       familyId: await openFamily(await newUser(), u),

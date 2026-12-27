@@ -262,7 +262,7 @@ test("whoever manages a family sees the open offer, and hears of a no before it 
   await page.reload();
   await expect(waiting("Grace")).toBeVisible();
 
-  // Asking someone else is how it is taken back.
+  // Asking someone else takes it back too.
   await expect(page.getByText("If you ask someone else, Grace can't take over")).toBeVisible();
   await page.getByLabel("Who should take over?").selectOption("Ben");
   await press(page, "Hand over");
@@ -287,6 +287,62 @@ test("whoever manages a family sees the open offer, and hears of a no before it 
   await press(page, /^Got it: /);
   await expect(news(page)).toHaveCount(0);
   for (const one of pages) await one.close();
+});
+
+test("an offer to take over can be taken back, and if it was accepted first, the page says so", async ({
+  page,
+  browser,
+}) => {
+  const { family, pages } = await familyOf(page, browser, "Taken back", ["Grace"]);
+  const [grace] = pages as [Page];
+  const path = `/family/${family.id}`;
+  const offer = { userId: await idOf(grace) };
+  const waiting = page.getByText("You've asked Grace to take over. They haven't answered yet.");
+  await send(page, "POST", `families/${family.id}/handover`, offer);
+  await grace.goto(path);
+  await expect(button(grace, "Take over")).toBeVisible();
+  await page.goto(path);
+  await expect(waiting).toBeVisible();
+  await press(page, "Take it back");
+  await expect(page.getByText("Grace can't take over then. We don't tell them")).toBeVisible();
+  await press(page, "Cancel");
+  await expect(waiting).toBeVisible();
+  await press(page, "Take it back");
+  await press(page, "Take it back");
+  await expect(page.getByText("You took it back. Grace can't take over")).toBeFocused();
+  await expect(waiting).toHaveCount(0);
+
+  // Grace still has it on the screen, and finds out by trying.
+  await press(grace, "Take over");
+  await expect(alert(grace)).toHaveText("You can't take over any more.");
+  await expect(button(grace, "Take over")).toHaveCount(0);
+
+  // The other way round, Grace was first.
+  await send(page, "POST", `families/${family.id}/handover`, offer);
+  await page.reload();
+  await press(page, "Take it back");
+  const mine = await send<{ id: string; offerId: string }[]>(grace, "GET", "families");
+  await send(grace, "POST", `families/handovers/${mine[0]?.offerId}`, { accept: true });
+  await press(page, "Take it back");
+  await expect(alert(page)).toHaveText("You don't manage this family any more.");
+  await expect(button(page, "Take it back")).toHaveCount(0);
+  await grace.close();
+});
+
+test("an offer that is taken back before it was read is not news", async ({ page, browser }) => {
+  const { family, pages } = await familyOf(page, browser, "Not news", ["Grace"]);
+  const [grace] = pages as [Page];
+  await grace.goto("/home");
+  await grace.waitForLoadState("networkidle");
+  await send(page, "POST", `families/${family.id}/handover`, { userId: await idOf(grace) });
+  await grace.goto("/family");
+  await expect(news(grace)).toContainText("take over");
+  await send(page, "DELETE", `families/${family.id}/handover`);
+  await grace.reload();
+  await expect(heading(grace, "Your families")).toBeVisible();
+  await grace.waitForLoadState("networkidle");
+  await expect(news(grace).getByText("take over")).toHaveCount(0);
+  await grace.close();
 });
 
 // What the API refuses in a new name today, but may have stored before.
