@@ -8,16 +8,24 @@ import { auditedRead } from "./audited-read";
 import { NewVisitDto, UpdateVisitDto } from "./dto";
 import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  assertSameVersion,
   changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
+  nextVersion,
   type ReqMeta,
   saveNew,
   writeRecordEntry,
 } from "./record-changes";
 import { checkVisitTimes } from "./record-dates";
-import { ENCOUNTER_SELECT, ORIGINALS, toEncounter, withOriginals } from "./record-rows";
+import {
+  ENCOUNTER_SELECT,
+  ORIGINALS,
+  toEncounter,
+  sensitiveLast,
+  withOriginals,
+} from "./record-rows";
 import { offsetOf } from "./stored-date";
 
 @Injectable()
@@ -35,7 +43,7 @@ export class VisitsService {
         orderBy: [{ startTime: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
         select: ENCOUNTER_SELECT,
       });
-      return rows.map(toEncounter);
+      return sensitiveLast(rows.map(toEncounter));
     });
   }
 
@@ -79,12 +87,6 @@ export class VisitsService {
           add: (row) =>
             tx.encounter.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
           find: (where) => tx.encounter.findFirst({ where, select: ENCOUNTER_SELECT }),
-          correct: (id, times) =>
-            tx.encounter.update({
-              where: { id },
-              select: ENCOUNTER_SELECT,
-              data: { ...fields, ...times },
-            }),
         },
         meta,
       );
@@ -100,6 +102,8 @@ export class VisitsService {
         select: { ...ENCOUNTER_SELECT, ...ORIGINALS },
       });
       if (!existing) throw new NotFoundException();
+      const before = toEncounter(existing);
+      assertSameVersion(dto.ifUpdatedAt, existing, before);
 
       const data = {
         // The code says more exactly what the type says.
@@ -119,13 +123,17 @@ export class VisitsService {
           ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
-      const [before, after] = [toEncounter(existing), toEncounter({ ...existing, ...data })];
+      const after = toEncounter({ ...existing, ...data });
       const changed = changedFields(before, after);
       checkVisitTimes(after, changed);
       const updated = await tx.encounter.update({
         where: { id },
         select: ENCOUNTER_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, changed) },
+        data: {
+          ...data,
+          ...keepOriginals(existing, before, changed),
+          updatedAt: nextVersion(existing),
+        },
       });
 
       await writeRecordEntry(

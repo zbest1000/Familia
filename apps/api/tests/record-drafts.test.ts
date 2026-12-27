@@ -79,40 +79,60 @@ describe.each(KINDS)("a new $kind with the ID of its draft", ({ path, kind, name
     }
   });
 
-  it("has what the form says now if that changed before it was sent again", async () => {
-    const me = await person("corrected");
+  it("changes nothing if the same draft says something else, and says which one is saved", async () => {
+    const me = await person("another");
     const sent = draft({ sensitivity: "standard" });
     const first = await add(me, sent);
-    for (const text of ["After", "Later"]) {
-      const { notes: _, ...rest } = { ...sent, [name]: text, sensitivity: "sensitive" };
-      const { status, saved } = await add(me, rest);
-      expect(status).toBe(201);
-      expect(saved).toMatchObject({
-        id: first.saved.id,
-        [name]: text,
-        notes: null,
-        sensitivity: "sensitive",
+    const { notes: _, ...without } = sent;
+    for (const other of [
+      { ...sent, [name]: "Something else" },
+      { ...sent, notes: "Second" },
+      { ...sent, sensitivity: "sensitive" },
+      without,
+    ]) {
+      const answer = await add(me, other);
+      // The ID only, and nothing that the record says.
+      expect(answer).toEqual({
+        status: 409,
+        saved: { error: "already_saved", id: first.saved.id },
       });
-      expect(await all(me)).toEqual([saved]);
     }
-    const [created, ...updated] = await changes(me);
-    expect(created).toEqual({ eventType: "record.created", metadata: { kind } });
-    expect(updated.map(({ eventType }) => eventType)).toEqual(["record.updated", "record.updated"]);
-    // The names of the fields, and never what they say.
-    expect(JSON.stringify(updated)).not.toMatch(/Before|After|Later|First/);
+    expect(await all(me)).toEqual([first.saved]);
+    expect(await changes(me)).toEqual([{ eventType: "record.created", metadata: { kind } }]);
   });
 
-  it("doesn't undo what was changed on the record's own page since", async () => {
+  it("saves the first and refuses the others when different ones arrive at once", async () => {
+    const me = await person("race");
+    for (let round = 1; round <= 3; round++) {
+      const sent = draft();
+      const answers = await Promise.all(
+        ["One", "Two", "Three", "Four"].map((notes) => add(me, { ...sent, notes })),
+      );
+      const saved = answers.filter(({ status }) => status === 201);
+      expect(saved).toHaveLength(1);
+      const { id, notes } = saved[0]?.saved;
+      for (const { status, saved: refused } of answers) {
+        if (status !== 201)
+          expect([status, refused]).toEqual([409, { error: "already_saved", id }]);
+      }
+      const now = (await all(me)) as { id: string; notes: string }[];
+      expect(now).toHaveLength(round);
+      expect(now.find((one) => one.id === id)?.notes).toBe(notes);
+      expect(await changes(me)).toHaveLength(round);
+    }
+  });
+
+  it("does not undo a correction when the first request arrives again", async () => {
     const me = await person("edited");
     const sent = draft();
     const { saved } = await add(me, sent);
     const one = `${path}/${saved.id}`;
     const edited = await send(me, "patch", one, { notes: "Corrected" }).expect(200);
+    const refused = { status: 409, saved: { error: "already_saved", id: saved.id } };
     for (const again of [sent, { ...sent, notes: "Third" }]) {
-      const answer = await add(me, again);
-      expect(answer).toEqual({ status: 409, saved: { error: "changed_since" } });
+      expect(await add(me, again)).toEqual(refused);
     }
-    // Also not if it says the same as now.
+    // What is there already is no other record.
     expect((await add(me, { ...sent, notes: "Corrected" })).status).toBe(201);
     expect(await all(me)).toEqual([edited.body]);
   });

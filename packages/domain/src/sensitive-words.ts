@@ -150,23 +150,27 @@ function toWords(text: string): string[] {
 }
 
 /**
- * Whether one of the texts holds a word from the list above, as a whole word, no matter the
- * case or accents. Give each field on its own, also the type of a visit. A suggestion only:
- * see the top of this file.
+ * The words and names from the list above that the texts hold, as whole words, no matter the
+ * case or accents. Give each field on its own, also the type of a visit.
  */
-export function looksSensitive(...texts: (string | null | undefined)[]): boolean {
-  return texts.some((text) => {
-    if (!text) return false;
+export function sensitiveWords(...texts: (string | null | undefined)[]): string[] {
+  const found = texts.flatMap((text) => {
+    if (!text) return [];
     const all = toWords(text).join(" ");
-    if (WHOLE_TEXTS.has(all)) return true;
+    if (WHOLE_TEXTS.has(all)) return [all];
     const words = OTHER_THINGS.reduce(
       (rest, name) => rest.replaceAll(` ${name} `, " , "),
       ` ${all} `,
     ).split(" ");
-    return words.some((_, start) =>
+    return words.flatMap((_, start) =>
       Array.from({ length: MOST_WORDS }, (_, more) =>
         words.slice(start, start + more + 1).join(" "),
-      ).some((name) => WITH_PLURALS.has(name)),
+      ).filter((name) => WITH_PLURALS.has(name)),
     );
   });
+  return [...new Set(found)];
 }
+
+/** Whether there are any. A suggestion only: see the top of this file. */
+export const looksSensitive = (...texts: (string | null | undefined)[]): boolean =>
+  sensitiveWords(...texts).length > 0;

@@ -8,15 +8,17 @@ import { auditedRead } from "./audited-read";
 import { NewAllergyDto, UpdateAllergyDto } from "./dto";
 import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  assertSameVersion,
   changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
+  nextVersion,
   type ReqMeta,
   saveNew,
   writeRecordEntry,
 } from "./record-changes";
-import { ALLERGY_SELECT, ORIGINALS, toAllergy, withOriginals } from "./record-rows";
+import { ALLERGY_SELECT, ORIGINALS, toAllergy, sensitiveLast, withOriginals } from "./record-rows";
 import { toStoredDate } from "./stored-date";
 
 @Injectable()
@@ -34,7 +36,7 @@ export class AllergiesService {
         orderBy: [{ status: "asc" }, { allergen: "asc" }],
         select: ALLERGY_SELECT,
       });
-      return rows.map(toAllergy);
+      return sensitiveLast(rows.map(toAllergy));
     });
   }
 
@@ -77,12 +79,6 @@ export class AllergiesService {
           add: (row) =>
             tx.allergy.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
           find: (where) => tx.allergy.findFirst({ where, select: ALLERGY_SELECT }),
-          correct: (id, times) =>
-            tx.allergy.update({
-              where: { id },
-              select: ALLERGY_SELECT,
-              data: { ...fields, ...times },
-            }),
         },
         meta,
       );
@@ -98,6 +94,8 @@ export class AllergiesService {
         select: { ...ALLERGY_SELECT, ...ORIGINALS },
       });
       if (!existing) throw new NotFoundException();
+      const before = toAllergy(existing);
+      assertSameVersion(dto.ifUpdatedAt, existing, before);
 
       const firstObserved = toStoredDate(dto.firstObserved);
       const data = {
@@ -116,12 +114,16 @@ export class AllergiesService {
           ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
-      const [before, after] = [toAllergy(existing), toAllergy({ ...existing, ...data })];
+      const after = toAllergy({ ...existing, ...data });
       const changed = changedFields(before, after);
       const updated = await tx.allergy.update({
         where: { id },
         select: ALLERGY_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, changed) },
+        data: {
+          ...data,
+          ...keepOriginals(existing, before, changed),
+          updatedAt: nextVersion(existing),
+        },
       });
 
       await writeRecordEntry(

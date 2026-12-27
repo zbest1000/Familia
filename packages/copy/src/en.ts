@@ -784,6 +784,7 @@ export const en = {
   "activity.documentsViewed": "Your list of documents was viewed.",
   "activity.documentViewed": "The details of a document were viewed.",
   "activity.documentUploaded": "A document was uploaded.",
+  "activity.documentChanged": "A document was marked as sensitive, or no longer.",
   "activity.documentScanned": "The text of a document was read.",
   "activity.documentReviewed": "The text read from a document was checked.",
   "activity.documentDownloaded": "A document was downloaded.",

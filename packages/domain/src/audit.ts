@@ -81,6 +81,7 @@ export const AuditEventType = z.enum([
   "record.hard_deleted",
 
   "document.uploaded",
+  "document.updated",
   "document.ocr_completed",
   "document.extracted",
   "document.reviewed",
