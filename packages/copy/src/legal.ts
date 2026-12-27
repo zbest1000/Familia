@@ -40,7 +40,8 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "You can't delete a record or a document yet. A condition or medication that is removed is only marked as ended, and we keep it for now.",
       "We also keep your name, your email address, your time zone, and your birth date if you gave it. For signing in, we keep the devices you use, their internet addresses, and your second step if you turn it on. We keep a log of what was done with your data.",
       "We use these to sign you in, to email you about your account, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date if you gave it.",
-      "If you invite a relative or accept an invite, we keep the invite, who you're connected with, and the alerts you send.",
+      "If you invite a relative or accept an invite, we keep the invite, who you're connected with, and how you're related. The other person sees that too. We also keep the alerts you send.",
+      "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
       "Other people can then learn your name. Until an invite is answered or ends, anyone who has its link can see your first name and how you said you're related, without signing in. People you're connected with see your first and last name. So do people who get an alert that you send with your name.",
       "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
       "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
@@ -63,7 +64,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "If you change your name or birth date, the family sees the change.",
       "You can block a person you are or were connected with. We don't tell them. In a family, the two of you then don't see each other's name or age, or that the other one is no longer in it. But if one of you created the family, you still see each other's name, just not the age.",
       "Blocking can't hide everything. Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
-      "You can leave at any time. If you created the family, you first choose someone to take over, or close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
+      "You can leave at any time. If you created the family, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
     ],
   },
 };
