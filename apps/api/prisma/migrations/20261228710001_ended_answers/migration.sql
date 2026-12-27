@@ -8,7 +8,7 @@ ALTER TABLE "HealthProfile"
 COMMENT ON COLUMN "HealthProfile"."endedAnswers" IS
   'Ended by a record that the person did not save themselves. Until they have seen it.';
 COMMENT ON COLUMN "HealthProfile"."usedDrafts" IS
-  'Random numbers of forms that were saved, also if nothing was deleted since.';
+  'Random numbers of saved forms and of other changes. They say nothing about what was saved.';
 GRANT UPDATE ("endedAnswers", "usedDrafts") ON "HealthProfile" TO familia_app;
 
 -- A gene that someone typed is now in an object, apart from the words for having no name.

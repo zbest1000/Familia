@@ -1,5 +1,5 @@
 import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
-import { disagree, namesOtherSeverity } from "./doubt.js";
+import { disagree, doubtsAllergy, namesOtherSeverity } from "./doubt.js";
 import {
   SNOMED,
   UNKNOWN_CODING,
@@ -21,7 +21,7 @@ import {
   unknownValue,
 } from "./elements.js";
 import { REBUILD_REF, findLosses, reportLoss, reviewWords, textsIn } from "./losses.js";
-import { deniesAllergy } from "./no-known.js";
+import { withoutDenial } from "./no-known.js";
 import { tidy } from "./tidy.js";
 
 import type { PatientRef } from "./elements.js";
@@ -173,8 +173,8 @@ export function fromFhirAllergy(source: AllergyIntolerance): Imported<AllergyInp
   assertResourceType(source, "AllergyIntolerance");
   const { resource, wrong } = tidy(source);
   // "No known allergy" is not an allergy, so it gives no name: see isNoKnownAllergy.
-  const isDenied = deniesAllergy(resource.code);
-  const { name: allergen, ...standardCode } = fromCodedConcept(isDenied ? {} : resource.code);
+  const { concept, isDenied } = withoutDenial(resource.code);
+  const { name: allergen, ...standardCode } = fromCodedConcept(concept);
   const reactions = resource.reaction ?? [];
   const manifestations = reactions.flatMap((r) => r.manifestation ?? []);
   const isAnaphylaxis = (c: CodeableConcept) => codeIn(c, SNOMED) === ANAPHYLAXIS_CODE;
@@ -239,7 +239,9 @@ export function fromFhirAllergy(source: AllergyIntolerance): Imported<AllergyInp
       reportLoss(losses, `${path}.description`, "needs_review");
     }
   });
-  if (isDenied) reportLoss(losses, "AllergyIntolerance.code", "needs_review");
+  const words = [resource.code?.text, ...(resource.code?.coding ?? []).map((c) => c.display)];
+  if (isDenied || words.some(doubtsAllergy))
+    reportLoss(losses, "AllergyIntolerance.code", "needs_review");
   for (const path of wrong) reportLoss(losses, path, "needs_review");
   if (!allergen) losses.push({ path: "AllergyIntolerance.code", kind: "missing" });
   if (!resource.category?.length) {

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 // What the answers and the family history have in common.
 
 import { POLICY_VERSION } from "@familia/consent-engine";
@@ -48,6 +50,17 @@ export async function writeChange(
     tx,
   );
 }
+
+/** Nobody has a form open that was saved this many changes ago. */
+const MOST_DRAFTS = 200;
+
+/**
+ * The numbers of saved forms, so that one sent again is known, also if its entry was deleted.
+ * Only entries about relatives have such forms, so a number alone would say that there was a
+ * cancer. Every change of an answer therefore adds one too, at random.
+ */
+export const withDraft = (used: string[] = [], draftId: string = randomUUID()): string[] =>
+  [...used, draftId].slice(-MOST_DRAFTS);
 
 type Age = FamilyHistoryInput["ageAtDiagnosis"];
 

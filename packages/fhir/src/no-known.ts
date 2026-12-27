@@ -34,13 +34,24 @@ const DENIALS = new Set([
   "716220001", // animals
 ]);
 
-/** Whether a code or any of the words says so. Then it is not the name of an allergy. */
-export function deniesAllergy(concept: CodeableConcept | undefined): boolean {
-  const coding = concept?.coding ?? [];
-  return (
-    coding.some((c) => c.system === SNOMED && DENIALS.has(c.code ?? "")) ||
-    [concept?.text, ...coding.map((c) => c.display)].some(saysNoAllergy)
+/**
+ * The name of an allergy without the codes and words that say there is none. If they stand
+ * beside a real name, that name is what counts, and a person must look at it.
+ */
+export function withoutDenial(concept: CodeableConcept | undefined): {
+  concept: CodeableConcept | undefined;
+  isDenied: boolean;
+} {
+  const { coding = [], text, ...others } = concept ?? {};
+  const kept = coding.filter(
+    (c) => !(c.system === SNOMED && DENIALS.has(c.code ?? "")) && !saysNoAllergy(c.display),
   );
+  const isTextKept = !saysNoAllergy(text);
+  if (kept.length === coding.length && isTextKept) return { concept, isDenied: false };
+  return {
+    concept: { ...others, coding: kept, ...(isTextKept && text !== undefined && { text }) },
+    isDenied: true,
+  };
 }
 
 /** Other words for our answer. "No known drug allergies" says less, so it is not one. */

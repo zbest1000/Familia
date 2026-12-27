@@ -17,11 +17,13 @@ export function tidy<T extends { resourceType: string }>(
   const wrong: string[] = [];
   const isObject = (value: unknown) => typeof value === "object" && value !== null;
 
-  const isInPlace = (key: string, value: unknown, isRoot: boolean): boolean => {
+  const isInPlace = (key: string, value: unknown, path: string, isRoot: boolean): boolean => {
     if (value === null) return false;
     if (LISTS.has(key)) return Array.isArray(value);
     // At the top, `text` is what a person would read of the whole resource.
     if (key === "text" && isRoot) return isObject(value);
+    // Elsewhere, `code` can be a concept.
+    if (key === "code" && /\.coding\[\d+\]$/.test(path)) return typeof value === "string";
     return !WORDS.has(key) || typeof value === "string";
   };
   const read = (value: unknown, path: string, isRoot = false): unknown => {
@@ -35,7 +37,7 @@ export function tidy<T extends { resourceType: string }>(
     }
     if (!isObject(value)) return value;
     const entries = Object.entries(value as object).filter(([key, item]) => {
-      const isKept = item === undefined || isInPlace(key, item, isRoot);
+      const isKept = item === undefined || isInPlace(key, item, path, isRoot);
       if (!isKept) wrong.push(`${path}.${key}`);
       return isKept;
     });

@@ -267,6 +267,8 @@ describe("no allergy in words is not an allergy", () => {
   it.each([
     ...["No known allergies", "NKDA", "nka", "N.K.D.A.", "None", "Allergies: none", "No allergies"],
     ...["Denies any allergies", "Not allergic to penicillin", "None known", "NKFA", "NKMA"],
+    ...["No drug or food allergies", "No history of allergies", "Without allergies", "Nil known"],
+    ...["Negative for allergies", "Not known to be allergic", "Allergies: not known"],
   ])("%s", (text) => {
     for (const code of [
       { text },
@@ -276,6 +278,30 @@ describe("no allergy in words is not an allergy", () => {
       expect([allergen, kept]).toEqual(["", null]);
       expect(reviewsOf(losses)).not.toEqual([]);
     }
+  });
+
+  // The name must not get lost: the words after it deny something else.
+  it.each([
+    ...["Peanut allergy, not severe", "Latex allergy (no reaction known)"],
+    ...["Allergy, not otherwise specified", "Penicillin allergy - no anaphylaxis"],
+    ...["NKDA, but peanuts", "No known allergies except penicillin", "Nuts ".repeat(200).trim()],
+  ])("%s keeps its name", (text) => {
+    expect(fromFhirAllergy({ ...none, code: { text } }).allergen).toBe(text);
+  });
+
+  it.each(["NKDA, but peanuts", "Peanut allergy, not severe", "Penicillin allergy ruled out"])(
+    "%s waits for a person",
+    (text) => {
+      const { losses } = fromFhirAllergy({ ...none, code: { text } });
+      expect(reviewsOf(losses)).toContainEqual(expect.stringMatching(/^AllergyIntolerance\.code/));
+    },
+  );
+
+  it("keeps a real name beside the code for none", () => {
+    const code = worded(none.code, "Penicillin");
+    const { allergen, code: kept, losses } = fromFhirAllergy({ ...none, code });
+    expect([allergen, kept]).toEqual(["Penicillin", null]);
+    expect(reviewsOf(losses)).toContainEqual(expect.stringMatching(/^AllergyIntolerance\.code/));
   });
 
   it.each(["Penicillin", "NSAIDs", "Non-steroidal anti-inflammatory drugs", "Nonoxynol", "Nickel"])(

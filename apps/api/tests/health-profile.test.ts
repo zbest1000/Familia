@@ -256,6 +256,8 @@ describe("answers from an import", () => {
     const { at } = await smoking();
     expect(Date.parse(at)).toBeGreaterThanOrEqual(before);
     expect(Date.parse(at)).toBeLessThanOrEqual(Date.now());
+    await take({ answers: declined, at: "not a date" });
+    expect(await smoking()).toEqual({ ...never.smoking, at });
     const undated = { answers: { hadCancer: { state: "unknown" } }, at: null } as const;
     expect(await take(undated)).toEqual({ saved: [], skipped: ["hadCancer"] });
   });
@@ -554,6 +556,19 @@ describe("family history", () => {
     const row = await owner.healthProfile.findUniqueOrThrow({ where: { profileId } });
     expect(row).toMatchObject({ usedDrafts: [body.draftId], answers: {}, endedAnswers: [] });
     expect(JSON.stringify(await read())).not.toContain(body.draftId);
+  });
+
+  it("remembers a number for other answers too, so that one says nothing", async () => {
+    const drafts = async () => {
+      const { profileId } = me;
+      return (await owner.healthProfile.findUniqueOrThrow({ where: { profileId } })).usedDrafts;
+    };
+    await answer({ smoking: { state: "unknown" } }).expect(200);
+    expect(await drafts()).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
+    await answer({ smoking: { state: "declined" } }).expect(200);
+    expect(await drafts()).toHaveLength(2);
+    await save({ seen: 1 }).expect(200);
+    expect(await drafts()).toHaveLength(2);
   });
 
   it("stands beside 'I don't know' about the others", async () => {

@@ -185,32 +185,53 @@ export function disagree(one: string, other: string): boolean {
   return hasMarker(dropLimit(a, b)) || hasMarker(dropLimit(b, a));
 }
 
+const DENY = "no|not|none|nil|never|zero|without|deny|denies|denied|denying|negative".split("|");
+/** What may stand around a denial without naming anything. */
+const LEAD = "patient|pt|the|has|have|had|is|are|there|known|currently|reports".split("|");
+const KINDS = (
+  "known|any|current|active|drug|food|medication|medicine|environmental|reported|recorded|" +
+  "documented|history|of|or|and|to|be|been|for|other|longer"
+).split("|");
+const ENDS = (
+  "is|are|known|reported|recorded|documented|noted|identified|found|present|on|file|at|this|" +
+  "time|currently"
+).split("|");
+
+/** Whether a part of a text says only that there is no allergy, or not one to something. */
+function isDenial(part: string): boolean {
+  const all = part.split(" ").filter(Boolean);
+  const words = all.slice(all.findIndex((word) => !LEAD.includes(word)));
+  const isDenying = (list: string[]) =>
+    list.some((word) => DENY.includes(word)) &&
+    list.every((word) => DENY.includes(word) || ENDS.includes(word));
+  const at = words.findIndex((word) => word.startsWith("allerg"));
+  if (at < 0) return isDenying(words); // "None known"
+  const [first = "", ...kinds] = words.slice(0, at);
+  const after = words.slice(at + 1);
+  if (first === "") return isDenying(after); // "Allergies not known"
+  // "No penicillin allergy" has one word that we don't know. "Not severe allergy" isn't one.
+  const others = kinds.filter((word) => !KINDS.includes(word)).length;
+  if (!DENY.includes(first) || others > (first === "not" ? 0 : 1)) return false;
+  return after[0] === "to" || after.every((word) => ENDS.includes(word));
+}
+
 /**
- * Whether the words say that there is no allergy, or not one to something: "NKDA", "Allergies:
- * none", "Not allergic to penicillin". Too long to read counts as that too.
+ * Whether all of the text says that there is no allergy: "NKDA", "Allergies: none", "Not
+ * allergic to penicillin". Not "NKDA, but peanuts", which names one.
  */
 export function saysNoAllergy(text: string | undefined): boolean {
-  if (isTooLong(text)) return true;
-  const words = contentOf(toName(text ?? ""));
-  const denies = (word: string) =>
-    [
-      "no",
-      "not",
-      "none",
-      "nil",
-      "never",
-      "deny",
-      "denie",
-      "denied",
-      "denying",
-      "negative",
-    ].includes(word);
-  if (!words.some(denies)) return false;
-  const others = ["known", "reported", "recorded", "nothing"];
-  return (
-    words.some((word) => word.startsWith("allerg")) ||
-    words.every((word) => denies(word) || others.includes(word))
-  );
+  if (isTooLong(text)) return false;
+  const parts = toName(text ?? "")
+    .split(/ (?:,|but|except|besides|apart from|other than) /)
+    .filter((part) => part.trim() !== "");
+  const isLabel = (part: string) => /^ ?(known )?allerg(y|ies) ?$/.test(part);
+  return parts.some(isDenial) && parts.every((part) => isDenial(part) || isLabel(part));
+}
+
+/** Whether words about an allergy deny or doubt something: "Penicillin allergy ruled out". */
+export function doubtsAllergy(text: string | undefined): boolean {
+  const words = toName(isTooLong(text) ? "" : (text ?? ""));
+  return isTooLong(text) || (words.includes(" allerg") && hasMarker(words));
 }
 
 // "Beyond" is worse than any severity we can keep, so it never agrees.

@@ -4,7 +4,7 @@ import { ConflictException, Injectable } from "@nestjs/common";
 import { AuditService } from "../audit/audit.service";
 import { type ReadTx, UserDbService } from "../common/user-db.service";
 
-import { lockOwnProfile, type Meta, toEntry, writeChange } from "./shared";
+import { lockOwnProfile, type Meta, toEntry, withDraft, writeChange } from "./shared";
 
 import type { ChangeHealthProfileDto } from "./dto";
 import type { AnswerKey, HealthAnswers, NoneStatement } from "@familia/domain";
@@ -43,7 +43,7 @@ export class HealthProfileService {
       const isCleared = kept.length < Object.keys(before).length;
       const isAnswered = Object.keys(others).length > 0;
       const screens = row?.seenScreens ?? [];
-      const told = [...endedSeen, ...Object.keys(others)];
+      const told = [...endedSeen, ...clear, ...Object.keys(others)];
       const data = {
         ...((isCleared || isAnswered) && {
           answers: { ...Object.fromEntries(kept), ...withDate(others, new Date().toISOString()) },
@@ -52,6 +52,7 @@ export class HealthProfileService {
           !screens.includes(seen) && { seenScreens: [...screens, seen].sort((a, b) => a - b) }),
         ...(dismissPrompt && !row?.promptDismissedAt && { promptDismissedAt: new Date() }),
         ...endedWithout(row, told),
+        ...((isCleared || isAnswered) && { usedDrafts: withDraft(row?.usedDrafts) }),
       };
       await store(tx, profileId, row, data);
 
@@ -87,12 +88,12 @@ export class HealthProfileService {
       );
       const given = from.map(({ answers: input, at }) => ({
         answers: DatedAnswers.parse(input),
-        at: at === null ? null : earlierOf(new Date(at), new Date()),
+        at: toPast(at),
       }));
-      const contradicted = await contradictedBy(tx, profileId, ...given.map((g) => g.answers));
 
       const [saved, all] = [new Set<string>(), new Set<string>()];
       for (const { answers: input, at } of given) {
+        const contradicted = await contradictedBy(tx, profileId, input);
         for (const key of Object.keys(input)) {
           all.add(key);
           const before = answers.get(key) as { at: string } | undefined;
@@ -107,6 +108,7 @@ export class HealthProfileService {
         const data = {
           answers: Object.fromEntries(answers) as Prisma.InputJsonObject,
           ...endedWithout(row, [...saved]),
+          usedDrafts: withDraft(row?.usedDrafts),
         };
         await store(tx, profileId, row, data);
         await writeChange(this.audit, tx, profileId, meta);
@@ -120,7 +122,11 @@ const DatedAnswers = HealthAnswersInput.omit({ sexAtBirth: true });
 /** As `fromFhirHealthAnswer` in @familia/fhir returns it. */
 export type ImportedAnswer = { answers: z.input<typeof DatedAnswers>; at: string | null };
 
-const earlierOf = (a: Date, b: Date) => (a < b ? a : b);
+/** Not later than now, and null if it is no date. */
+function toPast(at: string | null): Date | null {
+  const time = Date.parse(at ?? "");
+  return Number.isNaN(time) ? null : new Date(Math.min(time, Date.now()));
+}
 
 /** Of the answers that a record ended, those that the person has yet to hear about. */
 function endedWithout(row: HealthProfile | null, told: string[]) {
@@ -178,10 +184,9 @@ async function profileOf(tx: ReadTx, userId: string) {
 async function contradictedBy(
   tx: Tx,
   profileId: string,
-  ...given: HealthAnswersInput[]
+  given: HealthAnswersInput,
 ): Promise<string[]> {
-  const statements = given
-    .flatMap((answers) => Object.entries(answers))
+  const statements = Object.entries(given)
     .filter(
       ([key, { state }]) =>
         Object.hasOwn(NONE_STATEMENTS, key) &&

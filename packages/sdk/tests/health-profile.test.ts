@@ -15,12 +15,14 @@ it("sends health answers in the body, and never in the address", async () => {
   });
   await client.getHealthProfile();
   await client.changeHealthProfile({ answers: { smoking: { state: "declined" } }, seen: 5 });
+  await client.changeHealthProfile({ endedSeen: ["noAllergies"] });
   await client.addFamilyHistory({ relative: "mother", condition: "breast", draftId: "d" });
   await client.updateFamilyHistory("a", { ageAtDiagnosis: "unknown" });
   await client.deleteFamilyHistory("a");
   expect(sent).toEqual([
     "GET /v1/health-profile",
     'PATCH /v1/health-profile {"answers":{"smoking":{"state":"declined"}},"seen":5}',
+    'PATCH /v1/health-profile {"endedSeen":["noAllergies"]}',
     'POST /v1/family-history {"relative":"mother","condition":"breast","draftId":"d"}',
     'PATCH /v1/family-history/a {"ageAtDiagnosis":"unknown"}',
     "DELETE /v1/family-history/a",

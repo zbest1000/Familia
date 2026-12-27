@@ -5,15 +5,12 @@ import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 import { withEndedAnswers } from "../health-records/record-changes";
 
-import { lockOwnProfile, type Meta, toAgeColumns, toEntry, writeChange } from "./shared";
+import { lockOwnProfile, type Meta, toAgeColumns, toEntry, withDraft, writeChange } from "./shared";
 
 import type { ChangeFamilyHistoryDto, NewFamilyHistoryDto } from "./dto";
 import type { Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
-
-/** Nobody has a form open that was saved this many entries ago. */
-const MOST_DRAFTS = 200;
 
 /** Cancers that the person's relatives had. Nobody in their families sees any of it. */
 @Injectable()
@@ -27,19 +24,19 @@ export class FamilyHistoryService {
   async create({ draftId, ageAtDiagnosis, ...dto }: NewFamilyHistoryDto, meta: Meta) {
     return this.db.run(meta.userId, async (tx) => {
       const profileId = await lockOwnProfile(tx, meta.userId);
-      const usedDrafts = draftId ? await draftsOf(tx, profileId) : [];
-      if (draftId && usedDrafts.includes(draftId)) {
+      const usedDrafts = await draftsOf(tx, profileId);
+      if (draftId) {
         // Saved before, though the form may not know that. What was done since then counts.
         const saved = await tx.familyHistoryEntry.findFirst({ where: { profileId, draftId } });
-        if (!saved) throw new ConflictException({ error: "draft_used" });
-        return toEntry(saved);
+        if (saved) return toEntry(saved);
+        if (usedDrafts.includes(draftId)) throw new ConflictException({ error: "draft_used" });
       }
 
       if ((await tx.familyHistoryEntry.count({ where: { profileId } })) >= MOST_FAMILY_HISTORY) {
         throw new ConflictException({ error: "too_many_entries" });
       }
       if (draftId) {
-        const data = { usedDrafts: [...usedDrafts, draftId].slice(-MOST_DRAFTS) };
+        const data = { usedDrafts: withDraft(usedDrafts, draftId) };
         const create = { ...data, profileId };
         await tx.healthProfile.upsert({ where: { profileId }, update: data, create });
       }
