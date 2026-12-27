@@ -6,6 +6,7 @@
 // Settings: PORT for the API, CONTROL_PORT for what the tests need to know, and
 // the API's own settings, such as WEB_ORIGINS.
 
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -138,11 +139,15 @@ async function main(): Promise<void> {
           biologicalLink: said.has(blood) ? said.get(blood) === "yes" : null,
         });
         const mine = row(one, two, "type", "blood");
-        const connected = url.pathname === "/connect";
+        if (url.pathname === "/note") {
+          const data = { id: randomUUID(), createdAt: new Date(), ...mine };
+          await owner.privateNote.create({ data });
+          return "";
+        }
         await owner.familyRelationship.createMany({
-          data: connected ? [mine, row(two, one, "back", "otherBlood")] : [mine],
+          data: [mine, row(two, one, "back", "otherBlood")],
         });
-        if (connected) await (said.has("proposed") ? proposeFamily : shareFamily)(owner, one, two);
+        await (said.has("proposed") ? proposeFamily : shareFamily)(owner, one, two);
         return "";
       }
       if (url.pathname === "/part") {

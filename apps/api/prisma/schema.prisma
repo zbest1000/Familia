@@ -97,21 +97,21 @@ model Session {
 }
 
 model User {
-  id              String     @id @default(uuid())
-  email           String?    @unique
-  phone           String?    @unique
-  passwordHash    String?
-  firstName       String
-  lastName        String?
-  dateOfBirth     DateTime?  @db.Date
-  sexAtBirth      String?
-  genderIdentity  String?
-  bloodType       String?
-  preferredUnits  String     @default("imperial")
-  primaryLanguage String     @default("en")
-  timezone        String?
-  privacyLevel    String     @default("standard")
-  country         String? // ISO 3166-1, such as "US"
+  id               String    @id @default(uuid())
+  email            String?   @unique
+  phone            String?   @unique
+  passwordHash     String?
+  firstName        String
+  lastName         String?
+  dateOfBirth      DateTime? @db.Date
+  sexAtBirth       String?
+  genderIdentity   String?
+  bloodType        String?
+  preferredUnits   String    @default("imperial")
+  primaryLanguage  String    @default("en")
+  timezone         String?
+  privacyLevel     String    @default("standard")
+  country          String? // ISO 3166-1, such as "US"
   /// under_18 | country_closed. If set, the person can only sign in and out.
   restrictedReason String?
 
@@ -119,41 +119,43 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  sessions            Session[]
-  authChallenges      AuthChallenge[]
-  totpCredential      TotpCredential?
-  recoveryCodes       RecoveryCode[]
-  consentRecords      ConsentRecord[]
-  wearableSamples     WearableSample[]
+  sessions             Session[]
+  authChallenges       AuthChallenge[]
+  totpCredential       TotpCredential?
+  recoveryCodes        RecoveryCode[]
+  consentRecords       ConsentRecord[]
+  wearableSamples      WearableSample[]
   // Profiles owned by this user.
-  ownedProfiles       Profile[]            @relation("ProfileOwner")
-  comanagerships      ProfileCoManager[]
-  outgoingRelations   FamilyRelationship[] @relation("RelationOwner")
-  incomingRelations   FamilyRelationship[] @relation("RelatedUser")
-  sentInvites         FamilyInvite[]       @relation("InviteSender")
-  receivedInvites     FamilyInvite[]       @relation("InviteRecipient")
-  createdFamilies     Family[]
-  familyMemberships   FamilyMember[]
-  familyJoinRequests  FamilyJoinRequest[]
-  familyHandovers     FamilyHandover[]
-  blocksMade          PersonBlock[]        @relation("Blocker")
-  blocksReceived      PersonBlock[]        @relation("Blocked")
-  firstBlocks         FirstBlock[]         @relation("First")
-  firstBlocksReceived FirstBlock[]         @relation("Other")
-  notices             Notice[]
-  outgoingGrants      ConsentGrant[]       @relation("Grantor")
-  incomingGrants      ConsentGrant[]       @relation("Recipient")
-  sentAlerts          Alert[]              @relation("AlertSender")
-  receivedAlerts      AlertRecipient[]     @relation("AlertRecipient")
-  conditions          Condition[]
-  medications         Medication[]
-  allergies           Allergy[]
-  immunizations       Immunization[]
-  encounters          Encounter[]
-  checkIns            CheckIn[]
-  vaultDocuments      VaultDocument[]
-  auditEntriesByActor AuditEntry[]         @relation("AuditActor")
-  auditEntriesByTarget AuditEntry[]        @relation("AuditTarget")
+  ownedProfiles        Profile[]            @relation("ProfileOwner")
+  comanagerships       ProfileCoManager[]
+  outgoingRelations    FamilyRelationship[] @relation("RelationOwner")
+  incomingRelations    FamilyRelationship[] @relation("RelatedUser")
+  privateNotes         PrivateNote[]        @relation("NoteAuthor")
+  notesAbout           PrivateNote[]        @relation("NoteSubject")
+  sentInvites          FamilyInvite[]       @relation("InviteSender")
+  receivedInvites      FamilyInvite[]       @relation("InviteRecipient")
+  createdFamilies      Family[]
+  familyMemberships    FamilyMember[]
+  familyJoinRequests   FamilyJoinRequest[]
+  familyHandovers      FamilyHandover[]
+  blocksMade           PersonBlock[]        @relation("Blocker")
+  blocksReceived       PersonBlock[]        @relation("Blocked")
+  firstBlocks          FirstBlock[]         @relation("First")
+  firstBlocksReceived  FirstBlock[]         @relation("Other")
+  notices              Notice[]
+  outgoingGrants       ConsentGrant[]       @relation("Grantor")
+  incomingGrants       ConsentGrant[]       @relation("Recipient")
+  sentAlerts           Alert[]              @relation("AlertSender")
+  receivedAlerts       AlertRecipient[]     @relation("AlertRecipient")
+  conditions           Condition[]
+  medications          Medication[]
+  allergies            Allergy[]
+  immunizations        Immunization[]
+  encounters           Encounter[]
+  checkIns             CheckIn[]
+  vaultDocuments       VaultDocument[]
+  auditEntriesByActor  AuditEntry[]         @relation("AuditActor")
+  auditEntriesByTarget AuditEntry[]         @relation("AuditTarget")
 
   @@index([email])
   @@index([phone])
@@ -219,53 +221,75 @@ model ProfileCoManager {
 // ─── Family graph ──────────────────────────────────────────────────────────
 
 model FamilyRelationship {
-  id                     String    @id @default(uuid())
-  userId                 String
-  user                   User      @relation("RelationOwner", fields: [userId], references: [id], onDelete: Cascade)
-  relatedUserId          String?
-  relatedUser            User?     @relation("RelatedUser", fields: [relatedUserId], references: [id], onDelete: SetNull)
-  relatedProfileGhostId  String?
+  id                    String    @id @default(uuid())
+  userId                String
+  user                  User      @relation("RelationOwner", fields: [userId], references: [id], onDelete: Cascade)
+  relatedUserId         String?
+  relatedUser           User?     @relation("RelatedUser", fields: [relatedUserId], references: [id], onDelete: SetNull)
+  relatedProfileGhostId String?
   /// Null if they only muted them.
-  type                   String?
+  type                  String?
   /// What `user` said. Null if they did not. Not for the related user.
-  biologicalLink         Boolean?
-  biologicalConfidence   Float     @default(0)
-  visibility             String    @default("private")
+  biologicalLink        Boolean?
+  biologicalConfidence  Float     @default(0)
+  visibility            String    @default("private")
   /// `user` gets no alerts from the related user, who is never told.
-  doNotAlert             Boolean   @default(false)
-  deceased               Boolean   @default(false)
-  deceasedAt             DateTime?
-  notes                  String?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  doNotAlert            Boolean   @default(false)
+  deceased              Boolean   @default(false)
+  deceasedAt            DateTime?
+  notes                 String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   @@unique([userId, relatedUserId, type])
   @@index([userId])
   @@index([relatedUserId])
 }
 
+/// What someone said, before there were families, about a person they are not connected with.
+/// For its author only: nothing about answers, alerts or leaving may read it.
+model PrivateNote {
+  id                    String    @id
+  userId                String
+  user                  User      @relation("NoteAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  /// Only for going back to the release before. Never shown, not to the author either.
+  relatedUserId         String?
+  relatedUser           User?     @relation("NoteSubject", fields: [relatedUserId], references: [id], onDelete: SetNull)
+  relatedProfileGhostId String?
+  type                  String
+  biologicalLink        Boolean?
+  doNotAlert            Boolean   @default(false)
+  deceased              Boolean   @default(false)
+  deceasedAt            DateTime?
+  notes                 String?
+  createdAt             DateTime
+
+  @@index([userId])
+  @@index([relatedUserId])
+}
+
 model FamilyInvite {
-  id                          String   @id @default(uuid())
-  senderUserId                String
-  sender                      User     @relation("InviteSender", fields: [senderUserId], references: [id], onDelete: Cascade)
-  recipientUserId             String?
-  recipient                   User?    @relation("InviteRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
-  proposedRelationship        String
+  id                       String    @id @default(uuid())
+  senderUserId             String
+  sender                   User      @relation("InviteSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+  recipientUserId          String?
+  recipient                User?     @relation("InviteRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  proposedRelationship     String
   /// Null if the sender did not say. Not for the recipient.
-  proposedBiologicalLink      Boolean?
-  proposedPreset              String
-  proposedReciprocalPreset    String?
-  state                       String
-  tokenHash                   String   @unique
-  ttlSeconds                  Int      @default(600)
-  createdAt                   DateTime @default(now())
-  expiresAt                   DateTime
-  consumedAt                  DateTime?
-  acceptedAt                  DateTime?
-  declinedAt                  DateTime?
-  revokedAt                   DateTime?
+  proposedBiologicalLink   Boolean?
+  proposedPreset           String
+  proposedReciprocalPreset String?
+  state                    String
+  tokenHash                String    @unique
+  ttlSeconds               Int       @default(600)
+  createdAt                DateTime  @default(now())
+  expiresAt                DateTime
+  consumedAt               DateTime?
+  acceptedAt               DateTime?
+  declinedAt               DateTime?
+  revokedAt                DateTime?
   /// People who can no longer use it, because one of the two removed the other.
-  endedForUserIds             String[]  @default([])
+  endedForUserIds          String[]  @default([])
 
   @@index([senderUserId])
   @@index([state, expiresAt])
@@ -296,15 +320,17 @@ model Family {
 
 /// Kept after someone leaves, so that they can still block people and be blocked.
 model FamilyMember {
-  id          String    @id @default(uuid())
+  id          String                      @id @default(uuid())
   familyId    String
-  family      Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  family      Family                      @relation(fields: [familyId], references: [id], onDelete: Cascade)
   userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
   state       String // proposed | member | ended
   /// The last time that they joined.
   joinedAt    DateTime?
   endedAt     DateTime?
+  /// When they agreed to a proposed family. Null once it opens.
+  agreedAt    DateTime?
   /// From before that, if they left and came back.
   pastPeriods Unsupported("tsmultirange") @default(dbgenerated("'{}'::tsmultirange"))
 
@@ -405,23 +431,23 @@ model Notice {
 // ─── Consent ───────────────────────────────────────────────────────────────
 
 model ConsentGrant {
-  id                       String   @id @default(uuid())
-  grantorUserId            String
-  grantor                  User     @relation("Grantor", fields: [grantorUserId], references: [id], onDelete: Cascade)
-  recipientUserId          String
-  recipient                User     @relation("Recipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
-  preset                   String
-  scopes                   String[] // ConsentScope[]
-  purposes                 String[] // ConsentPurpose[]
-  disclosureModeDefault    String   @default("identified")
-  allowReDisclosure        Boolean  @default(false)
-  consentTermsVersion      String
-  validFrom                DateTime @default(now())
-  validUntil               DateTime?
-  state                    String
-  supersededByGrantId      String?
-  createdAt                DateTime @default(now())
-  updatedAt                DateTime @updatedAt
+  id                    String    @id @default(uuid())
+  grantorUserId         String
+  grantor               User      @relation("Grantor", fields: [grantorUserId], references: [id], onDelete: Cascade)
+  recipientUserId       String
+  recipient             User      @relation("Recipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  preset                String
+  scopes                String[] // ConsentScope[]
+  purposes              String[] // ConsentPurpose[]
+  disclosureModeDefault String    @default("identified")
+  allowReDisclosure     Boolean   @default(false)
+  consentTermsVersion   String
+  validFrom             DateTime  @default(now())
+  validUntil            DateTime?
+  state                 String
+  supersededByGrantId   String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   @@index([grantorUserId, recipientUserId, state])
   @@index([recipientUserId, state])
@@ -430,19 +456,19 @@ model ConsentGrant {
 // ─── Alerts ────────────────────────────────────────────────────────────────
 
 model Alert {
-  id              String   @id @default(uuid())
-  senderUserId    String
-  sender          User     @relation("AlertSender", fields: [senderUserId], references: [id], onDelete: Cascade)
-  type            String
-  topic           String
-  personalNote    String?
-  disclosureMode  String
-  state           String
-  contentHash     String
-  createdAt       DateTime @default(now())
-  approvedAt      DateTime?
-  sentAt          DateTime?
-  recalledAt      DateTime?
+  id             String    @id @default(uuid())
+  senderUserId   String
+  sender         User      @relation("AlertSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+  type           String
+  topic          String
+  personalNote   String?
+  disclosureMode String
+  state          String
+  contentHash    String
+  createdAt      DateTime  @default(now())
+  approvedAt     DateTime?
+  sentAt         DateTime?
+  recalledAt     DateTime?
 
   recipients AlertRecipient[]
 
@@ -451,21 +477,21 @@ model Alert {
 }
 
 model AlertRecipient {
-  id                    String   @id @default(uuid())
-  alertId               String
-  alert                 Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
-  recipientUserId       String
-  recipient             User     @relation("AlertRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
-  relationshipClass     String
-  messageVariantKey     String
-  renderedMessage       String
-  renderedMessageHash   String
-  state                 String
-  deliveredAt           DateTime?
-  openedAt              DateTime?
-  acknowledgedAt        DateTime?
+  id                  String    @id @default(uuid())
+  alertId             String
+  alert               Alert     @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  recipientUserId     String
+  recipient           User      @relation("AlertRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  relationshipClass   String
+  messageVariantKey   String
+  renderedMessage     String
+  renderedMessageHash String
+  state               String
+  deliveredAt         DateTime?
+  openedAt            DateTime?
+  acknowledgedAt      DateTime?
   /// They had muted the sender, and never see this.
-  muted                 Boolean  @default(false)
+  muted               Boolean   @default(false)
 
   @@index([alertId])
   @@index([recipientUserId, state])
@@ -686,15 +712,15 @@ model CheckIn {
 // google_health_connect, manual). Granular (one row per sample) so we can
 // roll up later. For high volume, move to TimescaleDB hypertables.
 model WearableSample {
-  id          String   @id @default(uuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  source      String // apple_health | google_health_connect | fitbit | garmin | oura | manual
-  metric      String // heart_rate | steps | sleep_minutes | hrv | spo2 | resting_hr | workout_minutes | weight_kg
-  value       Float
-  unit        String?
-  capturedAt  DateTime
-  recordedAt  DateTime @default(now())
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source     String // apple_health | google_health_connect | fitbit | garmin | oura | manual
+  metric     String // heart_rate | steps | sleep_minutes | hrv | spo2 | resting_hr | workout_minutes | weight_kg
+  value      Float
+  unit       String?
+  capturedAt DateTime
+  recordedAt DateTime @default(now())
 
   @@index([userId, metric, capturedAt])
   @@index([userId, capturedAt])
@@ -703,32 +729,32 @@ model WearableSample {
 // ─── Vault ─────────────────────────────────────────────────────────────────
 
 model VaultDocument {
-  id                 String     @id @default(uuid())
-  userId             String
-  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  profileId          String
-  profile            Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  kind               String
-  title              String
-  storageKey         String
-  contentType        String
-  sizeBytes          Int
-  contentHash        String
-  pageCount          Int?
-  capturedAt         DateTime?
-  attachedEncounterId String?
-  attachedEncounter  Encounter? @relation(fields: [attachedEncounterId], references: [id], onDelete: SetNull)
-  source             String
-  sensitivity        String     @default("standard")
-  extractionState    String     @default("uploaded")
+  id                   String     @id @default(uuid())
+  userId               String
+  user                 User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId            String
+  profile              Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind                 String
+  title                String
+  storageKey           String
+  contentType          String
+  sizeBytes            Int
+  contentHash          String
+  pageCount            Int?
+  capturedAt           DateTime?
+  attachedEncounterId  String?
+  attachedEncounter    Encounter? @relation(fields: [attachedEncounterId], references: [id], onDelete: SetNull)
+  source               String
+  sensitivity          String     @default("standard")
+  extractionState      String     @default("uploaded")
   extractionConfidence Float?
   /// How often the sweep gave it another turn, and when it last did.
-  requeueCount       Int        @default(0)
-  requeuedAt         DateTime?
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
+  requeueCount         Int        @default(0)
+  requeuedAt           DateTime?
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
 
-  stagedExtraction   StagedExtraction?
+  stagedExtraction StagedExtraction?
 
   @@index([userId])
   @@index([profileId])
@@ -748,14 +774,14 @@ model PendingUpload {
 }
 
 model StagedExtraction {
-  id         String        @id @default(uuid())
-  documentId String        @unique
-  document   VaultDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  kind       String // lab_report | discharge_summary | ...
-  data       Json
-  modelVersion String
+  id                String        @id @default(uuid())
+  documentId        String        @unique
+  document          VaultDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  kind              String // lab_report | discharge_summary | ...
+  data              Json
+  modelVersion      String
   overallConfidence Float
-  createdAt  DateTime      @default(now())
+  createdAt         DateTime      @default(now())
 }
 
 // ─── Audit ─────────────────────────────────────────────────────────────────

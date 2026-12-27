@@ -164,6 +164,7 @@ describe("old connections become proposed families", () => {
     "Family",
     "FamilyMember",
     "FamilyRelationship",
+    "PrivateNote",
     "FamilyInvite",
     "ConsentGrant",
     "Notice",
@@ -172,7 +173,7 @@ describe("old connections become proposed families", () => {
   const everything = async () => {
     const tables: Record<string, Row[]> = {};
     // eslint-disable-next-line security/detect-object-injection -- a fixed list of names
-    for (const table of TABLES) tables[table] = await all(table);
+    for (const table of TABLES) tables[table] = await all(table).catch(() => []);
     return tables;
   };
   const deploy = () => runPrismaCli(["migrate", "deploy", "--schema", upTo.schema], db.ownerUrl);
@@ -180,11 +181,16 @@ describe("old connections become proposed families", () => {
   const DOZEN = Array.from({ length: 12 }, (_, n) => `friend${n + 1}`);
   const PEOPLE = [
     ...["ada", "ben", "cleo", "dan", "eve", "finn", "gus", "hal", "ida", "jon", "kay", "lou"],
-    ...["max", "nobirthdate", "pat", "young", "rae", "self", ...DOZEN],
+    ...["max", "nobirthdate", "pat", "young", "rae", "mia", "gone", "sue", "self", ...DOZEN],
   ];
   let old: Awaited<ReturnType<typeof everything>>;
+  // One-sided, about nobody or oneself, and of pairs that get no family.
+  const NOTES = [
+    ...["gus>hal 1", "gus>hal 2", "gus>nobody", "self", "mia>kay"],
+    ...["ida>jon", "jon>ida", "young>rae", "rae>young", "gone>sue", "sue>gone"],
+  ];
 
-  /** Of both people in each family that is not `kay` and `lou`'s own. */
+  /** Of both people in each family that is not that of `kay`, `lou` and `mia`. */
   const proposals = async () => {
     const families = await owner.family.findMany({
       where: { id: { not: "theirs" } },
@@ -210,9 +216,17 @@ describe("old connections become proposed families", () => {
         lastName: `Last ${id}`,
         dateOfBirth: id === "nobirthdate" ? null : new Date("1980-02-03"),
         restrictedReason: id === "young" ? "under_18" : null,
+        deletedAt: id === "gone" ? new Date("2026-04-01") : null,
       })),
     });
-    type Said = { type?: string; blood?: boolean; muted?: boolean; notes?: string; day?: number };
+    type Said = {
+      type?: string;
+      blood?: boolean;
+      muted?: boolean;
+      notes?: string;
+      day?: number;
+      more?: object;
+    };
     const say = (id: string, userId: string, relatedUserId: string | null, said: Said = {}) => ({
       id,
       userId,
@@ -223,6 +237,7 @@ describe("old connections become proposed families", () => {
       notes: said.notes ?? null,
       createdAt: new Date(Date.UTC(2026, 2, said.day ?? 1)),
       updatedAt: new Date(Date.UTC(2026, 2, said.day ?? 1)),
+      ...said.more,
     });
     const bothWays = (one: string, other: string) => [
       say(`${one}>${other}`, one, other),
@@ -243,6 +258,7 @@ describe("old connections become proposed families", () => {
           blood: false,
           muted: true,
           notes: "One",
+          more: { deceased: true, deceasedAt: new Date("2026-02-01"), relatedProfileGhostId: "g" },
         }),
         say("eve>finn 2", "eve", "finn", { day: 8, type: "caregiver", blood: true, notes: "Two" }),
         say("finn>eve 1", "finn", "eve", { day: 8, type: "sibling", blood: true }),
@@ -257,6 +273,9 @@ describe("old connections become proposed families", () => {
         ...DOZEN.flatMap((friend) => bothWays("max", friend)),
         ...bothWays("nobirthdate", "pat"),
         ...bothWays("young", "rae"),
+        ...bothWays("gone", "sue"),
+        // In a family of three with the other two, who have said nothing about her.
+        say("mia>kay", "mia", "kay", { type: "parent", blood: true, muted: true }),
         say("self", "self", "self"),
       ],
     });
@@ -270,7 +289,7 @@ describe("old connections become proposed families", () => {
         creatorUserId: "kay",
         state: "open",
         members: {
-          create: ["kay", "lou"].map((userId) => ({
+          create: ["kay", "lou", "mia"].map((userId) => ({
             userId,
             state: "member",
             joinedAt: new Date("2026-04-01"),
@@ -383,6 +402,9 @@ describe("old connections become proposed families", () => {
         biologicalConfidence: 0,
         doNotAlert: true,
         notes: "One\nTwo",
+        deceased: true,
+        deceasedAt: new Date("2026-02-01"),
+        relatedProfileGhostId: "g",
         createdAt: new Date("2026-03-01"),
       },
     ]);
@@ -391,11 +413,28 @@ describe("old connections become proposed families", () => {
     ]);
   });
 
-  it("changes nothing else that people said", async () => {
+  it("moves every other row to the private notes, with all that it said", async () => {
+    const moved = (old.FamilyRelationship ?? []).filter(({ id }) => NOTES.includes(String(id)));
+    expect(moved).toHaveLength(NOTES.length);
+    expect(await all("PrivateNote")).toEqual(
+      expect.arrayContaining(
+        moved.map(({ biologicalConfidence: _, updatedAt: _2, visibility: _3, ...said }) => said),
+      ),
+    );
+    expect(await owner.privateNote.count()).toBe(NOTES.length);
+  });
+
+  it("changes nothing in the rows of all other pairs", async () => {
     const unchanged = (rows: Row[] = []) =>
-      rows.filter((row) => !["ada", "ben", "eve", "finn"].includes(String(row.userId)));
-    expect(unchanged(await all("FamilyRelationship"))).toEqual(unchanged(old.FamilyRelationship));
-    expect(await rowsOf("gus")).toHaveLength(3);
+      rows.filter(
+        (row) =>
+          !["ada", "ben", "eve", "finn"].includes(String(row.userId)) &&
+          !NOTES.includes(String(row.id)),
+      );
+    const rows = await all("FamilyRelationship");
+    expect(rows).toEqual(expect.arrayContaining(unchanged(old.FamilyRelationship)));
+    expect(rows.filter(({ id }) => NOTES.includes(String(id)))).toEqual([]);
+    expect(await rowsOf("kay")).toHaveLength(2);
   });
 
   it("ends open invites, and leaves the others as they were", async () => {
@@ -418,7 +457,7 @@ describe("old connections become proposed families", () => {
     }
     const app = new PrismaClient({ datasourceUrl: db.appUrl });
     try {
-      for (const person of PEOPLE.filter((id) => id !== "kay" && id !== "lou")) {
+      for (const person of PEOPLE.filter((id) => !["kay", "lou", "mia"].includes(id))) {
         const [seen] = await app.$transaction(async (tx) => {
           await tx.$executeRaw`SELECT set_config('app.current_user_id', ${person}, true)`;
           return tx.$queryRaw<object[]>`

@@ -16,13 +16,13 @@ import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
-import { proposeFamily, shareFamily } from "./support/families";
+import { comparable, proposeFamily, shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
 
 type Person = Awaited<ReturnType<typeof createUser>>;
-type Method = "get" | "post" | "delete";
+type Method = "get" | "post" | "put" | "delete";
 
 const ACCEPT = { family_name_age: LEGAL.family_name_age.version };
 const NOT_FOUND = { error: "not_found" };
@@ -161,6 +161,20 @@ describe("two people whom an invite connected", () => {
     expect(await did(ada)).toEqual([]);
   });
 
+  it("are told that it has just opened, whatever they press then", async () => {
+    await agree(ada).expect(200);
+    await agree(ben).expect(200, { state: "open" });
+    for (const me of [ada, ben]) {
+      await agree(me).expect(409, { error: "already_open" });
+      await decline(me).expect(409, { error: "already_open" });
+      expect(await get(me, "/families")).toHaveLength(1);
+    }
+    // Nobody else learns that.
+    const cem = await person("Cem");
+    await decline(cem).expect(404, NOT_FOUND);
+    await agree(cem).expect(404, NOT_FOUND);
+  });
+
   it("can decline, and the other one finds nothing any more", async () => {
     const grant = { preset: "emergency", consentTermsVersion: "test", state: "active" };
     await owner.consentGrant.create({
@@ -217,24 +231,112 @@ describe("two people whom an invite connected", () => {
 });
 
 describe("a private note", () => {
-  it("is listed for whoever wrote it, names nobody and can be deleted", async () => {
-    const cem = await person("Cem");
-    const about = { userId: ada.userId, relatedUserId: cem.userId };
-    const { id } = await owner.familyRelationship.create({
-      data: { ...about, type: "sibling", biologicalLink: false },
+  /** What Gus once said about Hal, who never said anything. */
+  async function noted() {
+    const [gus, hal] = [await person("Gus"), await person("Hal")];
+    const id = randomUUID();
+    const said = { type: "care_recipient", biologicalLink: true, createdAt: new Date() };
+    const note = { ...said, doNotAlert: true, notes: "Zebra-note" };
+    await owner.privateNote.create({
+      data: { id, userId: gus.userId, relatedUserId: hal.userId, ...note },
     });
-    const res = await send(ada, "get", "/family/notes").expect(200);
-    expect(res.body).toEqual([
-      { id, type: "sibling", biologicalLink: false, createdAt: expect.any(String) },
-    ]);
-    expect(await get(cem, "/family/notes")).toEqual([]);
+    const kept = [{ id, ...said, createdAt: said.createdAt.toISOString() }];
+    return { gus, hal, id, kept };
+  }
 
-    await send(cem, "delete", `/family/notes/${id}`).expect(404, NOT_FOUND);
-    await send(ada, "delete", `/family/notes/${id}`).expect(204);
-    await send(ada, "delete", `/family/notes/${id}`).expect(404, NOT_FOUND);
-    expect(await get(ada, "/family/notes")).toEqual([]);
-    expect(await did(ada)).toEqual(["family.note_deleted"]);
-    expect((await get(cem, "/audit")).items).toEqual([]);
+  /** All that someone gets about another person and their families. */
+  async function allFor(me: Person, them: Person) {
+    const answers = [];
+    for (const path of [
+      ...["/families", "/families/proposed", "/families/requests/mine", "/notices", "/blocks"],
+      ...["/family/relationships", "/family/notes", "/family/alerts", "/family/alerts/inbox"],
+      ...["/family/grants", "/audit?limit=200", `/families/people/${them.userId}`],
+    ]) {
+      const { status, text } = await send(me, "get", path);
+      answers.push([comparable(path), status, comparable(text)]);
+    }
+    return answers;
+  }
+
+  it("is listed for whoever wrote it, names nobody and can be deleted", async () => {
+    const { gus, hal, id, kept } = await noted();
+    const res = await send(gus, "get", "/family/notes").expect(200);
+    expect(res.body).toEqual(kept);
+    expect(res.text).not.toMatch(/Hal|Zebra/);
+    expect(res.text).not.toContain(hal.userId);
+    expect(await get(hal, "/family/notes")).toEqual([]);
+
+    await send(hal, "delete", `/family/notes/${id}`).expect(404, NOT_FOUND);
+    await send(gus, "delete", `/family/notes/${id}`).expect(204);
+    await send(gus, "delete", `/family/notes/${id}`).expect(404, NOT_FOUND);
+    expect(await get(gus, "/family/notes")).toEqual([]);
+    expect(await did(gus)).toEqual(["family.note_deleted"]);
+    expect((await get(hal, "/audit")).items).toEqual([]);
+  });
+
+  /** Everything that the two can do with a family, and what each gets after each step. */
+  async function together(withNote: boolean) {
+    const { gus, hal, id, kept } = await noted();
+    if (!withNote) await owner.privateNote.delete({ where: { id } });
+    const made = await send(gus, "post", "/families", { name: "Zed", accept: ACCEPT }).expect(201);
+    const at = `/families/${made.body.id}`;
+    const link = await send(gus, "post", `${at}/link`).expect(201);
+    const token = String(link.body.url).split("#")[1];
+    const joins = async () => {
+      const asked = await send(hal, "post", "/families/requests", { token, accept: ACCEPT });
+      expect(asked.status).toBe(200);
+      const { requestId } = asked.body;
+      await send(gus, "post", `${at}/requests/${requestId}`, { approve: true }).expect(204);
+    };
+    const says = (me: Person, them: Person, type: string | null) =>
+      send(me, "put", `/families/people/${them.userId}/relationship`, {
+        type,
+        ...(type && { biologicalLink: true }),
+      }).expect(204);
+    const risk = (me: Person, them: Person) =>
+      send(me, "post", "/family/alerts", {
+        type: "hereditary_risk",
+        topic: "Test",
+        recipientUserIds: [them.userId],
+      }).expect(201);
+    const steps: [string, () => unknown][] = [
+      ["before", () => null],
+      ["Hal joins", joins],
+      ["Hal answers", () => says(hal, gus, "parent")],
+      // Not muted, and not by blood: Gus has said neither to anyone but himself.
+      ["Hal sends an alert", () => risk(hal, gus)],
+      ["Gus sends one", () => risk(gus, hal)],
+      ["Gus answers", () => says(gus, hal, "sibling")],
+      ["Gus takes it back", () => says(gus, hal, null)],
+      ["Hal leaves", () => send(hal, "delete", `${at}/me`).expect(204)],
+      ["Hal joins again", joins],
+      ["Hal blocks Gus", () => send(hal, "post", "/blocks", { userId: gus.userId }).expect(204)],
+      ["Hal undoes it", () => send(hal, "delete", `/blocks/${gus.userId}`).expect(204)],
+      ["Gus blocks Hal", () => send(gus, "post", "/blocks", { userId: hal.userId }).expect(204)],
+      ["Gus closes it", () => send(gus, "delete", at).expect(204)],
+    ];
+    const seen: Record<string, unknown> = {};
+    for (const [name, step] of steps) {
+      await step();
+      const mine = await allFor(gus, hal);
+      seen[name] = {
+        hal: await allFor(hal, gus),
+        gus: mine.filter(([p]) => p !== "/family/notes"),
+      };
+      expect(await get(gus, "/family/notes"), name).toEqual(withNote ? kept : []);
+    }
+    // Neither what he says later nor withdrawing or deleting the account changes it.
+    await send(hal, "delete", "/account/consents/health_data").expect(204);
+    await owner.user.delete({ where: { id: hal.userId } });
+    expect(await get(gus, "/family/notes")).toEqual(withNote ? kept : []);
+    return seen;
+  }
+
+  it("stays, and changes nothing for either, whatever the two do in a family", async () => {
+    const [with_, without] = [await together(true), await together(false)];
+    expect(with_).toEqual(without);
+    expect(JSON.stringify(with_)).not.toContain("care_recipient");
+    expect(JSON.stringify(with_["Hal answers"])).toContain("parent");
   });
 });
 

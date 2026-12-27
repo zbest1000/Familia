@@ -1,6 +1,6 @@
 # FAMILIA — API State Machines
 
-The trickiest flows in FAMILIA are not CRUD — they are stateful, multi-party, time-bound, and security-critical. This doc specifies state machines for the four flows where ambiguity becomes risk: **invite**, **consent grant**, **alert delivery**, and **co-managed profile transitions**.
+The trickiest flows in FAMILIA are not CRUD — they are stateful, multi-party, time-bound, and security-critical. This doc specifies state machines for the four flows where ambiguity becomes risk: **invite** (history, no longer built), **consent grant**, **alert delivery**, and **co-managed profile transitions**.
 
 Each machine is given as a state diagram (in prose), with valid transitions, the events that trigger them, and the side effects (audit, notifications, downstream state) each transition entails.
 
@@ -8,11 +8,11 @@ Each machine is given as a state diagram (in prose), with valid transitions, the
 
 ---
 
-## 1. Invite lifecycle
+## 1. Invite lifecycle (history)
 
-> No longer built. People now connect by a family link. Old connections became proposed families: see "Families" in `apps/api/README.md`.
+> **This whole section is history. Do not build from it.** One-to-one invites ended with step 2. People now connect by a family link, which has other rules, and old connections became proposed families: see "Database access" in `apps/api/README.md`. The table `FamilyInvite` holds only invites that are over.
 
-A family invite has a short, security-critical lifecycle.
+A family invite had a short, security-critical lifecycle.
 
 ### States
 

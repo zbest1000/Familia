@@ -34,6 +34,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Notice: { app: "S", system: "", worker: "" },
   PendingUpload: { app: "SID", system: "", worker: "" },
   PersonBlock: { app: "S", system: "", worker: "" },
+  PrivateNote: { app: "SD", system: "", worker: "" },
   Profile: { app: "SIUD", system: "SIU", worker: "" },
   ProfileCoManager: { app: "SIUD", system: "", worker: "" },
   RecoveryCode: { app: "", system: "SIUD", worker: "" },

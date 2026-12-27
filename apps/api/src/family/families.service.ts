@@ -55,6 +55,11 @@ const MOST_NOTICES = 100;
 const { terms, health_data, family_name_age } = countingVersions();
 
 const notFound = () => new NotFoundException({ error: "not_found" });
+/** It may have opened a moment ago, as the other person agreed. */
+async function whyNotProposed(tx: Tx, id: string) {
+  const [mine] = await tx.$queryRaw<object[]>`SELECT 1 FROM app.my_families() WHERE id = ${id}`;
+  return mine ? conflict("already_open") : notFound();
+}
 const linkNotWorking = () => new NotFoundException({ error: "link_not_working" });
 const conflict = (error: string) => new ConflictException({ error });
 
@@ -148,7 +153,9 @@ export class FamiliesService {
   proposedFamilies(userId: string): Promise<ProposedFamily[]> {
     return this.db.read(
       userId,
-      (tx) => tx.$queryRaw<ProposedFamily[]>`SELECT * FROM app.my_proposed_families()`,
+      (tx) => tx.$queryRaw<ProposedFamily[]>`
+        SELECT * FROM app.my_proposed_families(${terms}::text[], ${health_data}::text[],
+          ${family_name_age}::text[])`,
     );
   }
 
@@ -164,7 +171,7 @@ export class FamiliesService {
         Prisma.sql`app.agree_to_family(${id}, ${terms}::text[], ${health_data}::text[],
           ${family_name_age}::text[])`,
       );
-      if (!state) throw notFound();
+      if (!state) throw await whyNotProposed(tx, id);
       if (state === "full") throw conflict("too_many_families");
       await this.record(tx, "family.proposal_agreed", id, meta);
       return { state };
@@ -173,7 +180,9 @@ export class FamiliesService {
 
   async declineProposedFamily(id: string, meta: Meta): Promise<void> {
     await this.db.run(meta.userId, async (tx) => {
-      if (!(await isDone(tx, Prisma.sql`app.decline_proposed_family(${id})`))) throw notFound();
+      if (!(await isDone(tx, Prisma.sql`app.decline_proposed_family(${id})`))) {
+        throw await whyNotProposed(tx, id);
+      }
       await this.record(tx, "family.proposal_declined", id, meta);
     });
   }

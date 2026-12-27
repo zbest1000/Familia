@@ -166,6 +166,26 @@ test("someone can decline, and the other finds it gone", async ({ page, browser 
   await other.close();
 });
 
+test("whoever declines just as the family opens is told that it opened", async ({
+  page,
+  browser,
+}) => {
+  const other = await proposed(page, browser, "opens-first");
+  await agreeTo(page).click();
+  await expect(page.getByRole("status")).toContainText("You agreed.");
+  // This page is still open when the other one agrees.
+  await agreeTo(other).click();
+  await expect(other.getByRole("status")).toHaveText("You and Ada are now a family.");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await declineFor(page).click();
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    "You can't decline any more. Grace has just agreed too, so you're now a family. You can leave it.",
+  );
+  await expect(page.getByRole("button", { name: "Send alert" })).toBeVisible();
+  await expect(declineFor(page)).toHaveCount(0);
+  await other.close();
+});
+
 test("an answer that is not saved says why, in our own words", async ({ page, browser }) => {
   const other = await proposed(page, browser, "not-saved");
   const alert = page.locator("main").getByRole("alert");
@@ -199,6 +219,20 @@ test("a private note names nobody, and can be deleted", async ({ page, browser }
   await other.goto("/family");
   await expect(other.getByRole("heading", { name: "No one here yet" })).toBeVisible();
   await expect(other.getByRole("heading", { name: "Your private notes" })).toHaveCount(0);
+
+  // Also once the two are in a family: the other learns nothing of it, and it stays.
+  await control("connect", "notes@example.com", {
+    other: "notes-other@example.com",
+    type: "sibling",
+    back: "sibling",
+  });
+  for (const one of [page, other]) {
+    await one.reload();
+    await expect(one.getByRole("button", { name: "Send alert" })).toBeVisible();
+  }
+  await expect(page.getByText("Aunt or uncle", { exact: true })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Your private notes" })).toHaveCount(0);
+  expect(await main(other)).not.toMatch(/aunt|uncle|nephew|niece/i);
 
   await page.route(/\/family\/notes\/.+$/, (route) => route.fulfill({ status: 500, body: "raw" }));
   page.on("dialog", (dialog) => void dialog.accept());

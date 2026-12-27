@@ -111,15 +111,15 @@ const myOffers = (me: string) => rows<{ id: string; familyId: string }>(me, sql`
 const addressFor = (me: string, requestId: string) =>
   value<string>(me, sql`app.address_for_request(${requestId})`);
 type Proposed = { id: string; name: string; userId: string; firstName: string; iAgreed: boolean };
-const proposedFamilies = (me: string) => rows<Proposed>(me, sql`app.my_proposed_families()`);
+const PROPOSED = sql`app.my_proposed_families(${VERSIONS.terms}::text[],
+  ${VERSIONS.health_data}::text[], ${VERSIONS.family_name_age}::text[])`;
+const proposedFamilies = (me: string) => rows<Proposed>(me, PROPOSED);
 const agreeCall = (id: string) =>
   sql`app.agree_to_family(${id}, ${VERSIONS.terms}::text[], ${VERSIONS.health_data}::text[],
     ${VERSIONS.family_name_age}::text[])`;
 const agree = (me: string, id: string) => value<string>(me, agreeCall(id));
 const decline = (me: string, id: string) =>
   value<Grants>(me, sql`app.decline_proposed_family(${id})`);
-const notes = (me: string) => rows<{ id: string; type: string }>(me, sql`app.my_notes()`);
-const deleteNote = (me: string, id: string) => value<boolean>(me, sql`app.delete_note(${id})`);
 const blockedIn = (me: string, hash: string) => value<boolean>(me, sql`app.blocked_in(${hash})`);
 
 // ─── People and families to test with ────────────────────────────────────
@@ -402,8 +402,7 @@ describe("names and ages", () => {
         sql`app.my_join_requests()`,
         sql`app.my_offers()`,
         sql`app.blocked_people()`,
-        sql`app.my_proposed_families()`,
-        sql`app.my_notes()`,
+        PROPOSED,
       ]) {
         expect(await client.$queryRaw`SELECT * FROM ${fn}`).toEqual([]);
       }
@@ -1496,7 +1495,8 @@ describe("a block", () => {
 // ─── Old connections that have not agreed yet ────────────────────────────
 
 /** As the API saves it when someone agrees to be in a family. */
-async function agreeToShow(userId: string, version = VERSIONS.family_name_age.at(-1) ?? "") {
+const newest = (kind: keyof typeof VERSIONS) => VERSIONS[kind].at(-1) ?? "";
+async function agreeToShow(userId: string, version = newest("family_name_age")) {
   await owner.consentRecord.create({ data: { userId, kind: "family_name_age", version } });
 }
 
@@ -1589,14 +1589,9 @@ describe("a proposed family", () => {
     expect(await agree(ada, proposed)).toBe("full");
     expect(await stateIn(proposed, ada)).toBe("proposed");
     // The other one is not told why nothing opens.
-    await owner.familyMember.updateMany({
-      where: { familyId: proposed, userId: ada },
-      data: { state: "member" },
-    });
     expect(await agree(dia, proposed)).toBe("waiting");
     expect(await familyState(proposed)).toBe("proposed");
-    // Ada is asked again, and it opens once there is room.
-    expect(await proposedFamilies(ada)).toMatchObject([{ iAgreed: false }]);
+    // It opens once there is room.
     await leave(ada, first.id);
     const mine = (await myFamilies(ada)).find((f) => f.id !== first.id);
     await close(ada, mine?.id ?? "");
@@ -1629,8 +1624,71 @@ describe("a proposed family", () => {
     await change();
     expect(await agree(dia, proposed)).toBe("waiting");
     expect(await familyState(proposed)).toBe("proposed");
-    expect(await stateIn(proposed, ada)).toBe("proposed");
     expect(await connectedPeople(dia)).toEqual([]);
+  });
+
+  /** What Ada sees after `change`, whether or not Dia agrees after that. */
+  const adaSees = async (change: () => Promise<unknown>, back: () => Promise<unknown>) => {
+    const seen: unknown[] = [];
+    for (const diaAgrees of [false, true]) {
+      const id = await proposeFamily(owner, ada, dia);
+      const mine = async () => {
+        const list = await proposedFamilies(ada).catch(() => null);
+        return list ? list.find((f) => f.id === id)?.iAgreed : "asked to agree first";
+      };
+      const steps = [await agree(ada, id), await mine()];
+      await change();
+      if (diaAgrees) expect(await agree(dia, id)).toBe("waiting");
+      steps.push(await mine());
+      await back();
+      steps.push(await mine());
+      seen.push(steps);
+      // She can agree again, and it is not stuck.
+      expect(await agree(ada, id)).toBe(diaAgrees ? "open" : "waiting");
+      if (diaAgrees) await close(ada, id);
+      else await decline(ada, id);
+    }
+    return seen;
+  };
+
+  it.each(["terms", "health_data", "family_name_age"] as const)(
+    "asks again after a newer text about %s, and that never tells if the other one agreed",
+    async (kind) => {
+      const where = { userId: ada, kind };
+      const seen = await adaSees(
+        () => owner.consentRecord.updateMany({ where, data: { version: "2020-01-01" } }),
+        () => owner.consentRecord.create({ data: { ...where, version: newest(kind) } }),
+      );
+      // Without the other two texts, the app shows nothing until she has agreed again.
+      const during = kind === "family_name_age" ? false : "asked to agree first";
+      const steps = ["waiting", true, during, false];
+      expect(seen).toEqual([steps, steps]);
+    },
+  );
+
+  it("asks again after a tenth family, and that never tells if the other one agreed", async () => {
+    let tenth = "";
+    while ((await myFamilies(ada)).length < FAMILY_LIMITS.familiesPerPerson - 1) {
+      await createFamily(ada);
+    }
+    const seen = await adaSees(
+      async () => (tenth = (await createFamily(ada)) ?? ""),
+      () => close(ada, tenth),
+    );
+    const steps = ["waiting", true, false, false];
+    expect(seen).toEqual([steps, steps]);
+  });
+
+  it("asks again when a proposed family that opens is the tenth", async () => {
+    while ((await myFamilies(ada)).length < FAMILY_LIMITS.familiesPerPerson - 1) {
+      await createFamily(ada);
+    }
+    const other = await proposeFamily(owner, ada, cem);
+    await agreeToShow(cem);
+    for (const id of [proposed, other]) expect(await agree(ada, id)).toBe("waiting");
+    expect(await agree(cem, other)).toBe("open");
+    expect(await proposedFamilies(ada)).toMatchObject([{ id: proposed, iAgreed: false }]);
+    expect(await agree(dia, proposed)).toBe("waiting");
   });
 
   it.each(["before", "after"])(
@@ -1642,7 +1700,6 @@ describe("a proposed family", () => {
       expect(revoked?.map((g) => g.state)).toEqual(["active", "active"]);
       expect(await between(ada, dia)).toEqual(NONE);
       expect(await proposedFamilies(ada)).toEqual([]);
-      expect(await notes(ada)).toEqual([]);
       expect(await familyState(proposed)).toBe("closed");
       // The other one is not told.
       expect(await notices(ada)).toEqual(
@@ -1651,19 +1708,19 @@ describe("a proposed family", () => {
     },
   );
 
-  it("leaves what two people said while they share another family, open or proposed", async () => {
+  it("leaves what two people said while they share an open family, and only then", async () => {
     await join(ada, first.hash, dia);
     await relate(ada, dia);
-    await leave(dia, first.id);
-    expect(await between(ada, dia)).toEqual(ALL);
-    await owner.familyMember.updateMany({
-      where: { familyId: first.id, userId: dia },
-      data: { state: "member", endedAt: null },
-    });
     await decline(dia, proposed);
     expect(await between(ada, dia)).toEqual(ALL);
+
+    // A proposal does not keep it, and stays.
+    const again = await proposeFamily(owner, ada, dia);
     await leave(dia, first.id);
     expect(await between(ada, dia)).toEqual(NONE);
+    expect(await proposedFamilies(dia)).toMatchObject([{ id: again }]);
+    expect(await agree(dia, again)).toBe("waiting");
+    expect(await agree(ada, again)).toBe("open");
   });
 
   it("ends when one blocks the other, who sees the same as after a decline", async () => {
@@ -1672,11 +1729,7 @@ describe("a proposed family", () => {
     expect(await blockedPeople(ada)).toMatchObject([{ firstName: `First ${dia}` }]);
     expect(await between(ada, dia)).toEqual(NONE);
     const blocked = await everythingFor(dia, [proposed], []);
-    expect([await proposedFamilies(dia), await notes(dia), await notices(dia)]).toEqual([
-      [],
-      [],
-      [],
-    ]);
+    expect([await proposedFamilies(dia), await notices(dia)]).toEqual([[], []]);
 
     const other = await proposeFamily(owner, ben, dia);
     await decline(ben, other);
@@ -1715,39 +1768,15 @@ describe("a proposed family", () => {
 });
 
 describe("a private note", () => {
-  const say = async (from: string, to: string, data: object = { type: "cousin" }) =>
-    (await owner.familyRelationship.create({ data: { userId: from, relatedUserId: to, ...data } }))
-      .id;
-
-  it("is what I said about someone I am not connected with, without who it is", async () => {
-    const id = await say(ada, dia, { type: "parent", biologicalLink: true });
-    await say(ada, ben); // in a family of mine
-    await say(ada, cem, { doNotAlert: true }); // nothing said
-    expect(await notes(ada)).toEqual([
-      { id, type: "parent", biologicalLink: true, createdAt: expect.any(Date) },
-    ]);
-    expect(await notes(dia)).toEqual([]);
-    await proposeFamily(owner, ada, dia);
-    expect(await notes(ada)).toEqual([]);
-  });
-
-  it("does not come from a block, which it would tell of", async () => {
-    await say(ada, ben);
-    await block(ben, ada);
-    expect(await notes(ada)).toEqual([]);
-  });
-
-  it("can be deleted by whoever wrote it, and nothing of the other person goes", async () => {
-    const mine = await say(ada, dia);
-    const theirs = await say(dia, ada);
-    const used = await say(ada, ben);
-    expect(await deleteNote(dia, mine)).toBe(false);
-    expect(await deleteNote(ada, theirs)).toBe(false);
-    expect(await deleteNote(ada, used)).toBe(false);
-    expect(await deleteNote(ada, mine)).toBe(true);
-    expect(await deleteNote(ada, mine)).toBe(false);
-    expect(await notes(dia)).toMatchObject([{ id: theirs }]);
-    expect(await owner.familyRelationship.count({ where: { id: used } })).toBe(1);
+  it("is read by no function in the database", async () => {
+    const functions = await owner.$queryRaw<object[]>`
+      SELECT proname FROM pg_proc
+      WHERE pronamespace IN ('app'::regnamespace, 'public'::regnamespace)
+        AND prosrc ILIKE '%PrivateNote%'`;
+    expect(functions).toEqual([]);
+    const triggers = await owner.$queryRaw<object[]>`
+      SELECT tgname FROM pg_trigger WHERE tgrelid = '"PrivateNote"'::regclass AND NOT tgisinternal`;
+    expect(triggers).toEqual([]);
   });
 });
 
@@ -2263,7 +2292,7 @@ describe("two things at the same moment", () => {
       });
       await owner.familyMember.createMany({
         data: each((w) => [
-          { familyId: w.proposed, userId: w.b, state: "member" },
+          { familyId: w.proposed, userId: w.b, state: "member", agreedAt: later },
           { familyId: w.proposed, userId: w.n, state: "proposed" },
         ]),
       });

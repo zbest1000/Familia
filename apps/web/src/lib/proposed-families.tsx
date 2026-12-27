@@ -40,7 +40,10 @@ export function ProposedFamilies({
         onDone(null, t("en", done, { name }));
       }
     } catch (err) {
-      onDone(await problemWith(err), null);
+      const isOpen = (await accountProblem(err)) === "already_open";
+      if (isOpen && agree) onDone(null, t("en", "family.proposed.opened", { name }));
+      else if (isOpen) onDone(t("en", "family.proposed.openedFirst", { name }), null);
+      else onDone(await problemWith(err), null);
     } finally {
       setBusy(false);
     }

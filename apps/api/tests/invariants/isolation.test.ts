@@ -172,6 +172,11 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { blockerId: u.userId, blockedId: (await newUser()).userId };
     return (await owner.personBlock.create({ data })).blockedId;
   },
+  PrivateNote: async (u) => {
+    const about = { userId: u.userId, relatedUserId: (await newUser()).userId };
+    const note = { id: randomUUID(), type: "cousin", notes: secretOf(u), createdAt: new Date() };
+    return (await owner.privateNote.create({ data: { ...about, ...note } })).id;
+  },
   Profile: async (u) => {
     const data = { ownerUserId: u.userId, kind: "minor", displayName: secretOf(u) };
     return (await owner.profile.create({ data })).id;
@@ -356,6 +361,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   Notice: "userId",
   PendingUpload: "userId",
   PersonBlock: "blockerId",
+  PrivateNote: "userId",
   Profile: "ownerUserId",
   ProfileCoManager: "userId",
   RecoveryCode: "userId",
@@ -377,6 +383,11 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
   const relate = async (from: TestUser, to: TestUser) => {
     const data = { userId: from.userId, relatedUserId: to.userId, type: "cousin" };
     return (await owner.familyRelationship.create({ data })).id;
+  };
+  const note = async (from: TestUser, to: TestUser) => {
+    const about = { id: randomUUID(), userId: from.userId, relatedUserId: to.userId };
+    const data = { ...about, type: "cousin", createdAt: new Date() };
+    return (await owner.privateNote.create({ data })).id;
   };
   const grant = async (from: TestUser, to: TestUser) => {
     const people = { grantorUserId: from.userId, recipientUserId: to.userId };
@@ -414,6 +425,7 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
     ConsentGrant: { "A gives B": await grant(a, b), "B gives A": await grant(b, a) },
     FamilyRelationship: { "A's side": await relate(a, b), "B's side": await relate(b, a) },
     PersonBlock: { "A blocked B": await block(a, b), "B blocked A": await block(b, a) },
+    PrivateNote: { "A about B": await note(a, b), "B about A": await note(b, a) },
   };
 }
 
@@ -424,6 +436,7 @@ const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
   AlertRecipient: ["from A"],
   ConsentGrant: ["A gives B", "B gives A"],
   PersonBlock: ["A blocked B"],
+  PrivateNote: ["A about B"],
 };
 
 // And what A can change or remove. "A's side" is missing, because only a function
@@ -431,6 +444,7 @@ const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
 const WRITABLE: Partial<Record<Prisma.ModelName, string[]>> = {
   Alert: ["from A"],
   ConsentGrant: ["A gives B"],
+  PrivateNote: ["A about B"],
 };
 
 const MINE = "A's own";
@@ -637,6 +651,14 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     updates: BY_GRANT,
   },
   PersonBlock: NOTHING_BUT_READ,
+  // Nobody writes a new one, or changes an old one.
+  PrivateNote: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    creates: BY_GRANT,
+  },
   RecoveryCode: NOTHING,
   Session: NOTHING,
   TotpCredential: NOTHING,
@@ -739,8 +761,7 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/medications/:id": F.Medication,
   "PATCH /health/medications/:id": F.Medication,
   "DELETE /health/medications/:id": F.Medication,
-  // What someone said about a person without a family in common with them.
-  "DELETE /family/notes/:id": F.FamilyRelationship,
+  "DELETE /family/notes/:id": F.PrivateNote,
   "POST /families/proposed/:id/agree": async (u) => ({
     params: { id: await proposeFamily(owner, (await newUser()).userId, u.userId) },
     body: { accept: { family_name_age: LEGAL.family_name_age.version } },

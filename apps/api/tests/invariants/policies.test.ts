@@ -147,6 +147,22 @@ const POLICIES = [
     '("blockerId" = app.current_user_id())',
     "-",
   ],
+  [
+    "PrivateNote",
+    "private_note_author_delete",
+    "DELETE",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
+    "PrivateNote",
+    "private_note_author_select",
+    "SELECT",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   ["Profile", "profile_owner", "ALL", "public", '("ownerUserId" = app.current_user_id())', "-"],
   ["Profile", "profile_system_insert", "INSERT", "familia_system", "-", "true"],
   [

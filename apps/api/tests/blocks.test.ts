@@ -147,8 +147,8 @@ async function world(between: Between) {
   const sam = await person("Sam");
   for (const { userId } of [Ada, Ben, Cem, Dia]) {
     await proposeFamily(owner, Eve.userId, userId);
-    const note = { userId, relatedUserId: sam.userId, type: "cousin" };
-    await owner.familyRelationship.create({ data: note });
+    const note = { userId, relatedUserId: sam.userId, type: "cousin", createdAt: new Date() };
+    await owner.privateNote.create({ data: { id: randomUUID(), ...note } });
   }
 
   const request = await send(Eve, "post", "/families/requests", {

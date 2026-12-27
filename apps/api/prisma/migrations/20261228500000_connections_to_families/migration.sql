@@ -3,15 +3,16 @@
 -- invites end, and so does everything that made or answered them.
 --
 -- Two people were connected if each has a row about the other in "FamilyRelationship". Those
--- rows now only say what people said about each other. A row that nobody answered with one of
--- their own is a private note.
+-- rows stay, as what people in a family say about each other. Every other row moves to a table
+-- of its own, "PrivateNote", as only whoever wrote it may ever see it.
 --
--- It runs as one transaction, so a failure leaves everything as it was, and it can run again.
+-- The API from before this cannot work with it: stop that first. It runs as one transaction,
+-- so a failure leaves everything as it was, and it can run again after one.
 
 -- Rather fail, and be tried again, than wait while everyone else waits behind this.
 SET LOCAL lock_timeout = '5s';
 
--- People can still read, but nobody can connect or part until this is done.
+-- Nobody can connect or part until this is done.
 LOCK TABLE "FamilyInvite", "FamilyRelationship" IN SHARE ROW EXCLUSIVE MODE;
 
 -- ─── Invites ──────────────────────────────────────────────────────────
@@ -23,7 +24,7 @@ WHERE state IN ('created', 'pending', 'consumed_pending_acceptance');
 -- ─── Connections ──────────────────────────────────────────────────────
 
 -- Not for two people who are in one family already, or have a proposal; nor if one blocked
--- the other, or can never use their account again. Then what they said stays as private notes.
+-- the other, or can never use their account again. Then what they said becomes private notes.
 CREATE TEMPORARY TABLE proposal ON COMMIT DROP AS
 SELECT gen_random_uuid()::text AS id, pair.one, pair.other,
   coalesce(
@@ -51,7 +52,8 @@ FROM (
 WHERE NOT app.has_block_between(pair.one, pair.other)
   AND NOT EXISTS (
     SELECT 1 FROM "User" u
-    WHERE u.id IN (pair.one, pair.other) AND u."restrictedReason" IS NOT NULL
+    WHERE u.id IN (pair.one, pair.other)
+      AND (u."restrictedReason" IS NOT NULL OR u."deletedAt" IS NOT NULL)
   )
   AND NOT EXISTS (
     SELECT 1 FROM "Family" f
@@ -67,13 +69,19 @@ SELECT gen_random_uuid()::text, proposal.id, person, 'proposed'
 FROM proposal CROSS JOIN LATERAL unnest(ARRAY[proposal.one, proposal.other]) person;
 
 -- One answer for each person, by the rules of app.answer_about(): the newest type, and a "no"
--- about blood. Whoever turned off alerts in one row keeps them off.
+-- about blood. Whoever turned off alerts in one row keeps them off. Nothing else of the older
+-- rows is lost.
 CREATE TEMPORARY TABLE answer ON COMMIT DROP AS
 SELECT (array_agg(r.id ORDER BY r.type IS NULL, r."updatedAt" DESC, r.id))[1] AS kept,
   array_agg(r.id) AS ids,
   bool_and(r."biologicalLink") AS blood,
   bool_or(r."doNotAlert") AS muted,
   string_agg(r.notes, E'\n' ORDER BY r."createdAt", r.id) AS notes,
+  bool_or(r.deceased) AS deceased,
+  (array_agg(r."deceasedAt" ORDER BY r."deceasedAt" IS NULL, r."updatedAt" DESC, r.id))[1]
+    AS deceased_at,
+  (array_agg(r."relatedProfileGhostId"
+    ORDER BY r."relatedProfileGhostId" IS NULL, r."updatedAt" DESC, r.id))[1] AS ghost,
   min(r."createdAt") AS since
 FROM "FamilyRelationship" r
 JOIN proposal p
@@ -85,25 +93,82 @@ DELETE FROM "FamilyRelationship" r USING answer
 WHERE r.id = ANY (answer.ids) AND r.id <> answer.kept;
 UPDATE "FamilyRelationship" r
 SET "biologicalLink" = answer.blood, "biologicalConfidence" = coalesce(answer.blood::int, 0),
-  "doNotAlert" = answer.muted, notes = answer.notes, "createdAt" = answer.since
+  "doNotAlert" = answer.muted, notes = answer.notes, "createdAt" = answer.since,
+  deceased = answer.deceased, "deceasedAt" = answer.deceased_at,
+  "relatedProfileGhostId" = answer.ghost
 FROM answer WHERE r.id = answer.kept;
+
+-- ─── Private notes ────────────────────────────────────────────────────
+-- What someone once said about a person who never said anything about them, or about someone
+-- whom they are not connected with any more. Not in "FamilyRelationship": if the two ever share
+-- a family, that table tells the other person the type, decides about alerts, and is emptied
+-- when one of them leaves. So no function may read this table, and only its author can.
+
+CREATE TABLE IF NOT EXISTS "PrivateNote" (
+  "id" TEXT NOT NULL,
+  "userId" TEXT NOT NULL,
+  -- Only for going back to the release before. The app never tells the author who it was, as
+  -- today's name would let them follow someone who has gone.
+  "relatedUserId" TEXT,
+  "relatedProfileGhostId" TEXT,
+  "type" TEXT NOT NULL,
+  "biologicalLink" BOOLEAN,
+  "doNotAlert" BOOLEAN NOT NULL DEFAULT false,
+  "deceased" BOOLEAN NOT NULL DEFAULT false,
+  "deceasedAt" TIMESTAMP(3),
+  "notes" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL,
+
+  CONSTRAINT "PrivateNote_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "PrivateNote_userId_fkey"
+    FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "PrivateNote_relatedUserId_fkey"
+    FOREIGN KEY ("relatedUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS "PrivateNote_userId_idx" ON "PrivateNote"("userId");
+CREATE INDEX IF NOT EXISTS "PrivateNote_relatedUserId_idx" ON "PrivateNote"("relatedUserId");
+
+ALTER TABLE "PrivateNote" ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, DELETE ON "PrivateNote" TO familia_app;
+DROP POLICY IF EXISTS private_note_author_select ON "PrivateNote";
+CREATE POLICY private_note_author_select ON "PrivateNote" FOR SELECT TO familia_app
+  USING ("userId" = app.current_user_id());
+DROP POLICY IF EXISTS private_note_author_delete ON "PrivateNote";
+CREATE POLICY private_note_author_delete ON "PrivateNote" FOR DELETE TO familia_app
+  USING ("userId" = app.current_user_id());
+
+-- Every row but those of two people who each have one about the other, and a family that is
+-- open or proposed. One-sided rows of people in one family too: they are from before it. A row
+-- without a type only turns off alerts, which nobody could do outside a family.
+INSERT INTO "PrivateNote" (
+  id, "userId", "relatedUserId", "relatedProfileGhostId", type, "biologicalLink", "doNotAlert",
+  deceased, "deceasedAt", notes, "createdAt"
+)
+SELECT r.id, r."userId", r."relatedUserId", r."relatedProfileGhostId", r.type,
+  r."biologicalLink", r."doNotAlert", r.deceased, r."deceasedAt", r.notes, r."createdAt"
+FROM "FamilyRelationship" r
+WHERE r.type IS NOT NULL AND (
+  r."userId" <> r."relatedUserId"
+  AND EXISTS (
+    SELECT 1 FROM "FamilyRelationship" back
+    WHERE back."userId" = r."relatedUserId" AND back."relatedUserId" = r."userId"
+  )
+  AND EXISTS (
+    SELECT 1 FROM "Family" f
+    JOIN "FamilyMember" a ON a."familyId" = f.id AND a."userId" = r."userId"
+    JOIN "FamilyMember" b ON b."familyId" = f.id AND b."userId" = r."relatedUserId"
+    WHERE f.state <> 'closed' AND a.state <> 'ended' AND b.state <> 'ended'
+  )
+) IS NOT TRUE;
+DELETE FROM "FamilyRelationship" r USING "PrivateNote" n WHERE r.id = n.id;
 
 -- ─── Proposed families ────────────────────────────────────────────────
 -- A member of a proposed family is 'proposed' until they agree and 'member' from then on, but
 -- "joinedAt" stays NULL until the family opens. Every function that counts, lists or connects
 -- members looks at open families only, so nothing comes of having agreed alone.
 
--- Both people of a proposed family have a place in it, unless it is over.
-CREATE OR REPLACE FUNCTION app.has_proposal(one text, other text) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
-AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public."Family" f
-    JOIN public."FamilyMember" a ON a."familyId" = f.id AND a."userId" = one
-    JOIN public."FamilyMember" b ON b."familyId" = f.id AND b."userId" = other
-    WHERE f.state = 'proposed' AND a.state <> 'ended' AND b.state <> 'ended'
-  );
-$$;
+-- When they agreed, in a family that has not opened.
+ALTER TABLE "FamilyMember" ADD COLUMN IF NOT EXISTS "agreedAt" TIMESTAMP(3);
 
 -- The other person in a proposed family of mine, or NULL if it is not mine or no longer
 -- proposed.
@@ -119,15 +184,61 @@ AS $$
   WHERE f.id = family_id AND f.state = 'proposed';
 $$;
 
+-- Whether this person agreed to a proposed family, and still agrees to all the texts that they
+-- agreed to then. If one of them has a newer version that asks again, they have to agree to the
+-- family again as well, also after they agreed to the newer text elsewhere. So this changes
+-- only by what they do and by our texts, and never tells what the other person did.
+CREATE OR REPLACE FUNCTION app.still_agrees(
+  member public."FamilyMember",
+  terms_versions text[], health_versions text[], name_age_versions text[]
+) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT member.state = 'member' AND (
+    SELECT count(DISTINCT c.kind) = 3 FROM public."ConsentRecord" c
+    WHERE c."userId" = member."userId" AND c."withdrawnAt" IS NULL
+      AND c."acceptedAt" <= member."agreedAt"
+      AND c.version = ANY (CASE c.kind
+        WHEN 'terms' THEN terms_versions
+        WHEN 'health_data' THEN health_versions
+        WHEN 'family_name_age' THEN name_age_versions
+      END)
+  );
+$$;
+
+-- Someone who gets into their tenth family cannot join another, so what they agreed to before
+-- is over at that moment, and they can agree again once they have left one. Not later, when the
+-- other person agrees: they could tell from it that this happened. Whoever puts someone into a
+-- family holds app.lock_person() for them.
+CREATE OR REPLACE FUNCTION app.forget_agreements() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF app.count_families(NEW."userId") >= 10 THEN
+    UPDATE public."FamilyMember" SET state = 'proposed', "agreedAt" = NULL
+    WHERE "userId" = NEW."userId" AND state = 'member' AND "joinedAt" IS NULL;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+DROP TRIGGER IF EXISTS family_member_forget_agreements ON "FamilyMember";
+CREATE TRIGGER family_member_forget_agreements
+  AFTER INSERT OR UPDATE OF state, "joinedAt" ON "FamilyMember"
+  FOR EACH ROW WHEN (NEW.state = 'member' AND NEW."joinedAt" IS NOT NULL)
+  EXECUTE FUNCTION app.forget_agreements();
+
 -- The families that I can agree to, with the other person's name, as we saw each other's
 -- before. No age, and not whether they agreed: that shows when the family opens.
-CREATE OR REPLACE FUNCTION app.my_proposed_families()
+CREATE OR REPLACE FUNCTION app.my_proposed_families(
+  terms_versions text[], health_versions text[], name_age_versions text[]
+)
 RETURNS TABLE (
   id text, name text, "userId" text, "firstName" text, "lastName" text, "iAgreed" boolean
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT f.id, f.name, u.id, u."firstName", u."lastName", mine.state = 'member'
+  SELECT f.id, f.name, u.id, u."firstName", u."lastName",
+    app.still_agrees(mine, terms_versions, health_versions, name_age_versions)
   FROM public."FamilyMember" mine
   JOIN public."Family" f ON f.id = mine."familyId"
   JOIN public."User" u ON u.id = app.proposed_with(f.id)
@@ -138,9 +249,8 @@ $$;
 -- Agrees to a proposed family. The caller has checked that my account is ready, and saves my
 -- agreement to show my name and age in the same transaction. Returns what became of it:
 --   'open'     Both agreed, and we are connected.
---   'waiting'  The other person has yet to agree. Also if they did, but cannot join now: they
---              are in 10 families, or something about their account is missing. Then they are
---              asked again, and I am not told why.
+--   'waiting'  The other person has yet to agree. Also if they did, but no longer count as
+--              having agreed: see app.still_agrees(). I am not told that.
 --   'full'     I am in 10 families. Nothing is saved.
 -- NULL if it is not mine or no longer proposed.
 --
@@ -155,6 +265,7 @@ DECLARE
   me text := app.current_user_id();
   other text := app.proposed_with(family_id);
   utc_now timestamp;
+  theirs public."FamilyMember";
 BEGIN
   IF other IS NULL THEN
     RETURN NULL;
@@ -168,29 +279,22 @@ BEGIN
   IF app.count_families(me) >= 10 THEN
     RETURN 'full';
   END IF;
-  UPDATE public."FamilyMember" SET state = 'member'
+  utc_now := timezone('UTC', clock_timestamp());
+  UPDATE public."FamilyMember" SET state = 'member', "agreedAt" = utc_now
   WHERE "familyId" = family_id AND "userId" = me;
 
-  PERFORM 1 FROM public."FamilyMember" m
-  WHERE m."familyId" = family_id AND m."userId" = other AND m.state = 'member';
-  IF NOT FOUND THEN
-    RETURN 'waiting';
-  END IF;
-  IF app.count_families(other) >= 10
-    OR app.account_state(other, terms_versions, health_versions) IS DISTINCT FROM 'ready'
-    OR NOT EXISTS (
-      SELECT 1 FROM public."ConsentRecord" c
-      WHERE c."userId" = other AND c.kind = 'family_name_age' AND c."withdrawnAt" IS NULL
-        AND c.version = ANY (name_age_versions)
-    ) THEN
-    UPDATE public."FamilyMember" SET state = 'proposed'
-    WHERE "familyId" = family_id AND "userId" = other;
+  SELECT * INTO theirs FROM public."FamilyMember" m
+  WHERE m."familyId" = family_id AND m."userId" = other;
+  IF NOT app.still_agrees(theirs, terms_versions, health_versions, name_age_versions)
+    OR app.count_families(other) >= 10
+    OR app.account_state(other, terms_versions, health_versions) IS DISTINCT FROM 'ready' THEN
     RETURN 'waiting';
   END IF;
 
-  utc_now := timezone('UTC', clock_timestamp());
-  UPDATE public."FamilyMember" SET "joinedAt" = utc_now WHERE "familyId" = family_id;
+  -- In this order, so that app.forget_agreements() counts this family too.
   UPDATE public."Family" SET state = 'open' WHERE id = family_id;
+  UPDATE public."FamilyMember" SET "joinedAt" = utc_now, "agreedAt" = NULL
+  WHERE "familyId" = family_id;
   RETURN 'open';
 END;
 $$;
@@ -214,72 +318,6 @@ BEGIN
   END IF;
   PERFORM app.end_family(family_id);
   RETURN app.end_connections(ARRAY[app.current_user_id()], ARRAY[other]);
-END;
-$$;
-
--- Whether two people are in one open family, also with a block between them.
-CREATE OR REPLACE FUNCTION app.share_family(one text, other text) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
-AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public."FamilyMember" m
-    WHERE m."userId" = one AND m.state = 'member'
-      AND app.is_family_member(m."familyId", one)
-      AND app.is_family_member(m."familyId", other)
-  );
-$$;
-
--- As before, but nothing ends either while the two have a proposed family.
-CREATE OR REPLACE FUNCTION app.end_connections(people text[], others text[]) RETURNS jsonb
-LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
-AS $$
-DECLARE
-  me text := app.current_user_id();
-  pair record;
-  revoked jsonb := '[]';
-  ended jsonb;
-BEGIN
-  FOR pair IN
-    SELECT DISTINCT least(p, o) AS one, greatest(p, o) AS other
-    FROM unnest(people) p CROSS JOIN unnest(others) o
-    WHERE p <> o
-    ORDER BY one, other
-  LOOP
-    PERFORM app.lock_two_people(pair.one, pair.other);
-    CONTINUE WHEN app.share_family(pair.one, pair.other)
-      OR app.has_proposal(pair.one, pair.other);
-
-    DELETE FROM public."FamilyRelationship"
-    WHERE ("userId", "relatedUserId") IN ((pair.one, pair.other), (pair.other, pair.one));
-
-    WITH between_them AS (
-      SELECT id, state FROM public."ConsentGrant"
-      WHERE state NOT IN ('expired', 'revoked', 'superseded', 'declined')
-        AND ("grantorUserId", "recipientUserId")
-          IN ((pair.one, pair.other), (pair.other, pair.one))
-      ORDER BY id FOR UPDATE
-    ), now_revoked AS (
-      UPDATE public."ConsentGrant" g
-      SET state = 'revoked', "updatedAt" = timezone('UTC', now())
-      FROM between_them
-      WHERE g.id = between_them.id
-      RETURNING g.id, between_them.state
-    ), written AS (
-      INSERT INTO public."AuditEntry" (
-        "eventId", "eventType", "subjectId", "targetUserId", "fromState", "toState", metadata,
-        "policyVersion", "requestSource", "createdAt"
-      )
-      SELECT gen_random_uuid()::text, 'consent.revoked', id, person, state, 'revoked',
-        '{"reason": "no_shared_family"}', app.policy_version(), 'api', timezone('UTC', now())
-      FROM now_revoked CROSS JOIN unnest(ARRAY[pair.one, pair.other]) person
-    )
-    SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'state', state)), '[]') INTO ended
-    FROM now_revoked;
-    IF me IN (pair.one, pair.other) THEN
-      revoked := revoked || ended;
-    END IF;
-  END LOOP;
-  RETURN revoked;
 END;
 $$;
 
@@ -337,6 +375,16 @@ BEGIN
 END;
 $$;
 
+-- The proposed families of me and this person: one, unless something went wrong.
+CREATE OR REPLACE FUNCTION app.proposals_with(user_id text) RETURNS text[]
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT ARRAY(
+    SELECT m."familyId" FROM public."FamilyMember" m
+    WHERE m."userId" = app.current_user_id() AND app.proposed_with(m."familyId") = user_id
+  );
+$$;
+
 -- As before, and also for someone whom an old invite had connected me with: the two of us have
 -- a proposed family, or had one that never opened. Only those have members without "joinedAt".
 -- The block ends the proposed family, and keeps the name that I see there.
@@ -359,9 +407,7 @@ BEGIN
   IF NOT FOUND THEN
     RETURN false;
   END IF;
-  proposed := ARRAY(
-    SELECT p.id FROM app.my_proposed_families() p WHERE p."userId" = block_person.user_id
-  );
+  proposed := app.proposals_with(user_id);
   PERFORM app.lock_families(proposed);
   -- An alert between us that is being saved at this moment comes first.
   PERFORM app.lock_two_people(me, user_id);
@@ -374,49 +420,19 @@ BEGIN
     FROM public."FamilyMember" mine CROSS JOIN LATERAL app.family_people(mine."familyId") p
     WHERE mine."userId" = me AND mine.state = 'member' AND p."userId" = block_person.user_id
     UNION ALL
-    SELECT p."firstName", p."lastName" FROM app.my_proposed_families() p
-    WHERE p."userId" = block_person.user_id
+    SELECT u."firstName", u."lastName" FROM public."User" u
+    WHERE u.id = block_person.user_id AND app.proposals_with(u.id) <> '{}'
     LIMIT 1
   ) seen ON true
   ON CONFLICT DO NOTHING;
 
   -- Again, as one may have opened or ended while this waited.
-  proposed := ARRAY(
-    SELECT p.id FROM app.my_proposed_families() p WHERE p."userId" = block_person.user_id
-  );
+  proposed := app.proposals_with(user_id);
   IF proposed <> '{}' THEN
     PERFORM app.end_family(id) FROM unnest(proposed) id;
     PERFORM app.end_connections(ARRAY[me], ARRAY[user_id]);
   END IF;
   RETURN true;
-END;
-$$;
-
--- ─── Private notes ────────────────────────────────────────────────────
-
--- What I once said about someone I am not connected with. It has no name: none was kept at the
--- time, and today's would let me follow someone who has gone.
-CREATE OR REPLACE FUNCTION app.my_notes()
-RETURNS TABLE (id text, type text, "biologicalLink" boolean, "createdAt" timestamp(3))
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$
-  SELECT r.id, r.type, r."biologicalLink", r."createdAt"
-  FROM public."FamilyRelationship" r
-  WHERE r."userId" = app.current_user_id() AND r.type IS NOT NULL
-    -- With a block between us too: a note that appears would tell of it.
-    AND NOT app.share_family(r."userId", r."relatedUserId")
-    AND NOT app.has_proposal(r."userId", r."relatedUserId")
-  ORDER BY r."createdAt" DESC, r.id;
-$$;
-
--- True if it was a note of mine. It says and changes nothing about the other person.
-CREATE OR REPLACE FUNCTION app.delete_note(note_id text) RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-  DELETE FROM public."FamilyRelationship" r
-  WHERE r.id = note_id AND r.id IN (SELECT n.id FROM app.my_notes() n);
-  RETURN FOUND;
 END;
 $$;
 
@@ -434,19 +450,16 @@ DROP POLICY IF EXISTS family_invite_sender ON "FamilyInvite";
 REVOKE ALL ON "FamilyInvite" FROM familia_app;
 
 REVOKE EXECUTE ON FUNCTION
-  app.has_proposal(text, text),
   app.proposed_with(text),
-  app.share_family(text, text),
-  app.my_proposed_families(),
+  app.still_agrees(public."FamilyMember", text[], text[], text[]),
+  app.forget_agreements(),
+  app.proposals_with(text),
+  app.my_proposed_families(text[], text[], text[]),
   app.agree_to_family(text, text[], text[], text[]),
-  app.decline_proposed_family(text),
-  app.my_notes(),
-  app.delete_note(text)
+  app.decline_proposed_family(text)
 FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
-  app.my_proposed_families(),
+  app.my_proposed_families(text[], text[], text[]),
   app.agree_to_family(text, text[], text[], text[]),
-  app.decline_proposed_family(text),
-  app.my_notes(),
-  app.delete_note(text)
+  app.decline_proposed_family(text)
 TO familia_app;

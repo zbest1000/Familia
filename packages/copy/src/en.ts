@@ -494,6 +494,8 @@ export const en = {
   "family.proposed.declineConfirm":
     "Decline the family with {name}? If you share no other family, this also deletes what you two said about each other. We don't tell {name}, but the family is gone for both of you.",
   "family.proposed.opened": "You and {name} are now a family.",
+  "family.proposed.openedFirst":
+    "You can't decline any more. {name} has just agreed too, so you're now a family. You can leave it.",
   "family.proposed.declined": "Declined.",
   "family.proposed.gone": "This family can't be started any more.",
   "family.proposed.tooMany":
@@ -503,7 +505,7 @@ export const en = {
   "family.proposed.failed": "We couldn't save your answer. Try again.",
   "family.notes.title": "Your private notes",
   "family.notes.intro":
-    "You once said this about people you aren't connected with. Only you see it. We don't show who it was about, because no name was saved with it.",
+    "You said this about people before there were families. Only you see it. We don't show who it was about, because no name was saved with it.",
   "family.notes.date": "Saved on {date}",
   "family.notes.delete": "Delete",
   "family.notes.deleteConfirm": "Delete this note? You can't undo this.",

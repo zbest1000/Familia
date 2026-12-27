@@ -537,12 +537,15 @@ export class FamiliaClient {
     return this.http.get("families/proposed").json();
   }
 
-  /** `open` once both have. 409 `text_changed` for an older text, or `too_many_families`. */
+  /**
+   * `open` once both have. 409 `text_changed` for an older text, `too_many_families`, or
+   * `already_open` if the other person has just agreed too.
+   */
   async agreeToFamily(id: string, accept: FamilyAgreement): Promise<{ state: "open" | "waiting" }> {
     return this.http.post(`families/proposed/${id}/agree`, { json: { accept } }).json();
   }
 
-  /** Also after agreeing, as long as the other person has not. The other isn't told. */
+  /** Also after agreeing, until it opens: then 409 `already_open`. The other isn't told. */
   async declineProposedFamily(id: string): Promise<void> {
     await this.http.delete(`families/proposed/${id}`);
   }
@@ -689,7 +692,7 @@ export class FamiliaClient {
     return this.http.get("family/relationships").json();
   }
 
-  /** What this person once said about people they are not connected with. It names nobody. */
+  /** What this person said about others before there were families. It names nobody. */
   async listNotes(): Promise<
     Array<{
       id: string;
@@ -899,6 +902,8 @@ const ACCOUNT_PROBLEMS = [
   "no_signup",
   /** In another tab or on another device. */
   "already_set_up",
+  /** The proposed family: the other person has just agreed too. */
+  "already_open",
 ] as const;
 export type AccountProblem = (typeof ACCOUNT_PROBLEMS)[number];
 

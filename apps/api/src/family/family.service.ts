@@ -6,7 +6,7 @@ import { UserDbService } from "../common/user-db.service";
 
 import type { RelationshipAnswer, RelationshipType } from "@familia/domain";
 
-/** About whom is not kept, and not said: see app.my_notes(). */
+/** It never says about whom: today's name would let them follow someone who has gone. */
 type Note = {
   id: string;
   type: RelationshipAnswer;
@@ -76,14 +76,21 @@ export class FamilyService {
   }
 
   listNotes(userId: string): Promise<Note[]> {
-    return this.db.read(userId, (tx) => tx.$queryRaw<Note[]>`SELECT * FROM app.my_notes()`);
+    return this.db.read(
+      userId,
+      (tx) =>
+        tx.privateNote.findMany({
+          where: { userId },
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          select: { id: true, type: true, biologicalLink: true, createdAt: true },
+        }) as Promise<Note[]>,
+    );
   }
 
   async deleteNote(id: string, { userId, clientIp }: { userId: string; clientIp: string | null }) {
     await this.db.run(userId, async (tx) => {
-      const [result] = await tx.$queryRaw<{ done: boolean }[]>`
-        SELECT app.delete_note(${id}) AS done`;
-      if (!result?.done) throw new NotFoundException({ error: "not_found" });
+      const { count } = await tx.privateNote.deleteMany({ where: { id, userId } });
+      if (count === 0) throw new NotFoundException({ error: "not_found" });
       await this.audit.write(
         {
           eventType: "family.note_deleted",
