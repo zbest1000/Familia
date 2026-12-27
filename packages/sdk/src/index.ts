@@ -524,7 +524,11 @@ export class FamiliaClient {
     await this.http.delete(`families/${id}/link`);
   }
 
-  /** What a link opens. Works before signing in, but then `someoneYouBlocked` is missing. */
+  /**
+   * What a link opens. Works before signing in, but then `someoneYouBlocked` is missing. It is
+   * false for a member, and for people who had blocked this person first: never say that nobody
+   * they blocked is there.
+   */
   async previewFamily(token: string): Promise<{
     name: string;
     creatorFirstName: string;

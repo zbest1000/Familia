@@ -32,6 +32,8 @@ beforeAll(async () => {
   process.env.TRUSTED_PROXY_HOPS = "1";
   db = await createTestDb();
   app = await createTestApp(db);
+  // Otherwise each request starts and stops the server, also under those sent at the same time.
+  await app.listen(0, "127.0.0.1");
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
 });
 
@@ -102,22 +104,31 @@ const events = async (me: Person) =>
 const NAMES = ["Ada", "Ben", "Cem", "Dia", "Eve"] as const;
 type Name = (typeof NAMES)[number];
 
+type Between = "nothing" | "a block" | "Ben has left" | "Ben has just left";
+
 /**
  * Ada's family with Ben, Cem and Dia. Eve asks to join. Ben and Dia have said how they are
- * related, have sent each other an alert, and are still connected in the old way too.
+ * related, have sent each other an alert, and are still connected in the old way too. Cem has
+ * another family with both, and one with only Ben. Ben leaves all three, or none.
  */
-async function world(between: "nothing" | "a block" | "Ben has left") {
+async function world(between: Between) {
   const who = Object.fromEntries(
     await Promise.all(NAMES.map(async (name) => [name, await person(name)] as const)),
   ) as Record<Name, Person>;
   const { Ada, Ben, Cem, Dia, Eve } = who;
   const family = await shareFamily(owner, Ada.userId, Ben.userId, Cem.userId, Dia.userId);
-  // One after the other, as that is the order in which people see them.
-  for (const [i, { userId }] of [Ada, Ben, Cem, Dia].entries()) {
-    await owner.familyMember.updateMany({
-      where: { familyId: family, userId },
-      data: { joinedAt: new Date(Date.now() - (90 - i) * DAY) },
-    });
+  const others = [
+    await shareFamily(owner, Cem.userId, Ben.userId, Dia.userId),
+    await shareFamily(owner, Cem.userId, Ben.userId),
+  ];
+  // One after the other, as that is the order in which people see each other and their families.
+  for (const [f, familyId] of [family, ...others].entries()) {
+    for (const [i, { userId }] of [Ada, Ben, Cem, Dia].entries()) {
+      await owner.familyMember.updateMany({
+        where: { familyId, userId },
+        data: { joinedAt: new Date(Date.now() - (90 - f * 10 - i) * DAY) },
+      });
+    }
   }
   const pairs = [
     [Ben, Dia],
@@ -135,18 +146,24 @@ async function world(between: "nothing" | "a block" | "Ben has left") {
   }).expect(200);
 
   if (between === "a block") await block(Ben, Dia).expect(204);
-  if (between === "Ben has left") {
-    // So long ago that nobody sees that he was there.
-    await owner.familyMember.update({
-      where: { familyId_userId: { familyId: family, userId: Ben.userId } },
-      data: { state: "ended", endedAt: new Date(Date.now() - 60 * DAY) },
+  if (between === "Ben has left" || between === "Ben has just left") {
+    // After 30 days nobody sees that he was there.
+    const days = between === "Ben has left" ? 60 : 0;
+    await owner.familyMember.updateMany({
+      where: { userId: Ben.userId },
+      data: { state: "ended", endedAt: new Date(Date.now() - days * DAY) },
     });
     const both = { in: [Ben.userId, Dia.userId] };
     await owner.familyRelationship.deleteMany({ where: { userId: both, relatedUserId: both } });
   }
-  return { who, family, requestId: request.body.requestId as string };
+  return { who, family, others, requestId: request.body.requestId as string };
 }
 type World = Awaited<ReturnType<typeof world>>;
+
+const linksOf = async ({ who, others }: World) => [
+  await linkOf(who.Cem, others[0] ?? ""),
+  await linkOf(who.Cem, others[1] ?? ""),
+];
 
 type Call = (at: {
   me: Person;
@@ -200,10 +217,11 @@ const ROUTES: Record<string, Call> = {
   "GET /blocks": call("get", "/blocks"),
   "POST /families/preview": async ({ me, world }) => {
     const token = await linkOf(world.who.Ada, world.family);
-    return [
-      await send(null, "post", "/families/preview", { token }),
-      await send(me, "post", "/families/preview", { token }),
-    ];
+    const all = [await send(null, "post", "/families/preview", { token })];
+    for (const link of [token, ...(await linksOf(world))]) {
+      all.push(await send(me, "post", "/families/preview", { token: link }));
+    }
+    return all;
   },
   "PUT /families/people/:userId/relationship": call("put", "/families/people/:them/relationship", {
     type: "cousin",
@@ -283,13 +301,17 @@ it("compares every route that there is", () => {
   expect({ missing, gone }).toEqual({ missing: [], gone: [] });
 });
 
-/** What `name` gets from every route: all that a client can see, with names in place of IDs. */
-async function allAnswers(name: Name, between: Parameters<typeof world>[0]) {
+/**
+ * What `name` gets from every route: all that a client can see, with names in place of IDs.
+ * `first` happens before that.
+ */
+async function allAnswers(name: Name, between: Between, first?: (who: World) => Promise<unknown>) {
   const at = await world(between);
+  await first?.(at);
   const me = at.who[name];
   const them = name === "Ben" ? at.who.Dia : at.who.Ben;
   const names = new Map(NAMES.map((n) => [at.who[n].userId, n as string]));
-  names.set(at.family, "FAMILY");
+  for (const [i, id] of [at.family, ...at.others].entries()) names.set(id, `FAMILY ${i}`);
 
   const answers: Record<string, any> = {};
   const seen: Record<string, unknown> = {};
@@ -307,9 +329,12 @@ async function allAnswers(name: Name, between: Parameters<typeof world>[0]) {
 }
 
 /** The preview counts everyone, also people with a block. The design accepts this. */
-const oneMore = (seen: Record<string, unknown>) => {
-  const counted = JSON.stringify(seen).replaceAll('\\"members\\":3', '\\"members\\":4');
-  return JSON.parse(counted) as Record<string, unknown>;
+const oneMore = (seen: Record<string, unknown>): Record<string, unknown> => {
+  const counted = JSON.stringify(seen["POST /families/preview"]).replace(
+    /(\\"members\\":)(\d)/g,
+    (_, key: string, members: string) => `${key}${Number(members) + 1}`,
+  );
+  return { ...seen, "POST /families/preview": JSON.parse(counted) as unknown };
 };
 
 describe("after Ben blocks Dia", () => {
@@ -337,6 +362,58 @@ describe("after Ben blocks Dia", () => {
     );
   });
 
+  const blockBack = ({ who }: World) => block(who.Dia, who.Ben).expect(204);
+  it.each([
+    ["she blocks him back", blockBack],
+    [
+      "she leaves and blocks him back",
+      async (at: World) => {
+        await send(at.who.Dia, "delete", `/families/${at.family}/me`).expect(204);
+        await blockBack(at);
+      },
+    ],
+    [
+      "she blocks him back, undoes it and does it again",
+      async (at: World) => {
+        await blockBack(at);
+        await unblock(at.who.Dia, at.who.Ben).expect(204);
+        await blockBack(at);
+      },
+    ],
+  ])("Dia can't tell it from leaving when %s", async (_, first) => {
+    const blocked = await allAnswers("Dia", "a block", first);
+    expect(blocked).toEqual(oneMore(await allAnswers("Dia", "Ben has left", first)));
+
+    // If he has only just left, there is a line about it, and so a name for her own block.
+    const justLeft = oneMore(await allAnswers("Dia", "Ben has just left", first));
+    const different = Object.keys(ROUTES).filter(
+      (route) => JSON.stringify(justLeft[route]) !== JSON.stringify(blocked[route]),
+    );
+    expect(different.filter((r) => r !== "GET /families/:id/people")).toEqual(["GET /blocks"]);
+    // The preview is where she would look for him.
+    const flags = JSON.stringify(blocked["POST /families/preview"]);
+    expect(flags).toContain('\\"someoneYouBlocked\\":false');
+    expect(flags).not.toContain('\\"someoneYouBlocked\\":true');
+  });
+
+  it("Dia can't tell whether he blocks her too, if she did it first", async () => {
+    // Up to where she undoes hers: then she sees him again, or not.
+    const untilUndone = async (first: (at: World) => Promise<unknown>) => {
+      const seen = Object.entries(await allAnswers("Dia", "nothing", first));
+      return seen.slice(0, seen.findIndex(([route]) => route === "DELETE /blocks/:userId") + 1);
+    };
+    const [both, onlyHers] = [
+      await untilUndone(async (at) => {
+        await blockBack(at);
+        await block(at.who.Ben, at.who.Dia).expect(204);
+      }),
+      await untilUndone(blockBack),
+    ];
+    expect(both).toEqual(onlyHers);
+    // She is in the first two families, and is warned of the third.
+    expect(JSON.stringify(both)).toContain('\\"someoneYouBlocked\\":true');
+  });
+
   it.each(["Ada", "Cem"] as const)("%s gets the same from every route as before", async (name) => {
     expect(await allAnswers(name, "a block")).toEqual(await allAnswers(name, "nothing"));
   });
@@ -357,7 +434,8 @@ describe("after Ben blocks Dia", () => {
       expect(text(blocker, route), route).not.toContain("Dia");
     }
     expect(text(blocker, "GET /blocks")).toContain("Dia");
-    expect(text(blocker, "POST /families/preview")).toContain('\\"someoneYouBlocked\\":true');
+    // He is in all of them already.
+    expect(text(blocker, "POST /families/preview")).toBe(text(before, "POST /families/preview"));
     expect(text(blocker, "GET /audit")).toContain("family.person_blocked");
   });
 });
@@ -497,6 +575,67 @@ describe("a block", () => {
     expect(await kinds(ben)).toContain("blocked_person_joined");
     for (const other of [ada, dia, late]) {
       expect(await kinds(other)).not.toContain("blocked_person_joined");
+    }
+  });
+});
+
+describe("when two people have blocked each other", () => {
+  /** Each is in a family without the other, and can open its link. */
+  async function apart() {
+    const [ada, one, two] = [await person("Ada"), await person("Ben"), await person("Dia")];
+    await shareFamily(owner, one.userId, two.userId);
+    const families = [
+      await shareFamily(owner, ada.userId, one.userId),
+      await shareFamily(owner, ada.userId, two.userId),
+    ] as const;
+    const links = [await linkOf(ada, families[0]), await linkOf(ada, families[1])] as const;
+    const warned = async (me: Person) => {
+      const token = me === one ? links[1] : links[0];
+      const { body } = await send(me, "post", "/families/preview", { token }).expect(200);
+      return body.someoneYouBlocked as boolean;
+    };
+    const flags = async () => [await warned(one), await warned(two)];
+    /** Whether `me` gets a notice when `them` joins the family that `me` is in. */
+    const joins = async (me: Person, them: Person) => {
+      const token = me === one ? links[0] : links[1];
+      const { body } = await send(them, "post", "/families/requests", { token, accept: ACCEPT });
+      const path = `/families/${me === one ? families[0] : families[1]}/requests/${body.requestId}`;
+      await send(ada, "post", path, { approve: true }).expect(204);
+      const { body: list } = await send(me, "get", "/notices").expect(200);
+      return list.notices.some((n: { kind: string }) => n.kind === "blocked_person_joined");
+    };
+    return { one, two, flags, joins };
+  }
+
+  it("only the first is warned, by the link and by a notice", async () => {
+    for (const secondOnly of [false, true]) {
+      const { one, two, flags, joins } = await apart();
+      await block(one, two).expect(204);
+      expect(await flags()).toEqual([true, false]);
+      await block(two, one).expect(204);
+      // Again changes nothing about the order.
+      await block(one, two).expect(204);
+      expect(await flags()).toEqual([true, false]);
+      expect(await (secondOnly ? joins(two, one) : joins(one, two))).toBe(!secondOnly);
+    }
+  });
+
+  it("undoing it and doing it again makes it the second", async () => {
+    const { one, two, flags, joins } = await apart();
+    await block(one, two).expect(204);
+    await block(two, one).expect(204);
+    await unblock(one, two).expect(204);
+    expect(await flags()).toEqual([false, true]);
+    await block(one, two).expect(204);
+    expect(await flags()).toEqual([false, true]);
+    expect(await joins(one, two)).toBe(false);
+  });
+
+  it("exactly one is the first, also when both do it at the same moment", async () => {
+    for (let i = 0; i < 8; i++) {
+      const { one, two, flags } = await apart();
+      await Promise.all([block(one, two).expect(204), block(two, one).expect(204)]);
+      expect((await flags()).sort()).toEqual([false, true]);
     }
   });
 });
