@@ -37,7 +37,11 @@ beforeAll(async () => {
     });
   }
   userDb = connect(db.appUrl);
-  oneConnection = connect(`${db.appUrl}?connection_limit=1`);
+  const onlyOne = new URL(db.appUrl);
+  // Not by adding "?connection_limit=1": the URL can have a query already, and Prisma
+  // would ignore the limit without a word.
+  onlyOne.searchParams.set("connection_limit", "1");
+  oneConnection = connect(onlyOne.toString());
   // The service does not give its client away, so note which one it connects.
   const connected = vi.spyOn(PrismaClient.prototype, "$connect");
   await oneConnection.onModuleInit();
@@ -68,24 +72,30 @@ it("sees only the current user's rows", async () => {
   expect(rows.map((r) => r.userId)).toEqual([a.userId]);
 });
 
+/** In one statement, so that it is about one connection: which one, and what it shows. */
+async function look(tx: Pick<PrismaClient, "$queryRaw">) {
+  const [seen] = await tx.$queryRaw<{ connection: number; conditions: number }[]>`
+    SELECT pg_backend_pid() AS connection, (SELECT count(*)::int FROM "Condition") AS conditions`;
+  if (!seen) throw new Error("no answer");
+  return seen;
+}
+
 it("does not leak the user between calls on one connection", async () => {
-  const pid = (tx: Pick<PrismaClient, "$queryRaw">) =>
-    tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
-  const inside = await oneConnection.run(a.userId, async (tx) => {
-    expect(await tx.condition.findMany()).toHaveLength(1);
-    return pid(tx);
-  });
-  expect(await pid(rawAppClient)).toEqual(inside);
-  await expect(rawAppClient.condition.findMany()).resolves.toEqual([]);
+  const inside = await oneConnection.run(a.userId, look);
+  expect(inside.conditions).toBe(1);
+  // The same connection, or this would prove nothing.
+  expect(await look(rawAppClient)).toEqual({ connection: inside.connection, conditions: 0 });
 });
 
 it("does not leak the user after a failed call", async () => {
+  let inside: Awaited<ReturnType<typeof look>> | undefined;
   const failed = oneConnection.run(a.userId, async (tx) => {
-    await tx.condition.findMany();
+    inside = await look(tx);
     throw new Error("stop");
   });
   await expect(failed).rejects.toThrow("stop");
-  await expect(rawAppClient.condition.findMany()).resolves.toEqual([]);
+  expect(inside?.conditions).toBe(1);
+  expect(await look(rawAppClient)).toEqual({ connection: inside?.connection, conditions: 0 });
 });
 
 it("keeps 50 parallel requests separate", async () => {
@@ -171,4 +181,30 @@ it("saves nothing in `read` but audit entries", async () => {
   expect(await owner.condition.count({ where: { name: "Changed" } })).toBe(0);
   const withdrawn = { userId: a.userId, withdrawnAt: { not: null } };
   expect(await owner.consentRecord.count({ where: withdrawn })).toBe(0);
+});
+
+it("gives `read` no other raw query, whatever its type says", async () => {
+  const update = `UPDATE "Condition" SET name = 'Changed'`;
+  for (const method of ["$executeRaw", "$executeRawUnsafe", "$queryRawUnsafe"] as const) {
+    const attempt = userDb.read(a.userId, async (tx) => {
+      // eslint-disable-next-line security/detect-object-injection -- one of three names
+      const query = (tx as unknown as PrismaClient)[method] as (sql: unknown) => Promise<unknown>;
+      await query(method === "$executeRaw" ? Object.assign([update], { raw: [update] }) : update);
+    });
+    await expect(attempt, method).rejects.toThrow(`${method} is not for reads`);
+  }
+  expect(await owner.condition.count({ where: { name: "Changed" } })).toBe(0);
+});
+
+it("fails a `read` whose raw query failed, even if that was caught", async () => {
+  const entry = { eventType: "caught", subjectId: "x", policyVersion: "x", requestSource: "test" };
+  const attempt = userDb.read(a.userId, async (tx) => {
+    await tx.auditEntry.createMany({
+      data: { ...entry, metadata: {}, actorUserId: a.userId, targetUserId: a.userId },
+    });
+    await tx.$queryRaw`SELECT 1 / 0`.catch(() => undefined);
+    return "rows that nobody knows were read";
+  });
+  await expect(attempt).rejects.toThrow("division by zero");
+  expect(await owner.auditEntry.count({ where: entry })).toBe(0);
 });

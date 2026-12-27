@@ -269,6 +269,8 @@ describe("changing an account", () => {
     { sexAtBirth: "x" },
     { genderIdentity: " " },
     { timezone: "Mars/Olympus" },
+    { timezone: "+23:59" },
+    { timezone: "-05" },
   ])("refuses %j", async (body) => {
     await change(await person(), body).expect(400);
   });

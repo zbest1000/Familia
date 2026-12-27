@@ -102,7 +102,7 @@ export class WebSessionController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ userId: string }> {
     const dto = CompleteSignupDto.parse(body);
-    const earlier = sessionCookies(req);
+    const earlier = earlierCookies(req);
     const meta = webMeta(req);
     const result = await this.auth.completeWebSignup(signupToken(req, res), dto, meta);
     if (!("error" in result)) {
@@ -124,7 +124,7 @@ export class WebSessionController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ userId: string } | SecondStepNeeded> {
     const dto = VerifySigninDto.parse(body);
-    const earlier = sessionCookies(req);
+    const earlier = earlierCookies(req);
     const meta = webMeta(req);
     const result = await this.auth.completeWebSignin(dto, meta);
     // Not signed in yet, so there is no cookie, and an earlier session goes on.
@@ -141,7 +141,7 @@ export class WebSessionController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ userId: string }> {
     const dto = SecondStepDto.parse(body);
-    const earlier = sessionCookies(req);
+    const earlier = earlierCookies(req);
     const meta = webMeta(req);
     const signedIn = await this.auth.finishWebSignin(dto, meta);
     return this.start(req, res, { ...signedIn, earlier, deviceId: meta.deviceId });
@@ -166,13 +166,13 @@ export class WebSessionController {
   private async start(
     req: Request,
     res: Response,
-    args: { userId: string; token: string; earlier: string[]; deviceId: string },
+    args: { userId: string; token: string; earlier: Earlier; deviceId: string },
   ): Promise<{ userId: string }> {
-    await this.end(args.earlier, req);
+    const { sessions, signups } = args.earlier;
+    await this.end(sessions, req);
     setSessionCookie(res, args.token);
     setDeviceCookie(res, args.deviceId);
     // Also one that someone else began here and left, so that nobody goes on with it.
-    const signups = signupCookies(req);
     await this.forget(signups);
     if (signups.length > 0) clearSignupCookie(res);
     return { userId: args.userId };
@@ -197,6 +197,14 @@ export class WebSessionController {
     }
   }
 }
+
+type Earlier = { sessions: string[]; signups: string[] };
+
+/** What the browser has already. Before signing in, because this refuses two kinds of proof. */
+const earlierCookies = (req: Request): Earlier => ({
+  sessions: sessionCookies(req),
+  signups: signupCookies(req),
+});
 
 /** The one sign-up cookie. With more than one, nobody can say which is right. */
 function signupToken(req: Request, res: Response): string {
