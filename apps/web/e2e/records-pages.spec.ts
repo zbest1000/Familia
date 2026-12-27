@@ -545,11 +545,13 @@ test("a source's words are plain, and only where they help", async ({ page }) =>
     await add("One", "http://snomed.info/sct"),
     await add("Two", "http://hl7.org/fhir/sid/icd-10-cm"),
     await add("Three", "https://codes.example/unknown"),
+    // Its name in the address doesn't make it that system.
+    await add("Four", "https://codes.example/not-icd-10"),
   ];
   await page.goto("/records/conditions");
   await expect(group(page, "Now")).toContainText("Three");
   await expect(main(page)).not.toContainText(/confirm/);
-  for (const [i, code] of ["123 (SNOMED CT)", "123 (ICD-10)", "123"].entries()) {
+  for (const [i, code] of ["123 (SNOMED CT)", "123 (ICD-10-CM)", "123", "123"].entries()) {
     await page.goto(`/records/conditions/${ids.at(i)}`);
     await expect(main(page)).toContainText(en["record.confirmationNotKnown"]);
     await expect(main(page).getByText(code, { exact: true })).toBeVisible();

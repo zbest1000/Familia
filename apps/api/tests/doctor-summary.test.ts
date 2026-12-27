@@ -498,6 +498,27 @@ describe("where a record comes from", () => {
     expect(text).toContain("Fourth from another source");
   });
 
+  it("has a name for the system of a code, and never an address or a wrong name", async () => {
+    const user = await person();
+    const add = (name: string, codeSystem: string | null, more = {}) =>
+      imported(user, "condition", { name, code: "91936005", codeSystem, ...more });
+    await add("Aaa", "http://snomed.info/sct");
+    await add("Bbb", "https://codes.example/snomed.info/sct-local");
+    await add("Ccc", null);
+    await add("Ddd", "urn:oid:1.2.3.4", { sensitivity: "sensitive" });
+    const includeSensitive = await chosen(user);
+    const text = await read(user, { includeSensitive });
+    expect(text).toContain("Aaa Code: 91936005 (SNOMED CT) from");
+    for (const name of ["Bbb", "Ccc", "Ddd"]) {
+      expect(text).toContain(`${name} Code: 91936005 (of a system that isn't known) from`);
+    }
+    expect(text).not.toMatch(/http|example|urn:|1\.2\.3/);
+    // The list to choose from has the same words.
+    expect((await choices(user)).items[0]?.details).toContain(
+      "Code: 91936005 (of a system that isn't known)",
+    );
+  });
+
   it("is a document that nobody checked: it is left out, and both are told", async () => {
     const user = await person();
     expect((await choices(user)).unchecked).toEqual([]);

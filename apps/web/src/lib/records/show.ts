@@ -1,6 +1,7 @@
 // What is known about a record, in words. What nobody said is left out.
 
 import { t } from "@familia/copy";
+import { codeSystemName } from "@familia/domain";
 
 import { dateInWords, visitInWords } from "@/lib/records/dates";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
@@ -109,29 +110,9 @@ export function rowsOf(kind: RecordKind, record: SavedRecord, locale: string): R
   return [...rows, ...more];
 }
 
-/** What people call the systems that codes come from. A source gives them as addresses. */
-const SYSTEMS: [address: RegExp, name: string][] = [
-  [/snomed\.info\/sct|2\.16\.840\.1\.113883\.6\.96$/, "SNOMED CT"],
-  [/icd-10|2\.16\.840\.1\.113883\.6\.(3|4|90)$/, "ICD-10"],
-  [/icd-9|2\.16\.840\.1\.113883\.6\.(103|104)$/, "ICD-9"],
-  [/icd\/release\/11|icd-11/, "ICD-11"],
-  [/rxnorm|2\.16\.840\.1\.113883\.6\.88$/, "RxNorm"],
-  [/loinc|2\.16\.840\.1\.113883\.6\.1$/, "LOINC"],
-  [/sid\/cvx|2\.16\.840\.1\.113883\.12\.292$/, "CVX"],
-  [/sid\/ndc|2\.16\.840\.1\.113883\.6\.69$/, "NDC"],
-  [/whocc\.no\/atc/, "ATC"],
-  [/ama-assn\.org\/go\/cpt/, "CPT"],
-];
-
-/** Null for an address that we have no name for: it would tell nobody anything. */
-function systemOf(address: string): string | null {
-  const known = SYSTEMS.find(([pattern]) => pattern.test(address.toLowerCase()));
-  if (known) return known[1];
-  return /[/:]/.test(address) ? null : address || null;
-}
-
+/** Without a system that we have no name for: its address would tell nobody anything. */
 function codeOrText(record: object, name: "genericName" | "code"): string | null {
   const text = textOf(record, name) || null;
-  const system = name === "code" && text ? systemOf(textOf(record, "codeSystem")) : null;
+  const system = name === "code" && text ? codeSystemName(textOf(record, "codeSystem")) : null;
   return system ? `${text} (${system})` : text;
 }

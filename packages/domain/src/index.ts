@@ -10,6 +10,7 @@ export * from "./family-group.js";
 export * from "./consent.js";
 export * from "./alert.js";
 export * from "./health.js";
+export * from "./code-systems.js";
 export * from "./health-profile.js";
 export * from "./sensitive-words.js";
 export * from "./packet.js";

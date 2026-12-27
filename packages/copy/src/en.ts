@@ -1085,6 +1085,7 @@ export const en = {
   "pdf.setting.virtual": "not in person",
   "pdf.field.visitReason": "Reason",
   "pdf.field.code": "Code",
+  "pdf.code.systemNotKnown": "of a system that isn't known",
   "pdf.field.notes": "Notes",
   "pdf.visit.primary_care": "Primary care",
   "pdf.visit.specialist": "Specialist",

@@ -3,7 +3,7 @@
 // a doctor may want to call them. Nobody else has a name here, relatives least of all.
 
 import { type CopyKey, doseOf, t } from "@familia/copy";
-import { inUnit, isDenied, recordMarks } from "@familia/domain";
+import { codeSystemName, inUnit, isDenied, recordMarks } from "@familia/domain";
 
 import type { Dates } from "./packet-dates";
 import type { Say } from "./printable";
@@ -186,8 +186,10 @@ function codeOf(
   say: Say,
 ): string[] {
   const shown = say(code, "code");
-  const system = shown && say(codeSystem, "codeSystem");
-  return maybe("pdf.field.code", system ? `${shown} (${system})` : shown);
+  if (!shown) return [];
+  // Without one, a reader could take it for a code of the system that they know best.
+  const system = say(codeSystemName(codeSystem), "codeSystem") || words("pdf.code.systemNotKnown");
+  return [labelled("pdf.field.code", `${shown} (${system})`)];
 }
 
 // ─── Answers ──────────────────────────────────────────────────────────────
