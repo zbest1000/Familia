@@ -975,6 +975,8 @@ export const en = {
   "pdf.past.vaccines": "Vaccines not given",
   "pdf.past.visits": "Past visits",
   "pdf.coming.visits": "Visits now or coming up",
+  "pdf.unsure.vaccines": "Vaccines: not known if given",
+  "pdf.unsure.visits": "Visits: not known if or when",
 
   // What takes the place of a list or an answer. All of these are different things.
   "pdf.leftOut": "{what}: left out of this summary",

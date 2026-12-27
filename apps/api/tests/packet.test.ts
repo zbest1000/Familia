@@ -280,7 +280,9 @@ describe("the doctor packet", () => {
       const found = at < 0 ? "nowhere" : at < over ? "coming" : "past";
       expect([i, found]).toEqual([i, place]);
     });
-    expect(text).toContain("Vaccines v:completed Date: not recorded said by the patient v:unknown");
+    expect(text).toContain(
+      "Vaccines v:completed Date: not recorded said by the patient Vaccines: not known if given v:unknown",
+    );
     expect(text).toContain("Vaccines not given v:not_done");
     expect(text).not.toContain("v:entered");
   });

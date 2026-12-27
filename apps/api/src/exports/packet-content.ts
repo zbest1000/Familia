@@ -278,11 +278,18 @@ export function contentOf(
         const say = printer.at({ kind, id: record.id, sensitive: isSensitive(record) });
         return describeRecord(kind, record, { say, dates, withNotes: wanted.has("notes") });
       });
-    const current = shown.filter((record) => isCurrent(kind, record, dates, now));
-    const past = shown.filter((record) => !isCurrent(kind, record, dates, now));
+    const inPart = (part: Part) =>
+      describe(
+        sorted(
+          kind,
+          shown.filter((record) => partOf(kind, record, dates, now) === part),
+          part,
+        ),
+      );
     return {
-      current: describe(sorted(kind, current, "current")),
-      past: describe(sorted(kind, past, "past")),
+      current: inPart("current"),
+      unsure: inPart("unsure"),
+      past: inPart("past"),
       /** Also hidden ones. The statement that there are none would be wrong beside them. */
       endsNone: all.some((record) => isAgainstNone(record)),
     };
@@ -296,19 +303,22 @@ export function contentOf(
     // eslint-disable-next-line security/detect-object-injection -- one of five names
     const title = words(`pdf.${section}`);
     if (!wanted.has(section)) return void first.push(leftOut(title));
-    const { current, past, endsNone } = lists(kind);
+    const { current, unsure, past, endsNone } = lists(kind);
     // eslint-disable-next-line security/detect-object-injection -- one of our own keys
     const answer = statement && !endsNone ? answers[statement] : undefined;
     // eslint-disable-next-line security/detect-object-injection -- one of five names
     if (past.length > 0) last.push(listed(words(PAST[section]), past));
+    const hasOthers = unsure.length > 0 || past.length > 0;
     if (current.length > 0) {
-      return void first.push(
-        listed(kind === "encounter" ? words("pdf.coming.visits") : title, current),
-      );
+      first.push(listed(kind === "encounter" ? words("pdf.coming.visits") : title, current));
+      // Past visits are what this list is for, and need no "nothing now".
+    } else if (!(kind === "encounter" && hasOthers)) {
+      first.push(emptyList(kind, title, statement, answer, hasOthers, dates));
     }
-    // Past visits are what this list is for, and need no "nothing now".
-    if (kind === "encounter" && past.length > 0) return;
-    first.push(emptyList(kind, title, statement, answer, past.length > 0, dates));
+    if (unsure.length > 0) {
+      const isVisit = kind === "encounter";
+      first.push(listed(words(isVisit ? "pdf.unsure.visits" : "pdf.unsure.vaccines"), unsure));
+    }
   };
 
   addList("allergy", "noAllergies");
@@ -490,25 +500,31 @@ function basicsSection({ person, answers }: Stored, printer: Printer, dates: Dat
 
 // ─── Order ────────────────────────────────────────────────────────────────
 
-/** A status that nobody stated counts as current, and is marked: a doctor can then ask. */
-function isCurrent(
-  kind: RecordKind,
-  record: Records[RecordKind],
-  dates: Dates,
-  now: Date,
-): boolean {
+type Part = "current" | "unsure" | "past";
+
+/**
+ * A status that nobody stated counts as current, and is marked: a doctor can then ask. But a
+ * vaccine may not look as if it had been given, or a visit without a date as if it were still
+ * to come, so those are apart, as in the app: see `partOf` in its `lib/records/kinds.ts`.
+ */
+function partOf(kind: RecordKind, record: Records[RecordKind], dates: Dates, now: Date): Part {
   const { status } = record;
-  if (kind === "immunization") return status !== "not_done";
+  if (kind === "immunization") {
+    return status === "unknown" ? "unsure" : status === "not_done" ? "past" : "current";
+  }
   if ("startTimePrecision" in record) {
+    if (status === "unknown" && !record.startTime) return "unsure";
     if (["planned", "unknown"].includes(status)) {
-      return !dates.isOver(record.startTime, record.startTimePrecision, now);
+      const isOver = dates.isOver(record.startTime, record.startTimePrecision, now);
+      return isOver ? "past" : "current";
     }
-    return ["arrived", "triaged", "in_progress", "on_leave"].includes(status);
+    const isOn = ["arrived", "triaged", "in_progress", "on_leave"].includes(status);
+    return isOn ? "current" : "past";
   }
   const verificationStatus = "verificationStatus" in record ? record.verificationStatus : undefined;
   const isPaused = status === "paused" || status === "in_remission";
   const isNow = isPaused || status === "active" || status === "unknown";
-  return isNow && !(verificationStatus && isDenied({ verificationStatus }));
+  return isNow && !(verificationStatus && isDenied({ verificationStatus })) ? "current" : "past";
 }
 
 const DANGER = ["anaphylaxis", "severe", "unknown", null, "moderate", "mild"];
@@ -520,11 +536,7 @@ const names = new Intl.Collator("en", { numeric: true });
  * item is then where any other would be. Allergies by danger, where not known is close to the
  * top. What has a date by it, the newest first, or what comes next first.
  */
-function sorted<K extends RecordKind>(
-  kind: K,
-  records: Records[K][],
-  part: "current" | "past",
-): Records[K][] {
+function sorted<K extends RecordKind>(kind: K, records: Records[K][], part: Part): Records[K][] {
   const nameOf = (record: Records[RecordKind]) =>
     "allergen" in record ? record.allergen : "name" in record ? record.name : record.type;
   const danger = (record: Records[RecordKind]) =>

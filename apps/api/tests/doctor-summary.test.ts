@@ -271,6 +271,64 @@ describe("the other sections", () => {
     expect(text).not.toContain(INCOMPLETE);
   });
 
+  it("have apart what nobody knows to have been given, or when it was", async () => {
+    const user = await person();
+    await add(user, "immunization", { name: "Maybe shot", status: "unknown" });
+    await add(user, "encounter", { reason: "Maybe knee", status: "unknown" });
+    let text = await read(user);
+    // It may not look as if it had been given, or as if there were a visit to come.
+    expect(text).toContain("Vaccines: none recorded as given This doesn't mean");
+    expect(text).toMatch(
+      /Vaccines: not known if given Maybe shot Date: not recorded said by the patient · not known if the patient had it/,
+    );
+    expect(text).toMatch(
+      /Visits: not known if or when Specialist Date: not recorded · Reason: Maybe knee said by the patient · not known if it took place/,
+    );
+    expect(text).not.toMatch(/coming up|Past visits|Visits: not recorded|Vaccines not given/);
+    expect(text).not.toContain(INCOMPLETE);
+
+    await add(user, "immunization", { name: "Flu shot" });
+    await add(user, "immunization", { name: "Refused shot", status: "not_done" });
+    // A visit without a known state goes by its date, if it has one.
+    const day = (startTime: string) => ({ startTime, startTimePrecision: "day" });
+    const unsure = { status: "unknown" };
+    await add(user, "encounter", { reason: "Old", ...unsure, ...day("2020-02-01T00:00:00.000Z") });
+    await add(user, "encounter", { reason: "New", ...unsure, ...day("2100-02-01T00:00:00.000Z") });
+    text = await read(user);
+    const order = [
+      ...["Flu shot", "Vaccines: not known", "Maybe shot", "coming up", "Reason: New"],
+      ...["Visits: not known", "Maybe knee", "Vaccines not given", "Refused shot"],
+      ...["Past visits", "Reason: Old"],
+    ].map((word) => text.indexOf(word));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("don't hint at a hidden one that nobody is sure about", async () => {
+    const user = await person();
+    const hidden = { status: "unknown", sensitivity: "sensitive" };
+    const id = await imported(user, "immunization", { name: "Zebra shot", ...hidden });
+    await add(user, "encounter", { reason: "Zebra", ...hidden });
+    const text = await read(user);
+    expect(text).not.toMatch(/zebra|not known/i);
+    expect(text).toContain("Vaccines: not recorded");
+    expect(text).toContain("Visits: not recorded");
+
+    // Chosen, it says the same as in the list: also that it was changed.
+    await send(user, "patch", `/health/immunizations/${id}`, { name: "Zebra two" }).expect(200);
+    const { items } = await choices(user);
+    const marks =
+      "from another health system · changed by the patient · not known if the patient had it";
+    expect(items[0]).toMatchObject({ kind: "immunization", name: "Zebra two" });
+    expect(items[0]?.details.join(" · ")).toContain(marks);
+    expect(items[1]?.details).toContain("not known if it took place");
+    const chosenOnes = await read(user, { includeSensitive: await chosen(user) });
+    expect(chosenOnes).toContain(
+      `Vaccines: not known if given Zebra two Date: not recorded ${marks}`,
+    );
+    expect(chosenOnes).toContain("Visits: not known if or when Specialist");
+  });
+
   it("have who prescribed something and who saw the patient", async () => {
     const user = await person();
     await add(user, "medication", { name: "Testol", doseText: "5 mg", prescriber: "Dr Ortega" });
@@ -663,11 +721,61 @@ describe("sensitive items", () => {
     expect(await read(user)).toContain("Laterol");
   });
 
+  it("have the version that a change is checked against, and another after each change", async () => {
+    const user = await person();
+    const { path } = kindOf("medication");
+    const draft = {
+      ...{ name: "Laterol", status: "active", sensitivity: "sensitive", draftId: randomUUID() },
+    };
+    const { body: saved } = await send(user, "post", path, draft).expect(201);
+    const seen = await chosen(user);
+    expect(seen).toEqual([{ kind: "medication", id: `${saved.id}@${saved.updatedAt}` }]);
+
+    // The same form again, or with something else in it, changes nothing.
+    await send(user, "post", path, draft).expect(201);
+    await send(user, "post", path, { ...draft, name: "Zebrol" }).expect(409);
+    const at = `${path}/${saved.id}`;
+    const old = { ifUpdatedAt: "2020-01-01T00:00:00.000Z", name: "Zebrol" };
+    await send(user, "patch", at, old).expect(409);
+    expect(await read(user, { includeSensitive: seen })).toContain("Laterol");
+
+    // Also where the clock was set back since: what was chosen is not what is there now.
+    const ahead = new Date(Date.now() + 86_400_000);
+    await owner.medication.update({ where: { id: saved.id }, data: { updatedAt: ahead } });
+    const before = await chosen(user);
+    const change = { ifUpdatedAt: ahead.toISOString(), name: "Zebrol" };
+    await send(user, "patch", at, change).expect(200);
+    await make(user, { includeSensitive: before }, 409);
+    expect(await read(user, { includeSensitive: await chosen(user) })).toContain("Zebrol");
+  });
+
   it("are offered with their notes, line by line, because those are printed too", async () => {
     const user = await person();
     const notes = "Penicillin was fine.\nIbuprofen was not.";
     await add(user, "condition", { name: "Testitis", notes, sensitivity: "sensitive" });
     expect((await choices(user)).items).toMatchObject([{ name: "Testitis", notes }]);
+  });
+});
+
+describe("documents", () => {
+  it("are in neither the summary nor the choices, sensitive or not", async () => {
+    const user = await person();
+    await add(user, "condition", { name: "Plain" });
+    const made = async () => (await read(user)).replace(/Made on [^.]*?\)/, "");
+    const [text, offered] = [await made(), await choices(user)];
+    const { userId, profileId } = user;
+    const { id } = await owner.vaultDocument.create({
+      data: {
+        ...{ userId, profileId, kind: "lab_report", source: "manual", title: "Zebra result" },
+        ...{ storageKey: "users/x/documents/z", sizeBytes: 1, contentHash: "0" },
+        contentType: "application/pdf",
+      },
+    });
+    for (const sensitivity of ["standard", "sensitive"]) {
+      await send(user, "patch", `/vault/documents/${id}`, { sensitivity }).expect(200);
+      expect(await made()).toBe(text);
+      expect(await choices(user)).toEqual(offered);
+    }
   });
 });
 
