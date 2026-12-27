@@ -22,6 +22,10 @@ function AboutYou() {
   const router = useRouter();
   const next = useNext();
   const { typed, setTyped, askedAgain, setAskedAgain } = useSignUp();
+
+  /** What is typed on this page, or was before going on to the next one. */
+  const detailsFor = (email: string) => (typed?.email === email ? typed.details : NO_DETAILS);
+
   return (
     <AfterCode title={t("en", "details.title")} step={2}>
       {(email) => (
@@ -31,9 +35,16 @@ function AboutYou() {
             {t("en", "details.intro")}
           </Text>
           <DetailsForm
-            start={typed?.email === email ? typed.details : NO_DETAILS}
+            details={detailsFor(email)}
+            onEdit={(some) =>
+              setTyped((before) => ({
+                email,
+                details: { ...(before?.email === email ? before.details : NO_DETAILS), ...some },
+                done: null,
+              }))
+            }
             onDone={(details) => {
-              setTyped({ email, details });
+              setTyped({ email, details, done: details });
               setAskedAgain(false);
               router.push(withNext("/signup/privacy", next));
             }}

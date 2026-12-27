@@ -3,7 +3,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 
-import { expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { PORTS } from "../playwright.config";
 
@@ -39,13 +39,17 @@ export const ownWebEnv = (api: string) => ({
   TESTERS_ONLY: "1",
 });
 
-/** Resolves when the first page is answered with `status`. */
+/** The first page of a new server takes 8 to 10 seconds while the machine is busy. */
+const START_MS = 30_000;
+
+/** Resolves when the first page is answered with `status`. Gives the test the time for it. */
 export async function startWeb(
   api: Server,
   stallSeconds: number,
   preloads: Preloads = {},
   status = 200,
 ): Promise<ChildProcess> {
+  test.setTimeout(test.info().timeout + START_MS);
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
   const [node = "", ...args] = webCommand(preloads);
   const web = spawn(node, args, {
@@ -58,7 +62,7 @@ export async function startWeb(
   const answer = async () =>
     (await fetch(`http://127.0.0.1:${PORTS.ownWeb}/`).catch(() => null))?.status;
   try {
-    await expect.poll(answer).toBe(status);
+    await expect.poll(answer, { timeout: START_MS }).toBe(status);
   } catch (err) {
     await stopWeb(api, web);
     throw err;

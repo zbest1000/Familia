@@ -46,7 +46,8 @@ async function startChallenge(purpose: "signup" | "signin"): Promise<string> {
 
 it("signs up, signs in, refreshes and signs out", async () => {
   const challengeId = await startChallenge("signup");
-  const signup = await signUpWith((path) => http().post(path), { challengeId, code: lastCode });
+  const confirmed = { email: EMAIL, challengeId, code: lastCode };
+  const signup = await signUpWith((path) => http().post(path), confirmed);
   const { userId } = signup.body;
 
   const signin = await http()

@@ -282,6 +282,7 @@ describe("a NUL character", () => {
     ["/auth/signup/start", { email: NUL }],
     ["/web/auth/signup/confirm", { challengeId: ID, code: NUL }, web],
     ["/web/auth/signup/complete", { firstName: NUL }, web],
+    ["/web/auth/signup/complete", { email: NUL }, web],
     ["/account/setup", { lastName: NUL }],
     ["PATCH /account", { firstName: NUL }],
     ["/account/consents", { kind: "terms", version: NUL }],

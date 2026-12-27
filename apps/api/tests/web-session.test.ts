@@ -73,7 +73,7 @@ async function startChallenge(purpose: "signup" | "signin", email: string): Prom
 
 async function signUp(email: string): Promise<request.Response> {
   const challengeId = await startChallenge("signup", email);
-  return signUpWith((path) => send("post", path), { challengeId, code: lastCode });
+  return signUpWith((path) => send("post", path), { email, challengeId, code: lastCode });
 }
 
 async function verifyOnWeb(email: string): Promise<request.Response> {

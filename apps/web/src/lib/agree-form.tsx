@@ -7,9 +7,10 @@ import { type FormEvent, useState } from "react";
 
 import { useAgreements } from "@/lib/agreements";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
+import { type Kind, type Texts, TEXTS } from "@/lib/legal-texts";
+import { useRefocus } from "@/lib/refocus";
+import { Settled } from "@/lib/settled";
 import { whyFailed } from "@/lib/why-failed";
-
-import type { Kind } from "@/lib/legal-texts";
 
 /**
  * What we promise, and the agreements that someone needs for an account. `onAgreed` sends
@@ -17,20 +18,26 @@ import type { Kind } from "@/lib/legal-texts";
  */
 export function AgreeForm({
   kinds,
+  texts = TEXTS,
   changed,
   whatHappens,
+  disabled = false,
   onAgreed,
   onBack,
 }: {
   kinds: readonly Kind[];
+  texts?: Texts;
   /** The texts that they agreed to in an older version. */
   changed?: readonly Kind[];
   /** What Continue does with their details, if it does anything. */
   whatHappens?: CopyKey;
+  /** While something else of the page works. */
+  disabled?: boolean;
   onAgreed: (accept: Agreements) => Promise<boolean>;
   onBack?: () => void;
 }) {
-  const { agreed, showNewer, boxes } = useAgreements(kinds, changed);
+  const { agreed, showNewer, boxes } = useAgreements(kinds, texts, changed);
+  const { area, refocus } = useRefocus<HTMLFormElement>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,10 +51,11 @@ export function AgreeForm({
       if (await onAgreed(accept)) return;
     } catch (err) {
       const isNewer = (await accountProblem(err)) === "text_changed";
-      if (!isNewer) setError(whyFailed(err, t("en", "agree.failed")));
-      else if (!(await showNewer())) setError(t("en", "agree.notHereYet"));
+      if (isNewer && (await showNewer())) return setBusy(false);
+      setError(isNewer ? t("en", "agree.notHereYet") : whyFailed(err, t("en", "agree.failed")));
     }
     setBusy(false);
+    refocus();
   }
 
   return (
@@ -59,27 +67,39 @@ export function AgreeForm({
         <Text>{t("en", "agree.noAdvice")}</Text>
       </div>
       {/* noValidate: the browser would say what is missing in its own words. */}
-      <form noValidate onSubmit={(e) => void onSubmit(e)} className="mt-6 flex flex-col gap-3">
-        {boxes}
-        {whatHappens ? (
-          <Text emphasis="secondary" className="mt-2 text-sm">
-            {t("en", whatHappens)}
-          </Text>
-        ) : null}
-        <button type="submit" disabled={busy} className={MAIN_BUTTON}>
-          {t("en", "action.continue")}
-        </button>
-        {error ? (
-          <Text role="alert" emphasis="error" className="text-sm">
-            {error}
-          </Text>
-        ) : null}
-        {onBack ? (
-          <button type="button" disabled={busy} onClick={onBack} className={SECOND_BUTTON}>
-            {t("en", "action.back")}
+      <Settled className="mt-6">
+        <form
+          ref={area}
+          noValidate
+          onSubmit={(e) => void onSubmit(e)}
+          className="flex flex-col gap-3"
+        >
+          {boxes}
+          {whatHappens ? (
+            <Text emphasis="secondary" className="mt-2 text-sm">
+              {t("en", whatHappens)}
+            </Text>
+          ) : null}
+          <button type="submit" data-focus disabled={busy || disabled} className={MAIN_BUTTON}>
+            {t("en", "action.continue")}
           </button>
-        ) : null}
-      </form>
+          {error ? (
+            <Text role="alert" emphasis="error" className="text-sm">
+              {error}
+            </Text>
+          ) : null}
+          {onBack ? (
+            <button
+              type="button"
+              disabled={busy || disabled}
+              onClick={onBack}
+              className={SECOND_BUTTON}
+            >
+              {t("en", "action.back")}
+            </button>
+          ) : null}
+        </form>
+      </Settled>
     </>
   );
 }

@@ -7,7 +7,11 @@ import { SupportLink } from "@/lib/support";
 
 import type { Metadata } from "next";
 
-type Props = { params: Promise<{ kind: string }> };
+type Props = {
+  params: Promise<{ kind: string }>;
+  /** `version`: the one that the page with the link asks people to agree to. */
+  searchParams: Promise<{ version?: string | string[] }>;
+};
 
 async function textOf({ params }: Props) {
   const { kind } = await params;
@@ -22,6 +26,7 @@ export const generateMetadata = async (props: Props): Promise<Metadata> => ({
 
 export default async function LegalPage(props: Props) {
   const { title, body, version, draft } = await textOf(props);
+  const { version: wanted = version } = await props.searchParams;
   return (
     <main className="mx-auto max-w-2xl px-4 py-12">
       <Heading level={1}>{title}</Heading>
@@ -33,6 +38,12 @@ export default async function LegalPage(props: Props) {
           {t("en", "legal.draft")}
         </Text>
       ) : null}
+      {wanted === version ? null : (
+        // Without naming it: anyone can write anything in an address.
+        <Card className="mt-6">
+          <Text className="font-semibold">{t("en", "legal.otherVersion")}</Text>
+        </Card>
+      )}
       <Card className="mt-6 space-y-4">
         {body.map((paragraph) => (
           <Text key={paragraph}>{paragraph}</Text>

@@ -13,7 +13,7 @@ import { KINDS } from "@/lib/legal-texts";
 import { withNext } from "@/lib/safe-next";
 import { goOnSignedIn } from "@/lib/session";
 
-import { AfterCode, useNext, useSignUp } from "../sign-up";
+import { AfterCode, type Ended, useNext, useSignUp } from "../sign-up";
 
 import type { Agreements } from "@familia/sdk";
 
@@ -28,62 +28,78 @@ export default function SignUpPrivacyPage() {
 function YourPrivacy() {
   const router = useRouter();
   const next = useNext();
-  const { typed, ended, end, setAskedAgain } = useSignUp();
+  const { typed, ended, end, setAskedAgain, busy, setBusy } = useSignUp();
 
-  // Loaded again, so what was typed is gone.
-  const nothingTyped = !typed && !ended;
+  // Loaded again, so what was typed is gone. Or changed since, with the browser's Back and
+  // Forward around it.
+  const [isGone, isOpen] = [!typed && !ended, !typed?.done && !ended];
   useEffect(() => {
-    if (!nothingTyped) return;
-    setAskedAgain(true);
+    if (!isOpen) return;
+    if (isGone) setAskedAgain(true);
     router.replace(withNext("/signup/details", next));
-  }, [next, nothingTyped, router, setAskedAgain]);
+  }, [isGone, isOpen, next, router, setAskedAgain]);
 
   /** True if this page is done. Throws if nobody can tell, or if they can try again. */
   async function makeAccount(accept: Agreements): Promise<boolean> {
-    if (!typed) return false;
-    const { email, details } = typed;
-    // All tabs share one sign-up. These details must not go to another address.
-    const pending = await api.pendingSignup();
-    if (pending && pending.email !== email) {
-      end({ why: "replaced", email });
-      return true;
-    }
+    if (!typed?.done) return false;
+    const { email, done } = typed;
+    setBusy(true);
     try {
-      if (!pending) {
-        // It may have worked the last time, without an answer.
-        if (await signedInAs(email)) goOnSignedIn(next);
-        else end({ why: "over" });
-        return true;
-      }
+      // With the address, because all tabs share one sign-up, and these details must not go
+      // to another one.
       await api.completeSignup({
-        ...toSend(details),
-        lastName: details.lastName.trim() || undefined,
+        ...toSend(done),
+        email,
+        lastName: done.lastName.trim() || undefined,
         accept,
       });
-      goOnSignedIn(next);
-      return true;
     } catch (err) {
-      const problem = await accountProblem(err);
-      if (problem === "adults_only" || problem === "country_closed") end({ why: problem });
-      else if (problem === "account_exists") end({ why: "exists" });
-      else if (problem === "no_signup") end({ why: "over" });
-      else if (problem === null && (await workedAnyway(err, email))) goOnSignedIn(next);
-      else throw err;
-      return true;
+      const why = await whyNot(err, email);
+      if (why) {
+        setBusy(false);
+        if (why === "unknown") throw err;
+        end(why);
+        return true;
+      }
     }
+    // Still busy, until the next page is there.
+    goOnSignedIn(next);
+    return true;
   }
 
-  if (nothingTyped) return null;
+  if (isOpen) return null;
   return (
     <AfterCode title={t("en", "agree.title")} step={3}>
       {() => (
         <AgreeForm
           kinds={KINDS}
           whatHappens="agree.makesAccount"
+          disabled={busy}
           onAgreed={makeAccount}
           onBack={() => router.back()}
         />
       )}
     </AfterCode>
   );
+}
+
+/** Why there is no account. Null if there is one, and they are signed in. */
+async function whyNot(err: unknown, email: string): Promise<Ended | "unknown" | null> {
+  switch (await accountProblem(err)) {
+    case "signup_replaced":
+      return { why: "replaced", email };
+    case "adults_only":
+      return { why: "adults_only" };
+    case "country_closed":
+      return { why: "country_closed" };
+    case "account_exists":
+      return { why: "exists" };
+    case "no_signup":
+      // It may have worked the last time, without an answer.
+      return (await signedInAs(email)) ? null : { why: "over" };
+    case null:
+      return (await workedAnyway(err, email)) ? null : "unknown";
+    default:
+      return "unknown";
+  }
 }

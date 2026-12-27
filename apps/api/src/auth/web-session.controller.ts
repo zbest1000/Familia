@@ -110,6 +110,8 @@ export class WebSessionController {
     }
     const { error } = result;
     if (error === "no_signup") throw noSignup(res);
+    // The cookie stays: the sign-up of the other address goes on.
+    if (error === "signup_replaced") throw new ConflictException({ error });
     clearSignupCookie(res);
     if (error === "account_exists") throw new ConflictException({ error });
     throw new ForbiddenException({ error });

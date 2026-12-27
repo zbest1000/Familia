@@ -1,9 +1,9 @@
 // Signing up, screen by screen, and an account that is not finished, or closed.
 
 import { APP_NAME, LEGAL } from "@familia/copy";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
-import { NO_FAMILY_WEB, WEB } from "../playwright.config";
+import { WEB } from "../playwright.config";
 
 import { hardToRead } from "./contrast";
 import {
@@ -14,6 +14,7 @@ import {
   enterCode,
   fillDetails,
   fromPage,
+  settled,
   signIn,
   signUp,
   signUpOnPages,
@@ -22,6 +23,7 @@ import {
 
 const SLOW = { timeout: 15_000 };
 const SUPPORT = "support@example.com";
+const OTHER_VERSION = "This isn't the version from the page you came from.";
 const COMPLETE = "**/api/web/auth/signup/complete";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -72,20 +74,20 @@ async function changeText(page: Page, version: string, sentence: string): Promis
   await page.route("**/legal/newest", (route) =>
     route.fulfill({
       json: {
-        terms: LEGAL.terms,
-        health_data: { ...LEGAL.health_data, version, body: [sentence] },
+        terms: { ...LEGAL.terms, counts: [LEGAL.terms.version] },
+        health_data: { ...LEGAL.health_data, version, body: [sentence], counts: [version] },
       },
     }),
   );
 }
 
-test("the whole way at 375 px with the keyboard, on four screens", async ({ page }) => {
+test("the whole way at 375 px with the keyboard, on three screens", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   const email = "keyboard-up@example.com";
   let screens = 0;
   const screen = async (step: string) => {
     screens += 1;
-    await expect(page.getByText(`Your account, step ${step} of 4`)).toBeVisible();
+    await expect(page.getByText(`Your account, step ${step} of 3`)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     expect(await hardToRead(page), step).toEqual([]);
     expect(await page.locator("main [style]").count()).toBe(0);
@@ -123,6 +125,7 @@ test("the whole way at 375 px with the keyboard, on four screens", async ({ page
 
   await expect(heading(page, "Your privacy")).toBeFocused();
   await screen("3");
+  await settled(page);
   await tabTo(page, /^I agree to the terms/);
   await page.keyboard.press("Space");
   await tabTo(page, /^I agree that/);
@@ -142,11 +145,6 @@ test("the whole way at 375 px with the keyboard, on four screens", async ({ page
       { kind: "terms", version: LEGAL.terms.version, withdrawnAt: null },
     ],
   });
-});
-
-test("counts three steps without family features", async ({ page }) => {
-  await page.goto(`${NO_FAMILY_WEB}/signup`);
-  await expect(page.getByText("Your account, step 1 of 3")).toBeVisible();
 });
 
 test.describe("the page is loaded again", () => {
@@ -190,6 +188,7 @@ test("what was typed is there after going back, and nowhere but in the page", as
   await fillDetails(page, { firstName: "Zebulon", dateOfBirth: "1971-11-23" });
   const seen = await leftovers(page);
   for (const typed of ["Quillfeather", "Zebulon", "1971"]) expect(seen).not.toContain(typed);
+  await settled(page);
   await terms(page).check();
   await page.goBack();
   await expect(page.getByLabel("First name")).toHaveValue("Zebulon");
@@ -197,6 +196,7 @@ test("what was typed is there after going back, and nowhere but in the page", as
   await expect(page.getByLabel("Date of birth")).toHaveValue("1971-11-23");
   await expect(page.getByLabel("Country")).toHaveValue("US");
   await button(page, "Continue").click();
+  await settled(page);
   await button(page, "Back").click();
   await expect(page.getByLabel("First name")).toHaveValue("Zebulon");
 });
@@ -228,12 +228,14 @@ test("says what is missing on each screen, and sends nothing", async ({ page }) 
 
   await expect(terms(page)).not.toBeChecked();
   await expect(healthData(page)).not.toBeChecked();
+  await settled(page);
   await go();
   await expect(alert(page)).toHaveText([
     "To go on, agree to the terms.",
     "To go on, agree that we keep your health data.",
   ]);
   await expect(terms(page)).toBeFocused();
+  await settled(page);
   await terms(page).check();
   await go();
   await expect(alert(page)).toHaveText("To go on, agree that we keep your health data.");
@@ -315,9 +317,35 @@ test.describe("another tab", () => {
     await expect(page.getByText(`can't go on with ${first}`)).toBeVisible();
     expect(await leftovers(page)).not.toContain("Zebulon");
     expect([await account(first), await account(second)]).toEqual([null, null]);
+    // The other sign-up is as it was.
+    await other.reload();
+    await expect(other.getByText(`You're signing up with ${second}.`)).toBeVisible();
     await page.getByRole("link", { name: "Go on with the other address" }).click();
     await expect(page.getByText(`You're signing up with ${second}.`)).toBeVisible();
     await expect(page.getByLabel("First name")).toHaveValue("");
+  });
+
+  test("at the last moment: still no account for either", async ({ page, context }) => {
+    const [first, second] = ["race-first@example.com", "race-second@example.com"];
+    await page.goto("/signup");
+    await confirmEmail(page, first);
+    await fillDetails(page, { dateOfBirth: "2015-06-07" });
+    const other = await context.newPage();
+    await page.route(COMPLETE, async (route) => {
+      // After everything that the page itself could look at.
+      await other.goto("/signup");
+      await confirmEmail(other, second);
+      const cookies = await context.cookies(WEB);
+      const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+      await route.continue({ headers: { ...route.request().headers(), cookie } });
+    });
+    await agree(page);
+    await expect(heading(page, "This sign-up was replaced")).toBeFocused(SLOW);
+    expect([await account(first), await account(second)]).toEqual([null, null]);
+    // The birth date was not theirs, so it ended nothing.
+    await fillDetails(other);
+    await agree(other);
+    await expect(heading(other, "Hello, Ada")).toBeVisible();
   });
 
   test("someone signs up there: this one is emptied, and over", async ({ page, context }) => {
@@ -357,6 +385,7 @@ test("starting over without a connection says that it didn't work", async ({ pag
   await page.route("**/api/web/auth/signup", (route) => route.abort());
   await button(page, "Not you? Start over").click();
   await expect(alert(page)).toContainText("Try again", SLOW);
+  await expect(button(page, "Not you? Start over")).toBeFocused();
   await expect(page.getByText(`You're signing up with ${email}.`)).toBeVisible();
 });
 
@@ -386,7 +415,9 @@ test.describe("making the account", () => {
     await page.route("**/api/users/me", (route) => route.abort());
     await agree(page);
     await expect(alert(page)).toContainText("We don't know if that worked.", SLOW);
+    await expect(button(page, "Continue")).toBeFocused();
     await page.unrouteAll();
+    await settled(page);
     await button(page, "Continue").click();
     await expect(heading(page, "Hello, Ada")).toBeVisible(SLOW);
   });
@@ -414,6 +445,12 @@ test.describe("making the account", () => {
     await expect(terms(page)).toBeChecked();
     await expect(page.getByText("There is already an account")).toHaveCount(0);
     expect(await hardToRead(page)).toEqual([]);
+    // Its link is for the version that they agree to now.
+    await expect(page.getByRole("link", { name: /^Read "/ }).nth(1)).toHaveAttribute(
+      "href",
+      "/legal/health_data?version=2027-01-01",
+    );
+    await settled(page);
     await healthData(page).check();
     await button(page, "Continue").click();
     await expect(heading(page, "Hello, Ada")).toBeVisible();
@@ -430,6 +467,7 @@ test.describe("making the account", () => {
     );
     await agree(page);
     await expect(alert(page)).toContainText("we can't show you the new one yet");
+    await expect(button(page, "Continue")).toBeFocused();
   });
 
   test("someone made an account for this address meanwhile", async ({ page, browser }) => {
@@ -448,14 +486,15 @@ test.describe("making the account", () => {
   });
 });
 
-test.describe("an account from before", () => {
-  const fromBefore = async (page: Page, email: string) => {
-    await signUp(page, email);
-    await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page).toHaveURL(/\/signin/);
-    await control("from-before", email);
-  };
+/** An account from before we asked for a country, a birth date and agreements. Signed out. */
+async function fromBefore(page: Page, email: string): Promise<void> {
+  await signUp(page, email);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin/);
+  await control("from-before", email);
+}
 
+test.describe("an account from before", () => {
   test("is led through what is missing, and lands where it was going", async ({ page }) => {
     const email = "from-before@example.com";
     await fromBefore(page, email);
@@ -473,11 +512,13 @@ test.describe("an account from before", () => {
 
     // The date is new to us, so it is asked about before anything else happens.
     await expect(page.getByText("Is 1 May 1985 right?")).toBeFocused();
+    await settled(page);
     await button(page, "Change the date").click();
     await expect(page.getByLabel("Date of birth")).toBeFocused();
     await page.getByLabel("Date of birth").fill("1985-05-02");
     await button(page, "Continue").click();
     await expect(page.getByText("Is 2 May 1985 right?")).toBeVisible();
+    await settled(page);
     await button(page, "Yes, that's right").click();
 
     await expect(heading(page, "Your privacy")).toBeFocused();
@@ -486,6 +527,7 @@ test.describe("an account from before", () => {
     await page.goBack();
     await expect(page.getByLabel("Last name")).toHaveValue("Example");
     await button(page, "Continue").click();
+    await settled(page);
     await button(page, "Yes, that's right").click();
     await agree(page);
     await expect(page).toHaveURL(`${WEB}/health`);
@@ -509,6 +551,7 @@ test.describe("an account from before", () => {
       await page.getByLabel("Date of birth").fill("1985-05-01");
       await page.getByLabel("Country").selectOption("United States");
       await button(page, "Continue").click();
+      await settled(page);
       await button(page, "Yes, that's right").click();
       await agree(page);
       await expect(heading(page, "Hello, Ada")).toBeVisible();
@@ -524,6 +567,7 @@ test.describe("an account from before", () => {
     await page.getByLabel("Date of birth").fill("2015-06-07");
     await page.getByLabel("Country").selectOption("United States");
     await button(page, "Continue").click();
+    await settled(page);
     await button(page, "Yes, that's right").click();
     await agree(page);
     const title = "You can't use this account right now";
@@ -555,7 +599,324 @@ test.describe("an account from before", () => {
   });
 });
 
+test.describe("a double tap", () => {
+  const SIZES = [
+    [320, 568],
+    [375, 667],
+    [1280, 800],
+  ] as const;
+  const GAPS = [0, 50, 150, 300, 500];
+
+  const middle = async (it: Locator) => {
+    await it.scrollIntoViewIfNeeded();
+    const box = await it.boundingBox();
+    if (!box) throw new Error("it is not there");
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  const tapTwice = async (page: Page, it: Locator, gap: number) => {
+    const point = await middle(it);
+    await page.mouse.click(...point);
+    await page.waitForTimeout(gap);
+    await page.mouse.click(...point);
+  };
+  /** Presses each of these right where it is, as soon as it is there. */
+  const tapWhatComes = async (page: Page, these: Locator[]) => {
+    for (const it of these) await page.mouse.click(...(await middle(it)));
+  };
+  const nothingAgreed = async (page: Page, when: string) => {
+    await expect(heading(page, "Your privacy"), when).toBeVisible();
+    await settled(page);
+    await expect(terms(page), when).not.toBeChecked();
+    await expect(healthData(page), when).not.toBeChecked();
+  };
+
+  for (const [width, height] of SIZES) {
+    test(`agrees to nothing at sign-up, at ${width}x${height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height });
+      const email = `double-${width}@example.com`;
+      await page.goto("/signup");
+      await confirmEmail(page, email);
+      await fillDetails(page);
+      for (const gap of GAPS) {
+        await settled(page);
+        await button(page, "Back").click();
+        await expect(heading(page, "About you")).toBeVisible();
+        await tapTwice(page, button(page, "Continue"), gap);
+        await nothingAgreed(page, `${gap} ms`);
+        // Also with nothing ticked, where the messages move what is below them.
+        await tapTwice(page, button(page, "Continue"), gap);
+        await expect(alert(page)).toHaveCount(2);
+        await nothingAgreed(page, `${gap} ms, missing`);
+      }
+
+      // Wherever the boxes are: they are pressed as soon as they are there.
+      await button(page, "Back").click();
+      await button(page, "Continue").click();
+      await expect(terms(page)).toBeVisible();
+      await tapWhatComes(page, [terms(page), healthData(page)]);
+      await nothingAgreed(page, "at once");
+
+      // And a text that is new takes the place of what they were pressing.
+      await changeText(page, "2027-01-01", "This sentence is new.");
+      let sent = 0;
+      await page.route(COMPLETE, (route) => {
+        sent += 1;
+        return route.fulfill({ status: 409, json: { error: "text_changed" } });
+      });
+      await terms(page).check();
+      await healthData(page).check();
+      await tapTwice(page, button(page, "Continue"), 150);
+      await expect(page.getByText("This sentence is new.")).toBeVisible();
+      await tapWhatComes(page, [healthData(page)]);
+      await settled(page);
+      await expect(healthData(page)).not.toBeChecked();
+      expect(sent).toBe(1);
+      expect(await account(email)).toBeNull();
+
+      // After that, one press is enough, on the label too.
+      await page.getByText(/^I agree that .* keeps my health data/).click();
+      await expect(healthData(page)).toBeChecked();
+    });
+
+    test(`confirms no date and agrees to nothing in setup, at ${width}x${height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height });
+      const email = `double-setup-${width}@example.com`;
+      await fromBefore(page, email);
+      await signIn(page, email);
+      await page.getByLabel("Date of birth").fill("2019-05-01");
+      await page.getByLabel("Country").selectOption("United States");
+      const question = page.getByText("Is 1 May 2019 right?");
+      for (const gap of GAPS) {
+        await tapTwice(page, button(page, "Continue"), gap);
+        await settled(page);
+        await expect(question, `${gap} ms`).toBeVisible();
+        await tapTwice(page, button(page, "Yes, that's right"), gap);
+        await nothingAgreed(page, `${gap} ms`);
+        await button(page, "Back").click();
+        await expect(heading(page, "About you")).toBeVisible();
+      }
+      await button(page, "Continue").click();
+      await expect(question).toBeVisible();
+      await tapWhatComes(page, [button(page, "Yes, that's right")]);
+      await settled(page);
+      await expect(question).toBeVisible();
+      await button(page, "Yes, that's right").click();
+      await expect(terms(page)).toBeVisible();
+      await tapWhatComes(page, [terms(page), healthData(page)]);
+      await nothingAgreed(page, "at once");
+      expect((await account(email))?.consentRecords).toEqual([]);
+    });
+  }
+
+  test("agrees to nothing when a hidden page is there again", async ({ page, context }) => {
+    const email = "double-hidden@example.com";
+    await signUp(page, email);
+    await control("older-text", email, { kind: "health_data" });
+    await page.goto("/home");
+    await expect(healthData(page)).toBeVisible();
+    await settled(page);
+    await page.route("**/api/users/me", (route) => route.abort());
+    const other = await context.newPage();
+    await signIn(other, email);
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible(SLOW);
+    await page.bringToFront();
+    await page.unrouteAll();
+    await again.click();
+    await expect(healthData(page)).toBeVisible();
+    await tapWhatComes(page, [healthData(page)]);
+    await settled(page);
+    await expect(healthData(page)).not.toBeChecked();
+    await healthData(page).check();
+  });
+
+  test("of a key neither, and a screen reader's press counts", async ({ page }) => {
+    await page.goto("/signup");
+    await confirmEmail(page, "double-key@example.com");
+    await fillDetails(page);
+    await settled(page);
+    await button(page, "Continue").focus();
+    // The first one leads to the box that is missing.
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Space");
+    await expect(terms(page)).toBeFocused();
+    await settled(page);
+    await expect(terms(page)).not.toBeChecked();
+    await page.keyboard.press("Space");
+    await expect(terms(page)).toBeChecked();
+    // As one does it: a click without any pointer.
+    await healthData(page).evaluate((box: HTMLInputElement) => box.click());
+    await expect(healthData(page)).toBeChecked();
+    await button(page, "Continue").evaluate((el: HTMLButtonElement) => el.click());
+    await expect(heading(page, "Hello, Ada")).toBeVisible();
+  });
+});
+
+test.describe("details that were corrected after going back", () => {
+  test("are the ones that are saved at sign-up, not those from before", async ({ page }) => {
+    const email = "corrected@example.com";
+    await page.goto("/signup");
+    await confirmEmail(page, email);
+    await fillDetails(page, { firstName: "Ad", dateOfBirth: "2019-05-01" });
+    await page.goBack();
+    await page.getByLabel("First name").fill("Ada");
+    await page.getByLabel("Date of birth").fill("1985-05-01");
+    await page.goForward();
+    // Not without Continue.
+    await expect(page).toHaveURL(`${WEB}/signup/details`);
+    await expect(page.getByLabel("Date of birth")).toHaveValue("1985-05-01");
+    await expect(page.getByText("This page was loaded again")).toHaveCount(0);
+    await expect(terms(page)).toHaveCount(0);
+    await button(page, "Continue").click();
+    await agree(page);
+    await expect(heading(page, "Hello, Ada")).toBeVisible();
+    expect(await account(email)).toMatchObject({ dateOfBirth: "1985-05-01T00:00:00.000Z" });
+  });
+
+  test("are asked about again in setup, and the account stays open", async ({ page }) => {
+    const email = "corrected-setup@example.com";
+    await fromBefore(page, email);
+    await signIn(page, email);
+    await page.getByLabel("Date of birth").fill("2019-05-01");
+    await page.getByLabel("Country").selectOption("United States");
+    await button(page, "Continue").click();
+    await settled(page);
+    await button(page, "Yes, that's right").click();
+    await expect(heading(page, "Your privacy")).toBeVisible();
+    await page.goBack();
+    await page.getByLabel("Date of birth").fill("1985-05-01");
+    await page.goForward();
+    await expect(page).toHaveURL(/step=privacy/);
+    await expect(page.getByLabel("Date of birth")).toHaveValue("1985-05-01");
+    await expect(terms(page)).toHaveCount(0);
+    await button(page, "Continue").click();
+    await expect(page.getByText("Is 1 May 1985 right?")).toBeVisible();
+    await settled(page);
+    await button(page, "Yes, that's right").click();
+    // Back works after that too.
+    await expect(heading(page, "Your privacy")).toBeVisible();
+    await settled(page);
+    await button(page, "Back").click();
+    await expect(page.getByLabel("Date of birth")).toHaveValue("1985-05-01");
+    await page.goForward();
+    await agree(page);
+    await expect(heading(page, "Hello, Ada")).toBeVisible();
+    expect(await account(email)).toMatchObject({
+      dateOfBirth: "1985-05-01T00:00:00.000Z",
+      restrictedReason: null,
+    });
+  });
+
+  test("stay when going back to the email, until there is a new code", async ({ page }) => {
+    const email = "back-to-email@example.com";
+    await page.goto("/signup");
+    await confirmEmail(page, email);
+    await page.getByLabel("First name").fill("Zebulon");
+    await page.goBack();
+    await expect(page.getByLabel("Email")).toHaveValue("");
+    await page.goForward();
+    await expect(page.getByLabel("First name")).toHaveValue("Zebulon");
+    await page.goBack();
+    await confirmEmail(page, email);
+    await expect(page.getByLabel("First name")).toHaveValue("");
+  });
+});
+
+test("nobody can start over while the account is made, or the other way round", async ({
+  page,
+}) => {
+  await page.goto("/signup");
+  await confirmEmail(page, "while-busy@example.com");
+  await fillDetails(page);
+  const startOver = button(page, "Not you? Start over");
+  let release = () => {};
+  const held = () => new Promise<void>((resolve) => (release = resolve));
+
+  let wait = held();
+  await page.route("**/api/web/auth/signup", async (route) => {
+    await wait;
+    await route.abort();
+  });
+  await settled(page);
+  await terms(page).check();
+  await healthData(page).check();
+  await startOver.click();
+  await expect(button(page, "Continue")).toBeDisabled();
+  release();
+  await expect(alert(page)).toContainText("Try again", SLOW);
+  await page.unrouteAll();
+
+  wait = held();
+  await page.route(COMPLETE, async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await settled(page);
+  await button(page, "Continue").click();
+  await expect(startOver).toBeDisabled();
+  // Nor on the page before it.
+  await page.goBack();
+  await expect(heading(page, "About you")).toBeVisible();
+  await expect(startOver).toBeDisabled();
+  release();
+  await expect(heading(page, "Hello, Ada")).toBeVisible();
+});
+
+test("signing up never leads back to signing up", async ({ page }) => {
+  for (const [n, next] of ["/signup/details", "/signup?next=/health"].entries()) {
+    await page.goto(`/signup?next=${encodeURIComponent(next)}`);
+    await confirmEmail(page, `next-signup-${n}@example.com`);
+    await fillDetails(page);
+    await agree(page);
+    await expect(page).toHaveURL(`${WEB}/home`);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/signin/);
+  }
+});
+
 test.describe("a new version of a text", () => {
+  test("that the website doesn't have yet: says so, and goes on once it has", async ({ page }) => {
+    const email = "api-is-newer@example.com";
+    await signUp(page, email);
+    let agreed: unknown = null;
+    // Only the API has the new text, as while a new version of everything is installed.
+    await page.route("**/api/users/me", async (route) => {
+      const response = await route.fetch();
+      const me = (await response.json()) as object;
+      const accountState = agreed ? "ready" : "needs_consent";
+      await route.fulfill({ response, json: { ...me, accountState } });
+    });
+    await page.route("**/api/account/consents", (route) => {
+      agreed = route.request().postDataJSON();
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto("/health");
+    await expect(page).toHaveURL(`${WEB}/setup/account?next=%2Fhealth`);
+    const wait = page.getByText("we can't show you the new one yet");
+    await expect(wait).toBeVisible();
+    await expect(heading(page, "Your privacy")).toBeVisible();
+    await expect(button(page, "Continue")).toHaveCount(0);
+    expect(await hardToRead(page)).toEqual([]);
+    await button(page, "Try again").click();
+    await expect(wait).toBeVisible();
+    await expect(button(page, "Try again")).toBeFocused();
+
+    await changeText(page, "2027-01-01", "This sentence is new.");
+    await button(page, "Try again").click();
+    await expect(page.getByText("This sentence is new.")).toBeVisible();
+    await expect(terms(page)).toHaveCount(0);
+    await settled(page);
+    await healthData(page).check();
+    await button(page, "Continue").click();
+    await expect(page).toHaveURL(`${WEB}/health`);
+    await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
+    expect(agreed).toEqual({ kind: "health_data", version: "2027-01-01" });
+  });
+
   test("that asks again: the next request leads to it, without signing out", async ({ page }) => {
     const email = "asks-again@example.com";
     await signUp(page, email);
@@ -572,8 +933,10 @@ test.describe("a new version of a text", () => {
     await expect(page.getByText(/Your account, step/)).toHaveCount(0);
     await expect(healthData(page)).not.toBeChecked();
     expect(await hardToRead(page)).toEqual([]);
+    await settled(page);
     await button(page, "Continue").click();
     await expect(alert(page)).toHaveText("To go on, agree that we keep your health data.");
+    await settled(page);
     await healthData(page).check();
     await button(page, "Continue").click();
     await expect(page).toHaveURL(`${WEB}/checkin`);
@@ -639,9 +1002,22 @@ test("someone who withdrew can agree again, or write to support", async ({ page,
   await expect(button(page, "Sign out")).toBeVisible();
   expect(await hardToRead(page)).toEqual([]);
 
+  await settled(page);
   await button(page, "Agree again").click();
   await expect(alert(page)).toHaveText("To go on, agree that we keep your health data.");
+  await settled(page);
   await healthData(page).check();
+  await page.route("**/api/account/consents", (route) => route.abort());
+  await button(page, "Agree again").click();
+  await expect(alert(page)).toContainText("We don't know if that worked.", SLOW);
+  await expect(button(page, "Agree again")).toBeFocused();
+  await page.unrouteAll();
+  await page.route("**/api/web/auth/session", (route) => route.abort());
+  await button(page, "Sign out").click();
+  await expect(page.getByText(/couldn't sign you out/i)).toBeVisible(SLOW);
+  await expect(button(page, "Sign out")).toBeFocused();
+  await page.unrouteAll();
+  await settled(page);
   await button(page, "Agree again").click();
   await expect(button(page, "Save check-in")).toBeVisible();
   expect((await account(email))?.consentRecords.map((c) => c.withdrawnAt === null)).toEqual(
@@ -665,8 +1041,18 @@ test("the legal texts can be read without an account, except one", async ({ page
       await expect(page.getByText(paragraph, { exact: true })).toBeVisible();
     }
     await expect(page.getByText(`Version ${LEGAL[kind].version}`)).toBeVisible();
+    await expect(page.getByText(OTHER_VERSION)).toHaveCount(0);
     await expect(page.getByRole("link", { name: SUPPORT })).toBeVisible();
   }
+  // The link from the agreements names the version that they are for.
+  await page.goto(`/legal/terms?version=${LEGAL.terms.version}`);
+  await expect(heading(page, LEGAL.terms.title)).toBeVisible();
+  await expect(page.getByText(OTHER_VERSION)).toHaveCount(0);
+  await page.goto("/legal/terms?version=2026-01-01");
+  await expect(page.getByText(OTHER_VERSION)).toBeVisible();
+  await page.goto("/legal/terms?version=Prize");
+  await expect(page.getByText(OTHER_VERSION)).toBeVisible();
+  await expect(page.getByText("Prize")).toHaveCount(0);
   for (const kind of ["family_name_age", "x", "toString"]) {
     const res = await page.goto(`/legal/${kind}`);
     expect(res?.status(), kind).toBe(404);
