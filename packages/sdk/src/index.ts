@@ -207,11 +207,14 @@ export type FamiliaClientOptions = {
   newIdempotencyKey?: () => string;
   /** Per-request timeout in ms. */
   timeoutMs?: number;
-  /** How many times to retry transient failures, when reading. */
+  /** How many times to retry transient failures, when reading or signing out. */
   retry?: number;
 };
 
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
+/** For a DELETE that ends a session or a sign-up. A second one does no harm. */
+const REPEATABLE = { retry: { methods: ["delete"] } };
 
 export class FamiliaClient {
   private readonly http: KyInstance;
@@ -225,7 +228,7 @@ export class FamiliaClient {
       retry: {
         limit: opts.retry ?? 2,
         // Only what reads. A DELETE may have worked although its answer was lost, and the
-        // second one would then say that there is nothing to remove.
+        // second one would then say that there is nothing to remove. See also REPEATABLE.
         methods: ["get", "head"],
         // Not 429: the API says to wait for up to a minute, and the person would only see
         // that something is loading. For the same reason, no long wait for a 503.
@@ -297,7 +300,7 @@ export class FamiliaClient {
   }
 
   async signout(): Promise<void> {
-    await this.http.delete("auth/signout");
+    await this.http.delete("auth/signout", REPEATABLE);
   }
 
   // ---- Web sign-in: the session is an HttpOnly cookie, so no token is returned ----
@@ -317,7 +320,7 @@ export class FamiliaClient {
   }
 
   async forgetSignup(): Promise<void> {
-    await this.http.delete("web/auth/signup");
+    await this.http.delete("web/auth/signup", REPEATABLE);
   }
 
   /**
@@ -337,7 +340,7 @@ export class FamiliaClient {
   }
 
   async webSignout(): Promise<void> {
-    await this.http.delete("web/auth/session");
+    await this.http.delete("web/auth/session", REPEATABLE);
   }
 
   // ---- Sessions: web and phones ----

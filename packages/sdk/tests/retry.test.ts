@@ -34,3 +34,11 @@ it("tries again to read", async () => {
   await expect(client.listFamilies()).rejects.toThrow();
   expect(sent).toEqual(["GET", "GET"]);
 });
+
+// Safe to repeat, and the phone forgets its tokens whatever the answer: without a second try,
+// the session would stay open on the server.
+it.each(["signout", "webSignout", "forgetSignup"] as const)("tries %s again", async (method) => {
+  const { client, sent } = failing(502);
+  await expect(client[method]()).rejects.toThrow();
+  expect(sent).toEqual(["DELETE", "DELETE"]);
+});

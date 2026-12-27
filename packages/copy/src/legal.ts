@@ -81,7 +81,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 /** The versions before the ones above, oldest first. */
 const EARLIER: Record<ConsentKind, Version[]> = {
   terms: [],
-  health_data: [],
+  health_data: [{ version: "2026-12-26", asksAgain: true }],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
