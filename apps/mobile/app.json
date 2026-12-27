@@ -49,6 +49,8 @@
     ],
     "extra": {
       "apiBaseUrl": "http://localhost:3000",
+      "webBaseUrl": "http://localhost:3001",
+      "supportEmail": "support@example.com",
       "eas": {
         "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
       }

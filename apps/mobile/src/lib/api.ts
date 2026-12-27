@@ -1,7 +1,7 @@
 // Singleton FAMILIA SDK client for the mobile app, with secure session
 // storage backed by expo-secure-store (hardware-backed where available).
 
-import { FamiliaClient, isUnauthorized } from "@familia/sdk";
+import { FamiliaClient, isUnauthorized, type Me } from "@familia/sdk";
 import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -26,6 +26,16 @@ export function onAuthChange(fn: (token: string | null) => void): () => void {
   listeners.push(fn);
   return () => {
     listeners = listeners.filter((l) => l !== fn);
+  };
+}
+
+let notReadyListeners: Array<() => void> = [];
+
+/** When the API refused a request because the account is not ready, or not any more. */
+export function onNotReady(fn: () => void): () => void {
+  notReadyListeners.push(fn);
+  return () => {
+    notReadyListeners = notReadyListeners.filter((l) => l !== fn);
   };
 }
 
@@ -94,12 +104,54 @@ export async function clearSession(): Promise<void> {
 }
 
 /**
+ * The person who is signed in, or null if their session has ended. Then they are signed
+ * out here too. An access token works for 15 minutes, so an older one is renewed: someone
+ * who comes back from the website doesn't need a new code.
+ */
+export async function whoIsSignedIn(): Promise<Me | null> {
+  const used = cachedAccess;
+  try {
+    return await api.me();
+  } catch (err) {
+    if (!isUnauthorized(err)) throw err;
+  }
+  if (cachedAccess === used) await renewSession();
+  return cachedAccess ? api.me() : null;
+}
+
+/** A refresh token works once, so there is only one renewal at a time. */
+let renewing: Promise<void> | null = null;
+
+function renewSession(): Promise<void> {
+  renewing ??= renew().finally(() => {
+    renewing = null;
+  });
+  return renewing;
+}
+
+async function renew(): Promise<void> {
+  const used = cachedRefresh;
+  try {
+    const tokens = used ? await api.refresh(used) : null;
+    // Not if they signed out meanwhile.
+    if (cachedRefresh !== used) return;
+    if (tokens) await setSession(tokens);
+    else await clearSession();
+  } catch (err) {
+    if (!isUnauthorized(err)) throw err;
+    if (cachedRefresh === used) await clearSession();
+  }
+}
+
+/**
  * Ends the session at the API too, so that the list of signed-in devices no longer has
  * this phone. An access token works for 15 minutes, so an older one is renewed first.
  * Signs out here in any case. False if the API could not be told, so that the list still
  * has this phone.
  */
 export async function signOut(): Promise<boolean> {
+  // Or else a new session could start at the API while this one ends.
+  await renewing?.catch(() => undefined);
   let told = true;
   try {
     await api.signout().catch(async (err: unknown) => {
@@ -131,4 +183,7 @@ export const api = new FamiliaClient({
   baseUrl,
   getAuthToken: () => cachedAccess,
   getDeviceId: () => cachedDeviceId,
+  onNotReady: () => {
+    for (const l of notReadyListeners) l();
+  },
 });
