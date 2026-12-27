@@ -861,7 +861,7 @@ export const en = {
   "packet.intro":
     "A summary of your records and health answers, to print or send to a doctor. You choose what goes in.",
   "packet.neverIn":
-    "It never has your check-ins, your uploaded documents, your gender, or who prescribed something or saw you.",
+    "It never has your check-ins, your uploaded documents, or your gender. It has who prescribed something or saw you, if your records do.",
   "packet.reason": "Reason / specialty (optional)",
   "packet.reason.hint": "It's printed at the top. Such as: heart check, first visit",
   "packet.sections": "What goes in",
@@ -932,7 +932,7 @@ export const en = {
   "pdf.title": "Patient health summary",
   "pdf.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
   "pdf.holds":
-    "It has only what the patient keeps in the app and chose to print. It never has uploaded documents, or the names of other clinicians. Please ask about anything that matters.",
+    "It has only what the patient keeps in the app and chose to print. It never has uploaded documents. Please ask about anything that matters.",
   "pdf.madeOn": "Made on {time}",
   "pdf.incomplete": "This summary may not be complete.",
   "pdf.name": "Name: {name}",
@@ -1053,11 +1053,13 @@ export const en = {
   "pdf.field.reason": "For",
   "pdf.field.startDate": "Started",
   "pdf.field.stopDate": "End date",
+  "pdf.field.prescriber": "Prescribed by",
   "pdf.field.pharmacy": "Pharmacy",
   "pdf.field.onset": "Began",
   "pdf.field.resolved": "Ended",
   "pdf.field.date": "Date",
   "pdf.field.lotNumber": "Lot number",
+  "pdf.field.providerName": "Clinician",
   "pdf.field.facilityName": "Clinic or hospital",
   "pdf.field.location": "Where",
   "pdf.field.setting": "Kind of place",

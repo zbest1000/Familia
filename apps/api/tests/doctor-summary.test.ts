@@ -216,6 +216,16 @@ describe("the other sections", () => {
     expect(text).not.toContain(INCOMPLETE);
   });
 
+  it("have who prescribed something and who saw the patient", async () => {
+    const user = await person();
+    await add(user, "medication", { name: "Testol", doseText: "5 mg", prescriber: "Dr Ortega" });
+    await add(user, "encounter", { providerName: "Dr Weiß", facilityName: "Hill Clinic" });
+    const text = await read(user);
+    expect(text).toContain("Testol Dose: 5 mg · Prescribed by: Dr Ortega said by the patient");
+    expect(text).toContain("Clinician: Dr Weiß · Clinic or hospital: Hill Clinic");
+    expect(text).not.toMatch(/names? of other/i);
+  });
+
   it("say what the patient said instead of a list", async () => {
     const user = await person();
     let text = await read(user);
@@ -406,6 +416,42 @@ describe("sensitive items", () => {
     expect(JSON.stringify({ info, xmp, outline })).not.toMatch(hidden);
   });
 
+  it("leave no trace of who prescribed something or saw the patient either", async () => {
+    // Also with letters that the file can't show: that would name the record in an error.
+    for (const name of ["Dr Zebra", "Dr Zebra 王"]) {
+      const user = await person();
+      const [medication, encounter] = [
+        await add(user, "medication", {
+          name: "Secret",
+          prescriber: name,
+          sensitivity: "sensitive",
+        }),
+        await add(user, "encounter", { providerName: name, sensitivity: "sensitive" }),
+      ];
+      const bytes = await file(user);
+      expect(JSON.stringify([await textOfPdf(bytes), await factsOfPdf(bytes)])).not.toMatch(
+        /zebra|prescribed|clinician|王/i,
+      );
+      const other = await person();
+      await imported(other, "encounter", { source: "ocr_extracted_pending" });
+      expect(same(await textOfPdf(bytes))).toBe(same(await read(other)));
+
+      const includeSensitive = await chosen(user);
+      if (name === "Dr Zebra") {
+        const text = await read(user, { includeSensitive });
+        expect(text).toContain("Prescribed by: Dr Zebra");
+        expect(text).toContain("Clinician: Dr Zebra");
+      } else {
+        const { body, text } = await make(user, { includeSensitive }).expect(422);
+        expect(body.places).toEqual([
+          { kind: "medication", id: medication, field: "prescriber", sensitive: true },
+          { kind: "encounter", id: encounter, field: "providerName", sensitive: true },
+        ]);
+        expect(text).not.toMatch(/zebra|王/i);
+      }
+    }
+  });
+
   it("don't leave a gap in a list that has others", async () => {
     const lists = async (hidden: boolean) => {
       const user = await person();
@@ -557,7 +603,7 @@ describe("what is left out", () => {
     await send(user, "post", PATH, { sections: ["nonsense"] }).expect(400);
   });
 
-  it("is anything about families, moods, people and genders", async () => {
+  it("is anything about families, moods and genders", async () => {
     const user = await person();
     await owner.user.update({
       where: { id: user.userId },
@@ -570,8 +616,6 @@ describe("what is left out", () => {
       },
     });
     await send(user, "post", "/health/check-ins", { mental: 2, freeText: "Zebra mood" });
-    await add(user, "medication", { name: "Testol", prescriber: "Dr Zebra" });
-    await add(user, "encounter", { providerName: "Dr Zebra" });
     expect(await read(user)).not.toMatch(/zebra/i);
   });
 });

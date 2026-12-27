@@ -1,6 +1,6 @@
 // What the doctor packet says of one record or answer. The person sees the same words when
-// they choose their sensitive items. It never has the name of another person: who prescribed
-// something or saw the patient is not here.
+// they choose their sensitive items. Who prescribed something or saw the patient is part of it:
+// a doctor may want to call them. Nobody else has a name here, relatives least of all.
 
 import { type CopyKey, doseOf, t } from "@familia/copy";
 import { inUnit, isDenied, recordMarks } from "@familia/domain";
@@ -75,6 +75,7 @@ const DESCRIBE: { [K in RecordKind]: (record: Records[K], say: Say, dates: Dates
         ...maybe("pdf.field.reason", say(record.reason, "reason")),
         ...date("pdf.field.startDate", record.startDate, dates),
         ...date("pdf.field.stopDate", record.stopDate, dates),
+        ...maybe("pdf.field.prescriber", say(record.prescriber, "prescriber")),
         ...maybe("pdf.field.pharmacy", say(record.pharmacy, "pharmacy")),
         ...codeOf(record, say),
       ],
@@ -113,6 +114,7 @@ const DESCRIBE: { [K in RecordKind]: (record: Records[K], say: Say, dates: Dates
       ...(record.endTime
         ? [labelled("pdf.field.resolved", dates.visit(record.endTime, record.endTimePrecision))]
         : []),
+      ...maybe("pdf.field.providerName", say(record.providerName, "providerName")),
       ...maybe("pdf.field.facilityName", say(record.facilityName, "facilityName")),
       ...maybe("pdf.field.location", say(record.location, "location")),
       ...(record.setting === "unknown"
