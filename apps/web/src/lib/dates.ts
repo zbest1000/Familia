@@ -1,18 +1,9 @@
 "use client";
 
+import { localeOf } from "@familia/domain";
 import { useMemo } from "react";
 
 import { useSession } from "@/lib/session";
-
-/** Used where the country has no English of its own: day, month, year, and 24 hours. */
-const ELSEWHERE = "en-GB";
-
-/** How dates are written in English in a country. */
-export function localeOf(country: string | null): string {
-  if (!country) return ELSEWHERE;
-  const wanted = `en-${country}`;
-  return new Intl.DateTimeFormat(wanted).resolvedOptions().locale === wanted ? wanted : ELSEWHERE;
-}
 
 /**
  * Dates in words, as in the person's country, and never as the browser would write them:

@@ -31,3 +31,13 @@ const IMPERIAL: readonly CountryCode[] = ["US", "LR", "MM"];
 /** What people there usually measure in. Only a first choice: they can change it. */
 export const usualUnits = (country: CountryCode): "imperial" | "metric" =>
   IMPERIAL.includes(country) ? "imperial" : "metric";
+
+/** Used where a country has no English of its own: day, month, year, and 24 hours. */
+const ELSEWHERE = "en-GB";
+
+/** How dates are written in English in a country. */
+export function localeOf(country: string | null): string {
+  if (!country) return ELSEWHERE;
+  const wanted = `en-${country}`;
+  return new Intl.DateTimeFormat(wanted).resolvedOptions().locale === wanted ? wanted : ELSEWHERE;
+}
