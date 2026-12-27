@@ -214,9 +214,6 @@ test("who is in the family already is told so, and led there", async ({ page }) 
   await signUp(page, "own-link@example.com");
   const { id, url } = await makeFamily(page, "Mine");
   await page.goto(url);
-  await settled(page);
-  await page.getByLabel(AGREE).check();
-  await button(page, "Ask to join").click();
   await expect(page.getByText("You're already in this family.")).toBeVisible();
   await page.getByRole("link", { name: "Open the family" }).click();
   await expect(page).toHaveURL(`${WEB}/family/${id}`);
@@ -666,9 +663,14 @@ test("the agreement about name and age is among the privacy choices, and ends th
   for (const one of [other, alone]) await one.close();
 });
 
-test("when something can't be saved, the page says why in our own words", async ({ page }) => {
+test("when something can't be saved, the page says why in our own words", async ({
+  page,
+  browser,
+}) => {
   await signUp(page, "own-words@example.com");
-  const { url } = await makeFamily(page, "Own words");
+  const other = await someone(browser, "own-words-other@example.com", "Grace");
+  const { url } = await makeFamily(other, "Own words");
+  await other.close();
   const alert = page.locator("main").getByRole("alert");
   await page.goto("/family/new");
   await page.getByLabel("Name of the family").fill("Another");

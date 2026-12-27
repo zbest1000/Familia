@@ -190,6 +190,33 @@ test("the camera stops when it is closed, and when the page is hidden", async ({
   await page.close();
 });
 
+test("a slow phone gets longer pauses between two looks at the picture", async ({ page }) => {
+  await withCamera("x", async (context) => {
+    await context.addInitScript(() => {
+      const looks: { began: number; ended: number }[] = [];
+      Object.assign(window, { looks });
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function () {
+        const began = performance.now();
+        while (performance.now() - began < 300);
+        looks.push({ began, ended: performance.now() });
+      } as typeof draw;
+    });
+    const other = await context.newPage();
+    await other.goto("/join");
+    await scan(other).click();
+    const looks = () =>
+      other.evaluate(
+        () => (window as unknown as { looks: { began: number; ended: number }[] }).looks,
+      );
+    await expect.poll(async () => (await looks()).length).toBeGreaterThan(3);
+    const [first, second, third] = await looks();
+    expect((second?.began ?? 0) - (first?.ended ?? 0)).toBeGreaterThan(550);
+    expect((third?.began ?? 0) - (second?.ended ?? 0)).toBeGreaterThan(550);
+  });
+  await page.close();
+});
+
 test("without a camera, or if it is refused, the link can be pasted", async ({ page, browser }) => {
   const creator = await someone(browser, "pasted-creator@example.com", "Grace");
   const { url } = await makeFamily(creator, "Pasted");

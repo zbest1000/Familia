@@ -54,20 +54,59 @@ test("blocking says its limits first, asks no reason, and hides both", async ({
   await expect(person(ben, "Ada")).toHaveCount(1);
   expect(await main(ben)).not.toMatch(/Grace|block/i);
   await ben.goto("/family");
-  await expect(ben.getByRole("heading", { name: "Your families" })).toBeVisible();
-  expect(await main(ben)).not.toMatch(/Grace|block/i);
+  await expect(ben.getByRole("heading", { name: "Your families", exact: true })).toBeVisible();
+  // Everyone has the line "Blocking people".
+  expect(await main(ben)).not.toMatch(/Grace|blocked/i);
 
   // And back.
   await grace.goto("/family");
+  await expect(grace.getByText("Blocking people")).toBeVisible();
+  // Whoever looks over their shoulder learns nothing.
+  expect(await main(grace)).not.toMatch(/Ben|you blocked|Undo/i);
+  await grace.getByText("Blocking people").click();
   await settled(grace);
   await button(grace, "Undo the block: Ben").click();
   await expect(grace.getByText("may notice that there was a block")).toBeVisible();
   await settled(grace);
   await button(grace, "Undo the block").click();
   await expect(grace.getByRole("status")).toHaveText("The block is undone.");
-  await expect(grace.getByRole("heading", { name: "People you blocked" })).toHaveCount(0);
+  await expect(grace.getByText("You haven't blocked anyone.")).toBeVisible();
   await grace.goto(`/family/${family.id}`);
   await expect(person(grace, "Ben")).toContainText("years old");
+  for (const one of pages) await one.close();
+});
+
+test("on a small phone, the whole question is in sight, also with all its limits", async ({
+  page,
+  browser,
+}) => {
+  const { family, pages } = await familyOf(page, browser, "Small", ["Grace", "Ben"]);
+  const [grace] = pages as [Page];
+  await grace.setViewportSize({ width: 320, height: 640 });
+  await grace.goto(`/family/${family.id}`);
+  await button(grace, "More about Ben").click();
+  await settled(grace);
+  await button(grace, "Block Ben").click();
+  const inSight = async () => {
+    const bar = await grace.getByRole("navigation", { name: "Main" }).boundingBox();
+    for (const part of [
+      grace.getByRole("heading", { name: "Block Ben?" }),
+      button(grace, "Cancel"),
+      button(grace, "Block"),
+    ]) {
+      const box = await part.boundingBox();
+      expect(box?.y).toBeGreaterThanOrEqual(0);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+    }
+  };
+  await inSight();
+  await grace.getByText("What a block can't hide").click();
+  await expect(grace.getByText(BLOCK_LIMITS[0] ?? "")).toBeVisible();
+  await inSight();
+  // Everyone has the line about blocking, whether they blocked anyone or not.
+  await page.goto("/family");
+  await page.getByText("Blocking people").click();
+  await expect(page.getByText("You haven't blocked anyone.")).toBeVisible();
   for (const one of pages) await one.close();
 });
 
@@ -194,6 +233,7 @@ test("someone known only from an old invite can be blocked, and one without a na
     });
   });
   await page.reload();
+  await page.getByText("Blocking people").click();
   await expect(page.getByText("Someone you blocked on 5 December 2026")).toBeVisible();
   await other.close();
 });
