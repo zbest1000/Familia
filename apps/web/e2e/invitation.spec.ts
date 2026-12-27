@@ -204,6 +204,8 @@ test("when no answer comes, nobody is told that nothing was sent or created", as
 
   // At sign-up there is no Family to look under yet.
   await ben.goto("/setup/family");
+  // The request waits, and is no reason not to have a family of their own.
+  await button(ben, "Back to the choices").click();
   await button(ben, "Create a family").click();
   await ben.getByLabel("Name of the family").fill("Perhaps");
   await settled(ben);

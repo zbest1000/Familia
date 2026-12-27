@@ -636,6 +636,88 @@ test("a family can be created in the step after signing up", async ({ page }) =>
   await expect(page).toHaveURL(new RegExp(`^${WEB}/family/[0-9a-f-]{36}$`));
 });
 
+test("the step after signing up knows the family that was created there", async ({ page }) => {
+  await signUp(page, "created-before@example.com");
+  await page.goto("/setup/family?next=%2Frecords");
+  await button(page, "Create a family").click();
+  await page.getByLabel("Name of the family").fill("Only once");
+  await settled(page);
+  await page.getByLabel(AGREE).check();
+  await button(page, "Create the family").click();
+  await expect(heading(page, "Your family is created")).toBeFocused();
+
+  const isKnown = async () => {
+    await expect(heading(page, "Your family is created")).toBeVisible();
+    await expect(page.getByText("Only once")).toBeVisible();
+    await expect(button(page, "Create a family")).toHaveCount(0);
+  };
+  // If nobody can tell, it says so, and offers nothing that could make a second one.
+  await page.route("**/api/families", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByText("We couldn't check whether you have created")).toBeVisible();
+  await expect(button(page, "Create a family")).toHaveCount(0);
+  await expect(button(page, "Not now")).toBeVisible();
+  await page.unroute("**/api/families");
+  await button(page, "Try again").click();
+  await isKnown();
+  expect(await hardToRead(page)).toEqual([]);
+
+  await press(page, "Continue");
+  await expect(page.getByText("Your health, step 1 of 7")).toBeVisible();
+  await page.goBack();
+  await isKnown();
+  await press(page, "Continue");
+  await finishLater(page);
+  await linkOf(page, "Only once");
+});
+
+test("the step after signing up finds a family whose answer was lost", async ({ page }) => {
+  await signUp(page, "created-unheard@example.com");
+  await page.goto("/setup/family");
+  await button(page, "Create a family").click();
+  await page.getByLabel("Name of the family").fill("Unheard");
+  await settled(page);
+  await page.getByLabel(AGREE).check();
+  await page.route("**/api/families", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await button(page, "Create the family").click();
+  await expect(page.getByText("We don't know if your family was created.")).toBeVisible();
+  await page.unroute("**/api/families");
+  await button(page, "Back to the choices").click();
+  await expect(heading(page, "Your family is created")).toBeVisible();
+  await expect(page.getByText("Unheard")).toBeVisible();
+});
+
+test("the step after signing up knows a request that waits", async ({ page, browser }) => {
+  const creator = await someone(browser, "waited-for@example.com", "Grace");
+  const { url } = await makeFamily(creator, "Waited for");
+  await signUp(page, "waits-at-setup@example.com");
+  await page.goto(`/setup/family?next=%2Faudit${new URL(url).hash}`);
+  await settled(page);
+  await page.getByLabel(AGREE).check();
+  await button(page, "Ask to join").click();
+  await expect(page.getByText("We asked Grace.")).toBeVisible();
+
+  const isKnown = () => expect(page.getByText("You asked to join Waited for.")).toBeVisible();
+  await page.reload();
+  await isKnown();
+  await expect(button(page, "Create a family")).toHaveCount(0);
+  expect(await hardToRead(page)).toEqual([]);
+  await button(page, "Continue").click();
+  await expect(page.getByText("Your health, step 1 of 7")).toBeVisible();
+  await page.goBack();
+  await isKnown();
+  // They may still want another one, and say so.
+  await button(page, "Back to the choices").click();
+  await expect(button(page, "Create a family")).toBeFocused();
+  await button(page, "Not now").click();
+  await finishLater(page);
+  await expect(page).toHaveURL(`${WEB}/audit`);
+  await creator.close();
+});
+
 test("whoever came by a link can also skip it, and then it is gone", async ({ page, browser }) => {
   const creator = await someone(browser, "skipped-creator@example.com", "Grace");
   const { url } = await makeFamily(creator, "Skipped");

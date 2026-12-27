@@ -1,16 +1,18 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { Heading, Text } from "@familia/ui-web";
+import { Card, Heading, Text } from "@familia/ui-web";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, Suspense, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 
 import { toHealthQuestions } from "@/lib/after-sign-up";
+import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { CreateFamily } from "@/lib/create-family";
 import { FocusedTitle } from "@/lib/focused-title";
 import { JoinFamily } from "@/lib/join-family";
 import { useJoinToken } from "@/lib/join-link";
+import { LoadFailed } from "@/lib/load-failed";
 import { Progress } from "@/lib/progress";
 import { useRefocus } from "@/lib/refocus";
 import { safeNext } from "@/lib/safe-next";
@@ -28,11 +30,23 @@ export default function SetUpFamilyPage() {
 }
 
 type Choice = "create" | "join" | "open";
+/** What they did here before, if the page was loaded again or they came back to it. */
+type Before = { families: { id: string; name: string }[]; asked: { id: string; name: string }[] };
+
+async function whatWasDone(): Promise<Before> {
+  const [families, requests] = await Promise.all([api.listFamilies(), api.myJoinRequests()]);
+  return {
+    families: families.filter(({ isCreator }) => isCreator).map(({ id, name }) => ({ id, name })),
+    asked: requests.map(({ id, familyName }) => ({ id, name: familyName })),
+  };
+}
 
 function SetUpFamily() {
   const link = useJoinToken();
   const [choice, setChoice] = useState<Choice | null>(null);
   const [created, setCreated] = useState<string | null>(null);
+  const [before, setBefore] = useState<Before | null>(null);
+  const [failed, setFailed] = useState(false);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
   // What /join is for is done here.
@@ -45,39 +59,55 @@ function SetUpFamily() {
     goOn();
   };
 
+  // Or else someone could make a second family without knowing that the first one is there.
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      setBefore(await whatWasDone());
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+  useEffect(() => void load(), [load]);
+
   // Someone who came by a link begins with that. Only once, because the link is forgotten as
   // soon as it was used.
-  const first = link.token === undefined ? null : link.token ? "join" : "open";
-  useEffect(() => setChoice((some) => some ?? first), [first]);
+  const { token } = link;
+  useEffect(() => {
+    if (token) setChoice((some) => some ?? "join");
+  }, [token]);
+
+  // Where they can invite others.
+  const [own] = before?.families ?? [];
+  const toOwn = own && before?.families.length === 1 ? `/family/${own.id}` : "/family";
 
   function choose(what: Choice) {
     setChoice(what);
     refocus();
   }
 
-  if (!choice) return null;
+  /** What they did meanwhile counts too, also if they never heard that it worked. */
+  function onBack() {
+    choose("open");
+    void load();
+  }
+
+  const notNow = (
+    <button type="button" onClick={onNotNow} className={SECOND_BUTTON}>
+      {t("en", "action.notNow")}
+    </button>
+  );
+
+  if (token === undefined) return null;
   return (
     <main className="mx-auto max-w-md px-4 py-16">
       <Progress stage="progress.account" step={STEP} of={STEP} />
       <FocusedTitle>{t("en", "family.setup.title")}</FocusedTitle>
       <div ref={area}>
         {created ? (
-          <Settled>
-            <Heading level={2} data-focus tabIndex={-1} className="mt-6 !text-xl outline-none">
-              {t("en", "family.setup.created")}
-            </Heading>
-            <Text className="mt-2">{t("en", "family.setup.createdNext")}</Text>
-            <button
-              type="button"
-              // Where they can invite others.
-              onClick={() => goOn(`/family/${created}`)}
-              className={`mt-4 ${MAIN_BUTTON}`}
-            >
-              {t("en", "action.continue")}
-            </button>
-          </Settled>
+          <Created onGoOn={() => goOn(`/family/${created}`)} />
         ) : choice === "create" ? (
-          <Chosen title={t("en", "family.new.title")} onBack={() => choose("open")}>
+          <Chosen title={t("en", "family.new.title")} onBack={onBack}>
             <CreateFamily
               // There is no Family to look under yet.
               unsure="family.setup.unsure"
@@ -89,7 +119,7 @@ function SetUpFamily() {
             />
           </Chosen>
         ) : choice === "join" ? (
-          <Chosen title={t("en", "join.title")} onBack={() => choose("open")}>
+          <Chosen title={t("en", "join.title")} onBack={onBack}>
             <JoinFamily
               link={link}
               signedIn
@@ -101,6 +131,32 @@ function SetUpFamily() {
               }
             />
           </Chosen>
+        ) : failed ? (
+          <div className="mt-6 flex flex-col gap-3">
+            <LoadFailed message={t("en", "family.setup.loadFailed")} onRetry={() => void load()} />
+            {notNow}
+          </div>
+        ) : !before || (token && !choice) ? (
+          <Text emphasis="secondary" className="mt-4">
+            {t("en", "state.loading")}
+          </Text>
+        ) : before.families.length > 0 ? (
+          <Created names={before.families.map(({ name }) => name)} onGoOn={() => goOn(toOwn)} />
+        ) : before.asked.length > 0 && !choice ? (
+          <Card className="mt-6 flex flex-col items-start gap-3">
+            <div className="max-w-full space-y-2 break-words">
+              {before.asked.map(({ id, name }) => (
+                <Text key={id}>
+                  <strong>{t("en", "family.setup.asked", { name })}</strong>
+                </Text>
+              ))}
+              <Text>{t("en", "join.waiting.next")}</Text>
+            </div>
+            <button type="button" onClick={() => goOn()} className={MAIN_BUTTON}>
+              {t("en", "action.continue")}
+            </button>
+            <ToChoices onClick={() => choose("open")} />
+          </Card>
         ) : (
           <>
             <Text className="mt-4">{t("en", "family.setup.intro")}</Text>
@@ -116,14 +172,32 @@ function SetUpFamily() {
               <button type="button" onClick={() => choose("join")} className={SECOND_BUTTON}>
                 {t("en", "join.title")}
               </button>
-              <button type="button" onClick={onNotNow} className={SECOND_BUTTON}>
-                {t("en", "action.notNow")}
-              </button>
+              {notNow}
             </div>
           </>
         )}
       </div>
     </main>
+  );
+}
+
+/** `names`: of what they made before the page was loaded again. */
+function Created({ names = [], onGoOn }: { names?: string[]; onGoOn: () => void }) {
+  return (
+    <Settled>
+      <Heading level={2} data-focus tabIndex={-1} className="mt-6 !text-xl outline-none">
+        {t("en", "family.setup.created")}
+      </Heading>
+      {names.map((name, i) => (
+        <Text key={i} className="mt-2 break-words font-semibold">
+          {name}
+        </Text>
+      ))}
+      <Text className="mt-2">{t("en", "family.setup.createdNext")}</Text>
+      <button type="button" onClick={onGoOn} className={`mt-4 ${MAIN_BUTTON}`}>
+        {t("en", "action.continue")}
+      </button>
+    </Settled>
   );
 }
 
@@ -143,13 +217,15 @@ function Chosen({
         {title}
       </Heading>
       {children}
-      <button
-        type="button"
-        onClick={onBack}
-        className="mt-6 inline-flex min-h-11 items-center underline"
-      >
-        {t("en", "family.setup.others")}
-      </button>
+      <div className="mt-6">
+        <ToChoices onClick={onBack} />
+      </div>
     </>
   );
 }
+
+const ToChoices = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="inline-flex min-h-11 items-center underline">
+    {t("en", "family.setup.others")}
+  </button>
+);

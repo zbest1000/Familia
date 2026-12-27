@@ -696,6 +696,9 @@ export const en = {
   "family.setup.intro":
     "You can create a family, or join one that someone else has created. You can also do this later.",
   "family.setup.others": "Back to the choices",
+  "family.setup.asked": "You asked to join {name}.",
+  "family.setup.loadFailed":
+    "We couldn't check whether you have created or asked to join a family already. Try again in a moment.",
 
   // Joining one
   "join.title": "Join a family",
