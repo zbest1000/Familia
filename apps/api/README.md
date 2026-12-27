@@ -135,7 +135,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 ## Health answers
 
 - `GET /health-profile` returns every answer, the family history and the screens that were shown. An answer is `answered`, `unknown` or `declined`. One that is missing was not answered. Never treat two of these as the same.
-- `PATCH /health-profile` takes `answers`, `clear`, `seen` and `dismissPrompt`, saves all of it or nothing, and returns the whole. **Send only what the person changed**, or one tab undoes another. Sending the same again changes nothing, also not its date.
+- `PATCH /health-profile` takes `answers`, `clear`, `seen` and `dismissPrompt`, saves all of it or nothing, and returns the whole. **Send only what the person changed**, or one tab undoes another. Sending the same answer again does no harm: it gets the new date, because the person said it again.
 - Height and weight are saved as typed (`typed`), with the metric value beside it. Show and export `typed`.
 - Sex at birth is one of the answers here, but is on `User`, as before.
 - "I have no known allergies" (and medications, conditions, family history) can't stand beside a current record of that kind, nor can "I don't know" or "I'd rather not say". The rule is `isAgainstNone` in `@familia/domain` and `app.is_against_none` in the database; a test compares them. The answer gets 409 `has_records`. A record that is added, imported or made current again ends the answer instead, in a trigger, whoever saves it. Deleting the record does not bring the answer back.
