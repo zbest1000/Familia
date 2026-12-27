@@ -1638,7 +1638,7 @@ describe("a proposed family", () => {
       const id = await proposeFamily(owner, ada, dia);
       const mine = async () => {
         const list = await proposedFamilies(ada).catch(() => null);
-        return list ? list.find((f) => f.id === id)?.iAgreed : "asked to agree first";
+        return list ? list.find((f) => f.id === id)?.iAgreed : "not ready";
       };
       const steps = [await agree(ada, id), await mine()];
       await change();
@@ -1664,11 +1664,22 @@ describe("a proposed family", () => {
         () => owner.consentRecord.create({ data: { ...where, version: newest(kind) } }),
       );
       // Without the other two texts, the app shows nothing until she has agreed again.
-      const during = kind === "family_name_age" ? false : "asked to agree first";
+      const during = kind === "family_name_age" ? false : "not ready";
       const steps = ["waiting", true, during, false];
       expect(seen).toEqual([steps, steps]);
     },
   );
+
+  it("keeps an agreement while the account is not ready, whether or not the other one agreed", async () => {
+    const setCountry = (country: string | null) =>
+      owner.user.update({ where: { id: ada }, data: { country } });
+    const seen = await adaSees(
+      () => setCountry(null),
+      () => setCountry("US"),
+    );
+    const steps = ["waiting", true, "not ready", true];
+    expect(seen).toEqual([steps, steps]);
+  });
 
   it("asks again after a tenth family, and that never tells if the other one agreed", async () => {
     let tenth = "";

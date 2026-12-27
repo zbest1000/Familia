@@ -271,6 +271,13 @@ pg_restore --no-owner --dbname="$NEW_DATABASE_URL" familia-before-step-1.dump
 
 **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
 
+If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
+
+```sql
+UPDATE _prisma_migrations SET finished_at = NULL
+WHERE migration_name = '20261228500000_connections_to_families' AND rolled_back_at IS NULL;
+```
+
 **3. The settings.** In the secret backend, set `familia/prod/jwt-secret` back to its old value, and `familia/prod/database-url` to its old value or, after step 2, to the URL of the new database's owner. Then:
 
 ```bash
@@ -357,6 +364,13 @@ Keep the backup until the owner says otherwise: it holds health data, so store i
 ### Going back from step 2
 
 Stop the servers as in [Going back](#going-back) for step 1. Restore `familia-before-step-2.dump` into a **new, empty** database, set the database URLs in the secret backend to it, and start the images from step 2 above. **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
+
+If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
+
+```sql
+UPDATE _prisma_migrations SET finished_at = NULL
+WHERE migration_name = '20261228500000_connections_to_families' AND rolled_back_at IS NULL;
+```
 
 ## Check a release
 
