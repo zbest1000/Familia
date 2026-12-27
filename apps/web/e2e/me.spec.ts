@@ -250,7 +250,7 @@ test("after a save that fails, the focus is back on the button", async ({ page }
   await button(page, "Save").focus();
   await page.keyboard.press("Enter");
   await expect(main(page).getByRole("alert")).toHaveText(
-    "We couldn't save your profile. Try again in a moment.",
+    "We don't know if your profile was saved. Save it again to be sure.",
   );
   await expect(button(page, "Save")).toBeFocused();
 });

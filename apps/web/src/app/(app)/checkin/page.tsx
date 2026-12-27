@@ -12,7 +12,9 @@ import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
 import { useSaving } from "@/lib/saving";
-import { whyNotSaved } from "@/lib/why-failed";
+import { whyNotSurelySaved } from "@/lib/why-failed";
+
+import type { CopyKey } from "@familia/copy";
 
 const SYMPTOM_CHIPS = [
   "headache",
@@ -100,11 +102,20 @@ const EMPTY: CheckIn = {
   freeText: "",
 };
 
+const isNothing = ({ physical, mental, energy, pain, symptoms, freeText }: CheckIn) =>
+  [physical, mental, energy, pain].every((answer) => answer === undefined) &&
+  symptoms.length === 0 &&
+  !freeText.trim();
+
 export default function CheckInPage() {
   const [draft, setDraft, forget] = useDraft("check-in", EMPTY);
   const { physical, mental, energy, pain, symptoms, freeText } = draft;
-  const set = (some: Partial<CheckIn>) => setDraft({ ...draft, ...some });
-  const { busy, begin, end, draftId, isHere, tell } = useSaving("check-in");
+  const { busy, begin, end, draftId, endDraft, isHere, tell } = useSaving("check-in");
+  const set = (some: Partial<CheckIn>) => {
+    const next = { ...draft, ...some };
+    setDraft(next);
+    if (isNothing(next)) endDraft();
+  };
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
@@ -112,10 +123,7 @@ export default function CheckInPage() {
   /** They tried to save it with nothing in it. */
   const [tried, setTried] = useState(false);
 
-  const nothing =
-    [physical, mental, energy, pain].every((answer) => answer === undefined) &&
-    symptoms.length === 0 &&
-    !freeText.trim();
+  const nothing = isNothing(draft);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -135,26 +143,30 @@ export default function CheckInPage() {
     const opener = document.activeElement;
     if (!begin()) return;
     let saved = false;
+    const wasOnline = navigator.onLine;
+    const answers = {
+      physical,
+      mental,
+      energy,
+      pain,
+      // In one order, so that the same ones are the same answers.
+      symptoms: [...symptoms].sort(),
+      freeText: freeText.trim() || undefined,
+    };
     try {
-      await api.submitCheckIn({
-        physical,
-        mental,
-        energy,
-        pain,
-        symptoms,
-        freeText: freeText.trim() || undefined,
-        draftId: draftId(),
-      });
+      await api.submitCheckIn({ ...answers, draftId: draftId(answers) });
       saved = true;
       forget();
       if (isHere()) setDone(true);
       else tell({ text: t("en", "checkin.saved") });
     } catch (err) {
-      if (isHere()) setError(whyNotSaved(err, t("en", "checkin.failed")));
+      const why = (failed: CopyKey, unsure: CopyKey) =>
+        whyNotSurelySaved(err, { wasOnline, failed: t("en", failed), unsure: t("en", unsure) });
+      if (isHere()) setError(why("checkin.failed", "checkin.unsure"));
       else {
         tell({
           failed: true,
-          text: whyNotSaved(err, t("en", "left.checkIn.failed")),
+          text: why("left.checkIn.failed", "left.checkIn.unsure"),
           page: { href: "/checkin", name: t("en", "left.checkIn.page") },
         });
       }

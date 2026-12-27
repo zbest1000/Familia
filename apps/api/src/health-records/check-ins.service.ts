@@ -81,6 +81,8 @@ export class CheckInsService {
       });
       if (isDeepStrictEqual({ ...before, ...answers }, before)) return before;
       await this.write(tx, "record.updated", before.id, userId, meta);
+      // Never scoredAt: it says when they answered. They corrected that check-in, and did not do
+      // another one, so it keeps its day and its place among the others.
       return tx.checkIn.update({ where: { id: before.id }, data: answers });
     });
   }

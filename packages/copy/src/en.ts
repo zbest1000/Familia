@@ -90,9 +90,13 @@ export const en = {
   // About a form whose page was left while it was being saved. It is above every page, so it
   // says nothing that they typed and nothing about their health.
   "left.checkIn.failed": "We couldn't save your check-in. What you typed is still there.",
+  "left.checkIn.unsure":
+    "We don't know if your check-in was saved. What you typed is still there. You can save it again.",
   "left.checkIn.page": "Go to your check-in",
   "left.profile.saved": "Your profile is saved.",
   "left.profile.failed": "We couldn't save your profile. What you typed is still there.",
+  "left.profile.unsure":
+    "We don't know if your profile was saved. What you typed is still there. Save it again to be sure.",
   "left.profile.page": "Go to your profile",
   "left.packet.ready": "Your PDF is ready.",
   "left.packet.save": "Save the PDF",
@@ -147,6 +151,7 @@ export const en = {
   "profile.genderHint": "In your own words.",
   "profile.nothingChanged": "You haven't changed anything.",
   "profile.failed": "We couldn't save your profile. Try again in a moment.",
+  "profile.unsure": "We don't know if your profile was saved. Save it again to be sure.",
   "profile.adultsOnly": `${APP_NAME} is for adults for now, so we didn't save this and nothing has changed. If the date of birth is right, write to support.`,
 
   "privacy.title": "Privacy choices",
@@ -1066,6 +1071,7 @@ export const en = {
   "checkin.title": "Today's check-in",
   "checkin.note": "Anything else (optional)",
   "checkin.failed": "We couldn't save it. Try again in a moment.",
+  "checkin.unsure": "We don't know if your check-in was saved. You can save it again.",
   "checkin.savedTitle": "Saved",
   "checkin.saved": "Your check-in is saved.",
 
