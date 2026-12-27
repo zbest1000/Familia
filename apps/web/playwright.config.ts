@@ -10,7 +10,7 @@ import { defineConfig } from "@playwright/test";
 // They need Postgres and Redis (MIGRATION_DATABASE_URL and REDIS_URL, as the API
 // tests do). They make their own database and remove it.
 
-// Ten in a row. Set E2E_FIRST_PORT if another copy of these tests is running.
+// Nine in a row, and then one for each worker. Set E2E_FIRST_PORT if another copy of these tests is running.
 const FIRST_PORT = Number(process.env.E2E_FIRST_PORT ?? 3111);
 
 /** Fixed, because the web app's address is part of the API's settings. */
@@ -20,13 +20,13 @@ export const PORTS = {
   api: FIRST_PORT + 2,
   control: FIRST_PORT + 3,
   otherApi: FIRST_PORT + 4,
-  /** For tests that start a web server themselves. */
-  ownWeb: FIRST_PORT + 5,
-  noFamilyWeb: FIRST_PORT + 6,
-  noFamilyApi: FIRST_PORT + 7,
-  noFamilyControl: FIRST_PORT + 8,
+  noFamilyWeb: FIRST_PORT + 5,
+  noFamilyApi: FIRST_PORT + 6,
+  noFamilyControl: FIRST_PORT + 7,
   /** Another site, for the tests that must not reach one. */
-  elsewhere: FIRST_PORT + 9,
+  elsewhere: FIRST_PORT + 8,
+  /** For tests that start a web server themselves. Workers run them at the same time. */
+  ownWeb: FIRST_PORT + 9 + Number(process.env.TEST_PARALLEL_INDEX ?? 0),
 };
 export const WEB = `http://localhost:${PORTS.web}`;
 /** The same build, with no proxy in front and another API behind it. */
