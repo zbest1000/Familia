@@ -1,4 +1,4 @@
-import { isAgainstNone } from "@familia/domain";
+import { isCurrent } from "@familia/domain";
 
 import { toFhirAllergy } from "./allergy.js";
 import { toFhirCheckIn } from "./check-in.js";
@@ -51,13 +51,16 @@ const isChecked = ({ source }: { source: string }) => source !== "ocr_extracted_
 
 /**
  * The answers that can stand beside the records. "I have none" can't beside one, nor can no
- * answer to that question. A record that nobody has checked counts too, although it is not
+ * answer to that question. Nor can "I have no conditions" beside "I have or had cancer", which
+ * a doctor would count as one. A record that nobody has checked counts too, although it is not
  * exported: "no known allergies" is the more dangerous mistake.
  */
 function withoutContradictions(input: BundleInput): HealthAnswers {
   const { noAllergies, noMedications, noConditions, familyHistoryNone, ...others } =
     input.healthProfile?.answers ?? {};
-  const has = (records: Parameters<typeof isAgainstNone>[0][] = []) => records.some(isAgainstNone);
+  const has = (records: Parameters<typeof isCurrent>[0][] = []) => records.some(isCurrent);
+  const { hadCancer } = others;
+  const isCancerKnown = hadCancer?.state === "answered" && hadCancer.value.had;
   // "I don't know" stands beside those that they know of: it is about the others.
   const isFamilyAnswerWrong =
     familyHistoryNone?.state === "answered" &&
@@ -66,7 +69,7 @@ function withoutContradictions(input: BundleInput): HealthAnswers {
     ...others,
     ...(noAllergies && !has(input.allergies) && { noAllergies }),
     ...(noMedications && !has(input.medications) && { noMedications }),
-    ...(noConditions && !has(input.conditions) && { noConditions }),
+    ...(noConditions && !has(input.conditions) && !isCancerKnown && { noConditions }),
     ...(familyHistoryNone && !isFamilyAnswerWrong && { familyHistoryNone }),
   };
 }

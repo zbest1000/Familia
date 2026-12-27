@@ -123,8 +123,10 @@ export function HomeScreen() {
 
 /** What to know about a medicine before relying on it, as on the web. */
 function marksOf(medication: Medication): string {
-  return recordMarks(medication)
-    .map((mark) => (mark === "reportedByPatient" ? "reportedByYou" : mark))
+  const marks = recordMarks(medication).map((mark) =>
+    mark === "reportedByPatient" ? "reportedByYou" : mark,
+  );
+  return [...(medication.status === "paused" ? ["status.paused" as const] : []), ...marks]
     .map((mark) => `  ·  ${t("en", `record.${mark}`)}`)
     .join("");
 }

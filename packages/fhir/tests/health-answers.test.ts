@@ -122,6 +122,26 @@ describe("the resources", () => {
     ]);
   });
 
+  it("is worded so that nobody reads more in it than the person said", () => {
+    const textOf = (answers: HealthAnswers) =>
+      (exported(answers) as QuestionnaireResponse).item?.[0]?.text;
+    const yes = { state: "answered", value: true, at } as const;
+    for (const key of ["noConditions", "noMedications", "familyHistoryNone"] as const) {
+      expect(textOf({ [key]: yes }), key).toMatch(/ that the person knows of$/);
+    }
+    // "No" is that a test found none, and not that nobody has looked.
+    const found = "Has a test found a gene change that raises the risk of cancer";
+    const gene = textOf({ riskGene: { state: "answered", value: { has: false }, at } });
+    expect(gene).toContain(found);
+    expect(gene).toContain('"False" means that a test found none.');
+    expect(textOf({ riskGene: { state: "unknown", at } })).toMatch(/^Has a test found .*\?$/);
+  });
+
+  it("says that several cancers can be of one relative", () => {
+    const [note] = toFhirFamilyHistory(fx.relativeIllness, fx.abroad).note ?? [];
+    expect(note?.text).toContain("Several entries can be about the same relative.");
+  });
+
   it("gives an answer the same ID in every export, and each its own", () => {
     const ids = (patientId: string) =>
       KEYS.map(
@@ -400,6 +420,17 @@ describe("an export", () => {
       ]);
       expect(JSON.stringify(bundle)).toContain("not already listed");
     }
+  });
+
+  it("does not say that someone who has or had cancer has no conditions", () => {
+    const bundleWith = (had: boolean) => {
+      const hadCancer = { state: "answered", value: { had }, at } as const;
+      const answers = { noConditions: none, hadCancer };
+      return idsOf(toBundle({ ...input, healthProfile: { ...input.healthProfile, answers } }));
+    };
+    expect(bundleWith(false)).toContain(idOf("noConditions"));
+    expect(bundleWith(true)).not.toContain(idOf("noConditions"));
+    expect(bundleWith(true)).toHaveLength(2);
   });
 
   it("keeps a statement beside what is over or was ruled out", () => {

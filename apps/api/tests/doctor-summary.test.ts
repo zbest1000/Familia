@@ -381,6 +381,28 @@ describe("the other sections", () => {
     expect(text).toContain("Conditions: the patient prefers not to say");
   });
 
+  it("have no statement about conditions from someone who has or had cancer", async () => {
+    const user = await person();
+    const cancer = (had: boolean) => ({ state: "answered", value: { had } });
+    await answer(user, { noConditions: YES, hadCancer: cancer(false) });
+    expect(await read(user)).toContain("No known conditions");
+
+    await answer(user, { hadCancer: cancer(true) });
+    const notChosen = await read(user);
+    expect(notChosen).not.toContain("No known conditions");
+    expect(notChosen).toContain("Conditions: not recorded This doesn't mean that there are none.");
+    const text = await read(user, { includeSensitive: await chosen(user) });
+    expect(text).not.toContain("No known conditions");
+    expect(text).toContain("Has or had cancer");
+
+    // It looks the same as beside a hidden condition, so it doesn't say which of them it is.
+    const other = await person();
+    await answer(other, { noConditions: YES });
+    await add(other, "condition", { name: "Zebra", sensitivity: "sensitive" });
+    const withoutTime = (one: string) => one.replace(/Made on .*?(AM|PM)/g, "");
+    expect(withoutTime(await read(other))).toBe(withoutTime(notChosen));
+  });
+
   it("have smoking in every state", async () => {
     const user = await person();
     const smoking = async (value: object) => {
@@ -435,6 +457,10 @@ describe("the other sections", () => {
     );
     expect(text).toContain("Son: colorectal cancer Age when it was found: not recorded");
     expect(text).toContain("Relatives who are not listed: the patient doesn't know");
+    // Two sisters are another risk than one with two cancers, and nobody asked which it is.
+    expect(text).toContain(
+      "Each line is one cancer. Several lines can be about the same relative. Mother",
+    );
     expect(text).not.toContain("None of them");
   });
 
@@ -636,7 +662,7 @@ describe("sensitive items", () => {
       ["immunization", "Secret immunization"],
       ["encounter", "Specialist"],
       ["answer", "Cancer"],
-      ["answer", "Genes that raise the risk of cancer"],
+      ["answer", "Gene changes that raise the risk of cancer"],
       ["answer", "Cancer in close relatives"],
     ]);
     expect(items[5]?.details.join()).toContain("Reason: Secret encounter");
@@ -707,7 +733,7 @@ describe("sensitive items", () => {
       expect(await read(user)).not.toContain(words);
       const text = await read(user, { includeSensitive: await chosen(user) });
       expect(text).toContain(`Cancer: ${words}`);
-      expect(text).toContain(`Genes that raise the risk of cancer: ${words}`);
+      expect(text).toContain(`Gene changes that raise the risk of cancer: ${words}`);
     }
     const user = await person();
     await answer(user, {
@@ -717,7 +743,7 @@ describe("sensitive items", () => {
     expect(await read(user)).toContain(INCOMPLETE);
     const text = await read(user, { includeSensitive: await chosen(user) });
     expect(text).toContain("Has not had cancer");
-    expect(text).toContain("No such gene that the patient knows of");
+    expect(text).toContain(`A test found no such gene change, said by the patient on ${today()}`);
   });
 
   it("stay out of a section that was left out", async () => {

@@ -7,8 +7,6 @@ import {
   HealthAnswersInput,
   MEASURE_LIMITS,
   inUnit,
-  isAgainstNone,
-  isCurrent,
 } from "../src/index.js";
 
 const answered = (value: unknown) => ({ state: "answered", value });
@@ -152,21 +150,6 @@ describe("what is saved", () => {
     };
     expect(HealthAnswers.parse(saved)).toEqual(saved);
     expect(HealthAnswers.safeParse({ smoking: { state: "unknown" } }).success).toBe(false);
-  });
-});
-
-describe("isAgainstNone", () => {
-  it("counts everything that is listed as current, and what is only paused", () => {
-    for (const status of ["active", "unknown", "paused", "in_remission", "inactive", "resolved"]) {
-      for (const verificationStatus of [undefined, "confirmed", "unknown", "refuted"]) {
-        const record = { status, verificationStatus };
-        if (isCurrent(record)) expect(isAgainstNone(record)).toBe(true);
-      }
-    }
-    expect(isAgainstNone({ status: "paused" })).toBe(true);
-    expect(isAgainstNone({ status: "in_remission" })).toBe(true);
-    expect(isAgainstNone({ status: "resolved" })).toBe(false);
-    expect(isAgainstNone({ status: "active", verificationStatus: "entered_in_error" })).toBe(false);
   });
 });
 

@@ -4,7 +4,6 @@
 // (`unknown`) or "I'd rather not say" (`declined`). A question without an entry was not answered.
 
 import { Iso8601, PartialDate, Uuid, isPartialDateValue } from "./common.js";
-import { isDenied } from "./health.js";
 import { TEXT_LIMITS, canBeSeen } from "./limits.js";
 import { z } from "./zod.js";
 
@@ -243,21 +242,6 @@ export const NoneStatement = AnswerKey.extract([
   "familyHistoryNone",
 ]);
 export type NoneStatement = z.infer<typeof NoneStatement>;
-
-/**
- * Whether "I have none" can't stand beside this record. More than what `isCurrent` lists: a
- * paused medicine and a condition in remission are also something that the person has.
- *
- * The database decides by the same rule, in app.is_against_none().
- */
-export function isAgainstNone(record: {
-  status: string;
-  verificationStatus?: string | undefined;
-}): boolean {
-  const { status, verificationStatus = "" } = record;
-  const counts = ["active", "unknown", "paused", "in_remission"].includes(status);
-  return counts && !isDenied({ verificationStatus });
-}
 
 /** The screens of "Your health", counted from 1. */
 export const HEALTH_SCREENS = 7;

@@ -54,6 +54,8 @@ const CONDITION_FROM_CODE = Object.fromEntries(
 // "partial" sends the reader to the notes. A reader could take "completed" to mean that this
 // relative had nothing else.
 const SCOPE = "Asked only about breast, ovarian and colorectal cancer.";
+// We don't ask whether two of them are about one person. Two sisters are another risk than one.
+const EACH = "Each entry is one cancer. Several entries can be about the same relative.";
 
 /** The conditions of one relative, and when it was last changed. */
 type History = {
@@ -82,7 +84,7 @@ function build({ entries, at, status }: History, ref: PatientRef): FamilyMemberH
     date: at ? fromAnswerDate(at) : undefined,
     _date: at ? undefined : unknownValue(),
     relationship: { coding: [{ system: ROLES, code: relative?.code }], text: relative?.text },
-    note: [{ text: SCOPE }],
+    note: [{ text: `${SCOPE} ${EACH}` }],
     condition: entries.map(toCondition),
   });
 }
