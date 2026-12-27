@@ -369,6 +369,8 @@ model PersonBlock {
   firstName String?
   lastName  String?
   createdAt DateTime @default(now())
+  /// Which of two came first, if both blocked each other. For the database only.
+  position  BigInt   @default(autoincrement()) @ignore
 
   @@id([blockerId, blockedId])
   @@index([blockedId])

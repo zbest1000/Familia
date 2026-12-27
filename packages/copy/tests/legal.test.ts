@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  BLOCK_LIMITS,
   type ConsentKind,
   countingVersions,
   currentConsents,
@@ -197,13 +198,21 @@ describe("the texts", () => {
 
   it("say what a block does, and what it can't hide", () => {
     expect(text("family_name_age")).toMatch(/can block a person.*We don't tell them/);
-    expect(text("family_name_age")).toMatch(/one of you manages the family.*still see.*name/);
-    expect(text("family_name_age")).toMatch(/can't hide everything.*mention.*number of people/);
+    // The same sentences as before the confirmation.
+    expect(text("family_name_age")).toContain(`can't hide everything: ${BLOCK_LIMITS.join(" ")}`);
+    const limits = BLOCK_LIMITS.join("\n");
+    expect(limits).toMatch(/gone from their list at once.*leaves.*30 days/);
+    expect(limits).toMatch(/manages a family.*asks to join.*name.*no age.*there is a block/);
+    expect(limits).toMatch(/mention.*number of people/);
+    expect(limits).toMatch(/both blocked each other.*only warn the one who did it first/);
+    expect(limits).toMatch(/undo a block.*as before.*said about each other/);
   });
 
   it("say who sees how two people are related, and until when", () => {
     expect(text("family_name_age")).toMatch(/related to each member\. Only that person can see it/);
-    expect(text("family_name_age")).toMatch(/related by blood, we don't show them that/);
+    expect(text("family_name_age")).toMatch(/related by blood\. We don't show/);
+    expect(text("family_name_age")).toMatch(/both say yes, an alert.*can then tell what you/);
+    expect(text("family_name_age")).toMatch(/says yes only to find out/);
     expect(text("family_name_age")).toMatch(/no longer share a family, we delete all of this/);
   });
 });

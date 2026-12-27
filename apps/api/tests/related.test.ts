@@ -37,6 +37,8 @@ beforeAll(async () => {
   process.env.TRUSTED_PROXY_HOPS = "1";
   db = await createTestDb();
   app = await createTestApp(db);
+  // Otherwise each request starts and stops the server, also under those sent at the same time.
+  await app.listen(0, "127.0.0.1");
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
 });
 
@@ -396,6 +398,12 @@ describe("muting someone", () => {
       );
       expect(await inbox(ben)).toHaveLength(muted ? 1 : 3);
       expect(await inbox(cem)).toHaveLength(1);
+
+      // Whoever learns its ID can't acknowledge it either, as the sender would see that.
+      const ack = await send(ben, "post", `/family/alerts/${sent[0]?.body.id}/ack`);
+      expect(ack.status).toBe(muted ? 404 : 201);
+      const { body: list } = await send(ada, "get", "/family/alerts").expect(200);
+      expect(JSON.stringify(list).includes('acknowledged"')).toBe(!muted);
 
       // Only what comes from now on.
       await mute(ben, ada, false).expect(204);

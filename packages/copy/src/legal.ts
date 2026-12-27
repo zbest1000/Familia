@@ -14,6 +14,15 @@ export type ConsentKind = "terms" | "health_data" | "family_name_age";
 type Version = { version: string; asksAgain: boolean };
 type LegalText = Version & { draft: boolean; title: string; body: string[] };
 
+/** What a block can't do. Also shown before someone confirms one. */
+export const BLOCK_LIMITS = [
+  "The person may notice that you're gone from their list at once. Someone who leaves a family is still listed for 30 days, as no longer in it.",
+  "If one of you manages a family that the other is in or asks to join, now or later, you still see each other's name there, but no age. The other person can work out from this that there is a block.",
+  "Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
+  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join. If you have both blocked each other, we only warn the one who did it first.",
+  "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. If the other person has blocked you too, that block stays.",
+];
+
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
     version: "2026-12-26",
@@ -69,10 +78,12 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "If you manage a family, anyone who has its link can see your first name, the family's name and the number of members, without signing in.",
       "Members don't see your birth date, email address, country, health records or other families.",
       "If you change your name or birth date, the family sees your new name or age.",
-      "You can say how you're related to each member. Only that person can see it. If you also say whether you're related by blood, we don't show them that. You can turn off alerts from someone, and we don't tell them. When you no longer share a family, we delete all of this.",
+      "You can say how you're related to each member. Only that person can see it. You can turn off alerts from someone, and we don't tell them. When you no longer share a family, we delete all of this.",
+      "You can also say whether you're related by blood. We don't show the other person your answer. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered. That's also possible for someone who says yes only to find out.",
       "You can block a person you are or were in a family with. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
-      "But if one of you manages the family, you still see each other's name there, just not the age. A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
-      "Blocking can't hide everything. Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
+      "A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
+      "Blocking can't hide everything:",
+      ...BLOCK_LIMITS,
       "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
       "After that, nobody in the family sees your name there any more. We still keep that you were in it.",
       "You can withdraw this agreement in the app at any time. You then leave all your families, and your requests to join end. The others still see your name for 30 days. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.",
