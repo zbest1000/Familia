@@ -66,6 +66,8 @@ CREATE TABLE "FamilyHandover" (
 CREATE TABLE "PersonBlock" (
   "blockerId" TEXT NOT NULL,
   "blockedId" TEXT NOT NULL,
+  "firstName" TEXT,
+  "lastName" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
   CONSTRAINT "PersonBlock_pkey" PRIMARY KEY ("blockerId","blockedId")
@@ -1044,6 +1046,9 @@ $$;
 
 -- Blocks someone I am or was in a family with. True if they are blocked now, also if they
 -- already were. It never says whether they blocked me.
+--
+-- The block keeps the name that I can see at this moment in a family of mine, or none. It is
+-- not refreshed: otherwise I could follow someone who left, by blocking them.
 CREATE FUNCTION app.block_person(user_id text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -1062,8 +1067,16 @@ BEGIN
   END IF;
   -- An alert or an invite between us that is being saved at this moment comes first.
   PERFORM app.lock_two_people(me, user_id);
-  INSERT INTO public."PersonBlock" ("blockerId", "blockedId", "createdAt")
-  VALUES (me, user_id, timezone('UTC', now()))
+  INSERT INTO public."PersonBlock" (
+    "blockerId", "blockedId", "firstName", "lastName", "createdAt"
+  )
+  SELECT me, user_id, seen."firstName", seen."lastName", timezone('UTC', now())
+  FROM (SELECT) always LEFT JOIN (
+    SELECT p."firstName", p."lastName"
+    FROM public."FamilyMember" mine CROSS JOIN LATERAL app.family_people(mine."familyId") p
+    WHERE mine."userId" = me AND mine.state = 'member' AND p."userId" = user_id
+    LIMIT 1
+  ) seen ON true
   ON CONFLICT DO NOTHING;
   RETURN true;
 END;
@@ -1080,15 +1093,16 @@ BEGIN
 END;
 $$;
 
--- The people I have blocked, so that I can unblock them. Whether they blocked me is not in it.
+-- The people I have blocked, so that I can unblock them. The names are those that
+-- app.block_person() kept, never those of today, and NULL if I could not see any then.
 CREATE FUNCTION app.blocked_people()
-RETURNS TABLE ("userId" text, "firstName" text, "lastName" text)
+RETURNS TABLE ("userId" text, "firstName" text, "lastName" text, "blockedAt" timestamp(3))
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT u.id, u."firstName", u."lastName"
-  FROM public."PersonBlock" b JOIN public."User" u ON u.id = b."blockedId"
+  SELECT b."blockedId", b."firstName", b."lastName", b."createdAt"
+  FROM public."PersonBlock" b
   WHERE b."blockerId" = app.current_user_id()
-  ORDER BY b."createdAt", u.id;
+  ORDER BY b."createdAt", b."blockedId";
 $$;
 
 -- Whether someone I blocked is in the family that a link is for, to warn me before I ask to
