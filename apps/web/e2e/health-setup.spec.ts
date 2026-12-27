@@ -848,7 +848,7 @@ test("without family features, the health questions follow the third step", asyn
   const step = (text: string) => expect(page.getByRole("main").getByText(text)).toBeVisible();
   await page.goto("/signup");
   await step("Your account, step 1 of 3");
-  await confirmEmail(page, "three-steps@example.com");
+  await confirmEmail(page, "three-steps-health@example.com");
   await step("Your account, step 2 of 3");
   await fillDetails(page);
   await step("Your account, step 3 of 3");
