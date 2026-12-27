@@ -82,6 +82,8 @@ test("Me leads to everything about the account", async ({ page }) => {
 test("signing out that fails says so", async ({ page }) => {
   await signUp(page, "me-stays@example.com");
   await place(page, "Me").click();
+  // Home has a button of the same name, and its message goes away together with Home.
+  await expect(page.getByRole("heading", { level: 1, name: "Me" })).toBeVisible();
   await page.route("**/api/web/auth/session", (route) => route.abort());
   await button(page, "Sign out").click();
   await expect(main(page).getByRole("alert")).toContainText("You're still signed in.");
