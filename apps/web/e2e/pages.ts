@@ -41,6 +41,10 @@ export const withoutBanner = (text: string) => text.replaceAll(en["testers.banne
 /** Paths such as "/home" and "/accept". */
 export const PAGES = paths(files);
 
+/** In groups that can be tested side by side: a new page makes one more, not a longer test. */
+export const inGroups = (pages: string[], size = 10): string[][] =>
+  pages.length > size ? [pages.slice(0, size), ...inGroups(pages.slice(size), size)] : [pages];
+
 /** Behind sign-in: on every site, and only with family features. */
 export const SIGNED_IN = paths(
   files.filter((file) => file.startsWith("(app)") && !file.startsWith("(app)/(gated)")),
