@@ -3,6 +3,7 @@ import {
   FamilyHistoryInput,
   HEALTH_SCREENS,
   HealthAnswersInput,
+  NoneStatement,
   Uuid,
 } from "@familia/domain";
 import { z } from "zod";
@@ -16,6 +17,8 @@ export const ChangeHealthProfileDto = z
     /** A screen that was shown. */
     seen: z.int().min(1).max(HEALTH_SCREENS).optional(),
     dismissPrompt: z.literal(true).optional(),
+    /** Which of `endedAnswers` the person has been told about. */
+    endedSeen: z.array(NoneStatement).max(NoneStatement.options.length).optional(),
   })
   .refine(
     ({ answers = {}, clear = [] }) => !clear.some((key) => Object.hasOwn(answers, key)),
@@ -24,7 +27,7 @@ export const ChangeHealthProfileDto = z
 export type ChangeHealthProfileDto = z.infer<typeof ChangeHealthProfileDto>;
 
 export const NewFamilyHistoryDto = FamilyHistoryInput.extend({
-  /** Without it, sending the same entry again saves another one. */
+  /** Sent again with the same one, it changes nothing. Without it, there is another entry. */
   draftId: Uuid.optional(),
 });
 export type NewFamilyHistoryDto = z.infer<typeof NewFamilyHistoryDto>;

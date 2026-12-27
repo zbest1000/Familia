@@ -14,6 +14,7 @@ import {
   lockRecord,
   ownProfileId,
   type ReqMeta,
+  withEndedAnswers,
   writeRecordEntry,
 } from "./record-changes";
 import { checkConditionDates } from "./record-dates";
@@ -89,7 +90,7 @@ export class ConditionsService {
         meta,
       );
 
-      return toCondition(created);
+      return withEndedAnswers(tx, toCondition(created));
     });
   }
 
@@ -148,7 +149,7 @@ export class ConditionsService {
         { kind: "condition", id, changedKeys },
         meta,
       );
-      return toCondition(updated);
+      return withEndedAnswers(tx, toCondition(updated));
     });
   }
 

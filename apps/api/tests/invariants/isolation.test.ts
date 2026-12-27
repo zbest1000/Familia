@@ -162,7 +162,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   },
   HealthProfile: async (u) => {
     const at = new Date().toISOString();
-    const which = { state: "answered", value: { has: true, which: secretOf(u) }, at };
+    const which = { state: "answered", value: { has: true, which: { name: secretOf(u) } }, at };
     const data = { profileId: u.profileId, answers: { riskGene: which } };
     return (await owner.healthProfile.create({ data })).id;
   },

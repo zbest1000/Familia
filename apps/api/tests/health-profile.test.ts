@@ -8,11 +8,16 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { UserDbService } from "../src/common/user-db.service";
+import {
+  HealthProfileService,
+  type ImportedAnswer,
+} from "../src/health-profile/health-profile.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
 import { FOR_GOOD, importRecord, KINDS, type Kind, sender, type TestUser } from "./support/records";
 
+import type { HealthAnswersInput } from "@familia/domain";
 import type { INestApplication } from "@nestjs/common";
 
 const PROFILE = "/health-profile";
@@ -70,8 +75,9 @@ const VALUES: [string, unknown][] = [
   ["hadCancer", { had: true, which: ["Zebraoma", "Ring-tailed lemuroma"] }],
   ["hadCancer", { had: true, which: "unknown" }],
   ["hadCancer", { had: false }],
-  ["riskGene", { has: true, which: "ZEBRA1" }],
+  ["riskGene", { has: true, which: { name: "ZEBRA1" } }],
   ["riskGene", { has: true, which: "declined" }],
+  ["riskGene", { has: true, which: { name: "declined" } }], // typed, so it is a name
   ["riskGene", { has: false }],
 ];
 
@@ -83,6 +89,7 @@ describe("an answer", () => {
       familyHistory: [],
       seenScreens: [],
       promptDismissedAt: null,
+      endedAnswers: [],
     });
   });
 
@@ -215,6 +222,63 @@ describe("two tabs", () => {
   });
 });
 
+// No route offers this yet.
+describe("answers from an import", () => {
+  const [old, newer] = ["2020-01-01T00:00:00.000Z", "2021-01-01T00:00:00.000Z"];
+  const never = { smoking: answered({ status: "never" }) } as HealthAnswersInput;
+  const declined: HealthAnswersInput = { smoking: { state: "declined" } };
+  const take = (...from: ImportedAnswer[]) =>
+    app.get(HealthProfileService).importAnswers(from, { userId: me.userId, clientIp: null });
+  const smoking = async () => (await read()).answers.smoking;
+
+  it("keep their own date, and never replace a newer one, in any order", async () => {
+    expect(await take({ answers: never, at: old })).toEqual({ saved: ["smoking"], skipped: [] });
+    expect(await smoking()).toEqual({ ...never.smoking, at: old });
+    await take({ answers: declined, at: newer }, { answers: never, at: old });
+    expect(await smoking()).toEqual({ state: "declined", at: newer });
+    expect(await take({ answers: never, at: old })).toEqual({ saved: [], skipped: ["smoking"] });
+    expect(await take({ answers: never, at: newer })).toEqual({ saved: [], skipped: ["smoking"] });
+    // What the person says today is newer.
+    await answer({ smoking: { state: "unknown" } }).expect(200);
+    await take({ answers: never, at: newer });
+    expect(await smoking()).toMatchObject({ state: "unknown" });
+  });
+
+  it("compare the time, and not how it is written", async () => {
+    await take({ answers: never, at: "2021-01-01T00:00:00+02:00" }); // still 2020 in UTC
+    await take({ answers: declined, at: "2020-12-31T23:00:00Z" });
+    expect(await smoking()).toMatchObject({ state: "declined" });
+  });
+
+  it("are never newer than now, and need a date", async () => {
+    const before = Date.now();
+    await take({ answers: never, at: "2999-01-01T00:00:00Z" });
+    const { at } = await smoking();
+    expect(Date.parse(at)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(at)).toBeLessThanOrEqual(Date.now());
+    const undated = { answers: { hadCancer: { state: "unknown" } }, at: null } as const;
+    expect(await take(undated)).toEqual({ saved: [], skipped: ["hadCancer"] });
+  });
+
+  it("don't contradict a record, and leave the others of the import alone", async () => {
+    const allergy = { allergen: "Zebra", allergyType: "food", status: "active" };
+    await send(me, "post", "/health/allergies", allergy).expect(201);
+    const answers = { ...never, noAllergies: answered(true) } as HealthAnswersInput;
+    expect(await take({ answers, at: old })).toEqual({
+      saved: ["smoking"],
+      skipped: ["noAllergies"],
+    });
+    const wrong = { smoking: answered({ status: "zebra" }) } as never;
+    await expect(take({ answers: wrong, at: old })).rejects.toThrow();
+  });
+
+  it("are one entry in the audit trail, and none if nothing was saved", async () => {
+    await take({ answers: { ...never, hadCancer: { state: "unknown" } }, at: old });
+    await take({ answers: never, at: old });
+    expect((await entries()).map((e) => e.metadata)).toEqual([{ kind: "health_profile" }]);
+  });
+});
+
 describe("the screens and the prompt", () => {
   it("are remembered once, without an entry in the audit trail", async () => {
     await save({ seen: 3 }).expect(200);
@@ -233,6 +297,8 @@ describe("what is refused", () => {
     { seen: 8 },
     { dismissPrompt: false },
     { clear: ["zebra"] },
+    { endedSeen: ["smoking"] },
+    { at: "2020-01-01T00:00:00Z" },
     { seenScreens: [1] },
     { answers: { smoking: { state: "unknown" } }, clear: ["smoking"] },
     { answers: { heightCm: { ...typed(180, "cm"), value: 10 } } },
@@ -290,8 +356,13 @@ describe.each(NONE)("%s", (key, kind) => {
 
   it("ends when a record is added, and only that one", async () => {
     await answer({ ...none, familyHistoryNone: answered(true) }).expect(200);
-    await send(me, "post", kind.path, record).expect(201);
+    const { body } = await send(me, "post", kind.path, record).expect(201);
+    expect(body.endedAnswers).toEqual([key]);
     expect(await saysNone()).toEqual(["familyHistoryNone"]);
+    // They were told already, and the next one ends nothing.
+    expect((await read()).endedAnswers).toEqual([]);
+    const next = (await send(me, "post", kind.path, record).expect(201)).body;
+    expect(next).not.toHaveProperty("endedAnswers");
   });
 
   it("ends when a record is changed back to current, and not when a past one is added", async () => {
@@ -301,7 +372,8 @@ describe.each(NONE)("%s", (key, kind) => {
     await answer(none).expect(200);
     await send(me, "patch", `${kind.path}/${id}`, { notes: "Zebra" }).expect(200);
     expect(await saysNone()).toEqual([key]);
-    await send(me, "patch", `${kind.path}/${id}`, { status: "active" }).expect(200);
+    const back = await send(me, "patch", `${kind.path}/${id}`, { status: "active" }).expect(200);
+    expect(back.body.endedAnswers).toEqual([key]);
     expect(await saysNone()).toEqual([]);
   });
 
@@ -311,7 +383,20 @@ describe.each(NONE)("%s", (key, kind) => {
       await answer(none).expect(200);
       await importRecord(owner, me, kind, { source });
       expect(await saysNone()).toEqual([]);
+      // Nobody told them, so it stays until they have seen it. Another record doesn't take it away.
+      const { body } = await send(me, "post", kind.path, record).expect(201);
+      expect(body).not.toHaveProperty("endedAnswers");
+      expect((await read()).endedAnswers).toEqual([key]);
+      const seen = await save({ endedSeen: [key] }).expect(200);
+      expect(seen.body.endedAnswers).toEqual([]);
     }
+    // Answering again does the same.
+    await forget(kind);
+    await answer(none).expect(200);
+    const imported = await importRecord(owner, me, kind);
+    expect((await read()).endedAnswers).toEqual([key]);
+    await send(me, "delete", `${kind.path}/${imported}${FOR_GOOD}`).expect(200);
+    expect((await answer(none).expect(200)).body.endedAnswers).toEqual([]);
   });
 
   it("is not ended by someone else's record", async () => {
@@ -391,7 +476,7 @@ it("decides what is current by the same rule in the database and in the code", a
 it("makes no condition of an answer about cancer or a gene", async () => {
   await answer({
     hadCancer: answered({ had: true, which: ["Zebraoma"] }),
-    riskGene: answered({ has: true, which: "ZEBRA1" }),
+    riskGene: answered({ has: true, which: { name: "ZEBRA1" } }),
     noConditions: answered(true),
   }).expect(200);
   await send(me, "post", FAMILY, { relative: "mother", condition: "breast" }).expect(201);
@@ -444,18 +529,49 @@ describe("family history", () => {
     const body = { ...entry, draftId: randomUUID() };
     const sent = await Promise.all([1, 2, 3].map(() => send(me, "post", FAMILY, body).expect(201)));
     expect(new Set(sent.map((res) => res.body.id)).size).toBe(1);
-    const corrected = { ...body, relative: "brother" };
-    await send(me, "post", FAMILY, corrected).expect(201);
-    expect((await read()).familyHistory).toMatchObject([{ relative: "brother" }]);
+    // Changed elsewhere since: what is there now stays, and is the answer.
+    const { id } = sent[0]?.body as { id: string };
+    const changed = await send(me, "patch", `${FAMILY}/${id}`, { relative: "brother" });
+    expect((await send(me, "post", FAMILY, body).expect(201)).body).toEqual(changed.body);
+    expect((await read()).familyHistory).toEqual([changed.body]);
     // The same ID from somebody else is another entry.
     const other = await createUser(db, `drafts-${people}@example.com`);
     await send(other, "post", FAMILY, body).expect(201);
     expect((await read(other)).familyHistory).toMatchObject([entry]);
   });
 
+  it("stays deleted when it is sent again", async () => {
+    const body = { ...entry, draftId: randomUUID() };
+    const { id } = (await send(me, "post", FAMILY, body).expect(201)).body;
+    await Promise.all([
+      send(me, "delete", `${FAMILY}/${id}`).expect(200),
+      send(me, "post", FAMILY, body),
+    ]);
+    await send(me, "post", FAMILY, body).expect(409, { error: "draft_used" });
+    expect((await read()).familyHistory).toEqual([]);
+    // What is remembered is the number, and nothing of what it was for.
+    const { profileId } = me;
+    const row = await owner.healthProfile.findUniqueOrThrow({ where: { profileId } });
+    expect(row).toMatchObject({ usedDrafts: [body.draftId], answers: {}, endedAnswers: [] });
+    expect(JSON.stringify(await read())).not.toContain(body.draftId);
+  });
+
+  it("stands beside 'I don't know' about the others", async () => {
+    for (const state of ["unknown", "declined"]) {
+      await answer({ familyHistoryNone: { state } }).expect(200);
+      const { body } = await send(me, "post", FAMILY, entry).expect(201);
+      expect(body).not.toHaveProperty("endedAnswers");
+      expect((await read()).answers.familyHistoryNone.state).toBe(state);
+      await answer({ familyHistoryNone: { state } }).expect(200);
+      await answer({ familyHistoryNone: answered(true) }).expect(409, { error: "has_records" });
+    }
+  });
+
   it("ends the answer that there is none, and refuses it", async () => {
     await answer({ familyHistoryNone: answered(true), noAllergies: answered(true) }).expect(200);
-    const { id } = (await send(me, "post", FAMILY, entry).expect(201)).body;
+    const { id, endedAnswers } = (await send(me, "post", FAMILY, entry).expect(201)).body;
+    expect(endedAnswers).toEqual(["familyHistoryNone"]);
+    expect((await read()).endedAnswers).toEqual([]);
     expect(await saysNone()).toEqual(["noAllergies"]);
     await answer({ familyHistoryNone: answered(true) }).expect(409, { error: "has_records" });
     await send(me, "delete", `${FAMILY}/${id}`).expect(200);
@@ -541,15 +657,38 @@ it("says in the audit trail that something changed, and not what", async () => {
 
   const written = (await entries()).map((e) => [e.eventType, e.subjectId, e.metadata]);
   const answers = { kind: "health_profile" };
-  const history = { kind: "family_history" };
   expect(written).toEqual([
     ["record.updated", me.profileId, answers],
-    ["record.created", id, history],
-    ["record.updated", id, history],
-    ["record.deleted", id, history],
+    // One about a relative looks like any other: that there is one says that there was a cancer.
+    ["record.updated", me.profileId, answers],
+    ["record.updated", me.profileId, answers],
+    ["record.updated", me.profileId, answers],
     ["record.updated", me.profileId, answers],
     ["record.read", me.userId, answers],
   ]);
+});
+
+it("shows nobody in the activity log that a relative had cancer", async () => {
+  const withoutIds = async (who: TestUser) =>
+    (await entries(who)).map(({ eventId: _event, createdAt: _at, ...entry }) =>
+      JSON.parse(
+        JSON.stringify(entry).replaceAll(who.userId, "me").replaceAll(who.profileId, "mine"),
+      ),
+    );
+  // One adds, changes and deletes an entry, and the other answers another question thrice.
+  const other = await createUser(db, `log-${people}@example.com`);
+  const draftId = randomUUID();
+  const body = { relative: "mother", condition: "breast", draftId };
+  const { id } = (await send(me, "post", FAMILY, body).expect(201)).body;
+  await send(me, "post", FAMILY, body).expect(201); // changes nothing
+  await send(me, "patch", `${FAMILY}/${id}`, { ageAtDiagnosis: 42 }).expect(200);
+  await send(me, "delete", `${FAMILY}/${id}`).expect(200);
+  await send(me, "post", FAMILY, body).expect(409);
+  for (const state of ["unknown", "declined", "unknown"]) {
+    await save({ answers: { smoking: { state } } }, other).expect(200);
+  }
+  expect(await withoutIds(me)).toEqual(await withoutIds(other));
+  expect((await send(me, "get", "/audit").expect(200)).text).not.toMatch(/family_history|breast/);
 });
 
 it("does not say in the audit trail that a record ended an answer", async () => {
@@ -578,7 +717,10 @@ it("lets the app change what was said, and nothing else of the two tables", asyn
     },
     {
       table: "HealthProfile",
-      columns: ["answers", "promptDismissedAt", "seenScreens", "updatedAt"],
+      columns: [
+        ...["answers", "endedAnswers", "promptDismissedAt", "seenScreens", "updatedAt"],
+        "usedDrafts",
+      ],
     },
   ]);
 });

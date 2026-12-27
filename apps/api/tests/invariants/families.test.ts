@@ -295,6 +295,7 @@ describe("the tables", () => {
       "lock_two_people",
       "preset_scopes",
       "statements_with_records",
+      "take_ended_answers",
     ]);
   });
 });

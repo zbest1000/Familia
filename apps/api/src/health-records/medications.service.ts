@@ -15,6 +15,7 @@ import {
   lockRecord,
   ownProfileId,
   type ReqMeta,
+  withEndedAnswers,
   writeRecordEntry,
 } from "./record-changes";
 import { checkMedicationDates } from "./record-dates";
@@ -96,7 +97,7 @@ export class MedicationsService {
         meta,
       );
 
-      return toMedication(created);
+      return withEndedAnswers(tx, toMedication(created));
     });
   }
 
@@ -153,7 +154,7 @@ export class MedicationsService {
         meta,
       );
 
-      return toMedication(updated);
+      return withEndedAnswers(tx, toMedication(updated));
     });
   }
 

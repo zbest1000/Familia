@@ -583,7 +583,7 @@ it("keeps health answers out of logs, audit entries, addresses and refusals", as
     const answers = {
       sexAtBirth: { state: "answered", value: "intersex" },
       hadCancer: { state: "answered", value: { had: true, which: ["Zebraoma"] } },
-      riskGene: { state: "answered", value: { has: true, which: "ZEBRA1" } },
+      riskGene: { state: "answered", value: { has: true, which: { name: "ZEBRA1" } } },
     };
     expect((await send("patch", "/health-profile", { answers })).status).toBe(200);
     const relative = { relative: "mother", condition: "colorectal", ageAtDiagnosis: 41 };

@@ -14,6 +14,7 @@ import {
   lockRecord,
   ownProfileId,
   type ReqMeta,
+  withEndedAnswers,
   writeRecordEntry,
 } from "./record-changes";
 import { ALLERGY_SELECT, ORIGINALS, toAllergy, withOriginals } from "./record-rows";
@@ -74,7 +75,7 @@ export class AllergiesService {
         },
       });
       await writeRecordEntry(this.audit, tx, "created", { kind: "allergy", id: created.id }, meta);
-      return toAllergy(created);
+      return withEndedAnswers(tx, toAllergy(created));
     });
   }
 
@@ -119,7 +120,7 @@ export class AllergiesService {
         { kind: "allergy", id, changedKeys: changed },
         meta,
       );
-      return toAllergy(updated);
+      return withEndedAnswers(tx, toAllergy(updated));
     });
   }
 

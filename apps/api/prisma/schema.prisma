@@ -768,6 +768,10 @@ model HealthProfile {
   answers           Json      @default("{}")
   seenScreens       Int[]     @default([])
   promptDismissedAt DateTime?
+  /// Answers ended by a record that the person didn't save, until they have seen it.
+  endedAnswers      String[]  @default([])
+  /// Random numbers of forms that were saved. See FamilyHistoryService.
+  usedDrafts        String[]  @default([]) @db.Uuid
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 }

@@ -21,23 +21,26 @@ export async function lockOwnProfile(tx: Tx, userId: string): Promise<string> {
   return id;
 }
 
-/** Never which question it was, and nothing of the answer: the audit trail is permanent. */
-export async function writeEntry(
+/**
+ * The only entry about any of this, and never which question it was: the audit trail is
+ * permanent. An entry about a relative exists only if there was a cancer, so adding, changing
+ * and deleting one look like any change of an answer.
+ */
+export async function writeChange(
   audit: AuditService,
   tx: Tx,
-  what: "created" | "updated" | "deleted",
-  about: { kind: "health_profile" | "family_history"; id: string },
+  profileId: string,
   { userId, clientIp }: Meta,
 ): Promise<void> {
   await audit.write(
     {
-      eventType: `record.${what}`,
-      subjectId: about.id,
+      eventType: "record.updated",
+      subjectId: profileId,
       actorUserId: userId,
       targetUserId: userId,
-      fromState: what === "created" ? null : "saved",
-      toState: what === "deleted" ? "removed" : "saved",
-      metadata: { kind: about.kind },
+      fromState: "saved",
+      toState: "saved",
+      metadata: { kind: "health_profile" },
       policyVersion: POLICY_VERSION,
       requestSource: "api",
       clientIp,

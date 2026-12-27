@@ -1,14 +1,15 @@
-import { NONE_STATEMENTS, inUnit } from "@familia/domain";
+import { HealthAnswersInput, NONE_STATEMENTS, inUnit } from "@familia/domain";
 import { ConflictException, Injectable } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { type ReadTx, UserDbService } from "../common/user-db.service";
 
-import { lockOwnProfile, type Meta, toEntry, writeEntry } from "./shared";
+import { lockOwnProfile, type Meta, toEntry, writeChange } from "./shared";
 
 import type { ChangeHealthProfileDto } from "./dto";
-import type { AnswerKey, HealthAnswers, HealthAnswersInput } from "@familia/domain";
+import type { AnswerKey, HealthAnswers, NoneStatement } from "@familia/domain";
 import type { HealthProfile, Prisma } from "@prisma/client";
+import type { z } from "zod";
 
 type Tx = Prisma.TransactionClient;
 type SexAnswer = NonNullable<HealthAnswersInput["sexAtBirth"]>;
@@ -29,11 +30,12 @@ export class HealthProfileService {
 
   /** Saves only what `dto` names, all of it or nothing. */
   async change(dto: ChangeHealthProfileDto, meta: Meta) {
-    const { answers = {}, clear = [], seen, dismissPrompt } = dto;
+    const { answers = {}, clear = [], seen, dismissPrompt, endedSeen = [] } = dto;
     const { sexAtBirth, ...others } = answers;
     const save = async (tx: Tx) => {
       const profileId = await lockOwnProfile(tx, meta.userId);
-      await refuseContradictions(tx, profileId, others);
+      const contradicted = await contradictedBy(tx, profileId, others);
+      if (contradicted.length > 0) throw new ConflictException({ error: "has_records" });
       const row = await tx.healthProfile.findUnique({ where: { profileId } });
       const before = (row?.answers ?? {}) as HealthAnswers;
 
@@ -41,6 +43,7 @@ export class HealthProfileService {
       const isCleared = kept.length < Object.keys(before).length;
       const isAnswered = Object.keys(others).length > 0;
       const screens = row?.seenScreens ?? [];
+      const told = [...endedSeen, ...Object.keys(others)];
       const data = {
         ...((isCleared || isAnswered) && {
           answers: { ...Object.fromEntries(kept), ...withDate(others, new Date().toISOString()) },
@@ -48,18 +51,15 @@ export class HealthProfileService {
         ...(seen !== undefined &&
           !screens.includes(seen) && { seenScreens: [...screens, seen].sort((a, b) => a - b) }),
         ...(dismissPrompt && !row?.promptDismissedAt && { promptDismissedAt: new Date() }),
+        ...endedWithout(row, told),
       };
-      if (Object.keys(data).length > 0) {
-        if (row) await tx.healthProfile.update({ where: { profileId }, data });
-        else await tx.healthProfile.create({ data: { ...data, profileId } });
-      }
+      await store(tx, profileId, row, data);
 
       const isSexChanged =
         (sexAtBirth !== undefined || clear.includes("sexAtBirth")) &&
         (await saveSexAtBirth(tx, meta.userId, sexAtBirth));
       if (isCleared || isAnswered || isSexChanged) {
-        const about = { kind: "health_profile", id: profileId } as const;
-        await writeEntry(this.audit, tx, "updated", about, meta);
+        await writeChange(this.audit, tx, profileId, meta);
       }
       return profileOf(tx, meta.userId);
     };
@@ -69,6 +69,75 @@ export class HealthProfileService {
       ? this.db.runWithAccount(meta.userId, save)
       : this.db.run(meta.userId, save);
   }
+
+  /**
+   * Saves answers that the person gave elsewhere, with the dates they have there. No route may
+   * offer this: a client could then hide a newer answer behind a date. An answer is skipped if
+   * there is one that is as new, if a record contradicts it, or if it has no date.
+   *
+   * For the importer, which has already held back what needs a review. Sex at birth is not
+   * among them: it has no date.
+   */
+  async importAnswers(from: ImportedAnswer[], meta: Meta) {
+    return this.db.run(meta.userId, async (tx) => {
+      const profileId = await lockOwnProfile(tx, meta.userId);
+      const row = await tx.healthProfile.findUnique({ where: { profileId } });
+      const answers = new Map<string, unknown>(
+        Object.entries((row?.answers ?? {}) as HealthAnswers),
+      );
+      const given = from.map(({ answers: input, at }) => ({
+        answers: DatedAnswers.parse(input),
+        at: at === null ? null : earlierOf(new Date(at), new Date()),
+      }));
+      const contradicted = await contradictedBy(tx, profileId, ...given.map((g) => g.answers));
+
+      const [saved, all] = [new Set<string>(), new Set<string>()];
+      for (const { answers: input, at } of given) {
+        for (const key of Object.keys(input)) {
+          all.add(key);
+          const before = answers.get(key) as { at: string } | undefined;
+          const isNewer = at !== null && (!before || at.getTime() > Date.parse(before.at));
+          if (!isNewer || contradicted.includes(key)) continue;
+          const dated = new Map(Object.entries(withDate(input, at.toISOString())));
+          answers.set(key, dated.get(key));
+          saved.add(key);
+        }
+      }
+      if (saved.size > 0) {
+        const data = {
+          answers: Object.fromEntries(answers) as Prisma.InputJsonObject,
+          ...endedWithout(row, [...saved]),
+        };
+        await store(tx, profileId, row, data);
+        await writeChange(this.audit, tx, profileId, meta);
+      }
+      return { saved: [...saved], skipped: [...all].filter((key) => !saved.has(key)) };
+    });
+  }
+}
+
+const DatedAnswers = HealthAnswersInput.omit({ sexAtBirth: true });
+/** As `fromFhirHealthAnswer` in @familia/fhir returns it. */
+export type ImportedAnswer = { answers: z.input<typeof DatedAnswers>; at: string | null };
+
+const earlierOf = (a: Date, b: Date) => (a < b ? a : b);
+
+/** Of the answers that a record ended, those that the person has yet to hear about. */
+function endedWithout(row: HealthProfile | null, told: string[]) {
+  const before = row?.endedAnswers ?? [];
+  const endedAnswers = before.filter((key) => !told.includes(key));
+  return endedAnswers.length < before.length ? { endedAnswers } : {};
+}
+
+async function store(
+  tx: Tx,
+  profileId: string,
+  row: HealthProfile | null,
+  data: Omit<Prisma.HealthProfileUncheckedCreateInput, "profileId">,
+): Promise<void> {
+  if (Object.keys(data).length === 0) return;
+  if (row) await tx.healthProfile.update({ where: { profileId }, data });
+  else await tx.healthProfile.create({ data: { ...data, profileId } });
 }
 
 /** Everything that the person answered. */
@@ -98,22 +167,31 @@ async function profileOf(tx: ReadTx, userId: string) {
     familyHistory: (profile?.familyHistory ?? []).map(toEntry),
     seenScreens: saved?.seenScreens ?? [],
     promptDismissedAt: saved?.promptDismissedAt ?? null,
+    endedAnswers: (saved?.endedAnswers ?? []) as NoneStatement[],
   };
 }
 
-/** "I have none", or no answer to that question, beside a record of one. */
-async function refuseContradictions(
+/**
+ * The answers that can't stand beside a record: "I have none", and for records also "I don't
+ * know" and "I'd rather not say". About relatives, those two are about the ones not listed.
+ */
+async function contradictedBy(
   tx: Tx,
   profileId: string,
-  answers: HealthAnswersInput,
-): Promise<void> {
-  const statements = Object.keys(answers).filter((key) => Object.hasOwn(NONE_STATEMENTS, key));
-  if (statements.length === 0) return;
+  ...given: HealthAnswersInput[]
+): Promise<string[]> {
+  const statements = given
+    .flatMap((answers) => Object.entries(answers))
+    .filter(
+      ([key, { state }]) =>
+        Object.hasOwn(NONE_STATEMENTS, key) &&
+        (key !== "familyHistoryNone" || state === "answered"),
+    )
+    .map(([key]) => key);
+  if (statements.length === 0) return [];
   const [found] = await tx.$queryRaw<{ keys: string[] }[]>`
     SELECT app.statements_with_records(${profileId}) AS keys`;
-  if (statements.some((key) => found?.keys.includes(key))) {
-    throw new ConflictException({ error: "has_records" });
-  }
+  return statements.filter((key) => found?.keys.includes(key));
 }
 
 function withDate(answers: Omit<HealthAnswersInput, "sexAtBirth">, at: string): HealthAnswers {

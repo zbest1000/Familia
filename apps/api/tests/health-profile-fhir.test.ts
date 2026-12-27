@@ -107,7 +107,7 @@ describe.each(["us", "international"] as const)("%s", (region) => {
         ...{ noAllergies: said(true), noMedications: said(true), noConditions: said(true) },
         smoking: said({ status: "former", perDay: 10, years: "unknown", stopped: "declined" }),
         hadCancer: said({ had: true, which: ["Skin"] }),
-        riskGene: said({ has: true, which: "BRCA1" }),
+        riskGene: said({ has: true, which: { name: "BRCA1" } }),
         familyHistoryNone: said(true),
       },
     ],
