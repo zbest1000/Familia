@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import { visibleText } from "../common/visible-text";
 
-import { offsetOf } from "./stored-date";
+import { firstMoment, KNOWN_LENGTH, offsetOf } from "./stored-date";
 
 // In all of these, null empties a field and a missing key leaves it as it is. A new record
 // needs a status, because nobody else can say it: "unknown" is "not sure".
@@ -40,7 +40,8 @@ const standardCode = {
 
 const ownWords = {
   notes: text(TEXT_LIMITS.recordNote),
-  // "highly_sensitive" comes only from elsewhere.
+  // To be sent only by a form that shows the switch: it is then the person's choice, also if
+  // it stays as it was. "highly_sensitive" comes only from elsewhere.
   sensitivity: z.enum(["standard", "sensitive"]).optional(),
 };
 
@@ -162,7 +163,6 @@ type VisitTimes = Partial<
 const MOST_MINUTES_AHEAD = 14 * 60; // that FHIR allows
 const EARLIEST = Date.parse("0001-01-01T00:00:00.000Z");
 const LATEST = Date.parse("9999-12-31T23:59:59.999Z");
-const KNOWN_LENGTH = { year: 4, month: 7, day: 10 };
 
 /** Whether it is as exact as the precision says, and a moment that can be stored. */
 function isVisitTime(time: string, precision: VisitTimePrecision): boolean {
@@ -173,11 +173,10 @@ function isVisitTime(time: string, precision: VisitTimePrecision): boolean {
   }
   // eslint-disable-next-line security/detect-object-injection -- one of the three names above
   const known = time.slice(0, KNOWN_LENGTH[precision]);
-  const firstMoment = `${`${known}-01-01`.slice(0, 10)}T00:00:00.000Z`;
   return (
     time.endsWith("Z") &&
     isPartialDateValue(known, precision) &&
-    new Date(moment).toISOString() === firstMoment
+    moment === firstMoment(known).getTime()
   );
 }
 

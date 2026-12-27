@@ -8,6 +8,7 @@ import { auditedRead } from "./audited-read";
 import { NewAllergyDto, UpdateAllergyDto } from "./dto";
 import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
@@ -69,6 +70,7 @@ export class AllergiesService {
           notes: dto.notes ?? null,
           source: "manual",
           sensitivity: dto.sensitivity ?? "standard",
+          sensitivityChosen: dto.sensitivity !== undefined,
         },
       });
       await writeRecordEntry(this.audit, tx, "created", { kind: "allergy", id: created.id }, meta);
@@ -98,19 +100,25 @@ export class AllergiesService {
           severity: dto.severity,
           firstObserved: firstObserved.date,
           firstObservedPrecision: firstObserved.precision,
-          sensitivity: sensitivityToSave(dto.sensitivity, existing.sensitivity),
           notes: dto.notes,
+          ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
       const [before, after] = [toAllergy(existing), toAllergy({ ...existing, ...data })];
+      const changed = changedFields(before, after);
       const updated = await tx.allergy.update({
         where: { id },
         select: ALLERGY_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, after) },
+        data: { ...data, ...keepOriginals(existing, before, changed) },
       });
 
-      const changedKeys = Object.keys(dto);
-      await writeRecordEntry(this.audit, tx, "updated", { kind: "allergy", id, changedKeys }, meta);
+      await writeRecordEntry(
+        this.audit,
+        tx,
+        "updated",
+        { kind: "allergy", id, changedKeys: changed },
+        meta,
+      );
       return toAllergy(updated);
     });
   }

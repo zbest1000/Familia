@@ -2,7 +2,8 @@
 //
 // `fhirOriginal`, the imported FHIR resource, is never read here, so it cannot
 // reach a response or a log. `originalValues` is read only for one record at a
-// time, and only `withOriginals` returns it.
+// time, and only `withOriginals` returns it. `sensitivityChosen` is only for
+// scripts/mark-sensitive.ts.
 
 import { Prisma } from "@prisma/client";
 
@@ -33,26 +34,31 @@ function selectAll<T extends object>(columns: T): { [K in keyof T]: true } {
 const {
   fhirOriginal: _condition,
   originalValues: _conditionValues,
+  sensitivityChosen: _conditionChosen,
   ...conditionColumns
 } = Prisma.ConditionScalarFieldEnum;
 const {
   fhirOriginal: _medication,
   originalValues: _medicationValues,
+  sensitivityChosen: _medicationChosen,
   ...medicationColumns
 } = Prisma.MedicationScalarFieldEnum;
 const {
   fhirOriginal: _allergy,
   originalValues: _allergyValues,
+  sensitivityChosen: _allergyChosen,
   ...allergyColumns
 } = Prisma.AllergyScalarFieldEnum;
 const {
   fhirOriginal: _immunization,
   originalValues: _immunizationValues,
+  sensitivityChosen: _immunizationChosen,
   ...immunizationColumns
 } = Prisma.ImmunizationScalarFieldEnum;
 const {
   fhirOriginal: _encounter,
   originalValues: _encounterValues,
+  sensitivityChosen: _encounterChosen,
   ...encounterColumns
 } = Prisma.EncounterScalarFieldEnum;
 

@@ -935,14 +935,19 @@ const QUERY_AND_BODY_ROUTES: Record<
   "GET /health/check-ins": NO_ID,
   "POST /health/check-ins": NO_ID,
   "POST /health/conditions": NO_ID,
+  "DELETE /health/conditions/:id": NO_ID, // likewise
   "PATCH /health/conditions/:id": NO_ID, // in the body; the path is tested above
   "POST /health/medications": NO_ID,
+  "DELETE /health/medications/:id": NO_ID, // likewise
   "PATCH /health/medications/:id": NO_ID, // likewise
   "POST /health/allergies": NO_ID,
+  "DELETE /health/allergies/:id": NO_ID, // likewise
   "PATCH /health/allergies/:id": NO_ID, // likewise
   "POST /health/immunizations": NO_ID,
+  "DELETE /health/immunizations/:id": NO_ID, // likewise
   "PATCH /health/immunizations/:id": NO_ID, // likewise
   "POST /health/visits": NO_ID,
+  "DELETE /health/visits/:id": NO_ID, // likewise
   "PATCH /health/visits/:id": NO_ID, // likewise
   "POST /exports/doctor-packet": NO_ID,
   "POST /vault/documents": NO_ID,
@@ -1015,9 +1020,11 @@ describe("routes", () => {
     const { params, body } =
       typeof target === "string" ? { params: { id: target }, body: undefined } : target;
     const [method = "", path = ""] = route.split(" ");
+    // Deleting a record cannot be undone, so the request has to say that it is meant.
+    const query = route.startsWith("DELETE /health/") ? "?permanent=true" : "";
     const filled = Object.entries(params).reduce((p, [k, id]) => p.replace(`:${k}`, id), path);
     const send = (user: TestUser) =>
-      as(user, method.toLowerCase() as Method, filled).send(
+      as(user, method.toLowerCase() as Method, filled + query).send(
         method === "PATCH" ? { notes: "changed" } : body,
       );
 

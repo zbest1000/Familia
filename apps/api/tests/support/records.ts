@@ -9,6 +9,9 @@ import type { PrismaClient } from "@prisma/client";
 export type TestUser = Awaited<ReturnType<typeof createUser>>;
 export type Method = "get" | "post" | "patch" | "delete";
 
+/** What deleting a record needs, because it cannot be undone. */
+export const FOR_GOOD = "?permanent=true";
+
 /** A request function for `app`. */
 export const sender =
   (app: () => INestApplication) =>

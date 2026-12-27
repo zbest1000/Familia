@@ -8,6 +8,7 @@ import { auditedRead } from "./audited-read";
 import { NewImmunizationDto, UpdateImmunizationDto } from "./dto";
 import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
@@ -15,6 +16,7 @@ import {
   type ReqMeta,
   writeRecordEntry,
 } from "./record-changes";
+import { checkImmunizationDate } from "./record-dates";
 import { IMMUNIZATION_SELECT, ORIGINALS, toImmunization, withOriginals } from "./record-rows";
 import { toStoredDate } from "./stored-date";
 
@@ -50,6 +52,7 @@ export class ImmunizationsService {
 
   /** Adds one to the person's own records. */
   async create(dto: NewImmunizationDto, meta: ReqMeta) {
+    checkImmunizationDate(dto, Object.keys(dto));
     return this.db.run(meta.actorUserId, async (tx) => {
       const administeredAt = toStoredDate(dto.administeredAt ?? null);
       const created = await tx.immunization.create({
@@ -67,6 +70,7 @@ export class ImmunizationsService {
           notes: dto.notes ?? null,
           source: "manual",
           sensitivity: dto.sensitivity ?? "standard",
+          sensitivityChosen: dto.sensitivity !== undefined,
         },
       });
       await writeRecordEntry(
@@ -100,23 +104,24 @@ export class ImmunizationsService {
           administeredAt: administeredAt.date,
           administeredAtPrecision: administeredAt.precision,
           lotNumber: dto.lotNumber,
-          sensitivity: sensitivityToSave(dto.sensitivity, existing.sensitivity),
           notes: dto.notes,
+          ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
       const [before, after] = [toImmunization(existing), toImmunization({ ...existing, ...data })];
+      const changed = changedFields(before, after);
+      checkImmunizationDate(after, changed);
       const updated = await tx.immunization.update({
         where: { id },
         select: IMMUNIZATION_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, after) },
+        data: { ...data, ...keepOriginals(existing, before, changed) },
       });
 
-      const changedKeys = Object.keys(dto);
       await writeRecordEntry(
         this.audit,
         tx,
         "updated",
-        { kind: "immunization", id, changedKeys },
+        { kind: "immunization", id, changedKeys: changed },
         meta,
       );
       return toImmunization(updated);

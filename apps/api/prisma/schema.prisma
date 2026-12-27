@@ -525,6 +525,8 @@ model Condition {
   severity              String?
   source                String
   sensitivity           String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen     Boolean   @default(false)
   notes                 String?
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem          String?
@@ -533,7 +535,8 @@ model Condition {
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal          Json?
   // What the changed fields said before the person's first change, by their names in the
-  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
   originalValues        Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt       DateTime?
@@ -572,6 +575,8 @@ model Medication {
   reason             String?
   source             String
   sensitivity        String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen  Boolean   @default(false)
   notes              String?
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem       String?
@@ -580,7 +585,8 @@ model Medication {
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal       Json?
   // What the changed fields said before the person's first change, by their names in the
-  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?
@@ -612,6 +618,8 @@ model Allergy {
   firstObservedPrecision String    @default("day") // day | month | year
   source                 String
   sensitivity            String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen      Boolean   @default(false)
   notes                  String?
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem           String?
@@ -620,7 +628,8 @@ model Allergy {
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal           Json?
   // What the changed fields said before the person's first change, by their names in the
-  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
   originalValues         Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt        DateTime?
@@ -650,6 +659,8 @@ model Immunization {
   notes                   String?
   source                  String
   sensitivity             String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen       Boolean   @default(false)
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem            String?
   sourceRecordId          String?
@@ -657,7 +668,8 @@ model Immunization {
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal            Json?
   // What the changed fields said before the person's first change, by their names in the
-  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
   originalValues          Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt         DateTime?
@@ -695,6 +707,8 @@ model Encounter {
   notes              String?
   source             String
   sensitivity        String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen  Boolean   @default(false)
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem       String?
   sourceRecordId     String?
@@ -702,7 +716,8 @@ model Encounter {
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal       Json?
   // What the changed fields said before the person's first change, by their names in the
-  // API. Only if `source` is not "manual". Never log it or return it in a list.
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?

@@ -260,6 +260,9 @@ const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 /** For a DELETE that ends a session or a sign-up. A second one does no harm. */
 const REPEATABLE = { retry: { methods: ["delete"] } };
 
+/** Without this, the API refuses to delete a record. */
+const FOR_GOOD = { searchParams: { permanent: "true" } };
+
 export class FamiliaClient {
   private readonly http: KyInstance;
 
@@ -512,7 +515,7 @@ export class FamiliaClient {
 
   /** For good. */
   async deleteMedication(id: string): Promise<{ ok: true }> {
-    return this.http.delete(`health/medications/${id}`).json();
+    return this.http.delete(`health/medications/${id}`, FOR_GOOD).json();
   }
 
   // ---- Conditions ----
@@ -537,7 +540,7 @@ export class FamiliaClient {
 
   /** For good. */
   async deleteCondition(id: string): Promise<{ ok: true }> {
-    return this.http.delete(`health/conditions/${id}`).json();
+    return this.http.delete(`health/conditions/${id}`, FOR_GOOD).json();
   }
 
   // ---- Allergies ----
@@ -562,7 +565,7 @@ export class FamiliaClient {
 
   /** For good. */
   async deleteAllergy(id: string): Promise<{ ok: true }> {
-    return this.http.delete(`health/allergies/${id}`).json();
+    return this.http.delete(`health/allergies/${id}`, FOR_GOOD).json();
   }
 
   // ---- Vaccines ----
@@ -590,7 +593,7 @@ export class FamiliaClient {
 
   /** For good. */
   async deleteImmunization(id: string): Promise<{ ok: true }> {
-    return this.http.delete(`health/immunizations/${id}`).json();
+    return this.http.delete(`health/immunizations/${id}`, FOR_GOOD).json();
   }
 
   // ---- Visits ----
@@ -613,7 +616,7 @@ export class FamiliaClient {
 
   /** For good. */
   async deleteVisit(id: string): Promise<{ ok: true }> {
-    return this.http.delete(`health/visits/${id}`).json();
+    return this.http.delete(`health/visits/${id}`, FOR_GOOD).json();
   }
 
   // ---- Check-ins ----

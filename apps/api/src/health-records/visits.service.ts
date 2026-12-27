@@ -8,6 +8,7 @@ import { auditedRead } from "./audited-read";
 import { NewVisitDto, UpdateVisitDto } from "./dto";
 import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
@@ -15,6 +16,7 @@ import {
   type ReqMeta,
   writeRecordEntry,
 } from "./record-changes";
+import { checkVisitTimes } from "./record-dates";
 import { ENCOUNTER_SELECT, ORIGINALS, toEncounter, withOriginals } from "./record-rows";
 import { offsetOf } from "./stored-date";
 
@@ -50,6 +52,7 @@ export class VisitsService {
 
   /** Adds one to the person's own records. */
   async create(dto: NewVisitDto, meta: ReqMeta) {
+    checkVisitTimes(dto, Object.keys(dto));
     return this.db.run(meta.actorUserId, async (tx) => {
       const created = await tx.encounter.create({
         select: ENCOUNTER_SELECT,
@@ -69,6 +72,7 @@ export class VisitsService {
           notes: dto.notes ?? null,
           source: "manual",
           sensitivity: dto.sensitivity ?? "standard",
+          sensitivityChosen: dto.sensitivity !== undefined,
         },
       });
       await writeRecordEntry(
@@ -105,23 +109,24 @@ export class VisitsService {
           location: dto.location,
           ...timesToSave(dto),
           reason: dto.reason,
-          sensitivity: sensitivityToSave(dto.sensitivity, existing.sensitivity),
           notes: dto.notes,
+          ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
       const [before, after] = [toEncounter(existing), toEncounter({ ...existing, ...data })];
+      const changed = changedFields(before, after);
+      checkVisitTimes(after, changed);
       const updated = await tx.encounter.update({
         where: { id },
         select: ENCOUNTER_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, after) },
+        data: { ...data, ...keepOriginals(existing, before, changed) },
       });
 
-      const changedKeys = Object.keys(dto);
       await writeRecordEntry(
         this.audit,
         tx,
         "updated",
-        { kind: "encounter", id, changedKeys },
+        { kind: "encounter", id, changedKeys: changed },
         meta,
       );
       return toEncounter(updated);

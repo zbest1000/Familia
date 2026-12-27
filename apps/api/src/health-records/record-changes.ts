@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { NotFoundException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
 import type { AuditService } from "../audit/audit.service";
@@ -40,25 +40,36 @@ export async function ownProfileId(tx: Tx, userId: string): Promise<string> {
   return profile.id;
 }
 
+/** The names of the fields that differ. Both are the record as the API returns it. */
+export function changedFields(before: object, after: object): string[] {
+  const now = new Map(Object.entries(after));
+  return Object.entries(before)
+    .filter(([field, value]) => !isDeepStrictEqual(value, now.get(field)))
+    .map(([field]) => field);
+}
+
 type Kept = { source: string; originalValues: Prisma.JsonValue };
 
 /**
  * What to save with a change of a record that did not come from the person: what the changed
  * fields said before, by their names in the API, and when it was changed. Each field keeps
- * the first value it had. `before` and `after` are the record as the API returns it.
+ * the first value it had. `before` is the record as the API returns it.
  */
-export function keepOriginals(row: Kept, before: object, after: object) {
+export function keepOriginals(row: Kept, before: object, changed: string[]) {
   if (row.source === "manual") return {};
-  const now = new Map(Object.entries(after));
-  const changed = Object.entries(before).filter(
-    // Whether it is sensitive is the person's own switch, and nothing that the source said.
-    ([field, value]) => field !== "sensitivity" && !isDeepStrictEqual(value, now.get(field)),
+  const said = new Map(Object.entries(before));
+  // Whether it is sensitive is the person's own switch, so using it does not count as a
+  // change. Only "highly sensitive" is kept, because the switch could not bring it back.
+  const isChanged = changed.some((field) => field !== "sensitivity");
+  const kept = changed.filter(
+    (field) => field !== "sensitivity" || said.get(field) === "highly_sensitive",
   );
-  if (changed.length === 0) return {};
+  if (kept.length === 0) return {};
   const first = (row.originalValues ?? {}) as Prisma.JsonObject;
+  const originals = Object.fromEntries(kept.map((field) => [field, said.get(field)]));
   return {
-    originalValues: { ...Object.fromEntries(changed), ...first } as Prisma.InputJsonObject,
-    changedByUserAt: new Date(),
+    originalValues: { ...originals, ...first } as Prisma.InputJsonObject,
+    ...(isChanged && { changedByUserAt: new Date() }),
   };
 }
 
@@ -87,6 +98,11 @@ export async function writeRecordEntry(
     },
     tx,
   );
+}
+
+/** Refuses to delete unless the request says, with `?permanent=true`, that it is for good. */
+export function assertPermanent(permanent: unknown): void {
+  if (permanent !== "true") throw new BadRequestException({ error: "permanent_required" });
 }
 
 /** Deletes one of the person's own records for good. */

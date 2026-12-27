@@ -121,11 +121,14 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 ## Records
 
 - A new record needs a status, because nobody else can say it: `unknown` is "not sure". In a change, null empties a field and a missing one stays as it is.
-- `DELETE` removes the row for good. The activity log keeps its ID and kind.
+- `DELETE /health/…/:id?permanent=true` removes the row for good. Without `permanent=true` it changes nothing and gets 400 `permanent_required`: older clients used `DELETE` to mark something as over, which is a change of its `status`. The activity log keeps the ID and kind.
+- An end before the start gets 400: `resolved` and `onset` of a condition, `stopDate` and `startDate` of a medication, `endTime` and `startTime` of a visit. So does a date in the future for the `onset` of a condition, or for the `administeredAt` of a vaccine that is `completed`. Only what is known of a date counts, and the day may have begun anywhere on earth. What a source sent is not checked, unless the person changes it.
+- An entry `record.updated` in the audit trail names the fields that changed, not those that were sent.
 - The first change of a record that did not come from the person keeps what the changed fields said, in `originalValues`. This is as private as the record itself: only `GET /health/…/:id` returns it. Lists have `changedByUser` instead. It never goes into logs, the audit trail, FHIR or the doctor packet.
 - A visit's time keeps the offset that it was given with, in `startOffsetMinutes` and `endOffsetMinutes`. The API returns both as one text, such as `2025-03-04T23:30:00.000-05:00`.
-- `sensitivity` is `standard` or `sensitive`. A record can come from elsewhere as `highly_sensitive`. Sending `sensitive` leaves it so, and only `standard` lowers it.
-- The word list in `packages/domain/src/sensitive-words.ts` only suggests. `src/scripts/mark-sensitive.ts` uses it once for the records from before it, as the database owner: see `deploy/k8s/README.md`.
+- `sensitivity` is `standard` or `sensitive`. A record can come from elsewhere as `highly_sensitive`. Sending `sensitive` leaves it so, and only `standard` lowers it. The original value then stays in `originalValues`, and `sensitive` brings it back. `changedByUser` does not count this switch.
+- **Send `sensitivity` only from a form that shows the switch**, and then always, also if the person left it as it was. It means that they made the choice, which `sensitivityChosen` keeps and the API does not return. Any other change leaves the key out, such as "Mark as completed" or a form without the switch.
+- The word list in `packages/domain/src/sensitive-words.ts` only suggests. `src/scripts/mark-sensitive.ts` uses it once, as the database owner, for the records without such a choice: see `deploy/k8s/README.md`.
 
 ## Doctor packet
 

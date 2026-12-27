@@ -118,8 +118,11 @@ test("each change on the health page is said, and the keyboard goes on from ther
   await press(button(page, "Save"));
   await expect(focused(page)).toHaveText("Asthma is added.");
   page.on("dialog", (dialog) => void dialog.accept());
+  // Deleting is for good, so this may not be a DELETE.
+  const change = page.waitForRequest(/\/api\/health\/medications\/[^/]+$/);
   await press(button(page, "Mark as completed"));
   await expect(focused(page)).toHaveText("Levothyroxine is marked as completed.");
+  expect((await change).method()).toBe("PATCH");
 });
 
 test("a check-in says that it is saved, and its note has a name", async ({ page }) => {

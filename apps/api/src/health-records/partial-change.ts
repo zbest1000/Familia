@@ -1,5 +1,7 @@
 import { isInFuture, toStoredDate, today } from "./stored-date";
 
+import type { Prisma } from "@prisma/client";
+
 /** The standard code belongs to the name, and nobody sees it when they change that. */
 export const NO_CODE = { code: null, codeSystem: null };
 
@@ -8,17 +10,31 @@ export const endWhenBack = (end: Date | null) =>
   end && !isInFuture(end) ? toStoredDate(null) : undefined;
 
 /** The end date of a record that ends now, if the one it has can't be right. */
-export const endWhenOver = (end: Date | null) =>
-  end && isInFuture(end) ? toStoredDate(today()) : undefined;
+export const endWhenOver = (end: Date | null, start: Date | null) => {
+  if (!end || !isInFuture(end)) return undefined;
+  // It ends before it began, so there is no date that fits.
+  return toStoredDate(start && isInFuture(start) ? null : today());
+};
+
+const HIGHLY = "highly_sensitive";
 
 /**
- * How sensitive a record is after a change. A form knows only whether it is sensitive, so
- * sending that does not lower one that its source called highly sensitive.
+ * How sensitive a record is after a change, and that the person chose it. A form knows only
+ * whether it is sensitive. So sending that keeps the "highly sensitive" of a source, and
+ * brings it back if the person had switched it off. See `keepOriginals`.
  */
-export const sensitivityToSave = (
+export function sensitivityToSave(
   sent: "standard" | "sensitive" | undefined,
-  stored: string,
-): string | undefined => (sent === "sensitive" && stored === "highly_sensitive" ? undefined : sent);
+  stored: { sensitivity: string; originalValues: Prisma.JsonValue },
+) {
+  if (sent === undefined) return {};
+  const original = (stored.originalValues as Prisma.JsonObject | null)?.sensitivity;
+  const isHighly = stored.sensitivity === HIGHLY || original === HIGHLY;
+  return {
+    sensitivity: sent === "sensitive" && isHighly ? HIGHLY : sent,
+    sensitivityChosen: true,
+  };
+}
 
 /** Leaves out what was not sent, so that it stays as it is. */
 export function stripUndef<T extends object>(obj: T) {

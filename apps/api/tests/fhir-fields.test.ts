@@ -628,7 +628,7 @@ it("never returns or logs the imported FHIR resource", async () => {
       };
       const created = await send("post", path, sneaky).expect(201);
       expect(created.body.sourceSystem).toBeNull();
-      const removed = await send("delete", one).expect(200);
+      const removed = await send("delete", `${one}?permanent=true`).expect(200);
       for (const { text } of [list, detail, changed, created, removed]) {
         expect(text).not.toContain("fhirOriginal");
         expect(text).not.toContain(marker);

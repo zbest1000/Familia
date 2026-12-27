@@ -17,6 +17,7 @@ import { requestMeta } from "../common/request-meta";
 
 import { AllergiesService } from "./allergies.service";
 import { NewAllergyDto, UpdateAllergyDto } from "./dto";
+import { assertPermanent } from "./record-changes";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
@@ -78,8 +79,10 @@ export class AllergiesController {
   async remove(
     @CurrentUser() me: RequestUser,
     @Param("id", new ParseUUIDPipe()) id: string,
+    @Query("permanent") permanent: unknown,
     @Req() req: Request,
   ) {
+    assertPermanent(permanent);
     return this.allergies.remove(id, {
       actorUserId: me.userId,
       clientIp: requestMeta(req).ipAddress,

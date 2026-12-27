@@ -2,17 +2,20 @@
 
 import { toBundle } from "@familia/fhir";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, waitUntilBlocked, type TestDb } from "./support/db";
 import { textOfPdf } from "./support/pdf";
-import { importRecord, KINDS, sender, type TestUser } from "./support/records";
+import { FOR_GOOD, importRecord, KINDS, sender, type TestUser } from "./support/records";
 
 import type { INestApplication } from "@nestjs/common";
 
 const MEDICATIONS = "/health/medications";
 const CONDITIONS = "/health/conditions";
+const VISITS = "/health/visits";
+const IMMUNIZATIONS = "/health/immunizations";
+const READ = { eventType: "record.read" };
 
 let db: TestDb;
 let app: INestApplication;
@@ -85,11 +88,11 @@ describe.each(KINDS)("a record of $path", (kind) => {
   it("that was removed is gone, also for a change that comes later", async () => {
     const { body } = await send(a, "post", path, { ...least, [name]: "Zebrafever" }).expect(201);
     const one = `${path}/${body.id}`;
-    await send(b, "delete", one).expect(404);
-    await send(a, "delete", one).expect(200);
+    await send(b, "delete", one + FOR_GOOD).expect(404);
+    await send(a, "delete", one + FOR_GOOD).expect(200);
     await send(a, "patch", one, { [name]: "Again" }).expect(404);
     await send(a, "get", one).expect(404);
-    await send(a, "delete", one).expect(404);
+    await send(a, "delete", one + FOR_GOOD).expect(404);
     expect((await send(a, "get", path).expect(200)).text).not.toContain(body.id);
 
     const [entry, ...more] = await owner.auditEntry.findMany({
@@ -100,13 +103,47 @@ describe.each(KINDS)("a record of $path", (kind) => {
     expect(JSON.stringify(entry)).not.toContain("Zebrafever");
   });
 
+  it("is not deleted by a request that does not say that it is for good", async () => {
+    const id = await importRecord(owner, a, kind);
+    const one = `${path}/${id}`;
+    const before = await send(a, "get", one).expect(200);
+    for (const query of ["", "?permanent", "?permanent=false", "?permanent=1", "?for=good"]) {
+      const { body } = await send(a, "delete", one + query).expect(400);
+      expect(body).toEqual({ error: "permanent_required" });
+    }
+    await send(a, "delete", `${one}?permanent=true&permanent=true`).expect(400);
+    // The same for someone else's, so that it does not tell whether there is one.
+    expect((await send(b, "delete", one).expect(400)).body).toEqual({
+      error: "permanent_required",
+    });
+    expect((await send(a, "get", one).expect(200)).body).toEqual(before.body);
+    expect(await owner.auditEntry.count({ where: { subjectId: id, NOT: READ } })).toBe(0);
+    await send(a, "delete", one + FOR_GOOD).expect(200);
+  });
+
+  it("names in the audit trail what changed, and not what was sent", async () => {
+    const sent = { ...least, [name]: "Mine", notes: "x", sensitivity: "standard" };
+    const { body } = await send(a, "post", path, sent).expect(201);
+    const one = `${path}/${body.id}`;
+    await send(a, "patch", one, { ...sent, notes: "y" }).expect(200);
+    await send(a, "patch", one, { ...sent, notes: "y", sensitivity: "sensitive" }).expect(200);
+    await send(a, "patch", one, { notes: "y" }).expect(200);
+    const entries = await owner.auditEntry.findMany({
+      where: { subjectId: body.id, eventType: "record.updated" },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(entries.map(({ metadata }) => metadata)).toEqual(
+      [["notes"], ["sensitivity"], []].map((changedKeys) => ({ kind: kind.kind, changedKeys })),
+    );
+  });
+
   it("that is changed and removed at the same moment gives no error of ours", async () => {
     const id = await importRecord(owner, a, kind);
     let answers: { status: number }[] = [];
     await owner.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(`SELECT 1 FROM "${table}" WHERE id = $1 FOR UPDATE`, id);
       const both = Promise.all([
-        send(a, "delete", `${path}/${id}`),
+        send(a, "delete", `${path}/${id}${FOR_GOOD}`),
         send(a, "patch", `${path}/${id}`, { [name]: "Changed" }),
         send(a, "patch", `${path}/${id}`, { notes: "Changed" }),
       ]);
@@ -151,9 +188,23 @@ describe.each(KINDS)("a record of $path", (kind) => {
       const kept = await send(a, "patch", `${path}/${id}`, change).expect(200);
       expect(kept.body.sensitivity).toBe("highly_sensitive");
     }
-    // Turning the switch off is no accident.
-    const lowered = await send(a, "patch", `${path}/${id}`, { sensitivity: "standard" });
-    expect(lowered.body.sensitivity).toBe("standard");
+    await owner.$executeRawUnsafe(
+      `UPDATE "${table}" SET "originalValues" = NULL, "changedByUserAt" = NULL WHERE id = $1`,
+      id,
+    );
+    // Turning the switch off is no accident. Turning it on again brings back what the source
+    // said, and the record is not one that the person changed.
+    for (const [sent, saved] of [
+      ["standard", "standard"],
+      ["sensitive", "highly_sensitive"],
+      ["standard", "standard"],
+      ["sensitive", "highly_sensitive"],
+    ]) {
+      const { body: now } = await send(a, "patch", `${path}/${id}`, { sensitivity: sent });
+      expect(now).toMatchObject({ sensitivity: saved, changedByUser: false });
+    }
+    const opened = await send(a, "get", `${path}/${id}`).expect(200);
+    expect(opened.body.originalValues).toEqual({ sensitivity: "highly_sensitive" });
   });
 });
 
@@ -248,6 +299,129 @@ describe("null in a change", () => {
     const text = await send(a, "patch", one, { doseText: null }).expect(200);
     expect(text.body).toMatchObject({ ...coded, doseText: null });
     await send(a, "patch", one, { doseValue: null, doseUnit: "mg" }).expect(400);
+  });
+});
+
+const known = (value: string) => ({
+  value,
+  precision: value.length === 4 ? "year" : value.length === 7 ? "month" : "day",
+});
+const at = (time: string, precision = "time") => ({ time, precision });
+const visitTimes = (start: ReturnType<typeof at>, end: ReturnType<typeof at>) => ({
+  ...{ startTime: start.time, startTimePrecision: start.precision },
+  ...{ endTime: end.time, endTimePrecision: end.precision },
+});
+
+describe("an end before the start", () => {
+  const LEAST = Object.fromEntries(
+    KINDS.map(({ path, name, least }) => [path, { ...least, [name]: "Mine" }]),
+  );
+  const refusal = (field: string) => ({
+    error: "validation_error",
+    issues: [expect.objectContaining({ path: [field] })],
+  });
+
+  it.each<[string, string, object]>([
+    [CONDITIONS, "resolved", { onset: known("2020"), resolved: known("2019") }],
+    [CONDITIONS, "resolved", { onset: known("2020-06"), resolved: known("2020-05-31") }],
+    [MEDICATIONS, "stopDate", { startDate: known("2020-06-02"), stopDate: known("2020-06-01") }],
+    [
+      VISITS,
+      "endTime",
+      visitTimes(at("2025-03-04T10:00:00+02:00"), at("2025-03-04T07:59:00.000Z")),
+    ],
+    [
+      VISITS,
+      "endTime",
+      visitTimes(at("2025-03-04T10:00:00-05:00"), at("2025-03-03T00:00:00.000Z", "day")),
+    ],
+  ])("is refused in %s, on %s: %j", async (path, field, dates) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of our own paths
+    const least = LEAST[path] as object;
+    const { body } = await send(a, "post", path, { ...least, ...dates }).expect(400);
+    expect(body).toEqual(refusal(field));
+
+    const { body: record } = await send(a, "post", path, least).expect(201);
+    const one = `${path}/${record.id}`;
+    expect((await send(a, "patch", one, dates).expect(400)).body).toEqual(refusal(field));
+    // Also when the other date is there already.
+    const [start, end] = [0, 1].map((n) => {
+      const entries = Object.entries(dates);
+      return Object.fromEntries(
+        entries.slice((n * entries.length) / 2).slice(0, entries.length / 2),
+      );
+    });
+    await send(a, "patch", one, start).expect(200);
+    expect((await send(a, "patch", one, end).expect(400)).body).toEqual(refusal(field));
+    const now = await send(a, "get", one).expect(200);
+    expect(Reflect.get(now.body, field)).toBeNull();
+  });
+
+  it.each<[string, object]>([
+    [CONDITIONS, { onset: known("2020-06"), resolved: known("2020") }],
+    [CONDITIONS, { onset: known("2020-06-14"), resolved: known("2020-06-14") }],
+    [MEDICATIONS, { startDate: known("2020"), stopDate: known("2020-01") }],
+    [MEDICATIONS, { startDate: known("2090"), stopDate: known("2091") }],
+    [VISITS, visitTimes(at("2025-03-04T23:30:00-05:00"), at("2025-03-04T00:00:00.000Z", "day"))],
+    [VISITS, visitTimes(at("2025-03-04T10:00:00+02:00"), at("2025-03-04T09:00:00.000+01:00"))],
+  ])("is not what this is, in %s: %j", async (path, dates) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of our own paths
+    await send(a, "post", path, { ...(LEAST[path] as object), ...dates }).expect(201);
+  });
+
+  it("that a source sent does not stop a change of something else", async () => {
+    const wrong = { onsetDate: new Date("2020-01-01"), resolvedDate: new Date("2019-01-01") };
+    const id = await importRecord(owner, a, KINDS[0], wrong);
+    const one = `${CONDITIONS}/${id}`;
+    const { body } = await send(a, "get", one).expect(200);
+    const { name, status, onset, resolved } = body;
+    const whole = { name, status, onset, resolved, notes: "Mine" };
+    await send(a, "patch", one, whole).expect(200);
+    await send(a, "patch", one, { resolved: known("2018") }).expect(400);
+    await send(a, "patch", one, { resolved: known("2021") }).expect(200);
+  });
+
+  it("is not made by stopping a medicine that was still to start", async () => {
+    const planned = { startDate: known("2090"), stopDate: known("2091") };
+    const medicine = { name: "Testamol", status: "active", ...planned };
+    const { body } = await send(a, "post", MEDICATIONS, medicine).expect(201);
+    const one = `${MEDICATIONS}/${body.id}`;
+    const stopped = await send(a, "patch", one, { status: "stopped" }).expect(200);
+    expect(stopped.body).toMatchObject({ startDate: planned.startDate, stopDate: null });
+  });
+});
+
+describe("a date in the future", () => {
+  afterEach(() => void vi.useRealTimers());
+  // Noon in London. In Kiribati, 14 hours ahead, it is the 11th already.
+  const noon = () => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-10T12:00:00Z") });
+
+  it.each([
+    [CONDITIONS, "onset", { name: "x", status: "active" }],
+    [IMMUNIZATIONS, "administeredAt", { name: "x", status: "completed" }],
+  ])("is refused in %s, for %s", async (path, field, least) => {
+    noon();
+    for (const date of ["2026-06-12", "2026-07", "2027"]) {
+      const { body } = await send(a, "post", path, { ...least, [field]: known(date) }).expect(400);
+      expect(body).toMatchObject({ error: "validation_error", issues: [{ path: [field] }] });
+    }
+    const { body } = await send(a, "post", path, { ...least, [field]: known("2026-06-11") });
+    expect(Reflect.get(body, field)).toEqual(known("2026-06-11"));
+    const one = `${path}/${body.id}`;
+    await send(a, "patch", one, { [field]: known("2026-06-12") }).expect(400);
+    for (const date of ["2026", "2026-06"]) {
+      await send(a, "patch", one, { [field]: known(date) }).expect(200);
+    }
+  });
+
+  it("is fine for a vaccine that was not given yet, until it was", async () => {
+    noon();
+    const planned = { name: "x", status: "unknown", administeredAt: known("2027") };
+    const { body } = await send(a, "post", IMMUNIZATIONS, planned).expect(201);
+    const one = `${IMMUNIZATIONS}/${body.id}`;
+    await send(a, "patch", one, { status: "completed" }).expect(400);
+    const given = { status: "completed", administeredAt: known("2026-06-10") };
+    await send(a, "patch", one, given).expect(200);
   });
 });
 

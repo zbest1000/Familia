@@ -17,6 +17,7 @@ import { requestMeta } from "../common/request-meta";
 
 import { NewImmunizationDto, UpdateImmunizationDto } from "./dto";
 import { ImmunizationsService } from "./immunizations.service";
+import { assertPermanent } from "./record-changes";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
@@ -78,8 +79,10 @@ export class ImmunizationsController {
   async remove(
     @CurrentUser() me: RequestUser,
     @Param("id", new ParseUUIDPipe()) id: string,
+    @Query("permanent") permanent: unknown,
     @Req() req: Request,
   ) {
+    assertPermanent(permanent);
     return this.immunizations.remove(id, {
       actorUserId: me.userId,
       clientIp: requestMeta(req).ipAddress,

@@ -16,6 +16,7 @@ import { AuthGuard, CurrentUser } from "../auth/auth.guard";
 import { requestMeta } from "../common/request-meta";
 
 import { NewVisitDto, UpdateVisitDto } from "./dto";
+import { assertPermanent } from "./record-changes";
 import { VisitsService } from "./visits.service";
 
 import type { RequestUser } from "../auth/auth.types";
@@ -78,8 +79,10 @@ export class VisitsController {
   async remove(
     @CurrentUser() me: RequestUser,
     @Param("id", new ParseUUIDPipe()) id: string,
+    @Query("permanent") permanent: unknown,
     @Req() req: Request,
   ) {
+    assertPermanent(permanent);
     return this.visits.remove(id, {
       actorUserId: me.userId,
       clientIp: requestMeta(req).ipAddress,

@@ -9,6 +9,7 @@ import { doseToSave } from "./dose";
 import { NewMedicationDto, UpdateMedicationDto } from "./dto";
 import { endWhenBack, endWhenOver, NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
@@ -16,6 +17,7 @@ import {
   type ReqMeta,
   writeRecordEntry,
 } from "./record-changes";
+import { checkMedicationDates } from "./record-dates";
 import { MEDICATION_SELECT, ORIGINALS, toMedication, withOriginals } from "./record-rows";
 import { toStoredDate } from "./stored-date";
 
@@ -53,6 +55,7 @@ export class MedicationsService {
     if (meta.actorUserId !== targetUserId) {
       throw new ForbiddenException("you can only add records to your own profile");
     }
+    checkMedicationDates(dto, Object.keys(dto));
     return this.db.run(meta.actorUserId, async (tx) => {
       const profileId = await ownProfileId(tx, targetUserId);
 
@@ -81,6 +84,7 @@ export class MedicationsService {
           notes: dto.notes ?? null,
           source: "manual",
           sensitivity: dto.sensitivity ?? "standard",
+          sensitivityChosen: dto.sensitivity !== undefined,
         },
       });
 
@@ -128,23 +132,24 @@ export class MedicationsService {
           prescriber: dto.prescriber,
           pharmacy: dto.pharmacy,
           reason: dto.reason,
-          sensitivity: sensitivityToSave(dto.sensitivity, existing.sensitivity),
           notes: dto.notes,
+          ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
       const [before, after] = [toMedication(existing), toMedication({ ...existing, ...data })];
+      const changed = changedFields(before, after);
+      checkMedicationDates(after, changed);
       const updated = await tx.medication.update({
         where: { id },
         select: MEDICATION_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, after) },
+        data: { ...data, ...keepOriginals(existing, before, changed) },
       });
 
-      const changedKeys = Object.keys(dto);
       await writeRecordEntry(
         this.audit,
         tx,
         "updated",
-        { kind: "medication", id, changedKeys },
+        { kind: "medication", id, changedKeys: changed },
         meta,
       );
 
@@ -170,6 +175,7 @@ export class MedicationsService {
 type Existing = {
   name: string;
   status: string;
+  startDate: Date | null;
   stopDate: Date | null;
   doseText: string | null;
   doseValue: number | null;
@@ -186,7 +192,8 @@ function outdatedBy(dto: UpdateMedicationDto, existing: Existing) {
   const outdatedEnd =
     ((newStatus === "active" || (newStatus === "paused" && wasOver)) &&
       endWhenBack(existing.stopDate)) ||
-    ((newStatus === "completed" || newStatus === "stopped") && endWhenOver(existing.stopDate));
+    ((newStatus === "completed" || newStatus === "stopped") &&
+      endWhenOver(existing.stopDate, existing.startDate));
   return {
     ...(dto.name !== undefined && dto.name !== existing.name && { ...NO_CODE, genericName: null }),
     ...(outdatedEnd && {

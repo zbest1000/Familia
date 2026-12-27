@@ -1,6 +1,13 @@
 import type { PartialDate, VisitTimePrecision } from "@familia/domain";
 
-const LENGTH: Record<VisitTimePrecision, number> = { year: 4, month: 7, day: 10, time: 10 };
+/** How much of "2019-06-14T09:00" is known. */
+export const KNOWN_LENGTH: Record<VisitTimePrecision, number> = {
+  ...{ year: 4, month: 7, day: 10, time: 10 },
+};
+
+/** Of "2019", "2019-06" or "2019-06-14", in UTC. */
+export const firstMoment = (known: string): Date =>
+  new Date(`${`${known}-01-01`.slice(0, 10)}T00:00:00.000Z`);
 
 /**
  * The two columns that hold a partly known date: the first moment of the year,
@@ -18,13 +25,12 @@ export function toStoredDate(date: PartialDate | undefined): {
 } {
   if (date === undefined) return { date, precision: undefined };
   if (date === null) return { date, precision: "day" };
-  const firstDay = `${date.value}-01-01`.slice(0, 10);
-  return { date: new Date(`${firstDay}T00:00:00.000Z`), precision: date.precision };
+  return { date: firstMoment(date.value), precision: date.precision };
 }
 
 /** As much of the date as is known: "2019", "2019-06" or "2019-06-14". */
 export function knownPart(date: Date, precision: string): string {
-  const length = LENGTH[precision as VisitTimePrecision];
+  const length = KNOWN_LENGTH[precision as VisitTimePrecision];
   if (length === undefined) throw new RangeError("unknown date precision");
   return date.toISOString().slice(0, length);
 }

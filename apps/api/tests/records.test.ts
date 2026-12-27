@@ -87,9 +87,9 @@ it("creates, reads, changes and removes a user's own records", async () => {
     // Another user cannot see the record, so it does not exist for them.
     await as(b, "get", one).expect(404);
     await as(b, "patch", one).send({ name: "Mine now" }).expect(404);
-    await as(b, "delete", one).expect(404);
+    await as(b, "delete", `${one}?permanent=true`).expect(404);
 
-    await as(a, "delete", one).expect(200);
+    await as(a, "delete", `${one}?permanent=true`).expect(200);
     expect(await ids()).toEqual([]);
   }
 });
@@ -371,7 +371,7 @@ it("puts no health content anywhere in the audit trail", async () => {
     await as(a, "patch", `${path}/${id}`)
       .send({ notes: secret, status: after, ...dates })
       .expect(200);
-    await as(a, "delete", `${path}/${id}`).expect(200);
+    await as(a, "delete", `${path}/${id}?permanent=true`).expect(200);
     const entries = await owner.auditEntry.findMany({
       where: { subjectId: id },
       orderBy: { createdAt: "asc" },

@@ -357,7 +357,7 @@ describe("requests from other sites", () => {
       .send({ name: "Added", status: "active" })
       .expect(403);
     await withCookie("patch", path, token).set(headers).send({ name: "Changed" }).expect(403);
-    await withCookie("delete", path, token).set(headers).expect(403);
+    await withCookie("delete", `${path}?permanent=true`, token).set(headers).expect(403);
     await withCookie("delete", "/web/auth/session", token).set(headers).expect(403);
 
     expect(await owner.condition.count()).toBe(count);
@@ -373,7 +373,7 @@ describe("requests from other sites", () => {
       .expect(201);
     const path = `/health/conditions/${body.id}`;
     await withCookie("patch", path, token).set(FROM_PAGE).send({ name: "Changed" }).expect(200);
-    await withCookie("delete", path, token).set(FROM_PAGE).expect(200);
+    await withCookie("delete", `${path}?permanent=true`, token).set(FROM_PAGE).expect(200);
   });
 
   it("asks a bearer request for neither", async () => {
@@ -384,7 +384,7 @@ describe("requests from other sites", () => {
       .expect(201);
     const path = `/health/conditions/${body.id}`;
     await send("patch", path).set("Authorization", auth).send({ name: "Changed" }).expect(200);
-    await send("delete", path).set("Authorization", auth).expect(200);
+    await send("delete", `${path}?permanent=true`).set("Authorization", auth).expect(200);
   });
 
   it("covers every route that changes something", async () => {

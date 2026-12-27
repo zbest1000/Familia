@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
-import { KINDS, sender, type TestUser } from "./support/records";
+import { FOR_GOOD, KINDS, sender, type TestUser } from "./support/records";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -105,11 +105,11 @@ describe.each(NEW_KINDS)("$path", ({ path, kind, name, least }) => {
     const { updatedAt } = changed.body;
     expect(changed.body).toEqual({ ...created.body, notes: "Something else", updatedAt });
 
-    expect((await send(a, "delete", one).expect(200)).body).toEqual({ ok: true });
+    expect((await send(a, "delete", one + FOR_GOOD).expect(200)).body).toEqual({ ok: true });
     expect((await send(a, "get", path).expect(200)).body).toEqual([]);
-    for (const method of ["get", "patch", "delete"] as const) {
-      await send(a, method, one, method === "patch" ? { notes: "x" } : undefined).expect(404);
-    }
+    await send(a, "get", one).expect(404);
+    await send(a, "patch", one, { notes: "x" }).expect(404);
+    await send(a, "delete", one + FOR_GOOD).expect(404);
 
     const entries = await owner.auditEntry.findMany({
       where: { subjectId: created.body.id },
@@ -132,13 +132,15 @@ describe.each(NEW_KINDS)("$path", ({ path, kind, name, least }) => {
     const said = new Set([
       ...["id", "userId", "profileId", "source", "createdAt", "updatedAt", ...Object.keys(needed)],
       // What has no "nothing": how much is known of an empty date, and three defaults.
-      ...["sensitivity", "verificationStatus", "setting"],
+      ...["sensitivity", "sensitivityChosen", "verificationStatus", "setting"],
     ]);
     const filled = Object.entries(row[0]?.row ?? {})
       .filter(([key, value]) => value !== null && !said.has(key) && !key.endsWith("Precision"))
       .map(([key]) => key);
     expect(filled).toEqual([]);
     expect(body.sensitivity).toBe("standard");
+    // The script may still look at it, because nobody asked the person.
+    expect(row[0]?.row.sensitivityChosen).toBe(false);
     if (path === ALLERGIES) expect(body.severity).toBeNull();
     if (path === VISITS) expect(body.setting).toBe("unknown");
 
@@ -178,9 +180,10 @@ describe.each(NEW_KINDS)("$path", ({ path, kind, name, least }) => {
     const nobody = `${path}/00000000-0000-4000-8000-000000000000`;
     for (const method of ["get", "patch", "delete"] as const) {
       const change = method === "patch" ? { notes: "Mine now" } : undefined;
-      const refused = await send(b, method, one, change).expect(404);
+      const query = method === "delete" ? FOR_GOOD : "";
+      const refused = await send(b, method, one + query, change).expect(404);
       // The same answer as for a record that does not exist.
-      const missing = await send(b, method, nobody, change).expect(404);
+      const missing = await send(b, method, nobody + query, change).expect(404);
       expect(refused.body).toEqual(missing.body);
     }
     expect((await send(b, "get", path).expect(200)).body).toEqual([]);
@@ -188,7 +191,7 @@ describe.each(NEW_KINDS)("$path", ({ path, kind, name, least }) => {
     // Sending the owner's ID adds it to the sender's own records.
     const own = await send(b, "post", path, { ...full, userId: a.userId }).expect(201);
     expect(own.body.userId).toBe(b.userId);
-    await send(b, "delete", `${path}/${own.body.id}`).expect(200);
+    await send(b, "delete", `${path}/${own.body.id}${FOR_GOOD}`).expect(200);
     expect((await send(a, "get", one).expect(200)).body.notes).toBe(full.notes);
   });
 
