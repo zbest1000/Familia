@@ -932,6 +932,8 @@ test.describe("a new version of a text", () => {
     await signUp(page, email);
     await page.goto("/checkin");
     await page.getByLabel("Pain").selectOption("1");
+    // Or a request of the page itself is the next one.
+    await page.waitForLoadState("networkidle");
     await control("older-text", email, { kind: "health_data" });
     await button(page, "Save check-in").click();
     await expect(page).toHaveURL(`${WEB}/setup/account?next=%2Fcheckin`);

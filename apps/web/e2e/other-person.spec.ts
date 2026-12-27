@@ -132,6 +132,8 @@ test("no kind of request reaches the other person's record", async ({ page, cont
     await context.addCookies(cookies);
     await page.goto(path);
     await expect(page.getByText("Loading…")).toHaveCount(0);
+    // Or a request of the page itself finds out before the one that is tried here.
+    await page.waitForLoadState("networkidle");
     const act = (await prepare()) as () => Promise<void>;
     await context.addCookies(bobs);
     await act();

@@ -274,7 +274,11 @@ for (const signedIn of [false, true]) {
   test(`a link of an old invite says that it has ended, signed ${signedIn ? "in" : "out"}`, async ({
     page,
   }) => {
-    if (signedIn) await signUp(page, "old-link@example.com");
+    if (signedIn) {
+      await signUp(page, "old-link@example.com");
+      // Its own requests come first.
+      await page.waitForLoadState("networkidle");
+    }
     const token = "zebra-token-of-an-old-invite";
     const asked: { url: string; headers: string }[] = [];
     page.on("request", (req) => {
