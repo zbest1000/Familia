@@ -491,6 +491,25 @@ test("what a source ruled out or didn't say is right in the list", async ({ page
   await expect(main(page)).not.toContainText("January 1");
 });
 
+test("a paused medicine and a condition in remission are among the current ones, and say so", async ({
+  page,
+}) => {
+  const email = "paused@example.com";
+  await signUp(page, email);
+  await imported(email, MEDICATIONS, { name: "Pausol", status: "paused" });
+  await imported(email, CONDITIONS, { name: "Quietitis", status: "in_remission" });
+  for (const [link, name, mark] of [
+    ["Current medications (1)", "Pausol", "paused"],
+    ["Current conditions (1)", "Quietitis", "in remission"],
+  ] as const) {
+    await page.goto("/home");
+    await main(page).getByRole("link", { name: link, exact: true }).click();
+    const item = group(page, "Now").getByRole("listitem").filter({ hasText: name });
+    await expect(item).toContainText(mark);
+    await expect(group(page, "Past")).toHaveCount(0);
+  }
+});
+
 test("the place of a sensitive record in a list says nothing about it", async ({ page }) => {
   const email = "place@example.com";
   await signUp(page, email);

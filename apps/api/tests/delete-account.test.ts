@@ -149,8 +149,7 @@ function fill(me: Person, ben: Person, cem: Person) {
       owner.consentRecord.create({
         data: { userId, kind: "family_name_age", version: "2026-12-27" },
       }),
-    Condition: () =>
-      owner.condition.create({ data: { ...mine, name: SECRET, status: "active" } }),
+    Condition: () => owner.condition.create({ data: { ...mine, name: SECRET, status: "active" } }),
     Medication: () =>
       owner.medication.create({ data: { ...mine, name: SECRET, status: "active" } }),
     Allergy: () =>
@@ -308,7 +307,11 @@ const document = async (me: Person, name: string): Promise<string> =>
 
 describe("deleting an account", () => {
   it("leaves nothing of the person, and leaves the others what is theirs", async () => {
-    const [ada, ben, cem] = [await newPerson("Ada"), await newPerson("Ben"), await newPerson("Cem")];
+    const [ada, ben, cem] = [
+      await newPerson("Ada"),
+      await newPerson("Ben"),
+      await newPerson("Cem"),
+    ];
     for (const add of Object.values(fill(ada, ben, cem))) await add();
     // Between two others, and only theirs.
     await owner.familyRelationship.create({
@@ -333,7 +336,9 @@ describe("deleting an account", () => {
     const after = await everything();
     const left = only(after, isHers);
     // The names of the files, until the sweep has deleted them.
-    const files = left.PendingUpload?.map((row) => (JSON.parse(row) as { storageKey: string }).storageKey);
+    const files = left.PendingUpload?.map(
+      (row) => (JSON.parse(row) as { storageKey: string }).storageKey,
+    );
     expect(files?.sort()).toEqual(
       ["read", "staged", "unfinished"].map((name) => `users/${ada.userId}/documents/${name}`),
     );
@@ -374,7 +379,9 @@ describe("deleting an account", () => {
     const notices = await owner.notice.findMany({ where: { userId: ben.userId } });
     expect(notices.map(({ kind }) => kind).sort()).toEqual(["family_closed", "now_creator"]);
     expect(
-      await owner.privateNote.findMany({ select: { userId: true, relatedUserId: true, notes: true } }),
+      await owner.privateNote.findMany({
+        select: { userId: true, relatedUserId: true, notes: true },
+      }),
     ).toEqual([{ userId: ben.userId, relatedUserId: null, notes: "Ben's own words" }]);
     expect(await owner.familyInvite.findMany({ select: { endedForUserIds: true } })).toEqual(
       expect.arrayContaining([{ endedForUserIds: [cem.userId] }]),
