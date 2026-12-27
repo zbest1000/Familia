@@ -206,7 +206,10 @@ function Opened({
         </Text>
       </div>
       {mine ? (
-        <Card role="status" className="mt-4 flex flex-col items-start gap-3">
+        <Card
+          role="status"
+          className="mt-4 flex flex-col items-start gap-3 break-words [&>*]:max-w-full"
+        >
           <Text>{t("en", "join.sameName", { name, creator: creatorFirstName })}</Text>
           <NewPageLink href={`/family/${mine.id}`} className={MAIN_LINK}>
             {t("en", "join.openFamily")}
