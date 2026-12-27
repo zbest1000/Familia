@@ -1,11 +1,12 @@
 import { t } from "@familia/copy";
 import { color, radius, space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
-import { signOutAndTell } from "../lib/sign-out";
 import { openWebsite, SUPPORT_EMAIL, writeToSupport } from "../lib/website";
+
+import { SignOutButton } from "./SignOutButton";
 
 import type { AccountState } from "../lib/account";
 
@@ -65,8 +66,8 @@ export function AccountUnknownScreen({ why, check }: { why: string; check: Check
       title={t("en", "nav.home")}
       texts={[why]}
       checkLabel={t("en", "page.tryAgain")}
-      // Why it failed again is above already.
-      check={() => check().then(() => null)}
+      // Why is above already.
+      check={async () => ((await check()) ? t("en", "phone.stillFailed") : null)}
     />
   );
 }
@@ -87,16 +88,24 @@ function Screen({
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
 
+  // It takes the place of what was there, which a screen reader doesn't notice.
+  useEffect(() => AccessibilityInfo.announceForAccessibility(title), [title]);
+
   async function onCheck() {
     setBusy(true);
     setAnswer(null);
-    setAnswer(await check());
+    const words = await check();
+    setAnswer(words);
     setBusy(false);
+    // Also if it is the same as before.
+    if (words) AccessibilityInfo.announceForAccessibility(words);
   }
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.container}>
-      <Text variant="h1">{title}</Text>
+      <View accessible accessibilityRole="header">
+        <Text variant="h1">{title}</Text>
+      </View>
       {texts.map((text) => (
         <Text key={text} style={{ marginTop: space.s3 }}>
           {text}
@@ -105,25 +114,15 @@ function Screen({
       {children}
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ busy }}
+        accessibilityState={{ busy, disabled: busy }}
         disabled={busy}
         onPress={() => void onCheck()}
         style={[styles.link, { marginTop: space.s4 }, busy && styles.busy]}
       >
-        <Text style={styles.linkText}>{checkLabel}</Text>
+        <Text style={styles.linkText}>{busy ? t("en", "action.checking") : checkLabel}</Text>
       </Pressable>
-      {answer ? (
-        <View accessibilityRole="alert">
-          <Text emphasis="secondary">{answer}</Text>
-        </View>
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => void signOutAndTell()}
-        style={styles.link}
-      >
-        <Text style={styles.linkText}>{t("en", "action.signOut")}</Text>
-      </Pressable>
+      {answer ? <Text emphasis="secondary">{answer}</Text> : null}
+      <SignOutButton />
     </ScrollView>
   );
 }

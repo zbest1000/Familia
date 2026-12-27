@@ -1,3 +1,4 @@
+import { t } from "@familia/copy";
 import { color } from "@familia/tokens";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useEffect, useState } from "react";
@@ -65,7 +66,7 @@ function Loading() {
         backgroundColor: color.light.surface0,
       }}
     >
-      <ActivityIndicator />
+      <ActivityIndicator accessibilityLabel={t("en", "state.loading")} />
     </View>
   );
 }

@@ -82,7 +82,7 @@ export function SignInScreen() {
       }
       await finish(res);
     } catch (err) {
-      Alert.alert(t("en", "auth.signin.title"), await whyRefused(err, email));
+      Alert.alert(t("en", "auth.signin.title"), await whyRefused(err));
     } finally {
       setBusy(false);
     }

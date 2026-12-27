@@ -1,7 +1,7 @@
 // What someone gets on the phone in each state of their account, with the real session
 // code on a pretend phone and API.
 
-import { Alert, AppState, Linking } from "react-native";
+import { AccessibilityInfo, Alert, AppState, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -55,6 +55,7 @@ let hear: (state: string) => void;
 const stopHearing = vi.fn();
 const said = vi.spyOn(Alert, "alert");
 const open = vi.spyOn(Linking, "openURL");
+const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
 
 const json = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -76,8 +77,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
     got.push(`${request.method} ${path}`);
-    // Not a TypeError, which would be tried again after a while.
-    if (offline) return json(429, {});
+    if (offline) throw new TypeError("Network request failed");
     if (path === "/users/me") {
       const instead = nextMe;
       nextMe = undefined;
@@ -94,7 +94,9 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+/** Without a connection, a request is tried twice more, for about a second. */
+const settle = () => wait(offline ? 1500 : 20);
 async function start(): Promise<void> {
   await act(async () => {
     shown = create(<RootNavigator />, CONCURRENT);
@@ -167,7 +169,7 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
     offline = true;
     await press("Check again");
     expect(words()).toContain(title);
-    expect(words()).toContain("Try again in 60 seconds.");
+    expect(words()).toContain("We couldn't check your account.");
     offline = false;
     state = "ready";
     await press("Check again");
@@ -266,15 +268,65 @@ it("coming back changes nothing for a finished account, also without a connectio
   await comeBack();
   expect(words()).toContain("Levothyroxine");
   // Only the question about the account: the screens were not opened again.
-  expect(got.slice(before)).toEqual(["GET /users/me", "GET /users/me"]);
+  expect(new Set(got.slice(before))).toEqual(new Set(["GET /users/me"]));
 });
 
-it("says so when the account can't be asked for at the start", async () => {
+it("says so when the account can't be asked for at the start, and each time after", async () => {
   offline = true;
   await start();
-  expect(words()).toContain("Try again in 60 seconds.");
+  expect(words()).toContain("We couldn't check your account.");
   expect(button("Sign out")).toBeTruthy();
+  for (const _ of [1, 2]) {
+    announced.mockClear();
+    await press("Try again");
+    expect(words()).toContain("We tried again, and it didn't work.");
+    expect(announced.mock.calls).toEqual([["We tried again, and it didn't work."]]);
+  }
   offline = false;
   await press("Try again");
   expect(words()).toContain("Levothyroxine");
+});
+
+it("a screen reader hears what took the place of the tabs, and finds its title", async () => {
+  await start();
+  expect(announced).not.toHaveBeenCalled();
+  const titleOf = () =>
+    shown.root.findByProps({ accessibilityRole: "header" }).findByType("Text" as never).props
+      .children as string;
+  state = "needs_consent";
+  await comeBack();
+  expect(titleOf()).toBe(FINISH);
+  state = "restricted";
+  await comeBack();
+  expect(titleOf()).toBe("You can't use this account right now");
+  expect(announced.mock.calls).toEqual([[FINISH], ["You can't use this account right now"]]);
+});
+
+it("coming back to the front shares a check that is running, unless the app was away", async () => {
+  state = "needs_details";
+  await start();
+  const asked = () => got.filter((request) => request === "GET /users/me").length;
+  const never = () => new Promise<Response>(() => {});
+  const before = asked();
+  nextMe = never;
+  await act(async () => {
+    hear("inactive");
+    hear("active");
+    hear("inactive");
+    hear("active");
+  });
+  await settle();
+  expect(asked()).toBe(before + 1);
+  // They may have finished on the website since that question.
+  state = "ready";
+  await comeBack();
+  expect(asked()).toBeGreaterThan(before + 1);
+  expect(words()).toContain("Levothyroxine");
+});
+
+it("the spinner has a name", async () => {
+  nextMe = () => new Promise<Response>(() => {});
+  await start();
+  const spinner = shown.root.findByType("ActivityIndicator" as never);
+  expect(spinner.props.accessibilityLabel).toBe("Loading…");
 });

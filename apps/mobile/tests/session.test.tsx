@@ -8,13 +8,21 @@ import type * as Session from "../src/lib/api";
 const store = vi.hoisted(() => ({
   kept: new Map<string, string>(),
   broken: false,
+  /** How long it takes to write, in milliseconds. */
+  slow: 0,
 }));
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const check = () => {
   if (store.broken) throw new Error("the key store can't be read");
 };
 vi.mock("expo-secure-store", () => ({
   getItemAsync: async (key: string) => (check(), store.kept.get(key) ?? null),
-  setItemAsync: async (key: string, value: string) => (check(), void store.kept.set(key, value)),
+  setItemAsync: async (key: string, value: string) => {
+    check();
+    await wait(store.slow);
+    store.kept.set(key, value);
+  },
+  // Faster, so that it would overtake a write.
   deleteItemAsync: async (key: string) => (check(), void store.kept.delete(key)),
 }));
 vi.mock("expo-constants", () => ({
@@ -39,6 +47,7 @@ const json = (status: number, body: object = {}) =>
 beforeEach(async () => {
   got = [];
   store.broken = false;
+  store.slow = 0;
   store.kept = new Map([
     ["familia.accessToken", "old"],
     ["familia.refreshToken", "refresh"],
@@ -75,7 +84,7 @@ describe("signing out", () => {
     await session.signOut();
     expect(got).toEqual([
       "DELETE /auth/signout Bearer old",
-      "POST /auth/refresh Bearer old",
+      "POST /auth/refresh",
       "DELETE /auth/signout Bearer new",
     ]);
     expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
@@ -127,57 +136,187 @@ describe("signing out", () => {
   });
 });
 
-describe("asking who is signed in", () => {
-  const renewed = { accessToken: "new", refreshToken: "refresh-2", accessTtlSeconds: 900 };
-  const tooOld = (path: string, token: string | null) => {
-    if (path === "/auth/refresh") return json(200, renewed);
-    return token === "Bearer new" ? json(200, { accountState: "ready" }) : json(401);
+/** An API where a refresh token works once, and each renewal ends the session before. */
+function rotatingApi() {
+  const live = new Map([["refresh", "current"]]); // refresh token: access token
+  let made = 0;
+  const api = {
+    live,
+    /** Takes the place of the next renewal's answer, which has worked at the API. */
+    beforeRenewalAnswers: undefined as (() => Promise<void>) | undefined,
+    renewals: () => got.filter((request) => request.includes("/auth/refresh")).length,
   };
-  const renewals = () => got.filter((request) => request.includes("/auth/refresh"));
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    const token = request.headers.get("Authorization")?.replace("Bearer ", "") ?? "";
+    got.push(`${request.method} ${path} ${token}`.trim());
+    if (path === "/auth/refresh") {
+      const { refreshToken } = (await request.json()) as { refreshToken: string };
+      if (!live.delete(refreshToken)) return json(401);
+      made++;
+      const tokens = { accessToken: `access-${made}`, refreshToken: `refresh-${made}` };
+      live.set(tokens.refreshToken, tokens.accessToken);
+      await api.beforeRenewalAnswers?.();
+      return json(200, { ...tokens, accessTtlSeconds: 900 });
+    }
+    // "old" belongs to a session too, but its time is over.
+    const [found] = [...live].filter(([, access]) => access === token);
+    if (!found) return json(401);
+    if (path !== "/auth/signout") return json(200, { accountState: "ready", path });
+    live.delete(found[0]);
+    return new Response(null, { status: 204 });
+  });
+  return api;
+}
 
-  it("renews a token that is too old, once, and keeps the new ones", async () => {
-    answer(tooOld);
+describe("an access token that is too old", () => {
+  it("is renewed once for requests at the same moment, and each is sent again", async () => {
+    const api = rotatingApi();
     await session.bootstrapSession();
-    const answers = await Promise.all([session.whoIsSignedIn(), session.whoIsSignedIn()]);
-    expect(answers).toEqual([{ accountState: "ready" }, { accountState: "ready" }]);
-    expect(renewals()).toHaveLength(1);
-    expect(store.kept.get("familia.accessToken")).toBe("new");
-    expect(store.kept.get("familia.refreshToken")).toBe("refresh-2");
+    const answers = await Promise.all([
+      session.whoIsSignedIn(),
+      session.api.listMedications(),
+      session.api.submitCheckIn({ pain: 3, symptoms: [] }),
+    ]);
+    expect(answers).toHaveLength(3);
+    expect(api.renewals()).toBe(1);
+    expect(got.filter((request) => request.endsWith("access-1"))).toHaveLength(3);
+    await vi.waitFor(() => expect(store.kept.get("familia.refreshToken")).toBe("refresh-1"));
+    expect(store.kept.get("familia.accessToken")).toBe("access-1");
     expect(store.kept.get("familia.userId")).toBe("ada");
   });
 
-  it("signs out here when the session has ended, and not when the API can't be reached", async () => {
+  it("signs out here only if the API refuses to renew it", async () => {
     await session.bootstrapSession();
-    answer((path) => (path === "/auth/refresh" ? json(429) : json(401)));
-    await expect(session.whoIsSignedIn()).rejects.toThrow();
-    expect(session.getAccessToken()).toBe("old");
+    const heard = vi.fn();
+    session.onAuthChange(heard);
+    for (const failure of [429, 500]) {
+      answer((path) => (path === "/auth/refresh" ? json(failure) : json(401)));
+      await expect(session.api.submitCheckIn({ symptoms: [] })).rejects.toThrow();
+    }
+    // Renewed, but refused all the same.
+    const tokens = { accessToken: "new", refreshToken: "refresh-2", accessTtlSeconds: 900 };
+    answer((path) => (path === "/auth/refresh" ? json(200, tokens) : json(401)));
+    await expect(session.api.listMedications()).rejects.toThrow();
+    expect(heard).not.toHaveBeenCalled();
+    expect(session.getAccessToken()).toBe("new");
+
     answer(() => json(401));
     expect(await session.whoIsSignedIn()).toBeNull();
-    expect(session.getAccessToken()).toBeNull();
+    expect(heard.mock.calls).toEqual([[null]]);
+    await vi.waitFor(() => expect([...store.kept.keys()]).toEqual(["familia.deviceId"]));
   });
 
-  it("ends the renewed session when they sign out meanwhile", async () => {
-    let renew = () => {};
-    const renewing = new Promise<void>((resolve) => (renew = resolve));
-    answer(async (path, token) => {
-      if (path === "/auth/refresh") await renewing;
-      return path === "/auth/signout" && token === "Bearer new"
-        ? new Response(null, { status: 204 })
-        : tooOld(path, token);
-    });
+  it.each(["the request", "the renewal"])(
+    "a late refusal of %s doesn't end the next person's session",
+    async (late) => {
+      await session.bootstrapSession();
+      let refuse = () => {};
+      const refused = new Promise<void>((resolve) => (refuse = resolve));
+      const isLate = (path: string) =>
+        path === (late === "the request" ? "/users/me" : "/auth/refresh");
+      answer(async (path) => {
+        if (path === "/auth/signout") return new Response(null, { status: 204 });
+        if (isLate(path)) await refused;
+        return json(401);
+      });
+      const asking = session.whoIsSignedIn().catch(() => undefined);
+      await vi.waitFor(() =>
+        expect(got.some((request) => isLate(request.split(" ")[1] ?? ""))).toBe(true),
+      );
+      await session.setSession({ userId: "ben", accessToken: "ben-1", refreshToken: "ben-2" });
+      const before = got.length;
+      refuse();
+      await asking;
+      await wait(5);
+      expect(session.getAccessToken()).toBe("ben-1");
+      expect(store.kept.get("familia.refreshToken")).toBe("ben-2");
+      expect(got.slice(before)).toEqual([]);
+    },
+  );
+});
+
+describe("signing out while a token is renewed", () => {
+  const nothingLeft = async (api: ReturnType<typeof rotatingApi>) => {
+    await wait(60);
+    expect(session.getAccessToken()).toBeNull();
+    expect([...api.live]).toEqual([]);
+    expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
+  };
+
+  it("before the request is refused: nothing else renews", async () => {
+    const api = rotatingApi();
     await session.bootstrapSession();
     const asking = session.whoIsSignedIn();
-    await vi.waitFor(() => expect(renewals()).toHaveLength(1));
     const signingOut = session.signOut();
-    // Time enough to send something with the old token.
-    await new Promise<void>((resolve) => setTimeout(resolve, 20));
-    renew();
     expect(await signingOut).toBe(true);
-    await asking.catch(() => undefined);
-    expect(renewals()).toHaveLength(1);
-    expect(got).toContain("DELETE /auth/signout Bearer new");
+    expect(await asking).toBeNull();
+    expect(api.renewals()).toBe(1);
+    await nothingLeft(api);
+  });
+
+  it("while it is renewed: ends the renewed session, and stores nothing of it", async () => {
+    const api = rotatingApi();
+    let go = () => {};
+    const waiting = new Promise<void>((resolve) => (go = resolve));
+    api.beforeRenewalAnswers = () => waiting;
+    await session.bootstrapSession();
+    const asking = session.whoIsSignedIn().catch(() => null);
+    await vi.waitFor(() => expect(api.renewals()).toBe(1));
+    const signingOut = session.signOut();
+    await wait(20);
+    go();
+    expect(await signingOut).toBe(true);
+    await asking;
+    expect(api.renewals()).toBe(1);
+    expect(got).not.toContain("GET /users/me access-1");
+    await nothingLeft(api);
+  });
+
+  it("stores nothing of a renewal that ends after they are signed out", async () => {
+    let go = () => {};
+    const waiting = new Promise<void>((resolve) => (go = resolve));
+    const tokens = { accessToken: "new", refreshToken: "refresh-2", accessTtlSeconds: 900 };
+    answer(async (path) => {
+      if (path === "/auth/refresh") return waiting.then(() => json(200, tokens));
+      return json(path === "/auth/signout" ? 403 : 401);
+    });
+    await session.bootstrapSession();
+    const asking = session.whoIsSignedIn().catch(() => null);
+    await vi.waitFor(() => expect(got).toContain("POST /auth/refresh"));
+    expect(await session.signOut()).toBe(false);
+    go();
+    await asking;
+    await wait(20);
     expect(session.getAccessToken()).toBeNull();
     expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
+  });
+
+  it("while the new tokens are stored slowly: they are removed again", async () => {
+    const api = rotatingApi();
+    store.slow = 15;
+    await session.bootstrapSession();
+    await session.whoIsSignedIn();
+    expect(await session.signOut()).toBe(true);
+    await nothingLeft(api);
+  });
+
+  it("twice: ends it once", async () => {
+    const api = rotatingApi();
+    await session.bootstrapSession();
+    expect(await Promise.all([session.signOut(), session.signOut()])).toEqual([true, true]);
+    expect(got.filter((request) => request.startsWith("DELETE"))).toHaveLength(2);
+    await nothingLeft(api);
+  });
+
+  it("doesn't say that the API knows if the answer to a renewal was lost", async () => {
+    const api = rotatingApi();
+    api.beforeRenewalAnswers = () => Promise.reject(new TypeError("Network request failed"));
+    await session.bootstrapSession();
+    await session.api.submitCheckIn({ symptoms: [] }).catch(() => undefined);
+    expect(api.live.size).toBe(1); // a session that this phone has no tokens for
+    expect(await session.signOut()).toBe(false);
+    expect(session.getAccessToken()).toBeNull();
   });
 });
 
@@ -187,6 +326,7 @@ describe("starting", () => {
     await act(async () => {
       shown = create(<RootNavigator />);
     });
+    await act(() => wait(20));
     return JSON.stringify(shown?.toJSON());
   };
 
