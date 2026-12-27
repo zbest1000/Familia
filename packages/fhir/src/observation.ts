@@ -9,7 +9,7 @@ import {
   reasonConcept,
   sensitivityOf,
 } from "./answers.js";
-import { fromPartialDate, fromTimestamp, toPartialDate } from "./dates.js";
+import { fromPartialDate, fromAnswerDate, toPartialDate } from "./dates.js";
 import {
   DATA_ABSENT_REASON_CODES,
   SNOMED,
@@ -22,13 +22,14 @@ import {
   toMeta,
   unknownValue,
 } from "./elements.js";
-import { UNIT_NAMES } from "./strict.js";
+import { contradictsSmoking, isLocal, isPlainCoding } from "./other-codes.js";
+import { UNIT_NAMES, toName } from "./strict.js";
 import { tidy } from "./tidy.js";
 
 import type { AnswerInput, Answered, ImportedAnswer } from "./answers.js";
 import type { PatientRef } from "./elements.js";
 import type { NoValue, Smoking } from "@familia/domain";
-import type { CodeableConcept, Observation, ObservationComponent, Quantity } from "fhir/r4";
+import type { CodeableConcept, Coding, Observation, ObservationComponent, Quantity } from "fhir/r4";
 
 const LOINC = "http://loinc.org";
 export const UCUM = "http://unitsofmeasure.org";
@@ -110,7 +111,7 @@ function build({ answers, at }: AnswerInput, ref: PatientRef): Observation {
     subject: patient,
     // Nobody measured or checked it: the person said it.
     performer: [patient],
-    effectiveDateTime: at ? fromTimestamp(at) : undefined,
+    effectiveDateTime: at ? fromAnswerDate(at) : undefined,
     _effectiveDateTime: at ? undefined : unknownValue(),
     ...toValue(answers),
   });
@@ -157,8 +158,8 @@ function toQuantity(key: MeasuredKey, typed: { value: number; unit: string }): Q
 
 /** Published names of the codes above, and usual words for them. */
 const CODE_NAMES: Record<MeasuredKey, readonly string[]> = {
-  heightCm: ["body height", "height"],
-  weightKg: ["body weight", "weight"],
+  heightCm: ["body height", "body height measured", "height"],
+  weightKg: ["body weight", "body weight measured", "weight"],
   smoking: ["tobacco smoking status", "tobacco smoking status nhis", "smoking status"],
 };
 const SMOKING_NAMES: Record<Smoking["status"], readonly string[]> = {
@@ -198,12 +199,32 @@ function namesFor(key: MeasuredKey, resource: Observation) {
   } as Record<string, readonly string[] | undefined>;
 }
 
+/** Whether a second code asks the same. */
+function isSameQuestion(coding: Coding, key: MeasuredKey): boolean {
+  const { display } = coding;
+  const isNamed =
+    display !== undefined && toCode(CODE_NAMES, key, "HealthAnswers").includes(toName(display));
+  return isPlainCoding(coding) && (isNamed || (isLocal(coding) && display === undefined));
+}
+
+/** Whether a second code says the same, or is a local one that doesn't contradict it. */
+function isSameStatus(coding: Coding, status: Smoking["status"]): boolean {
+  const { system, code, display } = coding;
+  if (!isPlainCoding(coding) || contradictsSmoking(display, status)) return false;
+  if (isLocal(coding)) return true;
+  if (system === SNOMED) return fromCode(SMOKING_FROM_CODE, code) === status;
+  const names = toCode(SMOKING_NAMES, status, "smoking.status");
+  return display !== undefined && names.includes(toName(display));
+}
+
 export function fromFhirObservation(source: Observation): ImportedAnswer {
   assertResourceType(source, "Observation");
   const { resource, wrong } = tidy(source);
-  const loinc = codeIn(resource.code, LOINC);
-  const key = (Object.keys(KINDS) as MeasuredKey[]).find(
-    (k) => toCode(KINDS, k, "HealthAnswers").loinc === loinc,
+  // It can be the second code: "Body height --lying" and then "Body height".
+  const key = (Object.keys(KINDS) as MeasuredKey[]).find((k) =>
+    resource.code?.coding?.some(
+      ({ system, code }) => system === LOINC && code === toCode(KINDS, k, "HealthAnswers").loinc,
+    ),
   );
   const value = key && (key === "smoking" ? readSmoking(resource) : readQuantity(key, resource));
   return importAnswer({
@@ -223,10 +244,20 @@ export function fromFhirObservation(source: Observation): ImportedAnswer {
     harmless: {
       fields: ["category"],
       names: key ? namesFor(key, resource) : {},
-      // "Smokes daily" is kept as "smokes".
-      isMoreExact: (path, code) =>
-        /^valueCodeableConcept\.coding\[\d+\]\.code$/.test(path) &&
-        fromCode(SMOKING_FROM_CODE, String(code)) !== undefined,
+      isFine: (path, value) => {
+        const status = fromCode(SMOKING_FROM_CODE, codeIn(resource.valueCodeableConcept, SNOMED));
+        // "Smokes daily" is kept as "smokes".
+        if (/^valueCodeableConcept\.coding\[\d+\]\.code$/.test(path)) {
+          return fromCode(SMOKING_FROM_CODE, String(value)) === status;
+        }
+        const [, concept] = /^(\w+)\.coding\[\d+\]$/.exec(path) ?? [];
+        if (concept === "code") return key !== undefined && isSameQuestion(value as Coding, key);
+        return (
+          concept === "valueCodeableConcept" &&
+          status !== undefined &&
+          isSameStatus(value as Coding, status)
+        );
+      },
     },
   });
 }

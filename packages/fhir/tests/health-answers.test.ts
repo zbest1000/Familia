@@ -47,7 +47,7 @@ describe.each(["us", "international"] as const)("every answer, %s", (region) => 
     const back = fromFhirHealthAnswer(JSON.parse(JSON.stringify(resource)));
     expect(back).toEqual({
       answers: asInput(answers),
-      at,
+      at: Object.values(answers).flatMap((answer) => ("at" in answer ? [answer.at] : []))[0],
       subjectReference: `Patient/${fx.PATIENT_ID}`,
       losses: [],
     });
@@ -165,7 +165,6 @@ describe("reading what others wrote", () => {
   it("takes no value that we could not have", () => {
     for (const valueQuantity of [
       { ...height.valueQuantity, value: 900 },
-      { ...height.valueQuantity, value: 180.123 },
       { ...height.valueQuantity, code: "m" },
       { ...height.valueQuantity, comparator: "<" as const },
       { value: 180 },
@@ -218,7 +217,7 @@ describe("reading what others wrote", () => {
     expect(fromFhirHealthAnswer({ ...height, code: { text: "Body height" } }).answers).toEqual({});
   });
 
-  it("says when there is no full date", () => {
+  it("says when there is no date that has at least a day", () => {
     const { effectiveDateTime: _date, ...undated } = height;
     for (const resource of [undated, { ...height, effectiveDateTime: "2024-05" }]) {
       const back = fromFhirHealthAnswer(resource);

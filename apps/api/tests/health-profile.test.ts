@@ -230,14 +230,15 @@ describe("answers from an import", () => {
   const take = (...from: ImportedAnswer[]) =>
     app.get(HealthProfileService).importAnswers(from, { userId: me.userId, clientIp: null });
   const smoking = async () => (await read()).answers.smoking;
+  const late = (key: string, reason: string) => ({ saved: [], skipped: [{ key, reason }] });
 
   it("keep their own date, and never replace a newer one, in any order", async () => {
     expect(await take({ answers: never, at: old })).toEqual({ saved: ["smoking"], skipped: [] });
     expect(await smoking()).toEqual({ ...never.smoking, at: old });
     await take({ answers: declined, at: newer }, { answers: never, at: old });
     expect(await smoking()).toEqual({ state: "declined", at: newer });
-    expect(await take({ answers: never, at: old })).toEqual({ saved: [], skipped: ["smoking"] });
-    expect(await take({ answers: never, at: newer })).toEqual({ saved: [], skipped: ["smoking"] });
+    expect(await take({ answers: never, at: old })).toEqual(late("smoking", "older"));
+    expect(await take({ answers: never, at: newer })).toEqual(late("smoking", "older"));
     // What the person says today is newer.
     await answer({ smoking: { state: "unknown" } }).expect(200);
     await take({ answers: never, at: newer });
@@ -250,16 +251,59 @@ describe("answers from an import", () => {
     expect(await smoking()).toMatchObject({ state: "declined" });
   });
 
-  it("are never newer than now, and need a date", async () => {
-    const before = Date.now();
-    await take({ answers: never, at: "2999-01-01T00:00:00Z" });
-    const { at } = await smoking();
-    expect(Date.parse(at)).toBeGreaterThanOrEqual(before);
-    expect(Date.parse(at)).toBeLessThanOrEqual(Date.now());
-    await take({ answers: declined, at: "not a date" });
-    expect(await smoking()).toEqual({ ...never.smoking, at });
-    const undated = { answers: { hadCancer: { state: "unknown" } }, at: null } as const;
-    expect(await take(undated)).toEqual({ saved: [], skipped: ["hadCancer"] });
+  it("are left out and named if they have no date, or one that has not been", async () => {
+    await answer(never).expect(200);
+    const before = await smoking();
+    const inAMinute = new Date(Date.now() + 60_000).toISOString();
+    const inTwoDays = new Date(Date.now() + 48 * 3_600_000).toISOString().slice(0, 10);
+    for (const at of ["2999-01-01T00:00:00Z", inAMinute, inTwoDays]) {
+      expect(await take({ answers: declined, at })).toEqual(late("smoking", "future"));
+    }
+    for (const at of [null, "not a date", "1", "2020-02-30", "2020-1-1", "2020-05", "2020"]) {
+      expect(await take({ answers: declined, at })).toEqual(late("smoking", "no_date"));
+    }
+    expect(await smoking()).toEqual(before);
+  });
+
+  it("keep a day as a day, and lose to what was typed on that day anywhere", async () => {
+    await take({ answers: never, at: "2020-05-04" });
+    expect(await smoking()).toEqual({ ...never.smoking, at: "2020-05-04" });
+    for (const at of ["2020-05-03", "2020-05-04"]) {
+      expect(await take({ answers: declined, at })).toEqual(late("smoking", "older"));
+    }
+    await take({ answers: declined, at: "2020-05-05" });
+    expect(await smoking()).toEqual({ state: "declined", at: "2020-05-05" });
+
+    await answer(never).expect(200);
+    const typedAt = Date.parse((await smoking()).at);
+    // Where it is already tomorrow, that day can be the same.
+    for (const hours of [0, 10]) {
+      const at = new Date(typedAt + hours * 3_600_000).toISOString().slice(0, 10);
+      const { saved } = await take({ answers: declined, at });
+      expect(saved).toEqual([]);
+    }
+    expect(await smoking()).toMatchObject({ state: "answered" });
+  });
+
+  it("compare a day with a time by when the day began and ended anywhere", async () => {
+    const from = "2020-05-04T12:00:00.000Z";
+    await take({ answers: never, at: from });
+    expect((await take({ answers: declined, at: "2020-05-05" })).saved).toEqual([]);
+    expect((await take({ answers: declined, at: "2020-05-06" })).saved).toEqual(["smoking"]);
+    expect((await take({ answers: never, at: "2020-05-07T11:00:00Z" })).saved).toEqual([]);
+    expect((await take({ answers: never, at: "2020-05-07T13:00:00Z" })).saved).toHaveLength(1);
+  });
+
+  it("keep the decimals that they come with, which nobody can type", async () => {
+    const answers = { heightCm: typed(111.506, "cm"), weightKg: typed(44.123456, "lb") } as never;
+    await answer(answers).expect(400);
+    const inRange = { ...(answers as object), weightKg: typed(144.123456, "lb") } as never;
+    expect((await take({ answers: inRange, at: "1999-07-02" })).skipped).toEqual([]);
+    expect((await read()).answers).toEqual({
+      heightCm: { ...typed(111.506, "cm"), value: 111.506, at: "1999-07-02" },
+      weightKg: { ...typed(144.123456, "lb"), value: 65.37, at: "1999-07-02" },
+    });
+    await expect(take({ answers, at: old })).rejects.toThrow(); // too light
   });
 
   it("don't contradict a record, and leave the others of the import alone", async () => {
@@ -268,7 +312,7 @@ describe("answers from an import", () => {
     const answers = { ...never, noAllergies: answered(true) } as HealthAnswersInput;
     expect(await take({ answers, at: old })).toEqual({
       saved: ["smoking"],
-      skipped: ["noAllergies"],
+      skipped: [{ key: "noAllergies", reason: "has_records" }],
     });
     const wrong = { smoking: answered({ status: "zebra" }) } as never;
     await expect(take({ answers: wrong, at: old })).rejects.toThrow();
@@ -554,21 +598,34 @@ describe("family history", () => {
     // What is remembered is the number, and nothing of what it was for.
     const { profileId } = me;
     const row = await owner.healthProfile.findUniqueOrThrow({ where: { profileId } });
-    expect(row).toMatchObject({ usedDrafts: [body.draftId], answers: {}, endedAnswers: [] });
+    expect(row).toMatchObject({ answers: {}, endedAnswers: [] });
+    expect(row.usedDrafts).toEqual([body.draftId, expect.stringMatching(/^[0-9a-f-]{36}$/)]);
     expect(JSON.stringify(await read())).not.toContain(body.draftId);
   });
 
-  it("remembers a number for other answers too, so that one says nothing", async () => {
-    const drafts = async () => {
+  it("remembers one number for each change in the audit trail, whatever it was", async () => {
+    const isEven = async () => {
       const { profileId } = me;
-      return (await owner.healthProfile.findUniqueOrThrow({ where: { profileId } })).usedDrafts;
+      const row = await owner.healthProfile.findUniqueOrThrow({ where: { profileId } });
+      const changes = (await entries()).filter((e) => e.eventType === "record.updated");
+      expect(row.usedDrafts).toHaveLength(changes.length);
+      expect(new Set(row.usedDrafts).size).toBe(changes.length);
+      return changes.length;
     };
+    const { id } = (await send(me, "post", FAMILY, entry).expect(201)).body; // no draftId
+    expect(await isEven()).toBe(1);
+    await send(me, "post", FAMILY, { ...entry, draftId: randomUUID() }).expect(201);
+    expect(await isEven()).toBe(2);
+    await send(me, "patch", `${FAMILY}/${id}`, { ageAtDiagnosis: 41 }).expect(200);
+    await send(me, "patch", `${FAMILY}/${id}`, { ageAtDiagnosis: 41 }).expect(200);
+    expect(await isEven()).toBe(3);
+    await send(me, "delete", `${FAMILY}/${id}`).expect(200);
+    expect(await isEven()).toBe(4);
     await answer({ smoking: { state: "unknown" } }).expect(200);
-    expect(await drafts()).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
-    await answer({ smoking: { state: "declined" } }).expect(200);
-    expect(await drafts()).toHaveLength(2);
+    await answer({ sexAtBirth: { state: "unknown" } }).expect(200);
+    await save({ clear: ["smoking", "sexAtBirth"] }).expect(200);
     await save({ seen: 1 }).expect(200);
-    expect(await drafts()).toHaveLength(2);
+    expect(await isEven()).toBe(7);
   });
 
   it("stands beside 'I don't know' about the others", async () => {

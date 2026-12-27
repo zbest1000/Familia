@@ -9,15 +9,15 @@ export type Harmless = {
   fields: readonly string[];
   /** Other words for what we keep, in lower case. By the path of the concept or the unit. */
   names?: Readonly<Record<string, readonly string[] | undefined>>;
-  /** Values that are only more exact than what we keep. */
-  isMoreExact?: (path: string, value: unknown) => boolean;
+  /** Values that change nothing, such as one that is only more exact than what we keep. */
+  isFine?: (path: string, value: unknown) => boolean;
 };
 
 /** Turns each loss that is not known to be harmless into one that needs a review. */
 export function reviewOthers(
   losses: MappingLoss[],
   resource: { resourceType: string },
-  { fields, names = {}, isMoreExact = () => false }: Harmless,
+  { fields, names = {}, isFine = () => false }: Harmless,
 ): void {
   const known = new Map(Object.entries(names));
   const isHarmless = (path: string): boolean => {
@@ -26,7 +26,7 @@ export function reviewOthers(
     // The version of a code that we know, and whether somebody picked it from a list.
     if (/\.coding\[\d+\]\.(version|userSelected)$/.test(path)) return true;
     const value = valueAt(resource, path);
-    if (isMoreExact(path, value)) return true;
+    if (isFine(path, value)) return true;
     const concept = path.replace(/(\.coding\[\d+\])?\.(text|display)$/, "");
     return typeof value === "string" && Boolean(known.get(concept)?.includes(toName(value)));
   };
@@ -37,7 +37,7 @@ export function reviewOthers(
 }
 
 /** A sign such as "?" stays, so that the name matches nothing. */
-const toName = (text: string) =>
+export const toName = (text: string) =>
   text
     .toLowerCase()
     .replace(/\s+/g, " ")

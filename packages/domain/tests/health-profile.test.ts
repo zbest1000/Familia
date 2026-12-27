@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ImportedHealthAnswers,
   FamilyHistoryInput,
   HealthAnswers,
   HealthAnswersInput,
@@ -192,4 +193,16 @@ describe("a relative's illness", () => {
   ])("refuses %j", (input) => {
     expect(FamilyHistoryInput.safeParse(input).success).toBe(false);
   });
+});
+
+it("keeps all decimals of an import, within the same limits", () => {
+  const isImportable = (heightCm: object) => ImportedHealthAnswers.safeParse({ heightCm }).success;
+  expect(isImportable(typed(111.506, "cm"))).toBe(true);
+  expect(HealthAnswersInput.safeParse({ heightCm: typed(111.506, "cm") }).success).toBe(false);
+  expect(isImportable(typed(280.001, "cm"))).toBe(false);
+  const saved = (at: string) =>
+    HealthAnswers.safeParse({ heightCm: { ...typed(111.506, "cm"), value: 111.506, at } }).success;
+  expect(["1999-07-02", "1999-07-02T10:00:00Z", "1999-07", "1999-02-30"].map(saved)).toEqual([
+    ...[true, true, false, false],
+  ]);
 });
