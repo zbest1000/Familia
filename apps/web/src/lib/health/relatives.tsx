@@ -51,7 +51,7 @@ export function entryInWords({ relative, condition, ageAtDiagnosis: age }: Famil
   return { name: parts.join(": "), age: ageText };
 }
 
-export function Relatives({ form, set, open }: QuestionsProps) {
+export function Relatives({ form, set, open, settleAgain }: QuestionsProps) {
   const { profile } = useHealth();
   const entries = profile.familyHistory;
   const [said, setSaid] = useState<{ text: CopyKey; failed: boolean } | null>(null);
@@ -74,6 +74,7 @@ export function Relatives({ form, set, open }: QuestionsProps) {
                 key={entry.id}
                 entry={entry}
                 onChange={() => open({ form: "relative", id: entry.id })}
+                onAsk={settleAgain}
                 onEnd={say}
               />
             ))}
@@ -110,10 +111,13 @@ export function Relatives({ form, set, open }: QuestionsProps) {
 function Entry({
   entry,
   onChange,
+  onAsk,
   onEnd,
 }: {
   entry: FamilyHistoryEntry;
   onChange: () => void;
+  /** It asks if they are sure, or stops asking. */
+  onAsk: () => void;
   onEnd: (text: CopyKey, failed: boolean) => void;
 }) {
   const { reload } = useHealth();
@@ -145,6 +149,7 @@ function Entry({
 
   const ask = (on: boolean) => {
     setAsks(on);
+    onAsk();
     refocus();
   };
   return (

@@ -91,6 +91,7 @@ export function ScreenForm({
   const { busy, begin, end, isHere, tell } = useSaving(key);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [turn, setTurn] = useState(0);
   const [said, setSaid] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
@@ -246,7 +247,7 @@ export function ScreenForm({
     );
   }
   return (
-    <Settled key="questions" onlyFirst step={step} className="mt-6">
+    <Settled key="questions" onlyFirst step={`${step ?? ""}${turn}`} className="mt-6">
       <div ref={area}>
         <Said className="mb-4">{said}</Said>
         {statement ? <EndedNotice statement={statement} /> : null}
@@ -265,6 +266,7 @@ export function ScreenForm({
               set={set}
               problem={problem}
               open={setOpened}
+              settleAgain={() => setTurn((n) => n + 1)}
             />
           </fieldset>
           {error ? (

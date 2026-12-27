@@ -47,7 +47,7 @@ function Screen({ number }: { number: number }) {
   const { title, why } = screenOf(number);
   const unsaved = useUnsaved();
   const { drop } = useAllDrafts();
-  const [asks, setAsks] = useState<"leave" | "goOn" | null>(null);
+  const [asked, setAsks] = useState<"leave" | "goOn" | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const seen = { seen: number };
   const [here, elsewhere] = [true, false].map((is) =>
@@ -59,13 +59,15 @@ function Screen({ number }: { number: number }) {
     router.push(pageOf(screenAfter(number, profile, records, left)));
   };
   const leave = () => router.push(next);
-  const ask = (what: typeof asks) => {
+  const ask = (what: typeof asked) => {
     setAsks(what);
     refocus();
   };
 
   /** On the way on, nothing unsaved is passed, so only this screen can lose something. */
-  const lost = asks === "leave" ? unsaved : here;
+  const lost = asked === "leave" ? unsaved : here;
+  // Not any more, if they changed it back meanwhile.
+  const asks = lost.length > 0 ? asked : null;
   // Nobody can save half a form for them.
   const begun = lost.find((one) => one.entry);
   function onBegun(open: Actions["open"]) {
@@ -76,9 +78,10 @@ function Screen({ number }: { number: number }) {
   }
 
   function onSubmit({ save }: Actions) {
-    if (asks === "leave") return save(leave, { what: seen, all: true, wrongOn: goTo });
-    const isBegun = asks === null && here.some((one) => one.entry);
-    save(isBegun ? () => ask("goOn") : goOn, { what: seen });
+    const goal = asks ?? "goOn";
+    // The answers are saved, but the form that they began is still there.
+    const done = begun ? () => ask(goal) : goal === "leave" ? leave : goOn;
+    save(done, { what: seen, ...(goal === "leave" && { all: true, wrongOn: goTo }) });
   }
 
   const buttons = ({ busy, only, open }: Actions) =>

@@ -45,6 +45,8 @@ export type QuestionsProps = {
   problem: FieldProblem | null;
   /** Opens the form for a record or a relative in place of the questions. */
   open: (what: Opened) => void;
+  /** Other buttons are in the same place now, so the second tap of a double tap must not count. */
+  settleAgain: () => void;
 };
 
 /** A form that stands in place of the questions. */

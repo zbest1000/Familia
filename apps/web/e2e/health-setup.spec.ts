@@ -582,7 +582,7 @@ test("relatives can be changed and removed, and the others stay a question", asy
   await settled(page);
   await button(page, "Remove A sibling: Colorectal cancer").click();
   await expect(page.getByText("Remove this entry?")).toBeFocused();
-  await button(page, "Remove it for good").click();
+  await press(page, "Remove it for good");
   await expect(page.getByText("It's removed.")).toBeFocused();
   saved = await inDatabase(email);
   expect(saved.relatives).toEqual([]);

@@ -376,6 +376,28 @@ test("a double tap on Finish later doesn't answer what it then asks", async ({ p
   await expect(page.getByLabel("Never")).toBeChecked();
 });
 
+test("a double tap on Remove doesn't answer if they are sure", async ({ page }) => {
+  const email = "double-remove@example.com";
+  await signUp(page, email);
+  await open(page, 7);
+  await press(page, "Add someone");
+  await page.getByLabel("Who had it?").selectOption("Mother");
+  await page.getByLabel("Which cancer?").selectOption("Breast cancer");
+  await press(page, "Save");
+  await expect(page.getByText("Mother: Breast cancer")).toBeVisible();
+  await settled(page);
+  const box = await button(page, "Remove Mother: Breast cancer").boundingBox();
+  if (!box) throw new Error("no button");
+  // Near its lower edge, where the button that removes it comes.
+  await page.mouse.dblclick(box.x + 8, box.y + box.height - 3, { delay: 20 });
+  await expect(page.getByText("Remove this entry?")).toBeVisible();
+  await settled(page);
+  expect((await inDatabase(email)).relatives).toHaveLength(1);
+  await expect(page.getByText("Remove this entry?")).toBeVisible();
+  await button(page, "Remove it for good").click();
+  await expect(page.getByText("It's removed.")).toBeVisible();
+});
+
 test("'I'd rather not say' about all relatives isn't said about the others", async ({ page }) => {
   const email = "all-or-others@example.com";
   await signUp(page, email);
@@ -402,8 +424,8 @@ test("'I'd rather not say' about all relatives isn't said about the others", asy
   await expect(heading(page, "That's it for now")).toBeVisible();
   expect((await answersOf(email)).familyHistoryNone).toMatchObject({ state: "declined" });
   await open(page, 7);
-  await button(page, "Remove Mother: Breast cancer").click();
-  await button(page, "Remove it for good").click();
+  await press(page, "Remove Mother: Breast cancer");
+  await press(page, "Remove it for good");
   await expect(page.getByText("It's removed.")).toBeVisible();
   await expect(page.locator("input:checked")).toHaveCount(0);
   expect(await answersOf(email)).toEqual({});

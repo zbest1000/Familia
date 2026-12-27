@@ -1031,7 +1031,7 @@ export const en = {
   "health.optional": "Every question is optional.",
   "health.skip": "Skip",
   "health.finishLater": "Finish later",
-  "health.unsaved": "What you changed here isn't saved yet:",
+  "health.unsaved": "What you changed isn't saved yet:",
   "health.saveAndLeave": "Save and finish later",
   "health.leaveUnsaved": "Leave without saving",
   "health.saveAndGoOn": "Save and go on",
@@ -1050,7 +1050,7 @@ export const en = {
   "health.hasRecords":
     "You have something like this in your records now, so we didn't save your answer. Your records are shown here.",
   "health.changedSince":
-    "Your saved answers have changed since this page was loaded, so nothing was saved just now. Look at them here, and save again if they're right.",
+    "Your saved answers have changed since this page was loaded, so nothing was saved just now. Check what's here now, and save it again if it's right.",
   "health.ended":
     'You had answered "{answer}". That answer has ended, because a record that came in since says something else.',
   "health.endedNow": 'Before, you had answered "{answer}". That answer has ended.',
@@ -1070,7 +1070,7 @@ export const en = {
   "health.organs.suggested":
     "We ticked what fits your sex at birth. It's only a suggestion and isn't saved yet, so change what isn't right for you.",
   "health.organs.kept":
-    "We left this as it was before you changed your sex at birth. Is it still right?",
+    "We left this as it was before you changed your answer above. Is it still right?",
   "health.organs.fit": "Tick what usually fits",
   "health.organ.cervix": "Cervix",
   "health.organ.uterus": "Uterus",
