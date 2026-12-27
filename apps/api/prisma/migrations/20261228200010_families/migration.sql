@@ -280,9 +280,9 @@ AS $$
   END;
 $$;
 
--- A family's name as it is saved, without spaces around it. NULL if it does not fit, or
--- if nobody could see it. The same as canBeSeen() in @familia/domain, after trim(): both
--- lists are of Unicode characters that show nothing.
+-- A family's name as it is saved, without spaces around it. NULL if it does not fit, if
+-- nobody could see it, or if it has something hidden in it. After trim(), the same as
+-- canBeSeen() and hasHiddenCharacters() in @familia/domain, which explains the second one.
 CREATE FUNCTION app.family_name(name text) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
 AS $$
@@ -296,6 +296,25 @@ AS $$
     '[^\u0001-\u0020\u007F-\u00A0\u00AD\u034F\u061C\u115F\u1160\u1680\u17B4\u17B5\u180B-\u180F'
     '\u2000-\u200F\u2028-\u202F\u205F-\u206F\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8'
     '\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]'
+  ) AND trimmed !~ (
+    -- Line breaks, control and direction characters, and others that nobody can see
+    '[\u0001-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F'
+    '\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF0-\uFFFB\U0001BCA0-\U0001BCA3'
+    '\U0001D173-\U0001D17A\U000E0000-\U000E001F\U000E0080-\U000E00FF\U000E01F0-\U000E0FFF]'
+    -- Zero-width non-joiner and joiner, unless after a letter of a script that needs them
+    '|(?<![\u0600-\u0DFF\u1000-\u109F\u1780-\u18AF\u1900-\u1C7F\u1CC0-\u1CFF\uA800-\uAAFF'
+    '\uABC0-\uABFF\uFB50-\uFDFF\uFE70-\uFEFE\U00010A00-\U00011FFF\U0001E900-\U0001E95F])\u200C'
+    '|(?<![\u0600-\u0DFF\u1000-\u109F\u1780-\u18AF\u1900-\u1C7F\u1CC0-\u1CFF\uA800-\uAAFF'
+    '\uABC0-\uABFF\uFB50-\uFDFF\uFE70-\uFEFE\U00010A00-\U00011FFF\U0001E900-\U0001E95F'
+    '\u2190-\u2BFF\uFE0F\U0001F000-\U0001FAFF])\u200D'
+    -- or between two emoji
+    '|(?<=[\u2190-\u2BFF\uFE0F\U0001F000-\U0001FAFF])\u200D(?![\u2190-\u2BFF\U0001F000-\U0001FAFF])'
+    -- What changes how the character before it looks, unless that has another look
+    '|(?<![#*0-9\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299'
+    '\U0001F000-\U0001FAFF])[\uFE0E\uFE0F]'
+    '|(?<![\u3400-\u9FFF\uF900-\uFAFF\U00020000-\U0003FFFF])[\uFE00-\uFE0D\U000E0100-\U000E01EF]'
+    '|(?<![\u1820-\u18AA])[\u180B-\u180D\u180F]'
+    '|(?<![\U0001F3F4\U000E0020-\U000E007E])[\U000E0020-\U000E007F]'
   );
 $$;
 

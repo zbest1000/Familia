@@ -222,6 +222,9 @@ export const en = {
   "signup.optional": "(optional)",
   "signup.birthDate": "Date of birth",
   "signup.noName": "Write your first name.",
+  // For the name of a person or a family
+  "name.hidden":
+    "This name has hidden characters or line breaks in it. Type it in yourself instead of pasting it.",
   "signup.noBirthDate": "Enter your date of birth, with the day, month and year.",
   "signup.birthDateWrong":
     "Check your date of birth. It has to be a real date, from 1900 until today.",

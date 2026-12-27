@@ -1,7 +1,7 @@
 import { RelationshipAnswer, TEXT_LIMITS } from "@familia/domain";
 import { z } from "zod";
 
-import { visibleText } from "../common/visible-text";
+import { nameText, visibleText } from "../common/visible-text";
 
 /** The version of the text that they were shown. Strict, as nothing else is agreed to here. */
 const ShowNameAndAge = z.strictObject({ family_name_age: z.string().max(40) });
@@ -13,7 +13,7 @@ const ShowNameAndAge = z.strictObject({ family_name_age: z.string().max(40) });
 const LinkToken = z.string().max(200).catch("");
 
 export const CreateFamilyDto = z.object({
-  name: visibleText(TEXT_LIMITS.familyName),
+  name: nameText(TEXT_LIMITS.familyName),
   accept: ShowNameAndAge,
 });
 export type CreateFamilyDto = z.infer<typeof CreateFamilyDto>;
