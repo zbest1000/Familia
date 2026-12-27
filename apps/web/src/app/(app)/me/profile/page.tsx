@@ -24,7 +24,7 @@ import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
 import { useSession } from "@/lib/session";
 import { SupportLink } from "@/lib/support";
-import { whyNotSaved } from "@/lib/why-failed";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 
 import type { CountryCode } from "@familia/domain";
 import type { z } from "zod";
@@ -165,20 +165,23 @@ function Profile({ user }: { user: Ready }) {
     }
     const opener = document.activeElement;
     if (!begin()) return;
+    const wasOnline = navigator.onLine;
     try {
       await api.changeAccount(toSend(changed));
     } catch (err) {
       const isTooYoung = (await accountProblem(err)) === "adults_only";
+      const why = (failed: CopyKey, unsure: CopyKey) =>
+        whyNotSurelySaved(err, { wasOnline, failed: t("en", failed), unsure: t("en", unsure) });
       if (!isHere()) {
         tell({
           failed: true,
           text: isTooYoung
             ? t("en", "profile.adultsOnly")
-            : whyNotSaved(err, t("en", "left.profile.failed")),
+            : why("left.profile.failed", "left.profile.unsure"),
           page: { href: "/me/profile", name: t("en", "left.profile.page") },
         });
       } else if (isTooYoung) setTooYoung(true);
-      else setError(whyNotSaved(err, t("en", "profile.failed")));
+      else setError(why("profile.failed", "profile.unsure"));
       end(false);
       return refocus(opener);
     }

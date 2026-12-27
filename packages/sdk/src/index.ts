@@ -877,6 +877,16 @@ export function isConflict(err: unknown): boolean {
   return hasStatus(err, 409);
 }
 
+/**
+ * True if a request that failed may have done its work all the same: no answer came, or one that
+ * says nothing about that, such as from a load balancer. Only a refusal by the API is a clear no.
+ */
+export function mayHaveWorked(err: unknown): boolean {
+  if (!(err instanceof HTTPError)) return true;
+  const { status } = err.response;
+  return status >= 500 || status === 408;
+}
+
 /** True if a request failed because nobody is signed in. */
 export function isUnauthorized(err: unknown): boolean {
   return hasStatus(err, 401);

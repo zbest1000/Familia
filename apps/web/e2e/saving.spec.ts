@@ -1,9 +1,9 @@
-// Saving goes on when someone leaves the page. Nothing is saved twice, and they hear what
-// became of it wherever they are.
+// Saving goes on when someone leaves the page. The same draft is not saved twice, and they hear
+// what became of it wherever they are.
 
 import { expect, type Page, type Route } from "@playwright/test";
 
-import { control, signUp, signUpOnPages, test } from "./people";
+import { control, fromPage, signUp, signUpOnPages, test } from "./people";
 
 const NOTE = "Zebra-striped dizziness";
 const CHECK_INS = "**/api/health/check-ins";
@@ -112,6 +112,157 @@ test("a check-in whose answer was lost is not saved twice, also after a change",
   expect((await checkInsOf(email)).sort()).toEqual(["One", "Two, and more"]);
 });
 
+type Stored = { freeText: string | null; pain: number | null; scoredAt: string };
+
+/** What the person has, with the oldest first. */
+async function stored(page: Page): Promise<Stored[]> {
+  const res = await page.request.get("/api/health/check-ins", { headers: await fromPage(page) });
+  const all = (await res.json()) as Stored[];
+  return all.sort((a, b) => a.scoredAt.localeCompare(b.scoredAt));
+}
+const notes = async (page: Page) => (await stored(page)).map(({ freeText }) => freeText);
+
+const UNSURE = "We don't know if your check-in was saved. You can save it again.";
+
+/** Presses Save, and the answer is lost. `arrives` is whether the API got it. */
+async function saveInVain(page: Page, arrives = true): Promise<void> {
+  await page.route(CHECK_INS, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    if (arrives) await route.fetch();
+    await route.abort();
+  });
+  await button(page, "Save check-in").click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(UNSURE);
+  await page.unroute(CHECK_INS);
+}
+async function save(page: Page): Promise<void> {
+  await button(page, "Save check-in").click();
+  await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
+}
+
+test("another check-in never replaces one whose answer was lost", async ({ page }) => {
+  await signUp(page, "saving-another@example.com");
+  await checkIn(page);
+  await page.getByLabel("Pain").selectOption("7");
+  await note(page).fill("Monday");
+  await saveInVain(page);
+  const [monday] = await stored(page);
+  expect(monday).toMatchObject({ freeText: "Monday", pain: 7 });
+
+  // Empty again, also if a space is left in it.
+  for (const [left, next] of [
+    ["", "Thursday"],
+    [" ", "Friday"],
+  ] as const) {
+    await page.getByLabel("Pain").selectOption("Not answered");
+    await note(page).fill(left);
+    await goHome(page);
+    await checkIn(page);
+    await note(page).fill(next);
+    await saveInVain(page);
+  }
+  const all = await stored(page);
+  expect(all[0]).toEqual(monday);
+  expect(all.map(({ freeText, pain }) => [freeText, pain])).toEqual([
+    ["Monday", 7],
+    ["Thursday", null],
+    ["Friday", null],
+  ]);
+});
+
+const at = (day: number, time: string) => new Date(`2027-01-${day}T${time}`);
+
+for (const [name, first, then, next, expected] of [
+  ["the same, days later", at(11, "10:00:00"), at(14, "18:00:00"), "One", ["One"]],
+  ["the same, after midnight", at(11, "23:50:00"), at(12, "00:10:00"), "One", ["One"]],
+  ["edited, an hour later", at(11, "10:00:00"), at(11, "11:00:00"), "Two", ["Two"]],
+  [
+    "edited, just over an hour later",
+    at(11, "10:00:00"),
+    at(11, "11:00:00.001"),
+    "Two",
+    ["One", "Two"],
+  ],
+  ["edited, after midnight", at(11, "23:50:00"), at(12, "00:10:00"), "Two", ["One", "Two"]],
+] as const) {
+  test(`after a lost answer, sent again: ${name}`, async ({ page }) => {
+    await signUp(page, `saving-${name.replaceAll(/\W+/g, "-")}@example.com`);
+    await checkIn(page);
+    await page.clock.setFixedTime(first);
+    await note(page).fill("One");
+    await saveInVain(page);
+    const [before] = await stored(page);
+    await page.clock.setFixedTime(then);
+    await note(page).fill(next);
+    await save(page);
+    expect(await notes(page)).toEqual(expected);
+    // When they answered does not change, also if what they answered does.
+    expect((await stored(page))[0]?.scoredAt).toBe(before?.scoredAt);
+  });
+}
+
+test("the hour begins with the first try, not with the last", async ({ page }) => {
+  await signUp(page, "saving-first-try@example.com");
+  await checkIn(page);
+  await page.clock.setFixedTime(at(11, "10:00:00"));
+  await note(page).fill("One");
+  await saveInVain(page);
+  await page.clock.setFixedTime(at(11, "10:50:00"));
+  await note(page).fill("Two");
+  await saveInVain(page);
+  expect(await notes(page)).toEqual(["Two"]);
+  await page.clock.setFixedTime(at(11, "11:10:00"));
+  await note(page).fill("Three");
+  await saveInVain(page);
+  // The new one has an hour of its own.
+  await page.clock.setFixedTime(at(11, "12:00:00"));
+  await note(page).fill("Four");
+  await save(page);
+  expect(await notes(page)).toEqual(["Two", "Four"]);
+});
+
+test("answers that go back to what was sent before are not stored twice", async ({ page }) => {
+  await signUp(page, "saving-back-again@example.com");
+  await checkIn(page);
+  await page.clock.setFixedTime(at(11, "10:00:00"));
+  for (const symptom of ["headache", "fatigue"]) await button(page, symptom).click();
+  await note(page).fill("One");
+  await saveInVain(page);
+  await note(page).fill("Two");
+  await saveInVain(page, false);
+  await page.clock.setFixedTime(at(12, "10:00:00"));
+  await note(page).fill("One");
+  // The same symptoms, chosen in another order.
+  for (let i = 0; i < 2; i++) await button(page, "headache").click();
+  await save(page);
+  expect(await notes(page)).toEqual(["One"]);
+});
+
+test("it says that it wasn't saved only when that is known", async ({ page }) => {
+  await signUp(page, "saving-known@example.com");
+  await checkIn(page);
+  await note(page).fill(NOTE);
+  for (const [status, says] of [
+    [400, "We couldn't save it. Try again in a moment."],
+    [502, UNSURE],
+  ] as const) {
+    await page.route(CHECK_INS, (route) => route.fulfill({ status, body: "" }));
+    await button(page, "Save check-in").click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText(says);
+    await page.unroute(CHECK_INS);
+  }
+  // The connection went away after it was sent.
+  await page.route(CHECK_INS, async (route) => {
+    await route.fetch();
+    await page.context().setOffline(true);
+    await route.abort();
+  });
+  await button(page, "Save check-in").click();
+  await expect(button(page, "Save check-in")).toBeEnabled();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(UNSURE);
+  await page.context().setOffline(false);
+});
+
 test("a save that fails after leaving says so on the page where they are", async ({ page }) => {
   await signUp(page, "saving-fails@example.com");
   await checkIn(page);
@@ -127,9 +278,13 @@ test("a save that fails after leaving says so on the page where they are", async
   await expect(news(page)).toBeEmpty();
 
   failCheckIn();
-  await expect(news(page)).toContainText("We couldn't save your check-in.");
+  await expect(news(page)).toContainText(
+    "We don't know if your check-in was saved. What you typed is still there. You can save it again.",
+  );
   failProfile();
-  await expect(news(page)).toContainText("We couldn't save your profile.");
+  await expect(news(page)).toContainText(
+    "We don't know if your profile was saved. What you typed is still there. Save it again to be sure.",
+  );
   // Whoever looks at the screen learns nothing about them.
   await expect(news(page)).not.toContainText(/Zebra|dizziness|Quagga/);
   await expect(news(page)).toHaveAttribute("aria-live", "polite");
