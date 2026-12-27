@@ -5,7 +5,7 @@ import { isConflict, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
@@ -186,6 +186,9 @@ function RecordForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `forget` is new each time
   }, [isSavedAlready]);
 
+  // Inside another page there can be a second form with the same fields.
+  const own = useId();
+  const idOf = (field: string) => (inside ? `${own}-${field}` : field);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [outcome, setOutcome] = useState<Outcome>(
     isGone
@@ -237,7 +240,7 @@ function RecordForm({
       setProblem(found);
       if (!isGone) setOutcome(null);
     });
-    if (found) return goToProblem(found);
+    if (found) return goToProblem({ ...found, id: idOf(found.id) });
     const opener = document.activeElement;
     if (!begin()) return;
     tried.current = true;
@@ -310,10 +313,11 @@ function RecordForm({
             {fields.map((field) => (
               <OneField
                 key={field.name}
+                id={idOf(field.name)}
                 field={field}
                 form={form}
                 savedValue={isNew ? "" : String(record ? Reflect.get(record, field.name) : "")}
-                problem={problem}
+                problem={problem && { ...problem, id: idOf(problem.id) }}
                 onText={(value) => setText(field.name, value)}
                 onDate={(value) => set({ dates: { ...form.dates, [field.name]: value } })}
               />
@@ -360,6 +364,7 @@ function RecordForm({
 }
 
 function OneField({
+  id,
   field,
   form,
   savedValue,
@@ -367,6 +372,7 @@ function OneField({
   onText,
   onDate,
 }: {
+  id: string;
   field: FieldSpec;
   form: Form;
   /** What the record has, for choices that only a source makes. */
@@ -380,7 +386,7 @@ function OneField({
   if (type === "date" || type === "time") {
     return (
       <PartialDate
-        id={name}
+        id={id}
         label={text}
         value={dateIn(form, name)}
         onChange={onDate}
@@ -392,7 +398,7 @@ function OneField({
   if (type === "text") {
     return (
       <Field
-        id={name}
+        id={id}
         label={text}
         hint={hint}
         required={Boolean(field.needed)}
@@ -411,7 +417,7 @@ function OneField({
         ? "form.notAnsweredOrNotSure"
         : "form.notAnswered";
   return (
-    <Labelled id={name} label={text} hint={hint} problem={problem}>
+    <Labelled id={id} label={text} hint={hint} problem={problem}>
       {(box) => (
         <select
           {...box}

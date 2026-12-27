@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Text } from "@familia/ui-web";
+import { useId } from "react";
 
 /**
  * Whether lists hide the name of a record or a document. `suggested`: the word list turned
@@ -19,6 +20,7 @@ export function SensitiveSwitch({
   isFixed?: boolean;
   onChange: (on: boolean) => void;
 }) {
+  const about = useId();
   return (
     <div className="rounded-md border border-zinc-300 px-3 py-2">
       <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
@@ -27,7 +29,7 @@ export function SensitiveSwitch({
           <input
             type="checkbox"
             role="switch"
-            aria-describedby="sensitive-about"
+            aria-describedby={about}
             checked={on}
             disabled={isFixed}
             onChange={(e) => onChange(e.target.checked)}
@@ -39,7 +41,7 @@ export function SensitiveSwitch({
           />
         </span>
       </label>
-      <Text id="sensitive-about" emphasis="secondary" className="text-sm">
+      <Text id={about} emphasis="secondary" className="text-sm">
         {t("en", "sensitive.about")}
       </Text>
       {/* Always there, so that a screen reader says what comes into it. */}
