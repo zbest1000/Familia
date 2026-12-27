@@ -15,6 +15,8 @@ const LinkToken = z.string().max(200).catch("");
 export const CreateFamilyDto = z.object({
   name: nameText(TEXT_LIMITS.familyName),
   accept: ShowNameAndAge,
+  /** Without it, sending the same form again makes another family. */
+  draftId: Uuid.optional(),
 });
 export type CreateFamilyDto = z.infer<typeof CreateFamilyDto>;
 

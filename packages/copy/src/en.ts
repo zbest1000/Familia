@@ -576,6 +576,9 @@ export const en = {
   "family.tooMany":
     "You're in 10 families, which is the most you can be in. Leave one before you go on.",
   "family.full": "This family can't take anyone else right now.",
+  // Creating one again, when the first answer was lost and it is over by now
+  "family.alreadyEnded":
+    "You've already created this family, but it's closed or you've left it. Start again to create a new one.",
   "family.agree": "I agree that this family sees my name and age",
   "family.agree.missing": "Tick this box if you agree. Without it, you can't go on.",
 

@@ -130,6 +130,7 @@ describe("functions that run as the owner", () => {
       ["delete_old_codes", "familia_system"],
       ["end_family_link", "familia_app"],
       ["family_link", "familia_app"],
+      ["family_of_draft", "familia_app"],
       ["family_people", "familia_app"],
       ["forget_names_of_former_members", "familia_system"],
       ["forget_upload", "familia_system"],

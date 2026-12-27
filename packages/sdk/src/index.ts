@@ -531,8 +531,16 @@ export class FamiliaClient {
   }
 
   // ---- Families ----
-  async createFamily(name: string, accept: FamilyAgreement): Promise<{ id: string }> {
-    return this.http.post("families", { json: { name, accept } }).json();
+  /**
+   * `draftId`: a random UUID. With the same one again, the answer is the family that it made the
+   * first time, and nothing else happens. If that one is over for this person, 409 `family_ended`.
+   */
+  async createFamily(
+    name: string,
+    accept: FamilyAgreement,
+    draftId?: string,
+  ): Promise<{ id: string }> {
+    return this.http.post("families", { json: { name, accept, draftId } }).json();
   }
 
   async listFamilies(): Promise<Family[]> {

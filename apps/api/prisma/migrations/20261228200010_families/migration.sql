@@ -93,6 +93,7 @@ CREATE TABLE "Notice" (
 CREATE INDEX "Family_creatorUserId_idx" ON "Family"("creatorUserId");
 CREATE INDEX "FamilyMember_userId_state_idx" ON "FamilyMember"("userId", "state");
 CREATE UNIQUE INDEX "FamilyMember_familyId_userId_key" ON "FamilyMember"("familyId", "userId");
+CREATE UNIQUE INDEX "FamilyMember_userId_draftId_key" ON "FamilyMember"("userId", "draftId");
 CREATE UNIQUE INDEX "FamilyLink_tokenHash_key" ON "FamilyLink"("tokenHash");
 CREATE INDEX "FamilyLink_familyId_idx" ON "FamilyLink"("familyId");
 CREATE UNIQUE INDEX "FamilyJoinRequest_familyId_userId_key" ON "FamilyJoinRequest"("familyId", "userId");
@@ -542,9 +543,29 @@ $$;
 -- A family counts only while it is open, and a person in it only while they are a member. So
 -- a proposed family, or a proposed member, shows nothing and connects nobody.
 
--- Returns the new family's ID, or NULL if the name does not fit, shows nothing, or I am in 10
--- families already.
-CREATE FUNCTION app.create_family(name text) RETURNS text
+-- The family that I made with this draft: its ID if I am still in it, and 'ended' if I am not,
+-- or it is closed. NULL if there is none. Two at the same moment take turns, and the second one
+-- finds what the first one made.
+CREATE FUNCTION app.family_of_draft(draft_id uuid) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  me text := app.current_user_id();
+BEGIN
+  IF me IS NULL THEN
+    RETURN NULL;
+  END IF;
+  PERFORM app.lock_person(me);
+  RETURN (
+    SELECT CASE WHEN app.is_family_member(m."familyId", me) THEN m."familyId" ELSE 'ended' END
+    FROM public."FamilyMember" m WHERE m."userId" = me AND m."draftId" = draft_id
+  );
+END;
+$$;
+
+-- Returns the new family's ID, or NULL if the name is refused by app.family_name(), or I am in
+-- 10 families already. With a draft, call app.family_of_draft() before this.
+CREATE FUNCTION app.create_family(name text, draft_id uuid DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
@@ -565,8 +586,8 @@ BEGIN
   utc_now := timezone('UTC', clock_timestamp());
   INSERT INTO public."Family" (id, name, "creatorUserId", state, "createdAt")
   VALUES (family_id, clean_name, me, 'open', utc_now);
-  INSERT INTO public."FamilyMember" (id, "familyId", "userId", state, "joinedAt")
-  VALUES (gen_random_uuid()::text, family_id, me, 'member', utc_now);
+  INSERT INTO public."FamilyMember" (id, "familyId", "userId", state, "joinedAt", "draftId")
+  VALUES (gen_random_uuid()::text, family_id, me, 'member', utc_now, draft_id);
   RETURN family_id;
 END;
 $$;
@@ -1284,7 +1305,8 @@ REVOKE EXECUTE ON FUNCTION
   app.policy_version(),
   app.revoke_between(text, text),
   app.end_connections(text[], text[]),
-  app.create_family(text),
+  app.family_of_draft(uuid),
+  app.create_family(text, uuid),
   app.my_families(),
   app.family_people(text),
   app.connected_people(),
@@ -1312,7 +1334,8 @@ REVOKE EXECUTE ON FUNCTION
   app.blocked_in(text)
 FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
-  app.create_family(text),
+  app.family_of_draft(uuid),
+  app.create_family(text, uuid),
   app.my_families(),
   app.family_people(text),
   app.connected_people(),

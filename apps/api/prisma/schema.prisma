@@ -342,6 +342,7 @@ model FamilyMember {
   pastPeriods Unsupported("tsmultirange") @default(dbgenerated("'{}'::tsmultirange"))
 
   @@unique([familyId, userId])
+  @@unique([userId, draftId])
   @@index([userId, state])
 }
 
