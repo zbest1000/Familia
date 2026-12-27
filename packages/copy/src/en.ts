@@ -911,8 +911,13 @@ export const en = {
   "family.alert.failed": "We couldn't send the alert. Try again.",
   "family.alert.unsure":
     "We don't know if your alert was sent. If you send it again, people may get it twice.",
-  "alert.nameInTopic":
-    "The topic has your name in it. Take it out, or send the alert with your name.",
+  // From the API, when someone has sent as many as they can: see ALERT_LIMITS in @familia/domain
+  "alert.tooMany":
+    "You've sent as many alerts of this kind as you can for now. You can send this one {when}.",
+  "alert.tooManyTo":
+    "Someone you chose has had as many alerts of this kind from you as they can get for now. You can send this one {when}, or leave them out.",
+  "alert.when.hour": "in about 1 hour",
+  "alert.when.hours": "in about {hours} hours",
   "alertKind.general_health_update": "Health update",
   "alertKind.hereditary_risk": "Something that can run in families",
   "alertKind.wellness_trend": "How I'm doing lately",

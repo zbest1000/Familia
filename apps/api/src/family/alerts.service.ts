@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { countingVersions, t } from "@familia/copy";
+import { ALERT_LIMITS, withoutHiddenCharacters } from "@familia/domain";
 import {
   containsGeneticLanguage,
   type MessageVariantKey,
@@ -9,7 +10,7 @@ import {
   variantMayContainGeneticLanguage,
 } from "@familia/state-machines";
 import {
-  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -58,6 +59,19 @@ type Recipient = {
   muted: boolean;
 };
 
+type Skipped = { rid: string; error: "no_relationship" };
+
+/** What the sender gets, also if they send the same draft again. */
+type Sent = {
+  id: string;
+  state: string;
+  sentAt: string | null;
+  recipients: { recipientUserId: string }[];
+  skipped: Skipped[];
+};
+
+const HOUR_MS = 3_600_000;
+
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
 @Injectable()
@@ -70,11 +84,26 @@ export class AlertsService {
     @Inject(NOTIFIER_QUEUE_TOKEN) private readonly notifier: Queue,
   ) {}
 
-  async send(dto: CreateAlertDto, meta: ReqMeta) {
-    const { created, rendered, skipped, toNotify } = await this.db.run(
+  /**
+   * The same draft again gets the first answer, whatever has happened since, and changes
+   * nothing. 409 `too_many_alerts` says when the sender can send this one, and to whom not yet.
+   */
+  async send(dto: CreateAlertDto, meta: ReqMeta): Promise<Sent> {
+    const { sent, toNotify } = await this.db.run(
       meta.actorUserId,
-      async (tx) => {
+      async (tx): Promise<{ sent: Sent; toNotify: { id: string }[] }> => {
+        // One at a time for each sender, so that several at once count each other. First, as
+        // locks on two people come after it.
+        await tx.$executeRaw`SELECT app.lock_my_alerts()`;
+        const before = await sentBefore(tx, dto, meta.actorUserId);
+        if (before) return { sent: before, toNotify: [] };
+
         const { rendered, skipped } = await this.planRecipients(tx, dto, meta);
+        await refuseTooMany(
+          tx,
+          dto.type,
+          rendered.map((r) => r.rid),
+        );
 
         // Of what the sender wrote. Not of the words that each one gets: the sender
         // can read this row, and would learn what the recipient said about blood.
@@ -95,6 +124,7 @@ export class AlertsService {
             topic: dto.topic,
             personalNote: dto.personalNote ?? null,
             disclosureMode: dto.disclosureMode,
+            draftId: dto.draftId ?? null,
             state: "sent",
             contentHash,
             approvedAt: new Date(),
@@ -169,7 +199,13 @@ export class AlertsService {
         const toNotify = await tx.$queryRaw<{ id: string }[]>`
         SELECT * FROM app.ready_recipients(
           ${created.id}, ${terms}::text[], ${health_data}::text[]) AS id`;
-        return { created, rendered, skipped, toNotify };
+        // Not the words that each one gets: see relationshipClassFor().
+        const sent = answerFor(
+          created,
+          rendered.map((r) => r.rid),
+          skipped,
+        );
+        return { sent, toNotify };
       },
     );
 
@@ -189,22 +225,16 @@ export class AlertsService {
             recipientUserId: id,
             copyKey: "push.alertReceived",
           },
-          jobId: `alert:${created.id}:${id}`,
+          jobId: `alert:${sent.id}:${id}`,
         },
         this.log,
       );
     }
 
-    return {
-      id: created.id,
-      state: created.state,
-      sentAt: created.sentAt?.toISOString() ?? null,
-      // Not the words that each one gets: see variantFor().
-      recipients: rendered.map((r) => ({ recipientUserId: r.rid })),
-      skipped,
-    };
+    return sent;
   }
 
+  /** Not when someone read an alert after a block: only they see that (`readUnseenAt`). */
   async listSent(meta: ReqMeta) {
     return this.db.read(meta.actorUserId, (tx) =>
       tx.alert.findMany({
@@ -232,19 +262,19 @@ export class AlertsService {
     );
   }
 
+  /** The newest from each sender, so that nobody can push out what someone else sent. */
   async inbox(meta: ReqMeta) {
     return this.db.read(
       meta.actorUserId,
-      (tx) => tx.$queryRaw<ReceivedAlert[]>`SELECT * FROM app.received_alerts(50)`,
+      (tx) => tx.$queryRaw<ReceivedAlert[]>`
+        SELECT * FROM app.received_alerts(${ALERT_LIMITS.shownFromEach}::int)`,
     );
   }
 
   // Looks up relationships, chooses message variant per recipient, renders text,
   // runs the genetic-language guard. Throws if no recipients are deliverable.
   private async planRecipients(tx: Prisma.TransactionClient, dto: CreateAlertDto, meta: ReqMeta) {
-    const filteredRecipientIds = Array.from(
-      new Set(dto.recipientUserIds.filter((id) => id !== meta.actorUserId)),
-    );
+    const filteredRecipientIds = othersIn(dto, meta.actorUserId);
     if (filteredRecipientIds.length === 0) {
       throw new ForbiddenException("alert needs at least one recipient that is not yourself");
     }
@@ -254,10 +284,8 @@ export class AlertsService {
       select: { firstName: true, lastName: true },
     });
     const names = [sender?.firstName, sender?.lastName].flatMap((name) => name?.trim() || []);
-    if (dto.disclosureMode !== "identified" && names.some((name) => isIn(dto.topic, name))) {
-      throw new BadRequestException(t("en", "alert.nameInTopic"));
-    }
-    const senderName = dto.disclosureMode === "identified" ? names.join(" ") || SOMEONE : null;
+    // Our words come after the name, and one from before the rule for names could turn them round.
+    const senderName = withoutHiddenCharacters(names.join(" ")) || "A family member";
 
     // Someone may be removing the sender at this moment. Wait for that, and make them wait
     // for this, or the database would refuse the alert after we said it can be sent.
@@ -285,8 +313,6 @@ export class AlertsService {
         muted: person.muted,
         relationshipClass: cls,
         variantKey: selectMessageVariant(dto.type, cls),
-        senderLabel:
-          type && dto.disclosureMode === "relationship_only" ? `Your ${whatIAmTo(type)}` : SOMEONE,
       };
     });
 
@@ -316,7 +342,7 @@ export class AlertsService {
           `internal: rendered alert variant '${plan.variantKey}' for non-biological recipient contains genetic language`,
         );
       }
-      return { ...plan, text: textFrom(senderName ?? plan.senderLabel) };
+      return { ...plan, text: textFrom(senderName) };
     });
 
     return { rendered, skipped };
@@ -349,18 +375,62 @@ export class AlertsService {
 
 // ─── helpers ─────────────────────────────────────────────────────────────
 
-/** For a sender who has no name, or does not give it. */
-const SOMEONE = "A family member";
+/** Everyone an alert is meant for, once each. */
+const othersIn = ({ recipientUserIds }: CreateAlertDto, me: string): string[] => [
+  ...new Set(recipientUserIds.filter((id) => id !== me)),
+];
 
-/** Whether `name` is a word of `text`, or several. */
-function isIn(text: string, name: string): boolean {
-  const words = (value: string) =>
-    ` ${value
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter(Boolean)
-      .join(" ")} `;
-  return words(name).trim() !== "" && words(text).includes(words(name));
+const answerFor = (
+  alert: { id: string; state: string; sentAt: Date | null },
+  recipientIds: string[],
+  skipped: Skipped[],
+): Sent => ({
+  id: alert.id,
+  state: alert.state,
+  sentAt: alert.sentAt?.toISOString() ?? null,
+  recipients: recipientIds.map((recipientUserId) => ({ recipientUserId })),
+  skipped,
+});
+
+/** What became of this draft, if it was sent. */
+async function sentBefore(
+  tx: Prisma.TransactionClient,
+  dto: CreateAlertDto,
+  me: string,
+): Promise<Sent | null> {
+  if (!dto.draftId) return null;
+  const alert = await tx.alert.findFirst({
+    where: { senderUserId: me, draftId: dto.draftId },
+    include: { recipients: { select: { recipientUserId: true } } },
+  });
+  if (!alert) return null;
+  const got = new Set(alert.recipients.map(({ recipientUserId }) => recipientUserId));
+  const chosen = othersIn(dto, me);
+  // In the order of the first answer, and also those who are not in this request.
+  const inOrder = [...new Set([...chosen.filter((id) => got.has(id)), ...got])];
+  const skipped = chosen
+    .filter((rid) => !got.has(rid))
+    .map((rid) => ({ rid, error: "no_relationship" as const }));
+  return answerFor(alert, inOrder, skipped);
+}
+
+/** The database counts, also what recipients never see because they muted the sender. */
+async function refuseTooMany(
+  tx: Prisma.TransactionClient,
+  type: CreateAlertDto["type"],
+  recipientIds: string[],
+): Promise<void> {
+  const [limit] = await tx.$queryRaw<{ nextAt: Date; userIds: string[] }[]>`
+    SELECT * FROM app.alert_limit(${type === "emergency"}, ${recipientIds}::text[])`;
+  if (!limit) return;
+  const hours = Math.max(1, Math.ceil((limit.nextAt.getTime() - Date.now()) / HOUR_MS));
+  const when = t("en", hours === 1 ? "alert.when.hour" : "alert.when.hours", { hours });
+  throw new ConflictException({
+    error: "too_many_alerts",
+    message: t("en", limit.userIds.length > 0 ? "alert.tooManyTo" : "alert.tooMany", { when }),
+    nextAt: limit.nextAt.toISOString(),
+    recipientUserIds: limit.userIds,
+  });
 }
 
 /**
@@ -376,50 +446,20 @@ function agreedType({ type, theirType }: Recipient): RelationshipAnswer | null {
  * Decides the words of an alert. `type`: what the recipient is to the sender, if agreed.
  * `byBlood`: both people said that they are related by blood.
  *
- * The words must not give away what the recipient does not know:
- *
- * - who an alert is from, if it does not say. Then everyone gets the same words, as
- *   some are for a spouse, a carer or someone related by blood.
- * - what the sender said about being related by blood. So `byBlood` counts only for a
- *   risk that can run in families, and there before everything else. Without it, such
- *   an alert gets the words of any other update.
+ * The words must not give away what the sender said about being related by blood. So
+ * `byBlood` counts only for a risk that can run in families, and there before everything
+ * else. Without it, such an alert gets the words of any other update.
  *
  * For the same reason the sender is not told which words were used: they would show
  * what the recipient said.
  */
 function relationshipClassFor(
-  { type: kind, disclosureMode }: CreateAlertDto,
+  { type: kind }: CreateAlertDto,
   type: RelationshipAnswer | null,
   byBlood: boolean,
 ): RelationshipClass {
-  if (disclosureMode === "anonymous" || disclosureMode === "partial") return "general_family";
   if (kind === "hereditary_risk" && byBlood) return "biological_genetic";
   if (type === "spouse" || type === "partner") return "spouse_partner";
   if (type === "caregiver" || type === "guardian") return "caregiver";
   return "general_family";
-}
-
-/** For "Your child": what the sender is to someone who is `type` to them. */
-function whatIAmTo(type: RelationshipAnswer): string {
-  switch (inverseRelationship(type)) {
-    case "sibling":
-    case "half_sibling":
-      return "sibling";
-    case "parent":
-    case "adoptive_parent":
-    case "step_parent":
-    case "foster_parent":
-      return "parent";
-    case "child":
-    case "adopted_child":
-    case "step_child":
-    case "foster_child":
-      return "child";
-    case "spouse":
-      return "spouse";
-    case "partner":
-      return "partner";
-    default:
-      return "family member";
-  }
 }

@@ -476,10 +476,13 @@ model Alert {
   approvedAt      DateTime?
   sentAt          DateTime?
   recalledAt      DateTime?
+  /// From the form, so that sending the same alert again does not send another.
+  draftId         String?  @db.Uuid
 
   recipients AlertRecipient[]
 
-  @@index([senderUserId])
+  @@unique([senderUserId, draftId])
+  @@index([senderUserId, createdAt])
   @@index([state])
 }
 
@@ -497,6 +500,8 @@ model AlertRecipient {
   deliveredAt           DateTime?
   openedAt              DateTime?
   acknowledgedAt        DateTime?
+  /// When they read it, if there was a block by then. For them only, never for the sender.
+  readUnseenAt          DateTime?
   /// They had muted the sender, and never see this.
   muted                 Boolean  @default(false)
 

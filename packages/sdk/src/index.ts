@@ -727,12 +727,18 @@ export class FamiliaClient {
   }
 
   // ---- Alerts ----
+  /** Always with the sender's name. 409 if they have sent too many: see `alertLimit`. */
   async sendAlert(input: {
     type: "hereditary_risk" | "general_health_update" | "wellness_trend" | "emergency";
     topic: string;
     recipientUserIds: string[];
-    disclosureMode?: "anonymous" | "relationship_only" | "partial" | "identified";
+    disclosureMode?: "identified";
     personalNote?: string;
+    /**
+     * A random UUID. With the same one again, the answer is that of the first time. Nothing is
+     * sent or changed, whatever else comes with it.
+     */
+    draftId?: string;
   }): Promise<{
     id: string;
     state: string;
@@ -947,6 +953,22 @@ export async function familyProblem(err: unknown): Promise<FamilyProblem | null>
   if (!hasStatus(err, 404) && !hasStatus(err, 409)) return null;
   const code = await errorCode(err.response);
   return FAMILY_PROBLEMS.find((problem) => problem === code) ?? null;
+}
+
+export type AlertLimit = {
+  /** In words for the person, with how long they have to wait. */
+  message: string;
+  /** When they can send this alert to everyone they chose. */
+  nextAt: string;
+  /** Leave these out to send it now. Empty if they have sent too many in all. */
+  recipientUserIds: string[];
+};
+
+/** Whether an alert was refused because of how many they have sent. Null otherwise. */
+export async function alertLimit(err: unknown): Promise<AlertLimit | null> {
+  if (!hasStatus(err, 409)) return null;
+  const body = await errorBody(err.response);
+  return body?.error === "too_many_alerts" ? (body as unknown as AlertLimit) : null;
 }
 
 /** What the doctor packet can't show, in words for the person. Null for other failures. */

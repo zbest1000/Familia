@@ -285,38 +285,6 @@ describe("the words of an alert", () => {
     const { body } = await alert(from, [to], more).expect(201);
     return (await inbox(to)).find(({ alertId }) => alertId === body.id)?.renderedMessage;
   };
-  const byRelationship = { type: "emergency", disclosureMode: "relationship_only" };
-
-  it("name a relationship only when both said the same, from then on", async () => {
-    const { ada, ben } = await pair();
-    const general = "A family member marked this as urgent.";
-    expect(await words(ada, ben, byRelationship)).toBe(general);
-
-    await say(ada, ben, { type: "child" }).expect(204);
-    expect(await words(ada, ben, byRelationship)).toBe(general);
-    expect(await words(ben, ada, byRelationship)).toBe(general);
-
-    // Not the inverse of "child".
-    await say(ben, ada, { type: "step_parent" }).expect(204);
-    expect(await words(ada, ben, byRelationship)).toBe(general);
-
-    await say(ben, ada, { type: "parent" }).expect(204);
-    expect(await words(ada, ben, byRelationship)).toBe("Your parent marked this as urgent.");
-    expect(await words(ben, ada, byRelationship)).toBe("Your child marked this as urgent.");
-
-    const old = await inbox(ben);
-    await say(ben, ada, { type: null }).expect(204);
-    expect(await inbox(ben)).toEqual(old);
-    expect(await words(ada, ben, byRelationship)).toBe(general);
-  });
-
-  it.each(["not_sure", "not_said", "custom"])("name none when both said %s", async (type) => {
-    const { ada, ben } = await pair();
-    await say(ada, ben, { type }).expect(204);
-    await say(ben, ada, { type }).expect(204);
-    expect(await words(ada, ben, byRelationship)).toBe("A family member marked this as urgent.");
-  });
-
   it("are for a spouse or a caregiver only when both said so", async () => {
     const { ada, ben } = await pair();
     const general = "Ada shared a health update they'd like you to know about.";
