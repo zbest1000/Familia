@@ -12,7 +12,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../src/common/user-db.service";
-import { FHIR_REGION } from "../src/health-records/fhir-region";
+import { fhirRegion } from "../src/health-records/fhir-region";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
@@ -165,7 +165,7 @@ describe("dates", () => {
 it("keeps 2019 as 2019 after saving, exporting and importing again", async () => {
   const onset = { value: "2019", precision: "year" };
   const saved = await send("post", CONDITIONS, { name: "Testitis", onset }).expect(201);
-  const ref = { patientId: a.profileId, region: FHIR_REGION };
+  const ref = { patientId: a.profileId, region: fhirRegion("US") };
   const resource = toFhirCondition(saved.body, ref);
   expect(resource).toMatchObject({
     onsetDateTime: "2019",
@@ -401,7 +401,7 @@ describe("changing a part of a record", () => {
       } finally {
         text.mockRestore();
       }
-      const ref = { patientId: a.profileId, region: FHIR_REGION };
+      const ref = { patientId: a.profileId, region: fhirRegion("US") };
       return {
         pdf: line?.split("  ·  ").slice(1, -1),
         fhir: toFhirMedication(body, ref).dosage?.[0],

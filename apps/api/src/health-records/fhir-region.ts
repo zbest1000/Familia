@@ -1,7 +1,6 @@
+import type { CountryCode } from "@familia/domain";
 import type { Region } from "@familia/fhir";
 
-/**
- * Which rules FHIR exports follow. Every call to `@familia/fhir` takes it from
- * here, until people can choose their country.
- */
-export const FHIR_REGION: Region = "us";
+/** Which rules the FHIR exports of someone in this country follow. */
+export const fhirRegion = (country: CountryCode): Region =>
+  country === "US" ? "us" : "international";

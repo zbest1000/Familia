@@ -2,9 +2,12 @@ import { randomBytes } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { sha256 } from "@familia/crypto";
+import { openCountries, usualUnits } from "@familia/domain";
 import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { ConfigService } from "@nestjs/config";
 
+import { acceptText } from "../account/agreements";
+import { displayName, isAdult, requireNewest } from "../account/rules";
 import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
 import { EmailService } from "../email/email.service";
@@ -17,7 +20,9 @@ import { webSessionExpiry } from "./session.service";
 import { type SecondStepMethod, TotpService } from "./totp.service";
 
 import type { SignInMeta } from "./device";
-import type { SecondStepDto, VerifySigninDto, VerifySignupDto } from "./dto";
+import type { ConfirmSignupDto, SecondStepDto, VerifySigninDto } from "./dto";
+import type { CompleteSignupDto } from "../account/dto";
+import type { Prisma } from "@prisma/client";
 
 type SessionTokens = {
   accessToken: string;
@@ -32,13 +37,14 @@ type Meta = SignInMeta & { secondStep?: SecondStepMethod };
 
 type Account = { id: string; email: string | null; timezone: string | null };
 
+/** Why there is no account. The answer has no more than this. */
+export type SignupRefusal = "no_signup" | "account_exists" | "adults_only" | "country_closed";
+
 /** Creates a session, in the transaction that signs someone in. */
 type Issue<T> = (tx: Prisma.TransactionClient, user: Account, meta: Meta) => Promise<T>;
 
 // One message for every reason, so that a guess learns nothing.
 const INVALID_CODE = "that code is wrong, expired or already used";
-
-const ACCOUNT_EXISTS = "an account with that email already exists; sign in instead";
 
 // "There is no account" messages, per address.
 const MAX_NO_ACCOUNT_EMAILS_PER_HOUR = 3;
@@ -52,6 +58,7 @@ export class AuthService {
     private readonly email: EmailService,
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
+    private readonly config: ConfigService,
   ) {}
 
   async startSignup(args: {
@@ -89,14 +96,54 @@ export class AuthService {
     return { challengeId };
   }
 
-  /** For phones: returns bearer tokens. */
-  async completeSignup(
-    dto: VerifySignupDto,
-    meta: SignInMeta,
-  ): Promise<{ userId: string } & SessionTokens> {
-    return this.signUp(dto, meta, this.issueTokens);
+  /**
+   * The emailed code was right: the person can go on to their details. Nothing but the
+   * address is kept until those are complete. The token belongs in the sign-up cookie.
+   */
+  async confirmSignup(dto: ConfirmSignupDto, meta: SignInMeta): Promise<string> {
+    const email = await this.verifyCode(dto, "signup");
+    // Only someone who reads that mailbox gets this far.
+    if (await this.hasAccount(this.db, email)) {
+      throw new ConflictException({ error: "account_exists" });
+    }
+    return this.otp.confirmEmail({ email, ipAddress: meta.ipAddress });
   }
 
+  /**
+   * Makes the account, or says why not. A reason other than `text_changed` ends the
+   * sign-up: another birth date or country needs a new code.
+   */
+  async completeWebSignup(
+    token: string,
+    dto: CompleteSignupDto,
+    meta: SignInMeta,
+  ): Promise<{ userId: string; token: string } | { error: SignupRefusal }> {
+    // The account, its profile, agreements, first session and their audit entries: all or
+    // nothing, so a failure never leaves an account that is only partly set up.
+    return this.db.$transaction(async (tx) => {
+      const email = await this.otp.lockConfirmedEmail(tx, token);
+      if (!email) return { error: "no_signup" };
+      const error = await this.whyNoAccount(tx, email, dto);
+      if (!error) requireNewest(dto.accept);
+      await this.otp.forgetConfirmedEmail(token, tx);
+      // Returned, not thrown, so that it stays forgotten.
+      return error ? { error } : this.signUp(tx, email, dto, meta);
+    });
+  }
+
+  private async whyNoAccount(
+    tx: Prisma.TransactionClient,
+    email: string,
+    { dateOfBirth, country, timezone }: CompleteSignupDto,
+  ): Promise<SignupRefusal | null> {
+    // Another sign-up for this address was faster.
+    if (await this.hasAccount(tx, email)) return "account_exists";
+    if (!isAdult(dateOfBirth, timezone)) return "adults_only";
+    const open = openCountries(this.config.get("OPEN_COUNTRIES"));
+    return open.includes(country) ? null : "country_closed";
+  }
+
+  /** For phones: returns bearer tokens. */
   async completeSignin(
     dto: VerifySigninDto,
     meta: SignInMeta,
@@ -112,13 +159,6 @@ export class AuthService {
   }
 
   /** For browsers: `token` belongs in the session cookie and nowhere else. */
-  async completeWebSignup(
-    dto: VerifySignupDto,
-    meta: SignInMeta,
-  ): Promise<{ userId: string; token: string }> {
-    return this.signUp(dto, meta, this.issueWebToken);
-  }
-
   async completeWebSignin(
     dto: VerifySigninDto,
     meta: SignInMeta,
@@ -133,59 +173,56 @@ export class AuthService {
     return this.finishSignIn(dto, meta, this.issueWebToken);
   }
 
-  private async signUp<T>(
-    dto: VerifySignupDto,
+  private async signUp(
+    tx: Prisma.TransactionClient,
+    email: string,
+    dto: CompleteSignupDto,
     meta: SignInMeta,
-    issue: Issue<T>,
-  ): Promise<{ userId: string } & T> {
-    const email = await this.verifyCode(dto, "signup");
-    const existing = await this.db.user.findUnique({ where: { email } });
-    if (existing) throw new ConflictException(ACCOUNT_EXISTS);
-
-    // The account, its profile, its first session and their audit entries: all or
-    // nothing, so a failure never leaves an account that is only partly set up.
-    return this.db.$transaction(async (tx) => {
-      const user = await tx.user
-        .create({
-          data: {
-            email,
-            firstName: dto.firstName,
-            lastName: dto.lastName ?? null,
-            dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
-            timezone: dto.timezone ?? null,
-          },
-        })
-        .catch((err: unknown) => {
-          // Another sign-up for this address got in after the check above.
-          throw isUniqueViolation(err) ? new ConflictException(ACCOUNT_EXISTS) : err;
-        });
-      // The user's own self-profile. createMany because create also reads the new
-      // row back, and the sign-in role may not read profiles.
-      await tx.profile.createMany({
-        data: {
-          kind: "self",
-          ownerUserId: user.id,
-          displayName: [user.firstName, user.lastName].filter(Boolean).join(" ").trim(),
-          dateOfBirth: user.dateOfBirth,
-        },
-      });
-      await this.audit.write(
-        {
-          eventType: "user.created",
-          subjectId: user.id,
-          actorUserId: user.id,
-          targetUserId: user.id,
-          fromState: null,
-          toState: "active",
-          metadata: { via: "signup" },
-          policyVersion: POLICY_VERSION,
-          requestSource: "api",
-          clientIp: meta.ipAddress,
-        },
-        tx,
-      );
-      return { userId: user.id, ...(await issue(tx, user, meta)) };
+  ): Promise<{ userId: string; token: string }> {
+    const user = await tx.user.create({
+      data: {
+        email,
+        firstName: dto.firstName,
+        lastName: dto.lastName ?? null,
+        dateOfBirth: new Date(dto.dateOfBirth),
+        country: dto.country,
+        preferredUnits: usualUnits(dto.country),
+        timezone: dto.timezone ?? null,
+      },
     });
+    // The user's own self-profile. createMany because create also reads the new
+    // row back, and the sign-in role may not read profiles.
+    await tx.profile.createMany({
+      data: {
+        kind: "self",
+        ownerUserId: user.id,
+        displayName: displayName(user),
+        dateOfBirth: user.dateOfBirth,
+      },
+    });
+    await this.audit.write(
+      {
+        eventType: "user.created",
+        subjectId: user.id,
+        actorUserId: user.id,
+        targetUserId: user.id,
+        fromState: null,
+        toState: "active",
+        metadata: { via: "signup" },
+        policyVersion: POLICY_VERSION,
+        requestSource: "api",
+        clientIp: meta.ipAddress,
+      },
+      tx,
+    );
+    // Whose agreements these are.
+    await tx.$executeRaw`SELECT set_config('app.current_user_id', ${user.id}, true)`;
+    for (const kind of ["terms", "health_data"] as const) {
+      // eslint-disable-next-line security/detect-object-injection -- one of two names
+      const agreed = { kind, version: dto.accept[kind] };
+      await acceptText(tx, this.audit, { userId: user.id, ...agreed, clientIp: meta.ipAddress });
+    }
+    return { userId: user.id, ...(await this.issueWebToken(tx, user, meta)) };
   }
 
   private async signIn<T>(
@@ -370,6 +407,10 @@ export class AuthService {
 
   // ─── helpers ────────────────────────────────────────────────────────────
 
+  private async hasAccount(db: Prisma.TransactionClient, email: string): Promise<boolean> {
+    return (await db.user.count({ where: { email } })) > 0;
+  }
+
   /** The email address that the code was sent to. */
   private async verifyCode(
     dto: { challengeId: string; code: string },
@@ -442,8 +483,4 @@ export class AuthService {
     );
     return session.id;
   }
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 }

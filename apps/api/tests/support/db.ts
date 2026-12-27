@@ -98,13 +98,6 @@ const finished = () => ({
   },
 });
 
-/** Finishes an account that was made by signing up, so that every route answers it. */
-export async function finishAccount(db: TestDb, email: string): Promise<void> {
-  await withClient(db.ownerUrl, (owner) =>
-    owner.user.update({ where: { email }, data: finished() }),
-  );
-}
-
 /**
  * Adds a signed-in user with a finished account and their own profile. `bearer` is the access token
  * itself: send it as `Authorization: Bearer ${bearer}`.

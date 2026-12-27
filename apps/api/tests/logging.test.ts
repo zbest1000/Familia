@@ -12,9 +12,9 @@ import { SystemDbService } from "../src/common/system-db.service";
 import { ConditionsService } from "../src/health-records/conditions.service";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, finishAccount, runPrismaCli, type TestDb } from "./support/db";
+import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
-import { appCode } from "./support/sign-in";
+import { appCode, FROM_PAGE, sessionCookie, signUpWith } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -92,14 +92,21 @@ it("never logs the code, email body or a condition name", async () => {
     // Emails show it in two groups.
     const code = ses.lastCode().replace("-", "");
     const wrong = code === "00000000" ? "00000001" : "00000000";
-    await post("/auth/signup/verify", { challengeId, code: wrong, firstName: "Zed" }).expect(401);
-    const { body: session } = await post("/auth/signup/verify", {
-      challengeId,
-      code,
-      firstName: "Zed",
+    const http = request(app.getHttpServer());
+    await http
+      .post("/web/auth/signup/confirm")
+      .set(FROM_PAGE)
+      .send({ challengeId, code: wrong })
+      .expect(401);
+    const details = { firstName: "Zed", lastName: "Zebra-last", dateOfBirth: "1981-04-05" };
+    const signedUp = await signUpWith((path) => http.post(path), { challengeId, code }, details);
+    secrets.push(code, ses.lastCode(), sessionCookie(signedUp), details.dateOfBirth);
+    const again = await post("/auth/signin/start", { email: EMAIL }).expect(200);
+    const { body: session } = await post("/auth/signin/verify", {
+      challengeId: again.body.challengeId,
+      code: ses.lastCode(),
     }).expect(200);
-    secrets.push(code, ses.lastCode(), session.accessToken, session.refreshToken);
-    await finishAccount(db, EMAIL);
+    secrets.push(ses.lastCode(), session.accessToken, session.refreshToken);
 
     const bearer = session.accessToken;
     const created = await post(
@@ -239,16 +246,11 @@ describe("an unexpected error", () => {
     const logs = await captureLogs({}, async (app) => {
       const http = request(app.getHttpServer());
       const email = "zebra-pattern@example.com";
-      const { body: start } = await http.post("/auth/signup/start").send({ email }).expect(200);
-      const { body: session } = await http
-        .post("/auth/signup/verify")
-        .send({ challengeId: start.challengeId, code: ses.lastCode(), firstName: "Zed" })
-        .expect(200);
-      await finishAccount(db, email);
+      const { bearer } = await createUser(db, email);
       vi.spyOn(app.get(ConditionsService), "update").mockRejectedValue(plant(new Error(PLANTED)));
       await http
         .patch(`/health/conditions/${ID}?name=Zebra`)
-        .set("Authorization", `Bearer ${session.accessToken}`)
+        .set("Authorization", `Bearer ${bearer}`)
         .send({ name: "Zebra-condition" })
         .expect(500);
     });

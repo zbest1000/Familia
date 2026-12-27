@@ -16,7 +16,7 @@ import { OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
-import { signInFlow, type SignInFlow } from "./support/sign-in";
+import { DETAILS, sessionCookie, signInFlow, type SignInFlow } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -91,17 +91,16 @@ describe("the API takes as much text as the forms allow, and no more", () => {
 });
 
 describe("signing up", () => {
-  const start = async (email: string) => {
-    const res = await flow.send("post", "/auth/signup/start").send({ email }).expect(200);
-    return { challengeId: res.body.challengeId as string, code: ses.lastCode() };
-  };
-  const verify = (body: object) => flow.send("post", "/auth/signup/verify").send(body);
+  const complete = (token: string, details: object) =>
+    flow
+      .signingUp("post", "/web/auth/signup/complete", token)
+      .send({ ...DETAILS, dateOfBirth: "1985-05-01", ...details });
   const day = (hoursFromNow: number) =>
     new Date(Date.now() + hoursFromNow * 3_600_000).toISOString().slice(0, 10);
   const long = "x".repeat(TEXT_LIMITS.personName + 1);
 
-  it("refuses what can't be right without using up the code", async () => {
-    const challenge = await start("mistakes@example.com");
+  it("refuses what can't be right, and the person can try again", async () => {
+    const token = await flow.confirmEmail("mistakes@example.com");
     for (const wrong of [
       { dateOfBirth: "2020-99-99" },
       { dateOfBirth: "2023-02-29" },
@@ -114,24 +113,22 @@ describe("signing up", () => {
       { firstName: long },
       { lastName: long },
     ]) {
-      const res = await verify({ ...challenge, firstName: "Ada", ...wrong });
+      const res = await complete(token, wrong);
       expect(res.status, JSON.stringify(wrong)).toBe(400);
     }
-    const right = { firstName: " Ada ", dateOfBirth: "1985-05-01" };
-    const { body } = await verify({ ...challenge, ...right }).expect(200);
-    const me = await flow.send("get", "/users/me", { bearer: body.accessToken }).expect(200);
+    const cookie = sessionCookie(await complete(token, { firstName: " Ada " }).expect(201));
+    const me = await flow.send("get", "/users/me", { cookie }).expect(200);
     expect(me.body.firstName).toBe("Ada");
   });
 
-  it("takes names as long as the form allows, and today where it is latest", async () => {
+  it("takes names as long as the form allows", async () => {
     const name = "x".repeat(TEXT_LIMITS.personName);
-    const challenge = await start("longest@example.com");
-    await verify({
-      ...challenge,
-      firstName: name,
-      lastName: name,
-      dateOfBirth: day(13.9),
-    }).expect(200);
+    await flow.signUp("longest@example.com", { firstName: name, lastName: name });
+  });
+
+  it("takes today where it is latest as a date, which is not old enough", async () => {
+    const token = await flow.confirmEmail("today@example.com");
+    await complete(token, { dateOfBirth: day(13.9) }).expect(403);
   });
 });
 

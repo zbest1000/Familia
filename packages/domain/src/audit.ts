@@ -16,6 +16,9 @@ export const AuditEventType = z.enum([
   "user.updated",
   "user.account_deleted",
 
+  "account.details_changed",
+  "account.restricted",
+
   "invite.created",
   "invite.sent",
   "invite.opened",
@@ -32,6 +35,9 @@ export const AuditEventType = z.enum([
   "consent.expired",
   "consent.superseded",
   "consent.access_evaluated",
+  // To our texts, not to sharing with someone.
+  "consent.accepted",
+  "consent.withdrawn",
 
   "alert.created",
   "alert.previewed",

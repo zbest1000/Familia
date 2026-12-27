@@ -141,6 +141,21 @@ describe("the texts", () => {
     expect(text("health_data")).toMatch(/printed on the summary.*birth date/);
   });
 
+  it("say who can use the app, and what we know from signing up", () => {
+    // Not the age: someone who is asked for their birth date shouldn't learn it here.
+    expect(text("terms")).toMatch(/for adults/);
+    expect(text("terms")).not.toMatch(/18|eighteen/i);
+    expect(text("health_data")).toMatch(/birth date, country, units and time zone/);
+    expect(text("health_data")).toMatch(/which texts you agreed to, and when/);
+    expect(text("health_data")).not.toMatch(/if you gave it/);
+  });
+
+  it("say what withdrawing does, and how to have data deleted", () => {
+    expect(text("terms")).toMatch(/can't yet delete.*write to support/);
+    expect(text("health_data")).toMatch(/withdraw.*close.*keep what is already there.*agree again/);
+    expect(text("health_data")).toMatch(/support and ask us to delete/);
+  });
+
   it("say what the design asks for", () => {
     expect(text("terms")).toMatch(/medical advice/);
     expect(text("terms")).toMatch(/don't sell.*no ads/);

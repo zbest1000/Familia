@@ -109,14 +109,8 @@ function SignUpForm() {
     clearMessages();
     setBusy(true);
     try {
-      await api.webVerifySignup({
-        challengeId,
-        code,
-        firstName: firstName.trim(),
-        lastName: lastName.trim() || undefined,
-        dateOfBirth: dateOfBirth || undefined,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      });
+      // Only confirms the email so far. The account needs completeSignup, and a page for it.
+      await api.confirmSignup({ challengeId, code });
       goOnSignedIn(next);
     } catch (err) {
       if (await workedAnyway(err, email)) return goOnSignedIn(next);

@@ -8,13 +8,7 @@ import { AUTH_RATE_LIMIT } from "../common/throttler.guard";
 import { AuthGuard, CurrentUser } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { appMeta } from "./device";
-import {
-  RefreshDto,
-  SecondStepDto,
-  StartChallengeDto,
-  VerifySigninDto,
-  VerifySignupDto,
-} from "./dto";
+import { RefreshDto, SecondStepDto, StartChallengeDto, VerifySigninDto } from "./dto";
 
 import type { RequestUser } from "./auth.types";
 import type { Request } from "express";
@@ -24,18 +18,12 @@ import type { Request } from "express";
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  /** For browsers, which go on with web/auth/signup. Phones can't sign up. */
   @Post("signup/start")
   @HttpCode(200)
   async startSignup(@Body() body: unknown, @Req() req: Request) {
     const dto = StartChallengeDto.parse(body);
     return this.auth.startSignup({ email: dto.email, ipAddress: requestMeta(req).ipAddress });
-  }
-
-  @Post("signup/verify")
-  @HttpCode(200)
-  async verifySignup(@Body() body: unknown, @Req() req: Request) {
-    const dto = VerifySignupDto.parse(body);
-    return this.auth.completeSignup(dto, appMeta(req));
   }
 
   @Post("signin/start")

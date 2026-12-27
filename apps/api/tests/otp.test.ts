@@ -14,10 +14,12 @@ import { SystemDbService } from "../src/common/system-db.service";
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
+import { FROM_PAGE } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
 const KNOWN = "ada@example.com";
+const VERIFY = { signin: "/auth/signin/verify", signup: "/web/auth/signup/confirm" };
 const DISCARDED = "success@simulator.amazonses.com";
 
 let db: TestDb;
@@ -67,7 +69,10 @@ async function stop(): Promise<void> {
 
 function post(path: string, body: object, forwardedFor = randomAddress()) {
   if (!app) throw new Error("no app");
-  return request(app.getHttpServer()).post(path).set("X-Forwarded-For", forwardedFor).send(body);
+  return request(app.getHttpServer())
+    .post(path)
+    .set({ ...FROM_PAGE, "X-Forwarded-For": forwardedFor })
+    .send(body);
 }
 
 // Behind one trusted proxy, each request can come from its own address, so that
@@ -101,15 +106,6 @@ describe("codes", () => {
     }
   });
 
-  it("creates one account when a sign-up code is submitted twice at the same time", async () => {
-    const challenge = await startChallenge("signup", "twice@example.com");
-    const responses = await Promise.all([
-      post("/auth/signup/verify", { ...challenge, firstName: "Grace" }),
-      post("/auth/signup/verify", { ...challenge, firstName: "Grace" }),
-    ]);
-    expect(responses.map((r) => r.status).sort()).toEqual([200, 401]);
-  });
-
   it("blocks after 5 wrong codes even when sent in parallel", async () => {
     for (let round = 0; round < 10; round++) {
       // Someone new each time: the limit per person comes later.
@@ -141,7 +137,7 @@ describe("codes", () => {
 
   it("rejects a signin code used for signup", async () => {
     const challenge = await startChallenge("signin", KNOWN);
-    await post("/auth/signup/verify", { ...challenge, firstName: "Ada" }).expect(401);
+    await post("/web/auth/signup/confirm", challenge).expect(401);
   });
 
   it("rejects an expired code", async () => {
@@ -213,13 +209,11 @@ describe("many wrong codes for one person", () => {
         data: { codeHash: "00".repeat(32) },
       });
       for (const code of ["00000000", "11111111", "22222222", "33333333", "44444444"]) {
-        guesses.push({ path: `/auth/${purpose}/verify`, challengeId, code });
+        guesses.push({ path: VERIFY[purpose], challengeId, code });
       }
     }
     guessesSeen = [];
-    const responses = await Promise.all(
-      guesses.map(({ path, ...body }) => post(path, { ...body, firstName: "Mallory" })),
-    );
+    const responses = await Promise.all(guesses.map(({ path, ...body }) => post(path, body)));
     expect(new Set(responses.map((r) => r.status))).toEqual(new Set([401]));
   }
 

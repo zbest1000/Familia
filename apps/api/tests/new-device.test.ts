@@ -182,11 +182,7 @@ describe("a phone", () => {
 
 it("sends nothing at sign-up, and knows that device afterwards", async () => {
   const email = "new@example.com";
-  const start = await flow.send("post", "/auth/signup/start").send({ email }).expect(200);
-  const res = await flow
-    .send("post", "/web/auth/signup/verify", undefined, FROM_PAGE)
-    .send({ challengeId: start.body.challengeId, code: ses.lastCode(), firstName: "Ada" })
-    .expect(200);
+  const res = await flow.signUp(email);
   const { id } = deviceCookie(res);
   await flow.firstStep("web", email, { Cookie: `${COOKIE}=${id}` });
   expect(await recorded(res.body.userId)).toBe(0);

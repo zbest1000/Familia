@@ -10,7 +10,9 @@ const of = (entry: Partial<ActivitySource>, familyEnabled = false) =>
   );
 
 const SHARING = AuditEventType.options.filter(
-  (type) => /^(invite|consent|alert|comanager)\./.test(type) && type !== "consent.access_evaluated",
+  (type) =>
+    /^(invite|consent|alert|comanager)\./.test(type) &&
+    !["consent.access_evaluated", "consent.accepted", "consent.withdrawn"].includes(type),
 );
 
 describe("activityOf", () => {
@@ -29,6 +31,13 @@ describe("activityOf", () => {
   it.each(SHARING)("says only that a feature that is off was used, for %s", (eventType) => {
     expect(of({ eventType })).toBe("featureOff");
     expect(of({ eventType }, true)).not.toBe("featureOff");
+  });
+
+  it("says what happened to the account and the agreements, with family features off too", () => {
+    expect(of({ eventType: "account.details_changed" })).toBe("profileChanged");
+    expect(of({ eventType: "account.restricted" })).toBe("accountRestricted");
+    expect(of({ eventType: "consent.accepted" })).toBe("textAgreed");
+    expect(of({ eventType: "consent.withdrawn" })).toBe("agreementWithdrawn");
   });
 
   it("says something different for each step of an alert", () => {

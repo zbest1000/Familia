@@ -475,9 +475,9 @@ describe("signing in", () => {
     }
     // And the second step's ID is no use where an emailed code is expected.
     const challengeId = await flow.secondStepId(email);
-    for (const path of ["/auth/signin/verify", "/auth/signup/verify"]) {
-      const body = { challengeId, code: "00000000", firstName: "Eve" };
-      await flow.send("post", path).send(body).expect(401);
+    for (const path of ["/auth/signin/verify", "/web/auth/signup/confirm"]) {
+      const body = { challengeId, code: "00000000" };
+      await flow.send("post", path, undefined, FROM_PAGE).send(body).expect(401);
     }
   });
 

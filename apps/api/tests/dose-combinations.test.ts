@@ -8,7 +8,7 @@ import PDFDocument from "pdfkit";
 import request from "supertest";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { FHIR_REGION } from "../src/health-records/fhir-region";
+import { fhirRegion } from "../src/health-records/fhir-region";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
@@ -74,7 +74,7 @@ function mustBeSaved(sent: Sent): boolean {
 }
 
 function mistakesIn(hadDose: boolean, row: Dose, printed: string, exported: Exported): string[] {
-  const ref = { patientId: "synthetic", region: FHIR_REGION };
+  const ref = { patientId: "synthetic", region: fhirRegion("US") };
   const dosage = toFhirMedication(exported, ref).dosage?.[0];
   const quantity = dosage?.doseAndRate?.[0]?.doseQuantity;
   const coded = quantity && `${quantity.value} ${quantity.unit}`;

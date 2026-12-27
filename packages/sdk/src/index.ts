@@ -9,6 +9,7 @@ import type {
   AccountState,
   CheckIn,
   Condition,
+  CountryCode,
   Medication,
   RelationshipType,
   User,
@@ -84,12 +85,27 @@ export type SessionSummary = {
   current: boolean;
 };
 
-export type SignupVerifyInput = {
-  challengeId: string;
-  code: string;
+/** The versions of the texts that the person was shown and agreed to. */
+export type Agreements = { terms: string; health_data: string };
+
+export type SignupDetails = {
   firstName: string;
-  lastName?: string;
+  lastName?: string | undefined;
+  dateOfBirth: string; // YYYY-MM-DD
+  country: CountryCode;
+  timezone?: string | undefined;
+  accept: Agreements;
+};
+
+/** What to change. Null takes an answer back. */
+export type AccountChanges = {
+  firstName?: string;
+  lastName?: string | null;
   dateOfBirth?: string; // YYYY-MM-DD
+  country?: CountryCode;
+  preferredUnits?: User["preferredUnits"];
+  sexAtBirth?: User["sexAtBirth"];
+  genderIdentity?: string | null;
   timezone?: string;
 };
 
@@ -195,10 +211,6 @@ export class FamiliaClient {
     return this.http.post("auth/signup/start", { json: { email } }).json();
   }
 
-  async verifySignup(input: SignupVerifyInput): Promise<SessionTokens> {
-    return this.http.post("auth/signup/verify", { json: withPlainCode(input) }).json();
-  }
-
   async startSignin(email: string): Promise<StartChallengeResponse> {
     return this.http.post("auth/signin/start", { json: { email } }).json();
   }
@@ -221,8 +233,31 @@ export class FamiliaClient {
   }
 
   // ---- Web sign-in: the session is an HttpOnly cookie, so no token is returned ----
-  async webVerifySignup(input: SignupVerifyInput): Promise<{ userId: string }> {
-    return this.http.post("web/auth/signup/verify", { json: withPlainCode(input) }).json();
+  /** With the code from startSignup. 409 `account_exists` if there is an account. */
+  async confirmSignup(input: SigninVerifyInput): Promise<void> {
+    await this.http.post("web/auth/signup/confirm", { json: withPlainCode(input) });
+  }
+
+  /** The sign-up in this browser whose email is confirmed, or null. */
+  async pendingSignup(): Promise<{ email: string } | null> {
+    try {
+      return await this.http.get("web/auth/signup").json();
+    } catch (err) {
+      if (err instanceof HTTPError && err.response.status === 404) return null;
+      throw err;
+    }
+  }
+
+  async forgetSignup(): Promise<void> {
+    await this.http.delete("web/auth/signup");
+  }
+
+  /**
+   * Makes the account and signs in. 409 `text_changed` if a text is newer. After any other
+   * 403, 404 or 409 the sign-up is gone, and the person needs a new code.
+   */
+  async completeSignup(details: SignupDetails): Promise<{ userId: string }> {
+    return this.http.post("web/auth/signup/complete", { json: details }).json();
   }
 
   async webVerifySignin(input: SigninVerifyInput): Promise<{ userId: string } | SecondStepNeeded> {
@@ -292,6 +327,26 @@ export class FamiliaClient {
 
   async confirmFreshAuth(input: FreshAuthInput): Promise<void> {
     await this.http.post("auth/fresh", { json: withPlainCode(input) });
+  }
+
+  // ---- Account ----
+  /** For the states `needs_details` and `needs_consent`. */
+  async setUpAccount(
+    details: Omit<SignupDetails, "firstName"> & { firstName?: string },
+  ): Promise<void> {
+    await this.http.post("account/setup", { json: details });
+  }
+
+  async changeAccount(changes: AccountChanges): Promise<void> {
+    await this.http.patch("account", { json: changes });
+  }
+
+  async acceptText(kind: keyof Agreements, version: string): Promise<void> {
+    await this.http.post("account/consents", { json: { kind, version } });
+  }
+
+  async withdrawHealthData(): Promise<void> {
+    await this.http.delete("account/consents/health_data");
   }
 
   // ---- Users ----
