@@ -10,7 +10,7 @@ import {
 } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
@@ -32,6 +32,7 @@ const day = (time: string) =>
 
 export default function PrivacyPage() {
   const { user } = useSession();
+  const mayEnd = useMayEndProposed();
   const [said, setSaid] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
 
@@ -43,9 +44,10 @@ export default function PrivacyPage() {
         <SupportLink />
       </div>
     ),
-    health_data: () => <WithdrawHealthData />,
+    health_data: () => <WithdrawHealthData mayEndProposed={mayEnd} />,
     family_name_age: () => (
       <WithdrawNameAndAge
+        mayEndProposed={mayEnd}
         onWithdrawn={() => {
           setSaid(t("en", "privacy.leftFamilies"));
           refocus();
@@ -100,7 +102,30 @@ export default function PrivacyPage() {
   );
 }
 
-function WithdrawHealthData() {
+/**
+ * Whether a family with someone from an old invite may still wait for an answer. Withdrawing
+ * ends it for the other person too. False only if there is none for sure.
+ */
+function useMayEndProposed(): boolean {
+  const { familyEnabled } = useSession();
+  const [mayEnd, setMayEnd] = useState(familyEnabled);
+  useEffect(() => {
+    if (!familyEnabled) return;
+    let here = true;
+    api.proposedFamilies().then(
+      (proposed) => here && setMayEnd(proposed.length > 0),
+      () => null,
+    );
+    return () => {
+      here = false;
+    };
+  }, [familyEnabled]);
+  return mayEnd;
+}
+
+const EndsProposed = () => <Text className="text-sm">{t("en", "privacy.withdraw.proposed")}</Text>;
+
+function WithdrawHealthData({ mayEndProposed }: { mayEndProposed: boolean }) {
   const { user, refresh } = useSession();
   // Nobody is in a family without it, or asks to be.
   const mayBeInFamily = latest(user.consents, "family_name_age") !== undefined;
@@ -120,11 +145,18 @@ function WithdrawHealthData() {
     >
       <Text className="text-sm">{WITHDRAWING}</Text>
       {mayBeInFamily ? <Text className="text-sm">{WITHDRAWING_ENDS_FAMILIES}</Text> : null}
+      {mayEndProposed ? <EndsProposed /> : null}
     </AskFirst>
   );
 }
 
-function WithdrawNameAndAge({ onWithdrawn }: { onWithdrawn: () => void }) {
+function WithdrawNameAndAge({
+  mayEndProposed,
+  onWithdrawn,
+}: {
+  mayEndProposed: boolean;
+  onWithdrawn: () => void;
+}) {
   const { refresh } = useSession();
   return (
     <AskFirst
@@ -140,6 +172,7 @@ function WithdrawNameAndAge({ onWithdrawn }: { onWithdrawn: () => void }) {
       }}
     >
       <Text className="text-sm">{WITHDRAWING_NAME_AND_AGE}</Text>
+      {mayEndProposed ? <EndsProposed /> : null}
     </AskFirst>
   );
 }

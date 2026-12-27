@@ -1,6 +1,6 @@
 // Family features, which are on by default: old connections, private notes and alerts.
 
-import { LEGAL } from "@familia/copy";
+import { LEGAL, WITHDRAWING, WITHDRAWING_ENDS_FAMILIES } from "@familia/copy";
 import { expect, type Browser, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
@@ -90,6 +90,47 @@ async function declineNow(page: Page): Promise<void> {
   await declineFor(page).click();
   await confirm(page, "Decline");
 }
+
+test("whoever withdraws an agreement reads that a family that waits ends for both", async ({
+  page,
+  browser,
+}) => {
+  const ends = page.getByText(
+    /^If an invite connected you with someone before there were families/,
+  );
+  const withdraw = page.getByRole("button", { name: "Withdraw this agreement", exact: true });
+  const other = await proposed(page, browser, "withdraws-proposed");
+  await page.goto("/me/privacy");
+  await settled(page);
+  await withdraw.click();
+  await expect(ends).toBeVisible();
+  await expect(page.getByText(WITHDRAWING_ENDS_FAMILIES)).toHaveCount(0);
+
+  // Also if nobody can tell whether there is one.
+  await page.route("**/api/families/proposed", (route) => route.abort());
+  await page.reload();
+  await settled(page);
+  await withdraw.click();
+  await expect(ends).toBeVisible();
+  await page.unroute("**/api/families/proposed");
+
+  await expect(agreeTo(other)).toBeVisible();
+  await confirm(page, "Yes, withdraw it");
+  await expect(page.getByRole("heading", { name: "You withdrew your agreement" })).toBeVisible();
+  await other.reload();
+  await expect(onlyYou(other)).toBeVisible();
+  await expect(agreeTo(other)).toHaveCount(0);
+
+  // It says nothing to those who have none.
+  const answered = other.waitForResponse("**/api/families/proposed");
+  await other.goto("/me/privacy");
+  await answered;
+  await settled(other);
+  await other.getByRole("button", { name: "Withdraw this agreement", exact: true }).click();
+  await expect(other.getByText(WITHDRAWING)).toBeVisible();
+  await expect(other.getByText(/an invite connected you/)).toHaveCount(0);
+  await other.close();
+});
 
 test("home shows family as a part of the app, and empty pages say what to do", async ({ page }) => {
   await signUp(page, "family-home@example.com");
