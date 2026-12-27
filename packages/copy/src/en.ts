@@ -1986,8 +1986,8 @@ export const en = {
   "testers.banner": "For testers only. Use made-up data.",
 
   // Privacy promise, on the first page and where people sign up. Say only what is
-  // true today.
+  // true today, and in the words that people then agree to (legal.ts).
   "promise.title": "What we promise",
   "promise.line1": "You decide who sees your records.",
-  "promise.line2": "We will never sell your data, or share it without your consent.",
+  "promise.line2": "We don't sell your health data, and we don't use it for ads.",
 } as const;

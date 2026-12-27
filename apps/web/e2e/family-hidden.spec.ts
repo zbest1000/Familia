@@ -12,7 +12,6 @@ import { addRecords } from "./records";
 /** Words that only family features need. */
 const FAMILY_WORDS =
   /\b(famil(y|ies)|relatives?|invit\w*|inbox|alerts?|consents?|shar(e|es|ed|ing))\b/i;
-const PROMISE = "We will never sell your data, or share it without your consent.";
 
 /** A question about health on the packet page, which has nothing to do with families here. */
 const HEALTH_QUESTION = en["packet.section.familyHistory"];
@@ -73,7 +72,7 @@ test.describe("off", () => {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
       const all = withoutLegal(path, await page.locator("body").innerText());
-      const words = all.replaceAll(PROMISE, "").replaceAll(HEALTH_QUESTION, "");
+      const words = all.replaceAll(HEALTH_QUESTION, "");
       expect(words, path).not.toMatch(FAMILY_WORDS);
       const links = await page
         .locator("a")
@@ -89,7 +88,6 @@ test.describe("off", () => {
         // Next.js cuts its data into scripts anywhere, also in the middle of a sentence.
         .replaceAll(/"\]\)<\/script><script[^>]*>self\.__next_f\.push\(\[1,"/g, "");
       const source = withoutLegal(path, html)
-        .replaceAll(PROMISE, "")
         .replaceAll('autoComplete="family-name"', "") // from HTML, for a last name
         .replaceAll(/\\"familyEnabled\\":false/g, "");
       expect(source.replaceAll("FAMILIA", ""), path).not.toMatch(/famil(y|ies)|\binbox\b/i);
