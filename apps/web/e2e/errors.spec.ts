@@ -3,6 +3,7 @@
 
 import { createServer, type Server } from "node:http";
 
+import { hasDrafts, t } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
@@ -45,6 +46,9 @@ test.describe("a page that the server can't make", () => {
         /^default-src 'self'; script-src 'self' 'nonce-/,
       );
       await expect(failed(page)).toBeVisible();
+      // Without its layout, the page knows only from the drafts that it is for testers.
+      const banner = where === "page" || hasDrafts() ? 1 : 0;
+      await expect(page.getByText(t("en", "testers.banner"))).toHaveCount(banner);
       const home = page.getByRole("link", { name: "Go to the home page" });
       await expect(home).toHaveAttribute("href", "/home");
 
