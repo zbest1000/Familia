@@ -7,10 +7,15 @@ import ky, { HTTPError, type KyInstance } from "ky";
 import type {
   AccountConsent,
   Allergy,
+  AnswerKey,
   CheckIn,
   Condition,
   CountryCode,
   Encounter,
+  FamilyHistoryEntry,
+  FamilyHistoryInput,
+  HealthAnswersInput,
+  HealthProfile,
   Immunization,
   Medication,
   NoticeKind,
@@ -215,6 +220,25 @@ export type AccountChanges = {
   genderDeclined?: boolean;
   timezone?: string;
 };
+
+/**
+ * Only what this page changes: anything else in it could undo what another tab saved.
+ * An answer is "answered", "unknown" or "declined". To make it "not answered", clear it.
+ */
+export type HealthProfileChanges = {
+  answers?: HealthAnswersInput;
+  clear?: AnswerKey[];
+  /** A screen of "Your health" that was shown, from 1 to 7. */
+  seen?: number;
+  dismissPrompt?: true;
+};
+
+/** `ageAtDiagnosis` left out is "not answered". */
+export type NewFamilyHistory = Pick<FamilyHistoryInput, "relative" | "condition"> &
+  Partial<Pick<FamilyHistoryInput, "ageAtDiagnosis">> & {
+    /** A random ID that the form keeps, so that sending it again adds nothing. */
+    draftId?: string;
+  };
 
 export type SigninVerifyInput = {
   challengeId: string;
@@ -541,6 +565,37 @@ export class FamiliaClient {
   /** For good. */
   async deleteCondition(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/conditions/${id}`, FOR_GOOD).json();
+  }
+
+  // ---- Health answers and family history ----
+  /** All answers, the family history, and which screens were shown. */
+  async getHealthProfile(): Promise<HealthProfile> {
+    return this.http.get("health-profile").json();
+  }
+
+  /**
+   * Saves all of it or nothing, and returns everything as it is now. 409 `has_records` for "I
+   * have none" beside a record of one, which also counts if a tab doesn't show it yet.
+   */
+  async changeHealthProfile(changes: HealthProfileChanges): Promise<HealthProfile> {
+    return this.http.patch("health-profile", { json: changes }).json();
+  }
+
+  /** Ends the answer `familyHistoryNone`. 409 `too_many_entries` after 50. */
+  async addFamilyHistory(input: NewFamilyHistory): Promise<FamilyHistoryEntry> {
+    return this.http.post("family-history", { json: input }).json();
+  }
+
+  async updateFamilyHistory(
+    id: string,
+    input: Partial<FamilyHistoryInput>,
+  ): Promise<FamilyHistoryEntry> {
+    return this.http.patch(`family-history/${id}`, { json: input }).json();
+  }
+
+  /** For good. 404 if it is gone already. */
+  async deleteFamilyHistory(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`family-history/${id}`).json();
   }
 
   // ---- Allergies ----
