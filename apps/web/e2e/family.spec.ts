@@ -256,11 +256,14 @@ for (const signedIn of [false, true]) {
     ).toBeVisible();
     await expect(page.locator("main").getByRole("button")).toHaveCount(0);
 
-    // The token is in the first request, and from then on nowhere.
+    // The token is in the request for the page, and from then on nowhere. Before it, the page
+    // that was open can still ask for something of its own.
     await expect(page).toHaveURL(`${WEB}/accept`);
-    expect(asked[0]?.url).toContain(token);
-    expect(JSON.stringify(asked.slice(1))).not.toContain(token);
-    expect(asked.filter(({ url }) => /\/api\/famil/.test(url))).toEqual([]);
+    const first = asked.findIndex(({ url }) => url.includes(token));
+    expect(asked[first]?.url).toBe(`${WEB}/accept/${token}`);
+    const later = asked.slice(first + 1);
+    expect(JSON.stringify(later)).not.toContain(token);
+    expect(later.filter(({ url }) => /\/api\/famil/.test(url))).toEqual([]);
     expect(await page.content()).not.toContain(token);
     expect(await page.evaluate(() => document.referrer)).not.toContain(token);
     await page.getByRole("link", { name: "Go to the home page" }).click();

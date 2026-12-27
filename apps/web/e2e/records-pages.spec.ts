@@ -412,7 +412,9 @@ test("a visit keeps the time and offset that it was given with", async ({ browse
   await main(page).getByRole("link", { name: "Change" }).click();
   const began = page.getByRole("group", { name: "When it is, or when it began" });
   await expect(began.getByLabel("Day")).toHaveValue("4");
-  await expect(began.getByLabel("Time")).toHaveValue("23:30");
+  await expect(began.getByLabel("Hour")).toHaveValue("11");
+  await expect(began.getByLabel("Minute")).toHaveValue("30");
+  await expect(began.getByLabel("AM or PM")).toHaveValue("pm");
   await page.getByLabel("Notes").fill("Bring the letter");
   await save(page);
   await expect(heading(page, "Dentist")).toBeVisible();
@@ -420,7 +422,8 @@ test("a visit keeps the time and offset that it was given with", async ({ browse
   expect(await rows(email, VISITS)).toMatchObject([before]);
   // A corrected time is still the time there.
   await main(page).getByRole("link", { name: "Change" }).click();
-  await began.getByLabel("Time").fill("22:00");
+  await began.getByLabel("Hour").fill("10");
+  await began.getByLabel("Minute").fill("00");
   await save(page);
   await expect(heading(page, "Dentist")).toBeVisible();
   await expect(main(page)).toContainText("March 4, 2025 at 10:00 PM (local time there)");
@@ -518,12 +521,16 @@ test("what nobody knows of a vaccine or a visit is in a part of its own", async 
   await expect(group(page, "Not sure")).toContainText("Eye care");
   await expect(group(page, "Coming up")).not.toContainText("Eye care");
   await expect(group(page, "Past")).toContainText("Reason: Checkup");
-  // Home counts what is known.
+  await imported(email, VACCINES, { name: "Never", status: "not_done" });
+  // Home counts all that is in these lists.
   await page.goto("/home");
-  for (const title of ["Vaccines", "Visits"]) {
-    await expect(
-      main(page).getByRole("link", { name: new RegExp(`${title} \\(1\\)$`, "i") }),
-    ).toBeVisible();
+  for (const [link, count] of [
+    ["Vaccines (3)", 3],
+    ["Visits (2)", 2],
+  ] as const) {
+    await main(page).getByRole("link", { name: link, exact: true }).click();
+    await expect(main(page).getByRole("listitem")).toHaveCount(count);
+    await page.goBack();
   }
 });
 

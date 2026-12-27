@@ -3,10 +3,12 @@
 import { t } from "@familia/copy";
 import { Text } from "@familia/ui-web";
 
-import { type DatePart, type DateParts, NO_DATE } from "@/lib/records/dates";
+import { useDates } from "@/lib/dates";
+import { type DatePart, type DateParts, hourOf24, NO_DATE } from "@/lib/records/dates";
 
 import type { FieldProblem } from "@/lib/field";
 import type { CopyKey } from "@familia/copy";
+import type { ReactNode } from "react";
 
 const MONTHS = Array.from({ length: 12 }, (_, month) => ({
   value: String(month + 1),
@@ -16,6 +18,16 @@ const MONTHS = Array.from({ length: 12 }, (_, month) => ({
 }));
 
 const BOX = "min-h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm";
+
+type Column = (part: DatePart, name: CopyKey, field: ReactNode) => ReactNode;
+type Box = (part: DatePart) => {
+  id: string;
+  value: string;
+  className: string;
+  "aria-invalid": true | undefined;
+  "aria-describedby": string;
+  onChange: (e: { target: { value: string } }) => void;
+};
 
 /**
  * A date of which the person knows a year, a month or the day, or nothing. What they leave
@@ -41,16 +53,16 @@ export function PartialDate({
   const message = problem?.id.startsWith(`${id}-`) ? problem.message : null;
   const set = (some: Partial<DateParts>) => onChange({ ...value, ...some, unknown: false });
 
-  const box = (part: DatePart) => ({
+  const box: Box = (part) => ({
     id: `${id}-${part}`,
-    // eslint-disable-next-line security/detect-object-injection -- one of four names
+    // eslint-disable-next-line security/detect-object-injection -- one of its own names
     value: value[part],
     className: BOX,
     "aria-invalid": problem?.id === `${id}-${part}` ? (true as const) : undefined,
     "aria-describedby": message ? `${id}-problem` : `${id}-hint`,
     onChange: (e: { target: { value: string } }) => set({ [part]: e.target.value }),
   });
-  const column = (part: DatePart, name: CopyKey, field: React.ReactNode) => (
+  const column: Column = (part, name, field) => (
     <div className="flex min-w-[5.5rem] flex-1 flex-col gap-1">
       <label htmlFor={`${id}-${part}`} className="text-xs text-zinc-600">
         {t("en", name)}
@@ -88,18 +100,7 @@ export function PartialDate({
           "date.day",
           <input inputMode="numeric" autoComplete="off" maxLength={2} {...box("day")} />,
         )}
-        {withTime
-          ? column(
-              "time",
-              "date.time",
-              <input
-                // A new one when they don't know: half a time would stay in the old one.
-                key={String(value.unknown)}
-                type="time"
-                {...box("time")}
-              />,
-            )
-          : null}
+        {withTime ? <Time value={value} set={set} box={box} column={column} /> : null}
       </div>
       {message ? (
         <Text id={`${id}-problem`} role="alert" emphasis="error" className="mt-1 text-sm">
@@ -116,5 +117,67 @@ export function PartialDate({
         {t("en", "date.dontKnow")}
       </label>
     </fieldset>
+  );
+}
+
+/**
+ * The time in fields of its own, on a clock as in the person's country. A browser's own field
+ * keeps half a time to itself, so it would be lost with the page.
+ */
+function Time({
+  value,
+  set,
+  box,
+  column,
+}: {
+  value: DateParts;
+  set: (some: Partial<DateParts>) => void;
+  box: Box;
+  column: Column;
+}) {
+  const { hasHalves } = useDates();
+  const digits = { inputMode: "numeric", autoComplete: "off", maxLength: 2 } as const;
+  const inHalves = value.clock === "am" || value.clock === "pm";
+  const saved = !hasHalves && inHalves ? hourOf24(value) : null;
+  const hour = saved === null ? value.hour : String(saved).padStart(2, "0");
+  /** With 24 hours, a saved "11 PM" becomes "23" as soon as they change any of it. */
+  const change = (some: { hour?: string; minute?: string }) => {
+    if (hasHalves) return set(some);
+    const next = { hour, minute: value.minute, ...some };
+    set({ ...next, clock: next.hour || next.minute ? "24" : "" });
+  };
+  return (
+    <>
+      {column(
+        "hour",
+        "date.hour",
+        <input
+          {...digits}
+          {...box("hour")}
+          value={hour}
+          onChange={(e) => change({ hour: e.target.value })}
+        />,
+      )}
+      {column(
+        "minute",
+        "date.minute",
+        <input
+          {...digits}
+          {...box("minute")}
+          onChange={(e) => change({ minute: e.target.value })}
+        />,
+      )}
+      {hasHalves
+        ? column(
+            "clock",
+            "date.half",
+            <select {...box("clock")}>
+              <option value="" />
+              <option value="am">{t("en", "date.am")}</option>
+              <option value="pm">{t("en", "date.pm")}</option>
+            </select>,
+          )
+        : null}
+    </>
   );
 }

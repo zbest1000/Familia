@@ -8,13 +8,17 @@ export type DateParts = {
   year: string;
   month: string;
   day: string;
-  /** "23:30". Only a visit has one. */
-  time: string;
+  /** The time as it is typed, also half of it. Only a visit has one. */
+  hour: string;
+  minute: string;
+  /** "24" where the clock has 24 hours. Empty: not chosen yet. */
+  clock: "" | "am" | "pm" | "24";
   /** They said that they don't know. Then the rest is empty. */
   unknown: boolean;
 };
 
-export const NO_DATE: DateParts = { year: "", month: "", day: "", time: "", unknown: false };
+const NO_TIME = { hour: "", minute: "", clock: "" } as const;
+export const NO_DATE: DateParts = { year: "", month: "", day: "", ...NO_TIME, unknown: false };
 
 /** A date with a time has its offset, and is not only a moment: see `offsetFor`. */
 export type VisitTime = { time: string; precision: VisitTimePrecision };
@@ -39,27 +43,76 @@ function partsOf(known: string): DateParts {
 export const partsOfDate = (date: PartialDate | undefined): DateParts =>
   date ? partsOf(date.value) : NO_DATE;
 
+/** "23:30" as 11, 30 and PM. */
+function partsOfClock(time: string): Pick<DateParts, "hour" | "minute" | "clock"> {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return {
+    hour: String(hour % 12 || 12),
+    minute: two(minute),
+    clock: hour < 12 ? "am" : "pm",
+  };
+}
+
+/** What was typed as a whole number up to `most`, or null. */
+function numberIn(text: string, least: number, most: number): number | null {
+  const number = /^\d{1,2}$/.test(text) ? Number(text) : NaN;
+  return number >= least && number <= most ? number : null;
+}
+
+/** The hour on a clock with 24 hours. Null if it is not known, or can't be one. */
+export function hourOf24({ hour, clock }: DateParts): number | null {
+  if (clock === "24") return numberIn(hour, 0, 23);
+  const number = clock && numberIn(hour, 1, 12);
+  return number ? (number % 12) + (clock === "pm" ? 12 : 0) : null;
+}
+
+/** "23:30", once all of it is filled in and right. */
+export function timeOf(parts: DateParts): string | null {
+  const [hour, minute] = [hourOf24(parts), numberIn(parts.minute, 0, 59)];
+  return hour === null || minute === null ? null : `${two(hour)}:${two(minute)}`;
+}
+
+/** What can't be right in the fields of a time that has something in it. */
+function problemOfTime(parts: DateParts): { part: DatePart; message: CopyKey } | null {
+  const missing = (["hour", "minute", "clock"] as const).find(
+    (part) => Reflect.get(parts, part) === "",
+  );
+  if (missing) return { part: missing, message: "date.notWhole" };
+  if (timeOf(parts)) return null;
+  return { part: hourOf24(parts) === null ? "hour" : "minute", message: "date.timeWrong" };
+}
+
+/**
+ * The same text for two dates that say the same: 11:30 PM is 23:30. "I don't know" is the same
+ * as no date to the API.
+ */
+export function saidIn(parts: DateParts): string {
+  const { year, month, day, hour, minute, clock } = parts;
+  return JSON.stringify([year, month, day, timeOf(parts) ?? [hour, minute, clock]]);
+}
+
 export const partsOfTime = (visit: VisitTime | null): DateParts =>
   visit
     ? {
         ...partsOf(knownOf(visit)),
         // As the clock showed it there.
-        time: visit.precision === "time" ? visit.time.slice(11, 16) : "",
+        ...(visit.precision === "time" && partsOfClock(visit.time.slice(11, 16))),
       }
     : NO_DATE;
 
-export type DatePart = "year" | "month" | "day" | "time";
+export type DatePart = "year" | "month" | "day" | "hour" | "minute" | "clock";
 
 /** What can't be right in the fields of one date, and in which of them. */
 export function problemOfParts(parts: DateParts): { part: DatePart; message: CopyKey } | null {
-  const { year, month, day, time } = parts;
+  const { year, month, day, hour, minute, clock } = parts;
+  const time = hour || minute || clock;
   if (!year && (month || day || time)) return { part: "year", message: "date.yearNeeded" };
   if (year && !/^(19|20|21)\d\d$/.test(year)) return { part: "year", message: "date.yearWrong" };
   if (!month && (day || time)) return { part: "month", message: "date.monthNeeded" };
   if (!day && time) return { part: "day", message: "date.dayNeeded" };
   const known = writtenParts(parts);
   if (day && !isPartialDateValue(known, "day")) return { part: "day", message: "date.noSuchDay" };
-  return null;
+  return time ? problemOfTime(parts) : null;
 }
 
 /** "2019-03", as far as it is filled in. */
@@ -101,7 +154,8 @@ function offsetFor(written: string, before: VisitTime | null): number {
 
 /** As the API takes it. `before` is what was saved, if anything was. */
 export function toVisitTime(parts: DateParts, before: VisitTime | null): VisitTime | null {
-  const { year, month, day, time } = parts;
+  const { year, month, day } = parts;
+  const time = timeOf(parts);
   if (!year) return null;
   if (!time) {
     const known = `${writtenParts(parts)}-01-01`.slice(0, 10);

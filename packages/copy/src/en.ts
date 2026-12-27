@@ -1264,6 +1264,12 @@ export const en = {
     "We saved a record from this form before, and it says something else than the form does now. Is this a change of that one, or another one? What you typed is kept.",
   "form.savedAlready.change": "Change that one",
   "form.savedAlready.another": "Add as another",
+  // If that one has changes of its own that aren't saved
+  "form.twoDrafts.title": "You have earlier changes to that one",
+  "form.twoDrafts":
+    "They aren't saved yet. If you use what you typed here, it takes their place. If you go to them, what you typed here stays in this form.",
+  "form.twoDrafts.here": "Use what I typed here",
+  "form.twoDrafts.earlier": "Go to the earlier changes",
   "form.savedAlready.failed": "We couldn't load the saved one. Try again in a moment.",
   "form.savedAlready.gone":
     "The first one was removed. What you typed is still here. Save it to add it.",
@@ -1361,7 +1367,11 @@ export const en = {
   "date.year": "Year",
   "date.month": "Month",
   "date.day": "Day",
-  "date.time": "Time",
+  "date.hour": "Hour",
+  "date.minute": "Minute",
+  "date.half": "AM or PM",
+  "date.am": "AM",
+  "date.pm": "PM",
   "date.dontKnow": "I don't know",
   "date.yearNeeded": "Add the year, or leave the date empty.",
   "date.yearWrong": "Write the year with four digits, such as 2019.",
@@ -1377,6 +1387,7 @@ export const en = {
   "date.at": "{date} at {time}",
   // Where the clock shows another time than here
   "date.localThere": "{date} (local time there)",
+  "date.timeWrong": "That isn't a time. Check the hour and the minutes.",
   "date.notWhole": "This isn't filled in completely. Fill in all of it, or empty it.",
 
   // The switch in every form for a record or a document. Say only what it does today.

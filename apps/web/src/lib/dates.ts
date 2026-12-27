@@ -16,8 +16,11 @@ export function useDates() {
     const day = new Intl.DateTimeFormat(locale, { dateStyle: "long" });
     const moment = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
     const second = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "medium" });
+    const hour = new Intl.DateTimeFormat(locale, { hour: "numeric" });
     return {
       locale,
+      /** Whether the clock there has AM and PM. */
+      hasHalves: hour.resolvedOptions().hour12 === true,
       /** The day of a moment, where the browser is. */
       day: (time: string) => day.format(new Date(time)),
       /** The day and the time of it. */
