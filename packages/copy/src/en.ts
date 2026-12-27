@@ -158,6 +158,7 @@ export const en = {
   "privacy.withdraw.title": "Withdraw this agreement?",
   "privacy.withdraw.yes": "Yes, withdraw it",
   "privacy.withdraw.no": "Keep it",
+  "privacy.leftFamilies": "You withdrew it. You left all your families.",
   "privacy.withdraw.unsure": "We don't know if that worked. Try again.",
 
   // Phone app: family
@@ -558,14 +559,261 @@ export const en = {
   "share.notAvailableTitle": "Invite",
 
   // Family
-  "family.intro": "The people you are connected with.",
-  "family.inbox": "Your inbox: alerts from your family",
-  "family.connecting":
-    "You see each other's name here and can send each other family alerts. Being connected shares no health records.",
-  "family.empty": "No one here yet",
+  "family.intro":
+    "A family is a group of people who see each other's name and age, and can send each other alerts. Being in one shares no health records.",
+  "family.yours": "Your families",
+  "family.empty": "You're not in a family yet",
+  "family.managedBy": "{name} manages this family.",
+  "family.choose": "Choose one",
+  "family.tooMany":
+    "You're in 10 families, which is the most you can be in. Leave one before you go on.",
+  "family.full": "This family can't take anyone else right now.",
+  "family.agree": "I agree that this family sees my name and age",
+  "family.agree.missing": "Tick this box if you agree. Without it, you can't go on.",
+
+  // What is new, on Home and the Family page
+  "nav.new": "{count} new",
+  "family.news.title": "New in your families",
+  "family.news.open": "Open the family",
+  "family.news.read": "Got it",
+  "family.news.readFailed": "We couldn't save that you've read it. Try again.",
+  "family.news.request": "Someone asked to join {name}.",
+  "family.news.requests": "{count} people asked to join {name}.",
+  "family.news.offer": "{creator} asks you to take over {name}.",
+  "family.news.joined": "You're now in {name}.",
+  "family.news.nowCreator": "You now manage {name}, because the person who did has left.",
+  "family.news.blockedJoined":
+    "Someone you blocked has joined {name}. You don't see each other there.",
+  "family.news.blockedCreator":
+    "Someone you blocked now manages {name}. You see each other's name there, but no age.",
+  "family.news.notAccepted": "Your request to join a family was not accepted.",
+  "family.news.closed": "A family you were in was closed.",
+
+  // Creating one
+  "family.new.title": "Create a family",
+  "family.new.intro": "You then get a link and a code, so that others can ask to join.",
+  "family.new.name": "Name of the family",
+  "family.new.noName": "Write a name for the family.",
+  "family.new.whoSees":
+    "Everyone in the family sees your name and your age in years. So do people who join later. Anyone who has the link sees your first name, the family's name and how many people are in it.",
+  "family.new.create": "Create the family",
+  "family.new.failed": "We couldn't create the family. Try again.",
+  "left.family.created": "Your family is created.",
+
+  // The step after signing up
+  "family.setup.title": "Your family",
+  "family.setup.intro":
+    "You can create a family, or join one that someone else has created. You can also do this later.",
+  "family.setup.others": "Back to the choices",
+
+  // Joining one
+  "join.title": "Join a family",
+  "join.notAvailable": "Families are not available yet.",
+  "join.how":
+    "Ask someone in the family for its link or code. You can scan the code here, or paste the link.",
+  "join.scan": "Scan a code",
+  "join.scanning": "Point the camera at the code.",
+  "join.cameraStarting": "Starting the camera. Your browser may ask if this page can use it.",
+  "join.picture": "What the camera sees. It stays on this page.",
+  "join.closeCamera": "Stop the camera",
+  "join.cameraRefused":
+    "This page isn't allowed to use the camera. You can allow it in your browser's settings, or paste the link.",
+  "join.noCamera": "We found no camera. Paste the link instead.",
+  "join.cameraFailed": "The camera doesn't work here. Paste the link instead.",
+  "join.cameraStopped": "The camera has stopped. You can scan again.",
+  "join.paste": "Link to the family",
+  "join.openLink": "Open the link",
+  "join.noLink": "Paste the link first.",
+  "join.notALink": "This isn't a link. Use the link or code of a family.",
+  "join.otherSite":
+    "This belongs to another site, so we didn't open it. Use the link or code of a family.",
+  "join.notAFamilyLink": "This isn't a link to join a family. Ask for the family's link.",
+  "join.cutOff": "Part of this link is missing. Ask for it again, or scan the code.",
+  "join.notWorking": "This link doesn't work, or not any more. Ask for a new one.",
+  "join.loadFailed": "We couldn't open the link.",
+  "join.managedBy": "{name} manages this family.",
+  "join.onePerson": "One person is in it.",
+  "join.people": "{members} people are in it.",
+  "join.accountFirst":
+    "To join, you need an account. If you go on, we open this link again once you have one.",
+  "join.whoSees":
+    "{name} sees your name and age, and then decides. If you're let in, everyone in the family sees your name and your age in years. So do people who join later. Joining shares no health records.",
+  "join.someoneYouBlocked": "Someone you blocked is in this family.",
+  "join.someoneYouBlocked.still":
+    "You can still ask to join. You don't see each other there, unless that person manages the family. Then you see each other's name.",
+  "join.ask": "Ask to join",
+  "join.failed": "We couldn't send your request. Try again.",
+  "join.waiting": "We asked {name}.",
+  "join.waiting.next":
+    "You'll get an email if you're let in. You can take your request back under Family.",
+  "join.member": "You're already in this family.",
+  "join.openFamily": "Open the family",
+  "join.declined": "Your request was not accepted. You can't ask again with this link.",
+
+  // Waiting to be let in
+  "family.asked.title": "Families you asked to join",
+  "family.asked.until": "Waiting for an answer until {date}.",
+  "family.asked.cancel": "Take back",
+  "family.asked.cancel.title": "Take back your request?",
+  "family.asked.cancel.does": "You can ask again as long as the link works.",
+  "family.asked.keep": "Keep it",
+  "family.asked.cancelled": "Your request is taken back.",
+  "family.asked.cancelFailed": "We couldn't take it back. Try again.",
+
+  // One family
+  "family.one.title": "One of your families",
+  "family.one.gone": "You're not in this family, or not any more.",
+  "family.one.back": "Go to Family",
+  "family.one.youManage": "You manage this family.",
+  "family.one.whatTheySee":
+    "Everyone here sees your name and age. Nobody here sees your health records.",
+  "family.people": "People",
+  "family.people.none": "Nobody else is here yet.",
+  "family.person.age": "{age} years old",
+  "family.person.oneYear": "1 year old",
+  "family.person.left": "{name} is no longer in this family.",
+  "family.person.blocked": "You blocked this person.",
+  "family.person.more": "More",
+  "family.person.less": "Less",
+  "family.person.moreAbout": "More about {name}",
+  "family.person.gone": "You no longer share a family with {name}.",
+  "family.person.failed": "We couldn't save it. Try again.",
+
+  // How two people are related
+  "family.related": "What is {name} to you?",
+  "family.related.none": "No answer",
+  "family.related.whoSees": "Only {name} can see this answer.",
+  "family.related.theySaid": "{name} said what you are to them: {theirs}.",
+  "family.related.confirm": "{name} is to me: {mine}",
+  "family.blood": "Are you related by blood? (optional)",
+  "family.blood.yes": "Yes",
+  "family.blood.no": "No",
+  "family.blood.notSaid": "No answer",
+  "family.blood.hint":
+    "We don't show this to the other person. But if you both say yes, an alert about something that can run in families says so, and then they can tell what you answered.",
+  "family.mute.on": "Turn off alerts from {name}",
+  "family.mute.off": "Turn on alerts from {name}",
+  "family.mute.isOn": "You get no more alerts from {name}. We don't tell them.",
+  "family.mute.isOff": "You get alerts from {name} again.",
+
+  // The link and the code
+  "family.link.title": "Invite people",
+  "family.link.intro":
+    "Whoever opens the link or scans the code can ask to join. You decide each time. A link works for 7 days.",
+  "family.link.make": "Make a link",
+  "family.link.made": "The link is ready.",
+  "family.link.makeFailed": "We couldn't make a link. Try again.",
+  "family.link.code": "Code to join the family",
+  "family.link.until": "It works until {date}.",
+  "family.link.label": "Link",
+  "family.link.copy": "Copy the link",
+  "family.link.copied": "Copied.",
+  "family.link.copyFailed": "We couldn't copy it. Select the link and copy it.",
+  "family.link.shareFailed": "We couldn't share it. Copy the link instead.",
+  "family.link.big": "Show the code large",
+  "family.link.close": "Close",
+  "family.link.replace": "Replace the link",
+  "family.link.replace.title": "Replace this link?",
+  "family.link.replaced": "This is the new link. The old one has stopped working.",
+  "family.link.end": "Switch the link off",
+  "family.link.end.title": "Switch this link off?",
+  "family.link.ended": "The link is off.",
+  "family.link.endFailed": "We couldn't switch it off, so it may still work. Try again.",
+  "family.link.stops":
+    "This link and its code stop working at once. People who have asked already still wait for your answer.",
+  "family.link.keep": "Keep it",
+
+  // Letting people in
+  "family.requests.title": "Asking to join",
+  "family.requests.intro":
+    "Let in only people you know. They'll see the name and age of everyone here.",
+  "family.requests.youBlocked": "You blocked this person.",
+  "family.requests.approve": "Approve",
+  "family.requests.decline": "Decline",
+  "family.requests.approved": "{name} is now in the family.",
+  "family.requests.declined": "You declined. {name} is told that it was not accepted.",
+  "family.requests.ended": "This request has ended.",
+  "family.requests.failed": "We couldn't save your answer. Try again.",
+
+  // Handing over, leaving, removing and closing
+  "family.manage": "Manage the family",
+  "family.offer.title": "{name} asks you to take over",
+  "family.offer.does":
+    "You would then manage this family: you decide who joins, and can remove people. Anyone who has the family's link would see your first name.",
+  "family.offer.accept": "Take over",
+  "family.offer.decline": "No, thanks",
+  "family.offer.accepted": "You now manage this family.",
+  "family.offer.declined": "You declined. Nothing has changed.",
+  "family.offer.ended": "You can't take over any more.",
+  "family.offer.failed": "We couldn't save your answer. Try again.",
+  "family.handOver": "Hand over",
+  "family.handOver.who": "Who should take over?",
+  "family.handOver.title": "Ask {name} to take over?",
+  "family.handOver.does":
+    "{name} has to accept. Until then, you still manage the family. Afterwards you're a member and can leave.",
+  "family.handOver.yes": "Ask",
+  "family.handOver.done": "We asked {name}. You manage the family until they accept.",
+  "family.handOver.failed": "We couldn't ask. Try again.",
+  "family.leave.section": "Leaving",
+  "family.leave": "Leave this family",
+  "family.leave.title": "Leave {name}?",
+  "family.leave.does":
+    "You leave at once. The others see for {days} days that you're no longer in this family, but not why. What you and people here said about each other is deleted, unless you share another family.",
+  "family.leave.yes": "Leave",
+  "family.leave.no": "Stay",
+  "family.leave.done": "You left the family.",
+  "family.leave.failed": "We couldn't do that, so you're still in the family. Try again.",
+  "family.leave.handOverFirst":
+    "You manage this family. To leave it, first hand it over to someone here, or close it.",
+  "family.remove": "Remove",
+  "family.removeFor": "Remove {name}",
+  "family.remove.title": "Remove {name}?",
+  "family.remove.does":
+    "{name} leaves at once. The others see that they're no longer in this family, but not why. If there is a link, a new one replaces it.",
+  "family.remove.done": "{name} is no longer in this family.",
+  "family.remove.doneNewLink":
+    "{name} is no longer in this family. The link is a new one, and the old one has stopped working.",
+  "family.remove.failed": "We couldn't remove them. Try again.",
+  "family.close": "Close this family",
+  "family.close.title": "Close {name}?",
+  "family.close.does":
+    "It ends at once for everyone, with its link and all requests to join. You can't undo this.",
+  "family.close.yes": "Close it",
+  "family.close.done": "The family is closed.",
+  "family.close.failed": "We couldn't close it. Try again.",
+
+  // Blocking. Whoever reads this may be in distress, so keep it short. The limits in full are
+  // in legal.ts.
+  "block.open": "Block",
+  "block.openFor": "Block {name}",
+  "block.title": "Block {name}?",
+  "block.does":
+    "You no longer see each other in a family, or get alerts from each other. We don't tell {name}.",
+  "block.limit.gone": "{name} may notice that you're gone from their list.",
+  "block.limit.manager": "If one of you manages a family, you still see each other's name there.",
+  "block.limit.others":
+    "Others in the family may mention either of you, or work out that someone is missing.",
+  "block.limits": "What a block can't hide",
+  "block.yes": "Block",
+  "block.done": "You blocked {name}. You can undo this under Family.",
+  "block.failed": "We couldn't block this person. Try again.",
+  "blocked.title": "People you blocked",
+  "blocked.intro": "Only you see this list.",
+  "blocked.someone": "Someone you blocked on {date}",
+  "blocked.on": "Blocked on {date}",
+  "blocked.undo": "Undo the block",
+  "blocked.undo.title": "Undo this block?",
+  "blocked.undo.does":
+    "You then see each other again in the families you share. The other person may notice that there was a block.",
+  "blocked.keep": "Keep the block",
+  "blocked.undo.done": "The block is undone.",
+  "blocked.undo.failed": "We couldn't undo it. Try again.",
+
+  "family.alerts": "Alerts",
+  "family.inbox": "Alerts that people sent you",
+  "family.alerts.nobody": "You can send alerts once other people are in your families.",
+  // Said before there were families, or by an old invite
   "family.youSaidByBlood": "You said that you are related by blood. Only you see this.",
-  "family.alertsOff": "Your alerts don't go to this person.",
-  "family.cancel": "Cancel",
   "family.proposed.title": "People an invite connected you with",
   "family.proposed.intro":
     "Families have replaced these connections. If you both agree, the two of you become a family and see each other's name and age. Until then, you can't send each other alerts. It shares no health records.",
@@ -573,15 +821,14 @@ export const en = {
   "family.proposed.agree": "Agree",
   "family.proposed.decline": "Decline",
   "family.proposed.waiting": "You agreed. We're waiting for {name}'s answer.",
-  "family.proposed.declineConfirm":
-    "Decline the family with {name}? If you share no other family, this also deletes what you two said about each other. We don't tell {name}, but the family is gone for both of you.",
+  "family.proposed.declineTitle": "Decline the family with {name}?",
+  "family.proposed.declineDoes":
+    "If you share no other family, this also deletes what you two said about each other. We don't tell {name}, but the family is gone for both of you.",
   "family.proposed.opened": "You and {name} are now a family.",
   "family.proposed.openedFirst":
     "You can't decline any more. {name} has just agreed too, so you're now a family. You can leave it.",
   "family.proposed.declined": "Declined.",
   "family.proposed.gone": "This family can't be started any more.",
-  "family.proposed.tooMany":
-    "You're in 10 families, which is the most you can be in. Leave one before you agree to another.",
   "family.proposed.textChanged":
     "The text about your name and age has changed. Reload this page and read it before you agree.",
   "family.proposed.failed": "We couldn't save your answer. Try again.",
@@ -590,7 +837,9 @@ export const en = {
     "You said this about people before there were families. Only you see it. We don't show who it was about, because no name was saved with it.",
   "family.notes.date": "Saved on {date}",
   "family.notes.delete": "Delete",
-  "family.notes.deleteConfirm": "Delete this note? You can't undo this.",
+  "family.notes.deleteTitle": "Delete this note?",
+  "family.notes.deleteDoes": "You can't undo this.",
+  "family.notes.keep": "Keep it",
   "family.notes.deleted": "The note is deleted.",
   "family.notes.deleteFailed": "We couldn't delete the note. Try again.",
 
@@ -625,9 +874,8 @@ export const en = {
   "invite.ended": "This kind of invite has ended. Ask for a family link.",
 
   // Writing a family alert
-  "family.alert.open": "Send alert",
+  "family.alert.open": "Send an alert",
   "family.alert.kind": "What kind of alert?",
-  "family.alert.choose": "Choose one",
   "family.alert.topic": "What is it about?",
   "family.alert.whatTheySee":
     "They will see your name, the topic that you write here, and a short message from us that fits the kind of alert.",
@@ -639,9 +887,14 @@ export const en = {
   "family.alert.send": "Send",
   "family.alert.sending": "Sending…",
   "family.alert.sent": "Sent. It's in their inbox.",
+  "family.alert.to": "Who should get it?",
+  "family.alert.noKind": "Choose what kind of alert it is.",
+  "family.alert.nobody": "Choose at least one person.",
+  "family.alert.sentToSome":
+    "Sent to {count} of the {all} people you chose. The others can't get your alerts any more.",
   "family.alert.noTopic": "Write what it's about.",
-  "family.alert.notConnected": "You and {name} are no longer connected, so we didn't send it.",
-  "family.alert.close": "Close",
+  "family.alert.notConnected":
+    "We didn't send it. The people you chose can't get your alerts any more.",
   "family.alert.failed": "We couldn't send the alert. Try again.",
   "alert.nameInTopic":
     "The topic has your name in it. Take it out, or send the alert with your name.",

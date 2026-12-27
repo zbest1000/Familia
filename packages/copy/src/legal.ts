@@ -35,6 +35,14 @@ export const WAS_MEMBER_NOTE =
 export const WITHDRAWING =
   "Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.";
 
+/** The same for families, as people who withdraw it also leave them. */
+export const WITHDRAWING_ENDS_FAMILIES =
+  "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.";
+
+/** What withdrawing the agreement about a name and age does. */
+export const WITHDRAWING_NAME_AND_AGE =
+  "You then leave all your families, and your requests to join end. The others still see your name for 30 days. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.";
+
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
     version: "2026-12-26",
@@ -66,7 +74,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "When someone asks us to email a code, we keep the email address and their internet address for about a day, even if they don't get an account. This lets us count wrong codes.",
       "Your birth date and country tell us whether you can use the app, and your country which units are usual there. We don't use your sex at birth or gender for anything yet. We only keep them and show them to you.",
       `You can withdraw this agreement in the app at any time. ${WITHDRAWING}`,
-      "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.",
+      WITHDRAWING_ENDS_FAMILIES,
       "Before there were families, an invite could connect you with a relative. We keep who sent and accepted it, and what you both said about how you're related. The other person sees your name and can agree, as you can, to become a family of two. Until then, either of you can decline, or block the other.",
       "If one of you declines, blocks the other or withdraws, we delete what you said about each other, unless you share another family. We also delete it when you leave the last family that you share. We keep that the invite connected you.",
       "If only you said something about a person before there were families, or the two of you couldn't become a family, it stays as a private note, which you can delete. We keep which account it was about, but don't show that to anyone.",
@@ -100,7 +108,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       ...BLOCK_LIMITS,
       "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
       "After that, nobody in the family sees your name there any more. We still keep that you were in it.",
-      "You can withdraw this agreement in the app at any time. You then leave all your families, and your requests to join end. The others still see your name for 30 days. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.",
+      `You can withdraw this agreement in the app at any time. ${WITHDRAWING_NAME_AND_AGE}`,
     ],
   },
 };

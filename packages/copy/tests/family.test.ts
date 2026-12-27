@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 
-import { en, t } from "../src/index.js";
+import { BLOCK_LIMITS, en, LEGAL, t } from "../src/index.js";
 
 const all = Object.entries(en);
 
@@ -13,8 +13,35 @@ it("no text offers or describes access to someone's records", () => {
   expect(all.filter(([, text]) => offers.test(text))).toEqual([]);
 });
 
+it("nothing about families, links or blocks says that people see each other's records", () => {
+  const texts = [
+    ...all.filter(([key]) => /^(family|join|block|blocked|home)\./.test(key)).map(([, one]) => one),
+    ...LEGAL.family_name_age.body,
+    ...BLOCK_LIMITS,
+  ];
+  expect(texts.length).toBeGreaterThan(100);
+  const things = "(health|records?|conditions?|medications?|check-ins?|documents?)";
+  const promises = new RegExp(
+    `(see|sees|share|shares|show|shows) (each other's|their|your|the family's|its)( \\w+)? ${things}\\b`,
+    "i",
+  );
+  expect("You see each other's health records").toMatch(promises);
+  const sentences = texts.flatMap((text) => text.split(/(?<=[.?!]) /));
+  const saysNo = /^nobody\b|\b(not|no|never)\b|n't\b/i;
+  expect(sentences.filter((one) => promises.test(one) && !saysNo.test(one))).toEqual([]);
+});
+
+it("a block says both of its limits before someone confirms it, and in full below", () => {
+  const first = t("en", "block.limit.others", { name: "Ben" });
+  expect(first).toMatch(/may mention either of you/);
+  expect(first).toMatch(/work out that someone is missing/);
+  const full = BLOCK_LIMITS.join(" ");
+  expect(full).toMatch(/Other members may still mention either of you/);
+  expect(full).toMatch(/compares the number of people .* may notice that a person is missing/);
+});
+
 it("the places where people connect say that it shares no health records", () => {
-  for (const key of ["family.connecting", "family.proposed.intro"] as const) {
+  for (const key of ["family.intro", "join.whoSees", "family.proposed.intro"] as const) {
     expect(t("en", key)).toMatch(/shares no health records/);
   }
 });

@@ -927,6 +927,28 @@ export async function accountProblem(err: unknown): Promise<AccountProblem | nul
   return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
 }
 
+const FAMILY_PROBLEMS = [
+  /** The text about names and ages is newer than the one that they agreed to. */
+  "text_changed",
+  "too_many_families",
+  /** With its members, or with people who wait for an answer. */
+  "family_full",
+  "request_declined",
+  /** Answered or taken back meanwhile, or the family can't take them any more. */
+  "request_ended",
+  "creator_must_hand_over",
+  /** Unknown, old, replaced or switched off. The API doesn't say which. */
+  "link_not_working",
+] as const;
+export type FamilyProblem = (typeof FAMILY_PROBLEMS)[number];
+
+/** Why the API refused something about a family. Null for other failures. */
+export async function familyProblem(err: unknown): Promise<FamilyProblem | null> {
+  if (!hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return FAMILY_PROBLEMS.find((problem) => problem === code) ?? null;
+}
+
 /** What the doctor packet can't show, in words for the person. Null for other failures. */
 export async function packetProblem(err: unknown): Promise<string | null> {
   if (!hasStatus(err, 422)) return null;
