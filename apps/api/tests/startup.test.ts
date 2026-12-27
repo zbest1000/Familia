@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 
 import { LEGAL } from "@familia/copy";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, type TestDb } from "./support/db";
@@ -166,9 +166,11 @@ describe("support, legal texts and open countries", () => {
   afterEach(() => {
     for (const [i, text] of Object.values(LEGAL).entries()) Object.assign(text, drafts[i]);
   });
-  const approveAll = () => {
-    for (const text of Object.values(LEGAL)) text.draft = false;
+  const setDrafts = (draft: boolean) => {
+    for (const text of Object.values(LEGAL)) text.draft = draft;
   };
+  // Whether or not the real texts are approved.
+  beforeEach(() => setDrafts(true));
 
   it.each(["production", "prod", "", undefined])(
     "outside development (NODE_ENV=%j), it needs a support address and approved texts",
@@ -189,7 +191,7 @@ describe("support, legal texts and open countries", () => {
   );
 
   it("one draft is enough to stop it, and with none it starts for everyone", async () => {
-    approveAll();
+    setDrafts(false);
     expect(await startWith({ ...LIVE, TESTERS_ONLY: "" })).toBe("started");
     LEGAL.family_name_age.draft = true;
     const message = await startWith({ ...LIVE, TESTERS_ONLY: "" });
