@@ -6,7 +6,7 @@
 
 **Architecture:** The API's sign-in guard also checks that an account is finished and has agreed, and refuses by default; the few routes that work earlier say so. Families are their own tables, and everything one person may learn about another comes from narrow database functions that apply membership and blocks. Screening answers are one validated document per profile, kept apart from health records.
 
-**Tech Stack:** as in step 1 (NestJS 11, Prisma 5.22, Postgres 16, Next.js 15.5, React 19, Expo SDK 57, zod 4, Vitest 3 after Task 0, Playwright 1.63), plus `jsqr` for reading a QR code inside the page.
+**Tech Stack:** as in step 1 (NestJS 11, Prisma 5.22, Postgres 16, Next.js 15.5, React 19, Expo SDK 57, zod 4, Vitest 4 after Task 0, Playwright 1.63), plus `jsqr` for reading a QR code inside the page.
 
 **Spec:** [step 2 design](../specs/2026-12-26-step-2-shell-profile-family-design.md), which wins over the [part 1 design](../specs/2026-12-26-personal-health-core-design.md) and the [family requirements](../specs/2026-12-26-family-sharing-requirements.md) for this step. Section numbers below refer to it.
 
@@ -56,9 +56,9 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 
 **Files:** `package.json` files, `pnpm-lock.yaml`, `vitest.config.ts` files, `.github/workflows/security.yml`
 
-- [ ] **Step 1: Update** `vitest` to a 3.x or later version without known holes, `vite` with it, and the others by an update or a pnpm override. Read each upgrade guide. No test loses an assertion, and the number of tests per package is the same before and after.
-- [ ] **Step 2: Let CI see it.** `security.yml` runs `pnpm audit --audit-level high` for everything, not only for what ships. Expected: exit 0.
-- [ ] **Step 3: Run all checks, browser tests and `deploy/check-images.sh`, then commit** `chore: update the test and build tools`.
+- [x] **Step 1: Update** `vitest` to a 3.x or later version without known holes, `vite` with it, and the others by an update or a pnpm override. Read each upgrade guide. No test loses an assertion, and the number of tests per package is the same before and after.
+- [x] **Step 2: Let CI see it.** `security.yml` runs `pnpm audit --audit-level high` for everything, not only for what ships. Expected: exit 0.
+- [x] **Step 3: Run all checks, browser tests and `deploy/check-images.sh`, then commit** `chore: update the test and build tools`.
 
 ### Task 1: Countries, legal texts and settings
 
@@ -76,12 +76,12 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
   - `ageOn(dateOfBirth: string, today: string): number`, both `YYYY-MM-DD`; born on 29 February counts from 1 March in other years
 - Produces, in `@familia/copy`: `ConsentKind = "terms" | "health_data" | "family_name_age"` and `LEGAL: Record<ConsentKind, { version: string; draft: boolean; asksAgain: boolean; title: string; body: string[] }>`; `currentConsents(accepted: { kind: ConsentKind; version: string }[]): Record<ConsentKind, "current" | "missing">`, where an older version is still current if no later one has `asksAgain`. Earlier versions stay in the file as `{ version, asksAgain }` only.
 
-- [ ] **Step 1: Write the failing tests.** `ageOn("2008-02-29", "2026-02-28")` is 17 and on `"2026-03-01"` 18. `usualUnits("DE")` is metric. `openCountries("US,XX")` throws. `openCountries("")` is `["US"]`. `testersOnly("yes")` throws. An accepted `terms` version stays current after a new version with `asksAgain: false`, and is missing after one with `asksAgain: true`.
-- [ ] **Step 2: Run them.** `pnpm --filter @familia/domain --filter @familia/copy test`. Expected: FAIL, not exported.
-- [ ] **Step 3: Implement.** Draft texts cover sections 5.1 and 8 of the part 1 design: what is kept and why, that HIPAA generally does not cover it here, that a court can order data to be handed over, no sale and no ads. All three have `draft: true`.
-- [ ] **Step 4: Start-up test** (`apps/api/tests/startup.test.ts`): outside development, the API refuses to start without `SUPPORT_EMAIL`, and with any `draft: true` unless `TESTERS_ONLY=1`. The web server does the same. The k8s config has `SUPPORT_EMAIL: ""` with a comment that the owner supplies it, and never `TESTERS_ONLY`.
-- [ ] **Step 5: Banner.** With `TESTERS_ONLY=1` every website page shows "For testers only. Use made-up data." It is announced once, cannot be dismissed, and does not cover anything at 200% text size.
-- [ ] **Step 6: Run all checks, then commit** `feat: countries, legal texts and the settings they need`.
+- [x] **Step 1: Write the failing tests.** `ageOn("2008-02-29", "2026-02-28")` is 17 and on `"2026-03-01"` 18. `usualUnits("DE")` is metric. `openCountries("US,XX")` throws. `openCountries("")` is `["US"]`. `testersOnly("yes")` throws. An accepted `terms` version stays current after a new version with `asksAgain: false`, and is missing after one with `asksAgain: true`.
+- [x] **Step 2: Run them.** `pnpm --filter @familia/domain --filter @familia/copy test`. Expected: FAIL, not exported.
+- [x] **Step 3: Implement.** Draft texts cover sections 5.1 and 8 of the part 1 design: what is kept and why, that HIPAA generally does not cover it here, that a court can order data to be handed over, no sale and no ads. All three have `draft: true`.
+- [x] **Step 4: Start-up test** (`apps/api/tests/startup.test.ts`): outside development, the API refuses to start without `SUPPORT_EMAIL`, and with any `draft: true` unless `TESTERS_ONLY=1`. The web server does the same. The k8s config has `SUPPORT_EMAIL: ""` with a comment that the owner supplies it, and never `TESTERS_ONLY`.
+- [x] **Step 5: Banner.** With `TESTERS_ONLY=1` every website page shows "For testers only. Use made-up data." It is announced once, cannot be dismissed, and does not cover anything at 200% text size.
+- [x] **Step 6: Run all checks, then commit** `feat: countries, legal texts and the settings they need`.
 
 ### Task 2: Account state and consent
 

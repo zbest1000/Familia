@@ -89,26 +89,22 @@ describe("toBundle", () => {
 });
 
 describe("the bundles for the HL7 validator", () => {
-  it.each(["us", "international"] as const)(
-    "%s has every type of record",
-    (region) => {
-      const bundle = sampleBundle(region);
-      expectValidR4(bundle);
-      expect(new Set(bundle.entry?.map((e) => e.resource?.resourceType))).toEqual(
-        new Set([
-          "Patient",
-          "Condition",
-          "MedicationStatement",
-          "AllergyIntolerance",
-          "Immunization",
-          "Encounter",
-          "QuestionnaireResponse",
-        ]),
-      );
-      expect(JSON.stringify(bundle).includes("/us/core/")).toBe(region === "us");
-    },
-    60_000,
-  ); // The JSON schema is slow on a bundle this large.
+  it.each(["us", "international"] as const)("%s has every type of record", (region) => {
+    const bundle = sampleBundle(region);
+    expectValidR4(bundle);
+    expect(new Set(bundle.entry?.map((e) => e.resource?.resourceType))).toEqual(
+      new Set([
+        "Patient",
+        "Condition",
+        "MedicationStatement",
+        "AllergyIntolerance",
+        "Immunization",
+        "Encounter",
+        "QuestionnaireResponse",
+      ]),
+    );
+    expect(JSON.stringify(bundle).includes("/us/core/")).toBe(region === "us");
+  });
 
   it.each(["us", "international"] as const)("%s imports without a review", (region) => {
     const readers = {
