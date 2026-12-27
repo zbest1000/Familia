@@ -613,15 +613,13 @@ export const en = {
   "family.new.create": "Create the family",
   "family.new.failed": "We couldn't create the family. Try again.",
   "family.new.unsure":
-    "We don't know if your family was created. Look under Family before you try again.",
+    "We don't know if your family was created. You can try again: with the same name, you won't get a second one.",
   "left.family.created": "Your family is created.",
 
   // The step after signing up
   "family.setup.title": "Your family",
   "family.setup.intro":
     "You can create a family, or join one that someone else has created. You can also do this later.",
-  "family.setup.unsure":
-    "We don't know if your family was created. You can go on without one. If it was created, you'll find it under Family once you're in the app.",
   "family.setup.others": "Back to the choices",
 
   // Joining one
@@ -777,6 +775,8 @@ export const en = {
     "{name} has to accept. Until then, you still manage the family. Afterwards you're a member and can leave.",
   "family.handOver.yes": "Ask",
   "family.handOver.done": "We asked {name}. You manage the family until they accept.",
+  "family.handOver.waiting": "You've asked {name} to take over. They haven't answered yet.",
+  "family.handOver.instead": "If you ask someone else, {name} can't take over any more.",
   "family.handOver.failed": "We couldn't ask. Try again.",
   "family.leave.section": "Leaving",
   "family.leave": "Leave this family",
@@ -831,7 +831,7 @@ export const en = {
   "blocked.undo": "Undo the block",
   "blocked.undo.title": "Undo this block?",
   "blocked.undo.does":
-    "You then see each other again in the families you share. The other person may notice that there was a block.",
+    "You then see each other again in the families you share. The other person may notice that there was a block. If it ended an old choice about sharing between you, that stays ended.",
   "blocked.keep": "Keep the block",
   "blocked.undo.done": "The block is undone.",
   "blocked.undo.failed": "We couldn't undo it. Try again.",
@@ -924,7 +924,11 @@ export const en = {
     "We didn't send it. The people you chose can't get your alerts any more.",
   "family.alert.failed": "We couldn't send the alert. Try again.",
   "family.alert.unsure":
-    "We don't know if your alert was sent. If you send it again, people may get it twice.",
+    "We don't know if your alert was sent. You can send it again: if you change nothing, nobody gets it twice.",
+  // After the text about too many alerts
+  "family.alert.leaveOut": "To send it now, leave out: {names}.",
+  "family.alert.phoneInstead":
+    "If it's urgent, phone them now. If someone is in danger, call your local emergency number.",
   // From the API, when someone has sent as many as they can: see ALERT_LIMITS in @familia/domain
   "alert.tooMany":
     "You've sent as many alerts of this kind as you can for now. You can send this one {when}.",

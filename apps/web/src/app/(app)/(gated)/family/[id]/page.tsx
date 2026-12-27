@@ -20,10 +20,11 @@ import { AskFirst } from "@/lib/ask-first";
 import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { InviteWithLink } from "@/lib/family-link";
 import { useFamilyNews } from "@/lib/family-news";
-import { ageInWords, fullName, Person } from "@/lib/family-person";
+import { ageInWords, Person } from "@/lib/family-person";
 import { Labelled } from "@/lib/field";
 import { useInOrder } from "@/lib/in-order";
 import { LoadFailed } from "@/lib/load-failed";
+import { fullName } from "@/lib/names";
 import { useOnReturn } from "@/lib/on-return";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
@@ -314,6 +315,7 @@ export default function FamilyPage() {
                   <Text className="text-sm">{t("en", "family.leave.handOverFirst")}</Text>
                   <HandOver
                     familyId={id}
+                    asked={members.find(({ userId }) => userId === family.offeredToUserId)}
                     // Someone with a block between them can't take over.
                     people={members.filter(({ age }) => age !== null)}
                     onDone={(...what) => void onDone(...what)}
@@ -529,20 +531,36 @@ function Offer({ offerId, from, onDone }: { offerId: string; from: string; onDon
 
 function HandOver({
   familyId,
-  people,
+  asked,
+  people: all,
   onDone,
   onMissing,
 }: {
   familyId: string;
+  /** Who can take over now, and hasn't answered. */
+  asked: FamilyPerson | undefined;
   people: FamilyPerson[];
   onDone: OnDone;
   onMissing: OnMissing;
 }) {
   const [chosen, setChosen] = useState("");
+  const people = all.filter(({ userId }) => userId !== asked?.userId);
   const person = people.find(({ userId }) => userId === chosen);
-  if (people.length === 0) return null;
+  const waiting = asked ? (
+    <Text className="text-sm font-semibold">
+      {t("en", "family.handOver.waiting", { name: asked.firstName })}
+    </Text>
+  ) : null;
+  if (people.length === 0) return waiting;
   return (
     <div className="flex w-full flex-col items-start gap-3 [&>*]:max-w-full">
+      {waiting}
+      {asked ? (
+        // The only way to take it back: the API ends the first offer when there is another.
+        <Text className="text-sm">
+          {t("en", "family.handOver.instead", { name: asked.firstName })}
+        </Text>
+      ) : null}
       <div className="w-full">
         <Labelled id="hand-over" label={t("en", "family.handOver.who")} problem={null}>
           {(box) => (

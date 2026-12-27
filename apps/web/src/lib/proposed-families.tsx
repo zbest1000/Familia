@@ -8,6 +8,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
 import { Block } from "@/lib/block";
+import { fullName } from "@/lib/names";
 import { Settled } from "@/lib/settled";
 import { whyNoFamily } from "@/lib/why-no-family";
 
@@ -71,8 +72,8 @@ export function ProposedFamilies({
       <Settled key={families.map(({ id }) => id).join()}>
         <ul className="mt-4 space-y-3">
           {families.map((family) => {
-            const { id, userId, name, firstName, lastName, iAgreed } = family;
-            const person = [firstName, lastName].filter(Boolean).join(" ");
+            const { id, userId, name, firstName, iAgreed } = family;
+            const person = fullName(family);
             return (
               <li key={id}>
                 <Card className="break-words">

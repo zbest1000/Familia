@@ -42,6 +42,7 @@ type Store = {
   end: (key: string, saved: boolean) => void;
   tell: (key: string, news: News | null) => void;
   idOf: (key: string, answers: unknown) => string;
+  idOfSame: (key: string, answers: unknown) => string;
   endDraft: (key: string) => void;
 };
 
@@ -88,6 +89,8 @@ export function Saving({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [news, setNews] = useState<ReadonlyMap<string, News>>(new Map());
   const tried = useRef(new Map<string, Tried>());
+  /** The IDs of what can't be corrected, by the form and what was in it. */
+  const sent = useRef(new Map<string, Map<string, string>>());
 
   const tell = useCallback(
     (key: string, one: News | null) =>
@@ -104,12 +107,18 @@ export function Saving({ children }: { children: ReactNode }) {
     },
     [tell],
   );
-  const end = useCallback((key: string, saved: boolean) => {
-    running.current.delete(key);
-    setBusy(new Set(running.current));
-    if (saved) tried.current.delete(key);
+  const endDraft = useCallback((key: string) => {
+    tried.current.delete(key);
+    sent.current.delete(key);
   }, []);
-  const endDraft = useCallback((key: string) => void tried.current.delete(key), []);
+  const end = useCallback(
+    (key: string, saved: boolean) => {
+      running.current.delete(key);
+      setBusy(new Set(running.current));
+      if (saved) endDraft(key);
+    },
+    [endDraft],
+  );
   const idOf = useCallback((key: string, answers: unknown) => {
     const now = Date.now();
     const next = JSON.stringify(answers);
@@ -121,10 +130,17 @@ export function Saving({ children }: { children: ReactNode }) {
     tried.current.set(key, draft);
     return draft.id;
   }, []);
+  const idOfSame = useCallback((key: string, answers: unknown) => {
+    const what = JSON.stringify(answers);
+    const ids = sent.current.get(key) ?? new Map<string, string>();
+    const id = ids.get(what) ?? crypto.randomUUID();
+    sent.current.set(key, ids.set(what, id));
+    return id;
+  }, []);
 
   const store = useMemo(
-    () => ({ busy, news, begin, end, tell, idOf, endDraft }),
-    [busy, news, begin, end, tell, idOf, endDraft],
+    () => ({ busy, news, begin, end, tell, idOf, idOfSame, endDraft }),
+    [busy, news, begin, end, tell, idOf, idOfSame, endDraft],
   );
   return <SavingContext value={store}>{children}</SavingContext>;
 }
@@ -138,12 +154,14 @@ export function Saving({ children }: { children: ReactNode }) {
  * - `draftId` gives the ID to send with these answers, by which the API knows a repeat when the
  *   first answer was lost. The API puts other answers with the same ID in place of the saved
  *   ones, so they only get it as a correction: within an hour of the first try, on the same day.
+ * - `draftIdOfSame` is for what can't be corrected, such as something that was sent. The API then
+ *   ignores other answers with the same ID, so only the very same ones get it again.
  * - `endDraft`: the form is empty again, so what is written next is something else.
  * - `isHere`: whether the page that began it is still there. If not, `tell` says what became
  *   of it wherever they are.
  */
 export function useSaving(key: string) {
-  const { busy, begin, end, tell, idOf, endDraft } = useStore();
+  const { busy, begin, end, tell, idOf, idOfSame, endDraft } = useStore();
   const here = useRef(false);
   useEffect(() => {
     here.current = true;
@@ -157,6 +175,7 @@ export function useSaving(key: string) {
     end: (saved: boolean) => end(key, saved),
     tell: (news: News) => tell(key, news),
     draftId: (answers: unknown) => idOf(key, answers),
+    draftIdOfSame: (answers: unknown) => idOfSame(key, answers),
     endDraft: () => endDraft(key),
     isHere: () => here.current,
   };

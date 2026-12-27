@@ -952,6 +952,8 @@ const FAMILY_PROBLEMS = [
   "too_many_families",
   /** With its members, or with people who wait for an answer. */
   "family_full",
+  /** The one that this draft made is closed, or this person has left it. */
+  "family_ended",
   "request_declined",
   /** Answered or taken back meanwhile, or the family can't take them any more. */
   "request_ended",

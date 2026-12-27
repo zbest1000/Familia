@@ -6,6 +6,7 @@ import { whyNotSaved } from "@/lib/why-failed";
 const WHY: Record<FamilyProblem, CopyKey> = {
   text_changed: "family.proposed.textChanged",
   too_many_families: "family.tooMany",
+  family_ended: "family.alreadyEnded",
   family_full: "family.full",
   request_declined: "join.declined",
   request_ended: "family.requests.ended",

@@ -12,13 +12,11 @@ import { Block } from "@/lib/block";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useDraft } from "@/lib/drafts";
 import { Labelled } from "@/lib/field";
+import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { Settled } from "@/lib/settled";
 import { whyNotSaved } from "@/lib/why-failed";
-
-export const fullName = (person: { firstName: string | null; lastName: string | null }) =>
-  [person.firstName, person.lastName].filter(Boolean).join(" ");
 
 export const ageInWords = (age: number) =>
   t("en", age === 1 ? "family.person.oneYear" : "family.person.age", { age });

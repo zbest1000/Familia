@@ -1,6 +1,6 @@
 "use client";
 
-import { type CopyKey, t } from "@familia/copy";
+import { t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { familyProblem } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
@@ -20,16 +20,9 @@ import { whyNoFamily } from "@/lib/why-no-family";
 const NAME = "family-name";
 
 /** Makes a family and its first link. `onCreated` gets the family's id. */
-export function CreateFamily({
-  onCreated,
-  unsure,
-}: {
-  onCreated: (id: string) => void;
-  /** What to do if no answer came. It depends on where they can look. */
-  unsure: CopyKey;
-}) {
+export function CreateFamily({ onCreated }: { onCreated: (id: string) => void }) {
   const [name, setName, forget] = useDraft("new-family", "");
-  const { busy, begin, end, isHere, tell } = useSaving("new-family");
+  const { busy, begin, end, draftIdOfSame, endDraft, isHere, tell } = useSaving("new-family");
   const { agreed, box } = useNameAndAge(t("en", "family.new.whoSees"));
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +38,7 @@ export function CreateFamily({
         value: name,
         limit: TEXT_LIMITS.familyName,
         needed: t("en", "family.new.noName"),
+        isName: true,
       },
     ]);
     setProblem(found);
@@ -54,7 +48,8 @@ export function CreateFamily({
     let made = false;
     const wasOnline = navigator.onLine;
     try {
-      const { id } = await api.createFamily(name.trim(), accept);
+      const called = name.trim();
+      const { id } = await api.createFamily(called, accept, draftIdOfSame(called));
       made = true;
       // The family's page has a button for it, if this fails.
       await api.createFamilyLink(id).catch(() => null);
@@ -62,13 +57,15 @@ export function CreateFamily({
       if (isHere()) onCreated(id);
       else tell({ text: t("en", "left.family.created") });
     } catch (err) {
-      const why = (await familyProblem(err))
+      const refused = await familyProblem(err);
+      // It was made, and is over. The next try is about a new one.
+      if (refused === "family_ended") endDraft();
+      const why = refused
         ? await whyNoFamily(err, "")
-        : // A second try would make a second family.
-          whyNotSurelySaved(err, {
+        : whyNotSurelySaved(err, {
             wasOnline,
             failed: t("en", "family.new.failed"),
-            unsure: t("en", unsure),
+            unsure: t("en", "family.new.unsure"),
           });
       if (isHere()) {
         setError(why);

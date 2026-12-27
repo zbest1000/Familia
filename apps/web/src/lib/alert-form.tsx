@@ -2,15 +2,15 @@
 
 import { t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
-import { type FamilyPerson, isForbidden } from "@familia/sdk";
+import { alertLimit, type FamilyPerson, isForbidden } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
 import { type FormEvent, useState } from "react";
 
 import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useDraft } from "@/lib/drafts";
-import { fullName } from "@/lib/family-person";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
+import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
@@ -30,7 +30,7 @@ export function AlertForm({
   onChanged: () => void;
 }) {
   const [draft, setDraft, forget] = useDraft<Draft>("alert", NOTHING);
-  const { busy, begin, end, isHere, tell } = useSaving("alert");
+  const { busy, begin, end, draftIdOfSame, endDraft, isHere, tell } = useSaving("alert");
   const [opened, setOpened] = useState(false);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +79,8 @@ export function AlertForm({
         topic: draft.topic.trim(),
         recipientUserIds: to,
         disclosureMode: "identified",
+        // Going by whom they chose: someone who has left since doesn't make it another alert.
+        draftId: draftIdOfSame({ ...draft, topic: draft.topic.trim(), to: [...draft.to].sort() }),
       });
       sent = true;
       forget();
@@ -95,17 +97,26 @@ export function AlertForm({
       refocus();
       if (skipped.length > 0) onChanged();
     } catch (err) {
+      const limit = await alertLimit(err);
       const why = isForbidden(err)
         ? t("en", "family.alert.notConnected")
-        : whyNotSurelySaved(err, {
-            wasOnline,
-            failed: t("en", "family.alert.failed"),
-            unsure: t("en", "family.alert.unsure"),
-          });
+        : limit
+          ? [limit.message, draft.kind === "emergency" && t("en", "family.alert.phoneInstead")]
+              .filter(Boolean)
+              .join(" ")
+          : whyNotSurelySaved(err, {
+              wasOnline,
+              failed: t("en", "family.alert.failed"),
+              unsure: t("en", "family.alert.unsure"),
+            });
       if (!isHere()) {
+        // On any page, so without a name.
         tell({ failed: true, text: why, page: { href: "/family", name: t("en", "nav.family") } });
       }
-      setError(why);
+      const full = people.filter(({ userId }) => limit?.recipientUserIds.includes(userId));
+      const names = full.map(fullName).join(", ");
+      const isClear = full.length === 0 || to.length === 1;
+      setError(isClear ? why : `${why} ${t("en", "family.alert.leaveOut", { names })}`);
       refocus(opener);
       if (isForbidden(err)) onChanged();
     } finally {
@@ -222,6 +233,7 @@ export function AlertForm({
               type="button"
               onClick={() => {
                 forget();
+                endDraft();
                 setOpened(false);
                 setProblem(null);
                 setError(null);

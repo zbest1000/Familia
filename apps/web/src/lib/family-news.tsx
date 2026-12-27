@@ -79,6 +79,7 @@ export function FamilyNewsProvider({ children }: { children: ReactNode }) {
 const TO_READ: Partial<Record<NoticeKind, CopyKey>> = {
   joined: "family.news.joined",
   now_creator: "family.news.nowCreator",
+  handover_declined: "family.news.offerDeclined",
   blocked_person_joined: "family.news.blockedJoined",
   blocked_person_creator: "family.news.blockedCreator",
 };

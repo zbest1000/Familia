@@ -61,7 +61,6 @@ function SetUpFamily() {
         {choice === "create" ? (
           <Chosen title={t("en", "family.new.title")} onBack={() => choose("open")}>
             <CreateFamily
-              unsure="family.setup.unsure"
               onCreated={(id) => {
                 link.forget();
                 window.location.assign(`/family/${id}`);

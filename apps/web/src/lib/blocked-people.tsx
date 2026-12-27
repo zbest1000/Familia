@@ -6,6 +6,7 @@ import { Card, Text } from "@familia/ui-web";
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
 import { dateInWords } from "@/lib/details-form";
+import { fullName } from "@/lib/names";
 
 import type { BlockedPerson } from "@familia/sdk";
 
@@ -27,9 +28,10 @@ export function BlockedPeople({
         {t("en", people.length > 0 ? "blocked.intro" : "blocked.nobody")}
       </Text>
       <ul className="mt-4 space-y-3">
-        {people.map(({ userId, firstName, lastName, blockedAt }) => {
+        {people.map((person) => {
+          const { userId, blockedAt } = person;
           const date = dateInWords(blockedAt);
-          const known = [firstName, lastName].filter(Boolean).join(" ");
+          const known = fullName(person);
           const name = known || t("en", "blocked.someone", { date });
           return (
             <li key={userId}>
