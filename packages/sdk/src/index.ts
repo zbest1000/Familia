@@ -6,7 +6,6 @@ import ky, { HTTPError, type KyInstance } from "ky";
 
 import type {
   AccountConsent,
-  AccountState,
   CheckIn,
   Condition,
   CountryCode,
@@ -162,6 +161,19 @@ export type Notice = {
   seenAt: string | null;
 };
 
+type AboutAccount = { consents: AccountConsent[]; familyEnabled: boolean };
+type WhoTheyAre = Pick<User, "id" | "email" | "firstName" | "lastName">;
+type HasDetails = { dateOfBirth: string; country: CountryCode };
+
+/** The signed-in person. Only a finished account has all of `User`. */
+export type Me = AboutAccount &
+  (
+    | ({ accountState: "ready" } & User & HasDetails)
+    | ({ accountState: "needs_consent" | "consent_withdrawn" } & WhoTheyAre & HasDetails)
+    | ({ accountState: "needs_details" | "restricted" } & WhoTheyAre &
+        Pick<User, "dateOfBirth" | "country">)
+  );
+
 /** What to change. Null takes an answer back. */
 export type AccountChanges = {
   firstName?: string;
@@ -194,6 +206,8 @@ export type FamiliaClientOptions = {
   getPerson?: () => string | null;
   /** Called when the API refused a request because someone else is signed in now. */
   onOtherPerson?: () => void;
+  /** Called when the API refused a request because the account is not ready, or not any more. */
+  onNotReady?: () => void;
   /** Called for each 429 response, with the seconds until another try makes sense. */
   onTooMany?: (seconds: number) => void;
   /**
@@ -260,6 +274,9 @@ export class FamiliaClient {
               opts.onUnauthorized({ sessionEnded });
             }
             if (response.status === 429) opts.onTooMany?.(secondsToWait(response));
+            if (response.status === 403 && opts.onNotReady) {
+              if ((await errorCode(response)) === "account_not_ready") opts.onNotReady();
+            }
             if (response.status === 409 && opts.onOtherPerson) {
               if ((await errorCode(response)) === "other_person") opts.onOtherPerson();
             }
@@ -403,7 +420,10 @@ export class FamiliaClient {
   // ---- Account ----
   /** For the states `needs_details` and `needs_consent`. */
   async setUpAccount(
-    details: Omit<SignupDetails, "firstName"> & { firstName?: string },
+    details: Omit<SignupDetails, "firstName" | "lastName"> & {
+      firstName?: string;
+      lastName?: string | null;
+    },
   ): Promise<void> {
     await this.http.post("account/setup", { json: details });
   }
@@ -426,10 +446,7 @@ export class FamiliaClient {
   }
 
   // ---- Users ----
-  /** Unless the account is ready: of `User`, only the ID, email, names, birth date and country. */
-  async me(): Promise<
-    User & { accountState: AccountState; consents: AccountConsent[]; familyEnabled: boolean }
-  > {
+  async me(): Promise<Me> {
     return this.http.get("users/me").json();
   }
 
@@ -868,12 +885,32 @@ export type CodeProblem =
   /** No answer, or none of the API's own: it may have worked. */
   | "unknown";
 
-export function codeProblem(err: unknown): CodeProblem {
+export async function codeProblem(err: unknown): Promise<CodeProblem> {
   if (hasStatus(err, 401)) return "wrong_code";
-  if (hasStatus(err, 409)) return "account_exists";
+  if ((await accountProblem(err)) === "account_exists") return "account_exists";
   if (hasStatus(err, 429)) return "too_many";
   if (hasStatus(err, 400) || hasStatus(err, 403)) return "refused";
   return "unknown";
+}
+
+const ACCOUNT_PROBLEMS = [
+  /** A text is newer than the one that they agreed to. Nothing was saved, and nothing ended. */
+  "text_changed",
+  "account_exists",
+  "adults_only",
+  "country_closed",
+  /** The sign-up in this browser has ended, or there never was one. */
+  "no_signup",
+  /** In another tab or on another device. */
+  "already_set_up",
+] as const;
+export type AccountProblem = (typeof ACCOUNT_PROBLEMS)[number];
+
+/** Why the API refused to make or finish an account. Null for other failures. */
+export async function accountProblem(err: unknown): Promise<AccountProblem | null> {
+  if (!hasStatus(err, 403) && !hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
 }
 
 /** What the doctor packet can't show, in words for the person. Null for other failures. */

@@ -82,6 +82,32 @@ async function main(): Promise<void> {
         });
         return "";
       }
+      if (url.pathname === "/from-before") {
+        // An account from before we asked for a country, a birth date and agreements.
+        const { id: userId } = await owner.user.update({
+          where: { email },
+          data: { country: null, dateOfBirth: null },
+        });
+        await owner.profile.updateMany({
+          where: { ownerUserId: userId, kind: "self" },
+          data: { dateOfBirth: null },
+        });
+        await owner.consentRecord.deleteMany({ where: { userId } });
+        return "";
+      }
+      if (url.pathname === "/older-text") {
+        // They agreed to a text that a newer one has replaced, which asks again.
+        await owner.consentRecord.updateMany({
+          where: { user: { email }, kind: url.searchParams.get("kind") ?? "" },
+          data: { version: "2026-01-01" },
+        });
+        return "";
+      }
+      if (url.pathname === "/account") {
+        // The account as the database has it, or null.
+        const include = { consentRecords: { orderBy: { kind: "asc" as const } } };
+        return JSON.stringify(await owner.user.findUnique({ where: { email }, include }));
+      }
       if (url.pathname === "/records") {
         // Everything that this person's pages can save, as the database has it.
         const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });

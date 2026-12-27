@@ -32,8 +32,10 @@ export const CompleteSignupDto = z.object({
 });
 export type CompleteSignupDto = z.infer<typeof CompleteSignupDto>;
 
-/** For an account that exists, whose name is known. */
-export const SetUpAccountDto = CompleteSignupDto.partial({ firstName: true });
+/** For an account that exists, whose name is known. Null takes the last name out. */
+export const SetUpAccountDto = CompleteSignupDto.partial({ firstName: true }).extend({
+  lastName: Name.nullable().optional(),
+});
 export type SetUpAccountDto = z.infer<typeof SetUpAccountDto>;
 
 /** Null takes an answer back. */

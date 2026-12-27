@@ -85,7 +85,7 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
       }
       await finish(res);
     } catch (err) {
-      Alert.alert(t("en", "auth.signin.title"), whyRefused(err, email));
+      Alert.alert(t("en", "auth.signin.title"), await whyRefused(err, email));
     } finally {
       setBusy(false);
     }

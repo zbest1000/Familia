@@ -9,13 +9,17 @@ import { WEB } from "../playwright.config";
 
 import { APP, PAGES } from "./pages";
 import {
+  agree,
   APP_CODE,
   appCode,
   askForCode,
   control,
   enterCode,
+  fillDetails,
+  fromPage,
   signIn,
   signUp,
+  signUpOnPages,
   startSetup,
   test,
   turnOn,
@@ -86,6 +90,9 @@ const FORMS = {
   "app/(auth)/signin/page.tsx": 2,
   "app/(auth)/signup/page.tsx": 2,
   "app/(gated)/family/page.tsx": 2,
+  "lib/account-closed.tsx": 1,
+  "lib/agree-form.tsx": 1,
+  "lib/details-form.tsx": 1,
   "lib/fresh-auth.tsx": 2,
   "lib/session.tsx": 1,
 };
@@ -115,18 +122,25 @@ for (const width of [375, 320]) {
 
     // Signing up and in, with what can go wrong.
     await page.goto("/signup");
-    await page.getByLabel("First name").fill(" ");
-    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Email").fill("ada@example");
     await button("Send code").click();
     await expect(alert).toBeVisible();
     await check("sign-up, with a mistake");
-    await page.getByLabel("First name").fill("Maximiliana-Alexandra");
     const code = await askForCode(page, email);
     await check("the code to sign up");
-    await enterCode(page, "2222-2222", "Verify and create account");
+    await enterCode(page, "2222-2222", "Continue");
     await expect(alert).toBeVisible();
     await check("a wrong code to sign up");
-    await enterCode(page, code, "Verify and create account");
+    await enterCode(page, code, "Continue");
+    await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
+    await button("Continue").click();
+    await expect(alert).toBeVisible();
+    await check("the details, with a mistake");
+    await fillDetails(page, { firstName: "Maximiliana-Alexandra", dateOfBirth: "1985-09-30" });
+    await button("Continue").click();
+    await expect(alert).toHaveCount(2);
+    await check("the agreements, with both missing");
+    await agree(page);
     await expect(page.getByRole("heading", { name: "Hello, Maximiliana" })).toBeVisible();
     await signUpAgain(page, email);
     await check("there is an account already");
@@ -135,6 +149,34 @@ for (const width of [375, 320]) {
     await button("Send a new code").click();
     await expect(page.getByRole("status")).toContainText("We sent a new code");
     await check("the code to sign in, sent again");
+
+    // An account from before, and one whose agreement was withdrawn.
+    const before = await browser.newPage({ baseURL: WEB, viewport: { width, height: 800 } });
+    const old = `maximiliana.from.before.${width}@mail.example.com`;
+    await signUp(before, old, "Maximiliana-Alexandra");
+    await control("from-before", old);
+    await before.goto("/setup/account");
+    await before.getByLabel("Date of birth").fill("1985-09-30");
+    await before.getByLabel("Country").selectOption("United States");
+    await button("Continue", before).click();
+    await expect(before.getByText("Is 30 September 1985 right?")).toBeVisible();
+    await check("is the date right", before);
+    await button("Yes, that's right", before).click();
+    await expect(before.getByRole("heading", { name: "Your privacy" })).toBeVisible();
+    await check("the agreements of an account from before", before);
+    await agree(before);
+    await expect(before.getByRole("heading", { name: "Hello, Maximiliana" })).toBeVisible();
+    await before.evaluate(
+      async (headers) => {
+        await fetch("/api/account/consents/health_data", { method: "DELETE", headers });
+      },
+      await fromPage(before),
+    );
+    await before.reload();
+    await button("Agree again", before).click();
+    await expect(before.getByRole("main").getByRole("alert")).toBeVisible();
+    await check("withdrawn, with the agreement missing", before);
+    await before.close();
 
     // What is written down.
     await page.goto("/health");
@@ -246,7 +288,7 @@ for (const width of [375, 320]) {
     await signIn(tab, email);
     await expect(tab.getByLabel(APP_CODE)).toBeVisible();
     await check("the second step to sign in", tab);
-    await signUp(tab, `someone.else.forms.${width}@example.com`);
+    await signUpOnPages(tab, `someone.else.forms.${width}@example.com`);
     await expect(button("Try again")).toBeVisible({ timeout: 15_000 });
     await check("hidden, without an answer");
     await page.unrouteAll();
@@ -260,7 +302,6 @@ for (const width of [375, 320]) {
 
 async function signUpAgain(page: Page, email: string): Promise<void> {
   await page.goto("/signup");
-  await page.getByLabel("First name").fill("Ada");
-  await enterCode(page, await askForCode(page, email), "Verify and create account");
+  await enterCode(page, await askForCode(page, email), "Continue");
   await expect(page.getByRole("link", { name: "Sign in instead" })).toBeVisible();
 }

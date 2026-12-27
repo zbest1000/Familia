@@ -14,7 +14,7 @@ export async function whyNotSent(
   { again, otherwise }: { again: boolean; otherwise: string },
 ): Promise<string> {
   if (await isEmailUnavailable(err)) return t("en", "auth.codeNotSent");
-  if (codeProblem(err) === "refused") return t("en", "auth.checkEmail");
+  if ((await codeProblem(err)) === "refused") return t("en", "auth.checkEmail");
   return whyFailed(err, again ? t("en", "fresh.email.unknown") : otherwise);
 }
 
@@ -22,8 +22,8 @@ export async function whyNotSent(
  * What to say when signing in or up with an emailed code failed. Only a code that the
  * API refused is called wrong.
  */
-export function whyRefused(err: unknown): string {
-  const problem = codeProblem(err);
+export async function whyRefused(err: unknown): Promise<string> {
+  const problem = await codeProblem(err);
   if (problem === "wrong_code") return t("en", "auth.wrongCode");
   if (problem === "refused") return t("en", "auth.refused");
   return whyFailed(err, t("en", "secondStep.problem.unknown"));
@@ -34,7 +34,12 @@ export function whyRefused(err: unknown): string {
  * The same browser may also be signed in as someone else, from before.
  */
 export async function workedAnyway(err: unknown, email: string): Promise<boolean> {
-  if (codeProblem(err) !== "unknown") return false;
+  if ((await codeProblem(err)) !== "unknown") return false;
+  return signedInAs(email);
+}
+
+/** Whether this person is signed in here. False also if there was no answer. */
+export async function signedInAs(email: string): Promise<boolean> {
   const user = await api.me().catch(() => null);
   const typed = EmailAddress.safeParse(email);
   return user !== null && typed.success && user.email === typed.data;

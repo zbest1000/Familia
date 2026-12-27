@@ -10,3 +10,7 @@ export function safeNext(raw: string | null): string {
   if (url.origin !== here || url.pathname.startsWith("//")) return "/home";
   return url.pathname + url.search + url.hash;
 }
+
+/** `path`, which goes on to `next` later. */
+export const withNext = (path: string, next: string) =>
+  next === "/home" ? path : `${path}?next=${encodeURIComponent(next)}`;

@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 
 import { requirePagePolicy } from "@/lib/page-policy";
 import { RemoveOldTokens } from "@/lib/session";
+import { Support } from "@/lib/support";
+import { supportAddress } from "@/lib/support-address";
 import { ForTesters } from "@/lib/testers";
 
 import type { Metadata } from "next";
@@ -26,7 +28,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body>
         <RemoveOldTokens />
-        <ForTesters only={testersOnly(process.env.TESTERS_ONLY)}>{children}</ForTesters>
+        <ForTesters only={testersOnly(process.env.TESTERS_ONLY)}>
+          <Support address={supportAddress()}>{children}</Support>
+        </ForTesters>
       </body>
     </html>
   );
