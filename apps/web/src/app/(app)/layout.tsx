@@ -9,6 +9,10 @@ import { RequireSession } from "@/lib/session";
 
 import type { ReactNode } from "react";
 
+/**
+ * The health questions after signing up are in here too, so that what was typed there is kept
+ * when someone goes Back to Home, for example. It lasts as long as their turn at this tab.
+ */
 export default async function SignedInLayout({ children }: { children: ReactNode }) {
   // The server renders nothing inside RequireSession, so with (gated)/layout.tsx alone it
   // would answer 200, and the browser would find the redirect later.

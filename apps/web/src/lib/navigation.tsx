@@ -58,6 +58,9 @@ const PLACES: Place[] = [
   },
 ];
 
+/** The questions after signing up. They have their own way on, so the places aren't there. */
+const isSetUp = (pathname: string) => pathname.startsWith("/setup/");
+
 /**
  * Around every page behind sign-in: the five places, at the bottom of a phone and at the
  * side of a wide screen. The bar takes its own room at the end of the page and only sticks
@@ -77,6 +80,15 @@ export function AppFrame({ children }: { children: ReactNode }) {
             {t("en", "action.back")}
           </Link>
         </p>
+        {children}
+      </>
+    );
+  }
+
+  if (isSetUp(pathname)) {
+    return (
+      <>
+        <NewsOfForms />
         {children}
       </>
     );

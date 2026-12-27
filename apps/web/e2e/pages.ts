@@ -46,8 +46,8 @@ export const PAGES = paths(files);
 export const inGroups = (pages: string[], size = 10): string[][] =>
   pages.length > size ? [pages.slice(0, size), ...inGroups(pages.slice(size), size)] : [pages];
 
-/** Behind sign-in: on every site, and only with family features. */
+/** Behind sign-in, with the bar: on every site, and only with family features. */
 export const SIGNED_IN = paths(
-  files.filter((file) => file.startsWith("(app)") && !file.startsWith("(app)/(gated)")),
+  files.filter((file) => file.startsWith("(app)") && !/^\(app\)\/(\(gated\)|setup)\//.test(file)),
 );
 export const SIGNED_IN_FAMILY = paths(files.filter((file) => file.startsWith("(app)/(gated)")));

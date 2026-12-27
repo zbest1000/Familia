@@ -6,6 +6,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { at } from "./health";
 import { control, signIn, signUp, signUpOnPages, test } from "./people";
 
 // For the last test: see back-button.spec.ts.
@@ -269,6 +270,85 @@ test("the same person again in another tab finds the text on every page", async 
   await expect(reason(page)).toHaveValue(REASON);
   await checkIn(page);
   await expect(note(page)).toHaveValue(NOTE);
+});
+
+test.describe("the health questions after signing up", () => {
+  const female = (page: Page) => page.getByLabel("Female");
+  const start = async (page: Page) => {
+    await page.getByRole("link", { name: "Go on", exact: true }).click();
+    await at(page, 1);
+  };
+  /** Answers one, without saving it, and goes Back to Home with the browser. */
+  async function answerAndGoBack(page: Page, email: string): Promise<void> {
+    await signUp(page, email);
+    await start(page);
+    await female(page).check();
+    await page.goBack();
+    await expect(homeOf(page, "Ada")).toBeVisible();
+  }
+
+  test("Back to Home keeps an answer, and closing the tab asks", async ({ page }) => {
+    await answerAndGoBack(page, "drafts-questions@example.com");
+    const seen = answerWith(page, false);
+    await page.reload({ timeout: 2_000 }).catch(() => {});
+    expect(seen.asked).toBe(1);
+    await page.goForward();
+    await at(page, 1);
+    await expect(female(page)).toBeChecked();
+    // Nor is it lost on the way over other pages.
+    await page.goBack();
+    await place(page, "Records").click();
+    await place(page, "Home").click();
+    await start(page);
+    await expect(female(page)).toBeChecked();
+  });
+
+  test("the bar isn't there, and is again on Home", async ({ page }) => {
+    await signUp(page, "drafts-no-bar@example.com");
+    const bar = page.getByRole("navigation", { name: "Main" });
+    await expect(bar).toBeVisible();
+    await start(page);
+    await expect(bar).toHaveCount(0);
+    await page.goBack();
+    await expect(bar).toBeVisible();
+  });
+
+  test("signing out takes an answer along", async ({ page }) => {
+    const email = "drafts-questions-out@example.com";
+    await answerAndGoBack(page, email);
+    const seen = answerWith(page, false);
+    await button(page, "Sign out").click();
+    await expect(page).toHaveURL(`${WEB}/signin`);
+    expect(seen.asked).toBe(0);
+    // Not even for the same person: it was over.
+    await signIn(page, email);
+    await start(page);
+    await expect(female(page)).not.toBeChecked();
+  });
+
+  test("a session that ended takes an answer along", async ({ page }) => {
+    const email = "drafts-questions-ended@example.com";
+    await answerAndGoBack(page, email);
+    const seen = answerWith(page, false);
+    await page.waitForLoadState("networkidle");
+    await page.context().clearCookies();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/signin\?/);
+    expect(seen.asked).toBe(0);
+    await signIn(page, email);
+    await start(page);
+    await expect(female(page)).not.toBeChecked();
+  });
+
+  test("someone else in another tab gets no answer of theirs", async ({ page, context }) => {
+    await answerAndGoBack(page, "drafts-questions-ada@example.com");
+    const other = await context.newPage();
+    await signUpOnPages(other, "drafts-questions-bob@example.com", "Bob");
+    await page.getByRole("link", { name: "Go to the home page" }).click();
+    await expect(homeOf(page, "Bob")).toBeVisible();
+    await start(page);
+    await expect(female(page)).not.toBeChecked();
+  });
 });
 
 test("without a connection, Save says so and the text stays", async ({ page, context }) => {
