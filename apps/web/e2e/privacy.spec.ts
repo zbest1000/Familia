@@ -31,7 +31,7 @@ for (const [name, site] of [
 
     test("no page asks another site for anything, signed out or in", async ({ page, context }) => {
       test.setTimeout(60_000);
-      expect(PAGES).toEqual(expect.arrayContaining(["/", "/home", "/signin", "/accept/x"]));
+      expect(PAGES).toEqual(expect.arrayContaining(["/", "/home", "/signin", "/accept"]));
       const { urls, refused } = await watch(context);
       const visitAll = async () => {
         for (const path of [...PAGES, "/no-such-page"]) {

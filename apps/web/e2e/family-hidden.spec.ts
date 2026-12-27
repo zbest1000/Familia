@@ -16,7 +16,7 @@ const PROMISE = "We will never sell your data, or share it without your consent.
 
 /**
  * What people agree to is one text for all sites, and its version stands for all of it. So
- * the two texts that name relatives and invites say it here too, on their own pages.
+ * the two texts that name families and relatives say it here too, on their own pages.
  */
 const LEGAL_TEXTS = [LEGAL.terms, LEGAL.health_data].flatMap(({ body }) => body);
 const withoutLegal = (path: string, text: string) =>
@@ -25,9 +25,11 @@ const withoutLegal = (path: string, text: string) =>
     : text;
 
 const FAMILY_API = [
-  ["GET", "/api/family/invites"],
-  ["POST", "/api/family/invites"],
-  ["GET", "/api/family/invites/by-token/x"],
+  ["GET", "/api/families/proposed"],
+  ["POST", "/api/families/proposed/x/agree"],
+  ["DELETE", "/api/families/proposed/x"],
+  ["GET", "/api/family/notes"],
+  ["DELETE", "/api/family/notes/x"],
   ["GET", "/api/family/relationships"],
   ["GET", "/api/family/grants"],
   ["GET", "/api/family/alerts"],
@@ -77,9 +79,9 @@ test.describe("off", () => {
         .replaceAll(/\\"familyEnabled\\":false/g, "");
       expect(source.replaceAll("FAMILIA", ""), path).not.toMatch(/famil(y|ies)|\binbox\b/i);
     };
-    // An invite link is about sharing, and has its own test.
+    // An old invite link is about sharing, and has its own test.
     const paths = [...PAGES, "/no-such-page"].filter(
-      (path) => !["/accept/x", "/family", "/inbox"].includes(path),
+      (path) => !["/accept", "/family", "/inbox"].includes(path),
     );
     expect(paths).toEqual(expect.arrayContaining(["/me/sessions", "/signin", "/signup", "/audit"]));
     for (const path of ["/", "/signin", "/signup", "/no-such-page"]) await check(path);
@@ -119,12 +121,15 @@ test.describe("off", () => {
     await expect(page).toHaveURL(`${NO_FAMILY_WEB}/home`);
   });
 
-  test("an invite link says that sharing is not available, and asks nothing", async ({ page }) => {
+  test("an old invite link says that sharing is not available, and asks nothing", async ({
+    page,
+  }) => {
     const asked: string[] = [];
     page.on("request", (req) => {
       if (req.url().includes("/api/")) asked.push(req.url());
     });
     await page.goto("/accept/x");
+    await expect(page).toHaveURL(`${NO_FAMILY_WEB}/accept`);
     await expect(page.getByText("Sharing is not available yet.")).toBeVisible();
     await expect(page.getByRole("button")).toHaveCount(0);
     expect(asked).toEqual([]);
@@ -134,7 +139,7 @@ test.describe("off", () => {
     await page.goto("/signin");
     const check = async () => {
       for (const [method, path] of FAMILY_API) {
-        const unknown = await call(page, method, path.replace("family", "nothing"));
+        const unknown = await call(page, method, path.replace(/famil(y|ies)/, "nothing"));
         expect(unknown[0]).toBe(404);
         expect(await call(page, method, path), `${method} ${path}`).toEqual(unknown);
       }

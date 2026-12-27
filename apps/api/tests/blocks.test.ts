@@ -12,7 +12,7 @@ import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
-import { comparable, familyRoutes, shareFamily } from "./support/families";
+import { comparable, familyRoutes, proposeFamily, shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -104,7 +104,8 @@ type Name = (typeof NAMES)[number];
 
 /**
  * Ada's family with Ben, Cem and Dia. Eve asks to join. Ben and Dia have said how they are
- * related, have sent each other an alert, and are still connected in the old way too.
+ * related, and have sent each other an alert. An old invite had connected each of the four
+ * with Eve, and each has a private note about Sam.
  */
 async function world(between: "nothing" | "a block" | "Ben has left") {
   const who = Object.fromEntries(
@@ -127,6 +128,13 @@ async function world(between: "nothing" | "a block" | "Ben has left") {
     const answer = { type: "sibling", biologicalLink: true };
     await send(from, "put", `/families/people/${to.userId}/relationship`, answer).expect(204);
     await alert(from, to).expect(201);
+  }
+
+  const sam = await person("Sam");
+  for (const { userId } of [Ada, Ben, Cem, Dia]) {
+    await proposeFamily(owner, Eve.userId, userId);
+    const note = { userId, relatedUserId: sam.userId, type: "cousin" };
+    await owner.familyRelationship.create({ data: note });
   }
 
   const request = await send(Eve, "post", "/families/requests", {
@@ -170,19 +178,6 @@ const call =
       body,
     );
 
-/** An old invite from Eve, who has nothing to do with the block. */
-const invited =
-  (answer: string, method: Method): Call =>
-  async ({ me, world }) => {
-    const from = { proposedRelationship: "cousin" };
-    const { body } = await send(world.who.Eve, "post", "/family/invites", from).expect(201);
-    return send(
-      method === "get" ? null : me,
-      method,
-      `/family/invites/by-token/${body.token}${answer}`,
-    );
-  };
-
 /** Every route of the family module, in an order in which each still finds something. */
 const ROUTES: Record<string, Call> = {
   "GET /families": call("get", "/families"),
@@ -192,7 +187,8 @@ const ROUTES: Record<string, Call> = {
   "GET /family/alerts": call("get", "/family/alerts"),
   "GET /family/alerts/inbox": call("get", "/family/alerts/inbox"),
   "GET /family/grants": call("get", "/family/grants"),
-  "GET /family/invites": call("get", "/family/invites"),
+  "GET /family/notes": call("get", "/family/notes"),
+  "GET /families/proposed": call("get", "/families/proposed"),
   "GET /notices": call("get", "/notices"),
   "GET /families/requests/mine": call("get", "/families/requests/mine"),
   "GET /families/:id/requests": call("get", "/families/:family/requests"),
@@ -226,18 +222,14 @@ const ROUTES: Record<string, Call> = {
     const [first] = answers["GET /notices"].notices;
     return send(me, "post", `/notices/${first?.id ?? randomUUID()}/seen`);
   },
-  "POST /family/invites": call("post", "/family/invites", { proposedRelationship: "cousin" }),
-  "DELETE /family/invites/:id": async ({ me, answers }) =>
-    send(me, "delete", `/family/invites/${answers["POST /family/invites"].id}`),
-  "GET /family/invites/by-token/:token": invited("", "get"),
-  "POST /family/invites/by-token/:token/decline": invited("/decline", "post"),
-  "POST /family/invites/by-token/:token/accept": invited("/accept", "post"),
-  "DELETE /family/relationships/:id": async ({ me, them }) => {
-    // The ID that they saw before the block.
-    const mine = { userId: me.userId, relatedUserId: them.userId };
-    const row = await owner.familyRelationship.findFirst({ where: mine });
-    return send(me, "delete", `/family/relationships/${row?.id ?? randomUUID()}`);
+  "DELETE /family/notes/:id": async ({ me, answers }) =>
+    send(me, "delete", `/family/notes/${answers["GET /family/notes"][0].id}`),
+  "POST /families/proposed/:id/agree": async ({ me, answers }) => {
+    const [{ id }] = answers["GET /families/proposed"];
+    return send(me, "post", `/families/proposed/${id}/agree`, { accept: ACCEPT });
   },
+  "DELETE /families/proposed/:id": async ({ me, answers }) =>
+    send(me, "delete", `/families/proposed/${answers["GET /families/proposed"][0].id}`),
   "DELETE /family/grants/:id": call("delete", `/family/grants/${randomUUID()}`),
   "POST /families": call("post", "/families", { name: "Second", accept: ACCEPT }),
   "POST /families/requests": async ({ me, world }) => {
@@ -277,7 +269,7 @@ const ELSEWHERE = ["GET /audit", "DELETE /account/consents/family_name_age"];
 
 it("compares every route that there is", () => {
   const served = familyRoutes();
-  expect(served.length).toBeGreaterThan(35);
+  expect(served.length).toBeGreaterThan(33);
   const missing = served.filter((route) => !(route in ROUTES));
   const gone = Object.keys(ROUTES).filter((r) => !served.includes(r) && !ELSEWHERE.includes(r));
   expect({ missing, gone }).toEqual({ missing: [], gone: [] });
@@ -332,7 +324,6 @@ describe("after Ben blocks Dia", () => {
         "PUT /families/people/:userId/relationship",
         "PUT /families/people/:userId/mute",
         "POST /family/alerts",
-        "DELETE /family/relationships/:id",
       ]),
     );
   });

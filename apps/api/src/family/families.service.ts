@@ -18,7 +18,7 @@ import { EmailService } from "../email/email.service";
 
 import { type FamilyLink, FamilyLinksService } from "./family-links.service";
 
-import type { AskToJoinDto, CreateFamilyDto } from "./dto";
+import type { AgreeDto, AskToJoinDto, CreateFamilyDto } from "./dto";
 
 type Tx = Prisma.TransactionClient;
 type Meta = { userId: string; clientIp: string | null };
@@ -30,6 +30,15 @@ type MyFamily = {
   creatorFirstName: string;
   /** Null if I am not the creator. */
   openRequests: number | null;
+};
+/** Names only, until both have agreed. */
+type ProposedFamily = {
+  id: string;
+  name: string;
+  userId: string;
+  firstName: string;
+  lastName: string | null;
+  iAgreed: boolean;
 };
 type FamilyPreview = { name: string; creatorFirstName: string; members: number };
 /** The age is null for someone who left, or if there is a block. */
@@ -43,7 +52,7 @@ const SIGNED_OUT = "signed-out";
 const DAY_MS = 86_400_000;
 const MOST_NOTICES = 100;
 
-const { terms, health_data } = countingVersions();
+const { terms, health_data, family_name_age } = countingVersions();
 
 const notFound = () => new NotFoundException({ error: "not_found" });
 const linkNotWorking = () => new NotFoundException({ error: "link_not_working" });
@@ -131,6 +140,41 @@ export class FamiliesService {
       if (!open) throw notFound();
       const answer = accept ? "family.handover_accepted" : "family.handover_declined";
       await this.record(tx, answer, offerId, meta);
+    });
+  }
+
+  // ─── Families made from old connections ─────────────────────────────────
+
+  proposedFamilies(userId: string): Promise<ProposedFamily[]> {
+    return this.db.read(
+      userId,
+      (tx) => tx.$queryRaw<ProposedFamily[]>`SELECT * FROM app.my_proposed_families()`,
+    );
+  }
+
+  /** `waiting` until the other person agrees too. A refusal saves nothing. */
+  agreeToFamily(
+    id: string,
+    { accept }: AgreeDto,
+    meta: Meta,
+  ): Promise<{ state: "open" | "waiting" }> {
+    return this.runAgreeing(accept, meta, async (tx) => {
+      const state = await call<"open" | "waiting" | "full" | null>(
+        tx,
+        Prisma.sql`app.agree_to_family(${id}, ${terms}::text[], ${health_data}::text[],
+          ${family_name_age}::text[])`,
+      );
+      if (!state) throw notFound();
+      if (state === "full") throw conflict("too_many_families");
+      await this.record(tx, "family.proposal_agreed", id, meta);
+      return { state };
+    });
+  }
+
+  async declineProposedFamily(id: string, meta: Meta): Promise<void> {
+    await this.db.run(meta.userId, async (tx) => {
+      if (!(await isDone(tx, Prisma.sql`app.decline_proposed_family(${id})`))) throw notFound();
+      await this.record(tx, "family.proposal_declined", id, meta);
     });
   }
 

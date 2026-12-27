@@ -18,7 +18,7 @@ const METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|_OTHER)$/;
 const STATUS = /^[1-5]\d\d$/;
 const VERSION = /^\d{1,3}(\.\d{1,3}){0,2}$/;
 const NAME_IN_CODE = /^[A-Za-z_]\w{0,60}$/;
-/** The pattern of a route, such as "/family/invites/by-token/:token". No digits, so no ID. */
+/** The pattern of a route, such as "/families/:id/people/:userId". No digits, so no ID. */
 const ROUTE = /^\/$|^(\/(:?[A-Za-z_-]{1,40}|\{?\*[A-Za-z_]{0,40}\}?))+$/;
 /** A class of error, a code of the operating system's or Prisma's, or an HTTP status. */
 const ERROR_TYPE = /^([A-Z][A-Za-z]{0,60}(Error|Exception)|E[A-Z]{2,20}|P\d{4}|[1-5]\d\d)$/;

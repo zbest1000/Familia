@@ -28,7 +28,7 @@ const KNOWN: Record<string, string[]> = { "/legal/x": ["/legal/health_data", "/l
 /** What can be read on a page, apart from the banner that every page has. */
 export const withoutBanner = (text: string) => text.replaceAll(en["testers.banner"], "").trim();
 
-/** Paths such as "/health" and "/accept/x". */
+/** Paths such as "/health" and "/accept". */
 export const PAGES = paths(files);
 
 /** Behind sign-in: on every site, and only with family features. */

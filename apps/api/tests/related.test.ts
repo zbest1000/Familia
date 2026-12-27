@@ -413,18 +413,6 @@ describe("muting someone", () => {
     expect(await inbox(ada)).toHaveLength(1);
   });
 
-  it("can't be undone by the other person, on the old family page", async () => {
-    const { ada, ben } = await pair();
-    await say(ada, ben, { type: "cousin" }).expect(204);
-    await say(ben, ada, { type: "cousin", biologicalLink: true }).expect(204);
-    await mute(ben, ada).expect(204);
-    const [mine] = (await send(ada, "get", "/family/relationships").expect(200)).body;
-    await send(ada, "delete", `/family/relationships/${mine.id}`).expect(200);
-    expect((await about(ben, ada)).body).toEqual({ ...NOTHING_SAID, muted: true });
-    await alert(ada, [ben]).expect(201);
-    expect(await inbox(ben)).toEqual([]);
-  });
-
   it("does not show on the old family page of the other person", async () => {
     const { ada, ben } = await pair();
     await say(ada, ben, { type: "cousin" }).expect(204);

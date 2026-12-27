@@ -241,7 +241,6 @@ describe("the person that a page was opened for", () => {
     "post /auth/signin/second-step",
     "post /auth/refresh",
     "post /auth/totp/undo",
-    "get /family/invites/by-token/:token",
     "post /web/auth/signup/confirm",
     "get /web/auth/signup",
     "delete /web/auth/signup",

@@ -106,14 +106,6 @@ const POLICIES = [
   ["ConsentRecord", "consent_record_system_select", "SELECT", "familia_system", "true", "-"],
   ["Encounter", "encounter_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
-    "FamilyInvite",
-    "family_invite_sender",
-    "ALL",
-    "familia_app",
-    '("senderUserId" = app.current_user_id())',
-    "-",
-  ],
-  [
     "FamilyRelationship",
     "family_relationship_self",
     "SELECT",

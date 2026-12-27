@@ -21,6 +21,23 @@ export async function shareFamily(owner: PrismaClient, ...userIds: string[]): Pr
   return id;
 }
 
+/** Two people whom an invite connected, after the migration. Returns the family's ID. */
+export async function proposeFamily(
+  owner: PrismaClient,
+  creatorUserId: string,
+  other: string,
+): Promise<string> {
+  const { id } = await owner.family.create({
+    data: {
+      name: "Family",
+      creatorUserId,
+      state: "proposed",
+      members: { create: [creatorUserId, other].map((userId) => ({ userId, state: "proposed" })) },
+    },
+  });
+  return id;
+}
+
 /** Every route of the family module, such as "GET /families/:id/people". */
 export function familyRoutes(): string[] {
   const controllers = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, FamilyModule) as {

@@ -85,8 +85,7 @@ export const en = {
   "home.checkInOnPhone": "You can do your check-in on the website.",
 
   // Phone app: family
-  "family.onPhone":
-    "You can see your family on the website. You can also invite a relative there. Connecting doesn't share health records.",
+  "family.onPhone": "You can see your family on the website.",
 
   // Phone app: health
   "health.onPhone": "You can see your health records, and add to them, on the website.",
@@ -478,55 +477,36 @@ export const en = {
   // Family
   "family.intro": "The people you are connected with.",
   "family.connecting":
-    "When you connect, you see each other's name in Family and can send each other family alerts. Connecting shares no health records.",
+    "You see each other's name here and can send each other family alerts. Being connected shares no health records.",
   "family.empty": "No one here yet",
-  "family.emptyIntro": "Make an invite below and send the link to a relative.",
-  "family.notConnected": "Someone who isn't connected to you",
-  "family.notConnectedIntro":
-    "They left, or never confirmed this, so we don't show a name. You can remove this entry.",
   "family.youSaidByBlood": "You said that you are related by blood. Only you see this.",
-  "family.changeBlood":
-    "To change what you said about being related by blood, remove the person and connect with them again. Only you see your answer.",
   "family.alertsOff": "Your alerts don't go to this person.",
-  "family.remove": "Remove",
-  "family.removeConfirm":
-    "Remove {name}? You will no longer see each other in Family. Invites between you that are still open stop working.",
-  "family.removeOneConfirm":
-    "Remove this connection with {name}? You are connected in another way too, so you will still see each other in Family. Invites between you that are still open stop working.",
-  "family.removeEntryConfirm": "Remove this entry?",
-  "family.removed": "{name} is removed.",
-  "family.entryRemoved": "The entry is removed.",
-  "family.removeFailed": "We couldn't remove this person. Try again.",
   "family.cancel": "Cancel",
-
-  "family.invite": "Invite a relative",
-  "family.invite.open": "Make an invite",
-  "family.invite.relationship": "They are my…",
-  "family.invite.choose": "Choose one",
-  "family.invite.relationshipHint": "The other person sees what you choose here.",
-  "family.invite.makeLink": "Make a link",
-  "family.invite.making": "Making a link…",
-  "family.invite.cancel": "Cancel this invite",
-  "family.invite.cancelling": "Cancelling…",
-  "family.invite.cancelled": "The invite is cancelled. The link doesn't work any more.",
-  "family.invite.cancelFailed":
-    "We couldn't cancel the invite, so the link may still work. Try again.",
-  "family.invite.over":
-    "This invite was already answered, or it has ended. The people you are connected with are listed above.",
-  "family.invite.done": "Done",
-  "family.invite.failed": "We couldn't make an invite. Try again.",
-  "family.invite.linkIntro":
-    "Send this link to one person. It works once, for the next 10 minutes. Whoever opens it can connect with you.",
-  "family.invite.copy": "Copy link",
-  "family.invite.copied": "Copied.",
-  "family.invite.copyFailed": "We couldn't copy it. Select the link and copy it.",
-
-  "family.blood": "Are you related by blood? (optional)",
-  "family.blood.yes": "Yes",
-  "family.blood.no": "No",
-  "family.blood.notSaid": "Not sure, or rather not say",
-  "family.blood.hint":
-    "Only you see this answer. If you both say yes, alerts between you about something that can run in families say that it may matter for the other person too.",
+  "family.proposed.title": "People an invite connected you with",
+  "family.proposed.intro":
+    "Families have replaced these connections. If you both agree, the two of you become a family and see each other's name and age. Until then, you can't send each other alerts. It shares no health records.",
+  "family.proposed.name": "Name of the family: {name}",
+  "family.proposed.agree": "Agree",
+  "family.proposed.decline": "Decline",
+  "family.proposed.waiting": "You agreed. We're waiting for {name}'s answer.",
+  "family.proposed.declineConfirm":
+    "Decline the family with {name}? If you share no other family, this also deletes what you two said about each other. We don't tell {name}, but the family is gone for both of you.",
+  "family.proposed.opened": "You and {name} are now a family.",
+  "family.proposed.declined": "Declined.",
+  "family.proposed.gone": "This family can't be started any more.",
+  "family.proposed.tooMany":
+    "You're in 10 families, which is the most you can be in. Leave one before you agree to another.",
+  "family.proposed.textChanged":
+    "The text about your name and age has changed. Reload this page and read it before you agree.",
+  "family.proposed.failed": "We couldn't save your answer. Try again.",
+  "family.notes.title": "Your private notes",
+  "family.notes.intro":
+    "You once said this about people you aren't connected with. Only you see it. We don't show who it was about, because no name was saved with it.",
+  "family.notes.date": "Saved on {date}",
+  "family.notes.delete": "Delete",
+  "family.notes.deleteConfirm": "Delete this note? You can't undo this.",
+  "family.notes.deleted": "The note is deleted.",
+  "family.notes.deleteFailed": "We couldn't delete the note. Try again.",
 
   // What one person is to another. After "They are my…", and in lists.
   "relationship.parent": "Parent",
@@ -554,38 +534,14 @@ export const en = {
   "relationship.not_said": "Rather not say",
   "relationship.not_sure": "Not sure",
 
-  // An invite, for the person who gets the link
+  // The page of a link from before there were families
   "invite.title": "Invite",
-  "invite.invited": "You've been invited",
-  "invite.intro": `{name} wants to connect with you on ${APP_NAME}.`,
-  "invite.someone": "Someone",
-  "invite.youAre": "They say that you are their {relationship}.",
-  "invite.theyCare": "They say that they are your caregiver.",
-  "invite.notSaid": "They didn't say how you are related.",
-  "invite.other": 'For how you are related, they chose "Other".',
-  "invite.endLater": "You can end this connection later, on the Family page.",
-  "invite.expires": "This link works until {time}.",
-  "invite.accept": "Accept and connect",
-  "invite.decline": "Decline",
-  "invite.declineSignedOut":
-    "Don't want to connect? Just close this page. Nothing happens unless you accept.",
-  "invite.working": "Working…",
-  "invite.signInFirst":
-    "To accept, you'll need to sign in or sign up first. We'll bring you back here.",
-  "invite.notValid": "This link isn't valid anymore. Ask the sender for a new one.",
-  "invite.loadFailed": "We couldn't open this invite. Try again in a moment.",
-  "invite.ended": "This invite is no longer open. Ask the sender for a new one.",
-  "invite.own": "This is your own invite. Send the link to the person you want to connect with.",
-  "invite.failed": "We couldn't do that. Try again.",
-  "invite.connected": "Connected",
-  "invite.connectedIntro":
-    "You can now see each other's name in Family. No health records are shared.",
-  "invite.declined": "Declined",
-  "invite.declinedIntro": "You are not connected. The sender can see that the invite was declined.",
+  "invite.ended": "This kind of invite has ended. Ask for a family link.",
 
   // Writing a family alert
   "family.alert.open": "Send alert",
   "family.alert.kind": "What kind of alert?",
+  "family.alert.choose": "Choose one",
   "family.alert.topic": "What is it about?",
   "family.alert.whatTheySee":
     "They will see your name, the topic that you write here, and a short message from us that fits the kind of alert.",
@@ -647,12 +603,12 @@ export const en = {
   "audit.intro":
     "Every time someone reads or changes your records or documents, including you. Signing in and out, and changes to how you sign in, are here too.",
   "audit.introFamily":
-    "Every time someone reads or changes your records or documents, including you. Signing in and out, changes to how you sign in, and family invites, alerts and connections are here too.",
+    "Every time someone reads or changes your records or documents, including you. Signing in and out, changes to how you sign in, and what you do with families and family alerts are here too.",
   "audit.aboutMe": "Everything about my data",
   "audit.byMe": "What I did",
   "audit.byMeFamily": "What I did with my own data",
   "audit.byMeNoteFamily":
-    "Only what you did: with your own data, and with your family invites, alerts and connections.",
+    "Only what you did: with your own data, and with your families and family alerts.",
 
   "audit.empty": "No activity yet.",
   "audit.loadFailed": "We couldn't load your activity. Try again in a moment.",
@@ -728,6 +684,10 @@ export const en = {
   "activity.accessEnded": "An old choice about sharing was ended. It never let anyone see records.",
   "activity.accessExpired": "A choice about sharing ended on its date.",
   "activity.familyCreated": "You created a family.",
+  "activity.familyAgreed":
+    "You agreed to be in a family with someone an invite had connected you with.",
+  "activity.familyNotAgreed":
+    "You declined to be in a family with someone an invite had connected you with.",
   "activity.familyLinkMade": "A link to join your family was made.",
   "activity.familyLinkEnded": "The link to join your family was switched off.",
   "activity.familyJoinAsked": "You asked to join a family.",
@@ -744,6 +704,8 @@ export const en = {
   "activity.familyAlertsSettingChanged": "You changed whether you get alerts from someone.",
   "activity.familyBlocked": "You blocked someone.",
   "activity.familyUnblocked": "You unblocked someone.",
+  "activity.familyNoteDeleted":
+    "You deleted a private note about someone you aren't connected with.",
   "activity.alertWritten": "A family alert was written.",
   "activity.alertPreviewed": "A family alert was checked before sending.",
   "activity.alertApproved": "A family alert was approved for sending.",

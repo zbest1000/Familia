@@ -195,3 +195,19 @@ export async function undoLink(email: string): Promise<string> {
   await expect.poll(link).toBeTruthy();
   return (await link()) ?? "";
 }
+
+/**
+ * Two people whom an invite connected before there were families, each with an account
+ * already: in an open family, or with `proposed` in one that both have yet to agree to.
+ */
+export const connect = (
+  email: string,
+  other: string,
+  more: {
+    type?: string;
+    back?: string;
+    blood?: "yes" | "no";
+    otherBlood?: "yes" | "no";
+    proposed?: "1";
+  } = {},
+) => control("connect", email, { other, ...more });

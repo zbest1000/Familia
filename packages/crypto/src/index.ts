@@ -35,7 +35,7 @@ export function sha256(input: string | Buffer): string {
 
 /**
  * Cryptographically random URL-safe token.
- * Used for invite tokens, recovery codes, etc. The CALLER is responsible for
+ * Used for link tokens, recovery codes, etc. The CALLER is responsible for
  * signing/binding to user context as needed.
  */
 export function generateToken(byteLength = 32): string {

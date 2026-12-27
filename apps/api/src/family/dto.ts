@@ -1,25 +1,7 @@
-import { RelationshipAnswer, RelationshipType, TEXT_LIMITS } from "@familia/domain";
+import { RelationshipAnswer, TEXT_LIMITS } from "@familia/domain";
 import { z } from "zod";
 
 import { visibleText } from "../common/visible-text";
-
-// An invite connects two people and nothing more, so neither side can send a sharing
-// preset. Strict, because someone who asks for one must not think that they got it.
-export const CreateInviteDto = z.strictObject({
-  /** What the other person is to the sender. */
-  proposedRelationship: RelationshipType,
-  /** Left out by someone who is not sure, or would rather not say. */
-  proposedBiologicalLink: z.boolean().optional(),
-});
-export type CreateInviteDto = z.infer<typeof CreateInviteDto>;
-
-export const AcceptInviteDto = z.strictObject({
-  // Recipient may pin down the relationship if it doesn't match what was proposed.
-  acceptedRelationship: RelationshipType.optional(),
-  /** What the recipient says themselves. They are not told what the sender said. */
-  biologicalLink: z.boolean().optional(),
-});
-export type AcceptInviteDto = z.infer<typeof AcceptInviteDto>;
 
 /** The version of the text that they were shown. Strict, as nothing else is agreed to here. */
 const ShowNameAndAge = z.strictObject({ family_name_age: z.string().max(40) });
@@ -35,6 +17,10 @@ export const CreateFamilyDto = z.object({
   accept: ShowNameAndAge,
 });
 export type CreateFamilyDto = z.infer<typeof CreateFamilyDto>;
+
+/** To a proposed family. */
+export const AgreeDto = z.object({ accept: ShowNameAndAge });
+export type AgreeDto = z.infer<typeof AgreeDto>;
 
 export const PreviewFamilyDto = z.object({ token: LinkToken });
 

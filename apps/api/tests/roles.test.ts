@@ -22,7 +22,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Encounter: { app: "SIUD", system: "", worker: "" },
   Family: { app: "", system: "", worker: "" },
   FamilyHandover: { app: "", system: "", worker: "" },
-  FamilyInvite: { app: "SIUD", system: "", worker: "" },
+  FamilyInvite: { app: "", system: "", worker: "" },
   FamilyJoinRequest: { app: "", system: "", worker: "" },
   FamilyLink: { app: "", system: "", worker: "" },
   FamilyMember: { app: "", system: "", worker: "" },
@@ -136,7 +136,11 @@ it("closes a table added by a later migration until access is granted", async ()
 });
 
 it("leaves access unchanged when the roles migration runs again", async () => {
-  for (const file of [ROLES_MIGRATION, migration("20261228100030_restricted_reason")]) {
+  for (const file of [
+    ROLES_MIGRATION,
+    migration("20261228100030_restricted_reason"),
+    migration("20261228500000_connections_to_families"),
+  ]) {
     await runPrismaCli(
       ["db", "execute", "--schema", "prisma/schema.prisma", "--file", file],
       db.ownerUrl,

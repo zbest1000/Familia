@@ -135,8 +135,8 @@ describe("the texts", () => {
   });
 
   it("say who learns the name and where the birth date is printed", () => {
-    expect(text("health_data")).toMatch(/link can see your first name.*without signing in/);
-    expect(text("health_data")).toMatch(/connected with see your first and last name/);
+    expect(text("health_data")).toMatch(/in your families see your first and last name/);
+    expect(text("health_data")).toMatch(/invite connected you with, until one of you declines/);
     expect(text("health_data")).toMatch(/an alert that you send with your name/);
     expect(text("health_data")).toMatch(/printed on the summary.*birth date/);
   });
@@ -184,6 +184,15 @@ describe("the texts", () => {
     expect(health).toMatch(/Withdrawing.*leave all your families.*requests to join end/);
     expect(health).toMatch(/passes to the member.*Agreeing again doesn't bring/);
     expect(text("family_name_age")).toMatch(/withdraw.*others still see your name for 30 days/);
+  });
+
+  it("say what becomes of someone whom an invite connected them with", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/sees your name and can agree, as you can, to become a family of two/);
+    expect(health).toMatch(/declines, blocks the other or withdraws, we delete what you said/);
+    expect(health).toMatch(/stays as a private note, which you can delete/);
+    // Nobody can make or use one any more.
+    expect(health).not.toMatch(/if you invite|accept an invite|has its link/i);
   });
 
   it("say what a block does, and what it can't hide", () => {

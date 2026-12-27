@@ -223,17 +223,8 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     { timeout: 30_000, interval: 200 },
   );
 
-  // An invite, whose link works for anyone who has it, and an alert in the sender's name.
-  const invite = await send("POST", "/family/invites", 201, {
-    bearer,
-    body: { proposedRelationship: "cousin" },
-  });
+  // A family alert, in the sender's name.
   const relative = await createUser(db, "marked-relative@example.com");
-  await send("GET", `/family/invites/by-token/${invite.token}`, 200);
-  await send("POST", `/family/invites/by-token/${invite.token}/accept`, 201, {
-    bearer: relative.bearer,
-    body: {},
-  });
   await shareFamily(owner, userId, relative.userId);
   const alert = await send("POST", "/family/alerts", 201, {
     bearer,
@@ -284,8 +275,6 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     userId,
     medicine.id,
     document.id,
-    invite.id,
-    invite.token,
     relative.userId,
     relative.bearer,
     alert.id,
@@ -308,7 +297,7 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     expect.arrayContaining([
       "POST /web/auth/signup/complete",
       "PATCH /health/medications/:id",
-      "GET /family/invites/by-token/:token",
+      "POST /family/alerts",
       "MedicationsController.update",
       "SESv2.SendEmail",
     ]),

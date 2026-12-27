@@ -39,6 +39,8 @@ const BY_TYPE = {
   "consent.withdrawn": "agreementWithdrawn",
 
   "family.created": "familyCreated",
+  "family.proposal_agreed": "familyAgreed",
+  "family.proposal_declined": "familyNotAgreed",
   "family.link_created": "familyLinkMade",
   "family.link_ended": "familyLinkEnded",
   "family.join_requested": "familyJoinAsked",
@@ -55,6 +57,7 @@ const BY_TYPE = {
   "family.alerts_setting_changed": "familyAlertsSettingChanged",
   "family.person_blocked": "familyBlocked",
   "family.person_unblocked": "familyUnblocked",
+  "family.note_deleted": "familyNoteDeleted",
 
   "alert.created": "alertWritten",
   "alert.previewed": "alertPreviewed",

@@ -96,7 +96,7 @@ test("the server's setting decides, for each request", async ({ page }) => {
   const api = createServer((_, res) => res.writeHead(401).end("{}"));
   const web = await startWeb(api, 60, { after: byHeader });
   try {
-    const url = `http://localhost:${PORTS.ownWeb}/accept/x`;
+    const url = `http://localhost:${PORTS.ownWeb}/accept`;
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(banner(page)).toHaveCount(0);

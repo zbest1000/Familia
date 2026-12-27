@@ -85,7 +85,7 @@ describe("the setting", () => {
 });
 
 it("answers every family route as it answers a route that does not exist", async () => {
-  expect(ROUTES.length).toBeGreaterThanOrEqual(38);
+  expect(ROUTES.length).toBeGreaterThanOrEqual(37);
   await withSetting("0", async (app) => {
     for (const bearer of [undefined, sender.bearer]) {
       for (const [method, path] of ROUTES) {

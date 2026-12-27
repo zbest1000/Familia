@@ -40,6 +40,8 @@ export const AuditEventType = z.enum([
   "consent.withdrawn",
 
   "family.created",
+  "family.proposal_agreed",
+  "family.proposal_declined",
   "family.link_created",
   "family.link_ended",
   "family.join_requested",
@@ -57,6 +59,7 @@ export const AuditEventType = z.enum([
   "family.alerts_setting_changed",
   "family.person_blocked",
   "family.person_unblocked",
+  "family.note_deleted",
 
   "alert.created",
   "alert.previewed",

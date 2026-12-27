@@ -79,7 +79,7 @@ export class PeopleService {
     );
   }
 
-  /** Works for someone I shared a family with at any time. Gives nothing away about them. */
+  /** Works for someone I am or was connected with at any time. Gives nothing away about them. */
   block(person: string, meta: Meta): Promise<void> {
     return this.change(
       meta,

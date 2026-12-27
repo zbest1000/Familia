@@ -18,6 +18,7 @@ import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { requestMeta } from "../common/request-meta";
 
 import {
+  AgreeDto,
   AnswerOfferDto,
   AnswerRequestDto,
   AskToJoinDto,
@@ -69,6 +70,39 @@ export class FamiliesController {
   @Get()
   async listFamilies(@CurrentUser() me: RequestUser) {
     return this.families.listFamilies(me.userId);
+  }
+
+  // ─── Families made from old connections ─────────────────────────────────
+
+  @UseGuards(AuthGuard)
+  @Get("proposed")
+  async proposedFamilies(@CurrentUser() me: RequestUser) {
+    return this.families.proposedFamilies(me.userId);
+  }
+
+  @UseGuards(AuthGuard)
+  @LimitChanges()
+  @Post("proposed/:id/agree")
+  @HttpCode(200)
+  async agreeToFamily(
+    @Id() id: string,
+    @Body() body: unknown,
+    @CurrentUser() me: RequestUser,
+    @Req() req: Request,
+  ) {
+    return this.families.agreeToFamily(id, AgreeDto.parse(body), metaOf(me, req));
+  }
+
+  @UseGuards(AuthGuard)
+  @LimitChanges()
+  @Delete("proposed/:id")
+  @HttpCode(204)
+  async declineProposedFamily(
+    @Id() id: string,
+    @CurrentUser() me: RequestUser,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.families.declineProposedFamily(id, metaOf(me, req));
   }
 
   // ─── Requests to join ───────────────────────────────────────────────────

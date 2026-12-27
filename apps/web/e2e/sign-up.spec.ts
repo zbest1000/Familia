@@ -540,7 +540,7 @@ test.describe("an account from before", () => {
     );
 
     // The same on every page but those about signing in.
-    for (const path of ["/health", "/family", "/audit", "/setup/account", "/accept/x"]) {
+    for (const path of ["/health", "/family", "/audit", "/setup/account"]) {
       await page.goto(path);
       await expect(heading(page, title), path).toBeVisible();
     }

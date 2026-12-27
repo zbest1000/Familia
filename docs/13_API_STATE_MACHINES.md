@@ -10,6 +10,8 @@ Each machine is given as a state diagram (in prose), with valid transitions, the
 
 ## 1. Invite lifecycle
 
+> No longer built. People now connect by a family link. Old connections became proposed families: see "Families" in `apps/api/README.md`.
+
 A family invite has a short, security-critical lifecycle.
 
 ### States

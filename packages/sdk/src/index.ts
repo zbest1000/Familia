@@ -12,7 +12,6 @@ import type {
   Medication,
   NoticeKind,
   RelationshipAnswer,
-  RelationshipType,
   User,
 } from "@familia/domain";
 
@@ -100,6 +99,17 @@ export type SignupDetails = {
 
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
+
+/** Names only: the age comes once both have agreed. */
+export type ProposedFamily = {
+  id: string;
+  name: string;
+  userId: string;
+  firstName: string;
+  lastName: string | null;
+  /** The other person has yet to answer. */
+  iAgreed: boolean;
+};
 
 export type Family = {
   id: string;
@@ -522,6 +532,21 @@ export class FamiliaClient {
     return this.http.get("families").json();
   }
 
+  /** Families of two that wait for both people to agree. Made from connections by invite. */
+  async proposedFamilies(): Promise<ProposedFamily[]> {
+    return this.http.get("families/proposed").json();
+  }
+
+  /** `open` once both have. 409 `text_changed` for an older text, or `too_many_families`. */
+  async agreeToFamily(id: string, accept: FamilyAgreement): Promise<{ state: "open" | "waiting" }> {
+    return this.http.post(`families/proposed/${id}/agree`, { json: { accept } }).json();
+  }
+
+  /** Also after agreeing, as long as the other person has not. The other isn't told. */
+  async declineProposedFamily(id: string): Promise<void> {
+    await this.http.delete(`families/proposed/${id}`);
+  }
+
   /** Everyone but this person. */
   async familyPeople(id: string): Promise<FamilyPerson[]> {
     return this.http.get(`families/${id}/people`).json();
@@ -620,7 +645,7 @@ export class FamiliaClient {
   }
 
   // ---- Blocks ----
-  /** Also works for someone who has left. 404 for anyone who was in no family with them. */
+  /** Also works for someone who has left. 404 for anyone they were never connected with. */
   async blockPerson(userId: string): Promise<void> {
     await this.http.post("blocks", { json: { userId } });
   }
@@ -643,51 +668,6 @@ export class FamiliaClient {
     await this.http.post(`notices/${id}/seen`);
   }
 
-  // ---- Family invites ----
-  async createInvite(input: {
-    proposedRelationship: RelationshipType;
-    proposedBiologicalLink?: boolean;
-  }): Promise<{
-    id: string;
-    state: string;
-    expiresAt: string;
-    proposedRelationship: RelationshipType;
-    token: string;
-  }> {
-    return this.http.post("family/invites", { json: input }).json();
-  }
-
-  /** The ones that this person made. */
-  async listInvites(): Promise<Array<{ id: string }>> {
-    return this.http.get("family/invites").json();
-  }
-
-  async revokeInvite(id: string): Promise<{ state: string }> {
-    return this.http.delete(`family/invites/${id}`).json();
-  }
-
-  async previewInvite(token: string): Promise<{
-    id: string;
-    state: string;
-    proposedRelationship: RelationshipType;
-    /** Blank if they have none. */
-    senderFirstName: string;
-    expiresAt: string;
-  }> {
-    return this.http.get(`family/invites/by-token/${token}`).json();
-  }
-
-  async acceptInvite(
-    token: string,
-    input?: { acceptedRelationship?: RelationshipType; biologicalLink?: boolean },
-  ): Promise<{ state: string; relationship: RelationshipType }> {
-    return this.http.post(`family/invites/by-token/${token}/accept`, { json: input ?? {} }).json();
-  }
-
-  async declineInvite(token: string): Promise<{ state: string }> {
-    return this.http.post(`family/invites/by-token/${token}/decline`, { json: {} }).json();
-  }
-
   // ---- Family relationships + grants ----
   async listRelationships(): Promise<
     Array<{
@@ -699,14 +679,26 @@ export class FamiliaClient {
       doNotAlert: boolean;
       deceased: boolean;
       createdAt: string;
-      relatedUser: { id: string; firstName: string; lastName: string | null } | null;
+      relatedUser: { id: string; firstName: string; lastName: string | null };
     }>
   > {
     return this.http.get("family/relationships").json();
   }
 
-  async removeRelationship(id: string): Promise<{ ok: true; revokedGrants: number }> {
-    return this.http.delete(`family/relationships/${id}`).json();
+  /** What this person once said about people they are not connected with. It names nobody. */
+  async listNotes(): Promise<
+    Array<{
+      id: string;
+      type: RelationshipAnswer;
+      biologicalLink: boolean | null;
+      createdAt: string;
+    }>
+  > {
+    return this.http.get("family/notes").json();
+  }
+
+  async deleteNote(id: string): Promise<void> {
+    await this.http.delete(`family/notes/${id}`);
   }
 
   async listGrants(): Promise<unknown[]> {

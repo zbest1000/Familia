@@ -14,8 +14,8 @@ it("no text offers or describes access to someone's records", () => {
 });
 
 it("the places where people connect say that it shares no health records", () => {
-  for (const key of ["family.connecting", "family.onPhone"] as const) {
-    expect(t("en", key)).toMatch(/(shares no|doesn't share) health records/);
+  for (const key of ["family.connecting", "family.proposed.intro"] as const) {
+    expect(t("en", key)).toMatch(/shares no health records/);
   }
 });
 
@@ -42,9 +42,12 @@ it("no text says for someone else that a relative is not affected by a risk", ()
   ).toEqual([]);
 });
 
-it("every text about an invite says who does what, and to whom", () => {
-  expect(t("en", "invite.theyCare")).toBe("They say that they are your caregiver.");
-  expect(t("en", "invite.other")).not.toMatch(/didn't say/);
-  // What someone does with an invite or a connection is in their own log too.
+it("the activity log's introduction says that family matters are in it", () => {
+  // What someone does with a family is in their own log too.
   expect(t("en", "audit.byMeNoteFamily")).not.toMatch(/not here|their log/);
+});
+
+it("no text offers the invites that connected two people", () => {
+  const offers = /make an invite|invite a relative|accept (an|the) invite|new invite/i;
+  expect(all.filter(([, text]) => offers.test(text))).toEqual([]);
 });

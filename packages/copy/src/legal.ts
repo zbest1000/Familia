@@ -30,7 +30,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     ],
   },
   health_data: {
-    version: "2026-12-27",
+    version: "2026-12-27-2",
     draft: true,
     asksAgain: true,
     title: "Keeping your health data",
@@ -46,11 +46,13 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "Your birth date and country tell us whether you can use the app, and your country which units are usual there. We don't use your sex at birth or gender for anything yet. We only keep them and show them to you.",
       "You can withdraw this agreement in the app at any time. Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.",
       "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.",
-      "If you invite a relative or accept an invite, we keep the invite, who you're connected with, and how you're related. The other person sees that too. We also keep the alerts you send.",
+      "Before there were families, an invite could connect you with a relative. We keep who sent and accepted it, and what you both said about how you're related. The other person sees your name and can agree, as you can, to become a family of two. Until then, either of you can decline, or block the other.",
+      "If one of you declines, blocks the other or withdraws, we delete what you said about each other, unless you share another family. We keep that the invite connected you. If only you said something about a person, it stays as a private note, which you can delete.",
+      "We also keep the alerts you send.",
       "If you create a family or ask to join one, we first ask you separately about showing your name and age. We then keep the family's name, who is or was in it, its link, requests to join, offers to take over, and your notices about them. We keep all this after it ends, too.",
       "We email you when someone asks to join a family that you manage, and when you are let into one. The email doesn't say which family it is, or who it is about.",
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
-      "Other people can then learn your name. Until an invite is answered or ends, anyone who has its link can see your first name and how you said you're related, without signing in. People you're connected with see your first and last name. So do people who get an alert that you send with your name.",
+      "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send with your name.",
       "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
       "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
       "A court can order us to hand over your data.",
@@ -81,7 +83,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 /** The versions before the ones above, oldest first. */
 const EARLIER: Record<ConsentKind, Version[]> = {
   terms: [],
-  health_data: [{ version: "2026-12-26", asksAgain: true }],
+  health_data: [
+    { version: "2026-12-26", asksAgain: true },
+    { version: "2026-12-27", asksAgain: true },
+  ],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },

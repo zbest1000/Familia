@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { LEGAL } from "@familia/copy";
 import { encryptField, generateToken, sha256 } from "@familia/crypto";
 import { ConsentScope } from "@familia/domain";
 import { RequestMethod } from "@nestjs/common";
@@ -16,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UserDbService } from "../../src/common/user-db.service";
 import { createTestApp } from "../support/app";
 import { createTestDb, createUser, type TestDb } from "../support/db";
-import { shareFamily } from "../support/families";
+import { proposeFamily, shareFamily } from "../support/families";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -607,6 +608,7 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   // Only the functions reach these. See families.test.ts.
   Family: NOTHING,
   FamilyHandover: NOTHING,
+  FamilyInvite: NOTHING, // no longer read
   FamilyJoinRequest: NOTHING,
   FamilyLink: NOTHING,
   FamilyMember: NOTHING,
@@ -732,8 +734,14 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/medications/:id": F.Medication,
   "PATCH /health/medications/:id": F.Medication,
   "DELETE /health/medications/:id": F.Medication,
-  "DELETE /family/invites/:id": F.FamilyInvite,
-  "DELETE /family/relationships/:id": F.FamilyRelationship,
+  // What someone said about a person without a family in common with them.
+  "DELETE /family/notes/:id": F.FamilyRelationship,
+  "POST /families/proposed/:id/agree": async (u) => ({
+    params: { id: await proposeFamily(owner, (await newUser()).userId, u.userId) },
+    body: { accept: { family_name_age: LEGAL.family_name_age.version } },
+  }),
+  "DELETE /families/proposed/:id": async (u) =>
+    proposeFamily(owner, (await newUser()).userId, u.userId),
   "DELETE /family/grants/:id": F.ConsentGrant,
   "POST /family/alerts/:id/ack": async (u) => {
     const alertId = await createAlert((await newUser()).userId, "Topic");
@@ -805,13 +813,6 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   },
 };
 
-// Open to whoever holds the secret link. See family.test.ts.
-const TOKEN_ROUTES = [
-  "GET /family/invites/by-token/:token",
-  "POST /family/invites/by-token/:token/accept",
-  "POST /family/invites/by-token/:token/decline",
-];
-
 const NO_ID = "takes no ID of a record or a person";
 
 /**
@@ -876,6 +877,7 @@ const QUERY_AND_BODY_ROUTES: Record<
     expect(await owner.familyHandover.count({ where: { toUserId: b.userId } })).toBe(0);
     return res;
   },
+  "POST /families/proposed/:id/agree": NO_ID, // likewise
   "PUT /families/people/:userId/relationship": NO_ID, // likewise
   "PUT /families/people/:userId/mute": NO_ID, // likewise
   "POST /blocks": async (a, b) => {
@@ -889,8 +891,6 @@ const QUERY_AND_BODY_ROUTES: Record<
   "PATCH /health/conditions/:id": NO_ID, // in the body; the path is tested above
   "POST /health/medications": NO_ID,
   "PATCH /health/medications/:id": NO_ID, // likewise
-  "POST /family/invites": NO_ID,
-  "POST /family/invites/by-token/:token/accept": NO_ID,
   "POST /exports/doctor-packet": NO_ID,
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
@@ -953,9 +953,7 @@ describe("routes", () => {
   it("has a check for every route with a parameter", () => {
     const served = servedRoutes();
     expect(served).toContain("GET /users/me");
-    expect(served.filter((r) => /[:*]/.test(r)).sort()).toEqual(
-      [...Object.keys(RECORD_ROUTES), ...TOKEN_ROUTES].sort(),
-    );
+    expect(served.filter((r) => /[:*]/.test(r)).sort()).toEqual(Object.keys(RECORD_ROUTES).sort());
   });
 
   it.each(Object.entries(RECORD_ROUTES))("%s refuses another user's ID", async (route, create) => {
