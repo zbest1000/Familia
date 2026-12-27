@@ -539,7 +539,6 @@ test.describe("an account from before", () => {
     await settled(page);
     await button(page, "Yes, that's right").click();
     await agree(page);
-    await skipFamily(page);
     await expect(page).toHaveURL(`${WEB}/health`);
     await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
     expect(await account(email)).toMatchObject({

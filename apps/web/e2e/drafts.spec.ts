@@ -220,7 +220,10 @@ test("a session that ended takes the text along, wherever the person is", async 
   await signUp(page, email);
   const seen = answerWith(page, false);
   await typeBoth(page);
+  // The last request of that page. Later, it would be the one to find out.
+  const news = page.waitForResponse("**/api/notices");
   await place(page, "Me").click();
+  await news;
   await expect(button(page, "Sign out")).toBeVisible();
   await page.context().clearCookies();
   await place(page, "Home").click();
