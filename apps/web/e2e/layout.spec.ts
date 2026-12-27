@@ -258,6 +258,66 @@ test("everything to press is large enough for a finger", async ({ page }) => {
   expect(small).toEqual({});
 });
 
+test("the first link of each page skips the places", async ({ page }) => {
+  await signUp(page, "skips@example.com");
+  for (const size of [PHONE, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size);
+    for (const path of ["/home", "/me/profile"]) {
+      await page.goto(path);
+      const heading = page.getByRole("heading", { level: 1 });
+      await expect(heading).toBeVisible();
+      const skip = page.getByRole("link", { name: "Skip to content" });
+      await expect(skip).not.toBeInViewport();
+      await page.keyboard.press("Tab");
+      await expect(skip).toBeFocused();
+      await expect(skip).toBeInViewport({ ratio: 1 });
+      const address = page.url();
+      await page.keyboard.press("Enter");
+      await expect(heading).toBeFocused();
+      await expect(skip).not.toBeInViewport();
+      expect(page.url()).toBe(address);
+      // The next one is in the page, not in the bar.
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.closest("main") !== null)).toBe(
+        true,
+      );
+    }
+  }
+});
+
+test("no page skips a level of headings", async ({ page }) => {
+  await signUp(page, "headings@example.com");
+  await addRecords(page);
+  const skipped: Record<string, string[]> = {};
+  const look = async (name: string) => {
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    const found = await page.evaluate(() => {
+      const all = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")];
+      const level = (el?: Element) => Number(el?.tagName.slice(1) ?? 0);
+      return all.filter((el, i) => level(el) > level(all[i - 1]) + 1).map((el) => el.textContent);
+    });
+    if (found.length > 0) skipped[name] = found;
+  };
+  for (const path of PAGES) {
+    await page.goto(path);
+    await look(path);
+  }
+  await page.goto("/me/security");
+  await page.getByRole("button", { name: "Set up the second step" }).click();
+  await expect(page.getByTestId("setup-key")).toBeVisible();
+  await look("/me/security, setting up");
+  expect(skipped).toEqual({});
+});
+
+test("Family leads to the alerts that relatives sent", async ({ page }) => {
+  await signUp(page, "finds-inbox@example.com");
+  await place(page, "Family").click();
+  await page.getByRole("link", { name: "Your inbox: alerts from your family" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeFocused();
+  await expect(place(page, "Family")).toHaveAttribute("aria-current", "true");
+});
+
 test("the new pages can be read", async ({ page }) => {
   await signUp(page, "contrast@example.com");
   for (const path of ["/home", "/records", "/add", "/me", "/me/profile", "/me/privacy"]) {

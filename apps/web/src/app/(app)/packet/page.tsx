@@ -8,11 +8,13 @@ import { type FormEvent, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { MAIN_BUTTON } from "@/lib/buttons";
+import { download } from "@/lib/download";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
+import { useSaving } from "@/lib/saving";
 import { useSession } from "@/lib/session";
 import { whyNotSaved } from "@/lib/why-failed";
 
@@ -26,7 +28,7 @@ export default function PacketPage() {
     setMade(false);
   };
   const [made, setMade] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { busy, begin, end, isHere, tell } = useSaving("packet");
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const { shown } = useSession();
@@ -48,7 +50,8 @@ export default function PacketPage() {
     ]);
     setProblem(found);
     if (found) return goToProblem(found);
-    setBusy(true);
+    if (!begin()) return;
+    const page = { href: "/packet", name: t("en", "left.packet.page") } as const;
     let isMade = false;
     try {
       const packet = await withFreshAuth(() =>
@@ -58,26 +61,28 @@ export default function PacketPage() {
           includeConditions,
         }),
       );
-      if (!packet) return;
+      if (!packet) {
+        if (!isHere()) tell({ failed: true, text: t("en", "left.packet.notYet"), page });
+        return;
+      }
       // Someone else may be signed in now. Then this page closes, or is closed already.
       await shown();
-      if (!area.current) return;
-      const blob = packet.result;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = t("en", "packet.fileName", { date: new Date().toISOString().slice(0, 10) });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      forget();
-      setMade(true);
+      const date = new Date().toISOString().slice(0, 10);
+      const file = { blob: packet.result, name: t("en", "packet.fileName", { date }) };
       isMade = true;
+      forget();
+      if (!isHere()) return tell({ text: t("en", "left.packet.ready"), file });
+      download(file.blob, file.name);
+      setMade(true);
     } catch (err) {
+      if (!isHere()) {
+        // Not packetProblem(), which can name what is in their records.
+        const text = whyNotSaved(err, t("en", "left.packet.failed"));
+        return tell({ failed: true, text, page });
+      }
       setError((await packetProblem(err)) ?? whyNotSaved(err, t("en", "packet.failed")));
     } finally {
-      setBusy(false);
+      end(isMade);
       refocus(isMade ? null : button.current);
     }
   }

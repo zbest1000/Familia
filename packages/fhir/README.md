@@ -23,6 +23,8 @@ Every export needs a `region`: `toFhirCondition(record, { patientId, region })` 
 | Sex at birth    | `us-core-birthsex`                     | HL7 `individual-recordedSexOrGender`, type LOINC 76689-9 |
 | Gender identity | `us-core-genderIdentity`               | HL7 `individual-genderIdentity`                          |
 
+Someone who would rather not say gets the code `asked-declined` for either answer. In the US form, sex at birth has no such code: it is `UNK` with our own words. No answer is left out.
+
 "International" does not claim any country's own profile. Imports read both forms.
 
 The API takes its region from one constant, `apps/api/src/health-records/fhir-region.ts`.
@@ -32,7 +34,7 @@ The API takes its region from one constant, `apps/api/src/health-records/fhir-re
 Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take those two off before saving: `const { losses, subjectReference, ...input } = fromFhirCondition(resource)`.
 
 1. **Compare `subjectReference`** with the patient being imported, for example `"Patient/123"`. This package cannot know who that is. Refuse the record if it differs, and hold it for a person if it is null. Servers may send a full URL, so resolve it first.
-2. **Hold a record with any `needs_review` loss** until a person has seen the original. Something that changes its meaning was not kept: a `modifierExtension` (we recognise none, so always hold these), `implicitRules`, a status code we could not keep, or words beside it that say something else, say no ("not", "no longer", "ruled out") or hold a question mark, a name denied or doubted in one place and not in another (see below), a severity whose words or second code name another one, an extra dose or dosage, a dose or route in the prescription that the statement lacks or gives differently, dose limits, rates and instructions, "as needed" or the timing of a dose, a "less than" on a dose, a prescription that says "do not take" or is only a plan, a sex at birth that we do not know, that contradicts itself or that has a second code we do not know, text that says more than the fields, or a contained resource about another patient.
+2. **Hold a record with any `needs_review` loss** until a person has seen the original. Something that changes its meaning was not kept: a `modifierExtension` (we recognise none, so always hold these), `implicitRules`, a status code we could not keep, or words beside it that say something else, say no ("not", "no longer", "ruled out") or hold a question mark, a name denied or doubted in one place and not in another (see below), a severity whose words or second code name another one, an extra dose or dosage, a dose or route in the prescription that the statement lacks or gives differently, dose limits, rates and instructions, "as needed" or the timing of a dose, a "less than" on a dose, a prescription that says "do not take" or is only a plan, a sex at birth that we do not know, that contradicts itself or that has a second code we do not know, a gender that is "asked but declined" and something else too, text that says more than the fields, or a contained resource about another patient.
 3. **Do not save a record with an `entered_in_error` loss** as a normal one. The source has withdrawn it.
 
 ### Names that disagree

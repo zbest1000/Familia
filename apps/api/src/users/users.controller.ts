@@ -35,6 +35,7 @@ export class UsersController {
         phone: user.phone,
         sexAtBirth: user.sexAtBirth,
         genderIdentity: user.genderIdentity,
+        genderDeclined: user.genderDeclined,
         preferredUnits: user.preferredUnits,
         primaryLanguage: user.primaryLanguage,
         timezone: user.timezone,

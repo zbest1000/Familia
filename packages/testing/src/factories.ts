@@ -30,6 +30,7 @@ export function aUser(overrides: Partial<User> = {}): User {
     dateOfBirth: "1985-06-15",
     sexAtBirth: "female",
     genderIdentity: null,
+    genderDeclined: false,
     preferredUnits: "imperial",
     primaryLanguage: "en",
     timezone: "America/Los_Angeles",

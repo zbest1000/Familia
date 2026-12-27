@@ -4,6 +4,7 @@ import { t } from "@familia/copy";
 import { RelationshipType, TEXT_LIMITS } from "@familia/domain";
 import { isConflict, isForbidden, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
@@ -113,15 +114,14 @@ export default function FamilyPage() {
 
   return (
     <Page ref={area}>
-      <Text emphasis="secondary" className="mt-2">
-        {t("en", "family.intro")}
-      </Text>
       <Said failed>{error}</Said>
       <Said>{said}</Said>
 
       {relationships.length === 0 ? (
         <Card className="mt-6">
-          <Heading level={3}>{t("en", "family.empty")}</Heading>
+          <Heading level={2} className="!text-xl">
+            {t("en", "family.empty")}
+          </Heading>
           <Text emphasis="secondary" className="mt-1">
             {t("en", "family.emptyIntro")}
           </Text>
@@ -150,6 +150,12 @@ function Page({ ref, children }: { ref?: Ref<HTMLElement>; children: ReactNode }
   return (
     <main ref={ref} className="mx-auto max-w-3xl px-4 py-8">
       <Heading level={1}>{t("en", "nav.family")}</Heading>
+      <Text emphasis="secondary" className="mt-2">
+        {t("en", "family.intro")}
+      </Text>
+      <Link href="/inbox" className="mt-2 inline-flex min-h-11 items-center text-sm underline">
+        {t("en", "family.inbox")}
+      </Link>
       {children}
     </main>
   );
@@ -363,7 +369,9 @@ function Invite({ onAnswered }: { onAnswered: () => void }) {
         {/* First, so that it gets the focus before the button does. */}
         <Said className="mb-3">{said}</Said>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Heading level={3}>{t("en", "family.invite")}</Heading>
+          <Heading level={2} className="!text-xl">
+            {t("en", "family.invite")}
+          </Heading>
           {/* With a link, "Cancel" could mean the link too. The form has its own buttons. */}
           {step === "link" ? null : (
             <button

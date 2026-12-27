@@ -15,12 +15,13 @@ import { type FormEvent, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { api } from "@/lib/api";
-import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
+import { MAIN_BUTTON } from "@/lib/buttons";
 import { countries, dateInWords, today } from "@/lib/details-form";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
+import { useSaving } from "@/lib/saving";
 import { useSession } from "@/lib/session";
 import { SupportLink } from "@/lib/support";
 import { whyNotSaved } from "@/lib/why-failed";
@@ -40,6 +41,8 @@ type Form = {
   preferredUnits: Ready["preferredUnits"];
   sexAtBirth: Sex | "";
   genderIdentity: string;
+  /** They would rather not say. Then there is no text. */
+  genderDeclined: boolean;
 };
 
 const NO_CHANGES: Partial<Form> = {};
@@ -49,6 +52,7 @@ const SEXES: [Sex, CopyKey][] = [
   ["male", "profile.sexAtBirth.male"],
   ["intersex", "profile.sexAtBirth.intersex"],
   ["unknown", "profile.sexAtBirth.unknown"],
+  ["prefer_not_to_say", "profile.ratherNotSay"],
 ];
 
 const formOf = (user: Ready): Form => ({
@@ -59,6 +63,7 @@ const formOf = (user: Ready): Form => ({
   preferredUnits: user.preferredUnits,
   sexAtBirth: user.sexAtBirth ?? "",
   genderIdentity: user.genderIdentity ?? "",
+  genderDeclined: user.genderDeclined,
 });
 
 /** What the API gets of a form, or of a part of it. Null takes an answer back. */
@@ -82,7 +87,7 @@ function Profile({ user }: { user: Ready }) {
   const stored = formOf(user);
   const [changed, setChanged, forget] = useDraft("profile", NO_CHANGES);
   const form = { ...stored, ...changed };
-  const [busy, setBusy] = useState(false);
+  const { busy, begin, end, isHere, tell } = useSaving("profile");
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tooYoung, setTooYoung] = useState(false);
@@ -159,26 +164,30 @@ function Profile({ user }: { user: Ready }) {
       return refocus();
     }
     const opener = document.activeElement;
-    setBusy(true);
+    if (!begin()) return;
     try {
       await api.changeAccount(toSend(changed));
     } catch (err) {
       const isTooYoung = (await accountProblem(err)) === "adults_only";
-      if (isTooYoung) setTooYoung(true);
+      if (!isHere()) {
+        tell({
+          failed: true,
+          text: isTooYoung
+            ? t("en", "profile.adultsOnly")
+            : whyNotSaved(err, t("en", "left.profile.failed")),
+          page: { href: "/me/profile", name: t("en", "left.profile.page") },
+        });
+      } else if (isTooYoung) setTooYoung(true);
       else setError(whyNotSaved(err, t("en", "profile.failed")));
-      setBusy(false);
+      end(false);
       return refocus(opener);
     }
     await refresh();
     forget();
-    setSaid("state.saved");
-    setBusy(false);
+    if (isHere()) setSaid("state.saved");
+    else tell({ text: t("en", "left.profile.saved") });
+    end(true);
     refocus();
-  }
-
-  function onEmptyGender() {
-    set({ genderIdentity: "" });
-    document.getElementById("gender")?.focus();
   }
 
   return (
@@ -289,14 +298,11 @@ function Profile({ user }: { user: Ready }) {
                 <select
                   {...shared}
                   aria-describedby="optional-use"
-                  // An account can have "prefer_not_to_say" from before, which says the same.
-                  value={form.sexAtBirth === "prefer_not_to_say" ? "" : form.sexAtBirth}
+                  value={form.sexAtBirth}
                   onChange={(e) => set({ sexAtBirth: e.target.value as Form["sexAtBirth"] })}
                 >
-                  {/* Nobody has said that they'd rather not, as long as they said nothing. */}
-                  <option value="">
-                    {t("en", stored.sexAtBirth ? "profile.ratherNotSay" : "profile.notAnswered")}
-                  </option>
+                  {/* Not the same as rather not saying, which is an answer. */}
+                  <option value="">{t("en", "profile.notAnswered")}</option>
                   {SEXES.map(([value, name]) => (
                     <option key={value} value={value}>
                       {t("en", name)}
@@ -310,21 +316,27 @@ function Profile({ user }: { user: Ready }) {
                 id="gender"
                 label={t("en", "profile.gender")}
                 value={form.genderIdentity}
-                onChange={(genderIdentity) => set({ genderIdentity })}
+                onChange={(genderIdentity) => set({ genderIdentity, genderDeclined: false })}
                 problem={problem}
               />
               <Text emphasis="secondary" className="mt-1 text-sm">
                 {t("en", "profile.genderHint")}
               </Text>
-              {/* It stays when it is of no use, or Save would move under a second tap. */}
-              <button
-                type="button"
-                disabled={!form.genderIdentity}
-                onClick={onEmptyGender}
-                className={`mt-2 ${SECOND_BUTTON}`}
-              >
-                {t("en", "profile.ratherNotSay")}
-              </button>
+              <label className="mt-1 flex min-h-11 items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 shrink-0"
+                  checked={form.genderDeclined}
+                  onChange={(e) =>
+                    set(
+                      e.target.checked
+                        ? { genderIdentity: "", genderDeclined: true }
+                        : { genderDeclined: false },
+                    )
+                  }
+                />
+                {t("en", "profile.ratherNotSayGender")}
+              </label>
             </div>
           </Card>
         </fieldset>
