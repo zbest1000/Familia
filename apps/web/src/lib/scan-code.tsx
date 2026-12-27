@@ -11,8 +11,10 @@ import { useRefocus } from "@/lib/refocus";
 
 import type Reader from "jsqr";
 
-/** How often to look at the picture. More would only make the phone warm. */
-const LOOK_EVERY_MS = 150;
+/** The pause between two looks at the picture. Less would only make the phone warm. */
+const PAUSE_MS = 150;
+/** On a slow phone it is longer, so that looking never takes more than a third of its time. */
+const PAUSE_PER_LOOK = 2;
 /** A code that fills a third of the picture can be read at this size. */
 const LONGEST_SIDE = 800;
 
@@ -174,12 +176,14 @@ function Camera({
       if (!picture) return stopWith("join.cameraFailed");
       const look = () => {
         if (over) return;
+        const began = performance.now();
         const text = readCode(screen, canvas, picture, reader.default);
         if (text) {
           turnOff();
           return onText(text);
         }
-        next = window.setTimeout(look, LOOK_EVERY_MS);
+        const took = performance.now() - began;
+        next = window.setTimeout(look, Math.max(PAUSE_MS, took * PAUSE_PER_LOOK));
       };
       look();
     };

@@ -20,8 +20,10 @@ import { MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { dateInWords } from "@/lib/details-form";
 import { FamilyNews } from "@/lib/family-news";
 import { fullName } from "@/lib/family-person";
+import { useInOrder } from "@/lib/in-order";
 import { LoadFailed } from "@/lib/load-failed";
 import { NewPageLink } from "@/lib/new-page-link";
+import { useOnReturn } from "@/lib/on-return";
 import { type Note, PrivateNotes } from "@/lib/private-notes";
 import { ProposedFamilies } from "@/lib/proposed-families";
 import { useRefocus } from "@/lib/refocus";
@@ -74,15 +76,25 @@ export default function FamiliesPage() {
   const [said, setSaid] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
 
-  const load = useCallback(async () => {
-    setFailed(false);
-    try {
-      setAll(await loadAll());
-    } catch {
-      setFailed(true);
-    }
-  }, []);
+  const ask = useInOrder();
+  /** `quietly`: what is shown stays if there is no answer. */
+  const load = useCallback(
+    async (quietly = false) => {
+      const isNewest = ask();
+      if (!quietly) setFailed(false);
+      try {
+        const found = await loadAll();
+        if (!isNewest()) return;
+        setAll(found);
+        setFailed(false);
+      } catch {
+        if (!quietly) setFailed(true);
+      }
+    },
+    [ask],
+  );
   useEffect(() => void load(), [load]);
+  useOnReturn(useCallback(() => void load(true), [load]));
 
   /** Why something could not be done, or else what was, and then how things are now. */
   async function onDone(problem: string | null, done: string | null) {
@@ -121,7 +133,7 @@ export default function FamiliesPage() {
       </Text>
       <Said failed>{error}</Said>
       <Said>{said}</Said>
-      <FamilyNews families={families} />
+      <FamilyNews />
 
       <section aria-labelledby="families" className="mt-6">
         <Heading level={2} id="families" className="!text-xl">
@@ -219,12 +231,10 @@ export default function FamiliesPage() {
       {notes.length > 0 ? (
         <PrivateNotes notes={notes} onDone={(...what) => void onDone(...what)} />
       ) : null}
-      {blocked.length > 0 ? (
-        <BlockedPeople
-          people={blocked}
-          onUndone={() => void onDone(null, t("en", "blocked.undo.done"))}
-        />
-      ) : null}
+      <BlockedPeople
+        people={blocked}
+        onUndone={() => void onDone(null, t("en", "blocked.undo.done"))}
+      />
     </Page>
   );
 }

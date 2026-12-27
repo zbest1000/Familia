@@ -1,6 +1,6 @@
 "use client";
 
-import { t } from "@familia/copy";
+import { type CopyKey, t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { familyProblem } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
@@ -20,7 +20,14 @@ import { whyNoFamily } from "@/lib/why-no-family";
 const NAME = "family-name";
 
 /** Makes a family and its first link. `onCreated` gets the family's id. */
-export function CreateFamily({ onCreated }: { onCreated: (id: string) => void }) {
+export function CreateFamily({
+  onCreated,
+  unsure,
+}: {
+  onCreated: (id: string) => void;
+  /** What to do if no answer came. It depends on where they can look. */
+  unsure: CopyKey;
+}) {
   const [name, setName, forget] = useDraft("new-family", "");
   const { busy, begin, end, isHere, tell } = useSaving("new-family");
   const { agreed, box } = useNameAndAge(t("en", "family.new.whoSees"));
@@ -61,7 +68,7 @@ export function CreateFamily({ onCreated }: { onCreated: (id: string) => void })
           whyNotSurelySaved(err, {
             wasOnline,
             failed: t("en", "family.new.failed"),
-            unsure: t("en", "family.new.unsure"),
+            unsure: t("en", unsure),
           });
       if (isHere()) {
         setError(why);

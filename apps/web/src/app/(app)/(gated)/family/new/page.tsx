@@ -15,7 +15,10 @@ export default function NewFamilyPage() {
         {t("en", "family.new.intro")}
       </Text>
       {/* In place of this page, so that Back doesn't offer to make it once more. */}
-      <CreateFamily onCreated={(id) => router.replace(`/family/${id}`)} />
+      <CreateFamily
+        unsure="family.new.unsure"
+        onCreated={(id) => router.replace(`/family/${id}`)}
+      />
     </main>
   );
 }

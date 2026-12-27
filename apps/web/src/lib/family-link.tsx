@@ -20,11 +20,14 @@ export function InviteWithLink({
   familyId,
   link,
   onChange,
+  onMissing,
 }: {
   familyId: string;
   /** The one that works now. */
   link: FamilyLink | null;
   onChange: (link: FamilyLink | null) => void;
+  /** This person doesn't manage it any more, or `truth` says why, from the link there is now. */
+  onMissing: (err: unknown, truth: (now: FamilyLink | null) => string) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -44,7 +47,10 @@ export function InviteWithLink({
       onChange(await api.createFamilyLink(familyId));
       say(t("en", "family.link.made"));
     } catch (err) {
-      say(null, await whyNoFamily(err, t("en", "family.link.makeFailed")));
+      const failed = t("en", "family.link.makeFailed");
+      await onMissing(err, () => failed).catch(async () => {
+        say(null, await whyNoFamily(err, failed));
+      });
     }
     setBusy(false);
   }
@@ -141,7 +147,11 @@ export function InviteWithLink({
             no={t("en", "family.link.keep")}
             failed={t("en", "family.link.makeFailed")}
             onYes={async () => {
-              onChange(await api.createFamilyLink(familyId));
+              try {
+                onChange(await api.createFamilyLink(familyId));
+              } catch (err) {
+                return onMissing(err, () => t("en", "family.link.makeFailed"));
+              }
               say(t("en", "family.link.replaced"));
             }}
           >
@@ -154,7 +164,13 @@ export function InviteWithLink({
             no={t("en", "family.link.keep")}
             failed={t("en", "family.link.endFailed")}
             onYes={async () => {
-              await api.endFamilyLink(familyId);
+              try {
+                await api.endFamilyLink(familyId);
+              } catch (err) {
+                return onMissing(err, (now) =>
+                  t("en", now ? "family.link.endFailed" : "family.link.ended"),
+                );
+              }
               onChange(null);
               say(t("en", "family.link.ended"));
             }}

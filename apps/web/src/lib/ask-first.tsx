@@ -1,7 +1,7 @@
 "use client";
 
 import { Heading, Text } from "@familia/ui-web";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { SECOND_BUTTON } from "@/lib/buttons";
 import { useRefocus } from "@/lib/refocus";
@@ -17,6 +17,7 @@ export function AskFirst({
   label,
   title,
   children,
+  more,
   yes,
   no,
   failed,
@@ -28,6 +29,8 @@ export function AskFirst({
   title: string;
   /** What happens. */
   children: ReactNode;
+  /** What is not needed to decide. It comes last, so it never moves the buttons away. */
+  more?: ReactNode;
   yes: string;
   no: string;
   /** What to say if `onYes` fails, unless it gives a reason itself. */
@@ -40,6 +43,11 @@ export function AskFirst({
   const [error, setError] = useState<string | null>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
+
+  // The focus only brings the title into view. On a low screen, the buttons would be below.
+  useEffect(() => {
+    if (asking) area.current?.scrollIntoView({ block: "nearest" });
+  }, [asking, area]);
 
   function ask(now: boolean) {
     setAsking(now);
@@ -112,6 +120,7 @@ export function AskFirst({
             {error}
           </Text>
         ) : null}
+        {more}
       </div>
     </Settled>
   );

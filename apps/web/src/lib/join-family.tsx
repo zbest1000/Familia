@@ -7,15 +7,15 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from
 
 import { api, apiSignedOut } from "@/lib/api";
 import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
+import { readJoinLink, type useJoinToken } from "@/lib/join-link";
 import { LoadFailed } from "@/lib/load-failed";
 import { useNameAndAge } from "@/lib/name-and-age";
 import { NewPageLink } from "@/lib/new-page-link";
 import { useRefocus } from "@/lib/refocus";
 import { ScanCode } from "@/lib/scan-code";
 import { Settled } from "@/lib/settled";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 import { whyNoFamily } from "@/lib/why-no-family";
-
-import type { useJoinToken } from "@/lib/join-link";
 
 type Family = Awaited<ReturnType<typeof api.previewFamily>>;
 /** What became of asking to join. */
@@ -46,6 +46,7 @@ export function JoinFamily({
   const drop = useCallback(
     (why: string) => {
       forget();
+      setAsked(null);
       setProblem(why);
       refocus();
     },
@@ -59,23 +60,34 @@ export function JoinFamily({
     [keep],
   );
 
+  const onAsked = useCallback(
+    (result: Asked) => {
+      forget();
+      setAsked(result);
+      refocus();
+    },
+    [forget, refocus],
+  );
+
   const why = problem ?? (isCutOff ? t("en", "join.cutOff") : null);
+  // Another link was opened since, in the same tab.
+  const result = token || isCutOff ? null : asked;
   return (
     <div ref={area} className="mt-6">
-      {asked?.is === "member" ? (
+      {result?.is === "member" ? (
         <Card className="flex flex-col items-start gap-3">
           <Text data-focus role="status" tabIndex={-1} className="outline-none">
             {t("en", "join.member")}
           </Text>
-          <NewPageLink href={`/family/${asked.familyId}`} className={MAIN_LINK}>
+          <NewPageLink href={`/family/${result.familyId}`} className={MAIN_LINK}>
             {t("en", "join.openFamily")}
           </NewPageLink>
         </Card>
-      ) : asked ? (
+      ) : result ? (
         <Card className="flex flex-col items-start gap-3">
           <div data-focus role="status" tabIndex={-1} className="space-y-2 outline-none">
             <Text>
-              <strong>{t("en", "join.waiting", { name: asked.family.creatorFirstName })}</strong>
+              <strong>{t("en", "join.waiting", { name: result.family.creatorFirstName })}</strong>
             </Text>
             <Text>{t("en", "join.waiting.next")}</Text>
           </div>
@@ -87,11 +99,7 @@ export function JoinFamily({
           token={token}
           signedIn={signedIn}
           onNotWorking={drop}
-          onAsked={(result) => {
-            forget();
-            setAsked(result);
-            refocus();
-          }}
+          onAsked={onAsked}
           onNotNow={() => {
             forget();
             onNotNow();
@@ -120,6 +128,29 @@ export function JoinFamily({
   );
 }
 
+type Mine = { id: string; isThisOne: boolean };
+
+/**
+ * Which of their own families a link may be for. Only whoever manages one can tell for sure,
+ * because the API gives nobody else its link. The others are asked. Null if there is none, or
+ * no answer: then they hear it once they ask to join.
+ */
+async function sameOfMine(family: Family, token: string): Promise<Mine | null> {
+  try {
+    const same = (await api.listFamilies()).filter(
+      (one) => one.name === family.name && one.creatorFirstName === family.creatorFirstName,
+    );
+    for (const { id } of same.filter((one) => one.isCreator)) {
+      const link = await api.familyLink(id).catch(() => null);
+      if (link && readJoinLink(link.url) === token) return { id, isThisOne: true };
+    }
+    const other = same.find((one) => !one.isCreator);
+    return other ? { id: other.id, isThisOne: false } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What a link opens, and what someone can do with it. */
 function Opened({
   token,
@@ -135,17 +166,23 @@ function Opened({
   onNotNow: () => void;
 }) {
   const [family, setFamily] = useState<Family | null>(null);
+  /** One of theirs that looks the same. */
+  const [mine, setMine] = useState<Mine | null>(null);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      setFamily(await (signedIn ? api : apiSignedOut).previewFamily(token));
+      const found = await (signedIn ? api : apiSignedOut).previewFamily(token);
+      const same = signedIn ? await sameOfMine(found, token) : null;
+      if (same?.isThisOne) return onAsked({ is: "member", familyId: same.id });
+      setMine(same);
+      setFamily(found);
     } catch (err) {
       if (await familyProblem(err)) onNotWorking(t("en", "join.notWorking"));
       else setFailed(true);
     }
-  }, [token, signedIn, onNotWorking]);
+  }, [token, signedIn, onNotWorking, onAsked]);
   useEffect(() => void load(), [load]);
 
   if (failed) {
@@ -168,6 +205,14 @@ function Opened({
           {t("en", "join.managedBy", { name: creatorFirstName })} {t("en", count, { members })}
         </Text>
       </div>
+      {mine ? (
+        <Card role="status" className="mt-4 flex flex-col items-start gap-3">
+          <Text>{t("en", "join.sameName", { name, creator: creatorFirstName })}</Text>
+          <NewPageLink href={`/family/${mine.id}`} className={MAIN_LINK}>
+            {t("en", "join.openFamily")}
+          </NewPageLink>
+        </Card>
+      ) : null}
       {signedIn ? (
         <Ask family={family} token={token} onAsked={onAsked} notNow={notNow} drop={onNotWorking} />
       ) : (
@@ -215,6 +260,7 @@ function Ask({
     const accept = agreed();
     if (!accept) return;
     setBusy(true);
+    const wasOnline = navigator.onLine;
     try {
       const answer = await api.askToJoin(token, accept);
       onAsked(
@@ -223,8 +269,14 @@ function Ask({
           : { is: "waiting", family },
       );
     } catch (err) {
-      const why = await whyNoFamily(err, t("en", "join.failed"));
       const problem = await familyProblem(err);
+      const why = problem
+        ? await whyNoFamily(err, "")
+        : whyNotSurelySaved(err, {
+            wasOnline,
+            failed: t("en", "join.failed"),
+            unsure: t("en", "join.unsure"),
+          });
       // This link is of no more use to them.
       if (problem === "link_not_working" || problem === "request_declined") return drop(why);
       setError(why);

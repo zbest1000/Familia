@@ -32,6 +32,18 @@ export function Block({
         await api.blockPerson(userId);
         onBlocked();
       }}
+      more={
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer py-3 underline">
+            {t("en", "block.limits")}
+          </summary>
+          <div className="space-y-2">
+            {BLOCK_LIMITS.map((limit) => (
+              <Text key={limit}>{limit}</Text>
+            ))}
+          </div>
+        </details>
+      }
     >
       <Text className="text-sm">{t("en", "block.does", { name })}</Text>
       <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -39,16 +51,6 @@ export function Block({
         <li>{t("en", "block.limit.manager")}</li>
         <li>{t("en", "block.limit.others")}</li>
       </ul>
-      <details className="text-sm">
-        <summary className="min-h-11 cursor-pointer py-3 underline">
-          {t("en", "block.limits")}
-        </summary>
-        <div className="space-y-2">
-          {BLOCK_LIMITS.map((limit) => (
-            <Text key={limit}>{limit}</Text>
-          ))}
-        </div>
-      </details>
     </AskFirst>
   );
 }

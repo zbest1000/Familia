@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { Card, Heading, Text } from "@familia/ui-web";
+import { Card, Text } from "@familia/ui-web";
 
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
@@ -9,7 +9,7 @@ import { dateInWords } from "@/lib/details-form";
 
 import type { BlockedPerson } from "@familia/sdk";
 
-/** Whom this person blocked, and how to undo it. */
+/** Whom this person blocked, if anyone, and how to undo it. */
 export function BlockedPeople({
   people,
   onUndone,
@@ -18,12 +18,13 @@ export function BlockedPeople({
   onUndone: (name: string) => void;
 }) {
   return (
-    <section aria-labelledby="blocked" className="mt-8">
-      <Heading level={2} id="blocked" className="!text-xl">
+    // Closed, and the same for everyone: whoever looks at the screen learns nothing from it.
+    <details className="mt-8">
+      <summary className="min-h-11 cursor-pointer py-3 underline">
         {t("en", "blocked.title")}
-      </Heading>
+      </summary>
       <Text emphasis="secondary" className="mt-2">
-        {t("en", "blocked.intro")}
+        {t("en", people.length > 0 ? "blocked.intro" : "blocked.nobody")}
       </Text>
       <ul className="mt-4 space-y-3">
         {people.map(({ userId, firstName, lastName, blockedAt }) => {
@@ -62,6 +63,6 @@ export function BlockedPeople({
           );
         })}
       </ul>
-    </section>
+    </details>
   );
 }

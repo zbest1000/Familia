@@ -16,6 +16,8 @@ import {
 
 import { api } from "@/lib/api";
 import { SECOND_BUTTON } from "@/lib/buttons";
+import { useInOrder } from "@/lib/in-order";
+import { useOnReturn } from "@/lib/on-return";
 import { useRefocus } from "@/lib/refocus";
 import { Settled } from "@/lib/settled";
 import { whyNotSaved } from "@/lib/why-failed";
@@ -24,41 +26,43 @@ import type { NoticeKind } from "@familia/domain";
 import type { Family, Notice } from "@familia/sdk";
 import type { Route } from "next";
 
-type News = {
+type FamilyNewsState = {
   /** How many this person has not seen, of all. */
   unseen: number;
   /** The newest of those. */
   notices: Notice[];
+  /** This person's families, never older than the notices. Null until they are loaded. */
+  families: Family[] | null;
   /** Marks these as seen. */
   see: (ids: string[]) => Promise<void>;
 };
 
-const NewsContext = createContext<News>({ unseen: 0, notices: [], see: () => Promise.resolve() });
+const NOTHING: Omit<FamilyNewsState, "see"> = { unseen: 0, notices: [], families: null };
+const NewsContext = createContext<FamilyNewsState>({ ...NOTHING, see: () => Promise.resolve() });
 
 export const useFamilyNews = () => useContext(NewsContext);
 
 /** Asks for the notices on each page, and when the tab is looked at again. */
 export function FamilyNewsProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [news, setNews] = useState<Pick<News, "unseen" | "notices">>({ unseen: 0, notices: [] });
+  const [news, setNews] = useState(NOTHING);
+  const ask = useInOrder();
 
   const load = useCallback(async () => {
+    const isNewest = ask();
     try {
       const { unseen, notices } = await api.listNotices();
-      setNews({ unseen, notices: notices.filter(({ seenAt }) => !seenAt) });
+      // After the notices, or a new one would seem to be about nothing.
+      const families = await api.listFamilies();
+      if (!isNewest()) return;
+      setNews({ unseen, notices: notices.filter(({ seenAt }) => !seenAt), families });
     } catch {
       // What is known stays. The next page asks again.
     }
-  }, []);
+  }, [ask]);
 
   useEffect(() => void load(), [load, pathname]);
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [load]);
+  useOnReturn(load);
 
   const see = useCallback(
     async (ids: string[]) => {
@@ -85,8 +89,21 @@ const WITHOUT_FAMILY: Partial<Record<NoticeKind, CopyKey>> = {
 };
 
 /** What is new in this person's families, for Home and the Family page. */
-export function FamilyNews({ families }: { families: Family[] }) {
-  const { notices, see } = useFamilyNews();
+export function FamilyNews() {
+  const { notices, families, see } = useFamilyNews();
+  // If they can't be loaded, there is nothing here, and all stays new.
+  return families ? <News notices={notices} families={families} see={see} /> : null;
+}
+
+function News({
+  notices,
+  families,
+  see,
+}: {
+  notices: Notice[];
+  families: Family[];
+  see: (ids: string[]) => Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();

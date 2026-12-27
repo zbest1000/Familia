@@ -600,7 +600,7 @@ export const en = {
   "family.new.name": "Name of the family",
   "family.new.noName": "Write a name for the family.",
   "family.new.whoSees":
-    "Everyone in the family sees your name and your age in years. So do people who join later. Anyone who has the link sees your first name, the family's name and how many people are in it.",
+    "People in the family see your name and your age in years. So do people who join later. Anyone who has the link sees your first name, the family's name and how many people are in it.",
   "family.new.create": "Create the family",
   "family.new.failed": "We couldn't create the family. Try again.",
   "family.new.unsure":
@@ -611,6 +611,8 @@ export const en = {
   "family.setup.title": "Your family",
   "family.setup.intro":
     "You can create a family, or join one that someone else has created. You can also do this later.",
+  "family.setup.unsure":
+    "We don't know if your family was created. You can go on without one. If it was created, you'll find it under Family once you're in the app.",
   "family.setup.others": "Back to the choices",
 
   // Joining one
@@ -644,12 +646,16 @@ export const en = {
   "join.accountFirst":
     "To join, you need an account. If you go on, we open this link again once you have one.",
   "join.whoSees":
-    "{name} sees your name and age, and then decides. If you're let in, everyone in the family sees your name and your age in years. So do people who join later. Joining shares no health records.",
+    "{name} sees your name and age, and then decides. If you're let in, people in the family see your name and your age in years. So do people who join later. Joining shares no health records.",
   "join.someoneYouBlocked": "Someone you blocked is in this family.",
   "join.someoneYouBlocked.still":
     "You can still ask to join. You don't see each other there, unless that person manages the family. Then you see each other's name.",
   "join.ask": "Ask to join",
   "join.failed": "We couldn't send your request. Try again.",
+  "join.unsure":
+    "We don't know if your request was sent. Ask again to be sure. They won't get it twice.",
+  "join.sameName":
+    "You're already in a family called {name} that {creator} manages. If it's this one, you don't need to ask.",
   "join.waiting": "We asked {name}.",
   "join.waiting.next":
     "You'll get an email if you're let in. You can take your request back under Family.",
@@ -670,10 +676,12 @@ export const en = {
   // One family
   "family.one.title": "One of your families",
   "family.one.gone": "You're not in this family, or not any more.",
+  "family.one.notAnyMore": "You're not in this family any more.",
+  "family.one.notManager": "You don't manage this family any more.",
   "family.one.back": "Go to Family",
   "family.one.youManage": "You manage this family.",
   "family.one.whatTheySee":
-    "Everyone here sees your name and age. Nobody here sees your health records.",
+    "People here see your name and age. Nobody here sees your health records.",
   "family.people": "People",
   "family.people.none": "Nobody else is here yet.",
   "family.person.age": "{age} years old",
@@ -733,7 +741,7 @@ export const en = {
   // Letting people in
   "family.requests.title": "Asking to join",
   "family.requests.intro":
-    "Let in only people you know. They'll see the name and age of everyone here.",
+    "Let in only people you know. They'll see the names and ages of people here.",
   "family.requests.youBlocked": "You blocked this person.",
   "family.requests.approve": "Approve",
   "family.requests.decline": "Decline",
@@ -780,6 +788,7 @@ export const en = {
   "family.remove.done": "{name} is no longer in this family.",
   "family.remove.doneNewLink":
     "{name} is no longer in this family. The link is a new one, and the old one has stopped working.",
+  "family.remove.hasLeft": "{name} has already left.",
   "family.remove.failed": "We couldn't remove them. Try again.",
   "family.close": "Close this family",
   "family.close.title": "Close {name}?",
@@ -804,7 +813,9 @@ export const en = {
   "block.yes": "Block",
   "block.done": "You blocked {name}. You can undo this under Family.",
   "block.failed": "We couldn't block this person. Try again.",
-  "blocked.title": "People you blocked",
+  "blocked.title": "Blocking people",
+  "blocked.nobody":
+    "You haven't blocked anyone. You can block a person on the page of a family you're both in.",
   "blocked.intro": "Only you see this list.",
   "blocked.someone": "Someone you blocked on {date}",
   "blocked.on": "Blocked on {date}",

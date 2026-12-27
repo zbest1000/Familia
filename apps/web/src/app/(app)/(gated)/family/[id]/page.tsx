@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { FAMILY_LIMITS, type RelationshipAnswer } from "@familia/domain";
+import { FAMILY_LIMITS, type NoticeKind, type RelationshipAnswer } from "@familia/domain";
 import {
   familyProblem,
   isNotFound,
@@ -13,7 +13,7 @@ import {
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { type ReactNode, type Ref, useCallback, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
@@ -22,7 +22,9 @@ import { InviteWithLink } from "@/lib/family-link";
 import { useFamilyNews } from "@/lib/family-news";
 import { ageInWords, fullName, Person } from "@/lib/family-person";
 import { Labelled } from "@/lib/field";
+import { useInOrder } from "@/lib/in-order";
 import { LoadFailed } from "@/lib/load-failed";
+import { useOnReturn } from "@/lib/on-return";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { Settled } from "@/lib/settled";
@@ -37,9 +39,11 @@ type Everything = {
   related: Map<string, RelationshipAnswer>;
   blocked: Set<string>;
 };
+/** With the IDs of the notices that came before it, so that it shows what they are about. */
+type Shown = Everything & { news: string };
 
 /** Null if this person is not in the family, or not any more. */
-async function loadFamily(id: string): Promise<Everything | null> {
+async function loadFamily(id: string, isSecondTry = false): Promise<Everything | null> {
   const family = (await api.listFamilies()).find((one) => one.id === id);
   if (!family) return null;
   try {
@@ -54,8 +58,8 @@ async function loadFamily(id: string): Promise<Everything | null> {
     const blocked = new Set(blocks.map(({ userId }) => userId));
     return { family, people, requests, link, related, blocked };
   } catch (err) {
-    // It ended, or changed hands, between the two.
-    if (isNotFound(err)) return null;
+    // It ended, or changed hands, between the two. The list says which.
+    if (isNotFound(err) && !isSecondTry) return loadFamily(id, true);
     throw err;
   }
 }
@@ -69,9 +73,27 @@ async function linkOf(id: string): Promise<FamilyLink | null> {
   }
 }
 
+/** The notices that this page answers by itself. Family has the others, to be read one by one. */
+const SHOWN_HERE: NoticeKind[] = ["request_waiting", "handover_offered", "joined", "now_creator"];
+
+/** Why something can't be done any more, going by how things are now. */
+type Truth = (now: Everything) => string;
+
+const orNotManager =
+  (truth: Truth): Truth =>
+  (now) =>
+    now.family.isCreator ? truth(now) : t("en", "family.one.notManager");
+
+const orHasLeft = ({ userId, firstName: name }: FamilyPerson, truth: Truth): Truth =>
+  orNotManager((now) =>
+    now.people.some((one) => one.userId === userId && one.state === "member")
+      ? truth(now)
+      : t("en", "family.remove.hasLeft", { name }),
+  );
+
 export default function FamilyPage() {
   const { id } = useParams<{ id: string }>();
-  const [all, setAll] = useState<Everything | null>(null);
+  const [all, setAll] = useState<Shown | null>(null);
   const [failed, setFailed] = useState(false);
   /** This person is not in it any more, and why if they did it here. */
   const [gone, setGone] = useState<string | null>(null);
@@ -80,26 +102,58 @@ export default function FamilyPage() {
   const { area, refocus } = useRefocus<HTMLElement>();
   const { notices, see } = useFamilyNews();
 
-  const load = useCallback(async () => {
-    setFailed(false);
-    try {
-      const found = await loadFamily(id);
-      if (found) setAll(found);
-      else setGone(t("en", "family.one.gone"));
-    } catch {
-      setFailed(true);
-    }
-  }, [id]);
-  useEffect(() => void load(), [load]);
-
-  // What these say is on this page. The ones about a block are read one by one.
-  const onThisPage = notices
-    .filter((notice) => notice.familyId === id && !notice.kind.startsWith("blocked_"))
+  const news = notices
+    .filter(({ familyId, kind }) => familyId === id && SHOWN_HERE.includes(kind))
     .map((notice) => notice.id)
     .join();
+  const known = useRef(news);
+  useEffect(() => void (known.current = news), [news]);
+
+  const ask = useInOrder();
+  const wasIn = useRef(false);
+  /**
+   * How things are now, or null if this person is not in the family. Undefined if there was no
+   * answer. `quietly`: then what is shown stays.
+   */
+  const load = useCallback(
+    async (quietly = false): Promise<Everything | null | undefined> => {
+      const isNewest = ask();
+      if (!quietly) setFailed(false);
+      const has = known.current;
+      try {
+        const found = await loadFamily(id);
+        if (!isNewest()) return found;
+        setFailed(false);
+        if (found) {
+          setAll({ ...found, news: has });
+          setGone(null);
+          wasIn.current = true;
+        } else {
+          const why = t("en", wasIn.current ? "family.one.notAnyMore" : "family.one.gone");
+          // If they left or closed it here, the page says that already.
+          setGone((said) => said ?? why);
+          if (wasIn.current) refocus();
+        }
+        return found;
+      } catch {
+        if (!quietly) setFailed(true);
+        return undefined;
+      }
+    },
+    [ask, id, refocus],
+  );
+  useEffect(() => void load(), [load]);
+  useOnReturn(useCallback(() => void load(true), [load]));
+
+  // Something is new that the page doesn't show yet. Once it does, and someone can see it, it
+  // is not new any more.
+  const isShown = all?.news === news && !gone && !failed;
+  const isLoaded = all !== null;
   useEffect(() => {
-    if (all && onThisPage) see(onThisPage.split(",")).catch(() => undefined);
-  }, [all, onThisPage, see]);
+    if (!news || !isLoaded) return;
+    if (!isShown) void load(true);
+    else if (document.visibilityState === "visible") see(news.split(",")).catch(() => undefined);
+  }, [news, isShown, isLoaded, all, load, see]);
 
   /** What was done, or why not, and then how things are now. */
   async function onDone(done: string | null, problem: string | null = null) {
@@ -107,6 +161,20 @@ export default function FamilyPage() {
     setError(problem);
     refocus();
     await load();
+  }
+
+  /**
+   * The API didn't find what this was about, so the page is out of date. It gets how things are
+   * now and says why. If even that has no answer, the question says that it failed.
+   */
+  async function onMissing(err: unknown, truth: Truth) {
+    if (!isNotFound(err)) throw err;
+    const now = await load(true);
+    if (now === undefined) throw err;
+    if (!now) return;
+    setSaid(null);
+    setError(truth(now));
+    refocus();
   }
 
   function onLeft(why: string) {
@@ -173,6 +241,7 @@ export default function FamilyPage() {
           familyId={id}
           requests={requests}
           onDone={(...what) => void onDone(...what)}
+          onMissing={onMissing}
         />
       ) : null}
 
@@ -195,7 +264,15 @@ export default function FamilyPage() {
                   onRemove={
                     family.isCreator
                       ? async () => {
-                          await api.removeFamilyMember(id, person.userId);
+                          try {
+                            await api.removeFamilyMember(id, person.userId);
+                          } catch (err) {
+                            const failed = t("en", "family.remove.failed");
+                            return onMissing(
+                              err,
+                              orHasLeft(person, () => failed),
+                            );
+                          }
                           void onDone(
                             t("en", link ? "family.remove.doneNewLink" : "family.remove.done", {
                               name: person.firstName,
@@ -216,6 +293,12 @@ export default function FamilyPage() {
           familyId={id}
           link={link}
           onChange={(now) => setAll({ ...all, link: now })}
+          onMissing={(err, truth) =>
+            onMissing(
+              err,
+              orNotManager((now) => truth(now.link)),
+            )
+          }
         />
       ) : null}
 
@@ -234,6 +317,7 @@ export default function FamilyPage() {
                     // Someone with a block between them can't take over.
                     people={members.filter(({ age }) => age !== null)}
                     onDone={(...what) => void onDone(...what)}
+                    onMissing={onMissing}
                   />
                 </>
               ) : null}
@@ -244,7 +328,14 @@ export default function FamilyPage() {
                 no={t("en", "action.cancel")}
                 failed={t("en", "family.close.failed")}
                 onYes={async () => {
-                  await api.closeFamily(id);
+                  try {
+                    await api.closeFamily(id);
+                  } catch (err) {
+                    return onMissing(
+                      err,
+                      orNotManager(() => t("en", "family.close.failed")),
+                    );
+                  }
                   onLeft(t("en", "family.close.done"));
                 }}
               >
@@ -263,8 +354,9 @@ export default function FamilyPage() {
                   await api.leaveFamily(id);
                 } catch (err) {
                   // They manage it since a moment ago.
-                  if (!(await familyProblem(err))) throw err;
-                  return whyNoFamily(err, "");
+                  if (await familyProblem(err)) return whyNoFamily(err, "");
+                  await onMissing(err, () => t("en", "family.leave.failed"));
+                  return null;
                 }
                 onLeft(t("en", "family.leave.done"));
                 return null;
@@ -303,15 +395,20 @@ function Page({
 /** What was done, or else why not. */
 type OnDone = (done: string | null, problem?: string | null) => void;
 
+/** The API didn't find what they wanted to change. */
+type OnMissing = (err: unknown, truth: Truth) => Promise<void>;
+
 /** People who asked to join, for whoever manages the family. */
 function Requests({
   familyId,
   requests,
   onDone,
+  onMissing,
 }: {
   familyId: string;
   requests: JoinRequest[];
   onDone: OnDone;
+  onMissing: OnMissing;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -321,7 +418,11 @@ function Requests({
       await api.answerJoinRequest(familyId, id, approve);
       onDone(t("en", approve ? "family.requests.approved" : "family.requests.declined", { name }));
     } catch (err) {
-      onDone(null, await whyNoFamily(err, t("en", "family.requests.failed")));
+      const failed = t("en", "family.requests.failed");
+      const isMissing = isNotFound(err) && !(await familyProblem(err));
+      const ended = orNotManager(() => t("en", "family.requests.ended"));
+      if (isMissing) await onMissing(err, ended).catch(() => onDone(null, failed));
+      else onDone(null, await whyNoFamily(err, failed));
     }
     setBusy(false);
   }
@@ -430,10 +531,12 @@ function HandOver({
   familyId,
   people,
   onDone,
+  onMissing,
 }: {
   familyId: string;
   people: FamilyPerson[];
   onDone: OnDone;
+  onMissing: OnMissing;
 }) {
   const [chosen, setChosen] = useState("");
   const person = people.find(({ userId }) => userId === chosen);
@@ -463,7 +566,14 @@ function HandOver({
           no={t("en", "action.cancel")}
           failed={t("en", "family.handOver.failed")}
           onYes={async () => {
-            await api.offerFamily(familyId, person.userId);
+            try {
+              await api.offerFamily(familyId, person.userId);
+            } catch (err) {
+              return onMissing(
+                err,
+                orHasLeft(person, () => t("en", "family.handOver.failed")),
+              );
+            }
             setChosen("");
             onDone(t("en", "family.handOver.done", { name: person.firstName }));
           }}

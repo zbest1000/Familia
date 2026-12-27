@@ -40,6 +40,7 @@ export function Person({
   /** Only for whoever manages the family. */
   onRemove: (() => Promise<void>) | null;
   onBlocked: () => void;
+  /** What the page shows of them may be out of date. */
   onAnswered: () => void;
 }) {
   const { userId, firstName: name, age, state } = person;
@@ -84,6 +85,7 @@ export function Person({
     } catch (err) {
       const gone = isNotFound(err) ? t("en", "family.person.gone", { name }) : null;
       say(null, gone ?? whyNotSaved(err, t("en", "family.person.failed")));
+      if (gone) onAnswered();
     }
     setBusy(false);
     return saved;

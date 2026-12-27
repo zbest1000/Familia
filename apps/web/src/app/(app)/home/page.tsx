@@ -12,19 +12,8 @@ import { FamilyNews } from "@/lib/family-news";
 import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
 
-import type { Family } from "@familia/sdk";
-
 /** How many records are current. */
 type Counts = { conditions: number; medications: number };
-
-/** What is new in their families. Nothing if it can't be loaded: the Family page says so. */
-function News() {
-  const [families, setFamilies] = useState<Family[] | null>(null);
-  useEffect(() => {
-    api.listFamilies().then(setFamilies, () => undefined);
-  }, []);
-  return families ? <FamilyNews families={families} /> : null;
-}
 
 export default function HomePage() {
   const { user: me, familyEnabled, signOut } = useSession();
@@ -126,7 +115,7 @@ export default function HomePage() {
             <Text emphasis="secondary" className="mt-1">
               {t("en", "home.family")}
             </Text>
-            <News />
+            <FamilyNews />
             <Link href="/family" className="mt-1 inline-flex min-h-11 items-center underline">
               {t("en", "home.openFamily")}
             </Link>
