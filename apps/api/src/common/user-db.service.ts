@@ -1,18 +1,38 @@
+import { countingVersions } from "@familia/copy";
 import { assertRestrictedDatabaseUser } from "@familia/observability";
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { type Prisma, PrismaClient } from "@prisma/client";
 
+import { accountNotReady, accountState } from "../account/account-state";
+
+const { terms, health_data } = countingVersions();
+
+type Tx = Prisma.TransactionClient;
+
+/** Queries that read, and the audit entry that says so. */
+export type ReadTx = {
+  [M in Uncapitalize<Prisma.ModelName>]: Pick<
+    Tx[M],
+    Extract<keyof Tx[M], `find${string}` | "count" | "aggregate" | "groupBy">
+  >;
+} & Pick<Tx, "$queryRaw"> & { auditEntry: Pick<Tx["auditEntry"], "createMany"> };
+
 /**
  * All database access for a signed-in user.
  *
- * `run` is the only way to query. It opens a transaction and tells Postgres who
- * the user is, and row-level security then limits every query in it to what
- * that user may see. The setting ends with the transaction, so the next request
- * on the same connection starts with no user and sees no rows.
+ * These methods are the only ways to query. Each opens a transaction and tells
+ * Postgres who the user is, and row-level security then limits every query in it
+ * to what that user may see. The setting ends with the transaction, so the next
+ * request on the same connection starts with no user and sees no rows.
+ *
+ * - `run` saves. It refuses with 403 `account_not_ready` unless the account is
+ *   ready, also if that ended after AuthGuard let the request in.
+ * - `read` only reads, for which AuthGuard's check is enough.
+ * - `runForAnyAccount` checks nothing. account-state.test.ts lists its uses.
  *
  * Keep `fn` short: it holds a connection. Call file storage, queues and email
- * before or after it, never inside. Do not call `run` inside `fn`: pass `tx` on.
+ * before or after it, never inside. Do not call these methods inside `fn`: pass `tx` on.
  */
 @Injectable()
 export class UserDbService implements OnModuleInit, OnModuleDestroy {
@@ -27,7 +47,25 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async run<T>(userId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  /**
+   * The account stays ready until this is saved: withdrawing and restricting wait for that.
+   * This lock comes before all others, which start in `fn`. `fn` must not change the
+   * person's own row in "User": two at once would wait for each other.
+   */
+  run<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.runForAnyAccount(userId, async (tx) => {
+      const [account] = await tx.$queryRaw<{ ready: boolean }[]>`
+        SELECT app.lock_my_account_if_ready(${terms}::text[], ${health_data}::text[]) AS ready`;
+      if (!account?.ready) throw accountNotReady(await accountState(tx, userId));
+      return fn(tx);
+    });
+  }
+
+  read<T>(userId: string, fn: (tx: ReadTx) => Promise<T>): Promise<T> {
+    return this.runForAnyAccount(userId, fn);
+  }
+
+  async runForAnyAccount<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
     if (!userId.trim()) throw new Error("user id required");
     return this.#client.$transaction(
       async (tx) => {

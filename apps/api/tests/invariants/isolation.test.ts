@@ -106,7 +106,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     return grant.id;
   },
   ConsentRecord: async (u) => {
-    const data = { userId: u.userId, kind: "terms", version: secretOf(u) };
+    const data = { id: secretOf(u), userId: u.userId, kind: "terms", version: "2026-12-26" };
     return (await owner.consentRecord.create({ data })).id;
   },
   Encounter: async (u) => {

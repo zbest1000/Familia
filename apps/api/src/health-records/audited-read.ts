@@ -2,7 +2,7 @@ import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
 import type { AuditService } from "../audit/audit.service";
-import type { UserDbService } from "../common/user-db.service";
+import type { ReadTx, UserDbService } from "../common/user-db.service";
 import type { ConsentService } from "../consent/consent.service";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,7 +20,7 @@ export async function auditedRead<T>(
     target: string;
     ip: string | null | undefined;
   },
-  read: (tx: Prisma.TransactionClient) => Promise<T>,
+  read: (tx: ReadTx) => Promise<T>,
 ): Promise<T> {
   const { scope, actor, target } = args;
   if (!UUID_RE.test(target)) throw new NotFoundException();
@@ -34,7 +34,7 @@ export async function auditedRead<T>(
 
   let result: { value: T } | null;
   try {
-    result = await services.db.run(actor, async (tx) => {
+    result = await services.db.read(actor, async (tx) => {
       await services.audit.write(
         {
           eventType: "consent.access_evaluated",

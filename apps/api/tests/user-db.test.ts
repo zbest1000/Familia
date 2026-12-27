@@ -123,6 +123,22 @@ it("rolls back the change when the audit write fails", async () => {
   expect(await userDb.run(a.userId, (tx) => tx.condition.count())).toBe(1);
 });
 
+it("only writes for an account that is ready, and tells what is missing", async () => {
+  const user = await createUser(db, "restricted@example.com");
+  await owner.user.update({
+    where: { id: user.userId },
+    data: { restrictedReason: "country_closed" },
+  });
+  const fn = vi.fn(async () => 1);
+  await expect(userDb.run(user.userId, fn)).rejects.toMatchObject({
+    status: 403,
+    response: { error: "account_not_ready", state: "restricted" },
+  });
+  expect(fn).not.toHaveBeenCalled();
+  expect(await userDb.read(user.userId, (tx) => tx.condition.count())).toBe(0);
+  expect(await userDb.runForAnyAccount(user.userId, fn)).toBe(1);
+});
+
 it("gives no way to reach its client", () => {
   expect(Reflect.ownKeys(userDb)).toEqual([]);
 });

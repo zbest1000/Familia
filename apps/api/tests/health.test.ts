@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 it("connects as a restricted role", async () => {
-  const [r] = await userDb.run(
+  const [r] = await userDb.runForAnyAccount(
     "any user",
     (tx) => tx.$queryRaw<{ su: boolean; bypass: boolean; owned: bigint }[]>`
     SELECT rolsuper AS su, rolbypassrls AS bypass,

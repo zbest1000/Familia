@@ -1,5 +1,9 @@
 // What a person can do with their own account once it exists: finish it, change it, and
 // agree to our texts or take that back. AuthService makes new accounts.
+//
+// UserDbService.run() would refuse most of this, and two at once would wait for each other,
+// because it all changes the person's own row. So each method locks that row itself, before
+// anything else, and then checks the state.
 
 import { isDeepStrictEqual } from "node:util";
 
@@ -16,7 +20,7 @@ import { ConfigService } from "@nestjs/config";
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 
-import { stateOf } from "./account-state";
+import { accountNotReady, stateOf } from "./account-state";
 import { acceptText } from "./agreements";
 import { displayName, isAdult, requireNewest } from "./rules";
 
@@ -39,7 +43,7 @@ export class AccountService {
 
   /** For an account from before we asked for these, or when a new text needs agreement. */
   async setUp(dto: SetUpAccountDto, meta: Meta): Promise<void> {
-    const refused = await this.db.run(meta.userId, async (tx) => {
+    const refused = await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const user = await lockAccount(tx, meta.userId);
       const state = stateOf(user);
       if (state === "ready") throw new ConflictException({ error: "already_set_up" });
@@ -71,7 +75,7 @@ export class AccountService {
   }
 
   async change(dto: ChangeAccountDto, meta: Meta): Promise<void> {
-    await this.db.run(meta.userId, async (tx) => {
+    await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const user = await lockAccount(tx, meta.userId);
       requireState(stateOf(user), ["ready"]);
       const { dateOfBirth, ...rest } = dto;
@@ -86,7 +90,7 @@ export class AccountService {
   /** Also to agree again after withdrawing. */
   async accept({ kind, version }: AcceptTextDto, meta: Meta): Promise<void> {
     requireNewest({ [kind]: version });
-    await this.db.run(meta.userId, async (tx) => {
+    await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const state = stateOf(await lockAccount(tx, meta.userId));
       // Without their details it is not known whether they may have an account.
       requireState(state, ["ready", "needs_consent", "consent_withdrawn"]);
@@ -96,7 +100,7 @@ export class AccountService {
 
   /** Possible in every state. The records stay, and nobody can open them. */
   async withdrawHealthData(meta: Meta): Promise<void> {
-    await this.db.run(meta.userId, async (tx) => {
+    await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const { consentRecords } = await lockAccount(tx, meta.userId);
       const last = consentRecords
         .filter(({ kind, withdrawnAt }) => kind === "health_data" && withdrawnAt === null)
@@ -136,7 +140,8 @@ export class AccountService {
   ): Promise<void> {
     const { userId } = meta;
     const data = { dateOfBirth: null };
-    await tx.user.update({ where: { id: userId }, data: { ...data, restrictedReason } });
+    await tx.user.update({ where: { id: userId }, data });
+    await tx.$queryRaw`SELECT app.restrict_my_account(${restrictedReason})`;
     await tx.profile.updateMany({ where: { ownerUserId: userId, kind: "self" }, data });
     await this.write(tx, "account.restricted", {}, meta);
   }
@@ -174,10 +179,10 @@ async function lockAccount(tx: Tx, userId: string) {
   });
 }
 
-/** As AuthGuard answers. It may have changed since AuthGuard looked. */
+/** As AuthGuard does. It may have changed since AuthGuard looked. */
 function requireState(state: AccountState, allowed: AccountState[]): void {
   if (!allowed.includes(state)) {
-    throw new ForbiddenException({ error: "account_not_ready", state });
+    throw accountNotReady(state);
   }
 }
 

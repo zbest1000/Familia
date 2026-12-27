@@ -103,7 +103,7 @@ export class FamilyService {
   }
 
   async listOutgoing(meta: ReqMeta) {
-    return this.db.run(meta.actorUserId, (tx) =>
+    return this.db.read(meta.actorUserId, (tx) =>
       tx.familyInvite.findMany({
         where: { senderUserId: meta.actorUserId },
         orderBy: { createdAt: "desc" },
@@ -122,7 +122,7 @@ export class FamilyService {
   // ─── Relationships + Grants ────────────────────────────────────────────
 
   async listRelationships(meta: ReqMeta) {
-    const [rows, relatives] = await this.db.run(meta.actorUserId, async (tx) => [
+    const [rows, relatives] = await this.db.read(meta.actorUserId, async (tx) => [
       await tx.familyRelationship.findMany({
         where: { userId: meta.actorUserId },
         orderBy: { createdAt: "desc" },
@@ -146,7 +146,7 @@ export class FamilyService {
   }
 
   async listOutgoingGrants(meta: ReqMeta) {
-    return this.db.run(meta.actorUserId, (tx) =>
+    return this.db.read(meta.actorUserId, (tx) =>
       tx.consentGrant.findMany({
         where: { grantorUserId: meta.actorUserId },
         orderBy: { createdAt: "desc" },
@@ -407,7 +407,9 @@ export class FamilyService {
     fn: (tx: Prisma.TransactionClient, inv: InviteForToken) => Promise<T>,
   ): Promise<T> {
     const hash = hashInviteToken(token);
-    const result = await this.db.run(userId, async (tx) => {
+    const run = userId === SIGNED_OUT ? "runForAnyAccount" : "run";
+    // eslint-disable-next-line security/detect-object-injection -- one of two names
+    const result = await this.db[run](userId, async (tx) => {
       const [inv] = await tx.$queryRaw<InviteForToken[]>`
         SELECT * FROM app.find_family_invite(${hash})`;
       if (!inv) throw new NotFoundException("invite not found");

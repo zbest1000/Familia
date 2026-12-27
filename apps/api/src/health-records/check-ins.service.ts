@@ -76,7 +76,7 @@ export class CheckInsService {
   }
 
   async list(userId: string, limit: number, meta: { clientIp?: string | null }) {
-    return this.db.run(userId, async (tx) => {
+    return this.db.read(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "check_in" }, meta.clientIp, tx);
       return tx.checkIn.findMany({
         where: { userId },
@@ -87,7 +87,7 @@ export class CheckInsService {
   }
 
   async latest(userId: string, meta: { clientIp?: string | null }) {
-    return this.db.run(userId, async (tx) => {
+    return this.db.read(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "check_in" }, meta.clientIp, tx);
       return tx.checkIn.findFirst({
         where: { userId },

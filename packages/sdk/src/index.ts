@@ -350,6 +350,7 @@ export class FamiliaClient {
   }
 
   // ---- Users ----
+  /** Unless the account is ready: of `User`, only the ID, email, names, birth date and country. */
   async me(): Promise<
     User & { accountState: AccountState; consents: AccountConsent[]; familyEnabled: boolean }
   > {
