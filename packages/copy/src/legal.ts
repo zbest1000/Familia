@@ -25,6 +25,7 @@ export const BLOCK_LIMITS = [
   "A missing warning can show that the other person blocked you first. A warning that comes or goes can show that they undid their block or blocked you again. To know who was first, we keep which of you blocked the other first, even after a block is undone.",
   "Someone who blocked you can learn from a family's link whether you're in that family.",
   "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. So the other person can notice that there was a block. If you still don't see them, they may have blocked you too.",
+  "Before there were families, two people could save a choice about sharing. It never let anyone see records. If you two still have one, a block ends it for good, also if you undo the block, and the other person can see that it ended, and when. If you have none, nothing ends.",
 ];
 
 /** For the page that a family link opens, if the person was in that family and gets no warning. */
@@ -89,7 +90,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     ],
   },
   family_name_age: {
-    version: "2026-12-27-3",
+    version: "2026-12-27-4",
     draft: true,
     asksAgain: true,
     title: "Your name and age in a family",
@@ -126,6 +127,7 @@ const EARLIER: Record<ConsentKind, Version[]> = {
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
     { version: "2026-12-27-2", asksAgain: true },
+    { version: "2026-12-27-3", asksAgain: true },
   ],
 };
 

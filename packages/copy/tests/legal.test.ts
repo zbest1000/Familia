@@ -8,6 +8,7 @@ import {
   hasDrafts,
   LEGAL,
   refuseDrafts,
+  t,
   WAS_MEMBER_NOTE,
 } from "../src/index.js";
 import { VERSIONS } from "../src/legal.js";
@@ -226,6 +227,12 @@ describe("the texts", () => {
     expect(limits).toMatch(/undo a block.*as before.*said about each other/);
     expect(limits).toMatch(/other person can notice that there was a block/);
     expect(limits).toMatch(/still don't see them.*may have blocked you too/);
+    expect(limits).toMatch(
+      /never let anyone see records.*block ends it for good, also if you undo/,
+    );
+    expect(limits).toMatch(/other person can see that it ended, and when/);
+    expect(limits).toMatch(/If you have none, nothing ends/);
+    expect(t("en", "blocked.undo.does")).toMatch(/old choice about sharing.*stays ended/);
   });
 
   it("say who sees how two people are related, and until when", () => {
