@@ -4,6 +4,7 @@ import {
   Allergy,
   Condition,
   Immunization,
+  Medication,
   PartialDate,
   RECORD_LAYER,
   isCurrent,

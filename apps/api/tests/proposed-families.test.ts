@@ -359,11 +359,12 @@ it("nothing reads or writes the old invites, except the migrations", async () =>
   }
   expect(read).toBeGreaterThan(200);
   expect(found).toEqual([]);
-  // Nor a function in the database, nor the app's role.
+  // Nor a function in the database, nor the app's role. Except to delete an account, for as long
+  // as the table has rows about people. Take that out when the table is dropped.
   const functions = await owner.$queryRaw<object[]>`
     SELECT proname FROM pg_proc
     WHERE pronamespace = 'app'::regnamespace AND prosrc ILIKE '%FamilyInvite%'`;
-  expect(functions).toEqual([]);
+  expect(functions).toEqual([{ proname: "delete_account" }]);
   const [app] = await owner.$queryRaw<{ any: boolean }[]>`
     SELECT has_table_privilege('familia_app', '"FamilyInvite"', 'SELECT, INSERT, UPDATE, DELETE')
       AS any`;

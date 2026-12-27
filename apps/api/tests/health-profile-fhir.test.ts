@@ -104,7 +104,7 @@ describe.each(["us", "international"] as const)("%s", (region) => {
         organs: said(["cervix", "breasts"]),
         heightCm: { state: "answered", typed: { value: 70.5, unit: "in" } },
         weightKg: { state: "answered", typed: { value: 154.3, unit: "lb" } },
-        ...{ noAllergies: said(true), noMedications: said(true), noConditions: said(true) },
+        ...{ noAllergies: said(true), noMedications: said(true) },
         smoking: said({ status: "former", perDay: 10, years: "unknown", stopped: "declined" }),
         hadCancer: said({ had: true, which: ["Skin"] }),
         riskGene: said({ has: true, which: { name: "BRCA1" } }),
@@ -118,6 +118,8 @@ describe.each(["us", "international"] as const)("%s", (region) => {
         heightCm: { state: "answered", typed: { value: 180.5, unit: "cm" } },
         weightKg: { state: "answered", typed: { value: 70, unit: "kg" } },
         smoking: said({ status: "never" }),
+        // Not in the first one: it is left out beside a cancer.
+        noConditions: said(true),
         hadCancer: said({ had: false }),
         riskGene: said({ has: true, which: "declined" }),
       },
