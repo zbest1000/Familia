@@ -20,6 +20,11 @@ const MAX_ATTEMPTS = 5; // for each code
 // owner out. Instead, from this many in a day, codes are too long to guess.
 const MAX_SHORT_CODE_GUESSES_PER_DAY = 30;
 const LONG_CODE_LENGTH = 12;
+/**
+ * A day, and the time in which a code can still be guessed at. The sweep deletes older
+ * codes: if this gets longer, so must the time in app.delete_old_codes().
+ */
+export const EMAIL_GUESSES_COUNT_FOR_MS = 24 * 60 * 60_000 + CHALLENGE_TTL_SECONDS * 1000;
 
 /** How long someone has to finish signing up once their email is confirmed. */
 export const CONFIRMED_EMAIL_MS = 30 * 60_000;
@@ -111,6 +116,11 @@ export class OtpService implements OnModuleInit {
     await db.authChallenge.deleteMany({ where: { codeHash: sha256(token), purpose: CONFIRMED } });
   }
 
+  /** Also what other browsers confirmed for it. Call it with the lock of lockConfirmedEmail. */
+  async forgetConfirmations(tx: Prisma.TransactionClient, email: string): Promise<void> {
+    await tx.authChallenge.deleteMany({ where: { email, purpose: CONFIRMED } });
+  }
+
   /** How often sign-in was started for an address in the last hour. */
   async signinsStartedLastHour(email: string): Promise<number> {
     return this.db.authChallenge.count({
@@ -177,8 +187,7 @@ export class OtpService implements OnModuleInit {
    * not it has an account. An attempt that used the code was not a wrong one.
    */
   private async wrongGuesses(db: Prisma.TransactionClient, email: string): Promise<number> {
-    // A code can be guessed at until it expires, so look back that much further.
-    const since = new Date(Date.now() - 24 * 60 * 60_000 - CHALLENGE_TTL_SECONDS * 1000);
+    const since = new Date(Date.now() - EMAIL_GUESSES_COUNT_FOR_MS);
     const where = { email, createdAt: { gt: since } };
     const { _sum } = await db.authChallenge.aggregate({ where, _sum: { attempts: true } });
     const used = await db.authChallenge.count({ where: { ...where, consumedAt: { not: null } } });

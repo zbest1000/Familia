@@ -22,7 +22,12 @@ function todayIn(timeZone: string | null | undefined): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+/**
+ * Only the name of a zone, which is at most 14 hours ahead of UTC. JavaScript also takes an
+ * offset such as "+23:59", with which someone would be 18 a day early.
+ */
 export function isTimeZone(name: string): boolean {
+  if (!/^[a-z]/i.test(name)) return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: name });
     return true;

@@ -65,7 +65,14 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
   }
 
   read<T>(userId: string, fn: (tx: ReadTx) => Promise<T>): Promise<T> {
-    return this.runForAnyAccount(userId, (tx) => fn(readOnly(tx)));
+    return this.runForAnyAccount(userId, async (tx) => {
+      const { reads, failure } = readOnly(tx);
+      const result = await fn(reads);
+      // Postgres has then undone the audit entries, also if `fn` caught the error.
+      const failed = failure();
+      if (failed) throw failed.error;
+      return result;
+    });
   }
 
   async runForAnyAccount<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -92,23 +99,35 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
 }
 
 /**
- * `tx` with a `$queryRaw` that can't save. The types keep out all other ways. The whole
- * transaction can't be read-only, because reads add audit entries. So it is read-only from
- * a savepoint until that is released. Run one raw query at a time.
+ * `tx` with a `$queryRaw` that can't save, and no other raw query. The types keep out all
+ * other ways. The whole transaction can't be read-only, because reads add audit entries. So
+ * it is read-only from a savepoint until that is released. Run one raw query at a time.
+ * `failure` tells whether one failed.
  */
-function readOnly(tx: Tx): ReadTx {
+function readOnly(tx: Tx): { reads: ReadTx; failure: () => { error: unknown } | null } {
+  let failed: { error: unknown } | null = null;
   const $queryRaw: ReadTx["$queryRaw"] = async <T>(
     query: TemplateStringsArray,
     ...values: unknown[]
   ) => {
-    await tx.$executeRaw`SAVEPOINT raw_read`;
-    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-    // If it fails, so does the whole transaction.
-    const rows = await tx.$queryRaw<T>(query, ...values);
-    await tx.$executeRaw`RELEASE SAVEPOINT raw_read`;
-    return rows;
+    try {
+      await tx.$executeRaw`SAVEPOINT raw_read`;
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      const rows = await tx.$queryRaw<T>(query, ...values);
+      await tx.$executeRaw`RELEASE SAVEPOINT raw_read`;
+      return rows;
+    } catch (error) {
+      failed ??= { error };
+      throw error;
+    }
   };
-  return new Proxy<ReadTx>(tx, {
-    get: (target, key) => (key === "$queryRaw" ? $queryRaw : Reflect.get(target, key)),
+  const reads = new Proxy<ReadTx>(tx, {
+    get: (target, key) => {
+      if (key === "$queryRaw") return $queryRaw;
+      if (typeof key === "string" && key.startsWith("$"))
+        throw new Error(`${key} is not for reads`);
+      return Reflect.get(target, key);
+    },
   });
+  return { reads, failure: () => failed };
 }

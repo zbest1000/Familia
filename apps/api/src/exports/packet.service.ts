@@ -218,7 +218,7 @@ function printed({ user, meds, conditions, reason }: StoredContent): Content {
 
 const joined = (parts: Array<string | false | null>) => parts.filter(Boolean).join("  ·  ");
 
-/** Refusing would leave the person without any packet: the app can't change a name. */
+/** Null leaves a line to write it on. Refusing would ask people to change their real name. */
 function nameOf(user: StoredContent["user"]): string | null {
   const names = [user.firstName, user.lastName].map(toPrintable);
   if (names.some(({ missing }) => missing.length > 0)) return null;

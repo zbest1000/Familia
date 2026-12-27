@@ -126,6 +126,7 @@ describe("functions that run as the owner", () => {
       ["create_family", "familia_app"],
       ["decide_join_request", "familia_app"],
       ["decline_family_invite", "familia_app"],
+      ["delete_old_codes", "familia_system"],
       ["end_family_link", "familia_app"],
       ["family_link", "familia_app"],
       ["family_people", "familia_app"],

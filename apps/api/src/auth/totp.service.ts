@@ -35,7 +35,8 @@ const MAX_ATTEMPTS = 5; // for each sign-in or setup
 // owner out. Instead, from this many in a week, one code is no longer looked at:
 // it takes two in a row from the app, which cannot be guessed.
 const MAX_SINGLE_CODE_GUESSES = 10;
-const GUESSES_COUNT_FOR_MS = 7 * 24 * 60 * MINUTE;
+/** The sweep deletes older ones: if this gets longer, so must app.delete_old_codes(). */
+export const APP_GUESSES_COUNT_FOR_MS = 7 * 24 * 60 * MINUTE;
 
 const RECOVERY_CODES = 10;
 
@@ -387,7 +388,7 @@ export class TotpService {
     const where = {
       userId,
       purpose: { in: ["second_step", "fresh_totp"] },
-      createdAt: { gt: after(-GUESSES_COUNT_FOR_MS) },
+      createdAt: { gt: after(-APP_GUESSES_COUNT_FOR_MS) },
     };
     const { _sum } = await tx.authChallenge.aggregate({ where, _sum: { attempts: true } });
     const used = await tx.authChallenge.count({ where: { ...where, consumedAt: { not: null } } });

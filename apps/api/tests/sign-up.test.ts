@@ -8,6 +8,9 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { EMAIL_GUESSES_COUNT_FOR_MS } from "../src/auth/otp.service";
+import { DocumentSweepService } from "../src/sweep/document-sweep.service";
+
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
@@ -79,17 +82,16 @@ function signupCookieIn(res: request.Response): { value: string; maxAge: number 
 }
 const CLEARED = { value: "", maxAge: 0 };
 
-/** Every row of every table but the emailed codes, as text. */
-async function restOfDatabase(): Promise<string> {
-  const rows = [];
+/** Every row of every table that has this text in it, with the name of its table. */
+async function rowsWith(text: string): Promise<[string, object][]> {
+  const found: [string, object][] = [];
   for (const model of Object.values(Prisma.ModelName)) {
     const name = `${model[0]?.toLowerCase()}${model.slice(1)}` as "session";
     // eslint-disable-next-line security/detect-object-injection -- from the schema
-    const all: object[] = await owner[name].findMany();
-    const kept = all.filter((r) => !("purpose" in r && r.purpose === "signup"));
-    rows.push([model, kept]);
+    const rows: object[] = await owner[name].findMany();
+    for (const row of rows) if (JSON.stringify(row).includes(text)) found.push([model, row]);
   }
-  return JSON.stringify(rows);
+  return found;
 }
 
 describe("confirming the email", () => {
@@ -347,6 +349,8 @@ describe("completing it", () => {
     ["03:00", "2009-06-15", "America/Los_Angeles", 403],
     ["11:00", "2009-06-16", "Pacific/Kiritimati", 201],
     ["11:00", "2009-06-17", "Pacific/Kiritimati", 403],
+    // Not the name of a place, and nowhere is it that late.
+    ["03:00", "2009-06-16", "+23:59", 403],
   ])("at %s, someone born on %s in %s gets %i", async (time, dateOfBirth, timezone, status) => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(`2027-06-15T${time}:00Z`) });
     const token = await flow.confirmEmail(newEmail());
@@ -357,10 +361,10 @@ describe("completing it", () => {
     ["adults_only", { dateOfBirth: "2015-08-09" }],
     ["country_closed", { country: "FR" }],
     ["adults_only", { dateOfBirth: "2015-08-09", country: "FR" }],
-  ])("%s ends it and keeps nothing: %j", async (error, details) => {
+  ])("%s ends it and keeps only the emailed code, for a day: %j", async (error, details) => {
     const email = newEmail();
     const token = await flow.confirmEmail(email);
-    expect(await restOfDatabase()).toContain(email);
+    expect(await rowsWith(email)).toHaveLength(2); // the code and the confirmation
     const res = await complete(token, { firstName: "Zebra", lastName: "Quagga", ...details });
     expect([res.status, res.body]).toEqual([403, { error }]);
     expect(cookiesOf(res)).toHaveLength(1);
@@ -369,12 +373,56 @@ describe("completing it", () => {
     // Not even with a better answer.
     await complete(token).expect(404);
     await pending(token).expect(404);
-    const after = await restOfDatabase();
-    expect(after).not.toMatch(/Zebra|Quagga|2015-08-09/);
-    expect(after).not.toContain(email);
+    for (const text of ["Zebra", "Quagga", "2015-08-09"]) {
+      expect(await rowsWith(text), text).toEqual([]);
+    }
+    // The code stays while wrong guesses at it count: a refusal must not give new ones.
+    const [code, ...others] = await rowsWith(email);
+    expect(others).toEqual([]);
+    expect(code).toEqual([
+      "AuthChallenge",
+      expect.objectContaining({ purpose: "signup", consumedAt: expect.any(Date) }),
+    ]);
+    const old = new Date(Date.now() - EMAIL_GUESSES_COUNT_FOR_MS - 60 * MINUTE);
+    await owner.authChallenge.updateMany({ where: { email }, data: { createdAt: old } });
+    await app.get(DocumentSweepService, { strict: false }).run();
+    expect(await rowsWith(email)).toEqual([]);
 
     // They can start again, with a new code.
     await flow.signUp(email);
+  });
+
+  it("a refusal also ends what other browsers confirmed for that address", async () => {
+    const [email, other] = [newEmail(), newEmail()];
+    const tokens = [await flow.confirmEmail(email), await flow.confirmEmail(email)];
+    const unrelated = await flow.confirmEmail(other);
+    await complete(tokens[0] ?? "", { dateOfBirth: "2015-08-09" }).expect(403);
+    expect(await confirmations(email)).toEqual([]);
+    await complete(tokens[1] ?? "").expect(404, { error: "no_signup" });
+    expect(await owner.user.count({ where: { email } })).toBe(0);
+    await pending(unrelated).expect(200, { email: other });
+  });
+
+  it("a refusal and an account at the same moment: the first one counts", async () => {
+    for (let round = 0; round < 20; round++) {
+      const email = newEmail();
+      const [young = "", adult = ""] = [
+        await flow.confirmEmail(email),
+        await flow.confirmEmail(email),
+      ];
+      const send = [
+        () => complete(young, { dateOfBirth: "2015-08-09" }).then((r) => r.status),
+        () => complete(adult).then((r) => r.status),
+      ];
+      const [first, second] = round % 2 ? send : send.reverse();
+      const statuses = (await Promise.all([first?.(), second?.()])).sort();
+      const accounts = await owner.user.count({ where: { email } });
+      expect([
+        [[403, 404], 0],
+        [[201, 409], 1],
+      ]).toContainEqual([statuses, accounts]);
+      expect(await confirmations(email)).toEqual([]);
+    }
   });
 
   it("makes one account when it is sent twice at the same time", async () => {
@@ -471,6 +519,31 @@ describe("when someone else is signed in, in the same browser", () => {
     expect(await confirmations(ada)).toEqual([]);
     await pending(token).expect(404);
   });
+});
+
+it("asks for one proof of who it is before it signs anyone in", async () => {
+  const bob = newEmail();
+  const { userId } = await createUser(db, bob);
+  const token = await flow.confirmEmail(newEmail());
+  const code = await flow.emailedCode(bob);
+  const before = await owner.session.count({ where: { userId } });
+  const signIn = () => flow.signingUp("post", "/web/auth/signin/verify", token).send(code);
+  await signIn().set("Authorization", "Bearer x").expect(400);
+  expect(await owner.session.count({ where: { userId } })).toBe(before);
+  await signIn().expect(200); // the code was not used
+});
+
+it("asks for that before the second step too", async () => {
+  const bob = newEmail();
+  const { userId } = await createUser(db, bob);
+  const { recoveryCodes } = await flow.turnOn(await flow.signInOnPhone(bob));
+  const token = await flow.confirmEmail(newEmail());
+  const body = { challengeId: await flow.secondStepId(bob), code: recoveryCodes[0] };
+  const before = await owner.session.count({ where: { userId } });
+  const finish = () => flow.signingUp("post", "/web/auth/signin/second-step", token).send(body);
+  await finish().set("Authorization", "Bearer x").expect(400);
+  expect(await owner.session.count({ where: { userId } })).toBe(before);
+  await finish().expect(200);
 });
 
 it.each(["confirm", "complete"])("limits how often one address can %s", async (step) => {
