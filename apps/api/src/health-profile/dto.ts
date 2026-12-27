@@ -14,6 +14,11 @@ export const ChangeHealthProfileDto = z
     answers: HealthAnswersInput.optional(),
     /** Back to "not answered". */
     clear: z.array(AnswerKey).max(AnswerKey.options.length).optional(),
+    /**
+     * `at` of the answers that the page knows, or null where it knows of none. If one is
+     * another by now, nothing is saved. Not for sex at birth, which has no date.
+     */
+    since: z.partialRecord(AnswerKey, z.string().max(40).nullable()).optional(),
     /** A screen that was shown. */
     seen: z.int().min(1).max(HEALTH_SCREENS).optional(),
     dismissPrompt: z.literal(true).optional(),

@@ -237,6 +237,8 @@ export type AccountChanges = {
 export type HealthProfileChanges = {
   answers?: HealthAnswersInput;
   clear?: AnswerKey[];
+  /** `at` of each answer that the page knows, or null. If one is another by now, nothing is saved. */
+  since?: Partial<Record<AnswerKey, string | null>>;
   /** A screen of "Your health" that was shown, from 1 to 7. */
   seen?: number;
   dismissPrompt?: true;
@@ -1133,6 +1135,8 @@ export async function accountProblem(err: unknown): Promise<AccountProblem | nul
 const HEALTH_PROBLEMS = [
   /** "I have none", beside a record that says otherwise. Nothing was saved. */
   "has_records",
+  /** An answer is another one than the page knew. Nothing was saved. */
+  "changed_since",
   /** This form about a relative was saved before, and its entry was deleted since. */
   "draft_used",
   "too_many_entries",

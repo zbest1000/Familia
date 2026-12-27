@@ -8,6 +8,22 @@ import { withEndedAnswers } from "../health-records/record-changes";
 import { draftsOf, lockOwnProfile, type Meta, toAgeColumns, toEntry, writeChange } from "./shared";
 
 import type { ChangeFamilyHistoryDto, NewFamilyHistoryDto } from "./dto";
+import type { HealthAnswers } from "@familia/domain";
+import type { Prisma } from "@prisma/client";
+
+/**
+ * "I don't know" and "I'd rather not say" are about all relatives while none is listed, and
+ * about the others after that. Nobody who said the one has said the other, so with the first
+ * entry, and without the last, the question is open again.
+ */
+async function askAgain(tx: Prisma.TransactionClient, profileId: string): Promise<void> {
+  const row = await tx.healthProfile.findUnique({ where: { profileId } });
+  const answers = { ...((row?.answers ?? {}) as HealthAnswers) };
+  // The database ends the third answer, that there is none, and says so.
+  if (!answers.familyHistoryNone || answers.familyHistoryNone.state === "answered") return;
+  delete answers.familyHistoryNone;
+  await tx.healthProfile.update({ where: { profileId }, data: { answers } });
+}
 
 /** Cancers that the person's relatives had. Nobody in their families sees any of it. */
 @Injectable()
@@ -30,9 +46,11 @@ export class FamilyHistoryService {
         }
       }
 
-      if ((await tx.familyHistoryEntry.count({ where: { profileId } })) >= MOST_FAMILY_HISTORY) {
+      const before = await tx.familyHistoryEntry.count({ where: { profileId } });
+      if (before >= MOST_FAMILY_HISTORY) {
         throw new ConflictException({ error: "too_many_entries" });
       }
+      if (before === 0) await askAgain(tx, profileId);
       const created = await tx.familyHistoryEntry.create({
         data: { ...dto, ...toAgeColumns(ageAtDiagnosis), profileId, draftId: draftId ?? null },
       });
@@ -63,6 +81,9 @@ export class FamilyHistoryService {
       const profileId = await lockOwnProfile(tx, meta.userId);
       const { count } = await tx.familyHistoryEntry.deleteMany({ where: { id, profileId } });
       if (count === 0) throw new NotFoundException();
+      if ((await tx.familyHistoryEntry.count({ where: { profileId } })) === 0) {
+        await askAgain(tx, profileId);
+      }
       await writeChange(this.audit, tx, profileId, meta);
       return { ok: true };
     });

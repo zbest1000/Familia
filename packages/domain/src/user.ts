@@ -6,7 +6,7 @@ import { z } from "./zod.js";
 export const SexAtBirth = z.enum(["female", "male", "intersex", "unknown", "prefer_not_to_say"]);
 
 /** The year 1900 is before anyone alive was born, and a typing mistake otherwise. */
-const FIRST_BIRTH_DATE = "1900-01-01";
+export const FIRST_BIRTH_DATE = "1900-01-01";
 
 /** A real day, such as "1985-05-01", that is not before 1900 or after `today`. */
 export const isBirthDate = (value: string, today: string): boolean =>

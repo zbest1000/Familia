@@ -81,6 +81,88 @@ const VALUES: [string, unknown][] = [
   ["riskGene", { has: false }],
 ];
 
+describe("a page that was opened before", () => {
+  const never = answered({ status: "never" });
+  const smoked = answered({ status: "former", years: 5 });
+
+  it("replaces no answer that it hasn't seen, and says so", async () => {
+    const organs = answered(["ovaries"]);
+    const since = { organs: null };
+    await save({ answers: { organs }, since }).expect(200);
+    const all = answered(["cervix", "uterus", "ovaries", "breasts"]);
+    await save({
+      answers: { organs: all, weightKg: typed(70, "kg") },
+      since: { ...since, weightKg: null },
+    }).expect(409, { error: "changed_since" });
+    const { answers } = await read();
+    expect(answers.organs).toMatchObject(organs);
+    expect(answers).not.toHaveProperty("weightKg");
+
+    await save({ answers: { organs: all }, since: { organs: answers.organs.at } }).expect(200);
+    await save({ clear: ["organs"], since }).expect(409, { error: "changed_since" });
+    expect((await read()).answers.organs).toMatchObject(all);
+  });
+
+  it("can send the same again, because an answer can be lost", async () => {
+    const since = { smoking: null };
+    await save({ answers: { smoking: smoked }, since }).expect(200);
+    await save({ answers: { smoking: smoked }, since }).expect(200);
+    const { at } = (await read()).answers.smoking;
+    await save({ clear: ["smoking"], since: { smoking: at } }).expect(200);
+    await save({ clear: ["smoking"], since: { smoking: at } }).expect(200);
+    await save({ answers: { smoking: never }, since: { smoking: at } }).expect(409);
+  });
+
+  it("wins at most once of several at the same moment", async () => {
+    const values = [never, smoked, { state: "unknown" }];
+    const sent = await Promise.all(
+      values.map((smoking) => save({ answers: { smoking }, since: { smoking: null } })),
+    );
+    expect(sent.map(({ status }) => status).sort()).toEqual([200, 409, 409]);
+  });
+
+  it("names only questions", async () => {
+    await save({ seen: 1, since: { shoeSize: null } }).expect(400);
+  });
+});
+
+describe("smoking", () => {
+  const thisYear = new Date().getUTCFullYear();
+  const born = async (date: string) =>
+    owner.user.update({
+      where: { id: me.userId },
+      data: { dateOfBirth: new Date(date) },
+    });
+  const former = (more: object) => answer({ smoking: answered({ status: "former", ...more }) });
+  const stopped = (value: string, precision: string) => former({ stopped: { value, precision } });
+
+  it("can't be longer than the person has lived, or have ended before", async () => {
+    await born(`${thisYear - 40}-01-01`);
+    await former({ years: 41 }).expect(422, { error: "impossible" });
+    await answer({ smoking: answered({ status: "current", years: 90 }) }).expect(422);
+    await stopped(`${thisYear - 41}`, "year").expect(422, { error: "impossible" });
+    expect((await read()).answers).not.toHaveProperty("smoking");
+    // What is only unlikely is theirs to know.
+    await former({ years: 40 }).expect(200);
+    await stopped(`${thisYear - 40}`, "year").expect(200);
+    await stopped(`${thisYear - 40}-01`, "month").expect(200);
+    await stopped(`${thisYear - 40}-01-01`, "day").expect(200);
+  });
+
+  it("is not imported either if it can't be", async () => {
+    await born(`${thisYear - 40}-01-01`);
+    const smoking = { state: "answered", value: { status: "current", years: 41 } } as const;
+    expect(
+      await app
+        .get(HealthProfileService)
+        .importAnswers([{ answers: { smoking }, at: "2024-05-04T10:00:00.000Z" }], {
+          userId: me.userId,
+          clientIp: null,
+        }),
+    ).toEqual({ saved: [], skipped: [{ key: "smoking", reason: "impossible" }] });
+  });
+});
+
 describe("an answer", () => {
   it("is missing until there is one", async () => {
     expect(await read()).toEqual({
@@ -634,14 +716,23 @@ describe("family history", () => {
     expect(await isEven()).toBe(7);
   });
 
-  it("stands beside 'I don't know' about the others", async () => {
+  it("stands beside 'I don't know' about the others, which is another answer than about all", async () => {
+    const others = async () => (await read()).answers.familyHistoryNone?.state;
     for (const state of ["unknown", "declined"]) {
       await answer({ familyHistoryNone: { state } }).expect(200);
       const { body } = await send(me, "post", FAMILY, entry).expect(201);
       expect(body).not.toHaveProperty("endedAnswers");
-      expect((await read()).answers.familyHistoryNone.state).toBe(state);
+      // It was about all of them. Nobody has said it about the others.
+      expect(await others()).toBeUndefined();
       await answer({ familyHistoryNone: { state } }).expect(200);
+      const { id } = (await send(me, "post", FAMILY, entry).expect(201)).body;
+      expect(await others()).toBe(state);
       await answer({ familyHistoryNone: answered(true) }).expect(409, { error: "has_records" });
+      await send(me, "delete", `${FAMILY}/${id}`).expect(200);
+      expect(await others()).toBe(state);
+      // Nor about all of them, once the last one is gone.
+      await send(me, "delete", `${FAMILY}/${body.id}`).expect(200);
+      expect(await others()).toBeUndefined();
     }
   });
 

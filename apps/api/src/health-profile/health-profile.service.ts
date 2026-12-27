@@ -1,5 +1,7 @@
-import { ImportedHealthAnswers, NONE_STATEMENTS, inUnit } from "@familia/domain";
-import { ConflictException, Injectable } from "@nestjs/common";
+import { isDeepStrictEqual } from "node:util";
+
+import { ageOn, ImportedHealthAnswers, NONE_STATEMENTS, inUnit } from "@familia/domain";
+import { ConflictException, Injectable, UnprocessableEntityException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { type ReadTx, UserDbService } from "../common/user-db.service";
@@ -31,7 +33,7 @@ export class HealthProfileService {
 
   /** Saves only what `dto` names, all of it or nothing. */
   async change(dto: ChangeHealthProfileDto, meta: Meta) {
-    const { answers = {}, clear = [], seen, dismissPrompt, endedSeen = [] } = dto;
+    const { answers = {}, clear = [], since = {}, seen, dismissPrompt, endedSeen = [] } = dto;
     const { sexAtBirth, ...others } = answers;
     const save = async (tx: Tx) => {
       const profileId = await lockOwnProfile(tx, meta.userId);
@@ -39,6 +41,12 @@ export class HealthProfileService {
       if (contradicted.length > 0) throw new ConflictException({ error: "has_records" });
       const row = await tx.healthProfile.findUnique({ where: { profileId } });
       const before = (row?.answers ?? {}) as HealthAnswers;
+      if (isChangedSince(since, before, others)) {
+        throw new ConflictException({ error: "changed_since" });
+      }
+      if (isImpossible(others, await birthOf(tx, meta.userId))) {
+        throw new UnprocessableEntityException({ error: "impossible" });
+      }
 
       const kept = Object.entries(before).filter(([key]) => !clear.includes(key as AnswerKey));
       const isCleared = kept.length < Object.keys(before).length;
@@ -90,6 +98,7 @@ export class HealthProfileService {
       const answers = new Map<string, unknown>(
         Object.entries((row?.answers ?? {}) as HealthAnswers),
       );
+      const born = await birthOf(tx, meta.userId);
       const saved = new Set<string>();
       const skipped: SkippedAnswer[] = [];
       for (const { answers: input, date } of given) {
@@ -102,11 +111,13 @@ export class HealthProfileService {
               ? "future"
               : contradicted.includes(key)
                 ? "has_records"
-                : before && !isAfter(date, before)
-                  ? canBeAfter(date, before)
-                    ? "unclear"
-                    : "older"
-                  : null;
+                : key === "smoking" && isImpossible(input, born)
+                  ? "impossible"
+                  : before && !isAfter(date, before)
+                    ? canBeAfter(date, before)
+                      ? "unclear"
+                      : "older"
+                    : null;
           if (reason) skipped.push({ key, reason });
           if (reason || !date) continue;
           answers.set(key, new Map(Object.entries(withDate(input, date.at))).get(key));
@@ -131,12 +142,48 @@ export type ImportedAnswer = { answers: z.input<typeof ImportedHealthAnswers>; a
 
 /**
  * `older` is also as old. `unclear` is a day that can be the one of the answer that is there,
- * or the next. `has_records` is an answer that a record contradicts.
+ * or the next. `has_records` is an answer that a record contradicts, and `impossible` one that
+ * the birth date does.
  */
 type SkippedAnswer = {
   key: string;
-  reason: "no_date" | "future" | "has_records" | "older" | "unclear";
+  reason: "no_date" | "future" | "has_records" | "impossible" | "older" | "unclear";
 };
+
+/**
+ * Whether an answer is another one than the page knew. Not if it is what they send: then their
+ * own first try was saved, and only its answer was lost.
+ */
+function isChangedSince(
+  since: Partial<Record<string, string | null>>,
+  before: HealthAnswers,
+  given: Omit<HealthAnswersInput, "sexAtBirth">,
+): boolean {
+  const saved = new Map(Object.entries(before) as [string, { at: string }][]);
+  return Object.entries(since).some(([key, at]) => {
+    const now = saved.get(key);
+    if ((now?.at ?? null) === at || key === "sexAtBirth") return false;
+    if (!now) return Object.hasOwn(given, key);
+    const next = new Map(Object.entries(withDate(given, now.at))).get(key);
+    return !isDeepStrictEqual(now, next);
+  });
+}
+
+async function birthOf(tx: Tx, id: string): Promise<string | null> {
+  const user = await tx.user.findUniqueOrThrow({ where: { id }, select: { dateOfBirth: true } });
+  return user.dateOfBirth?.toISOString().slice(0, 10) ?? null;
+}
+
+/** More years of smoking than of life, or stopped before being born. Unlikely is theirs to say. */
+function isImpossible({ smoking }: Pick<HealthAnswersInput, "smoking">, born: string | null) {
+  if (smoking?.state !== "answered" || born === null) return false;
+  const { years, stopped } = smoking.value;
+  // It is tomorrow already in places 14 hours ahead.
+  const today = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+  if (typeof years === "number" && years > ageOn(born, today)) return true;
+  // As exact as the date is: the year of birth is not before it.
+  return typeof stopped === "object" && stopped.value < born.slice(0, stopped.value.length);
+}
 
 /** Of the answers that a record ended, those that the person has yet to hear about. */
 function endedWithout(row: HealthProfile | null, told: string[]) {
