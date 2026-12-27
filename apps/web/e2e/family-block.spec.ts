@@ -152,7 +152,8 @@ test("the person who manages the family is told if they blocked who asks, and ot
   await expect(page.getByRole("status")).toHaveText("Ben is now in the family.");
 
   await cleo.goto("/home");
-  const notice = "Someone you blocked has joined Asked by.";
+  const notice =
+    "Someone you blocked is in Asked by. You don't see each other there, unless one of you manages it.";
   await expect(cleo.getByText(notice)).toBeVisible();
   // Opening the family doesn't make it go: only having read it does.
   await cleo.goto(`/family/${family.id}`);

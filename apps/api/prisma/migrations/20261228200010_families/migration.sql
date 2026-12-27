@@ -376,7 +376,20 @@ AS $$
     AND app.is_family_member(family_id, b."blockerId");
 $$;
 
--- Ends a person's place in a family that is locked, and what they still had open there.
+-- Whether this person has blocked someone who is in the family, to warn them before they ask
+-- to join and when they are let in. It says nothing about people who blocked them. False for a
+-- member. For someone who has just been let in, ask before the row that says so is written.
+CREATE FUNCTION app.blocked_someone_in(family_id text, person text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT app.is_family_member(family_id, person) AND EXISTS (
+    SELECT 1 FROM public."PersonBlock" b
+    WHERE b."blockerId" = person AND app.is_family_member(family_id, b."blockedId")
+  );
+$$;
+
+-- Ends a person's place in a family that is locked, and what they still had open there. It
+-- keeps the name that they have at this moment, for the others to see.
 -- clock_timestamp(), here and on joining, is the time now, not when the transaction
 -- started. So of two people who took turns, one never seems to have met the other.
 CREATE FUNCTION app.end_membership(family_id text, person text) RETURNS void
@@ -796,6 +809,7 @@ DECLARE
   request record;
   person text;
   utc_now timestamp;
+  must_warn boolean;
 BEGIN
   SELECT r."familyId", r."userId" INTO request FROM public."FamilyJoinRequest" r
   WHERE r.id = request_id AND r.state = 'waiting';
@@ -831,6 +845,8 @@ BEGIN
     RETURN 'full';
   END IF;
 
+  -- Now, as it depends on whether they have been in the family before.
+  must_warn := app.blocked_someone_in(request."familyId", person);
   INSERT INTO public."FamilyMember" AS m (id, "familyId", "userId", state, "joinedAt")
   VALUES (gen_random_uuid()::text, request."familyId", person, 'member', utc_now)
   ON CONFLICT ("familyId", "userId") DO UPDATE
@@ -839,6 +855,10 @@ BEGIN
   UPDATE public."FamilyJoinRequest" SET state = 'approved', "decidedAt" = utc_now
   WHERE id = request_id;
   PERFORM app.add_notice(person, 'joined', request."familyId");
+  -- The person they blocked may have got in after they looked at the link, or been blocked since.
+  IF must_warn THEN
+    PERFORM app.add_notice(person, 'blocked_person_joined', request."familyId");
+  END IF;
   -- Not to me: the request told me.
   PERFORM app.warn_blockers(person, 'blocked_person_joined', request."familyId", me);
   RETURN 'approved';
@@ -1131,8 +1151,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1 FROM app.working_link(token_hash) link
-    JOIN public."PersonBlock" b ON b."blockerId" = app.current_user_id()
-    WHERE app.is_family_member(link.family_id, b."blockedId")
+    WHERE app.blocked_someone_in(link.family_id, app.current_user_id())
   );
 $$;
 
@@ -1215,6 +1234,7 @@ REVOKE EXECUTE ON FUNCTION
   app.working_link(text),
   app.add_notice(text, text, text),
   app.warn_blockers(text, text, text, text),
+  app.blocked_someone_in(text, text),
   app.end_membership(text, text),
   app.end_family(text),
   app.policy_version(),

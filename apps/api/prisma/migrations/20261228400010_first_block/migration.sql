@@ -23,16 +23,13 @@ AS $$
   );
 $$;
 
--- As before, but false for a member, who could otherwise look for someone hidden from them,
--- and nothing about people who blocked me before I blocked them.
-CREATE OR REPLACE FUNCTION app.blocked_in(token_hash text) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+-- As before, but nothing about people who blocked this person first.
+CREATE OR REPLACE FUNCTION app.blocked_someone_in(family_id text, person text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM app.working_link(token_hash) link
-    JOIN public."PersonBlock" b ON b."blockerId" = app.current_user_id()
-    WHERE app.is_family_member(link.family_id, b."blockedId")
-      AND NOT app.is_family_member(link.family_id, b."blockerId")
+  SELECT NOT app.is_family_member(family_id, person) AND EXISTS (
+    SELECT 1 FROM public."PersonBlock" b
+    WHERE b."blockerId" = person AND app.is_family_member(family_id, b."blockedId")
       AND app.blocked_first(b."blockerId", b."blockedId")
   );
 $$;

@@ -590,8 +590,11 @@ export const en = {
   "family.news.offer": "{creator} asks you to take over {name}.",
   "family.news.joined": "You're now in {name}.",
   "family.news.nowCreator": "You now manage {name}, because the person who did has left.",
+  // Also for someone who has just joined, and has blocked a person who is in it.
   "family.news.blockedJoined":
-    "Someone you blocked has joined {name}. You don't see each other there.",
+    "Someone you blocked is in {name}. You don't see each other there, unless one of you manages it.",
+  "family.news.offerDeclined":
+    "The person you asked to take over {name} said no. You still manage it.",
   "family.news.blockedCreator":
     "Someone you blocked now manages {name}. You see each other's name there, but no age.",
   "family.news.notAccepted": "Your request to join a family was not accepted.",
