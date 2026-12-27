@@ -197,7 +197,7 @@ function Actions({
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const { busy, begin, end, isHere, tell } = useSaving(`page:${kind}:${id}`);
-  const [, , forgetChange] = useDraft<unknown>(draftKey(kind, id), null);
+  const [change, , forgetChange, changeNow] = useDraft<unknown>(draftKey(kind, id), null);
 
   function ask(now: Asking) {
     if (now === "complete") setStop(suggestedStop(record));
@@ -224,8 +224,9 @@ function Actions({
   }
 
   function onRemoved() {
-    // What they were changing in it has nowhere to go.
-    forgetChange();
+    // What they were changing in it has nowhere to go. But if they typed it since, it stays, and
+    // its form says that the record is gone.
+    if (changeNow() === change) forgetChange();
     end(true);
     tell({ text: t("en", "left.removal.done") });
     if (isHere()) router.replace(listPage(kind));

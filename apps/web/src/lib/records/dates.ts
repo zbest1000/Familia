@@ -60,7 +60,7 @@ function numberIn(text: string, least: number, most: number): number | null {
 }
 
 /** The hour on a clock with 24 hours. Null if it is not known, or can't be one. */
-export function hourOf24({ hour, clock }: DateParts): number | null {
+function hourOf24({ hour, clock }: DateParts): number | null {
   if (clock === "24") return numberIn(hour, 0, 23);
   const number = clock && numberIn(hour, 1, 12);
   return number ? (number % 12) + (clock === "pm" ? 12 : 0) : null;
@@ -70,6 +70,23 @@ export function hourOf24({ hour, clock }: DateParts): number | null {
 export function timeOf(parts: DateParts): string | null {
   const [hour, minute] = [hourOf24(parts), numberIn(parts.minute, 0, 59)];
   return hour === null || minute === null ? null : `${two(hour)}:${two(minute)}`;
+}
+
+/**
+ * The same time as another clock says it: they can move to another country while a form is open.
+ * What only the other clock made clear is left empty, so that the form asks for it.
+ */
+export function partsOnClock(parts: DateParts, hasHalves: boolean): DateParts {
+  const { hour, minute, clock } = parts;
+  if (!hour && !minute) return hasHalves && clock !== "24" ? parts : { ...parts, clock: "" };
+  if (hasHalves === (clock !== "24")) return parts;
+  const known = hourOf24(parts);
+  if (hasHalves) {
+    if (known === null) return { ...parts, clock: "" };
+    return { ...parts, ...partsOfClock(`${two(known)}:00`), minute };
+  }
+  // 10 without AM or PM can be two times.
+  return { ...parts, hour: known === null ? "" : two(known), clock: "24" };
 }
 
 /** What can't be right in the fields of a time that has something in it. */

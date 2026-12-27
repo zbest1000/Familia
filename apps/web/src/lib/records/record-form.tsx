@@ -22,6 +22,7 @@ import {
   dateIn,
   type Form,
   formOf,
+  onClock,
   problemOf,
   saysTheSame,
   switchOf,
@@ -164,15 +165,18 @@ function RecordForm({
   const isNew = id === "new";
   const key = draftKey(kind, id);
   const router = useRouter();
-  const [draft, setDraft, forget] = useDraft<Draft | null>(key, null);
+  const [draft, setDraft, forget, draftNow] = useDraft<Draft | null>(key, null);
   const { busy, begin, end, draftId, tried, endDraft, isHere, tell } = useSaving(key);
   const [record, setRecord] = useState(loaded);
   const isGone = !isNew && record === null;
-  const saved = useMemo(() => formOf(kind, record), [kind, record]);
+  const { hasHalves } = useDates();
+  const saved = useMemo(() => onClock(formOf(kind, record), hasHalves), [kind, record, hasHalves]);
   const isOlder = draft !== null && record !== null && draft.since !== record.updatedAt;
-  const { form, clashes } = draft
+  const { form: written, clashes } = draft
     ? catchUp(kind, draft, record, saved)
     : { form: saved, clashes: [] };
+  // They may have begun it with another country's clock.
+  const form = onClock(written, hasHalves);
   // Then it was their own change, of which the answer was lost.
   const isSavedAlready = isOlder && saysTheSame(kind, form, saved);
   useEffect(() => {
@@ -192,7 +196,7 @@ function RecordForm({
   const [first, setFirst] = useState<string | null>(null);
   // They want to change that one, and its own form has changes that aren't saved.
   const [asksEarlier, setAsksEarlier] = useState(false);
-  const [draftOfFirst, setDraftOfFirst] = useDraft<Draft | null>(
+  const [draftOfFirst, setDraftOfFirst, , draftOfFirstNow] = useDraft<Draft | null>(
     draftKey(kind, first ?? "none"),
     null,
   );
@@ -253,7 +257,7 @@ function RecordForm({
       const nowSaved = formOf(kind, now);
       if (saysTheSame(kind, catchUp(kind, mine, now, nowSaved).form, nowSaved)) return id;
       // Also if they left the page: then the next look at it says so.
-      setDraft(mine);
+      if (draftNow() === draft) setDraft(mine);
       setRecord(now);
       return "changed";
     }
@@ -293,13 +297,14 @@ function RecordForm({
         askAbout(result.first);
         return failed(isGone ? outcome : null, t("en", "left.record.savedAlready"));
       }
-      forget();
+      // "Change that one" of a new record can have put another text in its place meanwhile.
+      if (draftNow() === draft) forget();
       end(true);
       tell({ text: t("en", "left.record.saved") });
       if (isHere()) router.replace(recordPage(kind, result));
     } catch (err) {
       if (record && isNotFound(err)) {
-        setDraft({ form, base: saved, since: record.updatedAt });
+        if (draftNow() === draft) setDraft({ form, base: saved, since: record.updatedAt });
         setRecord(null);
         return failed(t("en", "form.gone"), t("en", "left.record.changed"));
       }
@@ -321,12 +326,27 @@ function RecordForm({
     void onSave();
   }
 
+  /** They typed in the form of the first one while it was looked up. Both texts stay. */
+  function onEarlierFound() {
+    if (!isHere()) {
+      const href = isNew ? newPage(kind) : editPage(kind, id);
+      const page = { href, name: t("en", "left.record.page") };
+      tell({ failed: true, text: t("en", "left.record.savedAlready"), page });
+    }
+    end(false);
+    askEarlier(true);
+  }
+
   /** It is a correction of the first one: on to its form, with what they typed. */
   async function onChangeFirst(savedId: string) {
     const opener = document.activeElement;
+    // Only what they have seen and agreed to replace, if there is anything.
+    const agreed = draftOfFirst;
     if (!begin()) return;
     try {
       const now = await calls.get(savedId);
+      const there = draftOfFirstNow();
+      if (there && there !== agreed) return onEarlierFound();
       // The switch as they see it, also if the word list turned it on.
       const { on } = switchOf(form, saved);
       const typed = { ...form, sensitive: on, chosen: form.chosen || on };

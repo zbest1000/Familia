@@ -10,6 +10,7 @@ import {
   NO_DATE,
   partsOfDate,
   partsOfTime,
+  partsOnClock,
   problemOfParts,
   saidIn,
   timeOf,
@@ -77,6 +78,14 @@ export function formOf(kind: RecordKind, record: SavedRecord | null): Form {
     chosen: false,
   };
 }
+
+/** The form with its times as the clock in the person's country says them. */
+export const onClock = (form: Form, hasHalves: boolean): Form => ({
+  ...form,
+  dates: Object.fromEntries(
+    Object.entries(form.dates).map(([name, parts]) => [name, partsOnClock(parts, hasHalves)]),
+  ),
+});
 
 /** Each on its own, or the last word of one and the first of the next would make a third. */
 const wordsIn = (form: Form): string[] =>
