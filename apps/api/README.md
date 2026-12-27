@@ -55,7 +55,16 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 
 - A signed-in user: `UserDbService`, the only way to query. `run(userId, (tx) => …)` saves: it holds the account's state until the end of the transaction, and refuses with 403 `account_not_ready` if the person has withdrawn or was restricted since the request started. `read` only reads, without a lock. `runForAnyAccount` checks nothing, for an account that is not ready; `tests/account-state.test.ts` lists its uses. Row-level security limits each query to that user's rows, and no user means no rows.
 - Steps that involve another person's rows, such as accepting an invite or reading a relative's name: a function in the `app` schema (`SELECT … FROM app.relatives()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
-- Families: only through the functions in `prisma/migrations/20261228200010_families`. They decide what one person learns about another, and refuse with the same answer whatever the reason. A transaction calls at most one that changes something, or several for the same family, because their locks last until it ends.
+- Families: only through the functions in `prisma/migrations/20261228200010_families`. They decide what one person learns about another, and refuse with the same answer whatever the reason. They write the audit entries for the grants they revoke, so the caller writes none.
+- Locks last until the transaction ends, and everyone takes them in this order. Otherwise two transactions can wait for each other, and Postgres ends one with an error.
+  1. The person's own row in `User`. `run` locks it before `fn` starts, so that the account stays ready. Withdrawing and restricting take a stronger lock on it, in `runForAnyAccount`. No transaction locks another person's row.
+  2. One person's families (`app.lock_person`).
+  3. `Family` rows, in the order of their IDs.
+  4. Pairs of people (`app.lock_two_people`), in the order of their IDs.
+
+  The functions for families take 2 to 4 themselves. So a transaction calls at most one of those that change something, or several for the same family, and locks no pair before it. A transaction that withdraws a consent or restricts an account then calls `app.leave_all_families()`: an approval at the same moment does not see the withdrawal, and this waits for it.
+
+- `app.address_for_request()` gives an email address, and only in the transaction that made or approved the request. Send the email after that transaction, and never put the address in an answer or a log line.
 - The tests in `tests/invariants` fail until every new table has a fixture, every new or changed policy is in the reviewed list, and every route that takes an ID, a query or a body has an entry. A new ID field in an existing query or body is not noticed, so add its check by hand.
 - Before a user is known (`auth/`), the readiness check (`health/`) and the sweep, which works for nobody in particular (`sweep/`): `SystemDbService`. Its database role can't reach health data. The sweep gets the IDs of waiting documents from functions in the database that show nothing else. ESLint and Nest modules keep it out of the rest of the API.
 - The API does not start if either database user is a superuser, can bypass row-level security or owns a table, itself or through a role it belongs to. Each user must belong to its own group role (`familia_app` or `familia_system`) and to no other one of ours.

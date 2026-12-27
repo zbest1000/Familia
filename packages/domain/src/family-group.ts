@@ -31,7 +31,7 @@ export const FamilyJoinRequestState = z.enum([
   "approved",
   "declined",
   "cancelled", // by the person who asked
-  "ended", // by time, or because the family closed or the person can no longer join
+  "ended", // because the family closed or the person can no longer join
 ]);
 export type FamilyJoinRequestState = z.infer<typeof FamilyJoinRequestState>;
 
@@ -47,6 +47,7 @@ export const NoticeKind = z.enum([
   "now_creator", // to the member who took over from a creator who left
   "handover_offered", // to the member who can take over
   "blocked_person_joined", // to a member who blocked the person who joined
+  "blocked_person_creator", // to a member who blocked the person who is now the creator
   "family_closed", // to the members
 ]);
 export type NoticeKind = z.infer<typeof NoticeKind>;

@@ -111,12 +111,14 @@ describe("functions that run as the owner", () => {
       ["accept_consent", "familia_app", "familia_system"], // sign-up is on the second one
       ["accept_family_invite", "familia_app"],
       ["acknowledge_alert", "familia_app"],
+      ["address_for_request", "familia_app"],
       ["agreed_blood_relatives", "familia_app"],
       ["answer_offer", "familia_app"],
       ["ask_to_join", "familia_app"],
       ["audit_trail", "familia_app"],
       ["block_person", "familia_app"],
       ["blocked_in", "familia_app"],
+      ["blocked_people", "familia_app"],
       ["cancel_join_request", "familia_app"],
       ["close_family", "familia_app"],
       ["close_family_invite"], // only the other functions run it
@@ -125,6 +127,7 @@ describe("functions that run as the owner", () => {
       ["decide_join_request", "familia_app"],
       ["decline_family_invite", "familia_app"],
       ["end_family_link", "familia_app"],
+      ["family_link", "familia_app"],
       ["family_people", "familia_app"],
       ["find_family_invite", "familia_app"],
       ["forget_upload", "familia_system"],
@@ -134,6 +137,9 @@ describe("functions that run as the owner", () => {
       ["leave_family", "familia_app"],
       ["lock_my_account_if_ready", "familia_app", "familia_worker"],
       ["my_families", "familia_app"],
+      ["my_family_of_link", "familia_app"],
+      ["my_join_requests", "familia_app"],
+      ["my_offers", "familia_app"],
       ["offer_family", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
       ["ready_recipients", "familia_app"],

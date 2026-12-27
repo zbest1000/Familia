@@ -3,8 +3,13 @@
 
 import { randomUUID } from "node:crypto";
 
+import { POLICY_VERSION } from "@familia/consent-engine";
+import { countingVersions } from "@familia/copy";
+import { sha256 } from "@familia/crypto";
 import {
+  activityOf,
   ageOn,
+  canBeSeen,
   FAMILY_LIMITS,
   FamilyHandoverState,
   FamilyJoinRequestState,
@@ -27,6 +32,10 @@ let userDb: UserDbService;
 const { sql } = Prisma;
 const DAY = 86_400_000;
 const NOBODY = "00000000-0000-4000-8000-000000000000";
+const VERSIONS = countingVersions();
+
+/** The hash of a new link. */
+const newHash = () => sha256(randomUUID());
 
 beforeAll(async () => {
   db = await createTestDb();
@@ -67,14 +76,17 @@ const createFamily = (me: string, name = "The Tests") =>
 const myFamilies = (me: string) => rows<MyFamily>(me, sql`app.my_families()`);
 const familyPeople = (me: string, id: string) => rows<Member>(me, sql`app.family_people(${id})`);
 const connectedPeople = (me: string) => rows<Person>(me, sql`app.connected_people()`);
-const setLink = (me: string, familyId: string, hash: string = randomUUID()) =>
+const setLink = (me: string, familyId: string, hash: string = newHash()) =>
   value<Date>(me, sql`app.set_family_link(${familyId}, ${hash}, 'encrypted')`);
 const endLink = (me: string, id: string) => value<boolean>(me, sql`app.end_family_link(${id})`);
 const preview = (me: string, hash: string) => rows<object>(me, sql`app.preview_family(${hash})`);
 const ask = (me: string, hash: string) => value<string>(me, sql`app.ask_to_join(${hash})`);
 const requests = (me: string, id: string) => rows<Request>(me, sql`app.join_requests(${id})`);
+const decideCall = (requestId: string, approve: boolean) =>
+  sql`app.decide_join_request(${requestId}, ${approve}, ${VERSIONS.terms}::text[],
+    ${VERSIONS.health_data}::text[])`;
 const decide = (me: string, requestId: string, approve: boolean) =>
-  value<boolean>(me, sql`app.decide_join_request(${requestId}, ${approve})`);
+  value<string>(me, decideCall(requestId, approve));
 const cancel = (me: string, id: string) => value<boolean>(me, sql`app.cancel_join_request(${id})`);
 const leave = (me: string, id: string) => value<Grants>(me, sql`app.leave_family(${id})`);
 const removeMember = (me: string, id: string, userId: string) =>
@@ -88,6 +100,16 @@ const answer = (me: string, offerId: string, accept: boolean) =>
 const block = (me: string, userId: string) => value<boolean>(me, sql`app.block_person(${userId})`);
 const unblock = (me: string, userId: string) =>
   value<boolean>(me, sql`app.unblock_person(${userId})`);
+const blockedPeople = (me: string) => rows<object>(me, sql`app.blocked_people()`);
+const familyLink = (me: string, id: string) => rows<object>(me, sql`app.family_link(${id})`);
+const familyOfLink = (me: string, hash: string) =>
+  value<string>(me, sql`app.my_family_of_link(${hash})`);
+const myRequests = (me: string) =>
+  rows<{ id: string; familyName: string; expiresAt: Date }>(me, sql`app.my_join_requests()`);
+const myOffers = (me: string) => rows<{ id: string; familyId: string }>(me, sql`app.my_offers()`);
+const addressFor = (me: string, requestId: string) =>
+  value<string>(me, sql`app.address_for_request(${requestId})`);
+const relatives = (me: string) => rows<{ id: string }>(me, sql`app.relatives()`);
 const blockedIn = (me: string, hash: string) => value<boolean>(me, sql`app.blocked_in(${hash})`);
 
 // ─── People and families to test with ────────────────────────────────────
@@ -108,7 +130,7 @@ async function newPerson(age = 40): Promise<string> {
 async function newFamily(creator: string, ...members: string[]) {
   const id = await createFamily(creator);
   if (!id) throw new Error("the family was not created");
-  const hash = randomUUID();
+  const hash = newHash();
   await setLink(creator, id, hash);
   for (const member of members) await join(creator, hash, member);
   return { id, hash };
@@ -121,7 +143,8 @@ async function askOk(person: string, hash: string): Promise<string> {
 }
 
 async function join(creator: string, hash: string, person: string): Promise<void> {
-  if (!(await decide(creator, await askOk(person, hash), true))) throw new Error("not approved");
+  const answer = await decide(creator, await askOk(person, hash), true);
+  if (answer !== "approved") throw new Error(`not approved: ${answer}`);
 }
 
 /** Many people at once, straight into the tables. */
@@ -181,9 +204,9 @@ const notices = async (userId: string) =>
     (n) => n.kind,
   );
 
-/** Everything that every reading function tells `me`, as text. */
+/** Everything that the reading functions tell `me` about others, as text. */
 async function everythingFor(me: string, familyIds: string[], hashes: string[]): Promise<string> {
-  const seen: unknown[] = [await myFamilies(me), await connectedPeople(me)];
+  const seen: unknown[] = [await myFamilies(me), await connectedPeople(me), await relatives(me)];
   for (const id of familyIds) seen.push(await familyPeople(me, id), await requests(me, id));
   for (const hash of hashes) seen.push(await preview(me, hash), await blockedIn(me, hash));
   return JSON.stringify(seen);
@@ -277,7 +300,7 @@ describe("names and ages", () => {
     const ids = [first.id, second.id];
     expect(await everythingFor(ada, ids, [])).not.toContain(cem);
     expect(await everythingFor(cem, ids, [])).not.toContain(ada);
-    expect(await everythingFor(dia, ids, [])).toBe("[[],[],[],[],[],[]]");
+    expect(await everythingFor(dia, ids, [])).toBe("[[],[],[],[],[],[],[]]");
   });
 
   it("list each person once who is in two families of mine", async () => {
@@ -306,7 +329,7 @@ describe("names and ages", () => {
     expect(await connectedPeople(ada)).toHaveLength(1);
     expect(await everythingFor(ben, [first.id], [])).toBe(before);
     // Of the family, the person who asks has seen only what the link shows.
-    expect(await everythingFor(dia, [first.id], [])).toBe("[[],[],[],[]]");
+    expect(await everythingFor(dia, [first.id], [])).toBe("[[],[],[],[],[]]");
     expect(await preview(dia, first.hash)).toEqual([
       { name: "The Tests", creatorFirstName: `First ${ada}`, members: 2 },
     ]);
@@ -361,11 +384,17 @@ describe("names and ages", () => {
         sql`app.connected_people()`,
         sql`app.family_people(${first.id})`,
         sql`app.join_requests(${first.id})`,
+        sql`app.family_link(${first.id})`,
+        sql`app.my_join_requests()`,
+        sql`app.my_offers()`,
+        sql`app.blocked_people()`,
+        sql`app.relatives()`,
       ]) {
         expect(await client.$queryRaw`SELECT * FROM ${fn}`).toEqual([]);
       }
       expect(await call(sql`app.create_family('Name')`)).toBeNull();
       expect(await call(sql`app.ask_to_join(${first.hash})`)).toBeNull();
+      expect(await call(sql`app.my_family_of_link(${first.hash})`)).toBeNull();
       expect(await call(sql`app.leave_all_families()`)).toEqual([]);
       expect(await call(sql`app.block_person(${ada})`)).toBe(false);
       expect(await call(sql`app.close_family(${first.id})`)).toBeNull();
@@ -429,6 +458,7 @@ describe("a refusal", () => {
   };
   const byCreator = {
     set_family_link: (me: string, id: string) => setLink(me, id),
+    family_link: (me: string, id: string) => familyLink(me, id),
     end_family_link: (me: string, id: string) => endLink(me, id),
     join_requests: (me: string, id: string) => requests(me, id),
     remove_member: (me: string, id: string, member: string) => removeMember(me, id, member),
@@ -487,11 +517,11 @@ describe("a refusal", () => {
   it("comes to everyone but the creator who answers a request, and the person who takes it back", async () => {
     const id = await askOk(dia, first.hash);
     for (const who of [ben, cem, dia]) {
-      expect(await decide(who, id, true)).toBe(false);
-      expect(await decide(who, id, false)).toBe(false);
+      expect(await decide(who, id, true)).toBeNull();
+      expect(await decide(who, id, false)).toBeNull();
     }
     for (const who of [ada, ben, cem]) expect(await cancel(who, id)).toBe(false);
-    expect(await decide(ada, NOBODY, true)).toBe(false);
+    expect(await decide(ada, NOBODY, true)).toBeNull();
     expect(await cancel(dia, NOBODY)).toBe(false);
     expect(await requestState(id)).toBe("waiting");
   });
@@ -506,9 +536,12 @@ describe("a refusal", () => {
   });
 
   it("does not wait for a change in a family that is not mine", async () => {
+    const over = await askOk(cem, first.hash);
+    await cancel(cem, over);
     const id = await askOk(dia, first.hash);
     await offer(ada, first.id, ben);
     const offerId = await openOffer(first.id);
+    await answer(ben, offerId, false);
     await owner.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "Family" WHERE id = ${first.id} FOR UPDATE`;
       // If one of these waited, it would be for the end of this transaction.
@@ -517,6 +550,10 @@ describe("a refusal", () => {
       await decide(cem, id, true);
       await cancel(cem, id);
       await answer(cem, offerId, true);
+      // Nor for what is over, in a family that is or was.
+      await cancel(cem, over);
+      await decide(ada, over, true);
+      await answer(ben, offerId, true);
       await block(ada, dia);
     });
   });
@@ -542,6 +579,30 @@ describe("creating a family", () => {
     expect(await createFamily(dia, "")).toBeNull();
   });
 
+  it("trims the name, and refuses one that nobody can see", async () => {
+    const id = await createFamily(dia, `\u3000 Dia's \u200B family\n\uFEFF${" ".repeat(60)}`);
+    expect(await myFamilies(dia)).toMatchObject([{ id, name: "Dia's \u200B family" }]);
+    for (const name of ["   ", "\u200B", " \u2060\uFE0F ", "\u3164", "\u{E0020}"]) {
+      expect(await createFamily(dia, name)).toBeNull();
+    }
+  });
+
+  it("agrees with the app on every character, whether it can be seen and is trimmed", async () => {
+    const all = Array.from({ length: 0x10ffff }, (_, i) => i + 1).filter(
+      (code) => code < 0xd800 || code > 0xdfff,
+    );
+    const unlike = (test: (char: string) => boolean) =>
+      all.filter((code) => !test(String.fromCodePoint(code)));
+    const inDatabase = (test: Prisma.Sql) =>
+      owner.$queryRaw<{ code: number }[]>`
+        SELECT code FROM generate_series(1, 1114111) code
+        WHERE code NOT BETWEEN 55296 AND 57343 AND ${test} ORDER BY code`;
+    const hidden = await inDatabase(sql`app.family_name(chr(code)) IS NULL`);
+    expect(hidden.map((row) => row.code)).toEqual(unlike(canBeSeen));
+    const trimmed = await inDatabase(sql`app.family_name(chr(code) || 'x' || chr(code)) = 'x'`);
+    expect(trimmed.map((row) => row.code)).toEqual(unlike((char) => char.trim() !== ""));
+  }, 60_000);
+
   it("stops at 10 families", async () => {
     const { familiesPerPerson } = FAMILY_LIMITS;
     const ids = [];
@@ -564,7 +625,7 @@ describe("a link", () => {
   const NOT_WORKING = [[], null, false];
 
   it("works for 7 days", async () => {
-    const hash = randomUUID();
+    const hash = newHash();
     const expiresAt = await setLink(ada, first.id, hash);
     const inDays = ((expiresAt?.getTime() ?? 0) - Date.now()) / DAY;
     expect(inDays).toBeCloseTo(FAMILY_LIMITS.linkDays, 2);
@@ -576,7 +637,7 @@ describe("a link", () => {
   it("gives the same answers when it is unknown, replaced, ended or of a closed family", async () => {
     expect(await all("unknown")).toEqual(NOT_WORKING);
 
-    const replacement = randomUUID();
+    const replacement = newHash();
     await setLink(ada, first.id, replacement);
     expect(await all(first.hash)).toEqual(NOT_WORKING);
     expect(await preview(dia, replacement)).toHaveLength(1);
@@ -587,6 +648,55 @@ describe("a link", () => {
 
     await close(cem, second.id);
     expect(await all(second.hash)).toEqual(NOT_WORKING);
+  });
+
+  it("needs a hash that is one, and does not fail on anything else", async () => {
+    // Long and random, so that the index could not hold it.
+    const long = Array.from({ length: 200 }, newHash).join("");
+    for (const hash of ["", "x", newHash().toUpperCase(), `${newHash()}\n`, long]) {
+      expect(await setLink(ada, first.id, hash)).toBeNull();
+    }
+    expect(await preview(dia, first.hash)).toHaveLength(1);
+  });
+
+  it("can be shown again to the creator, while it works", async () => {
+    const expected = { tokenHash: first.hash, tokenEncrypted: "encrypted" };
+    expect(await familyLink(ada, first.id)).toEqual([{ ...expected, expiresAt: expect.any(Date) }]);
+    const hash = newHash();
+    const expiresAt = await setLink(ada, first.id, hash);
+    expect(await familyLink(ada, first.id)).toEqual([{ ...expected, tokenHash: hash, expiresAt }]);
+    await owner.familyLink.update({ where: { tokenHash: hash }, data: { expiresAt: new Date() } });
+    expect(await familyLink(ada, first.id)).toEqual([]);
+    expect(await endLink(ada, first.id)).toBe(false); // nothing worked until now
+    await setLink(ada, first.id);
+    await endLink(ada, first.id);
+    expect(await familyLink(ada, first.id)).toEqual([]);
+  });
+
+  it("leads a member to the family, and tells nobody else which one it is", async () => {
+    for (const me of [ada, ben]) expect(await familyOfLink(me, first.hash)).toBe(first.id);
+    await askOk(dia, first.hash);
+    expect(await familyOfLink(dia, first.hash)).toBeNull();
+    expect(await familyOfLink(ada, "unknown")).toBeNull();
+    await leave(ben, first.id);
+    expect(await familyOfLink(ben, first.hash)).toBeNull();
+    await endLink(ada, first.id);
+    expect(await familyOfLink(ada, first.hash)).toBeNull();
+  });
+
+  it("leaves nothing behind when it is replaced, except for requests made with it", async () => {
+    await decide(ada, await askOk(dia, first.hash), false);
+    for (let i = 0; i < 10; i++) await setLink(ada, first.id);
+    const kept = await owner.familyLink.findMany({ where: { familyId: first.id } });
+    expect(kept.filter((link) => link.endedAt === null)).toHaveLength(1);
+    expect(kept).toHaveLength(2);
+    expect(await ask(dia, first.hash)).toBeNull();
+  });
+
+  it("ends with the family", async () => {
+    await close(ada, first.id);
+    const where = { familyId: first.id, endedAt: null };
+    expect(await owner.familyLink.count({ where })).toBe(0);
   });
 
   it("cannot be one that another family has, and trying says nothing and ends nothing", async () => {
@@ -622,19 +732,19 @@ describe("asking to join", () => {
     // One of the first two is from when Ben asked, and was not seen either.
     expect(await notices(ada)).toEqual(["request_waiting"]);
 
-    expect(await decide(ada, id, true)).toBe(true);
-    expect(await decide(ada, id, true)).toBe(false);
+    expect(await decide(ada, id, true)).toBe("approved");
+    expect(await decide(ada, id, true)).toBeNull();
     expect(await notices(dia)).toEqual(["joined"]);
     expect(await ask(dia, first.hash)).toBe("member");
     expect(await ask(ada, first.hash)).toBe("member");
   });
 
   it("does not work twice with a link after a no, but does with a new one", async () => {
-    expect(await decide(ada, await askOk(dia, first.hash), false)).toBe(true);
+    expect(await decide(ada, await askOk(dia, first.hash), false)).toBe("declined");
     expect(await notices(dia)).toEqual(["not_accepted"]);
     expect(await notices(ben)).not.toContain("not_accepted");
     expect(await ask(dia, first.hash)).toBe("declined");
-    const hash = randomUUID();
+    const hash = newHash();
     await setLink(ada, first.id, hash);
     await askOk(dia, hash);
   });
@@ -643,9 +753,67 @@ describe("asking to join", () => {
     const id = await askOk(dia, first.hash);
     expect(await cancel(dia, id)).toBe(true);
     expect(await cancel(dia, id)).toBe(false);
-    expect(await decide(ada, id, true)).toBe(false);
+    expect(await decide(ada, id, true)).toBeNull();
     expect(await requests(ada, first.id)).toEqual([]);
-    expect(await askOk(dia, first.hash)).not.toBe(id);
+    await askOk(dia, first.hash);
+    expect(await requests(ada, first.id)).toHaveLength(1);
+  });
+
+  it("keeps one row for each person, however often they ask", async () => {
+    for (let i = 0; i < 20; i++) await cancel(dia, await askOk(dia, first.hash));
+    const where = { familyId: first.id, userId: dia };
+    expect(await owner.familyJoinRequest.count({ where })).toBe(1);
+    // It is as good as new.
+    const id = await askOk(dia, first.hash);
+    expect(await owner.familyJoinRequest.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      state: "waiting",
+      decidedAt: null,
+    });
+    await decide(ada, id, false);
+    expect(await ask(dia, first.hash)).toBe("declined");
+    expect(await owner.familyJoinRequest.count({ where })).toBe(1);
+  });
+
+  it("shows me what I asked for, and nobody else", async () => {
+    const id = await askOk(dia, first.hash);
+    const other = await askOk(dia, second.hash);
+    const mine = [
+      { id, familyName: "The Tests", expiresAt: expect.any(Date) },
+      { id: other, familyName: "The Tests", expiresAt: expect.any(Date) },
+    ];
+    expect(await myRequests(dia)).toEqual(mine);
+    for (const me of [ada, ben, cem]) expect(await myRequests(me)).toEqual([]);
+    await decide(ada, id, false);
+    expect(await myRequests(dia)).toEqual(mine.slice(1));
+    await owner.familyJoinRequest.update({
+      where: { id: other },
+      data: { expiresAt: new Date() },
+    });
+    expect(await myRequests(dia)).toEqual([]);
+  });
+
+  it.each([
+    ["has no birth date", { dateOfBirth: null }],
+    ["is restricted", { restrictedReason: "country_closed" }],
+    ["withdrew a consent", "withdraw" as const],
+  ])("ends when the creator approves someone who %s, without a reason", async (_what, change) => {
+    const id = await askOk(dia, first.hash);
+    if (change === "withdraw") {
+      await rows(dia, sql`app.withdraw_consent('health_data')`);
+    } else {
+      await owner.user.update({ where: { id: dia }, data: change });
+    }
+    expect(await decide(ada, id, true)).toBe("ended");
+    expect(await requestState(id)).toBe("ended");
+    expect(await requests(ada, first.id)).toEqual([]);
+    expect(await stateIn(first.id, dia)).toBeUndefined();
+    expect(await notices(ben)).not.toContain("blocked_person_joined");
+  });
+
+  it("ends if nobody says which versions of the legal texts count", async () => {
+    const id = await askOk(dia, first.hash);
+    const call = sql`app.decide_join_request(${id}, true, '{}', NULL)`;
+    expect(await value<string>(ada, call)).toBe("ended");
   });
 
   it("outlives the link, and ends after 30 days", async () => {
@@ -660,7 +828,7 @@ describe("asking to join", () => {
     await owner.familyJoinRequest.update({ where: { id }, data: { expiresAt: new Date() } });
     expect(await requests(ada, first.id)).toEqual([]);
     expect((await myFamilies(ada))[0]?.openRequests).toBe(0);
-    expect(await decide(ada, id, true)).toBe(false);
+    expect(await decide(ada, id, true)).toBeNull();
     expect(await cancel(dia, id)).toBe(false);
   });
 
@@ -673,21 +841,56 @@ describe("asking to join", () => {
 
   it("stops at 30 members, and a request from before then keeps waiting", async () => {
     const id = await askOk(dia, first.hash);
-    const [extra] = await addMembers(first.id, FAMILY_LIMITS.membersPerFamily - 2);
-    expect(await decide(ada, id, true)).toBe(false);
+    await addMembers(first.id, FAMILY_LIMITS.membersPerFamily - 2);
+    expect(await decide(ada, id, true)).toBe("full");
     expect(await requests(ada, first.id)).toHaveLength(1);
     expect(await ask(cem, first.hash)).toBe("full");
-    await leave(extra ?? "", first.id);
-    expect(await decide(ada, id, true)).toBe(true);
+    await leave(ben, first.id);
+    expect(await decide(ada, id, true)).toBe("approved");
   });
 
   it("ends for a person who is in 10 families by then, without saying so", async () => {
     const id = await askOk(dia, first.hash);
     for (let i = 0; i < FAMILY_LIMITS.familiesPerPerson; i++) await createFamily(dia);
-    expect(await decide(ada, id, true)).toBe(false);
-    // As if they had taken it back.
+    expect(await decide(ada, id, true)).toBe("ended");
     expect(await requests(ada, first.id)).toEqual([]);
     expect(await requestState(id)).toBe("ended");
+  });
+});
+
+describe("the address for an email about a request", () => {
+  const emailOf = async (id: string) =>
+    (await owner.user.findUniqueOrThrow({ where: { id } })).email;
+  /** Runs `call`, and asks for the address in the same transaction. */
+  const addressWith = (me: string, call: Prisma.Sql, requestId?: string) =>
+    userDb.run(me, async (tx) => {
+      const [result] = await tx.$queryRaw<{ value: string }[]>`SELECT ${call} AS value`;
+      const [row] = await tx.$queryRaw<{ address: string | null }[]>`
+        SELECT app.address_for_request(${requestId ?? result?.value}) AS address`;
+      return row?.address;
+    });
+
+  it("is the creator's when someone has just asked, and only then", async () => {
+    const asks = sql`app.ask_to_join(${first.hash})`;
+    expect(await addressWith(dia, asks)).toBe(await emailOf(ada));
+    // The request is there already, so there is no second email.
+    expect(await addressWith(dia, asks)).toBeNull();
+    const id = await askOk(dia, first.hash);
+    for (const me of [ada, ben, cem, dia]) expect(await addressFor(me, id)).toBeNull();
+    const cancels = sql`app.cancel_join_request(${id})`;
+    expect(await addressWith(dia, cancels, id)).toBeNull();
+  });
+
+  it("is that of the person who asked when the creator has just approved, and only then", async () => {
+    const id = await askOk(dia, first.hash);
+    expect(await addressWith(ada, decideCall(id, true), id)).toBe(await emailOf(dia));
+    expect(await addressWith(ada, decideCall(id, true), id)).toBeNull();
+    for (const me of [ada, ben, cem, dia]) expect(await addressFor(me, id)).toBeNull();
+    const declined = await askOk(cem, first.hash);
+    expect(await addressWith(ada, decideCall(declined, false), declined)).toBeNull();
+    const ended = await askOk(cem, (await newFamily(ada)).hash);
+    await owner.user.update({ where: { id: cem }, data: { dateOfBirth: null } });
+    expect(await addressWith(ada, decideCall(ended, true), ended)).toBeNull();
   });
 });
 
@@ -735,6 +938,43 @@ describe("when two people share no family any more", () => {
     const revoked = await removeMember(ada, first.id, cem);
     expect(await between(ben, cem)).toEqual(NONE);
     expect(revoked).toHaveLength(2);
+  });
+
+  it("writes in the log of both that a grant ended, and not who ended it", async () => {
+    await leave(ben, second.id);
+    const grants = await owner.consentGrant.findMany({
+      where: { grantorUserId: { in: [ben, cem] }, recipientUserId: { in: [ben, cem] } },
+    });
+    await removeMember(ada, first.id, cem);
+    for (const grant of grants) {
+      const entries = await owner.auditEntry.findMany({ where: { subjectId: grant.id } });
+      expect(entries.map((entry) => entry.targetUserId).sort()).toEqual([ben, cem].sort());
+      for (const entry of entries) {
+        expect(entry).toMatchObject({
+          eventType: "consent.revoked",
+          actorUserId: null,
+          fromState: "active",
+          toState: "revoked",
+          metadata: { reason: "no_shared_family" },
+          policyVersion: POLICY_VERSION,
+          clientIp: null,
+        });
+        expect(Math.abs(entry.createdAt.getTime() - Date.now())).toBeLessThan(60_000);
+      }
+    }
+    // Each finds it in their own log, among what was not done by them.
+    const trail = (me: string, onlyByMe: boolean) =>
+      rows<{ eventType: string; toState: string; metadata: Record<string, unknown> }>(
+        me,
+        sql`app.audit_trail(${onlyByMe}, 'consent.revoked', NULL, 50)`,
+      );
+    const seen = await trail(ben, false);
+    expect(seen).toHaveLength(2);
+    for (const entry of seen)
+      expect(activityOf(entry, { familyEnabled: true })).toBe("accessEnded");
+    expect(await trail(ben, true)).toEqual([]);
+    // Ada and Cem had two as well, and Ada learns nothing of the others.
+    expect(await trail(ada, false)).toHaveLength(2);
   });
 
   it("closing a family does it for everyone, and tells them", async () => {
@@ -787,8 +1027,11 @@ describe("the creator", () => {
     expect(await offer(ada, first.id, ben)).toBe(true);
     expect(await notices(ben)).toContain("handover_offered");
     const id = await openOffer(first.id);
+    expect(await myOffers(ben)).toEqual([{ id, familyId: first.id }]);
+    for (const me of [ada, cem, dia]) expect(await myOffers(me)).toEqual([]);
     expect(await answer(ben, id, true)).toBe(true);
     expect(await answer(ben, id, true)).toBe(false);
+    expect(await myOffers(ben)).toEqual([]);
     expect((await myFamilies(ada))[0]).toMatchObject({ isCreator: false, openRequests: null });
     expect(await close(ada, first.id)).toBeNull();
     expect(await leave(ada, first.id)).toEqual([]);
@@ -808,10 +1051,42 @@ describe("the creator", () => {
     expect(await answer(ben, toBen, true)).toBe(false);
 
     await removeMember(ada, first.id, dia);
-    await setLink(ada, first.id, "again");
-    await join(ada, "again", dia);
+    const again = newHash();
+    await setLink(ada, first.id, again);
+    await join(ada, again, dia);
     expect(await answer(dia, toDia, true)).toBe(false);
     expect(await creatorOf(first.id)).toBe(ada);
+  });
+});
+
+describe("an offer to take over", () => {
+  it("ends when the person leaves, is removed, or the family closes", async () => {
+    const offered = async () => {
+      const family = await newFamily(ada, dia);
+      await offer(ada, family.id, dia);
+      return { ...family, offerId: await openOffer(family.id) };
+    };
+    const [left, removed, closed] = [await offered(), await offered(), await offered()];
+    await leave(dia, left.id);
+    await removeMember(ada, removed.id, dia);
+    await close(ada, closed.id);
+    expect(await myOffers(dia)).toEqual([]);
+    await join(ada, left.hash, dia);
+    for (const { id, offerId } of [left, removed, closed]) {
+      expect(await answer(dia, offerId, true)).toBe(false);
+      expect(await creatorOf(id)).toBe(ada);
+    }
+  });
+
+  it("keeps one row for each member, however often it is made", async () => {
+    await join(ada, first.hash, dia);
+    for (let i = 0; i < 10; i++) {
+      expect(await offer(ada, first.id, ben)).toBe(true);
+      expect(await offer(ada, first.id, dia)).toBe(true);
+    }
+    const all = await owner.familyHandover.findMany({ where: { familyId: first.id } });
+    expect(all.map((h) => h.state).sort()).toEqual(["ended", "offered"]);
+    expect(await answer(dia, await openOffer(first.id), true)).toBe(true);
   });
 });
 
@@ -846,7 +1121,7 @@ describe("leaving all families", () => {
   it("does not let a request of mine be approved afterwards", async () => {
     const id = await askOk(dia, first.hash);
     await leaveAll(dia);
-    expect(await decide(ada, id, true)).toBe(false);
+    expect(await decide(ada, id, true)).toBeNull();
     expect(await stateIn(first.id, dia)).toBeUndefined();
   });
 });
@@ -951,6 +1226,48 @@ describe("a block", () => {
     expect(await block(dia, ben)).toBe(true);
   });
 
+  it("is not for someone who was only there while I was away", async () => {
+    // Cem leaves, Kim joins and leaves, Cem comes back.
+    const kim = await newPerson();
+    await join(ada, first.hash, cem);
+    await leave(cem, first.id);
+    await join(ada, first.hash, kim);
+    await leave(kim, first.id);
+    await join(ada, first.hash, cem);
+    expect(await block(cem, kim)).toBe(false);
+    expect(await block(kim, cem)).toBe(false);
+    // Dia was there each time.
+    expect(await block(dia, kim)).toBe(true);
+    expect(await block(kim, dia)).toBe(true);
+    await leave(cem, first.id);
+    expect(await block(cem, dia)).toBe(true);
+    // And the third time, both are.
+    await join(ada, first.hash, cem);
+    await join(ada, first.hash, kim);
+    expect(await block(cem, kim)).toBe(true);
+  });
+
+  it("does not fail if the clock was set back while someone was there", async () => {
+    await leave(ben, first.id);
+    await owner.familyMember.updateMany({
+      where: { familyId: first.id, userId: ben },
+      data: { joinedAt: new Date(Date.now() + DAY) },
+    });
+    // When Ben was there is not known, so not with whom either. But it is no error.
+    expect(await block(ben, dia)).toBe(false);
+  });
+
+  it("shows the names of the people I blocked to me, and to nobody else", async () => {
+    await block(ben, dia);
+    await block(dia, ada);
+    const { userId, firstName, lastName } = person(dia, null);
+    expect(await blockedPeople(ben)).toEqual([{ userId, firstName, lastName }]);
+    expect(await blockedPeople(ada)).toEqual([]);
+    expect(await blockedPeople(dia)).toMatchObject([{ userId: ada }]);
+    await unblock(ben, dia);
+    expect(await blockedPeople(ben)).toEqual([]);
+  });
+
   it("gives the same answer whether or not they blocked me, or I did before", async () => {
     await block(dia, ben);
     expect(await block(ben, dia)).toBe(true);
@@ -977,6 +1294,114 @@ describe("a block", () => {
     await leave(dia, first.id);
     expect(await blockedIn(ben, first.hash)).toBe(false);
   });
+
+  it("tells nobody outside the family that someone they blocked has joined", async () => {
+    await block(ben, dia);
+    await join(cem, (await newFamily(cem)).hash, dia);
+    expect(await notices(ben)).not.toContain("blocked_person_joined");
+  });
+
+  it.each(["handing over", "leaving"])(
+    "tells the one who made it that the other manages the family now, after %s",
+    async (how) => {
+      // Dia takes over. Ben has blocked Dia, and Dia has blocked Cem. Kim has left.
+      const kim = await newPerson();
+      await join(ada, first.hash, cem);
+      await join(ada, first.hash, kim);
+      await block(ben, dia);
+      await block(kim, dia);
+      await block(dia, cem);
+      await leave(kim, first.id);
+      if (how === "handing over") {
+        await offer(ada, first.id, dia);
+        await answer(dia, await openOffer(first.id), true);
+      } else {
+        const where = { familyId: first.id, userId: dia };
+        await owner.familyMember.updateMany({ where, data: { joinedAt: new Date(0) } });
+        await leaveAll(ada);
+      }
+      expect(await creatorOf(first.id)).toBe(dia);
+      expect((await notices(ben)).filter((kind) => kind === "blocked_person_creator")).toEqual([
+        "blocked_person_creator",
+      ]);
+      for (const me of [ada, cem, dia, kim]) {
+        expect(await notices(me)).not.toContain("blocked_person_creator");
+      }
+      // From now on they see each other's name.
+      expect((await familyPeople(ben, first.id)).map((p) => p.userId)).toContain(dia);
+    },
+  );
+
+  it.each(["who blocked", "who is blocked"])(
+    "also hides and keeps apart two relatives: the one %s",
+    async (which) => {
+      const [me, them] = which === "who blocked" ? [ben, dia] : [dia, ben];
+      await relate(ben, dia);
+      await owner.familyRelationship.updateMany({
+        where: { userId: { in: [ben, dia] } },
+        data: { biologicalLink: true },
+      });
+      const byBlood = () => rows<object>(me, sql`app.agreed_blood_relatives()`);
+      const invite = async () => {
+        const data = {
+          senderUserId: them,
+          proposedRelationship: "cousin",
+          proposedPreset: "none",
+          state: "pending",
+          tokenHash: newHash(),
+          expiresAt: new Date(Date.now() + DAY),
+        };
+        return (await owner.familyInvite.create({ data })).tokenHash;
+      };
+      const accept = async () =>
+        value<boolean>(
+          me,
+          sql`app.accept_family_invite(${await invite()}, 'cousin', 'cousin', NULL)`,
+        );
+      const alert = () =>
+        userDb.run(me, async (tx) => {
+          const alert = await tx.alert.create({
+            data: {
+              senderUserId: me,
+              type: "general",
+              topic: "Test",
+              disclosureMode: "identified",
+              state: "sent",
+              contentHash: "x",
+            },
+          });
+          await tx.alertRecipient.create({
+            data: {
+              alertId: alert.id,
+              recipientUserId: them,
+              relationshipClass: "general_family",
+              messageVariantKey: "x",
+              renderedMessage: "x",
+              renderedMessageHash: "x",
+              state: "delivered",
+            },
+          });
+        });
+      const received = () => rows<object>(them, sql`app.received_alerts(10)`);
+
+      expect(await relatives(me)).toMatchObject([{ id: them }]);
+      expect(await byBlood()).toHaveLength(1);
+      expect(await accept()).toBe(true);
+      await alert();
+      expect(await received()).toHaveLength(1);
+
+      await block(ben, dia);
+      expect(await relatives(me)).toEqual([]);
+      expect(await byBlood()).toEqual([]);
+      expect(await accept()).toBe(false);
+      await expect(alert()).rejects.toThrow("row-level security");
+      expect(await received()).toHaveLength(1);
+
+      await unblock(ben, dia);
+      expect(await relatives(me)).toMatchObject([{ id: them }]);
+      await alert();
+    },
+  );
 });
 
 // ─── Old connections that have not agreed yet ────────────────────────────
@@ -1061,6 +1486,65 @@ describe("two things at the same moment", () => {
   const ROUNDS = 30;
   const TIMEOUT = 120_000;
 
+  /**
+   * Makes a change as `me`, and saves it only when `second`, which starts after it, waits
+   * for it. So `second` has seen the state before the change.
+   */
+  async function behind<T>(me: string, change: Prisma.Sql, second: () => Promise<T>): Promise<T> {
+    const started = await userDb.run(me, async (tx) => {
+      await tx.$queryRaw`SELECT * FROM ${change} AS value`;
+      const running = second();
+      running.catch(() => undefined); // it is awaited below
+      for (let tries = 0; ; tries++) {
+        const [row] = await owner.$queryRaw<{ waiting: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+          ) AS waiting`;
+        if (row?.waiting) return { running };
+        if (tries === 200) throw new Error("the second one does not wait");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    });
+    return started.running;
+  }
+
+  it("offers nothing to someone who is just leaving", async () => {
+    const leaves = sql`app.leave_family(${first.id})`;
+    expect(await behind(ben, leaves, () => offer(ada, first.id, ben))).toBe(false);
+    // Or Ben could take over with it when he is back.
+    await join(ada, first.hash, ben);
+    expect(await myOffers(ben)).toEqual([]);
+  });
+
+  it("does not remove someone who is just leaving", async () => {
+    const leaves = sql`app.leave_family(${first.id})`;
+    expect(await behind(ben, leaves, () => removeMember(ada, first.id, ben))).toBeNull();
+    // The link goes only when someone is removed.
+    expect(await preview(ada, first.hash)).toHaveLength(1);
+  });
+
+  it.each(["close_family", "end_family_link", "set_family_link"])(
+    "asks for nothing with a link that %s is just ending",
+    async (name) => {
+      const change = {
+        close_family: sql`app.close_family(${first.id})`,
+        end_family_link: sql`app.end_family_link(${first.id})`,
+        set_family_link: sql`app.set_family_link(${first.id}, ${newHash()}, 'x')`,
+      }[name];
+      if (!change) throw new Error(name);
+      expect(await behind(ada, change, () => ask(dia, first.hash))).toBeNull();
+      expect(await owner.familyJoinRequest.count({ where: { userId: dia } })).toBe(0);
+    },
+  );
+
+  it("does not approve someone who is just withdrawing", async () => {
+    const id = await askOk(dia, first.hash);
+    const leaves = sql`app.leave_all_families()`;
+    expect(await behind(dia, leaves, () => decide(ada, id, true))).toBeNull();
+    expect(await stateIn(first.id, dia)).toBeUndefined();
+  });
+
   /** Runs `round` 30 times. In every second one the two calls start in the other order. */
   async function rounds(
     round: (
@@ -1084,7 +1568,7 @@ describe("two things at the same moment", () => {
         const guest = await newPerson();
         const id = await askOk(guest, first.hash);
         const approve = () => decide(ada, id, true);
-        expect((await together(approve, approve)).sort()).toEqual([false, true]);
+        expect((await together(approve, approve)).sort()).toEqual(["approved", null]);
         expect(await stateIn(first.id, guest)).toBe("member");
         expect(await notices(guest)).toEqual(["joined"]);
         await leave(guest, first.id);
@@ -1099,10 +1583,11 @@ describe("two things at the same moment", () => {
       await rounds(async (together) => {
         const guest = await newPerson();
         const id = await askOk(guest, first.hash);
-        const [approved, cancelled] = await together(
+        const [answered, cancelled] = await together(
           () => decide(ada, id, true),
           () => cancel(guest, id),
         );
+        const approved = answered === "approved";
         expect(cancelled).toBe(!approved);
         expect(await requestState(id)).toBe(approved ? "approved" : "cancelled");
         expect(await stateIn(first.id, guest)).toBe(approved ? "member" : undefined);
@@ -1235,7 +1720,7 @@ describe("two things at the same moment", () => {
           () => decide(y, id, true),
         );
         expect(left).not.toBeNull();
-        expect(approved).toBe(true);
+        expect(approved).toBe("approved");
         expect((await connectedPeople(x)).map((p) => p.userId)).toEqual([y]);
         // Both or neither: never the answer of one, or answers without their grants.
         expect([ALL, NONE]).toContainEqual(await between(x, y));
@@ -1262,10 +1747,10 @@ describe("two things at the same moment", () => {
           () => decide(ada, ofX, true),
           () => decide(ada, ofY, true),
         );
-        expect(yIn).toBe(!xIn);
+        expect([xIn, yIn].sort()).toEqual(["approved", "full"]);
         expect(await members()).toBe(membersPerFamily);
-        await leave(xIn ? x : y, first.id);
-        await cancel(xIn ? y : x, xIn ? ofY : ofX);
+        await leaveAll(x);
+        await leaveAll(y);
       });
     },
     TIMEOUT,
@@ -1282,9 +1767,9 @@ describe("two things at the same moment", () => {
           () => decide(ada, toAda, true),
           () => decide(cem, toCem, true),
         );
-        expect(byCem).toBe(!byAda);
+        expect([byAda, byCem].sort()).toEqual(["approved", "ended"]);
         expect(await myFamilies(guest)).toHaveLength(FAMILY_LIMITS.familiesPerPerson);
-        await leave(guest, byAda ? first.id : second.id);
+        await leave(guest, byAda === "approved" ? first.id : second.id);
       });
     },
     TIMEOUT,
@@ -1308,6 +1793,284 @@ describe("two things at the same moment", () => {
         if (accepted) await close(ben, id);
         await owner.familyRelationship.deleteMany({ where: { userId: { in: [ada, ben] } } });
       });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "every two changes for the same people and families: no deadlock, and nothing half done",
+    async () => {
+      // Two families of the same three people. In one, `a` is the creator and offers it to
+      // `b`. In the other, `b` is the creator and offers it to `c`. `g` waits for both.
+      const newWorld = (name: string) => ({
+        name,
+        ...{ a: randomUUID(), b: randomUUID(), c: randomUUID(), g: randomUUID(), n: randomUUID() },
+        one: { id: randomUUID(), hash: newHash(), request: randomUUID(), offer: randomUUID() },
+        two: { id: randomUUID(), hash: newHash(), request: randomUUID(), offer: randomUUID() },
+      });
+      type World = ReturnType<typeof newWorld>;
+      type Who = "a" | "b" | "c" | "g" | "n";
+      const withdraw = () => sql`(SELECT app.withdraw_consent('health_data')) w,
+        LATERAL (SELECT app.leave_all_families() WHERE w IS NOT NULL)`;
+      const block = (who: Who) => (w: World) => sql`app.block_person(${w[who]})`;
+      const alert = (w: World) => sql`(
+        SELECT app.lock_two_people(me, other) FROM (
+          SELECT ${w.b} AS me, other FROM unnest(ARRAY[${w.a}, ${w.c}]) other
+          ORDER BY least(other, ${w.b}), greatest(other, ${w.b}) OFFSET 0
+        ) pairs
+      )`;
+      const CHANGES: Record<string, [Who, (w: World) => Prisma.Sql]> = {
+        create: ["b", () => sql`app.create_family('New')`],
+        link: ["a", (w) => sql`app.set_family_link(${w.one.id}, ${newHash()}, 'x')`],
+        unlink: ["a", (w) => sql`app.end_family_link(${w.one.id})`],
+        ask1: ["n", (w) => sql`app.ask_to_join(${w.one.hash})`],
+        ask2: ["n", (w) => sql`app.ask_to_join(${w.two.hash})`],
+        askAgain: ["g", (w) => sql`app.ask_to_join(${w.one.hash})`],
+        approve1: ["a", (w) => decideCall(w.one.request, true)],
+        approve2: ["b", (w) => decideCall(w.two.request, true)],
+        decline1: ["a", (w) => decideCall(w.one.request, false)],
+        cancel1: ["g", (w) => sql`app.cancel_join_request(${w.one.request})`],
+        leaveB1: ["b", (w) => sql`app.leave_family(${w.one.id})`],
+        leaveC1: ["c", (w) => sql`app.leave_family(${w.one.id})`],
+        leaveC2: ["c", (w) => sql`app.leave_family(${w.two.id})`],
+        leaveA2: ["a", (w) => sql`app.leave_family(${w.two.id})`],
+        removeB1: ["a", (w) => sql`app.remove_member(${w.one.id}, ${w.b})`],
+        removeC1: ["a", (w) => sql`app.remove_member(${w.one.id}, ${w.c})`],
+        removeC2: ["b", (w) => sql`app.remove_member(${w.two.id}, ${w.c})`],
+        close1: ["a", (w) => sql`app.close_family(${w.one.id})`],
+        close2: ["b", (w) => sql`app.close_family(${w.two.id})`],
+        withdrawA: ["a", withdraw],
+        withdrawB: ["b", withdraw],
+        withdrawC: ["c", withdraw],
+        withdrawG: ["g", withdraw],
+        offerC1: ["a", (w) => sql`app.offer_family(${w.one.id}, ${w.c})`],
+        acceptB1: ["b", (w) => sql`app.answer_offer(${w.one.offer}, true)`],
+        acceptC2: ["c", (w) => sql`app.answer_offer(${w.two.offer}, true)`],
+        blockBC: ["b", block("c")],
+        blockCB: ["c", block("b")],
+        blockAB: ["a", block("b")],
+        unblock: ["b", (w) => sql`app.unblock_person(${w.a})`],
+        alert: ["b", alert],
+        unrelate: ["b", (w) => sql`app.remove_family_relationship(${`bc ${w.b}`}, 'cousin')`],
+      };
+      const names = Object.keys(CHANGES);
+      const worlds = names.flatMap((x, i) => names.slice(i).map((y) => newWorld(`${x} + ${y}`)));
+
+      const joinedAt = new Date(Date.now() - DAY);
+      const later = new Date(Date.now() + DAY);
+      const each = <T>(make: (w: World) => T[]): T[] => worlds.flatMap(make);
+      const pairs = (w: World) => [
+        { name: "ab", from: w.a, to: w.b },
+        { name: "ba", from: w.b, to: w.a },
+        { name: "bc", from: w.b, to: w.c },
+        { name: "cb", from: w.c, to: w.b },
+        { name: "ac", from: w.a, to: w.c },
+        { name: "ca", from: w.c, to: w.a },
+      ];
+      await owner.user.createMany({
+        data: each((w) =>
+          [w.a, w.b, w.c, w.g, w.n].map((id) => ({
+            id,
+            firstName: "Pair",
+            country: "US",
+            dateOfBirth: new Date("1980-02-03"),
+          })),
+        ),
+      });
+      await owner.consentRecord.createMany({
+        data: each((w) =>
+          [w.a, w.b, w.c, w.g, w.n].flatMap((userId) =>
+            (["terms", "health_data"] as const).map((kind) => ({
+              userId,
+              kind,
+              version: VERSIONS[kind].at(-1) ?? "",
+            })),
+          ),
+        ),
+      });
+      const families = (w: World) => [
+        { ...w.one, creator: w.a, heir: w.b },
+        { ...w.two, creator: w.b, heir: w.c },
+      ];
+      await owner.family.createMany({
+        data: each((w) =>
+          families(w).map(({ id, creator }) => ({
+            id,
+            name: w.name,
+            creatorUserId: creator,
+            state: "open",
+          })),
+        ),
+      });
+      await owner.familyMember.createMany({
+        data: each((w) =>
+          families(w).flatMap(({ id }) =>
+            [w.a, w.b, w.c].map((userId) => ({ familyId: id, userId, state: "member", joinedAt })),
+          ),
+        ),
+      });
+      await owner.familyLink.createMany({
+        data: each((w) =>
+          families(w).map(({ id, hash }) => ({
+            id: hash,
+            familyId: id,
+            tokenHash: hash,
+            tokenEncrypted: "x",
+            expiresAt: later,
+          })),
+        ),
+      });
+      await owner.familyJoinRequest.createMany({
+        data: each((w) =>
+          families(w).map(({ id, hash, request }) => ({
+            id: request,
+            familyId: id,
+            linkId: hash,
+            userId: w.g,
+            state: "waiting",
+            expiresAt: later,
+          })),
+        ),
+      });
+      await owner.familyHandover.createMany({
+        data: each((w) =>
+          families(w).map(({ id, offer, heir }) => ({
+            id: offer,
+            familyId: id,
+            toUserId: heir,
+            state: "offered",
+          })),
+        ),
+      });
+      await owner.familyRelationship.createMany({
+        data: each((w) =>
+          pairs(w).map(({ name, from, to }) => ({
+            id: `${name} ${from}`,
+            userId: from,
+            relatedUserId: to,
+            type: "cousin",
+          })),
+        ),
+      });
+      await owner.consentGrant.createMany({
+        data: each((w) =>
+          pairs(w).map(({ from, to }) => ({
+            grantorUserId: from,
+            recipientUserId: to,
+            preset: "emergency",
+            consentTermsVersion: "test",
+            state: "active",
+          })),
+        ),
+      });
+
+      const url = new URL(db.appUrl);
+      url.searchParams.set("connection_limit", "16");
+      const app = new PrismaClient({ datasourceUrl: url.href });
+      const failed: string[] = [];
+      const run = (w: World, change: string) => {
+        const [who, call] = CHANGES[change] ?? [];
+        if (!who || !call) throw new Error(change);
+        return app.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`SELECT set_config('app.current_user_id', ${w[who]}, true)`;
+            // As UserDbService.run() does, which has no pool of this size. Withdrawing takes a
+            // stronger lock on the person's own row itself.
+            if (!change.startsWith("withdraw")) {
+              const [account] = await tx.$queryRaw<{ ready: boolean }[]>`
+                SELECT app.lock_my_account_if_ready(${VERSIONS.terms}::text[],
+                  ${VERSIONS.health_data}::text[]) AS ready`;
+              if (!account?.ready) return;
+            }
+            await tx.$queryRaw`SELECT 1 AS done FROM ${call(w)}`;
+            await tx.$executeRaw`SELECT pg_sleep(random() * 0.01)`;
+          },
+          { maxWait: 60_000, timeout: 60_000 },
+        );
+      };
+      try {
+        const queue = [...worlds];
+        const work = async () => {
+          for (let w = queue.pop(); w; w = queue.pop()) {
+            const [x = "", y = ""] = w.name.split(" + ");
+            const world = w;
+            const both = Math.random() < 0.5 ? [x, y] : [y, x];
+            for (const result of await Promise.allSettled(both.map((name) => run(world, name)))) {
+              if (result.status === "rejected") failed.push(`${w.name}: ${String(result.reason)}`);
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: 8 }, work));
+      } finally {
+        await app.$disconnect();
+      }
+      expect(failed).toEqual([]);
+
+      const people = Prisma.join(each((w) => [w.a, w.b, w.c, w.g, w.n]).map((id) => sql`(${id})`));
+      const ids = each((w) => [w.one.id, w.two.id]);
+      const wrong = await owner.$queryRaw<{ what: string; name: string }[]>`
+        WITH person(id) AS (VALUES ${people}),
+        f AS (SELECT * FROM "Family" WHERE id = ANY (${ids})),
+        m AS (SELECT * FROM "FamilyMember" WHERE state = 'member'),
+        together AS (
+          SELECT x."userId" AS one, y."userId" AS other
+          FROM m x JOIN m y ON y."familyId" = x."familyId"
+          JOIN "Family" o ON o.id = x."familyId" AND o.state = 'open'
+        ),
+        open_offer AS (SELECT * FROM "FamilyHandover" WHERE state = 'offered'),
+        open_link AS (SELECT * FROM "FamilyLink" WHERE "endedAt" IS NULL),
+        waiting AS (SELECT * FROM "FamilyJoinRequest" WHERE state = 'waiting')
+        SELECT 'open without its creator' AS what, name FROM f
+        WHERE state = 'open'
+          AND NOT EXISTS (SELECT 1 FROM m WHERE "familyId" = f.id AND "userId" = f."creatorUserId")
+        UNION ALL
+        SELECT 'closed, but not for everything', name FROM f
+        WHERE state = 'closed' AND (
+          EXISTS (SELECT 1 FROM m WHERE "familyId" = f.id)
+          OR EXISTS (SELECT 1 FROM open_offer WHERE "familyId" = f.id)
+          OR EXISTS (SELECT 1 FROM open_link WHERE "familyId" = f.id)
+          OR EXISTS (SELECT 1 FROM waiting WHERE "familyId" = f.id)
+        )
+        UNION ALL
+        SELECT 'an offer to someone else than a member', name FROM f JOIN open_offer h
+          ON h."familyId" = f.id
+        WHERE h."toUserId" = f."creatorUserId"
+          OR NOT EXISTS (SELECT 1 FROM m WHERE "familyId" = f.id AND "userId" = h."toUserId")
+        UNION ALL
+        SELECT 'two offers or links', name FROM f
+        WHERE (SELECT count(*) FROM open_offer WHERE "familyId" = f.id) > 1
+          OR (SELECT count(*) FROM open_link WHERE "familyId" = f.id) > 1
+        UNION ALL
+        SELECT 'a member who asks to join', name FROM f JOIN waiting r ON r."familyId" = f.id
+        JOIN m ON m."familyId" = f.id AND m."userId" = r."userId"
+        UNION ALL
+        SELECT 'withdrew, but is still there', name FROM f
+        JOIN "ConsentRecord" c ON c."withdrawnAt" IS NOT NULL
+        WHERE EXISTS (SELECT 1 FROM m WHERE "familyId" = f.id AND "userId" = c."userId")
+          OR EXISTS (SELECT 1 FROM waiting WHERE "familyId" = f.id AND "userId" = c."userId")
+        UNION ALL
+        SELECT 'an answer about someone without a family in common', r.id
+        FROM "FamilyRelationship" r JOIN person ON person.id = r."userId"
+        WHERE NOT EXISTS (
+          SELECT 1 FROM together WHERE one = r."userId" AND other = r."relatedUserId"
+        )
+        UNION ALL
+        SELECT 'a grant for someone without a family in common', g.id
+        FROM "ConsentGrant" g JOIN person ON person.id = g."grantorUserId"
+        WHERE g.state = 'active' AND NOT EXISTS (
+          SELECT 1 FROM together WHERE one = g."grantorUserId" AND other = g."recipientUserId"
+        )
+        UNION ALL
+        -- For those that remove_family_relationship() revokes, the API writes them.
+        SELECT 'a grant without an entry for each of the two', g.id
+        FROM "ConsentGrant" g JOIN person ON person.id = g."grantorUserId"
+        WHERE (SELECT count(*) FROM "AuditEntry" e WHERE e."subjectId" = g.id) <>
+            CASE WHEN g.state = 'revoked' THEN 2 ELSE 0 END
+          AND NOT EXISTS (
+            SELECT 1 FROM f JOIN "FamilyMember" m ON m."familyId" = f.id
+            WHERE f.name LIKE '%unrelate%' AND m."userId" = g."grantorUserId"
+          )`;
+      expect(wrong).toEqual([]);
     },
     TIMEOUT,
   );

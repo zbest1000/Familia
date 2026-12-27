@@ -290,17 +290,17 @@ model Family {
 
 /// Kept after someone leaves, so that they can still block people and be blocked.
 model FamilyMember {
-  id            String    @id @default(uuid())
-  familyId      String
-  family        Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  state         String // proposed | member | ended
+  id          String    @id @default(uuid())
+  familyId    String
+  family      Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state       String // proposed | member | ended
   /// The last time that they joined.
-  joinedAt      DateTime?
-  /// The first time, if they left and came back.
-  firstJoinedAt DateTime?
-  endedAt       DateTime?
+  joinedAt    DateTime?
+  endedAt     DateTime?
+  /// From before that, if they left and came back.
+  pastPeriods Unsupported("tsmultirange") @default(dbgenerated("'{}'::tsmultirange"))
 
   @@unique([familyId, userId])
   @@index([userId, state])
@@ -311,7 +311,7 @@ model FamilyLink {
   familyId       String
   family         Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
   tokenHash      String    @unique
-  /// For the creator, who can show the link again.
+  /// For the creator, who can show the link again. The context is "familyLink:" + tokenHash.
   tokenEncrypted String
   expiresAt      DateTime
   endedAt        DateTime?
@@ -321,6 +321,7 @@ model FamilyLink {
   @@index([familyId])
 }
 
+/// The last one of each person for each family.
 model FamilyJoinRequest {
   id        String     @id @default(uuid())
   familyId  String
@@ -335,11 +336,12 @@ model FamilyJoinRequest {
   expiresAt DateTime
   decidedAt DateTime?
 
-  @@index([familyId, state])
+  @@unique([familyId, userId])
+  @@index([linkId])
   @@index([userId, state])
 }
 
-/// The creator's offer to a member to take over the family.
+/// The creator's last offer to each member to take over the family.
 model FamilyHandover {
   id        String   @id @default(uuid())
   familyId  String
@@ -349,7 +351,7 @@ model FamilyHandover {
   state     String // offered | accepted | declined | ended
   createdAt DateTime @default(now())
 
-  @@index([familyId, state])
+  @@unique([familyId, toUserId])
   @@index([toUserId, state])
 }
 
