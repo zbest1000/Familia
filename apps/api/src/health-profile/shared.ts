@@ -23,17 +23,32 @@ export async function lockOwnProfile(tx: Tx, userId: string): Promise<string> {
   return id;
 }
 
+/** Nobody has a form open that was saved this many changes ago. */
+const MOST_DRAFTS = 200;
+
 /**
- * The only entry about any of this, and never which question it was: the audit trail is
- * permanent. An entry about a relative exists only if there was a cancer, so adding, changing
- * and deleting one look like any change of an answer.
+ * Notes that something changed: the only entry in the audit trail about any of this, and never
+ * which question it was, because the trail is permanent. An entry about a relative exists only
+ * if there was a cancer, so adding, changing and deleting one look like any change of an answer.
+ *
+ * It also remembers the number of the saved form, so that one sent again is known, also if its
+ * entry was deleted. Only entries about relatives have such forms. So every change adds a
+ * number, a random one if there is no form: neither a number nor how many there are says more
+ * than the trail.
  */
 export async function writeChange(
   audit: AuditService,
   tx: Tx,
   profileId: string,
   { userId, clientIp }: Meta,
+  draftId: string = randomUUID(),
 ): Promise<void> {
+  const data = { usedDrafts: [...(await draftsOf(tx, profileId)), draftId].slice(-MOST_DRAFTS) };
+  await tx.healthProfile.upsert({
+    where: { profileId },
+    update: data,
+    create: { ...data, profileId },
+  });
   await audit.write(
     {
       eventType: "record.updated",
@@ -51,16 +66,14 @@ export async function writeChange(
   );
 }
 
-/** Nobody has a form open that was saved this many changes ago. */
-const MOST_DRAFTS = 200;
-
-/**
- * The numbers of saved forms, so that one sent again is known, also if its entry was deleted.
- * Only entries about relatives have such forms, so a number alone would say that there was a
- * cancer. Every change of an answer therefore adds one too, at random.
- */
-export const withDraft = (used: string[] = [], draftId: string = randomUUID()): string[] =>
-  [...used, draftId].slice(-MOST_DRAFTS);
+/** The forms that were saved, and the random numbers among them. */
+export async function draftsOf(tx: Tx, profileId: string): Promise<string[]> {
+  const row = await tx.healthProfile.findUnique({
+    where: { profileId },
+    select: { usedDrafts: true },
+  });
+  return row?.usedDrafts ?? [];
+}
 
 type Age = FamilyHistoryInput["ageAtDiagnosis"];
 

@@ -2,9 +2,9 @@
 
 import { createHash } from "node:crypto";
 
-import { HealthAnswersInput, SENSITIVE_ANSWERS } from "@familia/domain";
+import { ImportedHealthAnswers, SENSITIVE_ANSWERS } from "@familia/domain";
 
-import { toTimestamp } from "./dates.js";
+import { toAnswerDate } from "./dates.js";
 import { DATA_ABSENT_REASON, DATA_ABSENT_REASON_CODES } from "./elements.js";
 import { REBUILD_REF, findLosses } from "./losses.js";
 import { reviewOthers } from "./strict.js";
@@ -27,8 +27,9 @@ export type ExportedKey = Exclude<AnswerKey, "sexAtBirth">;
 export type AnswerTo<K extends ExportedKey> = NonNullable<HealthAnswers[K]>;
 export type Answered<K extends ExportedKey> = Extract<AnswerTo<K>, { state: "answered" }>;
 
-/** One answer from a resource, or none. The date is null if the resource has no full one. */
-export type AnswerInput = { answers: HealthAnswersInput; at: string | null };
+/** One answer from a resource, or none. The date is null if the resource has none, and only a day if
+ * that is all it has. */
+export type AnswerInput = { answers: ImportedHealthAnswers; at: string | null };
 export type ImportedAnswer = Imported<AnswerInput>;
 
 type AnswerResource = Observation | QuestionnaireResponse | AllergyIntolerance;
@@ -105,8 +106,8 @@ type Reading = {
 export function importAnswer(reading: Reading): ImportedAnswer {
   const { resource, wrong, dateField, rebuild, harmless } = reading;
   const type = resource.resourceType;
-  const { success, data } = HealthAnswersInput.safeParse(reading.answers ?? {});
-  const input: AnswerInput = { answers: success ? data : {}, at: toTimestamp(reading.at) };
+  const { success, data } = ImportedHealthAnswers.safeParse(reading.answers ?? {});
+  const input: AnswerInput = { answers: success ? data : {}, at: toAnswerDate(reading.at) };
   const isRead = Object.keys(input.answers).length > 0;
   const losses: MappingLoss[] = findLosses(resource, isRead ? rebuild(input, REBUILD_REF) : {});
   if (isRead) {

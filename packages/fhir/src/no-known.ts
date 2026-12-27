@@ -2,7 +2,7 @@
 // its own, and not an empty list.
 
 import { answerId, importAnswer, isPatient, sensitivityOf } from "./answers.js";
-import { fromTimestamp } from "./dates.js";
+import { fromAnswerDate } from "./dates.js";
 import { saysNoAllergy } from "./doubt.js";
 import {
   SNOMED,
@@ -89,7 +89,7 @@ function build({ at }: Pick<AnswerInput, "at">, ref: PatientRef): AllergyIntoler
     },
     patient,
     asserter: patient,
-    recordedDate: at ? fromTimestamp(at) : undefined,
+    recordedDate: at ? fromAnswerDate(at) : undefined,
     _recordedDate: at ? undefined : unknownValue(),
   });
 }

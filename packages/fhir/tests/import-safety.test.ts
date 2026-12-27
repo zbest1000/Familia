@@ -347,8 +347,14 @@ describe("statuses in ordinary records", () => {
 
   it("need no review for a version, or for text that repeats the code", () => {
     expect(withStatus({ coding: [{ ...active, version: "4.0.1" }], text: "ACTIVE" })).toEqual([]);
+  });
+
+  it("need a review for words in another language, which nothing here can read", () => {
     const coding = [{ ...active, display: "Aktiv" }];
-    expect(withStatus({ coding, text: "Aktiv" })).toEqual([]);
+    expect(withStatus({ coding, text: "Aktiv" })).toEqual([
+      "Condition.clinicalStatus.coding[0].display",
+      "Condition.clinicalStatus.text",
+    ]);
   });
 
   it("need a review when the text says something else", () => {
@@ -490,7 +496,7 @@ describe("a status whose words name another status", () => {
   it.each(same)(
     "$type $field $code needs none beside its own words",
     ({ type, field, system, code, display }) => {
-      for (const words of [display, code, display.toUpperCase(), "Übersetzt"]) {
+      for (const words of [display, code, display.toUpperCase()]) {
         const coding = [{ system, code, display: words }];
         expect(reviews(type, field, { coding })).toEqual([]);
         expect(reviews(type, field, { coding, text: words })).toEqual([]);

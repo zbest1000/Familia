@@ -55,6 +55,18 @@ export function toTimestamp(value: string | undefined): string | null {
   return value && isInstant(value) ? value : null;
 }
 
+/** When an answer was given, exactly as written. From elsewhere it can be only a day. */
+export function fromAnswerDate(value: string): string {
+  if (toAnswerDate(value) !== value) throw new RangeError("neither a timestamp nor a day");
+  return value;
+}
+
+/** Null for a month or year: a height or weight in US Core needs at least a day. */
+export function toAnswerDate(value: string | undefined): string | null {
+  if (toTimestamp(value)) return toTimestamp(value);
+  return value && isPartialDateValue(value, "day") ? value : null;
+}
+
 /**
  * A visit time known only to the year, month or day is stored as midnight UTC
  * on the first day of it. Anything else is refused: reading it in another time

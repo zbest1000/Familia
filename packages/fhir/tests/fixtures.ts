@@ -158,6 +158,17 @@ export const EVERY_ANSWER: HealthAnswers[] = [
       stopped: { value, precision: (["year", "month", "day"] as const)[i] ?? "day" },
     }),
   })),
+  // From an import: more decimals than anyone can type, and a day without a time.
+  { heightCm: { ...measured(111.506, { value: 111.506, unit: "cm" as const }), at: "1999-07-02" } },
+  {
+    weightKg: {
+      ...measured(70.123456, { value: 70.123456, unit: "kg" as const }),
+      at: "1999-07-02",
+    },
+  },
+  { smoking: { ...said({ status: "never" as const }), at: "1999-07-02" } },
+  { noAllergies: { ...said(true as const), at: "1999-07-02" } },
+  { noConditions: { ...said(true as const), at: "1999-07-02" } },
   { hadCancer: said({ had: false }) },
   { hadCancer: said({ had: true }) },
   { hadCancer: said({ had: true, which: ["Skin", TRICKY_NAME] }) },
