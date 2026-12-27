@@ -129,9 +129,15 @@ test("a first try that arrives late does not undo the correction", async ({ page
   await button(page, "Save check-in").click();
   await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 
-  const headers = await fromPage(page);
-  const late = await page.request.post("/api/health/check-ins", { data: first, headers });
-  expect(late.status()).toBe(201);
+  const late = await page.evaluate(
+    async ([body, headers]) => {
+      const more = { "Content-Type": "application/json", ...headers };
+      const init = { method: "POST", headers: more, body };
+      return (await fetch("/api/health/check-ins", init)).status;
+    },
+    [JSON.stringify(first), await fromPage(page)] as const,
+  );
+  expect(late).toBe(201);
   expect(await checkInsOf(email)).toEqual(["Two"]);
 });
 
