@@ -35,6 +35,9 @@ type LineEnds = "kept" | "marked" | "space";
 const HAS_LINES = new Set(["notes"]);
 const lineEndsOf = (field: string): LineEnds => (HAS_LINES.has(field) ? "kept" : "marked");
 
+/** After one of these, a new line needs no semicolon. */
+const SIGNS = new Set([".", ",", ":", ";", "!", "?"]);
+
 /**
  * "Take 1" above "2 weeks" must not become "Take 1 2 weeks". So where there is only one line,
  * a semicolon says that another one began, unless there is such a sign already.
@@ -51,7 +54,7 @@ function inLines(text: string, ends: LineEnds): string {
   }
   return lines.filter(Boolean).reduce((all, line) => {
     if (all === "") return line;
-    return all + (ends === "space" || /[.,:;!?]$/.test(all) ? " " : "; ") + line;
+    return all + (ends === "space" || SIGNS.has(all.slice(-1)) ? " " : "; ") + line;
   }, "");
 }
 

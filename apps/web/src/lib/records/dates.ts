@@ -53,9 +53,12 @@ function partsOfClock(time: string): Pick<DateParts, "hour" | "minute" | "clock"
   };
 }
 
+/** One or two digits as a number. NaN for anything else, also for nothing. */
+const typedNumber = (text: string) => (/^\d{1,2}$/.test(text) ? Number(text) : NaN);
+
 /** What was typed as a whole number up to `most`, or null. */
 function numberIn(text: string, least: number, most: number): number | null {
-  const number = /^\d{1,2}$/.test(text) ? Number(text) : NaN;
+  const number = typedNumber(text);
   return number >= least && number <= most ? number : null;
 }
 

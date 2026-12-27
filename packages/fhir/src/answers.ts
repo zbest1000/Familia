@@ -36,12 +36,14 @@ type AnswerResource = Observation | QuestionnaireResponse | AllergyIntolerance;
 
 /**
  * An answer has no ID of its own. This one is the same in every export, so that a receiver can
- * tell a newer answer from another one. A name-based UUID (RFC 9562, version 5).
+ * tell a newer answer from another one. A UUID made from
+ * names. RFC 9562 has a version for that, 5, but it needs SHA-1. So this is version 8, whose
+ * content is up to us: the first 128 bits of a SHA-256, but for version and variant.
  */
 export function answerId(patientId: string, key: ExportedKey): string {
   const name = `${patientId.toLowerCase()}/${key}`;
-  const hash = createHash("sha1").update(OUR_NAMES).update(name).digest().subarray(0, 16);
-  hash.writeUInt8((hash.readUInt8(6) & 0x0f) | 0x50, 6);
+  const hash = createHash("sha256").update(OUR_NAMES).update(name).digest().subarray(0, 16);
+  hash.writeUInt8((hash.readUInt8(6) & 0x0f) | 0x80, 6);
   hash.writeUInt8((hash.readUInt8(8) & 0x3f) | 0x80, 8);
   return hash.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 }

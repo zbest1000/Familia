@@ -260,7 +260,8 @@ export function fromFhirObservation(source: Observation): ImportedAnswer {
       isFine: (path, value) => {
         const status = fromCode(SMOKING_FROM_CODE, codeIn(resource.valueCodeableConcept, SNOMED));
         // "Smokes daily" is kept as "smokes".
-        if (/^valueCodeableConcept\.coding\[\d+\]\.code$/.test(path)) {
+        const codings = resource.valueCodeableConcept?.coding ?? [];
+        if (codings.some((_, i) => path === `valueCodeableConcept.coding[${i}].code`)) {
           return fromCode(SMOKING_FROM_CODE, String(value)) === status;
         }
         const [, concept] = /^(\w+)\.coding\[\d+\]$/.exec(path) ?? [];

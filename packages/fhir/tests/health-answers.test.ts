@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { AnswerKey, FamilyCondition, NoValue, Relative } from "@familia/domain";
 import { describe, expect, it } from "vitest";
 
@@ -133,6 +135,21 @@ describe("the resources", () => {
     expect(exported({ smoking: { state: "answered", value: { status: "never" }, at } }).id).toBe(
       exported({ smoking: { state: "declined", at } }).id,
     );
+  });
+
+  it("makes the ID from SHA-256, and says so: a UUID of version 8", () => {
+    // Worked out here once more, so that a change of the rule can't pass unseen. It would
+    // give every answer that a receiver already has a new ID.
+    const hash = createHash("sha256")
+      .update(Buffer.from("7c1f0b0e4d0a4b6e9d3b5a2f8e6c1d47", "hex"))
+      .update(`${fx.PATIENT_ID.toLowerCase()}/smoking`)
+      .digest("hex");
+    const { id = "" } = exported({ smoking: { state: "unknown", at } });
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    const plain = id.replaceAll("-", "");
+    // All but the version and the variant.
+    const kept = (hex: string) => hex.slice(0, 12) + hex.slice(13, 16) + hex.slice(17, 32);
+    expect(kept(plain)).toBe(kept(hash));
   });
 });
 
