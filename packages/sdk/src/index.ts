@@ -195,6 +195,8 @@ export type AccountChanges = {
   preferredUnits?: User["preferredUnits"];
   sexAtBirth?: User["sexAtBirth"];
   genderIdentity?: string | null;
+  /** They would rather not say. It takes genderIdentity out, and a new one takes this back. */
+  genderDeclined?: boolean;
   timezone?: string;
 };
 
@@ -513,6 +515,8 @@ export class FamiliaClient {
     pain?: number;
     symptoms?: string[];
     freeText?: string;
+    /** A random UUID. Sending the same one again changes that check-in instead of adding one. */
+    draftId?: string;
   }): Promise<CheckIn> {
     return this.http.post("health/check-ins", { json: input }).json();
   }

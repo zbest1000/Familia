@@ -60,6 +60,7 @@ export const en = {
 
   // Home
   "nav.main": "Main",
+  "nav.skip": "Skip to content",
   "nav.home": "Home",
   "nav.records": "Records",
   "nav.add": "Add",
@@ -85,6 +86,19 @@ export const en = {
   "home.alertsOnPhone": "You can see your alerts on the website.",
   "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
   "home.checkInOnPhone": "You can do your check-in on the website.",
+
+  // About a form whose page was left while it was being saved. It is above every page, so it
+  // says nothing that they typed and nothing about their health.
+  "left.checkIn.failed": "We couldn't save your check-in. What you typed is still there.",
+  "left.checkIn.page": "Go to your check-in",
+  "left.profile.saved": "Your profile is saved.",
+  "left.profile.failed": "We couldn't save your profile. What you typed is still there.",
+  "left.profile.page": "Go to your profile",
+  "left.packet.ready": "Your PDF is ready.",
+  "left.packet.save": "Save the PDF",
+  "left.packet.failed": "We couldn't make your PDF. What you typed is still there.",
+  "left.packet.notYet": "Your PDF isn't made yet. We need to check that it's you first.",
+  "left.packet.page": "Go to the doctor packet",
 
   // Records: what there is
   "records.intro": "What you've written down and uploaded.",
@@ -129,6 +143,7 @@ export const en = {
   "profile.notAnswered": "Not answered",
   "profile.ratherNotSay": "I'd rather not say",
   "profile.gender": "Gender",
+  "profile.ratherNotSayGender": "I'd rather not say my gender",
   "profile.genderHint": "In your own words.",
   "profile.nothingChanged": "You haven't changed anything.",
   "profile.failed": "We couldn't save your profile. Try again in a moment.",
@@ -544,6 +559,7 @@ export const en = {
 
   // Family
   "family.intro": "The people you are connected with.",
+  "family.inbox": "Your inbox: alerts from your family",
   "family.connecting":
     "You see each other's name here and can send each other family alerts. Being connected shares no health records.",
   "family.empty": "No one here yet",

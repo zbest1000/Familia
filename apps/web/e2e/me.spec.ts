@@ -23,6 +23,7 @@ type Account = {
   preferredUnits: string;
   sexAtBirth: string | null;
   genderIdentity: string | null;
+  genderDeclined: boolean;
   consentRecords: { kind: string; withdrawnAt: string | null }[];
 };
 const account = async (email: string) => JSON.parse(await control("account", email)) as Account;
@@ -100,7 +101,7 @@ test("the profile shows what we have, and saves only what changed", async ({ pag
   await expect(page.getByLabel("Sex at birth").locator("option:checked")).toHaveText(
     "Not answered",
   );
-  await expect(page.getByLabel("Gender")).toHaveValue("");
+  await expect(page.getByLabel("Gender", { exact: true })).toHaveValue("");
 
   // Nothing to save is no request.
   await button(page, "Save").click();
@@ -132,11 +133,11 @@ test("a mistake is said at its field, and nothing is sent", async ({ page }) => 
     ["Date of birth", "1899-01-01", "Check your date of birth.", "1985-05-01"],
     ["Gender", "x".repeat(101), '"Gender" is too long.', ""],
   ] as const) {
-    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label, { exact: true }).fill(value);
     await button(page, "Save").click();
     await expect(main(page).getByRole("alert")).toContainText(message);
-    await expect(page.getByLabel(label)).toBeFocused();
-    await page.getByLabel(label).fill(right);
+    await expect(page.getByLabel(label, { exact: true })).toBeFocused();
+    await page.getByLabel(label, { exact: true }).fill(right);
   }
   expect(sent).toEqual([]);
 });
@@ -277,7 +278,7 @@ test("a new country brings its usual units, which can be changed", async ({ page
   expect(await account(email)).toMatchObject({ country: "FR", preferredUnits: "imperial" });
 });
 
-test("sex at birth and gender can be answered, and taken back", async ({ page }) => {
+test("sex at birth and gender: an answer, rather not say, and not answered", async ({ page }) => {
   const email = "profile-optional@example.com";
   await signUp(page, email);
   await openProfile(page);
@@ -285,24 +286,45 @@ test("sex at birth and gender can be answered, and taken back", async ({ page })
     page.getByText("We don't use these for anything yet. We only keep them and show them to you."),
   ).toBeVisible();
   const sex = page.getByLabel("Sex at birth");
-  const gender = page.getByLabel("Gender");
+  const gender = page.getByLabel("Gender", { exact: true });
+  const declined = page.getByRole("checkbox", { name: "I'd rather not say my gender" });
+  const answers = async () => {
+    const { sexAtBirth, genderIdentity, genderDeclined } = await account(email);
+    return [sexAtBirth, genderIdentity, genderDeclined];
+  };
+  /** Saves, and looks at what is there after loading the page again. */
+  const saved = async (sexSays: string, genderSays: string, isDeclined: boolean) => {
+    await save(page);
+    await page.reload();
+    await expect(sex.locator("option:checked")).toHaveText(sexSays);
+    await expect(gender).toHaveValue(genderSays);
+    await expect(declined).toBeChecked({ checked: isDeclined });
+    return answers();
+  };
+  await expect(sex.locator("option:checked")).toHaveText("Not answered");
+  await expect(declined).not.toBeChecked();
+  expect(await answers()).toEqual([null, null, false]);
+
+  // Also while nothing was answered before.
+  await sex.selectOption("I'd rather not say");
+  await declined.check();
+  expect(await saved("I'd rather not say", "", true)).toEqual(["prefer_not_to_say", null, true]);
+
+  // Typing is another answer.
   await sex.selectOption("Female");
   await gender.fill("Woman");
-  await save(page);
-  expect(await account(email)).toMatchObject({ sexAtBirth: "female", genderIdentity: "Woman" });
+  await expect(declined).not.toBeChecked();
+  expect(await saved("Female", "Woman", false)).toEqual(["female", "Woman", false]);
 
-  await page.reload();
-  await expect(sex).toHaveValue("female");
-  await expect(gender).toHaveValue("Woman");
-  await sex.selectOption("I'd rather not say");
-  await button(page, "I'd rather not say").click();
-  await expect(gender).toHaveValue("");
-  await expect(gender).toBeFocused();
-  await save(page);
-  expect(await account(email)).toMatchObject({ sexAtBirth: null, genderIdentity: null });
   await sex.selectOption("I don't know");
-  await save(page);
-  expect(await account(email)).toMatchObject({ sexAtBirth: "unknown" });
+  await declined.check();
+  await expect(gender).toHaveValue("");
+  expect(await saved("I don't know", "", true)).toEqual(["unknown", null, true]);
+
+  // And no answer again.
+  await sex.selectOption("Not answered");
+  await declined.uncheck();
+  expect(await saved("Not answered", "", false)).toEqual([null, null, false]);
 });
 
 test("what is typed in the profile stays too, and needs a connection", async ({
@@ -362,8 +384,9 @@ test("withdrawing says first what happens, and closes the health pages", async (
     .click();
 
   const open = async () => (await account(email)).consentRecords.filter((c) => !c.withdrawnAt);
-  // The words of the text that they agreed to.
-  expect(LEGAL.health_data.body).toContain(WITHDRAWING);
+  // The words of the text that they agreed to, from what happens on.
+  expect(LEGAL.health_data.body.some((text) => text.endsWith(` ${WITHDRAWING}`))).toBe(true);
+  expect(WITHDRAWING).toMatch(/^Your health pages then close/);
   await expect(page.getByText(WITHDRAWING)).toHaveCount(0);
   // Someone who taps everything twice has not said yes, nor no.
   await settled(page);

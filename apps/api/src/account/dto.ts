@@ -50,16 +50,23 @@ export const SetUpAccountDto = z.object({
 export type SetUpAccountDto = z.infer<typeof SetUpAccountDto>;
 
 /** Null takes an answer back. */
-export const ChangeAccountDto = z.object({
-  firstName: Name.optional(),
-  lastName: Name.nullable().optional(),
-  dateOfBirth: BirthDate.optional(),
-  country: CountryCode.optional(),
-  preferredUnits: User.shape.preferredUnits.unwrap().optional(),
-  sexAtBirth: SexAtBirth.nullable().optional(),
-  genderIdentity: visibleText(TEXT_LIMITS.genderIdentity).nullable().optional(),
-  timezone: TimeZone.optional(),
-});
+export const ChangeAccountDto = z
+  .object({
+    firstName: Name.optional(),
+    lastName: Name.nullable().optional(),
+    dateOfBirth: BirthDate.optional(),
+    country: CountryCode.optional(),
+    preferredUnits: User.shape.preferredUnits.unwrap().optional(),
+    sexAtBirth: SexAtBirth.nullable().optional(),
+    genderIdentity: visibleText(TEXT_LIMITS.genderIdentity).nullable().optional(),
+    /** They would rather not say. */
+    genderDeclined: z.boolean().optional(),
+    timezone: TimeZone.optional(),
+  })
+  .refine(
+    ({ genderIdentity, genderDeclined }) => !(genderIdentity && genderDeclined),
+    "a gender and rather not say exclude each other",
+  );
 export type ChangeAccountDto = z.infer<typeof ChangeAccountDto>;
 
 /** Not family_name_age: people agree to that when they create or join a family. */

@@ -9,7 +9,7 @@ import {
   secondStepProblem,
 } from "@familia/sdk";
 import { Heading, Text } from "@familia/ui-web";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { useRefocus } from "@/lib/refocus";
@@ -21,7 +21,7 @@ type Question = { method: FreshAuthMethod; answer: (confirmed: boolean) => void 
 /**
  * For actions that the API allows only shortly after the person proved who they
  * are. `withFreshAuth` runs one, and if the API refuses, asks for a code and runs
- * it again. It gives null if the person cancels, and throws other errors. Put
+ * it again. It gives null if the person cancels or leaves the page, and throws other errors. Put
  * `freshAuthDialog` anywhere in the page, and call `refocus` (lib/refocus) at the
  * end: the control that had the focus was disabled meanwhile.
  */
@@ -30,6 +30,17 @@ export function useFreshAuth(): {
   freshAuthDialog: ReactNode;
 } {
   const [question, setQuestion] = useState<Question | null>(null);
+  const here = useRef(false);
+  const cancel = useRef<(() => void) | null>(null);
+
+  // Nobody can answer once the page is gone, and the action must not wait for ever.
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      cancel.current?.();
+    };
+  }, []);
 
   const withFreshAuth = useCallback(async <T,>(action: () => Promise<T>) => {
     for (;;) {
@@ -38,7 +49,11 @@ export function useFreshAuth(): {
       } catch (err) {
         const method = await freshAuthMethod(err);
         if (!method) throw err;
-        const confirmed = await new Promise<boolean>((answer) => setQuestion({ method, answer }));
+        if (!here.current) return null;
+        const confirmed = await new Promise<boolean>((answer) => {
+          cancel.current = () => answer(false);
+          setQuestion({ method, answer });
+        });
         setQuestion(null);
         if (!confirmed) return null;
       }

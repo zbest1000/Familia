@@ -238,7 +238,9 @@ function TurnedOff({ busy, onSetUp }: { busy: boolean; onSetUp: () => Promise<vo
       <Text emphasis="secondary" className="text-sm">
         {t("en", "secondStep.need")}
       </Text>
-      <Heading level={3}>{t("en", "secondStep.lossTitle")}</Heading>
+      <Heading level={2} className="!text-xl">
+        {t("en", "secondStep.lossTitle")}
+      </Heading>
       <Text className="text-sm">{t("en", "secondStep.loss")}</Text>
       <Text className="text-sm">{t("en", "secondStep.othersOut")}</Text>
       <button type="button" disabled={busy} onClick={() => void onSetUp()} className={PRIMARY}>
@@ -317,13 +319,14 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
           {t("en", "secondStep.nothingYet")}
         </Text>
       )}
-      <Heading level={3} data-focus tabIndex={-1} className="mt-3 outline-none">
+      <Heading level={2} data-focus tabIndex={-1} className="!text-xl mt-3 outline-none">
         {t("en", "secondStep.scanTitle")}
       </Heading>
       <Text className="mt-2 text-sm">{t("en", "secondStep.scan")}</Text>
       <div className="mt-3">
         <QrCode text={setup.uri} label={t("en", "secondStep.qrLabel")} />
       </div>
+      {/* eslint-disable-next-line no-restricted-syntax -- an otpauth: address, for another app */}
       <a href={setup.uri} className="mt-3 inline-block py-1 text-sm underline">
         {t("en", "secondStep.openApp")}
       </a>
@@ -339,12 +342,12 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
         {copied}
       </Text>
 
-      <Heading level={3} className="mt-6">
+      <Heading level={2} className="!text-xl mt-6">
         {t("en", "secondStep.saveTitle")}
       </Heading>
       <SaveCodes codes={setup.recoveryCodes} saved={saved} onSaved={setSaved} />
 
-      <Heading level={3} className="mt-6">
+      <Heading level={2} className="!text-xl mt-6">
         {t("en", "secondStep.codeTitle")}
       </Heading>
       <Text className="mt-2 text-sm">{t("en", "secondStep.undoNote")}</Text>
@@ -421,7 +424,7 @@ function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
 
   return (
     <Card>
-      <Heading level={3} data-focus tabIndex={-1} className="outline-none">
+      <Heading level={2} data-focus tabIndex={-1} className="!text-xl outline-none">
         {t("en", "secondStep.codesTitle")}
       </Heading>
       {error === "secondStep.noAnswerCodes" ? null : (

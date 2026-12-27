@@ -11,6 +11,7 @@ import { MAIN_BUTTON, MAIN_LINK } from "@/lib/buttons";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
+import { useSaving } from "@/lib/saving";
 import { whyNotSaved } from "@/lib/why-failed";
 
 const SYMPTOM_CHIPS = [
@@ -103,7 +104,7 @@ export default function CheckInPage() {
   const [draft, setDraft, forget] = useDraft("check-in", EMPTY);
   const { physical, mental, energy, pain, symptoms, freeText } = draft;
   const set = (some: Partial<CheckIn>) => setDraft({ ...draft, ...some });
-  const [busy, setBusy] = useState(false);
+  const { busy, begin, end, draftId, isHere, tell } = useSaving("check-in");
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
@@ -132,7 +133,8 @@ export default function CheckInPage() {
     if (found) goToProblem(found);
     if (nothing || found) return;
     const opener = document.activeElement;
-    setBusy(true);
+    if (!begin()) return;
+    let saved = false;
     try {
       await api.submitCheckIn({
         physical,
@@ -141,13 +143,23 @@ export default function CheckInPage() {
         pain,
         symptoms,
         freeText: freeText.trim() || undefined,
+        draftId: draftId(),
       });
+      saved = true;
       forget();
-      setDone(true);
+      if (isHere()) setDone(true);
+      else tell({ text: t("en", "checkin.saved") });
     } catch (err) {
-      setError(whyNotSaved(err, t("en", "checkin.failed")));
+      if (isHere()) setError(whyNotSaved(err, t("en", "checkin.failed")));
+      else {
+        tell({
+          failed: true,
+          text: whyNotSaved(err, t("en", "left.checkIn.failed")),
+          page: { href: "/checkin", name: t("en", "left.checkIn.page") },
+        });
+      }
     } finally {
-      setBusy(false);
+      end(saved);
       refocus(opener);
     }
   }

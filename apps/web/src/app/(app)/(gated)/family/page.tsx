@@ -4,6 +4,7 @@ import { t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { isForbidden, type ProposedFamily } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode, type Ref } from "react";
 
 import { api } from "@/lib/api";
@@ -110,7 +111,9 @@ export default function FamilyPage() {
       {relationships.length === 0 ? (
         proposed.length === 0 && (
           <Card className="mt-6">
-            <Heading level={3}>{t("en", "family.empty")}</Heading>
+            <Heading level={2} className="!text-xl">
+              {t("en", "family.empty")}
+            </Heading>
           </Card>
         )
       ) : (
@@ -137,6 +140,12 @@ function Page({ ref, children }: { ref?: Ref<HTMLElement>; children: ReactNode }
   return (
     <main ref={ref} className="mx-auto max-w-3xl px-4 py-8">
       <Heading level={1}>{t("en", "nav.family")}</Heading>
+      <Text emphasis="secondary" className="mt-2">
+        {t("en", "family.intro")}
+      </Text>
+      <Link href="/inbox" className="mt-2 inline-flex min-h-11 items-center text-sm underline">
+        {t("en", "family.inbox")}
+      </Link>
       {children}
     </main>
   );

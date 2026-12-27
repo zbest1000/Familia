@@ -33,7 +33,7 @@ export const WAS_MEMBER_NOTE =
 
 /** What withdrawing does, in the words of the text that people agree to. Shown before it. */
 export const WITHDRAWING =
-  "You can withdraw this agreement in the app at any time. Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.";
+  "Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.";
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
@@ -65,7 +65,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "We use this, your email address and your time zone to sign you in, to email you about your account and your families, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date.",
       "When someone asks us to email a code, we keep the email address and their internet address for about a day, even if they don't get an account. This lets us count wrong codes.",
       "Your birth date and country tell us whether you can use the app, and your country which units are usual there. We don't use your sex at birth or gender for anything yet. We only keep them and show them to you.",
-      WITHDRAWING,
+      `You can withdraw this agreement in the app at any time. ${WITHDRAWING}`,
       "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.",
       "Before there were families, an invite could connect you with a relative. We keep who sent and accepted it, and what you both said about how you're related. The other person sees your name and can agree, as you can, to become a family of two. Until then, either of you can decline, or block the other.",
       "If one of you declines, blocks the other or withdraws, we delete what you said about each other, unless you share another family. We also delete it when you leave the last family that you share. We keep that the invite connected you.",

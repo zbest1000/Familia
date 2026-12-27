@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { NewTexts } from "@/lib/new-texts";
+import { NewsOfForms } from "@/lib/saving";
 import { useSession } from "@/lib/session";
 
 import type { CopyKey } from "@familia/copy";
@@ -80,7 +81,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col md:flex-row">
+    <div className="relative flex min-h-dvh flex-col md:flex-row">
+      <SkipLink />
       <nav
         aria-label={t("en", "nav.main")}
         className="sticky bottom-0 z-10 order-last border-t border-zinc-300 bg-white md:order-first md:top-0 md:h-dvh md:w-48 md:max-w-[35%] md:shrink-0 md:overflow-y-auto md:border-r md:border-t-0 [@media(max-height:26rem)_and_(max-width:767px)]:static"
@@ -93,9 +95,27 @@ export function AppFrame({ children }: { children: ReactNode }) {
       </nav>
       <div className="min-w-0 flex-1">
         <NewTexts user={user} />
+        <NewsOfForms />
         {children}
       </div>
     </div>
+  );
+}
+
+/** Out of sight until the keyboard reaches it, which is before anything else. */
+function SkipLink() {
+  return (
+    <a
+      href="#content"
+      onClick={(e) => {
+        // Not to the address, which would add a step to the Back button.
+        e.preventDefault();
+        findHeading()?.focus();
+      }}
+      className="absolute -top-[200vh] left-2 z-20 inline-flex min-h-11 items-center rounded-md border border-zinc-300 bg-white px-4 py-2 text-sm underline focus:top-2"
+    >
+      {t("en", "nav.skip")}
+    </a>
   );
 }
 
@@ -128,6 +148,13 @@ function PlaceLink({ place, pathname }: { place: Place; pathname: string }) {
   );
 }
 
+/** The title of the page, ready to get the focus. */
+function findHeading(): HTMLElement | null {
+  const heading = document.querySelector<HTMLElement>("main h1");
+  if (heading) heading.tabIndex = -1;
+  return heading;
+}
+
 /**
  * A link of this site changes the page without loading a new one, and the focus would stay
  * on a link that is gone. The heading gets it, so that the keyboard and a screen reader go
@@ -139,11 +166,8 @@ export function FocusNewPage() {
   useEffect(() => {
     if (before.current === pathname) return;
     before.current = pathname;
-    const heading = document.querySelector<HTMLElement>("main h1");
-    if (!heading) return;
-    heading.tabIndex = -1;
     // Next.js has scrolled already: to the top, or to where Back leads.
-    heading.focus({ preventScroll: true });
+    findHeading()?.focus({ preventScroll: true });
   }, [pathname]);
   return null;
 }
