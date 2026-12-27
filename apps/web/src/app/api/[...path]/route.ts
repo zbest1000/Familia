@@ -71,7 +71,7 @@ function refusal(req: NextRequest, path: string): Response | null {
   }
   // Browsers always say how long a body is.
   if (req.headers.has("transfer-encoding")) return fail(411, "length_required");
-  if (declaredBytes(req) > maxBodyBytes(upload)) return fail(413, "too_large");
+  if (declaredBytes(req) > maxBodyBytes(req.method, path)) return fail(413, "too_large");
   return null;
 }
 

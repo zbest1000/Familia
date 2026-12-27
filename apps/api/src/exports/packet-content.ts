@@ -7,7 +7,13 @@
 //   the same for other reasons too, and never which one it was.
 
 import { type CopyKey, t } from "@familia/copy";
-import { isAgainstNone, isDenied, PacketSection, SENSITIVE_ANSWERS } from "@familia/domain";
+import {
+  isAgainstNone,
+  isDenied,
+  PACKET_SECTION_OF as SECTION_OF,
+  PacketSection,
+  SENSITIVE_ANSWERS,
+} from "@familia/domain";
 
 import {
   basicsText,
@@ -22,9 +28,9 @@ import {
   smokingText,
   withoutValue,
 } from "./describe";
-import { type Dates, isOver } from "./packet-dates";
 import { asWritten, type Printer, type Say, toPrintable } from "./printable";
 
+import type { Dates } from "./packet-dates";
 import type {
   AnswerKey,
   FamilyHistoryEntry,
@@ -70,13 +76,6 @@ export type Content = {
   sections: Section[];
 };
 
-export const SECTION_OF: Record<RecordKind, PacketSection> = {
-  allergy: "allergies",
-  medication: "medications",
-  condition: "conditions",
-  immunization: "vaccines",
-  encounter: "visits",
-};
 export const RECORD_KINDS = Object.keys(SECTION_OF) as RecordKind[];
 
 const words = (key: CopyKey, vars?: Record<string, string | number>) => t("en", key, vars);
@@ -91,7 +90,7 @@ const isSensitive = ({ sensitivity }: { sensitivity: string }) => sensitivity !=
 
 /** Null if it has letters that the file can't show. Refusing would ask for another name. */
 export function printableName({ firstName, lastName }: Person): string | null {
-  const names = [firstName, lastName].map(toPrintable);
+  const names = [firstName, lastName].map((name) => toPrintable(name));
   // "[emoji]" is right in a note, and not in a name.
   const isRight = names.every(({ text, whole }) => whole && !text.includes(words("pdf.emoji")));
   return (isRight && names.flatMap(({ text }) => text || []).join(" ")) || null;
@@ -99,8 +98,13 @@ export function printableName({ firstName, lastName }: Person): string | null {
 
 // ─── Sensitive items ──────────────────────────────────────────────────────
 
-/** Another one after each new answer: nobody should print what they have not seen. */
+/** Another one after each change: nobody should print what they have not seen. */
+const recordId = ({ id, updatedAt }: { id: string; updatedAt: string }) => `${id}@${updatedAt}`;
 const answerId = (key: AnswerKey, { at }: { at: string }) => `${key}@${at}`;
+/** The same for all versions of it. */
+const withoutVersion = ({ kind, id }: PacketItemRef) => `${kind} ${idOf(id)}`;
+/** The ID of the record itself. */
+export const idOf = (id: string) => id.split("@")[0] ?? "";
 
 type SensitiveAnswer = { id: string; section: PacketSection | null; name: string; text: string[] };
 
@@ -149,11 +153,12 @@ export function sensitiveItems(stored: Stored, dates: Dates): PacketItem[] {
       .filter((record) => isSensitive(record) && canBePrinted(record))
       .sort((a, b) => compare(a.createdAt, b.createdAt) || compare(a.id, b.id))
       .map((record) => {
-        const about = describeRecord(kind, record, { say: asWritten, dates, withNotes: false });
-        const { name, details, marks } = about;
+        const about = describeRecord(kind, record, { say: asWritten, dates, withNotes: true });
+        const { name, details, marks, notes } = about;
         // eslint-disable-next-line security/detect-object-injection -- one of five names
         const section = SECTION_OF[kind];
-        return { kind, id: record.id, section, name, details: [...details, ...marks] };
+        const text = { name, details: [...details, ...marks], notes };
+        return { kind, id: recordId(record), section, ...text };
       });
   return [
     ...RECORD_KINDS.flatMap((kind) => describe(kind)),
@@ -161,6 +166,7 @@ export function sensitiveItems(stored: Stored, dates: Dates): PacketItem[] {
       kind: "answer" as const,
       ...item,
       details: text,
+      notes: "",
     })),
   ];
 }
@@ -172,10 +178,55 @@ export function missingChoices(stored: Stored, chosen: PacketItemRef[], dates: D
     RECORD_KINDS.map((kind) => {
       // eslint-disable-next-line security/detect-object-injection -- one of five names
       const records: Records[RecordKind][] = stored.records[kind] ?? [];
-      return [kind, new Set(records.filter(canBePrinted).map(({ id }) => id))];
+      return [kind, new Set(records.filter(canBePrinted).map(recordId))];
     }),
   );
   return chosen.filter(({ kind, id }) => !(kind === "answer" ? answers : ids.get(kind))?.has(id));
+}
+
+/** By kind only. Nobody has checked what they say. */
+export const uncheckedItems = ({ records }: Pick<Stored, "records">): PacketItemRef[] =>
+  RECORD_KINDS.flatMap((kind) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of five names
+    const all: Records[RecordKind][] = records[kind] ?? [];
+    return all
+      .filter((record) => isUnchecked(record) && !isMistake(record))
+      .map((record) => ({ kind, id: recordId(record) }));
+  });
+
+type Wish = { sections: PacketSection[]; chosen: PacketItemRef[]; dates: Dates };
+
+/**
+ * What isn't printed though its part is: sensitive and not chosen, or not checked. Something
+ * withdrawn as a mistake isn't missing.
+ */
+function leftOutOf(stored: Stored, { sections, chosen, dates }: Wish): PacketItemRef[] {
+  const isChosen = new Set(chosen.map(({ kind, id }) => `${kind} ${id}`));
+  const records = RECORD_KINDS.flatMap((kind) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of five names
+    const section = SECTION_OF[kind];
+    // eslint-disable-next-line security/detect-object-injection -- one of five names
+    const all: Records[RecordKind][] = stored.records[kind] ?? [];
+    return (sections.includes(section) ? all : [])
+      .filter((record) => !isMistake(record))
+      .map((record) => ({
+        ...{ kind, id: recordId(record) },
+        canBeChosen: isSensitive(record) && !isUnchecked(record),
+        isMissing: isSensitive(record) || isUnchecked(record),
+      }))
+      .filter((one) => one.isMissing && !(one.canBeChosen && isChosen.has(`${kind} ${one.id}`)));
+  });
+  const answers = sensitiveAnswers(stored, asWritten, dates)
+    .filter(({ section }) => section === null || sections.includes(section))
+    .map(({ id }) => ({ kind: "answer" as const, id }))
+    .filter(({ id }) => !isChosen.has(`answer ${id}`));
+  return [...records, ...answers];
+}
+
+/** Whether something would be missing that the person wasn't told of. Never say what. */
+export function isMoreLeftOut(stored: Stored, wish: Wish, told: PacketItemRef[]): boolean {
+  const known = new Set(told.map(withoutVersion));
+  return leftOutOf(stored, wish).some((item) => !known.has(withoutVersion(item)));
 }
 
 // ─── The packet ───────────────────────────────────────────────────────────
@@ -197,24 +248,25 @@ export function contentOf(
   const isChosen = new Set(chosen.map(({ kind, id }) => `${kind} ${id}`));
   const reasonPlace = { kind: "reason", id: null, sensitive: false } as const;
   const reason = printer.at(reasonPlace)(options.reason, "reason");
-  let isIncomplete = PacketSection.options.some((section) => !wanted.has(section));
+  const isIncomplete =
+    PacketSection.options.some((section) => !wanted.has(section)) ||
+    leftOutOf(stored, { sections, chosen, dates }).length > 0;
 
   const lists = <K extends RecordKind>(kind: K) => {
     // eslint-disable-next-line security/detect-object-injection -- one of five names
     const all = (stored.records[kind] ?? []) as Records[K][];
     const shown = all.filter(
       (record) =>
-        canBePrinted(record) && (!isSensitive(record) || isChosen.has(`${kind} ${record.id}`)),
+        canBePrinted(record) &&
+        (!isSensitive(record) || isChosen.has(`${kind} ${recordId(record)}`)),
     );
-    // Something withdrawn as a mistake is nothing to ask for.
-    if (shown.length < all.filter((record) => !isMistake(record)).length) isIncomplete = true;
     const describe = (records: Records[K][]) =>
       records.map((record) => {
         const say = printer.at({ kind, id: record.id, sensitive: isSensitive(record) });
         return describeRecord(kind, record, { say, dates, withNotes: wanted.has("notes") });
       });
-    const current = shown.filter((record) => isCurrent(kind, record, now));
-    const past = shown.filter((record) => !isCurrent(kind, record, now));
+    const current = shown.filter((record) => isCurrent(kind, record, dates, now));
+    const past = shown.filter((record) => !isCurrent(kind, record, dates, now));
     return {
       current: describe(sorted(kind, current, "current")),
       past: describe(sorted(kind, past, "past")),
@@ -250,9 +302,6 @@ export function contentOf(
   addList("medication", "noMedications");
   addList("condition", "noConditions");
 
-  for (const { id } of sensitiveAnswers(stored, asWritten, dates)) {
-    if (!isChosen.has(`answer ${id}`)) isIncomplete = true;
-  }
   const { hadCancer, riskGene } = answers;
   const answerPlace = printer.at({ kind: "answer", id: null, sensitive: true });
   if (hadCancer && isChosen.has(`answer ${answerId("hadCancer", hadCancer)}`)) {
@@ -429,12 +478,17 @@ function basicsSection({ person, answers }: Stored, printer: Printer, dates: Dat
 // ─── Order ────────────────────────────────────────────────────────────────
 
 /** A status that nobody stated counts as current, and is marked: a doctor can then ask. */
-function isCurrent(kind: RecordKind, record: Records[RecordKind], now: Date): boolean {
+function isCurrent(
+  kind: RecordKind,
+  record: Records[RecordKind],
+  dates: Dates,
+  now: Date,
+): boolean {
   const { status } = record;
   if (kind === "immunization") return status !== "not_done";
   if ("startTimePrecision" in record) {
     if (["planned", "unknown"].includes(status)) {
-      return !isOver(record.startTime, record.startTimePrecision, now);
+      return !dates.isOver(record.startTime, record.startTimePrecision, now);
     }
     return ["arrived", "triaged", "in_progress", "on_leave"].includes(status);
   }

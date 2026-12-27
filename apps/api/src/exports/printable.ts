@@ -29,17 +29,45 @@ const SCRIPTS =
 const EMOJI =
   /(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*)/gu;
 
-/** The text on one line, as the packet can show it, and whether it can show all of it. */
-export function toPrintable(value: string | null | undefined): { text: string; whole: boolean } {
+/** What becomes of the end of a line: it is kept, marked, or only a space. */
+type LineEnds = "kept" | "marked" | "space";
+/** Fields with several lines in their form. All others have one line in the packet. */
+const HAS_LINES = new Set(["notes"]);
+const lineEndsOf = (field: string): LineEnds => (HAS_LINES.has(field) ? "kept" : "marked");
+
+/**
+ * "Take 1" above "2 weeks" must not become "Take 1 2 weeks". So where there is only one line,
+ * a semicolon says that another one began, unless there is such a sign already.
+ */
+function inLines(text: string, ends: LineEnds): string {
+  const lines = text
+    .split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/)
+    .map((line) => line.replace(/[\p{White_Space}\p{Cc}]+/gu, " ").trim());
+  if (ends === "kept") {
+    return lines
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .replace(/^\n+|\n+$/g, "");
+  }
+  return lines.filter(Boolean).reduce((all, line) => {
+    if (all === "") return line;
+    return all + (ends === "space" || /[.,:;!?]$/.test(all) ? " " : "; ") + line;
+  }, "");
+}
+
+/** The text as the packet can show it, and whether it can show all of it. */
+export function toPrintable(
+  value: string | null | undefined,
+  ends: LineEnds = "space",
+): { text: string; whole: boolean } {
   const text = (value ?? "")
     .normalize("NFC")
     // As a word, because it can matter and must not vanish.
     .replace(EMOJI, (emoji) =>
       [...withoutInvisible(emoji)].every(canShow) ? emoji : ` ${t("en", "pdf.emoji")} `,
-    )
-    .replace(/[\p{White_Space}\p{Cc}]+/gu, " ");
-  const shown = withoutInvisible(text).trim();
-  return { text: shown, whole: [...new Set(shown)].every(canShow) };
+    );
+  const shown = inLines(withoutInvisible(text), ends);
+  return { text: shown, whole: [...new Set(shown)].every((one) => one === "\n" || canShow(one)) };
 }
 
 /** They have no shape of their own, such as a soft hyphen or a mark for direction. */
@@ -63,7 +91,7 @@ export class Printer {
   /** For one record, or whatever else `where` is. */
   at(where: Omit<UnprintablePlace, "field">): Say {
     return (value, field) => {
-      const { text, whole } = toPrintable(value);
+      const { text, whole } = toPrintable(value, lineEndsOf(field));
       if (!whole && NOT_IN_A_FORM.has(field)) return t("en", "pdf.cannotShow");
       const isKnown = this.places.some(
         (place) => place.kind === where.kind && place.id === where.id && place.field === field,
@@ -78,4 +106,4 @@ export class Printer {
 export type Say = (value: string | null | undefined, field: string) => string;
 
 /** For the person's own screen, which can show every letter. */
-export const asWritten: Say = (value) => (value ?? "").replace(/\s+/g, " ").trim();
+export const asWritten: Say = (value, field) => inLines(value ?? "", lineEndsOf(field));

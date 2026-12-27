@@ -910,12 +910,12 @@ export const en = {
   "packet.logged": "Each one you make is listed in your activity log.",
   "packet.fileName": "health-summary-{date}.pdf",
   "packet.choiceChanged":
-    "Something you chose has changed or isn't there any more, so no PDF was made. Look at the sensitive items again. Then make the PDF once more.",
+    "Something in your records changed after you opened this page, so no PDF was made. Look again at what is left out and at what you chose. Then make the PDF once more.",
   "packet.tooMany":
     "You've made many PDFs in a short time. Try again in {minutes} minutes. The last ones are in your downloads.",
   "packet.oneAtATime": "One PDF is being made already. Try again in a moment.",
   "packet.tooLarge":
-    "This is more than one PDF can hold. Leave out a part, such as your visits or your notes, and make another PDF for it.",
+    "This is more than one PDF can hold. Leave out a part, such as your visits, and make another PDF for it.",
   // Instead of a packet, when something has letters that the file can't show. It never says
   // what is written there, and of a sensitive record only its kind.
   "packet.unprintable":

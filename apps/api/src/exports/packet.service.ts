@@ -2,7 +2,7 @@
 // looks: packet-pdf.ts.
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { MOST_PACKET_RECORDS } from "@familia/domain";
+import { MOST_PACKET_RECORDS, PACKET_SECTION_OF } from "@familia/domain";
 import {
   ConflictException,
   HttpException,
@@ -29,14 +29,15 @@ import {
 import {
   type Content,
   contentOf,
-  isUnchecked,
+  idOf,
+  isMoreLeftOut,
   missingChoices,
   printableName,
   RECORD_KINDS,
   type RecordLists,
-  SECTION_OF,
   sensitiveItems,
   type Stored,
+  uncheckedItems,
 } from "./packet-content";
 import { datesFor } from "./packet-dates";
 import { drawPacket } from "./packet-pdf";
@@ -48,6 +49,8 @@ import type { z } from "zod";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
+/** Own cancer, genes, and that the person would rather not say about relatives. */
+const MOST_ANSWERS = 3;
 const HOUR_MS = 3_600_000;
 const MOST_IN_AN_HOUR = 30;
 /** Drawing one takes most of a processor, so a few at a time are as fast as many. */
@@ -81,10 +84,9 @@ export class PacketService {
         // Nothing else is needed here.
         where: { OR: [{ sensitivity: { not: "standard" } }, { source: "ocr_extracted_pending" }] },
       });
-      const records = Object.values(stored.records).flat();
       return {
         items: sensitiveItems(stored, dates),
-        uncheckedRecords: records.some(isUnchecked),
+        unchecked: uncheckedItems(stored),
         nameByHand: printableName(stored.person) === null,
       };
     });
@@ -102,7 +104,7 @@ export class PacketService {
   }
 
   private async contentFor(
-    { reason, sections, includeSensitive: chosen }: z.output<typeof PacketInput>,
+    { reason, sections, includeSensitive: chosen, leftOut }: z.output<typeof PacketInput>,
     { actorUserId: userId, clientIp }: ReqMeta,
   ): Promise<Content> {
     // All of it as it was at one moment: otherwise "no known allergies" could be read just
@@ -112,21 +114,27 @@ export class PacketService {
       await refuseTooMany(tx, userId);
       const wanted = new Set(sections);
       // eslint-disable-next-line security/detect-object-injection -- one of five names
-      const kinds = RECORD_KINDS.filter((kind) => wanted.has(SECTION_OF[kind]));
+      const kinds = RECORD_KINDS.filter((kind) => wanted.has(PACKET_SECTION_OF[kind]));
       const { stored, dates } = await this.load(tx, userId, { kinds });
-      if (Object.values(stored.records).flat().length > MOST_PACKET_RECORDS) {
+      const isTooMuch =
+        Object.values(stored.records).flat().length > MOST_PACKET_RECORDS ||
+        // Of which there can't be more than of records and answers.
+        Math.max(chosen.length, leftOut.length) > MOST_PACKET_RECORDS + MOST_ANSWERS;
+      if (isTooMuch) {
         throw new UnprocessableEntityException({ error: "packet_too_large" });
       }
 
       // Of a part that is left out, look only at what was chosen, to say if it is gone.
       const others = RECORD_KINDS.filter((kind) => !kinds.includes(kind));
-      const ids = chosen.map(({ id }) => id);
+      const ids = chosen.map(({ id }) => idOf(id));
       const rest =
         others.length > 0 && ids.length > 0
           ? await this.records(tx, userId, others, { id: { in: ids } })
           : {};
       const all = { ...stored, records: { ...stored.records, ...rest } };
-      if (missingChoices(all, chosen, dates).length > 0) {
+      const isGone = missingChoices(all, chosen, dates).length > 0;
+      // One answer for both: it doesn't say what has changed, only to look again.
+      if (isGone || isMoreLeftOut(stored, { sections, chosen, dates }, leftOut)) {
         throw new ConflictException({ error: "packet_choice_changed" });
       }
 

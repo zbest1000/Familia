@@ -45,21 +45,21 @@ export function datesFor(country: string | null, timezone: string | null) {
       const there = new Date(Date.parse(time) + offset * 60_000);
       return `${moment(there)} (${utc(offset)})`;
     },
+    /** Whether all of it is before today, where the person is. Something unknown is not. */
+    isOver(time: string | null, precision: VisitTimePrecision, now: Date): boolean {
+      if (time === null) return false;
+      if (precision === "time") return Date.parse(time) < now.getTime();
+      const today = new Date(now.getTime() + offsetIn(zone, now) * 60_000).toISOString();
+      // eslint-disable-next-line security/detect-object-injection -- one of three names
+      const length = LENGTH[precision];
+      return time.slice(0, length) < today.slice(0, length);
+    },
     /** With the time zone, because a doctor may read it in another one. */
     madeOn(now: Date): string {
       const name = zone === "UTC" ? "" : `${zone}, `;
       return `${momentHere(now)} (${name}${utc(offsetIn(zone, now))})`;
     },
   };
-}
-
-/** Whether all of it is before today. Something unknown is not. */
-export function isOver(time: string | null, precision: VisitTimePrecision, now: Date): boolean {
-  if (time === null) return false;
-  if (precision === "time") return Date.parse(time) < now.getTime();
-  // eslint-disable-next-line security/detect-object-injection -- one of three names
-  const length = LENGTH[precision];
-  return time.slice(0, length) < now.toISOString().slice(0, length);
 }
 
 /** The browser said it when they signed up, so it can be missing or unknown here. */

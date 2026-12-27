@@ -2,7 +2,11 @@
 export const textOfPdf = async (pdf: Buffer): Promise<string> => (await pagesOfPdf(pdf)).join(" ");
 
 /** The same, for each page. */
-export async function pagesOfPdf(pdf: Buffer): Promise<string[]> {
+export const pagesOfPdf = async (pdf: Buffer): Promise<string[]> =>
+  (await linesOfPdf(pdf)).map((page) => page.replace(/\s+/g, " ").trim());
+
+/** Each page with its lines as they stand below each other. */
+export async function linesOfPdf(pdf: Buffer): Promise<string[]> {
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const doc = await getDocument({
     data: new Uint8Array(pdf),
@@ -14,8 +18,10 @@ export async function pagesOfPdf(pdf: Buffer): Promise<string[]> {
     const pages: string[] = [];
     for (let i = 1; i <= doc.numPages; i++) {
       const { items } = await (await doc.getPage(i)).getTextContent();
-      const parts = items.map((item) => ("str" in item ? item.str + (item.hasEOL ? " " : "") : ""));
-      pages.push(parts.join("").replace(/\s+/g, " ").trim());
+      const parts = items.map((item) =>
+        "str" in item ? item.str + (item.hasEOL ? "\n" : "") : "",
+      );
+      pages.push(parts.join(""));
     }
     return pages;
   } finally {

@@ -5,6 +5,7 @@
 // Errors are recognised where they arise, right behind the parser. Never do that in
 // the exception filter: an error of our own can carry the same properties.
 
+import { MOST_PACKET_REQUEST_BYTES } from "@familia/domain";
 import {
   type CallHandler,
   type ExecutionContext,
@@ -17,6 +18,8 @@ import { FileInterceptor, type NestExpressApplication } from "@nestjs/platform-e
 import { refuseUnstorableText } from "./storable-text.pipe";
 
 import type { NextFunction, Request, Response } from "express";
+
+const PACKET_PATH = "/exports/doctor-packet";
 
 function refused(status: number): HttpException {
   if (status === 413) return new HttpException({ error: "too_large" }, 413);
@@ -33,6 +36,11 @@ export function readBodies(app: NestExpressApplication): void {
   app.use((req: Request, _res: Response, next: NextFunction) => {
     reading.add(req);
     next();
+  });
+  // This one names each item that was chosen. The parser after it leaves what is read alone.
+  app.useBodyParser("json", {
+    limit: MOST_PACKET_REQUEST_BYTES,
+    type: (req) => (req as Request).path === PACKET_PATH && Boolean((req as Request).is("json")),
   });
   app.useBodyParser("json");
   app.useBodyParser("urlencoded", { extended: true });

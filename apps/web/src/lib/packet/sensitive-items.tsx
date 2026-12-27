@@ -78,6 +78,7 @@ export function SensitiveItems({
             <li key={keyOf(item)}>
               <Item
                 item={item}
+                withNotes={!left.includes("notes")}
                 isOff={item.section !== null && left.includes(item.section)}
                 isChosen={chosen.includes(keyOf(item))}
                 onChange={(on) =>
@@ -108,12 +109,14 @@ export function SensitiveItems({
 }
 
 function Item({
-  item: { kind, name, details },
+  item: { kind, name, details, notes },
+  withNotes,
   isOff,
   isChosen,
   onChange,
 }: {
   item: PacketItem;
+  withNotes: boolean;
   isOff: boolean;
   isChosen: boolean;
   onChange: (on: boolean) => void;
@@ -134,9 +137,16 @@ function Item({
           {t("en", `packet.item.${kind}` as CopyKey)}: <strong>{name}</strong>
         </span>
       </label>
-      <Text id={id} emphasis="secondary" className="pl-8 text-sm [overflow-wrap:anywhere]">
-        {isOff ? t("en", "packet.sensitive.sectionOff") : details.join(" · ")}
-      </Text>
+      <div id={id} className="pl-8 text-sm [overflow-wrap:anywhere]">
+        <Text emphasis="secondary" className="text-sm">
+          {isOff ? t("en", "packet.sensitive.sectionOff") : details.join(" · ")}
+        </Text>
+        {notes && withNotes && !isOff ? (
+          <Text emphasis="secondary" className="whitespace-pre-line text-sm">
+            {t("en", "pdf.labelled", { label: t("en", "pdf.field.notes"), value: notes })}
+          </Text>
+        ) : null}
+      </div>
     </div>
   );
 }

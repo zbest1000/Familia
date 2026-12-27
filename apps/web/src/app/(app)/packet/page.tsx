@@ -1,7 +1,13 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { type PacketChoices, PacketSection, TEXT_LIMITS } from "@familia/domain";
+import {
+  PACKET_SECTION_OF,
+  type PacketChoices,
+  type PacketItemRef,
+  PacketSection,
+  TEXT_LIMITS,
+} from "@familia/domain";
 import { type PacketProblem, packetProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -20,6 +26,8 @@ import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
 import { useSession } from "@/lib/session";
 import { whyNotSaved } from "@/lib/why-failed";
+
+const refOf = ({ kind, id }: PacketItemRef): PacketItemRef => ({ kind, id });
 
 /** What goes into the PDF is what is not in `left`. Nothing sensitive is chosen beforehand. */
 const EMPTY = { reason: "", left: [] as PacketSection[], chosen: [] as string[] };
@@ -55,9 +63,10 @@ export default function PacketPage() {
   useEffect(() => void load(), [load]);
 
   const items = choices?.items ?? [];
+  const unchecked = choices?.unchecked ?? [];
+  const isWanted = (section: PacketSection | null) => !section || !left.includes(section);
   const included = items.filter((item) => isPrinted(item, { left, chosen }));
-  const isIncomplete =
-    left.length > 0 || included.length < items.length || choices?.uncheckedRecords === true;
+  const isIncomplete = left.length > 0 || included.length < items.length || unchecked.length > 0;
 
   async function onGenerate(e: FormEvent) {
     e.preventDefault();
@@ -79,7 +88,14 @@ export default function PacketPage() {
         api.generateDoctorPacket({
           ...(reason.trim() && { reason: reason.trim() }),
           sections: PacketSection.options.filter((section) => !left.includes(section)),
-          includeSensitive: included.map(({ kind, id }) => ({ kind, id })),
+          includeSensitive: included.map(refOf),
+          // All that this page says is missing. If there is more by now, no PDF is made.
+          leftOut: [
+            ...items.filter((item) => !included.includes(item) && isWanted(item.section)),
+            ...unchecked.filter(
+              ({ kind }) => kind !== "answer" && isWanted(PACKET_SECTION_OF[kind]),
+            ),
+          ].map(refOf),
         }),
       );
       if (!packet) {
@@ -158,7 +174,7 @@ export default function PacketPage() {
             )}
           </fieldset>
 
-          {choices?.uncheckedRecords ? (
+          {unchecked.length > 0 ? (
             <Text className="text-sm">{t("en", "packet.unchecked")}</Text>
           ) : null}
           {choices?.nameByHand ? (

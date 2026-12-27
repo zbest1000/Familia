@@ -21,6 +21,7 @@ describe("packetProblem", () => {
     ],
     [409, { error: "packet_choice_changed" }, { is: "choiceChanged" }],
     [422, { error: "packet_too_large" }, { is: "tooLarge" }],
+    [413, { error: "too_large" }, { is: "tooLarge" }],
     [429, { error: "too_many_packets" }, { is: "tooMany", seconds: 120 }],
     [429, { message: "ThrottlerException" }, null],
     [500, { error: "internal_error" }, null],

@@ -36,7 +36,17 @@ async function secretive(page: Page, email: string): Promise<string[]> {
   return ids;
 }
 
-type Sent = { reason?: string; sections: string[]; includeSensitive: object[] };
+type Sent = {
+  reason?: string;
+  sections: string[];
+  includeSensitive: object[];
+  leftOut: object[];
+};
+/** The API adds a version, so that a record that was changed has to be chosen again. */
+const ref = (kind: string, id: string | undefined) => ({
+  kind,
+  id: expect.stringMatching(new RegExp(`^${id}@`)) as unknown as string,
+});
 
 /** What is sent for the PDF. Playwright can't read the body that ky sends. */
 async function sentBy(page: Page, act: () => Promise<void>): Promise<Sent> {
@@ -79,6 +89,7 @@ test("has every part to begin with, and says what the PDF never has", async ({ p
     reason: "Heart",
     sections: PacketSection.options,
     includeSensitive: [],
+    leftOut: [],
   });
   await expect(page.getByRole("status")).toHaveText(en["packet.made"]);
   await expect(page.getByRole("status")).toBeFocused();
@@ -102,7 +113,7 @@ test("has the names of sensitive items only in the list that the person opens", 
   page,
 }) => {
   const email = "packet-sensitive@example.com";
-  const [allergy, zebrosis] = await secretive(page, email);
+  const [allergy, zebrosis, zyzebritis] = await secretive(page, email);
   // Not even hidden in the page.
   expect(await page.content()).not.toMatch(/zebr/i);
   await expect(page.getByText("3 sensitive items are left out.", { exact: false })).toBeVisible();
@@ -135,10 +146,9 @@ test("has the names of sensitive items only in the list that the person opens", 
   await part(page, "Allergies").check();
   await expect(item(page, "Zebrapenicillin")).toBeChecked();
 
-  expect((await make(page)).includeSensitive).toEqual([
-    { kind: "allergy", id: allergy },
-    { kind: "condition", id: zebrosis },
-  ]);
+  const sent = await make(page);
+  expect(sent.includeSensitive).toEqual([ref("allergy", allergy), ref("condition", zebrosis)]);
+  expect(sent.leftOut).toEqual([ref("condition", zyzebritis)]);
   await expect(page.getByRole("status")).toHaveText(en["packet.madeIncomplete"]);
   // For the next one, they choose again.
   await expect(item(page, "Zebrapenicillin")).not.toBeChecked();
@@ -177,6 +187,72 @@ test("makes no PDF if a chosen item is gone, and shows what there is now", async
   await expect(item(page, "Zebrosis")).toHaveCount(0);
   await expect(item(page, "Zyzebritis")).toBeChecked();
   expect((await make(page)).includeSensitive).toHaveLength(1);
+});
+
+test("makes no PDF that lacks something the page hasn't told of", async ({ page }) => {
+  const email = "packet-meanwhile@example.com";
+  await signUp(page, email);
+  await add(email, "condition", { name: "Zebrosis", sensitivity: "sensitive" });
+  await page.goto("/packet");
+  await button(page, "Show them and choose").click();
+  await item(page, "Zebrosis").check();
+
+  // As from another tab: an allergy becomes sensitive.
+  const fields = { allergen: "Zebrapenicillin", sensitivity: "sensitive" };
+  const allergy = await add(email, "allergy", fields);
+  await button(page, "Generate PDF").click();
+  await expect(alert(page)).toHaveText(en["packet.choiceChanged"]);
+  await expect(button(page, "Generate PDF")).toBeFocused();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByText(en["packet.sensitive.leftOut.one"])).toBeVisible();
+  await expect(page.getByText(en["packet.sensitive.allergyLeftOut"])).toBeVisible();
+  // What they chose is still chosen, and the new one is not.
+  await expect(item(page, "Zebrosis")).toBeChecked();
+  await expect(item(page, "Zebrapenicillin")).not.toBeChecked();
+
+  // Then one arrives that nobody has checked.
+  const read = { allergen: "Zebranut", source: "ocr_extracted_pending" };
+  const unchecked = await add(email, "allergy", read);
+  await button(page, "Generate PDF").click();
+  await expect(page.getByText(en["packet.unchecked"])).toBeVisible();
+  await expect(alert(page)).toHaveText(en["packet.choiceChanged"]);
+  await expect(main(page)).not.toContainText("Zebranut");
+
+  expect((await make(page)).leftOut).toEqual([ref("allergy", allergy), ref("allergy", unchecked)]);
+  await expect(page.getByRole("status")).toHaveText(en["packet.madeIncomplete"]);
+});
+
+test("shows the notes of a sensitive item if they will be printed", async ({ page }) => {
+  const email = "packet-notes@example.com";
+  await signUp(page, email);
+  const fields = { name: "Zebrosis", notes: "Found in May.\nGone in June." };
+  await add(email, "condition", { ...fields, sensitivity: "sensitive" });
+  await page.goto("/packet");
+  await button(page, "Show them and choose").click();
+  const notes = main(page).getByText("Notes: Found in May.");
+  await expect(notes).toBeVisible();
+  expect(await notes.evaluate((el) => (el as HTMLElement).innerText)).toContain("May.\nGone");
+  await expect(item(page, "Zebrosis")).toHaveAccessibleDescription(/Gone in June/);
+  await part(page, en["packet.section.notes"]).uncheck();
+  await expect(notes).toHaveCount(0);
+});
+
+test("has room for the most that can be chosen, and a text for more", async ({ page }) => {
+  await signUp(page, "packet-most@example.com");
+  await page.goto("/packet");
+  const headers = { ...(await fromPage(page)), Origin: new URL(page.url()).origin };
+  const id = "00000000-0000-4000-8000-000000000000@2026-01-01T00:00:00.000Z";
+  const ask = (count: number) => {
+    const leftOut = Array.from({ length: count }, () => ({ kind: "immunization", id }));
+    return page.request.post("/api/exports/doctor-packet", { headers, data: { leftOut } });
+  };
+  expect((await ask(2_000)).status()).toBe(201);
+  expect((await ask(4_000)).status()).toBe(413);
+  await page.route(PACKET, (route) =>
+    route.fulfill({ status: 413, contentType: "text/html", body: "<h1>413</h1>" }),
+  );
+  await button(page, "Generate PDF").click();
+  await expect(alert(page)).toHaveText(en["packet.tooLarge"]);
 });
 
 test("says where the letters are that the PDF can't show, and never a sensitive name", async ({

@@ -952,12 +952,15 @@ export class FamiliaClient {
     return this.http.post(`family/alerts/${id}/ack`, { json: {} }).json();
   }
 
-  /** What to choose for a doctor packet: the sensitive items, with their names. */
+  /** For a doctor packet: the sensitive items to choose from, and what is left out anyway. */
   async getPacketChoices(): Promise<PacketChoices> {
     return this.http.get("exports/doctor-packet/sensitive").json();
   }
 
-  /** A PDF. It has no sensitive item that isn't in `includeSensitive`. See `packetProblem`. */
+  /**
+   * A PDF. It has no sensitive item that isn't in `includeSensitive`. `leftOut` is all that the
+   * person was told is missing. See `packetProblem`.
+   */
   async generateDoctorPacket(input: PacketInput = {}): Promise<Blob> {
     const timeout = PACKET_TIMEOUT_MS;
     return this.http.post("exports/doctor-packet", { json: input, timeout }).blob();
@@ -1146,13 +1149,18 @@ const TOO_MANY_PACKETS = "too_many_packets";
 export type PacketProblem =
   /** It can't show some letters, and these are the places. Never what is written there. */
   | { is: "unprintable"; places: UnprintablePlace[] }
-  /** A chosen item is gone or has another ID now. Load the choices again. */
+  /**
+   * A chosen item has changed or is gone, or something would be left out that isn't in the
+   * `leftOut` of the request. Load the choices again, and let the person decide again.
+   */
   | { is: "choiceChanged" }
   | { is: "tooLarge" }
   | { is: "tooMany"; seconds: number };
 
 export async function packetProblem(err: unknown): Promise<PacketProblem | null> {
   if (!(err instanceof HTTPError)) return null;
+  // From the API, or from a server in front of it, which has its own words for it.
+  if (err.response.status === 413) return { is: "tooLarge" };
   const body = await errorBody(err.response);
   switch (body?.error) {
     case "packet_unprintable_text":

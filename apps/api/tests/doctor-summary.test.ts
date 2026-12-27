@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
-import { factsOfPdf, pagesOfPdf, textOfPdf } from "./support/pdf";
+import { factsOfPdf, linesOfPdf, pagesOfPdf, textOfPdf } from "./support/pdf";
 import { importRecord, type Kind, KINDS, sender, type TestUser } from "./support/records";
 
 import type { PacketChoices, PacketInput } from "@familia/domain";
@@ -55,9 +55,16 @@ const imported = (user: TestUser, name: Kind["kind"], fields: object) =>
 const answer = (user: TestUser, answers: object) =>
   send(user, "patch", "/health-profile", { answers }).expect(200);
 
-const make = (user: TestUser, body: PacketInput = {}) => send(user, "post", PATH, body);
+/** As a client that shows the person all that will be left out, right before. */
+async function make(user: TestUser, body: PacketInput = {}, status = 201) {
+  return send(user, "post", PATH, { leftOut: await told(user), ...body }).expect(status);
+}
+const told = async (user: TestUser) => {
+  const { items, unchecked } = await choices(user);
+  return [...items, ...unchecked].map(({ kind, id }) => ({ kind, id }));
+};
 const file = async (user: TestUser, body: PacketInput = {}) =>
-  (await make(user, body).expect(201)).body as Buffer;
+  (await make(user, body)).body as Buffer;
 const read = async (user: TestUser, body: PacketInput = {}) => textOfPdf(await file(user, body));
 const without = (...left: PacketSection[]) =>
   PacketSection.options.filter((section) => !left.includes(section));
@@ -140,7 +147,7 @@ describe("allergies", () => {
       await owner.allergy.deleteMany({ where: { userId: user.userId } });
       await answer(user, { noAllergies: YES });
       const [text] = await Promise.all([
-        read(user),
+        send(user, "post", PATH).then(({ body }) => textOfPdf(body as Buffer)),
         add(user, "allergy", { allergen: "Latex", allergyType: "other" }),
       ]);
       const says = [/No known allergies/.test(text), /Latex/.test(text)];
@@ -265,6 +272,29 @@ describe("the other sections", () => {
     expect(text).toContain("Testol Dose: 5 mg · Prescribed by: Dr Ortega said by the patient");
     expect(text).toContain("Clinician: Dr Weiß · Clinic or hospital: Hill Clinic");
     expect(text).not.toMatch(/names? of other/i);
+  });
+
+  it("have a visit of today where today is the patient's day", async () => {
+    const user = await person();
+    const now = new Date();
+    // At any hour, one of these places has another day than UTC.
+    const isLate = now.getUTCHours() >= 12;
+    const timezone = isLate ? "Pacific/Kiritimati" : "Etc/GMT+12";
+    const day = (add: number) =>
+      new Date(now.getTime() + add * 86_400_000).toISOString().slice(0, 10);
+    const [today, before] = isLate ? [day(1), day(0)] : [day(-1), day(-2)];
+    await owner.user.update({ where: { id: user.userId }, data: { timezone } });
+    const visit = async (date: string, reason: string) =>
+      add(user, "encounter", {
+        ...{ status: "planned", startTime: `${date}T00:00:00.000Z` },
+        ...{ startTimePrecision: "day", reason },
+      });
+    await visit(today, "Knee");
+    await visit(before, "Hip");
+    const text = await read(user);
+    const past = text.indexOf("Past visits");
+    expect(text.indexOf("Knee")).toBeLessThan(past);
+    expect(text.indexOf("Hip")).toBeGreaterThan(past);
   });
 
   it("say what the patient said instead of a list", async () => {
@@ -405,7 +435,7 @@ describe("where a record comes from", () => {
 
   it("is a document that nobody checked: it is left out, and both are told", async () => {
     const user = await person();
-    expect((await choices(user)).uncheckedRecords).toBe(false);
+    expect((await choices(user)).unchecked).toEqual([]);
     const pending = { source: "ocr_extracted_pending" };
     await imported(user, "medication", { name: "Unchecked", ...pending });
     await imported(user, "allergy", {
@@ -415,7 +445,13 @@ describe("where a record comes from", () => {
     expect(text).not.toContain("Unchecked");
     expect(text).toContain(INCOMPLETE);
     expect(text).toContain("Allergies: not recorded");
-    expect(await choices(user)).toMatchObject({ uncheckedRecords: true, items: [] });
+    const { items, unchecked } = await choices(user);
+    expect(items).toEqual([]);
+    // Only of which kind they are. Nobody has checked what they say.
+    expect(unchecked.map((one) => [one.kind, Object.keys(one)])).toEqual([
+      ["allergy", ["kind", "id"]],
+      ["medication", ["kind", "id"]],
+    ]);
   });
 });
 
@@ -483,7 +519,7 @@ describe("sensitive items", () => {
         expect(text).toContain("Prescribed by: Dr Zebra");
         expect(text).toContain("Clinician: Dr Zebra");
       } else {
-        const { body, text } = await make(user, { includeSensitive }).expect(422);
+        const { body, text } = await make(user, { includeSensitive }, 422);
         expect(body.places).toEqual([
           { kind: "medication", id: medication, field: "prescriber", sensitive: true },
           { kind: "encounter", id: encounter, field: "providerName", sensitive: true },
@@ -597,24 +633,91 @@ describe("sensitive items", () => {
     ] as const;
     const before = await owner.auditEntry.count({ where: { eventType: "export.generated" } });
     for (const one of wrong) {
-      const res = await make(user, { includeSensitive: [...own, one] }).expect(409);
+      const res = await make(user, { includeSensitive: [...own, one] }, 409);
       expect(res.body).toEqual({ error: "packet_choice_changed" });
     }
     expect(await owner.auditEntry.count({ where: { eventType: "export.generated" } })).toBe(before);
   });
 
-  it("are left out if they became sensitive after the person chose", async () => {
+  it("have to be chosen again after a change, and an ordinary one needs no choice", async () => {
     const user = await person();
-    const id = await add(user, "medication", { name: "Laterol" });
-    expect((await choices(user)).items).toEqual([]);
-    await send(user, "patch", `/health/medications/${id}`, { sensitivity: "sensitive" });
-    const text = await read(user, { includeSensitive: [] });
-    expect(text).not.toContain("Laterol");
-    expect(text).toContain(INCOMPLETE);
-    // The other way round it is an ordinary one.
-    const includeSensitive = await chosen(user);
-    await send(user, "patch", `/health/medications/${id}`, { sensitivity: "standard" });
-    expect(await read(user, { includeSensitive })).toContain("Laterol");
+    const fields = { name: "Laterol", notes: "First note", sensitivity: "sensitive" };
+    const id = await add(user, "medication", fields);
+    const path = `/health/medications/${id}`;
+    const seen = await chosen(user);
+    expect(await read(user, { includeSensitive: seen })).toContain("Notes: First note");
+    await send(user, "patch", path, { notes: "Another note" }).expect(200);
+    const res = await make(user, { includeSensitive: seen }, 409);
+    expect(res.body).toEqual({ error: "packet_choice_changed" });
+    const again = await chosen(user);
+    expect(again).not.toEqual(seen);
+    expect(await read(user, { includeSensitive: again })).toContain("Notes: Another note");
+    await send(user, "patch", path, { sensitivity: "standard" }).expect(200);
+    expect(await read(user)).toContain("Laterol");
+  });
+
+  it("are offered with their notes, line by line, because those are printed too", async () => {
+    const user = await person();
+    const notes = "Penicillin was fine.\nIbuprofen was not.";
+    await add(user, "condition", { name: "Testitis", notes, sensitivity: "sensitive" });
+    expect((await choices(user)).items).toMatchObject([{ name: "Testitis", notes }]);
+  });
+});
+
+describe("what the person was not told", () => {
+  const changed = { error: "packet_choice_changed" };
+  const sensitive = { sensitivity: "sensitive" };
+  const unchecked = { source: "ocr_extracted_pending" };
+
+  it("stops the PDF, whatever came in between, and nothing says what it was", async () => {
+    const cases: [string, (user: TestUser, milk: string) => Promise<unknown>][] = [
+      [
+        "marked",
+        (user, milk) => send(user, "patch", `/health/allergies/${milk}`, sensitive).expect(200),
+      ],
+      [
+        "added",
+        (user) => add(user, "allergy", { allergen: "Zebra", allergyType: "food", ...sensitive }),
+      ],
+      ["unchecked", (user) => imported(user, "allergy", { allergen: "Zebra", ...unchecked })],
+      ["answered", (user) => answer(user, { hadCancer: { state: "declined" } })],
+    ];
+    for (const [name, change] of cases) {
+      const user = await person();
+      const milk = await add(user, "allergy", { allergen: "Milk", allergyType: "food" });
+      // Something they do know of makes no difference.
+      await add(user, "condition", { name: "Known", ...sensitive });
+      const leftOut = await told(user);
+      await make(user, { leftOut });
+      await change(user, milk);
+      const made = { eventType: "export.generated", targetUserId: user.userId };
+      const res = await make(user, { leftOut }, 409);
+      expect(res.body, name).toEqual(changed);
+      expect(await owner.auditEntry.count({ where: made })).toBe(1);
+      // Told of it, they can go on.
+      expect(await read(user)).toContain(INCOMPLETE);
+    }
+  });
+
+  it("is everything, for a client that says nothing", async () => {
+    const user = await person();
+    await send(user, "post", PATH).expect(201);
+    await add(user, "condition", { name: "Zebra", ...sensitive });
+    expect((await send(user, "post", PATH).expect(409)).body).toEqual(changed);
+  });
+
+  it("matters only if it would be left out, and in a part that is wanted", async () => {
+    const user = await person();
+    const id = await add(user, "condition", { name: "Zebra", ...sensitive });
+    // Chosen, so it isn't left out.
+    await make(user, { leftOut: [], includeSensitive: await chosen(user) });
+    await make(user, { leftOut: [], sections: without("conditions") });
+    // Changed, but still left out as they were told. Or gone.
+    const leftOut = await told(user);
+    await send(user, "patch", `/health/conditions/${id}`, { notes: "New" }).expect(200);
+    await make(user, { leftOut });
+    await send(user, "delete", `/health/conditions/${id}?permanent=true`).expect(200);
+    await make(user, { leftOut });
   });
 });
 
@@ -712,6 +815,31 @@ describe("the file", () => {
     expect(pages[0]).not.toContain("continued");
   });
 
+  it("keeps the lines of a note, and marks where one ended in what has one line", async () => {
+    const user = await person();
+    const notes =
+      "No reaction to penicillin\r\nIbuprofen causes hives\n\n\n\nTake 1\u20282 weeks\n ";
+    await imported(user, "allergy", {
+      allergen: "Nuts\u0085Seeds",
+      reaction: "Rash.\nHives",
+      notes,
+    });
+    await imported(user, "medication", { name: "Testol", doseText: "Take 1\n2 weeks" });
+    const [page = ""] = await linesOfPdf(await file(user, { reason: "Knee\r\n\r\nHip" }));
+    const lines = page.split(/\n+/).map((line) => line.trim());
+    const first = lines.indexOf("Notes: No reaction to penicillin");
+    expect(lines.slice(first, first + 4)).toEqual([
+      "Notes: No reaction to penicillin",
+      "Ibuprofen causes hives",
+      "Take 1",
+      "2 weeks",
+    ]);
+    expect(lines).toContain("Nuts; Seeds");
+    expect(page).toContain("Reaction: Rash. Hives");
+    expect(page).toContain("Dose: Take 1; 2 weeks");
+    expect(lines).toContain("For: Knee; Hip");
+  });
+
   it("goes on with a text that is longer than a page, and loses nothing of it", async () => {
     const user = await person();
     const notes = Array.from({ length: 3_000 }, (_, i) => `w${i}`).join(" ");
@@ -746,12 +874,12 @@ describe("letters that the file can't show", () => {
       hadCancer: { state: "answered", value: { had: true, which: ["Zebra 癌"] } },
     });
     const place = { kind: "condition", id: condition, field: "name", sensitive: false };
-    let { body, text } = await make(user, { reason: "体检" }).expect(422);
+    let { body, text } = await make(user, { reason: "体检" }, 422);
     expect(body).toEqual({
       error: "packet_unprintable_text",
       places: [{ kind: "reason", id: null, field: "reason", sensitive: false }, place],
     });
-    ({ body, text } = await make(user, { includeSensitive: await chosen(user) }).expect(422));
+    ({ body, text } = await make(user, { includeSensitive: await chosen(user) }, 422));
     expect(body.places).toEqual([
       { kind: "allergy", id: allergy, field: "reaction", sensitive: true },
       place,
@@ -784,8 +912,8 @@ describe("limits", () => {
     });
     await owner.auditEntry.createMany({ data: Array.from({ length: 30 }, () => entry(61)) });
     await owner.auditEntry.createMany({ data: Array.from({ length: 29 }, () => entry(50)) });
-    await make(user).expect(201);
-    const res = await make(user).expect(429);
+    await make(user);
+    const res = await make(user, {}, 429);
     const wait = Number(res.headers["retry-after"]);
     expect(wait).toBeGreaterThan(9 * 60);
     expect(wait).toBeLessThanOrEqual(10 * 60);
@@ -794,9 +922,11 @@ describe("limits", () => {
   it("allow one at a time for each person", async () => {
     const user = await person();
     for (let i = 0; i < 100; i++) await imported(user, "condition", { name: `C ${i}` });
-    const statuses = (await Promise.all([make(user), make(user), make(user)])).map((r) => r.status);
+    const statuses = (await Promise.all([1, 2, 3].map(() => send(user, "post", PATH)))).map(
+      (r) => r.status,
+    );
     expect(statuses.sort()).toEqual([201, 429, 429]);
-    await make(user).expect(201);
+    await make(user);
   });
 
   it("refuse too much instead of cutting it off", async () => {
@@ -806,10 +936,35 @@ describe("limits", () => {
     await owner.condition.createMany({
       data: Array.from({ length: 2001 }, (_, i) => ({ ...row, name: `C ${i}` })),
     });
-    const { body } = await make(user).expect(422);
+    const { body } = await make(user, {}, 422);
     expect(body).toEqual({ error: "packet_too_large" });
-    await make(user, { sections: without("conditions") }).expect(201);
+    await make(user, { sections: without("conditions") });
   });
+
+  it("fit the most that can be chosen, and say so if it is more", async () => {
+    const user = await person();
+    const { userId, profileId } = user;
+    const row = { userId, profileId, source: "fhir_import", status: "active" };
+    const some = (from: number, count: number) =>
+      owner.condition.createMany({
+        data: Array.from({ length: count }, (_, i) => ({
+          ...{ ...row, name: `C ${from + i}`, sensitivity: "sensitive" },
+        })),
+      });
+    await some(0, 2000);
+    const all = await chosen(user);
+    expect(all).toHaveLength(2000);
+    expect(await read(user, { leftOut: [], includeSensitive: all })).not.toContain(INCOMPLETE);
+    await make(user, { leftOut: all });
+    await some(2000, 1000);
+    const more = [...all, ...all.slice(0, 700)];
+    for (const body of [{ includeSensitive: more }, { leftOut: more }]) {
+      const res = await send(user, "post", PATH, body).expect(422);
+      expect(res.body).toEqual({ error: "packet_too_large" });
+    }
+    const huge = Array.from({ length: 6000 }, () => ({ kind: "condition", id: randomUUID() }));
+    await send(user, "post", PATH, { leftOut: huge }).expect(413);
+  }, 60_000);
 
   it("don't let a large one keep the server from others", async () => {
     const user = await person();
@@ -838,7 +993,7 @@ describe("limits", () => {
 });
 
 async function pagesOfPdfAfter(sent: ReturnType<typeof make>, done: () => void): Promise<number> {
-  const { body } = await sent.expect(201);
+  const { body } = await sent;
   done();
   return (await pagesOfPdf(body as Buffer)).length;
 }
@@ -854,9 +1009,9 @@ it("writes that a PDF was made, and nothing about health, into logs and the audi
   const user = await person();
   try {
     await add(user, "condition", { name: "Zebra", sensitivity: "sensitive" });
-    await make(user, { reason: "Zebra", includeSensitive: await chosen(user) }).expect(201);
-    await make(user, { reason: "Zebra", sections: without("visits") }).expect(201);
-    await make(user, { reason: "Zebra 体" }).expect(422);
+    await make(user, { reason: "Zebra", includeSensitive: await chosen(user) });
+    await make(user, { reason: "Zebra", sections: without("visits") });
+    await make(user, { reason: "Zebra 体" }, 422);
   } finally {
     for (const spy of spies) spy.mockRestore();
   }
@@ -865,7 +1020,8 @@ it("writes that a PDF was made, and nothing about health, into logs and the audi
   expect(JSON.stringify(entries)).not.toMatch(/zebra|sensitive|visits/i);
   const made = entries.filter(({ eventType }) => eventType === "export.generated");
   expect(made.map(({ metadata }) => metadata)).toEqual([{ format: "pdf" }, { format: "pdf" }]);
-  expect(entries.filter(({ eventType }) => eventType === "record.read")).toMatchObject([
-    { metadata: { kind: "packet_choices" } },
-  ]);
+  const reads = entries.filter(({ eventType }) => eventType === "record.read");
+  expect(new Set(reads.map(({ metadata }) => JSON.stringify(metadata)))).toEqual(
+    new Set(['{"kind":"packet_choices"}']),
+  );
 });

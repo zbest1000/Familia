@@ -97,10 +97,10 @@ describe("the doctor packet", () => {
     expect(await read(user)).toContain(expected);
   });
 
-  it("puts text of several lines on one, without signs that nobody can see", async () => {
+  it("puts a name of several lines on one, without signs that nobody can see", async () => {
     const user = await person({ firstName: "Maya" });
     await add.medication(user, { name: "Tes\u00adtol\u200b\n\tforte\u0007 \u202ex" });
-    expect(await read(user)).toContain("Medications Testol forte x Dose:");
+    expect(await read(user)).toContain("Medications Testol; forte x Dose:");
   });
 
   it.each([

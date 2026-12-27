@@ -27,12 +27,26 @@ export const PacketItemKind = z.enum([
 ]);
 export type PacketItemKind = z.infer<typeof PacketItemKind>;
 
+/** The part that the records of a kind are in. */
+export const PACKET_SECTION_OF = {
+  allergy: "allergies",
+  medication: "medications",
+  condition: "conditions",
+  immunization: "vaccines",
+  encounter: "visits",
+} as const satisfies Partial<Record<PacketItemKind, PacketSection>>;
+
 /** The most records that one summary can have. */
 export const MOST_PACKET_RECORDS = 2_000;
+/**
+ * The largest request for one, for the API and for the web server in front of it. It has room
+ * to name each of the most records: about 100 bytes for each.
+ */
+export const MOST_PACKET_REQUEST_BYTES = 256 * 1024;
 
 /**
- * A sensitive item. `id` is the ID of a record. For an answer it is made by the API and is
- * another one once the person answers again, so that nobody gets printed what they have not seen.
+ * A record or an answer. The API makes `id`, and makes another one once it is changed, so that
+ * nobody gets printed what they have not seen.
  */
 export const PacketItemRef = z.strictObject({
   kind: PacketItemKind,
@@ -47,7 +61,13 @@ export type PacketItemRef = z.infer<typeof PacketItemRef>;
 export const PacketInput = z.strictObject({
   reason: z.string().max(TEXT_LIMITS.packetReason).optional(),
   sections: z.array(PacketSection).max(50).default(PacketSection.options),
-  includeSensitive: z.array(PacketItemRef).max(MOST_PACKET_RECORDS).default([]),
+  // More of them than records get the same answer as too many records: see the API.
+  includeSensitive: z.array(PacketItemRef).default([]),
+  /**
+   * What the person was told would be left out: all from `PacketChoices` that isn't chosen. If
+   * anything else would be, there is no PDF, or they would not know that it is missing.
+   */
+  leftOut: z.array(PacketItemRef).default([]),
 });
 export type PacketInput = z.input<typeof PacketInput>;
 
@@ -57,12 +77,14 @@ export type PacketItem = PacketItemRef & {
   section: PacketSection | null;
   name: string;
   details: string[];
+  /** Can have several lines. Printed only with the section `notes`. */
+  notes: string;
 };
 
 export type PacketChoices = {
   items: PacketItem[];
-  /** Records were read from a document and nobody has checked them. They are never printed. */
-  uncheckedRecords: boolean;
+  /** Records that were read from a document and nobody has checked. They are never printed. */
+  unchecked: PacketItemRef[];
   /** Their name has letters that the PDF can't show, so it has a line to write it on. */
   nameByHand: boolean;
 };
