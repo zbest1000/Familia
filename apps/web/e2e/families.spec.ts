@@ -546,7 +546,7 @@ test("when no answer comes, it doesn't say that nothing was created", async ({ p
   });
   await page.getByRole("button", { name: "Create the family" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "We don't know if your family was created. Look under Family before you try again.",
+    "We don't know if your family was created. You can try again: with the same name, you won't get a second one.",
   );
   await page.unroute("**/api/families");
   await page.goto("/family");
