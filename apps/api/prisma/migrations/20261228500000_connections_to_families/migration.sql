@@ -388,6 +388,10 @@ $$;
 -- As before, and also for someone whom an old invite had connected me with: the two of us have
 -- a proposed family, or had one that never opened. Only those have members without "joinedAt".
 -- The block ends the proposed family, and keeps the name that I see there.
+--
+-- It also ends all sharing between us, for good and in both directions. The log says of it what
+-- it says when someone leaves, and there is nothing left to end, or to notice, when one of us
+-- leaves later.
 CREATE OR REPLACE FUNCTION app.block_person(user_id text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -427,6 +431,7 @@ BEGIN
     LIMIT 1
   ) seen ON true
   ON CONFLICT DO NOTHING;
+  PERFORM app.revoke_between(me, user_id);
 
   -- Again, as one may have opened or ended while this waited.
   proposed := app.proposals_with(user_id);

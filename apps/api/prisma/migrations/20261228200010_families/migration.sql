@@ -457,16 +457,43 @@ CREATE FUNCTION app.policy_version() RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
 AS $$ SELECT '2026-04-26' $$;
 
+-- Revokes every sharing grant between two people that is not already over. The caller holds the
+-- lock on the two. Each one gets an audit entry here, for both people, so the caller writes
+-- none. It has no actor, and always the same reason: another one would tell a person that they
+-- were blocked, or who left or was removed, and by whom.
+--
+-- Returns the grants, with the state each had.
+CREATE FUNCTION app.revoke_between(one text, other text) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH between_them AS (
+    SELECT id, state FROM public."ConsentGrant"
+    WHERE state NOT IN ('expired', 'revoked', 'superseded', 'declined')
+      AND ("grantorUserId", "recipientUserId") IN ((one, other), (other, one))
+    ORDER BY id FOR UPDATE
+  ), now_revoked AS (
+    UPDATE public."ConsentGrant" g
+    SET state = 'revoked', "updatedAt" = timezone('UTC', now())
+    FROM between_them
+    WHERE g.id = between_them.id
+    RETURNING g.id, between_them.state
+  ), written AS (
+    INSERT INTO public."AuditEntry" (
+      "eventId", "eventType", "subjectId", "targetUserId", "fromState", "toState", metadata,
+      "policyVersion", "requestSource", "createdAt"
+    )
+    SELECT gen_random_uuid()::text, 'consent.revoked', id, person, state, 'revoked',
+      '{"reason": "no_shared_family"}', app.policy_version(), 'api', timezone('UTC', now())
+    FROM now_revoked CROSS JOIN unnest(ARRAY[one, other]) person
+  )
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'state', state)), '[]') FROM now_revoked;
+$$;
+
 -- After people have left: for each of them and each of the others who now share no family,
--- deletes what the two said about each other, and revokes every grant between them that is
--- not already over.
+-- deletes what the two said about each other, and revokes the grants between them.
 --
 -- Two people can end their last two families at the same moment. Neither sees yet what the
 -- other did, but the one who gets the lock on the pair last does, and cleans up.
---
--- Each revoked grant gets an audit entry here, for both people, so the caller writes none.
--- It has no actor: for a grant between two others that would tell them who left or was
--- removed, and by whom.
 --
 -- Returns the revoked grants that I gave or received, with the state each had. Those
 -- between two others are not mine to know about.
@@ -496,29 +523,7 @@ BEGIN
     DELETE FROM public."FamilyRelationship"
     WHERE ("userId", "relatedUserId") IN ((pair.one, pair.other), (pair.other, pair.one));
 
-    WITH between_them AS (
-      SELECT id, state FROM public."ConsentGrant"
-      WHERE state NOT IN ('expired', 'revoked', 'superseded', 'declined')
-        AND ("grantorUserId", "recipientUserId")
-          IN ((pair.one, pair.other), (pair.other, pair.one))
-      ORDER BY id FOR UPDATE
-    ), now_revoked AS (
-      UPDATE public."ConsentGrant" g
-      SET state = 'revoked', "updatedAt" = timezone('UTC', now())
-      FROM between_them
-      WHERE g.id = between_them.id
-      RETURNING g.id, between_them.state
-    ), written AS (
-      INSERT INTO public."AuditEntry" (
-        "eventId", "eventType", "subjectId", "targetUserId", "fromState", "toState", metadata,
-        "policyVersion", "requestSource", "createdAt"
-      )
-      SELECT gen_random_uuid()::text, 'consent.revoked', id, person, state, 'revoked',
-        '{"reason": "no_shared_family"}', app.policy_version(), 'api', timezone('UTC', now())
-      FROM now_revoked CROSS JOIN unnest(ARRAY[pair.one, pair.other]) person
-    )
-    SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'state', state)), '[]') INTO ended
-    FROM now_revoked;
+    ended := app.revoke_between(pair.one, pair.other);
     IF me IN (pair.one, pair.other) THEN
       revoked := revoked || ended;
     END IF;
@@ -1277,6 +1282,7 @@ REVOKE EXECUTE ON FUNCTION
   app.forget_names_of_former_members(integer),
   app.end_family(text),
   app.policy_version(),
+  app.revoke_between(text, text),
   app.end_connections(text[], text[]),
   app.create_family(text),
   app.my_families(),
