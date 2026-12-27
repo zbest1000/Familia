@@ -27,7 +27,7 @@ for (const colorScheme of ["dark", "light"] as const) {
         const found = await hardToRead(page);
         if (found.length > 0) bad[path] = found;
       };
-      for (const path of ["/", "/signin", "/signup", "/accept/x", "/no-such-page"]) {
+      for (const path of ["/", "/signin", "/signup", "/accept", "/no-such-page"]) {
         await visit(path);
       }
       await signUp(page, `prefers-${colorScheme}@example.com`);

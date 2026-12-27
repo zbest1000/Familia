@@ -79,7 +79,7 @@ const ALLOWED = [
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */
-const ALLOWED_WITH_FAMILY = [...ALLOWED, "family"];
+const ALLOWED_WITH_FAMILY = [...ALLOWED, "families/proposed", "family"];
 
 /** The API's path for a request to /api/*, or null if it may not be forwarded. */
 export function apiPath(pathname: string): string | null {

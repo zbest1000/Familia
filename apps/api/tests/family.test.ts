@@ -6,11 +6,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { UserDbService } from "../src/common/user-db.service";
 import { AlertsService } from "../src/family/alerts.service";
-import { FamilyService } from "../src/family/family.service";
+import { FamiliesService } from "../src/family/families.service";
 import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
+import { shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -35,6 +36,7 @@ beforeAll(async () => {
       { userId: relative.userId, relatedUserId: sender.userId, type: "cousin" },
     ],
   });
+  await shareFamily(owner, sender.userId, relative.userId);
 });
 
 beforeEach(() => {
@@ -54,42 +56,6 @@ function as(user: TestUser, method: "get" | "post" | "delete", path: string) {
   // eslint-disable-next-line security/detect-object-injection -- a fixed set of methods
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${user.bearer}`);
 }
-
-async function invite(): Promise<{ id: string; token: string }> {
-  const body = { proposedRelationship: "cousin" };
-  return (await as(sender, "post", "/family/invites").send(body).expect(201)).body;
-}
-
-it("creates an invite, shows it before sign-in and lets the other person decline", async () => {
-  const { id, token } = await invite();
-  const preview = await request(app.getHttpServer())
-    .get(`/family/invites/by-token/${token}`)
-    .expect(200);
-  // The first name of who sent it, and nothing else about them.
-  expect(preview.body).toEqual({
-    id,
-    state: "pending",
-    proposedRelationship: "cousin",
-    senderFirstName: "Test",
-    expiresAt: expect.any(String),
-  });
-  await as(relative, "post", `/family/invites/by-token/${token}/decline`).expect(201);
-  const list = await as(sender, "get", "/family/invites").expect(200);
-  expect(list.body).toContainEqual(expect.objectContaining({ id, state: "declined" }));
-});
-
-it("revokes an invite", async () => {
-  const { id, token } = await invite();
-  await as(sender, "delete", `/family/invites/${id}`).expect(200);
-  await request(app.getHttpServer()).get(`/family/invites/by-token/${token}`).expect(404);
-});
-
-it("marks an invite as expired when someone opens it too late", async () => {
-  const { id, token } = await invite();
-  await owner.familyInvite.update({ where: { id }, data: { expiresAt: new Date(0) } });
-  await as(relative, "post", `/family/invites/by-token/${token}/decline`).expect(404);
-  expect((await owner.familyInvite.findUniqueOrThrow({ where: { id } })).state).toBe("expired");
-});
 
 it("sends an alert that the recipient can read and acknowledge", async () => {
   const alert = {
@@ -140,6 +106,7 @@ describe("a push message about an alert", () => {
         { userId: third.userId, relatedUserId: sender.userId, type: "cousin" },
       ],
     });
+    await shareFamily(owner, sender.userId, third.userId);
   });
 
   const withdraw = (user: TestUser) =>
@@ -205,134 +172,7 @@ describe("a push message about an alert", () => {
   });
 });
 
-it("links two people who accept an invite, and unlinks both when one of them leaves", async () => {
-  const parent = await createUser(db, "parent@example.com");
-  const child = await createUser(db, "child@example.com");
-  await owner.user.update({ where: { id: parent.userId }, data: { firstName: "Pat" } });
-  await owner.user.update({ where: { id: child.userId }, data: { firstName: "Chris" } });
-  const proposal = {
-    proposedRelationship: "child",
-    proposedBiologicalLink: true,
-  };
-  const { id, token } = (await as(parent, "post", "/family/invites").send(proposal).expect(201))
-    .body;
-
-  const accept = `/family/invites/by-token/${token}/accept`;
-  await as(parent, "post", accept).expect(409);
-  const accepted = await as(child, "post", accept).expect(201);
-  expect(accepted.body).toEqual({ state: "accepted", relationship: "child" });
-  // The link works once.
-  await as(relative, "post", accept).expect(404);
-  expect(await owner.familyInvite.findUniqueOrThrow({ where: { id } })).toMatchObject({
-    state: "accepted",
-    recipientUserId: child.userId,
-    acceptedAt: expect.any(Date),
-    declinedAt: null,
-  });
-
-  const relationshipsOf = async (user: TestUser) =>
-    (await as(user, "get", "/family/relationships").expect(200)).body;
-  const [mine] = await relationshipsOf(parent);
-  // The name only: no email address, and nothing else from the account.
-  expect(mine).toMatchObject({ type: "child", biologicalLink: true });
-  expect(mine.relatedUser).toEqual({ id: child.userId, firstName: "Chris", lastName: null });
-  const [theirs] = await relationshipsOf(child);
-  // Not what the parent said about blood, which the child may not know.
-  expect(theirs).toMatchObject({ type: "parent", biologicalLink: null });
-  expect(theirs.relatedUser).toEqual({ id: parent.userId, firstName: "Pat", lastName: null });
-
-  // Connecting shares nothing.
-  expect((await as(parent, "get", "/family/grants").expect(200)).body).toEqual([]);
-
-  // The child leaves, which also ends what was chosen before sharing was put off.
-  await owner.consentGrant.create({
-    data: {
-      grantorUserId: parent.userId,
-      recipientUserId: child.userId,
-      preset: "emergency",
-      scopes: ["emergency_profile"],
-      consentTermsVersion: "test",
-      state: "active",
-    },
-  });
-  const removed = await as(child, "delete", `/family/relationships/${theirs.id}`).expect(200);
-  expect(removed.body).toEqual({ ok: true, revokedGrants: 1 });
-  expect(await relationshipsOf(parent)).toEqual([]);
-  expect(await relationshipsOf(child)).toEqual([]);
-  const [grant] = (await as(parent, "get", "/family/grants").expect(200)).body;
-  expect(grant.state).toBe("revoked");
-  const audit = await as(parent, "get", "/audit").expect(200);
-  expect(audit.body.items).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ eventType: "invite.accepted", byMe: false }),
-      expect.objectContaining({ eventType: "comanager.removed", byMe: false }),
-      expect.objectContaining({ eventType: "consent.revoked", subjectId: grant.id }),
-    ]),
-  );
-  // Not as the one who did it, in any entry.
-  expect(audit.text).not.toContain("actorUserId");
-});
-
-it("lets only one of two people use the same link", async () => {
-  const people = [
-    await createUser(db, "first@example.com"),
-    await createUser(db, "second@example.com"),
-  ];
-  const { token } = await invite();
-  const accept = `/family/invites/by-token/${token}/accept`;
-  const answers = await Promise.all(people.map(async (p) => (await as(p, "post", accept)).status));
-  expect(answers.filter((status) => status === 201)).toHaveLength(1);
-  // 409 if they were truly at the same time, 404 if one was a moment later.
-  expect([404, 409]).toContain(answers.find((status) => status !== 201));
-  expect(
-    await owner.familyRelationship.count({
-      where: { userId: sender.userId, relatedUserId: { in: people.map((p) => p.userId) } },
-    }),
-  ).toBe(1);
-});
-
-it("does not tell the sender an invite was revoked when it was accepted just before", async () => {
-  const guest = await createUser(db, "guest@example.com");
-  const body = { proposedRelationship: "cousin" };
-  const { id, token } = (await as(sender, "post", "/family/invites").send(body).expect(201)).body;
-
-  // The guest has accepted, but the change is not saved yet when the sender revokes.
-  const { revoke } = await owner.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.current_user_id', ${guest.userId}, true)`;
-    const [row] = await tx.$queryRaw<{ ok: boolean }[]>`
-      SELECT app.accept_family_invite("tokenHash", 'cousin', 'cousin', NULL) AS ok
-      FROM "FamilyInvite" WHERE id = ${id}`;
-    expect(row?.ok).toBe(true);
-    const revoke = as(sender, "delete", `/family/invites/${id}`).then((res) => res.status);
-    await waitUntilBlocked(owner, 1);
-    return { revoke };
-  });
-  expect(await revoke).toBe(409);
-  expect((await owner.familyInvite.findUniqueOrThrow({ where: { id } })).state).toBe("accepted");
-  expect(await owner.auditEntry.count({ where: { subjectId: id, toState: "revoked" } })).toBe(0);
-  await as(guest, "post", `/family/invites/by-token/${token}/accept`).expect(404);
-});
-
-it("does not tell the sender an invite was answered when it had just expired", async () => {
-  const body = { proposedRelationship: "cousin" };
-  const { id } = (await as(sender, "post", "/family/invites").send(body).expect(201)).body;
-  await owner.familyInvite.update({ where: { id }, data: { expiresAt: new Date(0) } });
-
-  // Someone opens the link, which marks the invite as expired.
-  const { revoke } = await owner.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.current_user_id', 'signed-out', true)`;
-    await tx.$queryRaw`
-      SELECT app.find_family_invite("tokenHash") IS NOT NULL FROM "FamilyInvite" WHERE id = ${id}`;
-    const revoke = as(sender, "delete", `/family/invites/${id}`).then((res) => res);
-    await waitUntilBlocked(owner, 1);
-    return { revoke };
-  });
-  const { status, body: answer } = await revoke;
-  expect(status).toBe(409);
-  expect(answer.message).toBe("this invite is no longer open");
-});
-
-describe("an alert while the other person removes the sender", () => {
+describe("an alert while the other person leaves the family", () => {
   const alertTo = (from: TestUser, to: TestUser) =>
     as(from, "post", "/family/alerts").send({
       type: "general_health_update",
@@ -341,16 +181,16 @@ describe("an alert while the other person removes the sender", () => {
     });
   const refusal = ({ userId }: TestUser) =>
     `no deliverable recipients (skipped: ${userId}:no_relationship)`;
+  const familyOf = async ({ userId }: TestUser) =>
+    (await owner.familyMember.findFirstOrThrow({ where: { userId } })).familyId;
 
   it("is refused as at any other time", async () => {
     const [one, two] = await pair("remove-first", ["cousin", "cousin"]);
-    const { id } = await owner.familyRelationship.findFirstOrThrow({
-      where: { userId: two.userId },
-    });
-    // Removed, but the change is not saved yet when the alert is sent.
+    const family = await familyOf(two);
+    // They left, but the change is not saved yet when the alert is sent.
     const { sent } = await owner.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.current_user_id', ${two.userId}, true)`;
-      await tx.$queryRaw`SELECT app.remove_family_relationship(${id}, 'cousin')`;
+      await tx.$queryRaw`SELECT app.leave_family(${family})`;
       const sent = alertTo(one, two).then((res) => res);
       await waitUntilBlocked(owner, 1);
       return { sent };
@@ -364,15 +204,13 @@ describe("an alert while the other person removes the sender", () => {
 
   it("is sent or refused, whichever comes first", async () => {
     // Without a limit on requests: what is tested here is the database.
-    const service = app.get(FamilyService, { strict: false });
+    const families = app.get(FamiliesService, { strict: false });
     const alerts = app.get(AlertsService, { strict: false });
     const dto = { type: "general_health_update", topic: "Zebrafever" } as const;
     const outcomes: string[] = [];
     for (let round = 0; round < 25; round++) {
       const [one, two] = await pair(`race-${round}`, ["cousin", "cousin"]);
-      const { id } = await owner.familyRelationship.findFirstOrThrow({
-        where: { userId: two.userId },
-      });
+      const family = await familyOf(two);
       const send = () =>
         alerts
           .send(
@@ -384,7 +222,7 @@ describe("an alert while the other person removes the sender", () => {
             (err: Error) => (err.message === refusal(two) ? "refused" : err.message),
           );
       const [, ...sent] = await Promise.all([
-        service.removeRelationship(id, { actorUserId: two.userId }),
+        families.leaveFamily(family, { userId: two.userId, clientIp: null }),
         send(),
         send(),
         send(),
@@ -396,11 +234,12 @@ describe("an alert while the other person removes the sender", () => {
   });
 });
 
-/** Two new people. With `types`, connected: what the second is to the first, and back. */
+/** Two new people. With `types`, in a family: what the second is to the first, and back. */
 async function pair(name: string, types?: [string, string], blood: [boolean?, boolean?] = []) {
   const one = await createUser(db, `${name}-one@example.com`);
   const two = await createUser(db, `${name}-two@example.com`);
   if (types) {
+    await shareFamily(owner, one.userId, two.userId);
     await owner.familyRelationship.createMany({
       data: [
         {
@@ -423,139 +262,6 @@ async function pair(name: string, types?: [string, string], blood: [boolean?, bo
 
 const rename = (user: TestUser, firstName: string, lastName: string | null = null) =>
   owner.user.update({ where: { id: user.userId }, data: { firstName, lastName } });
-
-describe("what each person did", () => {
-  const did = async (user: TestUser, scope: string) =>
-    (await as(user, "get", `/audit?scope=${scope}`).expect(200)).body.items
-      .map((e: { eventType: string }) => e.eventType)
-      .filter((type: string) => /^(invite|comanager)/.test(type));
-
-  it("is in their own log too, once: accepting, declining and removing", async () => {
-    const [one, two] = await pair("own-log");
-    for (const answer of ["decline", "accept"]) {
-      const { token } = (
-        await as(one, "post", "/family/invites").send({ proposedRelationship: "cousin" })
-      ).body;
-      await as(two, "post", `/family/invites/by-token/${token}/${answer}`).expect(201);
-    }
-    const [relationship] = (await as(two, "get", "/family/relationships").expect(200)).body;
-    await as(two, "delete", `/family/relationships/${relationship.id}`).expect(200);
-    const done = ["comanager.removed", "invite.accepted", "invite.declined"];
-    expect(await did(two, "by_me")).toEqual(done);
-    expect(await did(two, "mine")).toEqual(done);
-    // For the other person it is not something that they did.
-    expect((await did(one, "mine")).filter((type: string) => done.includes(type))).toEqual(done);
-    expect((await did(one, "by_me")).filter((type: string) => done.includes(type))).toEqual([]);
-  });
-});
-
-describe("an invite", () => {
-  const open = async (user: TestUser, body: object = { proposedRelationship: "sibling" }) =>
-    (await as(user, "post", "/family/invites").send(body).expect(201)).body as {
-      id: string;
-      token: string;
-    };
-  const accept = (user: TestUser, token: string, body = {}) =>
-    as(user, "post", `/family/invites/by-token/${token}/accept`).send(body);
-
-  it("offers no sharing, and is refused with any", async () => {
-    for (const more of [
-      { proposedPreset: "care_bundle" },
-      { proposedPreset: "none" },
-      { proposedReciprocalPreset: "full_record" },
-    ]) {
-      await as(sender, "post", "/family/invites")
-        .send({ proposedRelationship: "sibling", ...more })
-        .expect(400);
-    }
-    const { token } = await open(sender);
-    await accept(relative, token, { acceptedPreset: "emergency" }).expect(400);
-    const preview = await request(app.getHttpServer())
-      .get(`/family/invites/by-token/${token}`)
-      .expect(200);
-    const list = await as(sender, "get", "/family/invites").expect(200);
-    expect(preview.text + list.text).not.toMatch(/preset/i);
-  });
-
-  it("from before gives no access either, whatever it proposed", async () => {
-    const [one, two] = await pair("old-invite");
-    const { id, token } = await open(one);
-    await owner.familyInvite.update({
-      where: { id },
-      data: { proposedPreset: "full_record", proposedReciprocalPreset: "care_bundle" },
-    });
-    await accept(two, token).expect(201);
-    expect(
-      await owner.consentGrant.count({
-        where: { grantorUserId: { in: [one.userId, two.userId] } },
-      }),
-    ).toBe(0);
-  });
-
-  it("tells nobody what the other person said about blood", async () => {
-    const [one, two] = await pair("private-blood");
-    const { token } = await open(one, {
-      proposedRelationship: "parent",
-      proposedBiologicalLink: false,
-    });
-    const preview = await request(app.getHttpServer())
-      .get(`/family/invites/by-token/${token}`)
-      .expect(200);
-    expect(preview.text).not.toMatch(/biological/i);
-    const accepted = await accept(two, token, { biologicalLink: true }).expect(201);
-    expect(accepted.text).not.toMatch(/biological/i);
-    const linkOf = async (user: TestUser) =>
-      (await as(user, "get", "/family/relationships").expect(200)).body[0].biologicalLink;
-    expect(await linkOf(one)).toBe(false);
-    expect(await linkOf(two)).toBe(true);
-    for (const user of [one, two]) {
-      const log = await as(user, "get", "/audit").expect(200);
-      expect(log.text).not.toMatch(/biological/i);
-    }
-  });
-
-  it("saves no answer about blood that nobody gave", async () => {
-    const [one, two] = await pair("no-blood");
-    const { token } = await open(one);
-    await accept(two, token).expect(201);
-    const rows = await owner.familyRelationship.findMany({
-      where: { userId: { in: [one.userId, two.userId] } },
-    });
-    expect(rows.map((r) => r.biologicalLink)).toEqual([null, null]);
-  });
-
-  it("says who cares for whom", async () => {
-    const [one, two] = await pair("care");
-    const { token } = await open(one, { proposedRelationship: "caregiver" });
-    await accept(two, token).expect(201);
-    const [theirs] = (await as(two, "get", "/family/relationships").expect(200)).body;
-    expect(theirs.type).toBe("care_recipient");
-  });
-
-  it.each(["the sender", "the other person"])(
-    "that is still open ends for two people when %s removes the other",
-    async (who) => {
-      const [one, two] = await pair(`ended-${who.length}`, ["sibling", "sibling"]);
-      const third = await createUser(db, `ended-${who.length}-three@example.com`);
-      const [mine, theirs, forThird] = [await open(one), await open(two), await open(one)];
-      const remover = who === "the sender" ? one : two;
-      const [relationship] = (await as(remover, "get", "/family/relationships").expect(200)).body;
-      await as(remover, "delete", `/family/relationships/${relationship.id}`).expect(200);
-
-      await accept(two, mine.token).expect(409);
-      await accept(one, theirs.token).expect(409);
-      expect(
-        await owner.familyRelationship.count({
-          where: { userId: { in: [one.userId, two.userId] } },
-        }),
-      ).toBe(0);
-      // For anyone else the sender may have given a link to, nothing changed.
-      await accept(third, forThird.token).expect(201);
-      // And the two can start again.
-      await accept(two, (await open(one)).token).expect(201);
-    },
-  );
-});
 
 describe("the words of an alert", () => {
   async function send(from: TestUser, to: TestUser, more: object = {}) {
@@ -659,7 +365,7 @@ describe("the words of an alert", () => {
     expect((await send(one, two, { topic: "  " })).status).toBe(400);
   });
 
-  it("go only to someone connected on both sides, and otherwise say the same as to a stranger", async () => {
+  it("go only to someone in a family with the sender, and otherwise say the same as to a stranger", async () => {
     const [one, two] = await pair("half");
     const [, stranger] = await pair("half-stranger");
     // From before both had to agree. The other has nothing to remove.
@@ -713,6 +419,7 @@ describe("an anonymous alert", () => {
         { userId: spouse.userId, relatedUserId: userId, type: "spouse" },
       ],
     });
+    await shareFamily(owner, userId, spouse.userId);
     const add = vi
       .spyOn(app.get<Queue>(NOTIFIER_QUEUE_TOKEN, { strict: false }), "add")
       .mockResolvedValue({} as never);
@@ -762,7 +469,19 @@ describe("an anonymous alert", () => {
   it("does not tell the recipient who sent it through the database", async () => {
     // Where the recipient may see their own relative, whoever sent the alert.
     const family: string[] = ["FamilyRelationship"];
-    const forbidden: string[] = ["AuthChallenge", "RecoveryCode", "Session", "TotpCredential"];
+    const forbidden: string[] = [
+      "AuthChallenge",
+      "Family",
+      "FamilyHandover",
+      "FamilyInvite",
+      "FamilyJoinRequest",
+      "FamilyLink",
+      "FamilyMember",
+      "FirstBlock",
+      "RecoveryCode",
+      "Session",
+      "TotpCredential",
+    ];
     const read = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
       app.get(UserDbService).run(spouse.userId, fn);
     for (const model of Object.values(Prisma.ModelName)) {

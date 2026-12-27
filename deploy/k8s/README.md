@@ -271,6 +271,13 @@ pg_restore --no-owner --dbname="$NEW_DATABASE_URL" familia-before-step-1.dump
 
 **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
 
+If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
+
+```sql
+UPDATE _prisma_migrations SET finished_at = NULL
+WHERE migration_name = '20261228500000_connections_to_families' AND rolled_back_at IS NULL;
+```
+
 **3. The settings.** In the secret backend, set `familia/prod/jwt-secret` back to its old value, and `familia/prod/database-url` to its old value or, after step 2, to the URL of the new database's owner. Then:
 
 ```bash
@@ -324,29 +331,61 @@ kubectl apply -f deploy/k8s/20-api-deployment.yaml \
               -f deploy/k8s/80-pdb.yaml
 ```
 
+**For step 2, this is not enough:** see [Upgrade to step 2](#upgrade-to-step-2).
+
 Then [check it](#check-a-release). A change of `01-configmap.yaml` or of a secret alone restarts nothing: use `kubectl -n familia rollout restart deploy`.
 
-### The release with `20261228600000_record_editing`
+## Upgrade to step 2
 
-- **Back up first.** The migration deletes the conditions that people had removed, which until then were only marked as resolved. That cannot be undone without the backup. Afterwards, this says how many:
+From step 1 to the release with families and records that can be corrected, whose last migration is `20261228600010_sensitive_notice_access`. The app is down from step 1 to step 4.
 
-  ```sql
-  SELECT count(*) FROM "AuditEntry"
-  WHERE "eventType" = 'record.deleted' AND "requestSource" = 'scheduled_job';
-  ```
+**1. Stop the old release.** The old API cannot work with the new database: the migration drops functions that it calls, such as `app.relatives()`, and takes away its access to `FamilyInvite`. So the rollout above, where old servers run until the new ones are ready, would give errors to everyone who opens the family page or an invite. The autoscaler leaves a deployment with 0 replicas alone. The workers write to the database too, so they stop as well. KEDA might start them again, so its two objects go; step 4 makes them again. The document worker may take 390 seconds to finish what it reads.
 
-- **Roll out the website before the API.** The old website marks a medication as completed with a request that deletes it in the new API.
-- **After the rollout, mark the older records that look sensitive,** once, with the migration Job and another command. It prints how many it marked. Those people see a notice on the website. Running it again is safe.
+```bash
+kubectl -n familia delete scaledobject familia-ocr-worker familia-notifier --ignore-not-found
+kubectl -n familia scale deploy/familia-api deploy/familia-web \
+  deploy/familia-ocr-worker deploy/familia-notifier --replicas=0
+kubectl -n familia wait --for=delete pod -l 'app.kubernetes.io/component in (api,web,worker)' --timeout=450s
+```
 
-  ```bash
-  sed -e 's/^  name: familia-migrate$/  name: familia-mark-sensitive/' \
-      -e 's#^\( *\)./node_modules/.bin/prisma migrate deploy.*#\1node dist/scripts/mark-sensitive.js#' \
-      deploy/k8s/10-migrate-job.yaml | kubectl apply -f -
-  kubectl -n familia wait --for=condition=complete job/familia-mark-sensitive --timeout=300s
-  kubectl -n familia logs job/familia-mark-sensitive
-  ```
+**2. Back up**, after stopping, so that the copy has everything. The migration joins rows, ends open invites and moves what people said about each other, so [going back](#going-back-from-step-2) needs it. Make a copy of the database, for example a Neon branch, or as its owner:
 
-- **Going back:** the older API works with the migrated database, and removing a condition only marks it as resolved again. The deleted conditions come back only from the backup.
+```bash
+pg_dump --format=custom --file=familia-before-step-2.dump "$OWNER_DATABASE_URL"
+kubectl -n familia get deploy -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image'
+```
+
+Restore it once into an empty database, to be sure that it works. Keep the list of images.
+
+**3. Change the settings and migrate**, with the first two blocks of [Later releases](#later-releases). If the migration does not end well, see [When a migration fails](#when-a-migration-fails). It waits at most 5 seconds for a lock, and then fails without a change.
+
+**4. Start this release**, with the last block there. Then [check it](#check-a-release).
+
+**5. Mark the older records that look sensitive,** with the migration Job and another command. People can use the app meanwhile. The log says how many it marked, and nothing about them. Those people see a notice on the website. The script leaves alone every record for which the person has made the choice, so running it again is safe, also after it stopped halfway.
+
+```bash
+kubectl -n familia delete job familia-mark-sensitive --ignore-not-found
+sed -e 's/^  name: familia-migrate$/  name: familia-mark-sensitive/' \
+    -e 's#^\( *\)./node_modules/.bin/prisma migrate deploy.*#\1node dist/scripts/mark-sensitive.js#' \
+    deploy/k8s/10-migrate-job.yaml | kubectl apply -f -
+kubectl -n familia wait --for=condition=complete job/familia-mark-sensitive --timeout=300s
+kubectl -n familia logs job/familia-mark-sensitive
+```
+
+Keep the backup until the owner says otherwise: it holds health data, so store it like the database.
+
+### Going back from step 2
+
+Stop the servers as in [Going back](#going-back) for step 1. Restore `familia-before-step-2.dump` into a **new, empty** database, set the database URLs in the secret backend to it, and start the images from step 2 above. **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
+
+If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
+
+```sql
+UPDATE _prisma_migrations SET finished_at = NULL
+WHERE migration_name = '20261228500000_connections_to_families' AND rolled_back_at IS NULL;
+```
+
+The same goes for `20261228600000_record_editing`. It only adds columns, and lets an allergy have no severity: no record is changed or deleted. Undoing it by hand loses what imported records said before a person corrected them, which choices about "sensitive" people made, the notices, and the offsets of visit times. Before the severity can be required again, the owner decides what to write for allergies without one. Records that were marked as sensitive stay marked. **Records that people deleted since the upgrade are gone** and come back only from a backup.
 
 ## Check a release
 
@@ -380,7 +419,7 @@ Two that can happen in the upgrade to step 1:
 
 ## Argo CD and Flux
 
-- **First release and upgrade to step 1:** by hand, with automatic syncing off. A sync does not stop the old API first, and cannot create the logins.
+- **First release, and upgrades to step 1 and step 2:** by hand, with automatic syncing off. A sync does not stop the old API first, and cannot create the logins.
 - **Argo CD, later:** the `PreSync` hook on the migration Job makes it run before the rest of the sync. It therefore runs with the settings, Secrets and network policies of the release before. If a release changes what the migration needs, sync files 01, 02 and 70 first.
 - **Flux** ignores that hook, and would apply the Job together with the servers. Put the Job in a Kustomization of its own that the one with the servers depends on.
 

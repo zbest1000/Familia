@@ -13,6 +13,7 @@ import {
   APP_CODE,
   appCode,
   askForCode,
+  connect,
   control,
   enterCode,
   fillDetails,
@@ -60,11 +61,11 @@ for (const width of [375, 320]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
-      const add = page.getByRole("button", { name: /^(Add|Make an invite)$/ });
+      const add = page.getByRole("button", { name: "Add", exact: true });
       while ((await add.count()) > 0) await add.first().click();
       await check(path);
     };
-    for (const path of ["/", "/signin", "/signup", "/accept/x", "/no-such-page"]) await visit(path);
+    for (const path of ["/", "/signin", "/signup", "/accept", "/no-such-page"]) await visit(path);
     await page.goto("/signin");
     await askForCode(page, `someone.with.a.long.address.${width}@mail.example.com`);
     await check("the code");
@@ -83,7 +84,7 @@ for (const width of [375, 320]) {
 
 /** Every form and dialog in the source. The test below opens each of them. */
 const FORMS = {
-  "app/(app)/(gated)/family/page.tsx": 2,
+  "app/(app)/(gated)/family/page.tsx": 1,
   "app/(app)/checkin/page.tsx": 1,
   "app/(app)/health/page.tsx": 2,
   "app/(app)/me/security/page.tsx": 1,
@@ -234,26 +235,23 @@ for (const width of [375, 320]) {
     await expect(button("Keep it")).toBeVisible();
     await check("the question before withdrawing");
 
-    // Connecting, and an alert.
-    await page.goto("/family");
-    await button("Make an invite").click();
-    await page.getByLabel("They are my…").selectOption({ index: 1 });
-    await check("an invite");
-    await button("Make a link").click();
-    const link = (await page.getByText(/\/accept\//).textContent()) ?? "";
-    await check("the link");
+    // An old connection, a private note, and an alert.
     const other = await browser.newPage({ baseURL: WEB, viewport: { width, height: 800 } });
-    await other.goto(link);
-    await expect(button("Accept and connect", other)).toBeVisible();
-    await check("an invite, signed out", other);
-    await signUp(other, `relative.forms.${width}@example.com`, "Wolfeschlegelsteinhausen");
-    await other.goto(link);
-    await expect(button("Decline", other)).toBeVisible();
-    await check("an invite, signed in", other);
-    await button("Accept and connect", other).click();
-    await expect(other.getByRole("status")).toBeVisible();
-    await check("connected", other);
-    await page.reload();
+    const relative = `relative.forms.${width}@example.com`;
+    await signUp(other, relative, "Wolfeschlegelsteinhausen");
+    await control("note", email, { other: relative, type: "grandchild" });
+    await page.goto("/family");
+    await expect(page.getByRole("heading", { name: "Your private notes" })).toBeVisible();
+    await check("a private note");
+    await connect(email, relative, { proposed: "1" });
+    for (const each of [other, page]) {
+      await each.goto("/family");
+      await expect(each.getByRole("button", { name: /^Decline/ })).toBeVisible();
+      await check("an old connection", each);
+      await each.getByRole("button", { name: /^Agree/ }).click();
+      await expect(each.getByRole("status")).toBeVisible();
+      await check("agreed", each);
+    }
     await button(/alert/i).first().click();
     await page.locator("[id^=kind-]").selectOption({ index: 1 });
     await page.locator("[id^=topic-]").fill("x".repeat(301));

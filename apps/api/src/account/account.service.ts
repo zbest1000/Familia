@@ -109,18 +109,20 @@ export class AccountService {
     });
   }
 
-  /** Possible in every state. The records stay, and nobody can open them. */
-  async withdrawHealthData(meta: Meta): Promise<void> {
+  /**
+   * Possible in every state. After withdrawing `health_data` the records stay, and nobody can
+   * open them. Either one ends every membership and request in families.
+   */
+  async withdraw(kind: "health_data" | "family_name_age", meta: Meta): Promise<void> {
     await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const { consentRecords } = await lockAccount(tx, meta.userId);
       const last = consentRecords
-        .filter(({ kind, withdrawnAt }) => kind === "health_data" && withdrawnAt === null)
+        .filter((record) => record.kind === kind && record.withdrawnAt === null)
         .at(-1);
       if (!last) return;
-      await tx.$queryRaw`SELECT app.withdraw_consent('health_data')`;
-      await leaveAllFamilies(tx, meta.userId);
-      const { kind, version } = last;
-      await this.write(tx, "consent.withdrawn", { kind, version }, meta);
+      await tx.$queryRaw`SELECT app.withdraw_consent(${kind})`;
+      await leaveAllFamilies(tx);
+      await this.write(tx, "consent.withdrawn", { kind, version: last.version }, meta);
     });
   }
 
@@ -155,6 +157,7 @@ export class AccountService {
     const data = { dateOfBirth: null };
     await tx.user.update({ where: { id: userId }, data });
     await tx.$queryRaw`SELECT app.restrict_my_account(${restrictedReason})`;
+    await leaveAllFamilies(tx);
     await tx.profile.updateMany({ where: { ownerUserId: userId, kind: "self" }, data });
     await this.write(tx, "account.restricted", {}, meta);
   }
@@ -205,5 +208,7 @@ function requireState(state: AccountState, allowed: AccountState[]): void {
   }
 }
 
-/** Does nothing yet: there are no families to leave. */
-async function leaveAllFamilies(_tx: Tx, _userId: string): Promise<void> {}
+/** The database writes the audit entries for sharing that this ends. */
+async function leaveAllFamilies(tx: Tx): Promise<void> {
+  await tx.$queryRaw`SELECT app.leave_all_families()`;
+}

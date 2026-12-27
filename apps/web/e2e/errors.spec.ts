@@ -40,7 +40,7 @@ test.describe("a page that the server can't make", () => {
   for (const where of ["page", "layout"]) {
     test(`"Try again" asks for it again, when its ${where} fails`, async ({ page }) => {
       await page.setExtraHTTPHeaders({ "x-break": where });
-      const res = await page.goto(`${SITE}/accept/x`);
+      const res = await page.goto(`${SITE}/accept`);
       expect(res?.status()).toBe(500);
       expect(res?.headers()["content-security-policy"]).toMatch(
         /^default-src 'self'; script-src 'self' 'nonce-/,
@@ -53,7 +53,7 @@ test.describe("a page that the server can't make", () => {
       await expect(home).toHaveAttribute("href", "/home");
 
       // Still broken: it says so again.
-      const again = page.waitForResponse(`${SITE}/accept/x`);
+      const again = page.waitForResponse(`${SITE}/accept`);
       await tryAgain(page).click();
       expect((await again).status()).toBe(500);
       await expect(failed(page)).toBeVisible();
@@ -159,7 +159,9 @@ test.describe("with family features on", () => {
   }
 });
 
-test("an invite link leads on to the home page while family features are off", async ({ page }) => {
+test("an old invite link leads on to the home page while family features are off", async ({
+  page,
+}) => {
   await page.goto(`${NO_FAMILY_WEB}/accept/x`);
   await page.getByRole("link", { name: "Go to the home page" }).click();
   await expect(page).toHaveURL(/\/signin\?next=%2Fhome$/);

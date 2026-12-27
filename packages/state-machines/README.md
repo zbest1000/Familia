@@ -1,8 +1,7 @@
 # @familia/state-machines
 
-Hand-rolled, side-effect-free state machines for the four critical lifecycles:
+Hand-rolled, side-effect-free state machines for three critical lifecycles:
 
-- **invite** — family invitation tokens
 - **consent** — consent grants
 - **alert** — context-aware alerts (with 60s undo + 24h recall windows)
 - **comanager** — co-manager status and sensitive-action two-key approvals

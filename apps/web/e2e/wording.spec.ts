@@ -1,15 +1,10 @@
 // What the pages say must be true today, and in plain words.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { en } from "@familia/copy";
 import { expect, type Locator } from "@playwright/test";
 
 import { confirmEmail, fillDetails, signUp, test } from "./people";
 import { addRecords } from "./records";
-
-const PHONE = join(__dirname, "../../mobile/src/screens/SignUpScreen.tsx");
 
 test("nothing promises what the app can't do or ensure", async ({ page }) => {
   const promises = Object.entries(en).filter(([key]) => key.startsWith("promise.line"));
@@ -26,10 +21,6 @@ test("nothing promises what the app can't do or ensure", async ({ page }) => {
   await fillDetails(page);
   for (const [, text] of promises) await expect(page.getByText(text)).toBeVisible();
   expect(await page.locator("body").innerText()).not.toMatch(/encrypt|export|delete|any ?time/i);
-  // The phone app takes the same texts.
-  const phone = readFileSync(PHONE, "utf8");
-  expect(phone).not.toMatch(/encrypted|exportable/);
-  for (const [key] of promises) expect(phone).toContain(`"${key}"`);
 });
 
 test("the pages use plain words", async ({ page }) => {

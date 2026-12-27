@@ -25,7 +25,7 @@ import { NOTIFIER_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 import { inverseRelationship } from "./family.service";
 
 import type { CreateAlertDto } from "./dto";
-import type { AuditEventType, RelationshipClass, RelationshipType } from "@familia/domain";
+import type { AuditEventType, RelationshipAnswer, RelationshipClass } from "@familia/domain";
 import type { Prisma } from "@prisma/client";
 import type { Queue } from "bullmq";
 
@@ -44,6 +44,18 @@ type ReceivedAlert = {
   state: string;
   openedAt: Date | null;
   acknowledgedAt: Date | null;
+};
+
+/** Someone the sender can alert. Only `userId` is for the sender to know. */
+type Recipient = {
+  userId: string;
+  /** What each of the two says that the other one is. */
+  type: RelationshipAnswer | null;
+  theirType: RelationshipAnswer | null;
+  /** Both said that they are related by blood. */
+  byBlood: boolean;
+  /** They get no alerts from the sender. */
+  muted: boolean;
 };
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
@@ -98,8 +110,10 @@ export class AlertsService {
               messageVariantKey: r.variantKey,
               renderedMessage: r.text,
               renderedMessageHash: createHash("sha256").update(r.text).digest("hex"),
+              // Also if they muted the sender, who can read this and must not find out.
               state: "delivered",
               deliveredAt: new Date(),
+              muted: r.muted,
             },
           });
         }
@@ -133,8 +147,8 @@ export class AlertsService {
           );
         }
 
-        // Per-recipient deliver audits.
-        for (const r of rendered) {
+        // In the log of each recipient, who would learn of a muted alert there.
+        for (const r of rendered.filter(({ muted }) => !muted)) {
           await this.audit.write(
             {
               eventType: "alert.delivered",
@@ -162,9 +176,9 @@ export class AlertsService {
     // Zero-content push notifications. The alert is already in each inbox. Not who sent
     // it either: Redis is outside of the database and its access rules.
     //
-    // None for someone whose account is not ready. The sender must not learn that, so the
-    // answer below has them like the others, and it does not wait for the queue: with
-    // nobody to notify it would come sooner. enqueueSaved never throws.
+    // None for someone whose account is not ready, or who muted the sender. The sender must
+    // not learn that, so the answer below has them like the others, and it does not wait for
+    // the queue: with nobody to notify it would come sooner. enqueueSaved never throws.
     for (const { id } of toNotify) {
       void enqueueSaved(
         this.notifier,
@@ -256,38 +270,23 @@ export class AlertsService {
         OFFSET 0
       ) AS recipients`;
 
-    const relationships = await tx.familyRelationship.findMany({
-      where: {
-        userId: meta.actorUserId,
-        relatedUserId: { in: filteredRecipientIds },
-      },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    });
-    // Only where the other person has a connection too: without one they never agreed
-    // to it, and have nothing to remove.
-    const relatives = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM app.relatives()`;
-    const connected = new Set(relatives.map((row) => row.id));
-    const relMap = new Map(
-      relationships
-        .filter((r) => connected.has(r.relatedUserId ?? ""))
-        .map((r) => [r.relatedUserId, r]),
-    );
-    const agreed = await tx.$queryRaw<{ id: string }[]>`
-      SELECT * FROM app.agreed_blood_relatives() AS id`;
-    const byBlood = new Set(agreed.map((row) => row.id));
+    // Whoever shares a family with the sender, without a block. Everyone else gets the same
+    // answer, whatever the reason.
+    const people = await tx.$queryRaw<Recipient[]>`SELECT * FROM app.alert_recipients()`;
+    const connected = new Map(people.map((person) => [person.userId, person]));
 
     const recipientPlans = filteredRecipientIds.map((rid) => {
-      const rel = relMap.get(rid);
-      if (!rel) return { rid, error: "no_relationship" as const };
-      if (rel.doNotAlert) return { rid, error: "muted" as const };
-      const type = rel.type as RelationshipType;
-      const cls = relationshipClassFor(dto, type, byBlood.has(rid));
+      const person = connected.get(rid);
+      if (!person) return { rid, error: "no_relationship" as const };
+      const type = agreedType(person);
+      const cls = relationshipClassFor(dto, type, person.byBlood);
       return {
         rid,
+        muted: person.muted,
         relationshipClass: cls,
         variantKey: selectMessageVariant(dto.type, cls),
         senderLabel:
-          dto.disclosureMode === "relationship_only" ? `Your ${whatIAmTo(type)}` : SOMEONE,
+          type && dto.disclosureMode === "relationship_only" ? `Your ${whatIAmTo(type)}` : SOMEONE,
       };
     });
 
@@ -365,7 +364,16 @@ function isIn(text: string, name: string): boolean {
 }
 
 /**
- * Decides the words of an alert. `type`: what the recipient is to the sender.
+ * What the recipient is to the sender, if both said the same. Otherwise an alert must not
+ * name it: one of them may not agree, or not know what the other said.
+ */
+function agreedType({ type, theirType }: Recipient): RelationshipAnswer | null {
+  if (!type || type === "not_sure" || type === "not_said" || type === "custom") return null;
+  return theirType === inverseRelationship(type) ? type : null;
+}
+
+/**
+ * Decides the words of an alert. `type`: what the recipient is to the sender, if agreed.
  * `byBlood`: both people said that they are related by blood.
  *
  * The words must not give away what the recipient does not know:
@@ -381,7 +389,7 @@ function isIn(text: string, name: string): boolean {
  */
 function relationshipClassFor(
   { type: kind, disclosureMode }: CreateAlertDto,
-  type: RelationshipType,
+  type: RelationshipAnswer | null,
   byBlood: boolean,
 ): RelationshipClass {
   if (disclosureMode === "anonymous" || disclosureMode === "partial") return "general_family";
@@ -392,7 +400,7 @@ function relationshipClassFor(
 }
 
 /** For "Your child": what the sender is to someone who is `type` to them. */
-function whatIAmTo(type: RelationshipType): string {
+function whatIAmTo(type: RelationshipAnswer): string {
   switch (inverseRelationship(type)) {
     case "sibling":
     case "half_sibling":

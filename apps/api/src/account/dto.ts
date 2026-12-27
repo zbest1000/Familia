@@ -69,6 +69,6 @@ export const ChangeAccountDto = z
   );
 export type ChangeAccountDto = z.infer<typeof ChangeAccountDto>;
 
-/** Not family_name_age: see its text in @familia/copy. */
+/** Not family_name_age: people agree to that when they create or join a family. */
 export const AcceptTextDto = z.object({ kind: z.enum(["terms", "health_data"]), version: Version });
 export type AcceptTextDto = z.infer<typeof AcceptTextDto>;

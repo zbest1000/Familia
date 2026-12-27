@@ -19,6 +19,8 @@
       "env": {
         "EXPO_NO_TELEMETRY": "1",
         "EXPO_PUBLIC_API_BASE_URL": "http://localhost:3000",
+        "EXPO_PUBLIC_WEB_BASE_URL": "http://localhost:3001",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "support@example.com",
         "EXPO_PUBLIC_ENV": "development"
       }
     },
@@ -37,6 +39,8 @@
       "env": {
         "EXPO_NO_TELEMETRY": "1",
         "EXPO_PUBLIC_API_BASE_URL": "https://api-staging.familia.example.com",
+        "EXPO_PUBLIC_WEB_BASE_URL": "https://app-staging.familia.example.com",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "REPLACE_WITH_SUPPORT_EMAIL",
         "EXPO_PUBLIC_ENV": "preview"
       }
     },
@@ -55,6 +59,8 @@
       "env": {
         "EXPO_NO_TELEMETRY": "1",
         "EXPO_PUBLIC_API_BASE_URL": "https://api.familia.example.com",
+        "EXPO_PUBLIC_WEB_BASE_URL": "https://app.familia.example.com",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "REPLACE_WITH_SUPPORT_EMAIL",
         "EXPO_PUBLIC_ENV": "production"
       }
     }

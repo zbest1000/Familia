@@ -3,14 +3,13 @@
 import { TEXT_LIMITS } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { color } from "@familia/tokens";
-import { Alert } from "react-native";
+import { Alert, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { CheckInScreen } from "../src/screens/CheckInScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { SignInScreen } from "../src/screens/SignInScreen";
-import { SignUpScreen } from "../src/screens/SignUpScreen";
 
 import type { ReactElement } from "react";
 
@@ -21,7 +20,10 @@ vi.mock("../src/lib/api", () => ({
   },
   setSession: held.setSession,
   signOut: vi.fn(),
-  clearSession: vi.fn(),
+}));
+
+vi.mock("expo-constants", () => ({
+  default: { expoConfig: { extra: { webBaseUrl: "https://www.example.com" } } },
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,7 +88,7 @@ const lastSaid = () => String(said.mock.lastCall?.[1]);
 const paths = () => sent.map(({ path }) => path);
 
 const CODE = "2222-2222";
-const signIn = <SignInScreen onSwitchToSignUp={() => {}} />;
+const signIn = <SignInScreen />;
 
 async function askForCode(): Promise<void> {
   await show(signIn);
@@ -136,13 +138,19 @@ it("signing in blames the email only when it is the email", async () => {
   expect(lastSaid()).toContain("We don't know if the email was sent.");
 });
 
-it("sends people to the website to sign up", async () => {
-  const back = vi.fn();
-  await show(<SignUpScreen onSwitchToSignIn={back} />);
+it("opens the website to sign up, without anything that was typed", async () => {
+  const open = vi.spyOn(Linking, "openURL");
+  await show(signIn);
   expect(JSON.stringify(shown.toJSON())).toContain("create an account on our website");
-  await press("Already have an account? Sign in");
-  expect(back).toHaveBeenCalledOnce();
+  await type("Email", "ada@example.com");
+  await press("New here? Create an account");
+  expect(open.mock.calls).toEqual([["https://www.example.com/signup"]]);
   expect(sent).toEqual([]);
+  expect(said).not.toHaveBeenCalled();
+  // Without a browser, they can still go there.
+  open.mockRejectedValueOnce(new Error("no browser"));
+  await press("New here? Create an account");
+  expect(lastSaid()).toContain("https://www.example.com/signup");
 });
 
 it("a check-in says when its note is too long, or when to try again", async () => {

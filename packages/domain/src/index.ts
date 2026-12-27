@@ -6,6 +6,7 @@ export * from "./sign-in.js";
 export * from "./user.js";
 export * from "./profile.js";
 export * from "./family.js";
+export * from "./family-group.js";
 export * from "./consent.js";
 export * from "./alert.js";
 export * from "./health.js";

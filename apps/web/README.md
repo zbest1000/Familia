@@ -14,7 +14,7 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 
 ## Family features
 
-`FAMILY_ENABLED` is read when the server starts, and is on unless it is 0. Pages for families go in `src/app/(app)/(gated)`, whose layout sends everyone home when it is off. Add their addresses to `FAMILY_PAGES` in `src/lib/family.ts` too, or the server answers 200 before the browser goes home. Elsewhere use `useSession().familyEnabled`. `src/lib/api-proxy.ts` then does not forward `/family` either.
+`FAMILY_ENABLED` is read when the server starts, and is on unless it is 0. Pages for families go in `src/app/(app)/(gated)`, whose layout sends everyone home when it is off. Add their addresses to `FAMILY_PAGES` in `src/lib/family.ts` too, or the server answers 200 before the browser goes home. Elsewhere use `useSession().familyEnabled`. `src/lib/api-proxy.ts` then does not forward `/family` and `/families/proposed` either.
 
 ## Testers
 

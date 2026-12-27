@@ -13,6 +13,7 @@ import IORedis from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { shareFamily } from "./support/families";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
 import { DETAILS, FROM_PAGE } from "./support/sign-in";
 import { collectOutput, startNotifier, startWorker, stop } from "./support/worker";
@@ -228,17 +229,9 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     { timeout: 30_000, interval: 200 },
   );
 
-  // An invite, whose link works for anyone who has it, and an alert in the sender's name.
-  const invite = await send("POST", "/family/invites", 201, {
-    bearer,
-    body: { proposedRelationship: "cousin" },
-  });
+  // A family alert, in the sender's name.
   const relative = await createUser(db, "marked-relative@example.com");
-  await send("GET", `/family/invites/by-token/${invite.token}`, 200);
-  await send("POST", `/family/invites/by-token/${invite.token}/accept`, 201, {
-    bearer: relative.bearer,
-    body: {},
-  });
+  await shareFamily(owner, userId, relative.userId);
   const alert = await send("POST", "/family/alerts", 201, {
     bearer,
     body: {
@@ -291,8 +284,6 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     userId,
     medicine.id,
     document.id,
-    invite.id,
-    invite.token,
     relative.userId,
     relative.bearer,
     alert.id,
@@ -315,7 +306,7 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     expect.arrayContaining([
       "POST /web/auth/signup/complete",
       "PATCH /health/medications/:id",
-      "GET /family/invites/by-token/:token",
+      "POST /family/alerts",
       "MedicationsController.update",
       "SESv2.SendEmail",
     ]),

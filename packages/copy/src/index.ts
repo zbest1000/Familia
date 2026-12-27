@@ -29,12 +29,14 @@ export { APP_NAME, APP_NAME_IN_FILES, en };
 export { missingText } from "./document.js";
 export { doseOf } from "./dose.js";
 export {
+  BLOCK_LIMITS,
   type ConsentKind,
   countingVersions,
   currentConsents,
   hasDrafts,
   LEGAL,
   refuseDrafts,
+  WAS_MEMBER_NOTE,
   VERSIONS,
   WITHDRAWING,
 } from "./legal.js";

@@ -7,14 +7,13 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 import { WEB } from "../playwright.config";
 
 import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
-import { control, signIn, signUp, signUpOnPages, test } from "./people";
+import { connect, control, signIn, signUp, signUpOnPages, test } from "./people";
 
 const NOBODY = {
   checkIns: [],
   medications: [],
   conditions: [],
   documents: [],
-  invites: 0,
   alerts: 0,
   packets: 0,
 };
@@ -115,9 +114,7 @@ test("no kind of request reaches the other person's record", async ({ page, cont
     },
     "/packet": async () => () => button("Generate PDF").click(),
     "/family": async () => {
-      await button("Make an invite").click();
-      await page.getByLabel("They are my…").selectOption({ index: 1 });
-      return () => button("Make a link").click();
+      return () => page.getByRole("button", { name: /^Agree/ }).click();
     },
     "/me/security": async () => () => button("Set up the second step").click(),
     "/home": async () => () => button("Sign out").click(),
@@ -125,6 +122,7 @@ test("no kind of request reaches the other person's record", async ({ page, cont
   // Signed in elsewhere, so that Ada's session goes on and can be used for each page.
   const other = await browser.newPage();
   await signUp(other, bob, "Bob");
+  await connect(ada, bob, { proposed: "1" });
   const bobs = await other.context().cookies();
   const downloads: string[] = [];
   page.on("download", (d) => downloads.push(d.suggestedFilename()));
@@ -200,26 +198,4 @@ test("half a sign-up does not stay for the next person", async ({ page, context 
   const other = await context.newPage();
   await signUpOnPages(other, "bob-half@example.com", "Bob");
   await expect(page.getByLabel("Email")).toHaveValue("");
-});
-
-test("an invite that one person opened is not answered by another", async ({ page, context }) => {
-  await signUp(page, "carol-invites@example.com", "Carol");
-  await page.goto("/family");
-  await page.getByRole("button", { name: "Make an invite" }).click();
-  await page.getByLabel("They are my…").selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Make a link" }).click();
-  const url = (await page.getByText(/\/accept\//).textContent()) ?? "";
-  expect(url).toContain("/accept/");
-
-  await signUp(page, "ada-invited@example.com");
-  const deaf = await context.newPage();
-  await makeDeaf(deaf);
-  await deaf.goto(url);
-  await expect(deaf.getByRole("button", { name: "Decline" })).toBeVisible();
-  const other = await context.newPage();
-  await signUp(other, "bob-invited@example.com", "Bob");
-  await deaf.getByRole("button", { name: "Accept" }).click();
-  await expect(notice(deaf)).toBeVisible();
-  await other.goto("/family");
-  await expect(other.getByText("No one here yet")).toBeVisible();
 });

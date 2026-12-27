@@ -4,7 +4,7 @@
 import { TEXT_LIMITS } from "@familia/domain";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { control, signUp, test } from "./people";
+import { connect, control, signUp, test } from "./people";
 import { addRecords } from "./records";
 
 const button = (page: Page | Locator, name: string) =>
@@ -192,90 +192,21 @@ test("the packet page uses the words of the packet, and says why there is none",
   await expect(button(page, "Generate PDF")).toBeFocused();
 });
 
-/** Two people who are connected, with a page for each. */
+/** Two people in one family, with a page for each. */
 async function connected(page: Page, name: string): Promise<{ ada: Page; bob: Page }> {
-  const link = await makeLink(page, `${name}-ada@example.com`);
+  const emails = [`${name}-ada@example.com`, `${name}-bob@example.com`] as const;
+  await signUp(page, emails[0]);
   const context = await page.context().browser()?.newContext();
   if (!context) throw new Error("no browser");
   const bob = await context.newPage();
-  await signUp(bob, `${name}-bob@example.com`, "Bob");
-  await bob.goto(link);
-  await press(button(bob, "Accept and connect"));
-  await expect(focused(bob)).toHaveText("Connected");
-  await expect(bob.getByRole("status")).toContainText("You can now see each other's name");
+  await signUp(bob, emails[1], "Bob");
+  await connect(...emails);
   await page.goto("/family");
   return { ada: page, bob };
 }
 
-async function makeLink(page: Page, email: string): Promise<string> {
-  await signUp(page, email);
-  await page.goto("/family");
-  await press(button(page, "Make an invite"));
-  await page.getByLabel("They are my…").selectOption({ index: 1 });
-  await press(button(page, "Make a link"));
-  await expect(focused(page)).toContainText("Send this link to one person.");
-  return (await page.getByText(/\/accept\//).textContent()) ?? "";
-}
-
-test.describe("cancelling an invite", () => {
-  const stateOf = async (page: Page, link: string) => {
-    const tab = await page.context().newPage();
-    await tab.goto(link);
-    const main = tab.getByRole("main");
-    await expect(main.getByRole("link", { name: "Go to the home page" })).toBeVisible();
-    const text = await main.innerText();
-    await tab.close();
-    return text;
-  };
-
-  test("ends the link", async ({ page }) => {
-    const link = await makeLink(page, "cancel-1@example.com");
-    expect(await stateOf(page, link)).toContain("This is your own invite.");
-    await expect(button(page, "Cancel")).toHaveCount(0);
-    await press(button(page, "Cancel this invite"));
-    await expect(focused(page)).toHaveText(
-      "The invite is cancelled. The link doesn't work any more.",
-    );
-    await expect(page.getByText(/\/accept\//)).toHaveCount(0);
-    expect(await stateOf(page, link)).not.toContain("This is your own invite.");
-    await expect(button(page, "Make an invite")).toBeVisible();
-  });
-
-  test("says so when that fails, and closing keeps the link", async ({ page }) => {
-    const link = await makeLink(page, "cancel-2@example.com");
-    await page.route("**/api/family/invites/*", (route) => route.abort());
-    await press(button(page, "Cancel this invite"));
-    await expect(alert(page)).toHaveText(
-      "We couldn't cancel the invite, so the link may still work. Try again.",
-      { timeout: 15_000 },
-    );
-    await expect(button(page, "Cancel this invite")).toBeFocused();
-    await expect(page.getByText(link)).toBeVisible();
-    await page.unrouteAll();
-    await press(button(page, "Done"));
-    await expect(page.getByText(link)).toHaveCount(0);
-    expect(await stateOf(page, link)).toContain("This is your own invite.");
-  });
-
-  test("says so when someone was faster", async ({ page, browser }) => {
-    const link = await makeLink(page, "cancel-3@example.com");
-    const bob = await browser.newPage();
-    await signUp(bob, "cancel-3-bob@example.com", "Bob");
-    await bob.goto(link);
-    await button(bob, "Accept and connect").click();
-    await expect(bob.getByRole("heading", { name: "Connected" })).toBeVisible();
-    await press(button(page, "Cancel this invite"));
-    await expect(focused(page)).toContainText("This invite was already answered, or it has ended.");
-    await expect(page.getByText("Bob", { exact: true })).toBeVisible();
-    await bob.close();
-  });
-});
-
-test("alerts and relatives: each change is said, and the keyboard goes on", async ({ page }) => {
+test("alerts: each change is said, and the keyboard goes on", async ({ page }) => {
   const { ada, bob } = await connected(page, "said-family");
-  await press(button(bob, "Send alert").or(bob.getByRole("link", { name: "Open Family" })));
-  await expect(bob).toHaveURL(/\/family/);
-
   await press(button(ada, "Send alert"));
   await ada.getByLabel("What kind of alert?").selectOption("general_health_update");
   const topic = ada.getByLabel("What is it about?");
@@ -295,10 +226,27 @@ test("alerts and relatives: each change is said, and the keyboard goes on", asyn
   await press(button(bob, "Mark as read"));
   await expect(focused(bob)).toHaveText("Marked as read.");
 
-  ada.on("dialog", (dialog) => void dialog.accept());
-  await press(button(ada, "Remove"));
-  await expect(focused(ada)).toHaveText("Bob is removed.");
   await bob.context().close();
+});
+
+test("old connections and notes: each answer is said, and the keyboard goes on", async ({
+  page,
+}) => {
+  const [ada, bob, cem, dia] = ["ada", "bob", "cem", "dia"].map(
+    (who) => `answers-${who}@example.com`,
+  ) as [string, string, string, string];
+  for (const email of [dia, cem, bob, ada]) await signUp(page, email, "Someone");
+  await connect(ada, bob, { proposed: "1" });
+  await connect(ada, cem, { proposed: "1" });
+  await control("note", ada, { other: dia, type: "sibling" });
+  await page.goto("/family");
+  page.on("dialog", (dialog) => void dialog.accept());
+  await press(page.getByRole("button", { name: /^Agree/ }).first());
+  await expect(focused(page)).toHaveText("You agreed. We're waiting for Someone's answer.");
+  await press(page.getByRole("button", { name: /^Decline/ }).first());
+  await expect(focused(page)).toHaveText("Declined.");
+  await press(page.getByRole("button", { name: /^Delete: Sibling/ }));
+  await expect(focused(page)).toHaveText("The note is deleted.");
 });
 
 test("two devices of the same kind have buttons with different names", async ({

@@ -172,6 +172,18 @@ export class EmailService implements OnModuleInit {
     await this.notify(args.to, subject, body, {});
   }
 
+  /** To the creator of a family, when someone asks to join. Never throws. */
+  async sendReviewNotice({ to }: { to: string }): Promise<void> {
+    await this.notify(to, "email.review.subject", "email.review.body", {
+      home: `${this.website}/home`,
+    });
+  }
+
+  /** To someone who was approved. The same email, which says neither. Never throws. */
+  async sendJoinedNotice({ to }: { to: string }): Promise<void> {
+    await this.sendReviewNotice({ to });
+  }
+
   private async notify(
     to: string,
     subject: CopyKey,
