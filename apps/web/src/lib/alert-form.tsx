@@ -120,17 +120,19 @@ export function AlertForm({
       if (skipped.length > 0) onChanged();
     } catch (err) {
       const limit = await alertLimit(err);
+      const reason =
+        limit?.message ??
+        whyNotSurelySaved(err, {
+          wasOnline,
+          failed: t("en", "family.alert.failed"),
+          unsure: t("en", "family.alert.unsure"),
+        });
+      // An emergency can't wait for another try.
       const why = isForbidden(err)
         ? t("en", "family.alert.notConnected")
-        : limit
-          ? [limit.message, draft.kind === "emergency" && t("en", "family.alert.phoneInstead")]
-              .filter(Boolean)
-              .join(" ")
-          : whyNotSurelySaved(err, {
-              wasOnline,
-              failed: t("en", "family.alert.failed"),
-              unsure: t("en", "family.alert.unsure"),
-            });
+        : draft.kind === "emergency"
+          ? `${reason} ${t("en", "family.alert.phoneInstead")}`
+          : reason;
       if (!isHere()) {
         // On any page, so without a name.
         tell({ failed: true, text: why, page: { href: "/family", name: t("en", "nav.family") } });

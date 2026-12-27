@@ -938,6 +938,7 @@ export const en = {
   "family.alert.sendAnew": "Send it again as a new one",
   // After the text about too many alerts
   "family.alert.leaveOut": "To send it now, leave out: {names}.",
+  // After a text that an emergency wasn't sent, or may not have been, except notConnected
   "family.alert.phoneInstead":
     "If it's urgent, phone them now. If someone is in danger, call your local emergency number.",
   // From the API, when someone has sent as many as they can: see ALERT_LIMITS in @familia/domain

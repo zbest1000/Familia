@@ -124,11 +124,16 @@ const SENT = "Sent. It's in their inbox.";
 const ALREADY = /^This alert was already sent at \d{1,2}:\d{2}/;
 const ANEW = "Send it again as a new one";
 
-async function sendWithoutAnswer(page: Page) {
+const PHONE =
+  "If it's urgent, phone them now. If someone is in danger, call your local emergency number.";
+
+/** `andThen` is what the same message says after that. */
+async function sendWithoutAnswer(page: Page, andThen = "") {
   await page.route(/\/api\/family\/alerts$/, loseAnswer);
   await button(page, "Send").click();
   await expect(alert(page)).toHaveText(
-    "We don't know if your alert was sent. If you send it again now and change nothing, we'll say if it was already sent.",
+    "We don't know if your alert was sent. If you send it again now and change nothing, we'll say if it was already sent." +
+      andThen,
   );
   await page.unroute(/\/api\/family\/alerts$/);
 }
@@ -182,12 +187,28 @@ test("the same emergency ten minutes later is a new alert", async ({ page, brows
   const now = Date.now();
   await page.clock.setFixedTime(now);
   await writeAlert(page, "Emergency", "Come now");
-  await sendWithoutAnswer(page);
+  await sendWithoutAnswer(page, ` ${PHONE}`);
   await page.clock.setFixedTime(now + 11 * MINUTE);
   await button(page, "Send").click();
   await expect(page.getByText(SENT)).toBeVisible();
   expect(await topicsFor(grace)).toEqual(["Come now", "Come now"]);
   await grace.close();
+});
+
+test("an emergency that surely wasn't sent says to phone, and other alerts don't", async ({
+  page,
+  browser,
+}) => {
+  const { pages } = await familyOf(page, browser, "Failed emergency", ["Grace"]);
+  await writeAlert(page, "Emergency", "Come now");
+  await page.context().setOffline(true);
+  await button(page, "Send").click();
+  await expect(alert(page)).toContainText(PHONE);
+  await page.getByLabel("What kind of alert?").selectOption("Health update");
+  await button(page, "Send").click();
+  await expect(alert(page)).toHaveText(/^(?!.*phone them)./);
+  await page.context().setOffline(false);
+  for (const one of pages) await one.close();
 });
 
 test("too many alerts: says when the next one can go, whom it is about, and whom to phone", async ({
