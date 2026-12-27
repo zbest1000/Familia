@@ -97,11 +97,11 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `AuthGuard` refuses anything but `ready` with 403 `{ error: "account_not_ready", state }`, unless the route or controller has `@AllowUnfinished()`.
 - `GET /users/me` returns `accountState`, `country`, and `consents`. The SDK's `me()` type follows.
 
-- [ ] **Step 1: Write the failing test that lists every route** from the running app (as `isolation.test.ts` does) and calls each with an account in each unfinished state. Only this list may answer without `account_not_ready`: `GET /users/me`, sign-out, `/auth/sessions`, `/auth/totp*`, `/auth/fresh*`, and the account routes of Task 3. A new route is refused until someone adds it to the list on purpose.
-- [ ] **Step 2: Run it.** Expected: FAIL, health routes answer 200.
-- [ ] **Step 3: Migration, state and guard.** Existing accounts get no country and no consent, so they become `needs_details`.
-- [ ] **Step 4: Run it and the invariants.** Expected: PASS. Run every API test; they use finished accounts through the helper, and no expectation changes.
-- [ ] **Step 5: Commit** `feat: refuse every route until the account is finished`.
+- [x] **Step 1: Write the failing test that lists every route** from the running app (as `isolation.test.ts` does) and calls each with an account in each unfinished state. Only this list may answer without `account_not_ready`: `GET /users/me`, sign-out, `/auth/sessions`, `/auth/totp*`, `/auth/fresh*`, and the account routes of Task 3. A new route is refused until someone adds it to the list on purpose.
+- [x] **Step 2: Run it.** Expected: FAIL, health routes answer 200.
+- [x] **Step 3: Migration, state and guard.** Existing accounts get no country and no consent, so they become `needs_details`.
+- [x] **Step 4: Run it and the invariants.** Expected: PASS. Run every API test; they use finished accounts through the helper, and no expectation changes.
+- [x] **Step 5: Commit** `feat: refuse every route until the account is finished`.
 
 ### Task 3: Sign-up in two steps, and changing an account
 
@@ -121,11 +121,11 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `POST auth/signup/*` for the phone is removed (Task 6 removes its screen first in the same release); the SDK methods go with it.
 - Audit events: `account.details_changed` (names of fields only), `consent.accepted`, `consent.withdrawn` (kind and version only), `account.restricted` (no reason).
 
-- [ ] **Step 1: Write the failing tests.** Turning 18 today is accepted, tomorrow refused. After `adults_only`, the cookie is gone, the same challenge gives 404, and no `User`, `Profile`, `ConsentRecord` or audit row holds anything of the attempt. `complete` twice at once makes one account. `confirm` twice at once makes one confirmation. A confirmation older than 30 minutes gives 404. An account completed for US that changes to DE stays `ready`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** The account, profile, consents, audit entries and first session are one transaction, as `signUp` is today.
-- [ ] **Step 4: Units and FHIR region.** `fhirRegion(country: CountryCode): Region` replaces `FHIR_REGION`: `us` for US, else `international`. Setting a country at sign-up sets `preferredUnits` to `usualUnits(country)`; changing it later does not touch chosen units.
-- [ ] **Step 5: Run tests, invariants and lint. Commit** `feat: create the account only after details and consent`. The website's sign-up does not work again until Task 4, so browser tests run there and not here.
+- [x] **Step 1: Write the failing tests.** Turning 18 today is accepted, tomorrow refused. After `adults_only`, the cookie is gone, the same challenge gives 404, and no `User`, `Profile`, `ConsentRecord` or audit row holds anything of the attempt. `complete` twice at once makes one account. `confirm` twice at once makes one confirmation. A confirmation older than 30 minutes gives 404. An account completed for US that changes to DE stays `ready`.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.** The account, profile, consents, audit entries and first session are one transaction, as `signUp` is today.
+- [x] **Step 4: Units and FHIR region.** `fhirRegion(country: CountryCode): Region` replaces `FHIR_REGION`: `us` for US, else `international`. Setting a country at sign-up sets `preferredUnits` to `usualUnits(country)`; changing it later does not touch chosen units.
+- [x] **Step 5: Run tests, invariants and lint. Commit** `feat: create the account only after details and consent`. The website's sign-up does not work again until Task 4, so browser tests run there and not here.
 
 ### Task 4: Sign-up pages, stage "Your account"
 
@@ -140,10 +140,10 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `<Progress stage step of>`: visible text such as "Your account, step 2 of 4", and the same for screen readers.
 - After `complete`, goes to `/setup/family` when family is on, otherwise `/setup/health/1`; until Tasks 11 and 15 exist, to `/home`.
 
-- [ ] **Step 1: Write the failing browser tests.** The whole path at 375px by keyboard. Reload after the code, and again after the details: the person is still in the same sign-up, though typed details are asked again. Both boxes start empty, and Continue says which is missing. Country starts at "Choose your country". Under 18 and a closed country show their texts, and Back does not lead to the form with the old sign-up. An account without a country is led through and lands where it was going. A new version of the health-data text with `asksAgain` shows that step on the next request, without signing out; one without it shows a notice once, with a link to the text.
-- [ ] **Step 2: Run them. Expected: FAIL. Implement. Run. Expected: PASS.**
-- [ ] **Step 3: Measure.** The test completes the account stage in at most 4 screens. Contrast, policy and wording specs cover the new pages (`e2e/pages.ts`).
-- [ ] **Step 4: Commit** `feat: guided sign-up, stage one`.
+- [x] **Step 1: Write the failing browser tests.** The whole path at 375px by keyboard. Reload after the code, and again after the details: the person is still in the same sign-up, though typed details are asked again. Both boxes start empty, and Continue says which is missing. Country starts at "Choose your country". Under 18 and a closed country show their texts, and Back does not lead to the form with the old sign-up. An account without a country is led through and lands where it was going. A new version of the health-data text with `asksAgain` shows that step on the next request, without signing out; one without it shows a notice once, with a link to the text.
+- [x] **Step 2: Run them. Expected: FAIL. Implement. Run. Expected: PASS.**
+- [x] **Step 3: Measure.** The test completes the account stage in at most 4 screens. Contrast, policy and wording specs cover the new pages (`e2e/pages.ts`).
+- [x] **Step 4: Commit** `feat: guided sign-up, stage one`.
 
 ### Task 5: Layout, drafts and Me
 
