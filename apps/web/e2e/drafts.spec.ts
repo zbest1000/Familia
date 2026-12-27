@@ -1,6 +1,7 @@
 // What someone types stays while they look at other pages. It is only in the memory of the
 // tab: never in browser storage, and never there for anyone else.
 
+import { en } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
@@ -119,7 +120,8 @@ test("what was saved is not there again", async ({ page }) => {
   await button(page, "Generate PDF").click();
   await download;
   await expect(reason(page)).toHaveValue("");
-  await expect(page.getByRole("status")).toHaveText("Your PDF is made. Look in your downloads.");
+  // They left a part out.
+  await expect(page.getByRole("status")).toHaveText(en["packet.madeIncomplete"]);
   await expect(page.getByRole("status")).toBeFocused();
 
   await checkIn(page);

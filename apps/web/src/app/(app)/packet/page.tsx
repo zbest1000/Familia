@@ -208,7 +208,7 @@ function Sections({
         {t("en", "packet.sections.hint")}
       </Text>
       {PacketSection.options.map((section) => (
-        <label key={section} className="flex min-h-11 items-center gap-3 text-sm">
+        <label key={section} className="flex min-h-11 items-center gap-3 py-1 text-sm">
           <input
             type="checkbox"
             className="h-5 w-5 shrink-0"

@@ -121,7 +121,7 @@ function Item({
   const id = useId();
   return (
     <div className="px-3 py-2">
-      <label className="flex min-h-11 items-center gap-3 text-sm">
+      <label className="flex min-h-11 items-center gap-3 py-1 text-sm">
         <input
           type="checkbox"
           className="h-5 w-5 shrink-0"
