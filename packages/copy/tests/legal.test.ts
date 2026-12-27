@@ -133,7 +133,20 @@ describe("the texts", () => {
 
   it("say what is kept but can't be seen or deleted yet", () => {
     expect(text("health_data")).toMatch(/can't see in the app yet: your check-ins, and the text/);
-    expect(text("health_data")).toMatch(/can't delete.*only marked as ended, and we keep it/);
+    expect(text("health_data")).toMatch(/can't delete a check-in or a document yet/);
+  });
+
+  it("say what deleting a record does, and what is kept of a changed one", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/can delete a condition, medication, allergy, vaccine or visit/);
+    expect(health).toMatch(/can't be undone.*log still says that.*not what it said/);
+    expect(health).toMatch(/came from somewhere else, we also keep what it said before/);
+    expect(health).not.toMatch(/marked as ended/);
+  });
+
+  it("don't ask people again only because records can be deleted now", () => {
+    const agreed = [{ kind: "health_data" as const, version: "2026-12-27-2" }];
+    expect(currentConsents(agreed).health_data).toBe("current");
   });
 
   it("say who learns the name and where the birth date is printed", () => {

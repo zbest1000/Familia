@@ -51,15 +51,16 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     ],
   },
   health_data: {
-    version: "2026-12-27-2",
+    version: "2026-12-27-3",
     draft: true,
-    asksAgain: true,
+    asksAgain: false,
     title: "Keeping your health data",
     body: [
-      "We keep what you enter and upload: conditions, medications, check-ins and documents. We also keep the text that we read from your documents.",
-      "We use your conditions and medications to show them to you, and to make a summary for your doctor when you ask for one.",
-      "Some of what we keep, you can't see in the app yet: your check-ins, and the text from your documents. You can see a list of your documents, but you can't open them again yet. None of these are in the summary for your doctor.",
-      "You can't delete a record or a document yet. A condition or medication that is removed is only marked as ended, and we keep it for now.",
+      "We keep what you enter and upload: conditions, medications, allergies, vaccines, visits, check-ins and documents. We also keep the text that we read from your documents.",
+      "We use your records to show them to you. We use your conditions and medications to make a summary for your doctor when you ask for one. Nothing else that you enter or upload is in that summary yet.",
+      "Some of what we keep, you can't see in the app yet: your check-ins, and the text from your documents.",
+      "You can delete a condition, medication, allergy, vaccine or visit in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a check-in or a document yet.",
+      "If you change a record that came from somewhere else, we also keep what it said before, and show it to you.",
       "We also keep your name, email address, birth date, country, units and time zone, and your sex at birth and gender if you give them. We keep which texts you agreed to, and when.",
       "For signing in, we keep the devices you use, their internet addresses, and your second step if you turn it on. We keep a log of what was done with your data.",
       "We use this, your email address and your time zone to sign you in, to email you about your account and your families, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date.",
@@ -111,6 +112,7 @@ const EARLIER: Record<ConsentKind, Version[]> = {
   health_data: [
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
+    { version: "2026-12-27-2", asksAgain: true },
   ],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },
