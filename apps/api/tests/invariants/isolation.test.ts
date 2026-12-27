@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { encryptField, generateToken, sha256 } from "@familia/crypto";
 import { ConsentScope } from "@familia/domain";
 import { RequestMethod } from "@nestjs/common";
 import { METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from "@nestjs/common/constants";
@@ -246,6 +247,33 @@ async function createFamily(creator: TestUser): Promise<string> {
   // A name has 40 characters at most, and the ID of its creator has 36.
   const data = { name: creator.userId, creatorUserId: creator.userId, state: "open" };
   return (await owner.family.create({ data })).id;
+}
+
+/** One that the API can open, with its creator as a member. */
+async function openFamily(creator: TestUser, other?: TestUser): Promise<string> {
+  const familyId = await createFamily(creator);
+  for (const { userId } of other ? [creator, other] : [creator]) {
+    const data = { familyId, userId, state: "member", joinedAt: new Date() };
+    await owner.familyMember.create({ data });
+  }
+  return familyId;
+}
+
+/** The token of a link that works. */
+async function openLink(familyId: string): Promise<string> {
+  const token = generateToken(32);
+  const tokenHash = sha256(token);
+  const tokenEncrypted = encryptField(token, `familyLink:${tokenHash}`);
+  await owner.familyLink.create({
+    data: { familyId, tokenHash, tokenEncrypted, expiresAt: inOneHour() },
+  });
+  return token;
+}
+
+async function openRequest(familyId: string, from: TestUser): Promise<string> {
+  const linkId = await createFamilyLink(familyId, randomUUID());
+  const data = { familyId, linkId, userId: from.userId, state: "waiting", expiresAt: inOneHour() };
+  return (await owner.familyJoinRequest.create({ data })).id;
 }
 
 async function createFamilyLink(familyId: string, tokenHash: string): Promise<string> {
@@ -685,8 +713,11 @@ describe("tables", () => {
 
 const F = ISOLATION_FIXTURES;
 
+/** The ID, or what goes in for each parameter of the route, and in the body. */
+type Target = string | { params: Record<string, string>; body?: object };
+
 /** For every route that takes a record's ID: creates such a record for `owner`. */
-const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
+const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "DELETE /auth/sessions/:id": F.Session,
   "GET /health/conditions/:id": F.Condition,
   "PATCH /health/conditions/:id": F.Condition,
@@ -708,6 +739,49 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
     const where = { id: await F.StagedExtraction(u) };
     return (await owner.stagedExtraction.findUniqueOrThrow({ where })).documentId;
   },
+  "GET /families/:id/people": async (u) => openFamily(await newUser(), u),
+  "DELETE /families/:id/me": async (u) => openFamily(await newUser(), u),
+  "DELETE /families/:id": (u) => openFamily(u),
+  "POST /families/:id/link": (u) => openFamily(u),
+  "GET /families/:id/link": async (u) => {
+    const id = await openFamily(u);
+    await openLink(id);
+    return id;
+  },
+  "DELETE /families/:id/link": async (u) => {
+    const id = await openFamily(u);
+    await openLink(id);
+    return id;
+  },
+  "GET /families/:id/requests": async (u) => {
+    const id = await openFamily(u);
+    await openRequest(id, await newUser());
+    return id;
+  },
+  "POST /families/:id/requests/:requestId": async (u) => {
+    const id = await openFamily(u);
+    const requestId = await openRequest(id, await newUser());
+    return { params: { id, requestId }, body: { approve: true } };
+  },
+  "DELETE /families/requests/:id": async (u) => openRequest(await openFamily(await newUser()), u),
+  "DELETE /families/:id/people/:userId": async (u) => {
+    const member = await newUser();
+    return { params: { id: await openFamily(u, member), userId: member.userId } };
+  },
+  "POST /families/:id/handover": async (u) => {
+    const member = await newUser();
+    return { params: { id: await openFamily(u, member) }, body: { userId: member.userId } };
+  },
+  "POST /families/handovers/:id": async (u) => {
+    const data = {
+      familyId: await openFamily(await newUser(), u),
+      toUserId: u.userId,
+      state: "offered",
+    };
+    const { id } = await owner.familyHandover.create({ data });
+    return { params: { id }, body: { accept: true } };
+  },
+  "POST /notices/:id/seen": F.Notice,
 };
 
 // Open to whoever holds the secret link. See family.test.ts.
@@ -766,6 +840,19 @@ const QUERY_AND_BODY_ROUTES: Record<
     const alert = { type: "emergency", topic: "Topic", recipientUserIds: [b.userId] };
     const res = await as(a, "post", "/family/alerts").send(alert).expect(403);
     expect(await owner.alertRecipient.count({ where: { recipientUserId: b.userId } })).toBe(0);
+    return res;
+  },
+  // The token is the secret of a link. See families.test.ts.
+  "POST /families/preview": NO_ID,
+  "POST /families/requests": NO_ID,
+  "POST /families": NO_ID,
+  "POST /families/:id/requests/:requestId": NO_ID, // in the body; the path is tested above
+  "POST /families/handovers/:id": NO_ID, // likewise
+  "POST /families/:id/handover": async (a, b) => {
+    const id = await openFamily(a);
+    const offer = { userId: b.userId };
+    const res = await as(a, "post", `/families/${id}/handover`).send(offer).expect(404);
+    expect(await owner.familyHandover.count({ where: { toUserId: b.userId } })).toBe(0);
     return res;
   },
   "GET /health/check-ins": NO_ID,
@@ -845,11 +932,14 @@ describe("routes", () => {
 
   it.each(Object.entries(RECORD_ROUTES))("%s refuses another user's ID", async (route, create) => {
     const [a, b] = [await newUser(), await newUser()];
-    const id = await create(b);
+    const target = await create(b);
+    const { params, body } =
+      typeof target === "string" ? { params: { id: target }, body: undefined } : target;
     const [method = "", path = ""] = route.split(" ");
+    const filled = Object.entries(params).reduce((p, [k, id]) => p.replace(`:${k}`, id), path);
     const send = (user: TestUser) =>
-      as(user, method.toLowerCase() as Method, path.replace(":id", id)).send(
-        method === "PATCH" ? { notes: "changed" } : undefined,
+      as(user, method.toLowerCase() as Method, filled).send(
+        method === "PATCH" ? { notes: "changed" } : body,
       );
 
     const before = await wholeDatabase();

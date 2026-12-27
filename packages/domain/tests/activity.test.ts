@@ -11,7 +11,7 @@ const of = (entry: Partial<ActivitySource>, familyEnabled = false) =>
 
 const SHARING = AuditEventType.options.filter(
   (type) =>
-    /^(invite|consent|alert|comanager)\./.test(type) &&
+    /^(invite|consent|family|alert|comanager)\./.test(type) &&
     !["consent.access_evaluated", "consent.accepted", "consent.withdrawn"].includes(type),
 );
 

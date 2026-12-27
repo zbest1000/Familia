@@ -38,6 +38,20 @@ const BY_TYPE = {
   "consent.accepted": "textAgreed",
   "consent.withdrawn": "agreementWithdrawn",
 
+  "family.created": "familyCreated",
+  "family.link_created": "familyLinkMade",
+  "family.link_ended": "familyLinkEnded",
+  "family.join_requested": "familyJoinAsked",
+  "family.join_cancelled": "familyJoinCancelled",
+  "family.request_approved": "familyApproved",
+  "family.request_declined": "familyDeclined",
+  "family.left": "familyLeft",
+  "family.member_removed": "familyMemberRemoved",
+  "family.closed": "familyClosed",
+  "family.handover_offered": "familyHandoverOffered",
+  "family.handover_accepted": "familyHandoverAccepted",
+  "family.handover_declined": "familyHandoverDeclined",
+
   "alert.created": "alertWritten",
   "alert.previewed": "alertPreviewed",
   "alert.approved": "alertApproved",
@@ -122,7 +136,7 @@ const KINDS = new Map<string, Activity>(Object.entries(BY_KIND));
 const LOOK = "consent.access_evaluated";
 const SECOND_STEP = "security.mfa_changed";
 /** Only family features write these. The two about our texts are not among them. */
-const FAMILY_ONLY = /^(invite|consent(?!\.(accepted|withdrawn)$)|alert|comanager)\./;
+const FAMILY_ONLY = /^(invite|consent(?!\.(accepted|withdrawn)$)|family|alert|comanager)\./;
 
 /** `familyEnabled`: off, old entries of family features don't say what they were. */
 export function activityOf(

@@ -167,6 +167,19 @@ describe("the texts", () => {
     expect(text("health_data")).toMatch(/HIPAA.*generally doesn't cover/);
     expect(text("health_data")).toMatch(/court can order/);
     expect(text("family_name_age")).toMatch(/name.*age in years.*join later/);
-    expect(text("family_name_age")).toMatch(/block.*still mention.*number of people/);
+  });
+
+  it("say who else sees a name, and what ending the agreement does", () => {
+    expect(text("family_name_age")).toMatch(
+      /has its link can see your first name.*without signing/,
+    );
+    expect(text("family_name_age")).toMatch(/withdraw this agreement.*leave all your families/);
+    expect(text("family_name_age")).toMatch(/same happens if you withdraw.*health data/);
+  });
+
+  it("promise no blocking, which the app does not have yet", () => {
+    for (const kind of Object.keys(LEGAL) as ConsentKind[]) {
+      expect(text(kind)).not.toMatch(/block/i);
+    }
   });
 });

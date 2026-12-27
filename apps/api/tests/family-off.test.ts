@@ -2,14 +2,12 @@
 // features exist, and nothing in the background runs for them.
 
 import { RequestMethod } from "@nestjs/common";
-import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
+import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { ModulesContainer } from "@nestjs/core";
 import { PrismaClient } from "@prisma/client";
 import request, { type Response } from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { AlertsController } from "../src/family/alerts.controller";
-import { FamilyController } from "../src/family/family.controller";
 import { FamilyModule } from "../src/family/family.module";
 
 import { createTestApp } from "./support/app";
@@ -53,8 +51,11 @@ async function withSetting<T>(
 const hasFamily = (app: INestApplication) =>
   [...app.get(ModulesContainer).values()].some((module) => module.metatype === FamilyModule);
 
-/** Every route of the family controllers, so that a new one is tested too. */
-const ROUTES = [FamilyController, AlertsController].flatMap((controller) => {
+/** Every route of the family module, so that a new one is tested too. */
+const CONTROLLERS = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, FamilyModule) as {
+  prototype: object;
+}[];
+const ROUTES = CONTROLLERS.flatMap((controller) => {
   const base: string = Reflect.getMetadata(PATH_METADATA, controller);
   return Object.getOwnPropertyNames(controller.prototype).flatMap((name) => {
     const handler = Reflect.get(controller.prototype, name) as object;
@@ -95,11 +96,11 @@ describe("the setting", () => {
 });
 
 it("answers every family route as it answers a route that does not exist", async () => {
-  expect(ROUTES.length).toBeGreaterThanOrEqual(13);
+  expect(ROUTES.length).toBeGreaterThanOrEqual(33);
   await withSetting("0", async (app) => {
     for (const bearer of [undefined, sender.bearer]) {
       for (const [method, path] of ROUTES) {
-        const unknown = path.replace("/family", "/nothing");
+        const unknown = `/nothing${path}`;
         const expected = seen(await send(app, method, unknown, bearer), unknown);
         expect(expected.status).toBe(404);
         expect(seen(await send(app, method, path, bearer), path), `${method} ${path}`).toEqual(

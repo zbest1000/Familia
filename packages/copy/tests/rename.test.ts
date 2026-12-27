@@ -34,6 +34,7 @@ it.each([
   "email.recoveryCodes.body",
   "email.secondStepUndone.body",
   "email.secondStepGuessed.body",
+  "email.review.body",
 ] as const)("%s has the new one", (key) => {
   expect(t("en", key)).toContain(APP_NAME);
 });

@@ -1,7 +1,7 @@
 import { POLICY_VERSION } from "@familia/consent-engine";
 
-import type { AgreeableKind } from "./rules";
 import type { AuditService } from "../audit/audit.service";
+import type { ConsentKind } from "@familia/copy";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -11,7 +11,7 @@ import type { Prisma } from "@prisma/client";
 export async function acceptText(
   tx: Prisma.TransactionClient,
   audit: AuditService,
-  args: { userId: string; kind: AgreeableKind; version: string; clientIp: string | null },
+  args: { userId: string; kind: ConsentKind; version: string; clientIp: string | null },
 ): Promise<void> {
   const { userId, kind, version } = args;
   const [saved] = await tx.$queryRaw<{ done: boolean }[]>`

@@ -11,6 +11,7 @@ import type {
   Condition,
   CountryCode,
   Medication,
+  NoticeKind,
   RelationshipType,
   User,
 } from "@familia/domain";
@@ -95,6 +96,47 @@ export type SignupDetails = {
   country: CountryCode;
   timezone?: string | undefined;
   accept: Agreements;
+};
+
+/** The version of the text about showing a name and age, as the person was shown it. */
+export type FamilyAgreement = { family_name_age: string };
+
+export type Family = {
+  id: string;
+  name: string;
+  isCreator: boolean;
+  creatorFirstName: string;
+  /** How many people wait for an answer. Null for anyone but the creator. */
+  openRequests: number | null;
+  /** The creator asks this person to take over: for `answerFamilyOffer`. */
+  offerId: string | null;
+};
+
+export type FamilyPerson = {
+  userId: string;
+  firstName: string;
+  lastName: string | null;
+  /** In years. Null for someone who left, or if there is a block. */
+  age: number | null;
+  /** `ended` for 30 days after someone left or was removed. */
+  state: "member" | "ended";
+};
+
+/** Someone who asks to join a family of this person. */
+export type JoinRequest = Omit<FamilyPerson, "userId" | "state"> & {
+  id: string;
+  iBlockedThem: boolean;
+};
+
+/** The address has a secret after the "#". Never log it or send it to a server. */
+export type FamilyLink = { url: string; expiresAt: string };
+
+export type Notice = {
+  id: string;
+  kind: NoticeKind;
+  familyId: string | null;
+  createdAt: string;
+  seenAt: string | null;
 };
 
 /** What to change. Null takes an answer back. */
@@ -349,6 +391,11 @@ export class FamiliaClient {
     await this.http.delete("account/consents/health_data");
   }
 
+  /** Leaves all families, and ends all requests to join one. */
+  async withdrawNameAndAge(): Promise<void> {
+    await this.http.delete("account/consents/family_name_age");
+  }
+
   // ---- Users ----
   /** Unless the account is ready: of `User`, only the ID, email, names, birth date and country. */
   async me(): Promise<
@@ -418,6 +465,98 @@ export class FamiliaClient {
 
   async latestCheckIn(): Promise<CheckIn | null> {
     return this.http.get("health/check-ins/latest").json();
+  }
+
+  // ---- Families ----
+  async createFamily(name: string, accept: FamilyAgreement): Promise<{ id: string }> {
+    return this.http.post("families", { json: { name, accept } }).json();
+  }
+
+  async listFamilies(): Promise<Family[]> {
+    return this.http.get("families").json();
+  }
+
+  /** Everyone but this person. */
+  async familyPeople(id: string): Promise<FamilyPerson[]> {
+    return this.http.get(`families/${id}/people`).json();
+  }
+
+  /** The link before it stops working. */
+  async createFamilyLink(id: string): Promise<FamilyLink> {
+    return this.http.post(`families/${id}/link`).json();
+  }
+
+  /** The link that works now. 404 if there is none. */
+  async familyLink(id: string): Promise<FamilyLink> {
+    return this.http.get(`families/${id}/link`).json();
+  }
+
+  async endFamilyLink(id: string): Promise<void> {
+    await this.http.delete(`families/${id}/link`);
+  }
+
+  /** What a link opens. Works before signing in. */
+  async previewFamily(
+    token: string,
+  ): Promise<{ name: string; creatorFirstName: string; members: number }> {
+    return this.http.post("families/preview", { json: { token } }).json();
+  }
+
+  async askToJoin(
+    token: string,
+    accept: FamilyAgreement,
+  ): Promise<{ state: "waiting"; requestId: string } | { state: "member"; familyId: string }> {
+    return this.http.post("families/requests", { json: { token, accept } }).json();
+  }
+
+  /** The families that this person asked to join, and that have not answered. */
+  async myJoinRequests(): Promise<Array<{ id: string; familyName: string; expiresAt: string }>> {
+    return this.http.get("families/requests/mine").json();
+  }
+
+  async cancelJoinRequest(requestId: string): Promise<void> {
+    await this.http.delete(`families/requests/${requestId}`);
+  }
+
+  /** Who asks to join a family of this person. */
+  async joinRequests(id: string): Promise<JoinRequest[]> {
+    return this.http.get(`families/${id}/requests`).json();
+  }
+
+  async answerJoinRequest(id: string, requestId: string, approve: boolean): Promise<void> {
+    await this.http.post(`families/${id}/requests/${requestId}`, { json: { approve } });
+  }
+
+  async leaveFamily(id: string): Promise<void> {
+    await this.http.delete(`families/${id}/me`);
+  }
+
+  /** If the family has a link, a new one replaces it. */
+  async removeFamilyMember(id: string, userId: string): Promise<void> {
+    await this.http.delete(`families/${id}/people/${userId}`);
+  }
+
+  /** Asks a member to take over. They see it as `offerId`. */
+  async offerFamily(id: string, userId: string): Promise<void> {
+    await this.http.post(`families/${id}/handover`, { json: { userId } });
+  }
+
+  async answerFamilyOffer(offerId: string, accept: boolean): Promise<void> {
+    await this.http.post(`families/handovers/${offerId}`, { json: { accept } });
+  }
+
+  async closeFamily(id: string): Promise<void> {
+    await this.http.delete(`families/${id}`);
+  }
+
+  // ---- Notices ----
+  /** The newest ones. `unseen` counts all. */
+  async listNotices(): Promise<{ unseen: number; notices: Notice[] }> {
+    return this.http.get("notices").json();
+  }
+
+  async markNoticeSeen(id: string): Promise<void> {
+    await this.http.post(`notices/${id}/seen`);
   }
 
   // ---- Family invites ----

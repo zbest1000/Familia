@@ -21,6 +21,26 @@ export const AcceptInviteDto = z.strictObject({
 });
 export type AcceptInviteDto = z.infer<typeof AcceptInviteDto>;
 
+/** The version of the text that they were shown. Strict, as nothing else is agreed to here. */
+const ShowNameAndAge = z.strictObject({ family_name_age: z.string().max(40) });
+/** What comes after the # in a link. One that can't be right gets the same answer as an old one. */
+const LinkToken = z.string().max(200);
+
+export const CreateFamilyDto = z.object({
+  name: visibleText(TEXT_LIMITS.familyName),
+  accept: ShowNameAndAge,
+});
+export type CreateFamilyDto = z.infer<typeof CreateFamilyDto>;
+
+export const PreviewFamilyDto = z.object({ token: LinkToken });
+
+export const AskToJoinDto = z.object({ token: LinkToken, accept: ShowNameAndAge });
+export type AskToJoinDto = z.infer<typeof AskToJoinDto>;
+
+export const AnswerRequestDto = z.object({ approve: z.boolean() });
+export const OfferFamilyDto = z.object({ userId: z.uuid() });
+export const AnswerOfferDto = z.object({ accept: z.boolean() });
+
 export const CreateAlertDto = z.object({
   type: z.enum(["hereditary_risk", "general_health_update", "wellness_trend", "emergency"]),
   topic: visibleText(TEXT_LIMITS.alertTopic),

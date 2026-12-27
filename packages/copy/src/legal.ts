@@ -1,8 +1,7 @@
 // The texts that people agree to. Each agreement is stored with the version of its text.
 //
 // These are drafts for testers. A privacy lawyer writes the real ones. Until then, say
-// only what the app does today, and check each sentence against the code. The one exception
-// is marked below.
+// only what the app does today, and check each sentence against the code.
 //
 // To change a text, give it a new version and add the old one to EARLIER. Set `asksAgain`
 // if people must agree to the new one before they go on. A version is the day of the text,
@@ -54,23 +53,22 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "A court can order us to hand over your data.",
     ],
   },
-  // The one text that describes more than the app does today: families as they will be
-  // when they are finished (sections 6.1 to 6.3 of the design of step 2). Until all of
-  // that works, blocking and leaving too, no page may show this text and no route may
-  // record an agreement to it.
+  // Blocking someone is not in the app yet, so the text does not mention it. Whoever adds it
+  // says here what a block hides and what it can't (section 6.3 of the design of step 2).
   family_name_age: {
-    version: "2026-12-26",
+    version: "2026-12-27",
     draft: true,
     asksAgain: true,
     title: "Your name and age in a family",
     body: [
-      "If you join a family, its members see your name and your age in years. So do people who join later. Blocking is the exception, and it's explained below.",
-      "The person who created the family sees both before they decide whether you can join. If one of you has blocked the other, they see only your name.",
+      "If you create or join a family, its members see your name and your age in years. So do people who join later.",
+      "If you ask to join, the person who manages the family sees your name and age before they decide. That is the person who created it, or a member who took over from them.",
+      "If you manage a family, anyone who has its link can see your first name, the family's name and the number of members, without signing in.",
       "Members don't see your birth date, email address, country, health records or other families.",
-      "If you change your name or birth date, the family sees the change.",
-      "You can block a person you are or were connected with. We don't tell them. In a family, the two of you then don't see each other's name or age, or that the other one is no longer in it. But if one of you created the family, you still see each other's name, just not the age.",
-      "Blocking can't hide everything. Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
-      "You can leave at any time. If you created the family, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
+      "If you change your name or birth date, the family sees your new name or age.",
+      "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
+      "After that, nobody in the family sees your name there any more. We still keep that you were in it.",
+      "You can withdraw this agreement in the app at any time. You then leave all your families, and your requests to join end. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.",
     ],
   },
 };
@@ -79,7 +77,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 const EARLIER: Record<ConsentKind, Version[]> = {
   terms: [],
   health_data: [],
-  family_name_age: [],
+  family_name_age: [{ version: "2026-12-26", asksAgain: true }],
 };
 
 /** All versions of each text, oldest first. The last one is in LEGAL. */

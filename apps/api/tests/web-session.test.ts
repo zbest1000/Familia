@@ -242,6 +242,7 @@ describe("the person that a page was opened for", () => {
     "post /auth/refresh",
     "post /auth/totp/undo",
     "get /family/invites/by-token/:token",
+    "post /families/preview",
     "post /web/auth/signup/confirm",
     "get /web/auth/signup",
     "delete /web/auth/signup",
@@ -389,6 +390,7 @@ describe("requests from other sites", () => {
     const routes = allRoutes().filter((r) => !r.startsWith("get "));
     // These use no session: the code or token in the body is the proof.
     const open = [
+      "post /families/preview",
       "post /auth/signup/start",
       "post /auth/signin/start",
       "post /auth/signin/verify",

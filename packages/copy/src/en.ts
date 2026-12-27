@@ -366,6 +366,10 @@ export const en = {
   "email.secondStepGuessed.body": `There have been 10 wrong codes for the second step of signing in to ${APP_NAME}.\n\nIf that was you, there's nothing to do. We'll ask for two codes in a row from your app for a while.\n\nIf it wasn't, someone may be able to read your email, or is using a device where you're signed in. Once the second step has been on for a week, an email code alone is not enough to sign in. Change your email password first. Then you can see where you're signed in, and sign out any device, here:\n{link}\n\n— ${APP_NAME}`,
   "email.noAccount.subject": `Signing in to ${APP_NAME}`,
   "email.noAccount.body": `There is no account for this email.\n\nIf you use ${APP_NAME} with another email, sign in with that one. If you're new, you can create an account with this one. If you didn't request this, you can ignore this message.\n\n— ${APP_NAME}`,
+  // To the creator when someone asks to join, and to someone who has just joined. The same
+  // words for both, so that neither says what happened to whoever else sees the email.
+  "email.review.subject": "You have something to review",
+  "email.review.body": `There is something new for you in ${APP_NAME}. Sign in to see it:\n{home}\n\n— ${APP_NAME}`,
 
   // Family features are off
   "share.notAvailable": "Sharing is not available yet.",
@@ -622,6 +626,19 @@ export const en = {
   "activity.accessResumed": "A choice about sharing was turned on again.",
   "activity.accessEnded": "An old choice about sharing was ended. It never let anyone see records.",
   "activity.accessExpired": "A choice about sharing ended on its date.",
+  "activity.familyCreated": "You created a family.",
+  "activity.familyLinkMade": "A link to join your family was made.",
+  "activity.familyLinkEnded": "The link to join your family was switched off.",
+  "activity.familyJoinAsked": "You asked to join a family.",
+  "activity.familyJoinCancelled": "You took back your request to join a family.",
+  "activity.familyApproved": "You approved a request to join your family.",
+  "activity.familyDeclined": "You declined a request to join your family.",
+  "activity.familyLeft": "You left a family.",
+  "activity.familyMemberRemoved": "You removed someone from your family.",
+  "activity.familyClosed": "You closed a family.",
+  "activity.familyHandoverOffered": "You asked someone to take over your family.",
+  "activity.familyHandoverAccepted": "You took over a family.",
+  "activity.familyHandoverDeclined": "You chose not to take over a family.",
   "activity.alertWritten": "A family alert was written.",
   "activity.alertPreviewed": "A family alert was checked before sending.",
   "activity.alertApproved": "A family alert was approved for sending.",

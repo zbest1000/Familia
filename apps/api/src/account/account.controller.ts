@@ -49,6 +49,6 @@ export class AccountController {
   @Delete("consents/health_data")
   @HttpCode(204)
   async withdrawHealthData(@CurrentUser() me: RequestUser, @Req() req: Request) {
-    await this.account.withdrawHealthData(metaOf(me, req));
+    await this.account.withdraw("health_data", metaOf(me, req));
   }
 }
