@@ -16,6 +16,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.658.0",
     "@familia/audit": "workspace:*",
+    "@familia/copy": "workspace:*",
     "@familia/domain": "workspace:*",
     "@familia/extraction": "workspace:*",
     "@familia/observability": "workspace:*",

@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import { presetScopes } from "@familia/consent-engine";
+import { countingVersions } from "@familia/copy";
 import { ConsentScope, ConsentState, Preset } from "@familia/domain";
 import { consent } from "@familia/state-machines";
 import { ConfigService } from "@nestjs/config";
@@ -116,6 +117,8 @@ describe("functions that run as the owner", () => {
       ["find_family_invite", "familia_app"],
       ["forget_upload", "familia_system"],
       ["give_up_on_document", "familia_system"],
+      ["lock_my_account_if_ready", "familia_worker"],
+      ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],
       ["relatives", "familia_app"],
       ["remove_family_relationship", "familia_app"],
@@ -213,6 +216,57 @@ describe("agreements", () => {
       expect(await consentsOf(me)).toMatchObject([{ version: "2", withdrawnAt: null }]);
     } finally {
       await system.$disconnect();
+    }
+  });
+});
+
+describe("whether an account is ready", () => {
+  // createUser gives everyone these.
+  const { terms, health_data } = countingVersions();
+
+  it("is told to a sender about the recipients of their own alert only", async () => {
+    const recipients = (tx: Tx, alertId: string) =>
+      tx.$queryRaw<{ id: string }[]>`
+        SELECT * FROM app.ready_recipients(${alertId}, ${terms}::text[], ${health_data}::text[])
+          AS id`;
+    const mine = await sendAlert(me, relative);
+    const theirs = await sendAlert(relative, stranger);
+    await as(me, async (tx) => {
+      expect(await recipients(tx, mine)).toEqual([{ id: relative }]);
+      expect(await recipients(tx, theirs)).toEqual([]);
+    });
+    // And only while the sender is ready too.
+    await owner.user.update({ where: { id: me }, data: { restrictedReason: "under_18" } });
+    expect(await as(me, (tx) => recipients(tx, mine))).toEqual([]);
+  });
+
+  it("is told to the worker about the person it works for, and nothing else is", async () => {
+    const worker = new PrismaClient({ datasourceUrl: db.workerUrl });
+    const ready = (userId: string) =>
+      worker.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
+        const [row] = await tx.$queryRaw<{ ready: boolean }[]>`
+          SELECT app.lock_my_account_if_ready(${terms}::text[], ${health_data}::text[]) AS ready`;
+        return row?.ready;
+      });
+    try {
+      await owner.user.update({
+        where: { id: relative },
+        data: { restrictedReason: "country_closed" },
+      });
+      expect([await ready(me), await ready(relative)]).toEqual([true, false]);
+      // Nobody, and someone who does not exist.
+      expect([await ready(""), await ready("no-such-person")]).toEqual([false, false]);
+      for (const table of ["User", "ConsentRecord"]) {
+        await expect(worker.$queryRawUnsafe(`SELECT id FROM "${table}"`)).rejects.toThrow(
+          `permission denied for table ${table}`,
+        );
+      }
+      await expect(
+        worker.$queryRaw`SELECT app.account_state(${me}, ${terms}::text[], ${health_data}::text[])`,
+      ).rejects.toThrow("permission denied for function");
+    } finally {
+      await worker.$disconnect();
     }
   });
 });

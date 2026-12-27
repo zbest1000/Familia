@@ -1,6 +1,6 @@
 // Whether an account can be used yet, or still. AuthGuard refuses every other request.
 
-import { currentConsents } from "@familia/copy";
+import { currentConsents, type VERSIONS } from "@familia/copy";
 
 import type { AccountConsent, AccountState } from "@familia/domain";
 import type { Prisma } from "@prisma/client";
@@ -15,8 +15,13 @@ export const ACCOUNT_STATE_FIELDS = {
 
 type StateFields = Prisma.UserGetPayload<{ select: typeof ACCOUNT_STATE_FIELDS }>;
 
-/** The first one that is true. Sharing a name and age with a family does not count here. */
-export function stateOf(user: StateFields): AccountState {
+/**
+ * The first one that is true. Sharing a name and age with a family does not count here.
+ *
+ * app.account_state() says the same in the database, for the servers and queries that must
+ * not see these fields. Change both: account-state.test.ts compares them.
+ */
+export function stateOf(user: StateFields, versions?: typeof VERSIONS): AccountState {
   if (user.restrictedReason) return "restricted";
   if (!user.dateOfBirth || !user.country) return "needs_details";
 
@@ -28,7 +33,7 @@ export function stateOf(user: StateFields): AccountState {
   if (aboutHealth.length > 0 && aboutHealth.every(({ withdrawnAt }) => withdrawnAt !== null)) {
     return "consent_withdrawn";
   }
-  const { terms, health_data } = currentConsents(accepted);
+  const { terms, health_data } = currentConsents(accepted, versions);
   return terms === "current" && health_data === "current" ? "ready" : "needs_consent";
 }
 

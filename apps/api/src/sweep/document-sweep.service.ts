@@ -6,6 +6,7 @@
 //
 // Logs counts only. A file's name has the ID of its owner.
 
+import { countingVersions } from "@familia/copy";
 import {
   Inject,
   Injectable,
@@ -26,6 +27,9 @@ const EVERY_MS = 10 * 60_000;
 const PAGE = 100;
 /** The client waits for ever while Redis is down. */
 const REDIS_TIMEOUT_MS = 5_000;
+
+/** Documents of people whose account is not ready keep waiting. See the migrations. */
+const { terms, health_data } = countingVersions();
 
 type Waiting = { id: string; userId: string };
 type Counts = {
@@ -97,7 +101,8 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
     let after = "";
     for (;;) {
       const page = await this.db.$queryRaw<Waiting[]>`
-        SELECT * FROM app.waiting_documents(${after}, ${PAGE}::int)`;
+        SELECT * FROM app.waiting_documents(
+          ${after}, ${PAGE}::int, ${terms}::text[], ${health_data}::text[])`;
       for (const document of page) {
         if (this.stopped) return;
         try {
@@ -134,7 +139,8 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
     // It has had all its turns, or its job has waited too long. The database decides.
     const jobAddedAt = isOver ? null : job.timestamp;
     const [row] = await this.db.$queryRaw<{ done: boolean }[]>`
-      SELECT app.give_up_on_document(${document.id}, ${jobAddedAt}::double precision) AS done`;
+      SELECT app.give_up_on_document(${document.id}, ${jobAddedAt}::double precision,
+        ${terms}::text[], ${health_data}::text[]) AS done`;
     if (row?.done) counts.gaveUp += 1;
   }
 
