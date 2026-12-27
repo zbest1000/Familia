@@ -22,21 +22,20 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 
 The second step is optional. It is turned on, turned off and given new recovery codes on the website only, but the phone app asks for it too once it is on. A summary for a doctor also needs a new code when the last one is more than five minutes old.
 
-Family features are on: people in one family can send each other alerts, which arrive in an inbox. **Being connected shares no health records**: they see each other's name and age, what they are to each other, and the alerts they send. Each person can say whether they are related by blood; nobody else is shown the answer. Two people whom an invite connected before there were families get a proposed family, which opens once both agree. The API can also create families and let people join with a link, but the website has no pages for that yet. The phone app only links to the website. `FAMILY_ENABLED=0` turns it all off, for the API, the web server and the notifier together. Then its API routes do not exist, `/family` and `/inbox` lead to the home page, old invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again.
+Family features are on: people in one family can send each other alerts, which arrive in an inbox. **Being connected shares no health records**: they see each other's name and age, what they are to each other, and the alerts they send. Each person can say whether they are related by blood; nobody else is shown the answer. Two people whom an invite connected before there were families get a proposed family, which opens once both agree. On the website, anyone can start a family, also while they sign up, and let people in with a link or its QR code: whoever manages the family approves each one. Members can leave, block someone and mute their alerts. The phone app only links to the website. `FAMILY_ENABLED=0` turns it all off, for the API, the web server and the notifier together. Then its API routes do not exist, `/family` and `/inbox` lead to the home page, old invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again.
 
 ## What is not built
 
-- Exporting or deleting your account and all your data. Build both before anyone else uses the app.
+- Exporting all your data, and deleting your account in the app. Until then support deletes an account when its owner asks: see "Deleting an account" in `deploy/k8s/README.md`. Build both before many people use the app.
 - Turning the second sign-in step on or off in the phone app.
 - A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
-- Allergies, vaccines and visits in the phone app and in the summary for a doctor, which says that it has no information about allergies. It also still includes records that are marked as sensitive.
+- Conditions, allergies, vaccines, visits, the health questions and the summary for a doctor in the phone app.
 - Changing or deleting a check-in or a document.
 - Seeing your check-ins after you save them.
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
-- Staying signed in on the phone. The app does not renew its session, so people have to sign in again after about 15 minutes.
 - Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.
 - Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.
-- Creating, joining and leaving families on the website, a family tree, and doing so when you sign up.
+- A family tree.
 - Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.
 - Importing from hospitals, Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton. `packages/fhir` converts records to and from FHIR and has no screen.
 - Summaries, insights and reminders.
