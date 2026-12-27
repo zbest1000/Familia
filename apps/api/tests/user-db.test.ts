@@ -153,6 +153,26 @@ it("gives no way to reach its client", () => {
   expect(Reflect.ownKeys(userDb)).toEqual([]);
 });
 
+it("sees everything as it was at one moment in `snapshot`, and saves nothing there", async () => {
+  const where = { where: { userId: a.userId } };
+  const before = await owner.condition.count(where);
+  const { userId, profileId } = a;
+  const data = { userId, profileId, name: "Later", status: "active", source: "manual" };
+  const counts = (how: "read" | "snapshot") =>
+    // eslint-disable-next-line security/detect-object-injection -- one of two names
+    userDb[how](a.userId, async (tx) => {
+      const first = await tx.condition.count();
+      const { id } = await owner.condition.create({ data });
+      const second = await tx.condition.count();
+      await owner.condition.delete({ where: { id } });
+      return [first, second];
+    });
+  expect(await counts("snapshot")).toEqual([before, before]);
+  expect(await counts("read")).toEqual([before, before + 1]);
+  const write = (tx: ReadTx) => tx.$queryRaw`UPDATE "Condition" SET name = 'Changed' RETURNING id`;
+  await expect(userDb.snapshot(a.userId, write)).rejects.toThrow("read-only transaction");
+});
+
 // `read` takes no lock and checks no state, so nothing may be saved through it.
 it("saves nothing in `read` but audit entries", async () => {
   const entry = { eventType: "test", subjectId: "x", policyVersion: "x", requestSource: "test" };
