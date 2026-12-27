@@ -150,6 +150,11 @@ describe("the texts", () => {
     expect(text("health_data")).not.toMatch(/if you gave it/);
   });
 
+  it("say what is not used yet, and how long an address without an account stays", () => {
+    expect(text("health_data")).toMatch(/don't use your sex at birth or gender for anything yet/);
+    expect(text("health_data")).toMatch(/internet address for about a day.*don't get an account/);
+  });
+
   it("say what withdrawing does, and how to have data deleted", () => {
     expect(text("terms")).toMatch(/can't yet delete.*write to support/);
     expect(text("health_data")).toMatch(/withdraw.*close.*keep what is already there.*agree again/);

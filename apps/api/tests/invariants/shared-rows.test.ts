@@ -114,6 +114,7 @@ describe("functions that run as the owner", () => {
       ["audit_trail", "familia_app"],
       ["close_family_invite"], // only the other functions run it
       ["decline_family_invite", "familia_app"],
+      ["delete_old_codes", "familia_system"],
       ["find_family_invite", "familia_app"],
       ["forget_upload", "familia_system"],
       ["give_up_on_document", "familia_system"],

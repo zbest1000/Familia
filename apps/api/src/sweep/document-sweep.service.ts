@@ -1,8 +1,10 @@
 // Puts right what is left when the API or Redis stops between two steps of an upload:
 // a document that waits to be read but has no job, and a file without a document.
+// Also deletes old sign-in codes, which hold addresses of people who may have no account.
 //
 // Every API server does this, at any time. The database decides which of them requeues a
-// document, and how often: see the migration document_sweep.
+// document, and how often, and which codes are old: see the migrations document_sweep and
+// delete_old_codes.
 //
 // Logs counts only. A file's name has the ID of its owner.
 
@@ -25,6 +27,7 @@ import type { Queue } from "bullmq";
 const FIRST_AFTER_MS = 60_000;
 const EVERY_MS = 10 * 60_000;
 const PAGE = 100;
+const CODES_AT_ONCE = 500;
 /** The client waits for ever while Redis is down. */
 const REDIS_TIMEOUT_MS = 5_000;
 
@@ -33,6 +36,7 @@ const { terms, health_data } = countingVersions();
 
 type Waiting = { id: string; userId: string };
 type Counts = {
+  codesDeleted: number;
   requeued: number;
   gaveUp: number;
   /** Documents that the sweep could do nothing for. They have their turn next time. */
@@ -75,12 +79,21 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
 
   /** Never throws: whatever failed has its turn again next time. */
   async run(): Promise<Counts> {
-    const counts: Counts = { requeued: 0, gaveUp: 0, failed: 0, filesDeleted: 0, filesLeft: 0 };
+    const counts: Counts = {
+      codesDeleted: 0,
+      requeued: 0,
+      gaveUp: 0,
+      failed: 0,
+      filesDeleted: 0,
+      filesLeft: 0,
+    };
+    await this.attempt("codes", () => this.sweepCodes(counts));
     await this.attempt("documents", () => this.sweepDocuments(counts));
     await this.attempt("files", () => this.sweepFiles(counts));
     if (Object.values(counts).some((count) => count > 0)) {
       this.log.log(
-        `requeued=${counts.requeued} gave_up=${counts.gaveUp} failed=${counts.failed} ` +
+        `codes_deleted=${counts.codesDeleted} requeued=${counts.requeued} ` +
+          `gave_up=${counts.gaveUp} failed=${counts.failed} ` +
           `files_deleted=${counts.filesDeleted} files_left=${counts.filesLeft}`,
       );
     }
@@ -94,6 +107,16 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
       // Not the message, which can quote a query or name a file.
       const name = err instanceof Error ? err.constructor.name : "unknown";
       this.log.warn(`sweep of ${what} stopped early: ${name}`);
+    }
+  }
+
+  private async sweepCodes(counts: Counts): Promise<void> {
+    while (!this.stopped) {
+      const [row] = await this.db.$queryRaw<{ count: number }[]>`
+        SELECT app.delete_old_codes(${CODES_AT_ONCE}::int) AS count`;
+      const count = row?.count ?? 0;
+      counts.codesDeleted += count;
+      if (count < CODES_AT_ONCE) return;
     }
   }
 

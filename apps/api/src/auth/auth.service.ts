@@ -111,7 +111,8 @@ export class AuthService {
 
   /**
    * Makes the account, or says why not. A reason other than `text_changed` ends the
-   * sign-up: another birth date or country needs a new code.
+   * sign-up: another birth date or country needs a new code. The row of the
+   * emailed code stays for a day, because a refusal must not make up for wrong guesses.
    */
   async completeWebSignup(
     token: string,
@@ -124,10 +125,15 @@ export class AuthService {
       const email = await this.otp.lockConfirmedEmail(tx, token);
       if (!email) return { error: "no_signup" };
       const error = await this.whyNoAccount(tx, email, dto);
-      if (!error) requireNewest(dto.accept);
+      if (error) {
+        // All of them, or another browser could go on with other answers.
+        await this.otp.forgetConfirmations(tx, email);
+        // Returned, not thrown, so that they stay forgotten.
+        return { error };
+      }
+      requireNewest(dto.accept);
       await this.otp.forgetConfirmedEmail(token, tx);
-      // Returned, not thrown, so that it stays forgotten.
-      return error ? { error } : this.signUp(tx, email, dto, meta);
+      return this.signUp(tx, email, dto, meta);
     });
   }
 
