@@ -210,10 +210,10 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - **When the last shared family of two people ends:** delete both `FamilyRelationship` answers between them and revoke open grants, in the same transaction.
 - Age is counted for the viewer's time zone (`User.timezone`, else UTC).
 
-- [ ] **Step 1: Write the failing invariants.** For three people in two families: nobody reads a name or age before approval, after leaving, across families, or through a block in either direction, by any function. Each function refuses a stranger, a former member and, where it applies, a member who is not the creator, with the same answer as for a family that does not exist. A person known from an ended family can be blocked; a stranger's ID cannot, with the same answer as an unknown one.
-- [ ] **Step 2: Same-moment tests,** 30 rounds each, no deadlock and one consistent result: approve twice; approve and cancel; approve and withdraw consent; two people leaving two shared families in opposite order; leave and approve elsewhere; the 30th and 31st member approved together; accept a handover while the creator closes.
-- [ ] **Step 3: Run. Expected: FAIL. Write the migration. Run. Expected: PASS,** with `policies.test.ts` listing every new policy and function right.
-- [ ] **Step 4: Commit** `feat: families in the database`.
+- [x] **Step 1: Write the failing invariants.** For three people in two families: nobody reads a name or age before approval, after leaving, across families, or through a block in either direction, by any function. Each function refuses a stranger, a former member and, where it applies, a member who is not the creator, with the same answer as for a family that does not exist. A person known from an ended family can be blocked; a stranger's ID cannot, with the same answer as an unknown one.
+- [x] **Step 2: Same-moment tests,** 30 rounds each, no deadlock and one consistent result: approve twice; approve and cancel; approve and withdraw consent; two people leaving two shared families in opposite order; leave and approve elsewhere; the 30th and 31st member approved together; accept a handover while the creator closes.
+- [x] **Step 3: Run. Expected: FAIL. Write the migration. Run. Expected: PASS,** with `policies.test.ts` listing every new policy and function right.
+- [x] **Step 4: Commit** `feat: families in the database`.
 
 ### Task 8: Family API and emails
 
@@ -229,8 +229,8 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `EmailService.sendReviewNotice({ to })` and `sendJoinedNotice({ to })`. No name, family or health word; sent after the transaction; a failed email changes nothing and is logged without the address.
 - Withdrawing or restriction ends all memberships and requests. If the person was the creator, the longest-standing member becomes the creator and is told in the app; with nobody left the family closes.
 
-- [ ] **Step 1: Failing tests:** the approved five steps end to end; a wrong, old, replaced and ended link give identical answers, also in time taken within the test's tolerance; 20 previews a minute per address, then 429; the token is in no log line, audit row, error or `Location` header (search the captured logs); declined people cannot ask again with that link but can with a new one; removing someone replaces the link; approving someone who is no longer `ready` returns 409 and ends the request; every email body equals the fixed text.
-- [ ] **Step 2: Run, implement, run. Commit** `feat: create, join and leave families`.
+- [x] **Step 1: Failing tests:** the approved five steps end to end; a wrong, old, replaced and ended link give identical answers, also in time taken within the test's tolerance; 20 previews a minute per address, then 429; the token is in no log line, audit row, error or `Location` header (search the captured logs); declined people cannot ask again with that link but can with a new one; removing someone replaces the link; approving someone who is no longer `ready` returns 409 and ends the request; every email body equals the fixed text.
+- [x] **Step 2: Run, implement, run. Commit** `feat: create, join and leave families`.
 
 ### Task 9: How we are related, blocks and alerts
 
@@ -243,17 +243,17 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `POST blocks { userId }`, `GET blocks`, `DELETE blocks/:userId`. `POST families/preview` adds `someoneYouBlocked: boolean` for a signed-in person. After an approval, a member who blocked the new person gets the notice `blocked_person_joined`.
 - Alerts: recipients come from `connected_people()`. Relationship wording only when both types are each other's inverse, otherwise the `general_family` wording. The rules on blood relation from step 1 (never learnable by the other person) stay as they are.
 
-- [ ] **Step 1: Failing tests:** two members without an answer can alert each other and read "a family member"; "my mother" one-sided uses the general wording, confirmed uses the named one; a blocked person cannot be alerted, with the same answer as a stranger; compare every answer each person receives before and after a block: the blocked person's answers differ only by the missing person; unblocking restores.
-- [ ] **Step 2: Run, implement, run. Commit** `feat: relationships by agreement, blocking, and alerts within families`.
+- [x] **Step 1: Failing tests:** two members without an answer can alert each other and read "a family member"; "my mother" one-sided uses the general wording, confirmed uses the named one; a blocked person cannot be alerted, with the same answer as a stranger; compare every answer each person receives before and after a block: the blocked person's answers differ only by the missing person; unblocking restores.
+- [x] **Step 2: Run, implement, run. Commit** `feat: relationships by agreement, blocking, and alerts within families`.
 
 ### Task 10: Move old connections, remove one-to-one invites
 
 **Files:** migration `<timestamp>_connections_to_families`, `apps/api/tests/family-migration.test.ts`; delete the invite routes, service parts, functions, SDK methods, `apps/web/src/app/accept/**`; `apps/mobile/src/screens/FamilyScreen.tsx`
 
-- [ ] **Step 1: Failing migration tests** on old data of every kind: a two-way pair becomes one `proposed` family named "Family" with two `proposed` members, created by the invite's sender or, if unknown, the person of the older row; one-sided rows stay as notes; a pair with two relationship types becomes one family and keeps one answer each; open invites end; grants are unchanged and give nothing.
-- [ ] **Step 2: Agreeing:** a `proposed` member sees the family's name and the other's name only, as before, and "Agree" (with the `family_name_age` text) or "Decline". Ages appear, and the family opens, when both have agreed.
-- [ ] **Step 3: `/accept/<token>`** shows "This kind of invite has ended. Ask for a family link." The phone's Family screen says the same feature is on the website, with a button.
-- [ ] **Step 4: No leftovers:** a test fails if `FamilyInvite` is read anywhere but the migration. The table stays, empty of open invites, until a later release drops it. Commit `feat: one way to connect`.
+- [x] **Step 1: Failing migration tests** on old data of every kind: a two-way pair becomes one `proposed` family named "Family" with two `proposed` members, created by the invite's sender or, if unknown, the person of the older row; one-sided rows stay as notes; a pair with two relationship types becomes one family and keeps one answer each; open invites end; grants are unchanged and give nothing.
+- [x] **Step 2: Agreeing:** a `proposed` member sees the family's name and the other's name only, as before, and "Agree" (with the `family_name_age` text) or "Decline". Ages appear, and the family opens, when both have agreed.
+- [x] **Step 3: `/accept/<token>`** shows "This kind of invite has ended. Ask for a family link." The phone's Family screen says the same feature is on the website, with a button.
+- [x] **Step 4: No leftovers:** a test fails if `FamilyInvite` is read anywhere but the migration. The table stays, empty of open invites, until a later release drops it. Commit `feat: one way to connect`.
 
 ### Task 11: Family pages, scanning and the family step
 
@@ -268,10 +268,10 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `readJoinLink(text: string): string | null` accepts only this site's own origin, path `/join` and a well-formed token.
 - `<ScanCode onLink>` asks for the camera after a tap, decodes in the page, and stops the camera when it closes, finds a code or the page is hidden. The paste field is always there.
 
-- [ ] **Step 1: Failing browser tests:** create, show the QR code, and join from another browser that has no account: preview, sign-up with a reload in between, back at the Family step, agree, wait; the creator approves; both see name and age, and nothing else. The same by scanning, with Chromium's fake camera playing a drawn code. A code from another site is refused by name of the problem. Camera refused: the paste field works. The token appears in no request address (record all requests of the context). Leave, remove, hand over, close, block, each with its confirmation. "Not now" leads on.
-- [ ] **Step 2: Run, implement, run.** The Family page shows families, requests, alerts and inbox; a family's page shows people, "How are you related?", the link and QR code for the creator, and Leave. Home shows "Someone asked to join" and the other notices.
-- [ ] **Step 3: Wording test:** no family text contains a promise about seeing records; the block text states both limits of section 6.3.
-- [ ] **Step 4: Run with `FAMILY_ENABLED=0`:** no tab, no step, `/join` says that families are not available. Commit `feat: create and join families by link or code`.
+- [x] **Step 1: Failing browser tests:** create, show the QR code, and join from another browser that has no account: preview, sign-up with a reload in between, back at the Family step, agree, wait; the creator approves; both see name and age, and nothing else. The same by scanning, with Chromium's fake camera playing a drawn code. A code from another site is refused by name of the problem. Camera refused: the paste field works. The token appears in no request address (record all requests of the context). Leave, remove, hand over, close, block, each with its confirmation. "Not now" leads on.
+- [x] **Step 2: Run, implement, run.** The Family page shows families, requests, alerts and inbox; a family's page shows people, "How are you related?", the link and QR code for the creator, and Leave. Home shows "Someone asked to join" and the other notices.
+- [x] **Step 3: Wording test:** no family text contains a promise about seeing records; the block text states both limits of section 6.3.
+- [x] **Step 4: Run with `FAMILY_ENABLED=0`:** no tab, no step, `/join` says that families are not available. Commit `feat: create and join families by link or code`.
 
 **Part 2b gate:** merge, all checks, browser tests, a security review of the whole part, pull request updated. The owner can create a family and join it from a phone.
 
