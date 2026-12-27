@@ -371,7 +371,10 @@ test.describe("another tab", () => {
     await expect(heading(other, "Hello, Ada")).toBeVisible();
   });
 
-  test("someone signs up there: this one is emptied, and says who is signed in", async ({ page, context }) => {
+  test("someone signs up there: this one is emptied, and says who is signed in", async ({
+    page,
+    context,
+  }) => {
     await page.goto("/signup");
     await confirmEmail(page, "tab-half@example.com");
     await page.getByLabel("First name").fill("Zebulon");

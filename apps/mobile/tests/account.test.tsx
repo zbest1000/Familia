@@ -272,9 +272,7 @@ it("coming back asks again for a finished account, and changes nothing without a
   await comeBack();
   expect(words()).toContain("Levothyroxine");
   // The medicines may have been changed on the website.
-  expect(new Set(got.slice(before))).toEqual(
-    new Set(["GET /users/me", "GET /health/medications"]),
-  );
+  expect(new Set(got.slice(before))).toEqual(new Set(["GET /users/me", "GET /health/medications"]));
 });
 
 it("says so when the account can't be asked for at the start, and each time after", async () => {

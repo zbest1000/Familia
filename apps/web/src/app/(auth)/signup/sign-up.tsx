@@ -138,9 +138,7 @@ export function SignUpProgress({ step }: { step: number }) {
 async function whatBecameOfIt(): Promise<Ended> {
   const answer = await whoIsSignedIn();
   if (answer.is === "unknown") throw new Error("no answer who is signed in");
-  return answer.is === "person"
-    ? { why: "signedIn", email: answer.user.email }
-    : { why: "over" };
+  return answer.is === "person" ? { why: "signedIn", email: answer.user.email } : { why: "over" };
 }
 
 /** A page after the code. `children` gets the address that was confirmed. */
@@ -177,7 +175,11 @@ export function AfterCode({
       <SignUpProgress step={step} />
       {email ? <FocusedTitle>{title}</FocusedTitle> : <Heading level={1}>{title}</Heading>}
       {failed ? (
-        <LoadFailed className="mt-6" message={t("en", "signup.loadFailed")} onRetry={() => void load()} />
+        <LoadFailed
+          className="mt-6"
+          message={t("en", "signup.loadFailed")}
+          onRetry={() => void load()}
+        />
       ) : email ? (
         <>
           <WhoseSignUp email={email} />

@@ -125,12 +125,7 @@ export function FamilyNews() {
   if (!families && alerts.unread === 0) return null;
   // If the families can't be loaded, their notices are not here, and stay new.
   return (
-    <News
-      notices={families ? notices : []}
-      families={families ?? []}
-      alerts={alerts}
-      see={see}
-    />
+    <News notices={families ? notices : []} families={families ?? []} alerts={alerts} see={see} />
   );
 }
 
