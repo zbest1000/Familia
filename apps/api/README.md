@@ -19,7 +19,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
 | `/health/live`, `/health/ready`, `/health/startup`                                            | checks for the platform                                                     |
 
-Not built: export or deletion of all data, push notifications, FHIR import and export.
+Not built: export of all data, a way in the app to delete an account, push notifications, FHIR import and export.
 
 ## Family features
 
@@ -83,6 +83,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 
   The functions for families take 2 to 4 themselves. So a transaction calls at most one of those that change something, or several for the same family, and locks no pair before it. A transaction that withdraws a consent or restricts an account then calls `app.leave_all_families()`: an approval at the same moment does not see the withdrawal, and this waits for it.
 
+- Deleting an account: only `app.delete_account(id, email)`, which the operator runs as the owner of the tables. No role of the API may, and there is no route for it. The steps are in `deploy/k8s/README.md`. A closed family whose creator is gone has no `creatorUserId`. **Everything that says something about a person must go with their `User` row**, by a foreign key or in that function. `tests/delete-account.test.ts` fills every table and fails for a new one until it has something of the person.
 - `app.address_for_request()` gives an email address, and only in the transaction that made or approved the request. Send the email after that transaction, and never put the address in an answer or a log line.
 - The tests in `tests/invariants` fail until every new table has a fixture, every new or changed policy is in the reviewed list, and every route that takes an ID, a query or a body has an entry. A new ID field in an existing query or body is not noticed, so add its check by hand.
 - Before a user is known (`auth/`), the readiness check (`health/`) and the sweep, which works for nobody in particular (`sweep/`): `SystemDbService`. Its database role can't reach health data. The sweep gets the IDs of waiting documents from functions in the database that show nothing else. ESLint and Nest modules keep it out of the rest of the API.
@@ -183,7 +184,7 @@ A doctor may decide by it. So it must never look as if there were nothing where 
 - A document is saved even if the queue or its worker is down.
 - Every 10 minutes each API server looks for what a stop in the middle of an upload has left (`src/sweep`). Any number of servers can do so at once.
   - A document that has waited to be read for 10 minutes and has no job gets a new one, at most 5 times. After that, or a day after its job was added, the person sees that it could not be read. While Redis is down no turns are used.
-  - A file is stored after a row in `PendingUpload`, which goes away together with saving the document. If the row is still there a day later, the file has no document, and the sweep deletes both. It never deletes a file it has no row for, such as one from before this table.
+  - A file is stored after a row in `PendingUpload`, which goes away together with saving the document. If the row is still there a day later, the file has no document, and the sweep deletes both. `app.delete_account()` adds such rows for the files of an account. It never deletes a file it has no row for, such as one from before this table.
   - It also deletes old sign-in codes: see above.
   - It logs counts only: `codes_deleted`, `names_deleted`, `requeued`, `gave_up`, `failed` for documents that gave an error, `files_deleted`, and `files_left` for files that could not be deleted. If `files_left` keeps coming back, check the API's right to delete from the bucket.
 

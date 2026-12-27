@@ -526,6 +526,70 @@ Two that can happen in the upgrade to step 1:
 - `20260427013000_rls_per_user`, with the error `P3009`: nothing needs correcting, so mark it and run the Job again. The [API README](../../apps/api/README.md#local) says why it failed. Its other way out, dropping the database, is for a development database only.
 - `20261227020200_normalise_emails`: two accounts have the same address except for capital letters or spaces. The log has their IDs. Which one keeps it is a decision for the owner.
 
+## Deleting an account
+
+The app has no button for it yet, and its texts tell people to write to support. Only the owner of the database can do this, with `app.delete_account()`. **It cannot be undone.** First try it on a copy, once.
+
+**1. Be sure who is asking.** The request must come from the email address of the account. Write to that address, say what is deleted and that nobody can bring it back, and wait for a clear yes from it. If they can no longer read that address, the owner decides.
+
+**2. Find the account,** and keep its ID in the same shell for the next steps:
+
+```bash
+read -r -p 'Email address of the account: ' ADDRESS
+psql "$OWNER_DATABASE_URL" -v address="$ADDRESS" <<'SQL'
+SELECT id, "createdAt" FROM "User" WHERE email = lower(trim(:'address'));
+SQL
+read -r -p 'ID of the account: ' PERSON
+```
+
+**3. List their files, before the rows go.** Afterwards the database no longer has the names of those that are already deleted:
+
+```bash
+umask 077
+psql "$OWNER_DATABASE_URL" -v person="$PERSON" -At > familia-files.txt <<'SQL'
+SELECT "storageKey" FROM "VaultDocument" WHERE "userId" = :'person'
+UNION SELECT "storageKey" FROM "PendingUpload" WHERE "userId" = :'person';
+SQL
+wc -l familia-files.txt
+```
+
+**4. Delete.** Both the ID and the address must fit, or nothing happens. It prints how many files there are to delete:
+
+```bash
+psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v person="$PERSON" -v address="$ADDRESS" <<'SQL'
+SELECT app.delete_account(:'person', lower(trim(:'address')));
+SQL
+```
+
+It ends their requests to join and leaves their families, as withdrawing the agreement does: a family that they manage passes to the member who has been there longest, who gets a notice. Then it deletes their records, answers, documents, alerts, agreements, sign-ins and log. It is one transaction, so an error leaves everything as it was. After a `deadlock detected`, run it again.
+
+**5. Check the files.** The API's sweep deletes them within 10 to 20 minutes. An upload that was not finished takes a day. This must say 0:
+
+```bash
+psql "$OWNER_DATABASE_URL" -v person="$PERSON" -At <<'SQL'
+SELECT count(*) FROM "PendingUpload" WHERE "userId" = :'person';
+SQL
+```
+
+Then look in the bucket too. This must print nothing:
+
+```bash
+aws s3api list-object-versions --bucket "$S3_BUCKET" --prefix "users/$PERSON/" \
+  --query '[Versions, DeleteMarkers][][].[Key, VersionId]' --output text
+```
+
+For a service like Amazon S3, add `--endpoint-url "$S3_ENDPOINT"`. If the bucket keeps old versions, the sweep only hides a file: delete each version that this prints with `aws s3api delete-object --version-id`. If a file is there that the database no longer knows, `familia-files.txt` or the ID in its name says whose it was: delete it by hand.
+
+**6. Tell them, and delete `familia-files.txt`** and the messages about it in the support mailbox. Keep only the ID and the day, outside the database, until the last backup from before that day is gone.
+
+What stays, and how long:
+
+- **Backups** still have everything: Neon's history, for as long as the project keeps it, and each dump, such as the one from an upgrade. Do not change them. **If you ever restore one from before that day, run step 4 again** for each ID that you kept, before anyone can use the app.
+- **The log of other people** says what was done, such as that they got an alert, with the internet address that it came from. It no longer says who it was. There is no limit yet for how long.
+- **The name of a family that goes on** stays, also if they chose it. So does what others typed themselves, such as a private note.
+- **Redis:** finished jobs have the ID of the account and of its documents, for a day, and failed ones for 7 days. Nothing in them says anything about health.
+- **Logs of the servers and of the email service**, for as long as those keep them. The servers' logs have no address and nothing about health.
+
 ## Argo CD and Flux
 
 - **First release, and upgrades to step 1 and step 2:** by hand, with automatic syncing off. A sync does not stop the old API first, and cannot create the logins.
