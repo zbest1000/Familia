@@ -22,7 +22,7 @@ export default function SetUpDonePage() {
 
 /** The end of signing up: what is left, and the second sign-in step for those without one. */
 function Done() {
-  const { profile, records } = useHealth();
+  const { profile, all } = useHealth();
   const { next, pageOf } = useAfterHealth();
   const [offersStep, setOffersStep] = useState(false);
   useEffect(() => {
@@ -33,8 +33,8 @@ function Done() {
     );
   }, []);
 
-  const count = countAnswered(profile, records);
-  const left = nextScreen(profile, records);
+  const count = countAnswered(profile, all);
+  const left = nextScreen(profile, all);
   return (
     <main className="mx-auto max-w-md px-4 py-16">
       <FocusedTitle>{t("en", "health.done.title")}</FocusedTitle>

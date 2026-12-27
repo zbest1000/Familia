@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { isAgainstNone, type HealthProfile, type NoneStatement } from "@familia/domain";
+import { isAgainstNone, isDenied, type HealthProfile, type NoneStatement } from "@familia/domain";
 import { Text } from "@familia/ui-web";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
@@ -15,7 +15,6 @@ import type { HealthProfileChanges } from "@familia/sdk";
 
 export const ANSWERED_BY_RECORDS = ["allergies", "medications", "conditions"] as const;
 export type AnsweringKind = (typeof ANSWERED_BY_RECORDS)[number];
-/** Those that "I have none" can't stand beside. */
 export type Records = Record<AnsweringKind, SavedRecord[]>;
 
 /** The statement that each of them ends. */
@@ -25,14 +24,18 @@ export const STATEMENT_OF = {
   conditions: "noConditions",
 } as const satisfies Record<AnsweringKind, NoneStatement>;
 
-/** The records that count as an answer, out of all of a kind. */
-export const thatCount = (records: SavedRecord[]) => records.filter(isAgainstNone);
+/** Those that "I have none" can't stand beside. */
+const thatCount = (records: SavedRecord[]) => records.filter(isAgainstNone);
+
+/** Not one that a doctor has ruled out: the person doesn't have it, and never had. */
+export const isTheirs = (record: SavedRecord) => !isDenied({ verificationStatus: "", ...record });
 
 type Loaded = {
   profile: HealthProfile;
+  /** Those that "I have none" can't stand beside. */
   records: Records;
-  /** Also the past ones, which answer nothing. */
-  allConditions: SavedRecord[];
+  /** Also those that are over, or that a doctor ruled out. */
+  all: Records;
 };
 type Health = Loaded & {
   /** Saves it, and shows what the API then has. */
@@ -68,7 +71,7 @@ async function load(): Promise<Loaded> {
       medications: thatCount(medications),
       conditions: thatCount(conditions),
     },
-    allConditions: conditions,
+    all: { allergies, medications, conditions },
   };
 }
 

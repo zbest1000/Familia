@@ -1356,6 +1356,9 @@ export const en = {
   "health.conditions.addOne": "Add a condition, or choose another answer.",
   "health.conditions.none": "None that I know of",
   "health.records.now": "In your records now",
+  // Beside a question about what they have now
+  "health.records.past": "In your records, but not as something current",
+  "health.records.onlyPast": "Your records have something from the past, and nothing current.",
   "health.records.changeThere": "You can change them under Records.",
   "health.records.added": "It's in your records now.",
 

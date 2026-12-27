@@ -42,7 +42,7 @@ export function SetUpScreen({ number }: { number: number }) {
 /** One of the seven screens after signing up. Leaving it in any of its ways counts as seen. */
 function Screen({ number }: { number: number }) {
   const router = useRouter();
-  const { profile, records } = useHealth();
+  const { profile, all } = useHealth();
   const { next, pageOf } = useAfterHealth();
   const { title, why } = screenOf(number);
   const unsaved = useUnsaved();
@@ -56,7 +56,7 @@ function Screen({ number }: { number: number }) {
   const goTo = (screen: number) => router.push(pageOf(screen));
   const goOn = () => {
     const left = elsewhere.map(({ screen }) => screen);
-    router.push(pageOf(screenAfter(number, profile, records, left)));
+    router.push(pageOf(screenAfter(number, profile, all, left)));
   };
   const leave = () => router.push(next);
   const ask = (what: typeof asked) => {

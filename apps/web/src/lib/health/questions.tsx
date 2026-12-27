@@ -30,9 +30,9 @@ import {
   shownIn,
   suggestedOrgans,
 } from "@/lib/health/form";
-import { type AnsweringKind, STATEMENT_OF, useHealth } from "@/lib/health/use-health";
+import { type AnsweringKind, isTheirs, STATEMENT_OF, useHealth } from "@/lib/health/use-health";
 import { NO_DATE } from "@/lib/records/dates";
-import { isSensitive, label } from "@/lib/records/kinds";
+import { isSensitive, label, type SavedRecord } from "@/lib/records/kinds";
 import { PartialDate } from "@/lib/records/partial-date";
 import { nameOf } from "@/lib/records/show";
 
@@ -232,9 +232,12 @@ function Measure({
 
 export const RecordsOrNone = (kind: AnsweringKind) =>
   function RecordsQuestion({ form, set, problem, open }: QuestionsProps) {
-    const { records } = useHealth();
-    // eslint-disable-next-line security/detect-object-injection -- one of three names
+    const { records, all } = useHealth();
+    /* eslint-disable security/detect-object-injection -- one of three names */
     const [saved, key] = [records[kind], STATEMENT_OF[kind]];
+    const past = all[kind].filter((record) => !saved.includes(record) && isTheirs(record));
+    const known = all[kind].map(({ id }) => id);
+    /* eslint-enable security/detect-object-injection */
     const add = (
       <button
         type="button"
@@ -248,13 +251,7 @@ export const RecordsOrNone = (kind: AnsweringKind) =>
       return (
         <div>
           <p className="text-sm font-medium">{t("en", "health.records.now")}</p>
-          <ul className="my-2 list-disc pl-5 text-sm">
-            {saved.map((record) => (
-              <li key={record.id} className="py-1 [overflow-wrap:anywhere]">
-                {isSensitive(record) ? t("en", label(kind, "sensitive")) : nameOf(kind, record)}
-              </li>
-            ))}
-          </ul>
+          <Names kind={kind} records={saved} />
           <Text emphasis="secondary" className="mb-3 text-sm">
             {t("en", "health.records.changeThere")}
           </Text>
@@ -264,6 +261,12 @@ export const RecordsOrNone = (kind: AnsweringKind) =>
     }
     return (
       <>
+        {past.length > 0 ? (
+          <div>
+            <p className="text-sm font-medium">{t("en", "health.records.past")}</p>
+            <Names kind={kind} records={past} />
+          </div>
+        ) : null}
         <Choice
           id={key}
           question={`health.${kind}.question`}
@@ -275,7 +278,7 @@ export const RecordsOrNone = (kind: AnsweringKind) =>
           // eslint-disable-next-line security/detect-object-injection -- one of three names
           value={form[key]}
           onChange={(value, byArrow) => {
-            set({ [key]: value });
+            set({ [key]: value, ...(value === "yes" && { known }) });
             // Someone who only passes over it with the arrow keys stays here.
             if (value === "yes" && !byArrow) open({ form: "record", kind });
           }}
@@ -285,6 +288,18 @@ export const RecordsOrNone = (kind: AnsweringKind) =>
       </>
     );
   };
+
+function Names({ kind, records }: { kind: AnsweringKind; records: SavedRecord[] }) {
+  return (
+    <ul className="my-2 list-disc pl-5 text-sm">
+      {records.map((record) => (
+        <li key={record.id} className="py-1 [overflow-wrap:anywhere]">
+          {isSensitive(record) ? t("en", label(kind, "sensitive")) : nameOf(kind, record)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // ─── 5. Smoking ───────────────────────────────────────────────────────────
 
@@ -352,14 +367,14 @@ const isNamed = (name: string) => (other: string) =>
   other.trim().toLowerCase() === name.trim().toLowerCase();
 
 export function CancerAndGenes({ form, set, problem, open }: QuestionsProps) {
-  const { allConditions } = useHealth();
+  const { all } = useHealth();
   const { hadCancer, riskGene } = form;
   const { had, which, none } = hadCancer;
   const change = (some: Partial<HealthForm["hadCancer"]>) =>
     set({ hadCancer: { ...hadCancer, ...some } });
   const names = which.map((name) => name.trim()).filter(Boolean);
   // Also those that are over: they may have had this one long ago.
-  const conditions = allConditions.map((record) => nameOf("conditions", record));
+  const conditions = all.conditions.map((record) => nameOf("conditions", record));
 
   function addAnother() {
     change({ which: [...which, ""] });

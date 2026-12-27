@@ -26,24 +26,28 @@ export const answersKey = (screen: number) => `health:${screen}`;
 
 /**
  * Without the statements that something else has settled since. A record ends the question if
- * there are any. And what was said about all relatives is not said about the others: once one
+ * there are any. "Yes, I'll add them" is done with any that they add, also one that is over: or
+ * the page would ask for another, and push towards "none". And what was said about all relatives is not said about the others: once one
  * is listed, or none any more, they are asked again.
  */
 export function withoutSettled(
   { aboutOthers, ...draft }: Draft,
-  { records, profile }: { records: Records; profile: HealthProfile },
+  { records, all, profile }: { records: Records; all: Records; profile: HealthProfile },
 ): Draft {
-  const kinds = ANSWERED_BY_RECORDS.filter(
-    // eslint-disable-next-line security/detect-object-injection -- one of three names
-    (kind) => records[kind].length > 0,
-  );
+  const kinds = ANSWERED_BY_RECORDS.filter((kind) => {
+    /* eslint-disable security/detect-object-injection -- one of three names */
+    const isAdded = all[kind].some(({ id }) => !draft.known?.includes(id));
+    return records[kind].length > 0 || (draft[STATEMENT_OF[kind]] === "yes" && isAdded);
+    /* eslint-enable security/detect-object-injection */
+  });
   // eslint-disable-next-line security/detect-object-injection -- one of three names
   const settled = new Set<string>(kinds.map((kind) => STATEMENT_OF[kind]));
   const isSome = profile.familyHistory.length > 0;
   if (aboutOthers !== isSome) settled.add("familyHistoryNone");
-  const rest: Draft = Object.fromEntries(
+  const { known, ...rest }: Draft = Object.fromEntries(
     Object.entries(draft).filter(([key]) => !settled.has(key)),
   );
+  if (known && Object.values(rest).includes("yes")) return { ...rest, known };
   return rest.familyHistoryNone === undefined ? rest : { ...rest, aboutOthers: isSome };
 }
 

@@ -68,6 +68,8 @@ export type Draft = Partial<HealthForm> & {
   aboutOthers?: boolean;
   /** The sex at birth that stood there when they said something about `organs`. */
   organsFor?: HealthForm["sexAtBirth"];
+  /** The IDs of the records that were there when they said "yes", to add some. */
+  known?: string[];
 };
 
 /** As of today, the most and least that the API takes. */
@@ -277,7 +279,7 @@ const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(
  * or they would be suggested again.
  */
 export function onlyChanged(draft: Draft, saved: HealthForm): Draft {
-  const { aboutOthers, organsFor, ...answers } = draft;
+  const { aboutOthers, organsFor, known, ...answers } = draft;
   const isChanged = (key: string, value: unknown) => !isSame(value, Reflect.get(saved, key));
   const rest: Draft = Object.fromEntries(
     Object.entries(answers).filter(
@@ -289,6 +291,7 @@ export function onlyChanged(draft: Draft, saved: HealthForm): Draft {
   return {
     ...rest,
     ...(rest.organs && organsFor !== undefined && { organsFor }),
+    ...(known && Object.values(rest).includes("yes") && { known }),
     ...(rest.familyHistoryNone !== undefined && aboutOthers !== undefined && { aboutOthers }),
   };
 }
@@ -386,8 +389,8 @@ function toAnswer(key: string, form: HealthForm): object | null {
 /** Only what the person changed, or saw as a suggestion and let stand. */
 export function toSend(draft: Draft, saved: HealthForm, answers: HealthAnswers) {
   const suggested = suggestedOrgans(draft, answers);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- two that are no answers
-  const { aboutOthers, organsFor, ...said } = draft;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- three that are no answers
+  const { aboutOthers, organsFor, known, ...said } = draft;
   const all: Partial<HealthForm> = {
     ...said,
     ...(suggested && { organs: { state: "answered" as const, value: suggested } }),

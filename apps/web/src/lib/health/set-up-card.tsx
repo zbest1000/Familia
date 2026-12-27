@@ -7,18 +7,18 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
-import { type Records, thatCount } from "@/lib/health/use-health";
 import { countAnswered, nextScreen, screenPage } from "@/lib/health-screens";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 
+import type { Records } from "@/lib/health/use-health";
 import type { HealthProfile } from "@familia/domain";
 
 /**
  * On Home, until all is answered or the person closes it, which counts on all their devices.
  * It only offers the questions. Me always has them, so if this can't be loaded, nothing is said.
  */
-export function SetUpCard({ records: all }: { records: Records }) {
+export function SetUpCard({ records }: { records: Records }) {
   const [profile, setProfile] = useState<HealthProfile | null>(null);
   const [said, setSaid] = useState<"dismissed" | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,11 +28,6 @@ export function SetUpCard({ records: all }: { records: Records }) {
   }, []);
   if (!profile) return null;
 
-  const records: Records = {
-    allergies: thatCount(all.allergies),
-    medications: thatCount(all.medications),
-    conditions: thatCount(all.conditions),
-  };
   const next = nextScreen(profile, records);
   const isOpen = !profile.promptDismissedAt && next !== "done";
 

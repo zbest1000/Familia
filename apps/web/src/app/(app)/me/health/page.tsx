@@ -11,7 +11,12 @@ import { entryInWords } from "@/lib/health/relatives";
 import { ScreenForm } from "@/lib/health/screen-form";
 import { OnlyYou } from "@/lib/health/set-up-screen";
 import { basicsRows, cancerRows, type Row, smokingRows, statementRow } from "@/lib/health/summary";
-import { ANSWERED_BY_RECORDS, type AnsweringKind, useHealth } from "@/lib/health/use-health";
+import {
+  ANSWERED_BY_RECORDS,
+  type AnsweringKind,
+  isTheirs,
+  useHealth,
+} from "@/lib/health/use-health";
 import { countAnswered, HEALTH_SCREENS, screenOf } from "@/lib/health-screens";
 import { label, listPage } from "@/lib/records/kinds";
 import { useRefocus } from "@/lib/refocus";
@@ -19,12 +24,12 @@ import { Said } from "@/lib/said";
 
 /** All that the seven screens ask, to answer, change or take back at any time. */
 export default function MyHealthPage() {
-  const { profile, records } = useHealth();
+  const { profile, all } = useHealth();
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       <Heading level={1}>{t("en", "health.title")}</Heading>
       <Text className="mt-2">
-        {t("en", "health.intro", { count: countAnswered(profile, records) })}
+        {t("en", "health.intro", { count: countAnswered(profile, all) })}
       </Text>
       <OnlyYou />
       <div className="mt-6 flex flex-col gap-4">
@@ -39,7 +44,7 @@ export default function MyHealthPage() {
 type Shows = "answers" | "form" | "nothing";
 
 function Part({ number }: { number: number }) {
-  const { profile, records } = useHealth();
+  const { profile, all } = useHealth();
   const { title, why, answered, sensitive = false, statement } = screenOf(number);
   const [shows, setShows] = useState<Shows>(sensitive ? "nothing" : "answers");
   const [isSaved, setIsSaved] = useState(false);
@@ -122,7 +127,7 @@ function Part({ number }: { number: number }) {
               <Answers number={number} />
               <div className="mt-3 flex flex-wrap gap-3">
                 {button(
-                  t("en", answered(profile, records) ? "health.change" : "health.answer"),
+                  t("en", answered(profile, all) ? "health.change" : "health.answer"),
                   () => show("form"),
                   !isSaved,
                 )}
@@ -140,7 +145,7 @@ function Part({ number }: { number: number }) {
 }
 
 function Answers({ number }: { number: number }) {
-  const { profile, records } = useHealth();
+  const { profile, records, all } = useHealth();
   const dates = useDates();
   const { answers, familyHistory } = profile;
   const { statement } = screenOf(number);
@@ -148,11 +153,13 @@ function Answers({ number }: { number: number }) {
   const kind: AnsweringKind | undefined = ANSWERED_BY_RECORDS[number - 2];
   if (kind && statement) {
     // eslint-disable-next-line security/detect-object-injection -- one of three names
-    const count = records[kind].length;
+    const [count, isPast] = [records[kind].length, all[kind].some(isTheirs)];
     return (
       <>
         {count > 0 ? (
           <Text className="mt-2 text-sm">{t("en", `home.${kind}`, { count })}</Text>
+        ) : isPast && !(statement in answers) ? (
+          <Text className="mt-2 text-sm">{t("en", "health.records.onlyPast")}</Text>
         ) : (
           <Rows rows={[statementRow(statement, `health.${kind}.question`, answers, dates)]} />
         )}

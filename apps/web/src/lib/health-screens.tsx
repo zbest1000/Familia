@@ -10,8 +10,8 @@ import {
   Smoking,
 } from "@/lib/health/questions";
 import { Relatives } from "@/lib/health/relatives";
+import { isTheirs, type Records } from "@/lib/health/use-health";
 
-import type { Records } from "@/lib/health/use-health";
 import type { CopyKey } from "@familia/copy";
 import type { Route } from "next";
 import type { ComponentType } from "react";
@@ -21,8 +21,11 @@ export type HealthScreen = {
   /** Why it asks, in one sentence. */
   why: CopyKey;
   Questions: ComponentType<QuestionsProps>;
-  /** By anything that the person said, also "I don't know" and "I'd rather not say". */
-  answered: (profile: HealthProfile, records: Records) => boolean;
+  /**
+   * By anything that the person said, also "I don't know" and "I'd rather not say", and by any
+   * record, also one that is over: `all` has those too.
+   */
+  answered: (profile: HealthProfile, all: Records) => boolean;
   /** The statement on it that a record can end. */
   statement?: NoneStatement;
   /** Hidden in Me until someone asks to see it. */
@@ -48,21 +51,23 @@ export const HEALTH_SCREENS: HealthScreen[] = [
     title: "allergies.title",
     why: "health.allergies.why",
     Questions: RecordsOrNone("allergies"),
-    answered: (profile, { allergies }) => allergies.length > 0 || has("noAllergies")(profile),
+    answered: (profile, { allergies }) => allergies.some(isTheirs) || has("noAllergies")(profile),
     statement: "noAllergies",
   },
   {
     title: "medications.title",
     why: "health.medications.why",
     Questions: RecordsOrNone("medications"),
-    answered: (profile, { medications }) => medications.length > 0 || has("noMedications")(profile),
+    answered: (profile, { medications }) =>
+      medications.some(isTheirs) || has("noMedications")(profile),
     statement: "noMedications",
   },
   {
     title: "conditions.title",
     why: "health.conditions.why",
     Questions: RecordsOrNone("conditions"),
-    answered: (profile, { conditions }) => conditions.length > 0 || has("noConditions")(profile),
+    answered: (profile, { conditions }) =>
+      conditions.some(isTheirs) || has("noConditions")(profile),
     statement: "noConditions",
   },
   {
@@ -106,17 +111,17 @@ export const screenOf = (number: number): HealthScreen => {
 
 const NUMBERS = HEALTH_SCREENS.map((_, i) => i + 1);
 
-export const countAnswered = (profile: HealthProfile, records: Records): number =>
-  HEALTH_SCREENS.filter(({ answered }) => answered(profile, records)).length;
+export const countAnswered = (profile: HealthProfile, all: Records): number =>
+  HEALTH_SCREENS.filter(({ answered }) => answered(profile, all)).length;
 
-const isSkipped = (number: number, profile: HealthProfile, records: Records) =>
-  !screenOf(number).answered(profile, records);
+const isSkipped = (number: number, profile: HealthProfile, all: Records) =>
+  !screenOf(number).answered(profile, all);
 
 /** Where to go on: the first screen that they have not seen, or else the first they skipped. */
-export function nextScreen(profile: HealthProfile, records: Records): number | "done" {
+export function nextScreen(profile: HealthProfile, all: Records): number | "done" {
   return (
     NUMBERS.find((number) => !profile.seenScreens.includes(number)) ??
-    NUMBERS.find((number) => isSkipped(number, profile, records)) ??
+    NUMBERS.find((number) => isSkipped(number, profile, all)) ??
     "done"
   );
 }
@@ -128,11 +133,11 @@ export function nextScreen(profile: HealthProfile, records: Records): number | "
 export function screenAfter(
   number: number,
   profile: HealthProfile,
-  records: Records,
+  all: Records,
   unsaved: number[],
 ): number | "done" {
   const isLeft = (one: number) =>
-    !profile.seenScreens.includes(one) || isSkipped(one, profile, records) || unsaved.includes(one);
+    !profile.seenScreens.includes(one) || isSkipped(one, profile, all) || unsaved.includes(one);
   return (
     NUMBERS.find((one) => one > number && isLeft(one)) ??
     NUMBERS.find((one) => one < number && unsaved.includes(one)) ??
