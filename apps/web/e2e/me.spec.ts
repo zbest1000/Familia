@@ -397,6 +397,7 @@ test("withdrawing says first what happens, and closes the health pages", async (
   // The other tab closes too.
   await expect(other.getByRole("heading", { name: closed })).toBeVisible();
 
+  await settled(page);
   await page.getByLabel(/^I agree that .* keeps my health data/).check();
   await button(page, "Agree again").click();
   await expect(page.getByRole("heading", { level: 1, name: "Privacy choices" })).toBeVisible();
