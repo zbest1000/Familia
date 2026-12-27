@@ -1,6 +1,6 @@
 // The website with FAMILY_ENABLED off. family.spec.ts has it on, which is the default.
 
-import { en } from "@familia/copy";
+import { en, LEGAL } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB } from "../playwright.config";
@@ -13,6 +13,16 @@ import { addRecords } from "./records";
 const FAMILY_WORDS =
   /\b(famil(y|ies)|relatives?|invit\w*|inbox|alerts?|consents?|shar(e|es|ed|ing))\b/i;
 const PROMISE = "We will never sell your data, or share it without your consent.";
+
+/**
+ * What people agree to is one text for all sites, and its version stands for all of it. So
+ * the two texts that name relatives and invites say it here too, on their own pages.
+ */
+const LEGAL_TEXTS = [LEGAL.terms, LEGAL.health_data].flatMap(({ body }) => body);
+const withoutLegal = (path: string, text: string) =>
+  path.startsWith("/legal/")
+    ? LEGAL_TEXTS.reduce((left, paragraph) => left.replaceAll(paragraph, ""), text)
+    : text;
 
 const FAMILY_API = [
   ["GET", "/api/family/invites"],
@@ -45,7 +55,8 @@ test.describe("off", () => {
       await page.waitForLoadState("networkidle");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
-      const words = (await page.locator("body").innerText()).replaceAll(PROMISE, "");
+      const all = withoutLegal(path, await page.locator("body").innerText());
+      const words = all.replaceAll(PROMISE, "");
       expect(words, path).not.toMatch(FAMILY_WORDS);
       const links = await page
         .locator("a")
@@ -56,7 +67,11 @@ test.describe("off", () => {
       ).toEqual([]);
       // The source names no page or folder for families either. The setting is there
       // for signed-in pages, and one name in the source is the app's own.
-      const source = (await (await page.request.get(path)).text())
+      const html = (await (await page.request.get(path)).text())
+        .replaceAll("&#x27;", "'")
+        // Next.js cuts its data into scripts anywhere, also in the middle of a sentence.
+        .replaceAll(/"\]\)<\/script><script[^>]*>self\.__next_f\.push\(\[1,"/g, "");
+      const source = withoutLegal(path, html)
         .replaceAll(PROMISE, "")
         .replaceAll('autoComplete="family-name"', "") // from HTML, for a last name
         .replaceAll(/\\"familyEnabled\\":false/g, "");
@@ -76,7 +91,9 @@ test.describe("off", () => {
   test("nothing about signing in says anything about them either", () => {
     // Also what the pages show only at some step, or when something fails.
     const texts = Object.entries(en).filter(([key]) =>
-      /^(auth|fresh|secondStep|undo|sessions?)\./.test(key),
+      /^(auth|fresh|secondStep|undo|sessions?|signup|progress|details|agree|legal|notice|support|closed)\./.test(
+        key,
+      ),
     );
     expect(texts.length).toBeGreaterThan(100);
     expect(texts.filter(([, text]) => FAMILY_WORDS.test(text))).toEqual([]);

@@ -78,7 +78,7 @@ function SignInForm() {
       goOnSignedIn(next);
     } catch (err) {
       if (await workedAnyway(err, email)) return goOnSignedIn(next);
-      setError(whyRefused(err));
+      setError(await whyRefused(err));
     } finally {
       setBusy(false);
       refocus();

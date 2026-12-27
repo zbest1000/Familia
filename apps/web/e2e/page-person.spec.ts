@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { WEB } from "../playwright.config";
 
 import { withoutBanner } from "./pages";
-import { control, signIn, signUp, test } from "./people";
+import { control, signIn, signUp, signUpOnPages, test } from "./people";
 
 const notice = (page: Page) =>
   page.getByRole("heading", { name: "Someone else is signed in on this browser now" });
@@ -222,7 +222,7 @@ test.describe("when someone signs in in another tab", () => {
     await page.goto("/checkin");
     await note(page).fill("Ada's private note");
     const other = await context.newPage();
-    await signUp(other, "bob-gone@example.com", "Bob");
+    await signUpOnPages(other, "bob-gone@example.com", "Bob");
     await expect(notice(page)).toBeVisible();
     await expect(page.getByText("If something was typed here and not saved yet")).toBeVisible();
     await expect(note(page)).toHaveCount(0);
@@ -235,7 +235,7 @@ test.describe("when someone signs in in another tab", () => {
       const other = await context.newPage();
       const email = `other-form${path.replace("/", "-")}@example.com`;
       await page.getByLabel("Email").fill("half@example.com");
-      await signUp(other, email, "Bob");
+      await signUpOnPages(other, email, "Bob");
       await expect(page.getByLabel("Email")).toHaveValue("");
       await expect(emptied).toBeVisible();
       // Nothing was typed since, so nothing is lost now.

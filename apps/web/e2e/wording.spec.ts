@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { en } from "@familia/copy";
 import { expect, type Locator } from "@playwright/test";
 
-import { signUp, test } from "./people";
+import { confirmEmail, fillDetails, signUp, test } from "./people";
 import { addRecords } from "./records";
 
 const PHONE = join(__dirname, "../../mobile/src/screens/SignUpScreen.tsx");
@@ -20,6 +20,12 @@ test("nothing promises what the app can't do or ensure", async ({ page }) => {
     const words = await page.locator("body").innerText();
     expect(words).not.toMatch(/encrypt|export|delete|anytime|any time/i);
   }
+  // And where people agree, before their account is made.
+  await page.goto("/signup");
+  await confirmEmail(page, "promised@example.com");
+  await fillDetails(page);
+  for (const [, text] of promises) await expect(page.getByText(text)).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toMatch(/encrypt|export|delete|any ?time/i);
   // The phone app takes the same texts.
   const phone = readFileSync(PHONE, "utf8");
   expect(phone).not.toMatch(/encrypted|exportable/);

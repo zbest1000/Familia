@@ -1,0 +1,224 @@
+"use client";
+
+import { t } from "@familia/copy";
+import { Card, Heading, Text } from "@familia/ui-web";
+import { useSearchParams } from "next/navigation";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+
+import { api } from "@/lib/api";
+import { FocusedTitle } from "@/lib/focused-title";
+import { LoadFailed } from "@/lib/load-failed";
+import { Progress } from "@/lib/progress";
+import { safeNext, withNext } from "@/lib/safe-next";
+import { whyFailed } from "@/lib/why-failed";
+
+import type { AllDetails } from "@/lib/details-form";
+
+// Signing up is three pages. The server keeps only which email was confirmed in this
+// browser, for 30 minutes. What the person types about themselves is only in the memory
+// that these pages share: never in the address, the history or browser storage, and gone
+// when the page is loaded again. It reaches the server when they have agreed to the texts.
+
+/** Why a sign-up can't go on. */
+export type Ended =
+  | { why: "over" | "exists" | "adults_only" | "country_closed" }
+  /** All tabs share one sign-up, and another one confirmed another address. */
+  | { why: "replaced"; email: string };
+
+/** `email`: the address that they were typed for. */
+type Typed = { email: string; details: AllDetails };
+
+type Shared = {
+  steps: number;
+  typed: Typed | null;
+  setTyped: (typed: Typed | null) => void;
+  ended: Ended | null;
+  /** Nothing of what was typed stays. */
+  end: (ended: Ended) => void;
+  /** The page with the agreements was loaded again, so the details are asked again. */
+  askedAgain: boolean;
+  setAskedAgain: (askedAgain: boolean) => void;
+  /** Nothing is left of an earlier sign-up. */
+  startAfresh: () => void;
+};
+
+const SignUpContext = createContext<Shared | null>(null);
+
+export function useSignUp(): Shared {
+  const shared = useContext(SignUpContext);
+  if (!shared) throw new Error("useSignUp needs SignUp around it");
+  return shared;
+}
+
+export function SignUp({ steps, children }: { steps: number; children: ReactNode }) {
+  const [typed, setTyped] = useState<Typed | null>(null);
+  const [ended, setEnded] = useState<Ended | null>(null);
+  const [askedAgain, setAskedAgain] = useState(false);
+
+  const end = useCallback((why: Ended) => {
+    setTyped(null);
+    setEnded(why);
+  }, []);
+  const startAfresh = useCallback(() => {
+    setTyped(null);
+    setEnded(null);
+    setAskedAgain(false);
+  }, []);
+
+  return (
+    <SignUpContext
+      value={{ steps, typed, setTyped, ended, end, askedAgain, setAskedAgain, startAfresh }}
+    >
+      {children}
+    </SignUpContext>
+  );
+}
+
+export const useNext = () => safeNext(useSearchParams().get("next"));
+
+/** A page after the code. `children` gets the address that was confirmed. */
+export function AfterCode({
+  title,
+  step,
+  children,
+}: {
+  title: string;
+  step: number;
+  children: (email: string) => ReactNode;
+}) {
+  const { steps, ended, end } = useSignUp();
+  const [email, setEmail] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(() => {
+    setFailed(false);
+    api.pendingSignup().then(
+      (pending) => (pending ? setEmail(pending.email) : end({ why: "over" })),
+      () => setFailed(true),
+    );
+  }, [end]);
+  useEffect(() => {
+    if (!ended) load();
+  }, [ended, load]);
+
+  if (ended) return <CannotGoOn ended={ended} />;
+  return (
+    <main className="mx-auto max-w-md px-4 py-16">
+      <Progress stage="progress.account" step={step} of={steps} />
+      {email ? <FocusedTitle>{title}</FocusedTitle> : <Heading level={1}>{title}</Heading>}
+      {failed ? (
+        <LoadFailed className="mt-6" message={t("en", "signup.loadFailed")} onRetry={load} />
+      ) : email ? (
+        <>
+          <WhoseSignUp email={email} />
+          {children(email)}
+        </>
+      ) : (
+        <Text emphasis="secondary" className="mt-2">
+          {t("en", "state.loading")}
+        </Text>
+      )}
+    </main>
+  );
+}
+
+/** Someone may have left their sign-up open for the next person at this browser. */
+function WhoseSignUp({ email }: { email: string }) {
+  const next = useNext();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onStartOver() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.forgetSignup();
+      // A new page, so that nothing of this one is left in memory.
+      window.location.replace(withNext("/signup", next));
+    } catch (err) {
+      setError(whyFailed(err, t("en", "signup.startOverFailed")));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 text-sm">
+      <Text emphasis="secondary" className="break-words">
+        {t("en", "signup.as", { email })}
+      </Text>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void onStartOver()}
+        className="py-1 underline disabled:opacity-50"
+      >
+        {t("en", "signup.notYou")}
+      </button>
+      {error ? (
+        <Text role="alert" emphasis="error">
+          {error}
+        </Text>
+      ) : null}
+    </div>
+  );
+}
+
+/** Links here load a new page, so that nothing of this one is left in memory. */
+function CannotGoOn({ ended }: { ended: Ended }) {
+  const next = useNext();
+  const startOver = (
+    <a href={withNext("/signup", next)} className="py-1 underline">
+      {t("en", "signup.startOver")}
+    </a>
+  );
+  const signIn = (
+    <a href={withNext("/signin", next)} className="py-1 underline">
+      {t("en", "signin.title")}
+    </a>
+  );
+  const page = (title: string, texts: string[], links: ReactNode) => (
+    <main className="mx-auto max-w-md px-4 py-16">
+      <FocusedTitle>{title}</FocusedTitle>
+      <Card className="mt-6 flex flex-col items-start gap-3">
+        {texts.map((text) => (
+          <Text key={text} className="max-w-full break-words">
+            {text}
+          </Text>
+        ))}
+        <div className="flex flex-wrap gap-x-6">{links}</div>
+      </Card>
+    </main>
+  );
+
+  if (ended.why === "over") {
+    return page(
+      t("en", "signup.over.title"),
+      [t("en", "signup.over")],
+      <>
+        {signIn}
+        {startOver}
+      </>,
+    );
+  }
+  if (ended.why === "exists") {
+    return page(t("en", "signup.exists.title"), [t("en", "signup.exists")], signIn);
+  }
+  if (ended.why === "replaced") {
+    return page(
+      t("en", "signup.replaced.title"),
+      [t("en", "signup.replaced", { email: ended.email })],
+      <a href={withNext("/signup/details", next)} className="py-1 underline">
+        {t("en", "signup.replaced.goOn")}
+      </a>,
+    );
+  }
+  const [title, text] =
+    ended.why === "adults_only"
+      ? (["signup.adultsOnly.title", "signup.adultsOnly"] as const)
+      : (["signup.countryClosed.title", "signup.countryClosed"] as const);
+  return page(
+    t("en", title),
+    [t("en", text), t("en", "signup.notSaved"), t("en", "signup.orStartOver")],
+    startOver,
+  );
+}

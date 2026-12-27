@@ -2,6 +2,7 @@
 
 import { randomInt } from "node:crypto";
 
+import { LEGAL } from "@familia/copy";
 import { test as base, expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
@@ -35,11 +36,71 @@ export const fromPage = (page: Page): Promise<Record<string, string>> =>
     return { "X-Requested-With": "familia", "X-Familia-Person": me.id };
   });
 
+const details = (firstName: string) => ({
+  firstName,
+  dateOfBirth: "1985-05-01",
+  country: "US",
+  accept: { terms: LEGAL.terms.version, health_data: LEGAL.health_data.version },
+});
+
+/**
+ * Makes an account and signs in, for tests that are not about signing up: with the requests
+ * that the pages would send, from a page of the site. Other tabs do not hear of it.
+ */
 export async function signUp(page: Page, email: string, firstName = "Ada"): Promise<void> {
-  await page.goto("/signup");
-  await page.getByLabel("First name").fill(firstName);
-  await enterCode(page, await askForCode(page, email), "Verify and create account");
+  await page.goto("/signin");
+  const post = (path: string, body: object) =>
+    page.evaluate(
+      async ([url, json]) => {
+        const headers = { "X-Requested-With": "familia", "Content-Type": "application/json" };
+        const res = await fetch(url, { method: "POST", headers, body: json });
+        if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+        return res.text();
+      },
+      [`/api/${path}`, JSON.stringify(body)] as const,
+    );
+  const { challengeId } = JSON.parse(await post("auth/signup/start", { email })) as {
+    challengeId: string;
+  };
+  const code = (await codeFor(page, email)).replaceAll("-", "");
+  await post("web/auth/signup/confirm", { challengeId, code });
+  await post("web/auth/signup/complete", details(firstName));
+  await page.goto("/home");
   await expect(page.getByRole("heading", { name: `Hello, ${firstName}` })).toBeVisible();
+}
+
+/** Signs up as a person does, from the page that is open or from the first one. */
+export async function signUpOnPages(page: Page, email: string, firstName = "Ada"): Promise<void> {
+  await page.goto("/signup");
+  await confirmEmail(page, email);
+  await fillDetails(page, { firstName });
+  await agree(page);
+  await expect(page.getByRole("heading", { name: `Hello, ${firstName}` })).toBeVisible();
+}
+
+/** On the sign-up page, up to the one that asks for the details. */
+export async function confirmEmail(page: Page, email: string): Promise<void> {
+  await enterCode(page, await askForCode(page, email), "Continue");
+  await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
+}
+
+/** On the page that asks for them, up to the one with the two agreements. */
+export async function fillDetails(
+  page: Page,
+  { firstName = "Ada", dateOfBirth = "1985-05-01", country = "United States" } = {},
+): Promise<void> {
+  await page.getByLabel("First name").fill(firstName);
+  await page.getByLabel("Date of birth").fill(dateOfBirth);
+  await page.getByLabel("Country").selectOption(country);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Your privacy" })).toBeVisible();
+}
+
+/** The two boxes, and on. */
+export async function agree(page: Page): Promise<void> {
+  await page.getByLabel("I agree to the terms").check();
+  await page.getByLabel(/^I agree that .* keeps my health data/).check();
+  await page.getByRole("button", { name: "Continue" }).click();
 }
 
 /** On the sign-up or sign-in page, up to the screen that asks for the code. */
@@ -47,9 +108,16 @@ export async function askForCode(page: Page, email: string): Promise<string> {
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByLabel(`Code sent to ${email}`)).toBeVisible();
-  const noFamily = page.url().startsWith(NO_FAMILY_WEB);
-  return control("code", email, {}, noFamily ? PORTS.noFamilyControl : PORTS.control);
+  return codeFor(page, email);
 }
+
+const codeFor = (page: Page, email: string) =>
+  control(
+    "code",
+    email,
+    {},
+    page.url().startsWith(NO_FAMILY_WEB) ? PORTS.noFamilyControl : PORTS.control,
+  );
 
 export async function enterCode(
   page: Page,

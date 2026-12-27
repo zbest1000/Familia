@@ -24,21 +24,50 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "value" | "
 
 /** A field with its label, and with what is wrong with it. */
 export function Field({ id, label, value, onChange, problem, rows, ...rest }: FieldProps) {
+  return (
+    <Labelled id={id} label={label} problem={problem}>
+      {(box) => {
+        const shared = {
+          ...box,
+          value,
+          onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+            onChange(e.target.value),
+        };
+        return rows ? <textarea rows={rows} {...shared} /> : <input {...rest} {...shared} />;
+      }}
+    </Labelled>
+  );
+}
+
+/** The same around a field of another kind. `children` gets what that field needs. */
+export function Labelled({
+  id,
+  label,
+  problem,
+  children,
+}: {
+  id: string;
+  label: ReactNode;
+  problem: FieldProblem | null;
+  children: (box: {
+    id: string;
+    className: string;
+    "aria-invalid": true | undefined;
+    "aria-describedby": string | undefined;
+  }) => ReactNode;
+}) {
   const message = problem?.id === id ? problem.message : null;
-  const shared = {
-    id,
-    value,
-    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value),
-    className: BOX,
-    "aria-invalid": message ? true : undefined,
-    "aria-describedby": message ? `${id}-problem` : undefined,
-  };
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      {rows ? <textarea rows={rows} {...shared} /> : <input {...rest} {...shared} />}
+      {children({
+        id,
+        className: BOX,
+        "aria-invalid": message ? true : undefined,
+        "aria-describedby": message ? `${id}-problem` : undefined,
+      })}
       {message ? (
         <Text id={`${id}-problem`} role="alert" emphasis="error" className="text-sm">
           {message}

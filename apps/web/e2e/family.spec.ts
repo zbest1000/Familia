@@ -4,7 +4,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
-import { askForCode, enterCode, signIn, signUp, test } from "./people";
+import { agree, confirmEmail, fillDetails, signIn, signUp, test } from "./people";
 
 const NOTHING_SHARED = "Connecting shares no health records.";
 /** Anything that offers more than there is. */
@@ -151,8 +151,9 @@ test("the invite says what connecting does, and nothing about blood", async ({ p
 });
 
 async function signUpHere(page: Page, email: string) {
-  await page.getByLabel("First name").fill("Grace");
-  await enterCode(page, await askForCode(page, email), "Verify and create account");
+  await confirmEmail(page, email);
+  await fillDetails(page, { firstName: "Grace" });
+  await agree(page);
 }
 
 test("someone who would rather not say how they are related need not", async ({

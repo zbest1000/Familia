@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { NO_FAMILY_WEB, WEB } from "../playwright.config";
 
 import { SIGNED_IN, SIGNED_IN_FAMILY, withoutBanner } from "./pages";
-import { signUp, startSetup, test, turnOn } from "./people";
+import { confirmEmail, signUp, startSetup, test, turnOn } from "./people";
 
 // Playwright turns this cache off, and the smaller browser that it uses by default
 // does not have it.
@@ -153,9 +153,16 @@ test("going back without a connection offers to try again", async ({ page }) => 
 test("what someone typed to sign up does not come back", async ({ page }) => {
   await keepPages(page);
   await page.goto("/signup");
-  await page.getByLabel("First name").fill("Ada");
+  await page.getByLabel("Email").fill("half-typed@example.com");
   await watch(page);
   await page.goto("/signin");
   await goBack(page, "/signup");
+  await expect(page.getByLabel("Email")).toHaveValue("");
+
+  await confirmEmail(page, "back-details@example.com");
+  await page.getByLabel("First name").fill("Ada");
+  await watch(page);
+  await page.goto("/signin");
+  await goBack(page, "/signup/details");
   await expect(page.getByLabel("First name")).toHaveValue("");
 });

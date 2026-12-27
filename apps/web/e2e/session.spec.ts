@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
 
-import { askForCode, control, enterCode, fromPage, signIn, signUp, test } from "./people";
+import { askForCode, control, enterCode, fromPage, signIn, signUpOnPages, test } from "./people";
 
 const EMAIL = "ada@example.com";
 
@@ -36,7 +36,7 @@ test("stays signed in after the page is closed, with nothing in browser storage"
     bodies.push(await response.text());
     await route.fulfill({ response });
   });
-  await signUp(page, EMAIL);
+  await signUpOnPages(page, EMAIL);
 
   // The second one only names the browser, to notice a new one.
   const cookies = await context.cookies();
@@ -45,8 +45,9 @@ test("stays signed in after the page is closed, with nothing in browser storage"
     expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
   }
   expect(await page.evaluate(() => document.cookie)).toBe("");
-  expect(bodies).toHaveLength(1);
-  expect(Object.keys(JSON.parse(bodies[0] ?? ""))).toEqual(["userId"]);
+  // What the pages get to know: that the code was right, whose sign-up it is, and who they are.
+  const fields = bodies.map((body) => (body ? Object.keys(JSON.parse(body) as object).join() : ""));
+  expect([...new Set(fields)]).toEqual(["", "email", "userId"]);
   expect(await stored(page)).toEqual([]);
 
   await page.close();

@@ -16,15 +16,18 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { AccountClosed } from "@/lib/account-closed";
 import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
 import { LoadFailed } from "@/lib/load-failed";
+import { NewTexts } from "@/lib/new-texts";
 import { onOtherTab, tellOtherTabs } from "@/lib/other-tabs";
+import { safeNext, withNext } from "@/lib/safe-next";
 import { TestersBanner } from "@/lib/testers";
 
-import type { User } from "@familia/domain";
+import type { Me } from "@familia/sdk";
 
 type Session = {
-  user: User;
+  user: Me;
   /** Whether this site has family features. */
   familyEnabled: boolean;
   /** Signs out and leaves. False if it failed, and the person is still signed in. */
@@ -38,7 +41,7 @@ type Session = {
 
 const SessionContext = createContext<Session | null>(null);
 
-/** Only inside RequireSession, so in every page under (app) and (gated). */
+/** Only inside RequireSession, so in every page under (app), (gated) and (setup). */
 export function useSession(): Session {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useSession needs RequireSession around it");
@@ -55,7 +58,9 @@ type View =
   /** The page was opened for one person, and another one is signed in. */
   | { is: "other" }
   /** `hidden`: it may be someone else's turn, so the page waits behind this for an answer. */
-  | { is: "person"; user: User; hidden: "loading" | "failed" | null };
+  | { is: "person"; user: Me; hidden: "loading" | "failed" | null }
+  /** Their account can't be used, or not until they agree again. */
+  | { is: "closed"; user: Me };
 
 /**
  * Who a page is for. A page belongs to the person who was signed in when it was opened,
@@ -64,6 +69,7 @@ type View =
  * It hides itself at once, and asks who is signed in, when that may have changed:
  *
  * - The API refuses a request because nobody is signed in.
+ * - The API refuses a request because the account is not ready, or not any more.
  * - Another tab says that someone signed in, up or out.
  *
  * For the same person it is then there again as it was, with what they typed. For anyone
@@ -78,9 +84,13 @@ type View =
  *
  * It also asks when it is looked at again, without hiding.
  *
- * `onSignedOut` decides what happens when nobody is signed in.
+ * `onSignedOut` decides what happens when nobody is signed in, and `viewFor` what a person
+ * gets, which depends on the state of their account.
  */
-function usePagePerson(onSignedOut: (was: { signedIn: boolean }) => View) {
+function usePagePerson(
+  onSignedOut: (was: { signedIn: boolean }) => View,
+  viewFor: (user: Me) => View,
+) {
   const [view, setView] = useState<View>({ is: "loading" });
   const now = useRef<View>(view);
 
@@ -138,12 +148,12 @@ function usePagePerson(onSignedOut: (was: { signedIn: boolean }) => View) {
       become(onSignedOut({ signedIn: answer.sessionEnded || pagePerson() !== null }));
     } else if (answer.is === "other" || !isPageOf(answer.user.id)) {
       become({ is: "other" });
-    } else if (page.is !== "person") {
-      become({ is: "person", user: answer.user, hidden: null });
-    } else if (page.hidden) {
-      become({ ...page, hidden: null });
+    } else {
+      const next = viewFor(answer.user);
+      if (page.is !== "person" || next.is !== "person") become(next);
+      else if (page.hidden) become({ ...page, hidden: null });
     }
-  }, [become, onSignedOut]);
+  }, [become, onSignedOut, viewFor]);
 
   const hideAndCheck = useCallback(() => {
     const page = now.current;
@@ -152,12 +162,14 @@ function usePagePerson(onSignedOut: (was: { signedIn: boolean }) => View) {
   }, [becomeNow, check]);
 
   useEffect(() => {
+    // Several requests can be refused together. One question is enough.
+    const askOnce = () => {
+      if (now.current.is !== "person" || now.current.hidden !== "loading") hideAndCheck();
+    };
     const stops = [
       onRefused({
-        // Several requests can be refused together. One question is enough.
-        onSignedOut: () => {
-          if (now.current.is !== "person" || now.current.hidden !== "loading") hideAndCheck();
-        },
+        onSignedOut: askOnce,
+        onNotReady: askOnce,
         onOtherPerson: () => becomeNow({ is: "other" }),
       }),
       onOtherTab(hideAndCheck),
@@ -206,21 +218,78 @@ function toSignIn({ signedIn }: { signedIn: boolean }): View {
   return { is: "leaving", to: `/signin?${query}` };
 }
 
+const SETUP = "/setup/account";
+/** How someone signs in is theirs to look after, whatever state their account is in. */
+const ABOUT_SIGNING_IN = ["/me/security", "/me/sessions"];
+
+const person = (user: Me): View => ({ is: "person", user, hidden: null });
+
+function onlyReady(user: Me): View {
+  const { pathname, search } = window.location;
+  if (user.accountState === "ready") return person(user);
+  if (user.accountState === "needs_details" || user.accountState === "needs_consent") {
+    return { is: "leaving", to: withNext(SETUP, pathname + search) };
+  }
+  return ABOUT_SIGNING_IN.includes(pathname) ? person(user) : { is: "closed", user };
+}
+
+/** The other way round: someone whose account is ready goes where they wanted to go. */
+function onlyUnfinished(user: Me): View {
+  if (user.accountState === "ready") {
+    const to = safeNext(new URLSearchParams(window.location.search).get("next"));
+    return { is: "leaving", to: to.startsWith(SETUP) ? "/home" : to };
+  }
+  return user.accountState === "needs_details" || user.accountState === "needs_consent"
+    ? person(user)
+    : { is: "closed", user };
+}
+
 /**
- * Shows a page only to someone who is signed in. Anyone else goes to the sign-in
- * page once, now or as soon as any later request finds that the session ended,
- * and comes back here afterwards. Pages need no check of their own.
+ * Shows a page only to someone who is signed in and whose account is ready. Pages need no
+ * check of their own. What happens to anyone else, now or as soon as a later request finds
+ * it out:
+ *
+ * - Nobody is signed in: to the sign-in page once, and back here afterwards.
+ * - Something is missing for the account: to /setup/account, and back here afterwards.
+ * - The account is closed, or the agreement withdrawn: a page that says so, in place of
+ *   this one.
+ *
+ * `setup`: for the pages where an account is finished.
  */
 export function RequireSession({
   familyEnabled,
+  setup = false,
   children,
 }: {
   familyEnabled: boolean;
+  setup?: boolean;
   children: ReactNode;
 }) {
-  const { view, become, hideAndCheck, shown } = usePagePerson(toSignIn);
+  const { view, become, hideAndCheck, shown } = usePagePerson(
+    toSignIn,
+    setup ? onlyUnfinished : onlyReady,
+  );
 
-  const signOut = useCallback(async () => {
+  const signOut = useSignOut(become);
+
+  if (view.is === "person") {
+    const { user, hidden } = view;
+    return (
+      <Hideable hidden={hidden} onRetry={hideAndCheck}>
+        <SessionContext value={{ user, familyEnabled, signOut, shown }}>
+          <NewTexts user={user} />
+          {children}
+        </SessionContext>
+      </Hideable>
+    );
+  }
+  if (view.is === "closed") return <AccountClosed user={view.user} signOut={signOut} />;
+  return <NoPerson view={view} onRetry={hideAndCheck} />;
+}
+
+/** Signs out and leaves. False if it failed. */
+const useSignOut = (become: (next: View) => void) =>
+  useCallback(async () => {
     try {
       await api.webSignout();
     } catch {
@@ -231,23 +300,13 @@ export function RequireSession({
     return true;
   }, [become]);
 
-  if (view.is === "person") {
-    const { user, hidden } = view;
-    return (
-      <Hideable hidden={hidden} onRetry={hideAndCheck}>
-        <SessionContext value={{ user, familyEnabled, signOut, shown }}>{children}</SessionContext>
-      </Hideable>
-    );
-  }
-  return <NoPerson view={view} onRetry={hideAndCheck} />;
-}
-
 /**
  * For a page that is also there for someone who is not signed in. `children` gets
  * whether someone is, and starts afresh when that changes.
  */
 export function WithOrWithoutSession({ children }: { children: (signedIn: boolean) => ReactNode }) {
-  const { view, hideAndCheck } = usePagePerson(stay);
+  const { view, become, hideAndCheck } = usePagePerson(stay, onlyReady);
+  const signOut = useSignOut(become);
   if (view.is === "person") {
     return (
       <Hideable hidden={view.hidden} onRetry={hideAndCheck}>
@@ -255,6 +314,7 @@ export function WithOrWithoutSession({ children }: { children: (signedIn: boolea
       </Hideable>
     );
   }
+  if (view.is === "closed") return <AccountClosed user={view.user} signOut={signOut} />;
   if (view.is === "signedOut") {
     return (
       <>

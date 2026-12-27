@@ -124,6 +124,20 @@ describe("finishing an account", () => {
     await setUp(me).expect(409, { error: "already_set_up" });
   });
 
+  it("takes out a last name with null, and leaves it alone without one", async () => {
+    const [kept, taken] = [
+      await oldAccount({ lastName: "Old" }),
+      await oldAccount({ lastName: "Old" }),
+    ];
+    await setUp(kept).expect(204);
+    await setUp(taken, { lastName: null }).expect(204);
+    expect((await stored(kept)).lastName).toBe("Old");
+    expect(await stored(taken)).toMatchObject({
+      lastName: null,
+      ownedProfiles: [{ displayName: "Test" }],
+    });
+  });
+
   it.each([
     ["adults_only", "under_18", { dateOfBirth: "2015-08-09" }],
     ["country_closed", "country_closed", { country: "FR" }],

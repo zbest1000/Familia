@@ -141,12 +141,98 @@ export const en = {
   "signup.optional": "(optional)",
   "signup.birthDate": "Date of birth",
   "signup.noName": "Write your first name.",
+  "signup.noBirthDate": "Enter your date of birth, with the day, month and year.",
   "signup.birthDateWrong":
     "Check your date of birth. It has to be a real date, from 1900 until today.",
   "signup.startFailed": "We couldn't start sign-up. Try again.",
-  "signup.change": "Change your details",
   "signup.accountExists": "There is already an account for {email}.",
   "signup.signInInstead": "Sign in instead",
+  // After the page was loaded again, which forgets the address
+  "signup.codeFromEmail": "Code from our email",
+  "signup.codeWaiting": "Enter the code from our newest email. No code? Start over.",
+  "signup.startOver": "Start over",
+  "signup.as": "You're signing up with {email}.",
+  "signup.notYou": "Not you? Start over",
+  "signup.startOverFailed": "We couldn't end this sign-up. Try again.",
+  "signup.loadFailed": "We couldn't load your sign-up. Try again in a moment.",
+  "signup.askedAgain":
+    "This page was loaded again, so we need your details once more. We don't save them before you agree to our texts.",
+  // When it can't go on. After the two refusals, nothing that was typed may stay on the page.
+  "signup.over.title": "This sign-up is over",
+  "signup.over":
+    "After you enter the code, you have 30 minutes to finish. If you've made your account already, sign in. If not, start over with a new code.",
+  "signup.replaced.title": "This sign-up was replaced",
+  "signup.replaced":
+    "Another email address was confirmed in another tab, so we can't go on with {email}. We haven't saved what you entered here.",
+  "signup.replaced.goOn": "Go on with the other address",
+  "signup.exists.title": "You have an account already",
+  "signup.exists": "There is already an account for this email address.",
+  "signup.adultsOnly.title": `${APP_NAME} is for adults for now`,
+  "signup.adultsOnly": "So we can't make an account for you at the moment.",
+  "signup.countryClosed.title": "We're not open there yet",
+  "signup.countryClosed": `${APP_NAME} isn't open yet in the country you chose, so we can't make an account for you at the moment.`,
+  "signup.notSaved":
+    "We haven't made an account, and we haven't saved your name, date of birth or country.",
+  "signup.orStartOver":
+    "If something you entered wasn't right, you can start over with a new code.",
+
+  // Where someone is in a stage of several screens
+  "progress.account": "Your account",
+  "progress.step": "{stage}, step {step} of {of}",
+
+  // About the person, at sign-up and for an account from before
+  "details.title": "About you",
+  "details.intro":
+    "This account is for you, so tell us about yourself and not about someone you care for.",
+  "details.country": "Country",
+  "details.countryHint": "Where you live now.",
+  "details.chooseCountry": "Choose your country",
+  "details.noCountry": "Choose your country.",
+  // The same words for every age.
+  "details.dateAndAge": "{date}, you are {age}.",
+  "details.isDateRight": "Is {date} right?",
+  "details.dateIsRight": "Yes, that's right",
+  "details.changeDate": "Change the date",
+
+  // The two agreements
+  "agree.title": "Your privacy",
+  "agree.noAdvice": `${APP_NAME} doesn't give medical advice. For questions about your health, talk to a doctor.`,
+  "agree.makesAccount": "When you continue, we make your account and save your details.",
+  "agree.savesDetails": "When you continue, we save your details.",
+  "agree.terms": "I agree to the terms",
+  "agree.health_data": `I agree that ${APP_NAME} keeps my health data`,
+  "agree.terms.missing": "To go on, agree to the terms.",
+  "agree.health_data.missing": "To go on, agree that we keep your health data.",
+  "agree.read": 'Read "{title}" (opens in a new tab)',
+  "agree.changed": "This text has changed. Here is the new one.",
+  "agree.notHereYet":
+    "One of our texts has just changed, and we can't show you the new one yet. Try again in a few minutes.",
+  "agree.failed": "We don't know if that worked. Try again.",
+
+  // The pages with the full texts
+  "legal.version": "Version {version}",
+  "legal.draft": "This is a draft, for testers only.",
+
+  // When a text has changed and nobody needs to agree again
+  "notice.changed": 'We\'ve changed "{title}".',
+  "notice.read": "Read the new text (opens in a new tab)",
+  "notice.close": "Close this message",
+
+  "support.title": "Support",
+  "support.write": "Write to",
+
+  // An account that can't be used, or not until the person agrees again
+  "closed.restricted.title": "You can't use this account right now",
+  "closed.restricted": `${APP_NAME} is for adults for now, in the countries where we have opened it. What you told us doesn't fit that yet, so your health pages are closed.`,
+  "closed.restricted.kept":
+    "We haven't deleted your records, and we haven't kept the date of birth you entered. If something isn't right, or if you want us to delete your data, write to support.",
+  "closed.withdrawn.title": "You withdrew your agreement",
+  "closed.withdrawn":
+    "Your health pages are closed, and we don't save anything new in them. We've kept what was already there.",
+  "closed.withdrawn.next":
+    "You can agree again to open them, or write to support and ask us to delete your data.",
+  "closed.agreeAgain": "Agree again",
+  "closed.signIn": "How you sign in",
 
   // Confirming that it's you, before something sensitive
   "fresh.title": "Confirm it's you",

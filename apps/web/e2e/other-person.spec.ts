@@ -7,7 +7,7 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 import { WEB } from "../playwright.config";
 
 import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
-import { control, signIn, signUp, test } from "./people";
+import { control, signIn, signUp, signUpOnPages, test } from "./people";
 
 const NOBODY = {
   checkIns: [],
@@ -54,7 +54,7 @@ for (const hears of [true, false]) {
       const save = page.getByRole("button", { name: "Save check-in" });
 
       const other = await context.newPage();
-      await signUp(other, bob, "Bob");
+      await signUpOnPages(other, bob, "Bob");
       if (!hears) await sendsWith(page, save);
       expect(await recordsOf(bob)).toEqual(NOBODY);
 
@@ -176,7 +176,7 @@ test("a tab that is looked at again checks who is signed in", async ({ page, con
   await expect(page.getByLabel("Name")).toHaveValue("Lithium");
 
   const other = await context.newPage();
-  await signUp(other, "bob-look@example.com", "Bob");
+  await signUpOnPages(other, "bob-look@example.com", "Bob");
   await look();
   await expect(notice(page)).toBeVisible();
   await expect(notice(page)).toBeFocused();
@@ -188,7 +188,7 @@ test("the first person can sign in again, and starts afresh", async ({ page, con
   await page.goto("/checkin");
   await page.locator("textarea").fill("Not saved");
   const other = await context.newPage();
-  await signUp(other, "bob-again@example.com", "Bob");
+  await signUpOnPages(other, "bob-again@example.com", "Bob");
   await expect(notice(page)).toBeVisible();
   await signIn(other, ada);
   await expect(page.locator("textarea")).toHaveValue("");
@@ -196,10 +196,10 @@ test("the first person can sign in again, and starts afresh", async ({ page, con
 
 test("half a sign-up does not stay for the next person", async ({ page, context }) => {
   await page.goto("/signup");
-  await page.getByLabel("First name").fill("Ada");
+  await page.getByLabel("Email").fill("ada-half@example.com");
   const other = await context.newPage();
-  await signUp(other, "bob-half@example.com", "Bob");
-  await expect(page.getByLabel("First name")).toHaveValue("");
+  await signUpOnPages(other, "bob-half@example.com", "Bob");
+  await expect(page.getByLabel("Email")).toHaveValue("");
 });
 
 test("an invite that one person opened is not answered by another", async ({ page, context }) => {
