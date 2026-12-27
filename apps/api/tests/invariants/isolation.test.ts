@@ -109,6 +109,11 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { ...ownedBy(u), type: "visit", reason: secretOf(u) };
     return (await owner.encounter.create({ data })).id;
   },
+  Family: createFamily,
+  FamilyHandover: async (u) => {
+    const data = { familyId: await createFamily(u), toUserId: u.userId, state: "offered" };
+    return (await owner.familyHandover.create({ data })).id;
+  },
   FamilyInvite: async (u) => {
     const invite = await owner.familyInvite.create({
       data: {
@@ -123,6 +128,18 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     });
     return invite.id;
   },
+  FamilyJoinRequest: async (u) => {
+    const familyId = await createFamily(await newUser());
+    const linkId = await createFamilyLink(familyId, randomUUID());
+    const data = { familyId, linkId, userId: u.userId, state: "waiting", expiresAt: inOneHour() };
+    return (await owner.familyJoinRequest.create({ data })).id;
+  },
+  FamilyLink: async (u) => createFamilyLink(await createFamily(u), secretOf(u)),
+  FamilyMember: async (u) => {
+    const familyId = await createFamily(await newUser());
+    const data = { familyId, userId: u.userId, state: "member", joinedAt: new Date() };
+    return (await owner.familyMember.create({ data })).id;
+  },
   FamilyRelationship: async (u) => {
     const relatedUserId = (await newUser()).userId;
     const data = { userId: u.userId, relatedUserId, type: "cousin", notes: secretOf(u) };
@@ -134,9 +151,15 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.medication.create({ data })).id;
   },
+  Notice: async (u) =>
+    (await owner.notice.create({ data: { userId: u.userId, kind: "joined" } })).id,
   PendingUpload: async (u) => {
     const data = { storageKey: `users/${u.userId}/documents/${secretOf(u)}`, userId: u.userId };
     return (await owner.pendingUpload.create({ data })).storageKey;
+  },
+  PersonBlock: async (u) => {
+    const data = { blockerId: u.userId, blockedId: (await newUser()).userId };
+    return (await owner.personBlock.create({ data })).blockedId;
   },
   Profile: async (u) => {
     const data = { ownerUserId: u.userId, kind: "minor", displayName: secretOf(u) };
@@ -215,6 +238,17 @@ function addRecipient(alertId: string, recipient: TestUser, renderedMessage: str
   });
 }
 
+async function createFamily(creator: TestUser): Promise<string> {
+  // A name has 40 characters at most, and the ID of its creator has 36.
+  const data = { name: creator.userId, creatorUserId: creator.userId, state: "open" };
+  return (await owner.family.create({ data })).id;
+}
+
+async function createFamilyLink(familyId: string, tokenHash: string): Promise<string> {
+  const data = { familyId, tokenHash, tokenEncrypted: "test", expiresAt: inOneHour() };
+  return (await owner.familyLink.create({ data })).id;
+}
+
 async function createDocument(u: TestUser): Promise<string> {
   const document = await owner.vaultDocument.create({
     data: {
@@ -270,11 +304,18 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   Condition: "userId",
   ConsentGrant: "grantorUserId",
   Encounter: "userId",
+  Family: "creatorUserId",
+  FamilyHandover: "toUserId",
   FamilyInvite: "senderUserId",
+  FamilyJoinRequest: "userId",
+  FamilyLink: "familyId",
+  FamilyMember: "userId",
   FamilyRelationship: "userId",
   Immunization: "userId",
   Medication: "userId",
+  Notice: "userId",
   PendingUpload: "userId",
+  PersonBlock: "blockerId",
   Profile: "ownerUserId",
   ProfileCoManager: "userId",
   RecoveryCode: "userId",
@@ -317,6 +358,10 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
     });
     return entry.eventId;
   };
+  const block = async (from: TestUser, to: TestUser) => {
+    const data = { blockerId: from.userId, blockedId: to.userId };
+    return (await owner.personBlock.create({ data })).blockedId;
+  };
   const alertFromA = await createAlert(a.userId, "Topic");
   const alertFromB = await createAlert(b.userId, "Topic");
   return {
@@ -328,6 +373,7 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
     AuditEntry: { "A did to B": await audit(a, b), "B did to A": await audit(b, a) },
     ConsentGrant: { "A gives B": await grant(a, b), "B gives A": await grant(b, a) },
     FamilyRelationship: { "A's side": await relate(a, b), "B's side": await relate(b, a) },
+    PersonBlock: { "A blocked B": await block(a, b), "B blocked A": await block(b, a) },
   };
 }
 
@@ -337,6 +383,7 @@ const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
   AlertRecipient: ["from A"],
   ConsentGrant: ["A gives B", "B gives A"],
   FamilyRelationship: ["A's side"],
+  PersonBlock: ["A blocked B"],
 };
 
 // And what A can change or remove. "A's side" is missing, because only a function
@@ -388,8 +435,9 @@ function touches(
 }
 
 function idColumnOf(model: Prisma.ModelName): string {
-  const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
-  const column = fields?.find((field) => field.isId)?.name;
+  const { fields, primaryKey } = Prisma.dmmf.datamodel.models.find((m) => m.name === model) ?? {};
+  // A block has no ID of its own: here it goes by who is blocked.
+  const column = fields?.find((field) => field.isId)?.name ?? primaryKey?.fields.at(-1);
   if (!column) throw new Error(`${model} has no ID column`);
   return column;
 }
@@ -503,6 +551,15 @@ const NOTHING = {
   deletes: BY_GRANT,
   creates: BY_GRANT,
 };
+const NOTHING_BUT_READ = {
+  updatesAll: BY_GRANT,
+  takesAll: BY_GRANT,
+  deletesAll: BY_GRANT,
+  givesAway: BY_GRANT,
+  updates: BY_GRANT,
+  deletes: BY_GRANT,
+  creates: BY_GRANT,
+};
 const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   AuditEntry: {
     updatesAll: BY_GRANT,
@@ -513,6 +570,14 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     deletes: BY_GRANT,
   },
   AuthChallenge: NOTHING,
+  // Only the functions reach these. See families.test.ts.
+  Family: NOTHING,
+  FamilyHandover: NOTHING,
+  FamilyJoinRequest: NOTHING,
+  FamilyLink: NOTHING,
+  FamilyMember: NOTHING,
+  // People can mark a notice as seen, and change nothing else in it.
+  Notice: NOTHING_BUT_READ,
   // An upload is never changed by the app: saved or not, its row goes away.
   PendingUpload: {
     updatesAll: BY_GRANT,
@@ -520,6 +585,7 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     givesAway: BY_GRANT,
     updates: BY_GRANT,
   },
+  PersonBlock: NOTHING_BUT_READ,
   RecoveryCode: NOTHING,
   Session: NOTHING,
   TotpCredential: NOTHING,

@@ -21,6 +21,7 @@ export const SUITES: Suite[] = [
     script: "test:invariants",
     tests: /^tests\/invariants\/.+\.test\.ts$/,
     files: [
+      "tests/invariants/families.test.ts",
       "tests/invariants/isolation.test.ts",
       "tests/invariants/policies.test.ts",
       "tests/invariants/shared-rows.test.ts",

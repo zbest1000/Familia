@@ -94,12 +94,13 @@ async function sendAlert(sender: string, recipient: string): Promise<string> {
 }
 
 describe("functions that run as the owner", () => {
-  it("are open to one role at most, and have a fixed search path", async () => {
+  it("are open to the listed roles only, and have a fixed search path", async () => {
     const functions = await owner.$queryRaw<{ name: string; roles: string[]; config: string[] }[]>`
       SELECT p.proname AS name, p.proconfig AS config, ARRAY(
         SELECT r.rolname::text FROM pg_roles r
         WHERE r.rolname IN ('familia_app', 'familia_system', 'familia_worker')
           AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+        ORDER BY r.rolname
       ) AS roles
       FROM pg_proc p
       WHERE p.prosecdef AND p.pronamespace IN ('app'::regnamespace, 'public'::regnamespace)
@@ -109,16 +110,36 @@ describe("functions that run as the owner", () => {
       ["accept_family_invite", "familia_app"],
       ["acknowledge_alert", "familia_app"],
       ["agreed_blood_relatives", "familia_app"],
+      ["answer_offer", "familia_app"],
+      ["ask_to_join", "familia_app"],
       ["audit_trail", "familia_app"],
+      ["block_person", "familia_app"],
+      ["blocked_in", "familia_app"],
+      ["cancel_join_request", "familia_app"],
+      ["close_family", "familia_app"],
       ["close_family_invite"], // only the other functions run it
+      ["connected_people", "familia_app"],
+      ["create_family", "familia_app"],
+      ["decide_join_request", "familia_app"],
       ["decline_family_invite", "familia_app"],
+      ["end_family_link", "familia_app"],
+      ["family_people", "familia_app"],
       ["find_family_invite", "familia_app"],
       ["forget_upload", "familia_system"],
       ["give_up_on_document", "familia_system"],
+      ["join_requests", "familia_app"],
+      ["leave_all_families", "familia_app"],
+      ["leave_family", "familia_app"],
+      ["my_families", "familia_app"],
+      ["offer_family", "familia_app"],
+      ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
       ["received_alerts", "familia_app"],
       ["relatives", "familia_app"],
       ["remove_family_relationship", "familia_app"],
+      ["remove_member", "familia_app"],
       ["requeue_document", "familia_system"],
+      ["set_family_link", "familia_app"],
+      ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
     ]);
     for (const { config } of functions) {
