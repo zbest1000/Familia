@@ -930,23 +930,23 @@ const QUERY_AND_BODY_ROUTES: Record<
   },
   "GET /health/conditions": async (a, b) => {
     await F.Condition(b);
-    return as(a, "get", `/health/conditions?userId=${b.userId}`).expect(403);
+    return as(a, "get", `/health/conditions?userId=${b.userId}`).expect(404);
   },
   "GET /health/medications": async (a, b) => {
     await F.Medication(b);
-    return as(a, "get", `/health/medications?userId=${b.userId}`).expect(403);
+    return as(a, "get", `/health/medications?userId=${b.userId}`).expect(404);
   },
   "GET /health/allergies": async (a, b) => {
     await F.Allergy(b);
-    return as(a, "get", `/health/allergies?userId=${b.userId}`).expect(403);
+    return as(a, "get", `/health/allergies?userId=${b.userId}`).expect(404);
   },
   "GET /health/immunizations": async (a, b) => {
     await F.Immunization(b);
-    return as(a, "get", `/health/immunizations?userId=${b.userId}`).expect(403);
+    return as(a, "get", `/health/immunizations?userId=${b.userId}`).expect(404);
   },
   "GET /health/visits": async (a, b) => {
     await F.Encounter(b);
-    return as(a, "get", `/health/visits?userId=${b.userId}`).expect(403);
+    return as(a, "get", `/health/visits?userId=${b.userId}`).expect(404);
   },
   "POST /family/alerts": async (a, b) => {
     const alert = { type: "emergency", topic: "Topic", recipientUserIds: [b.userId] };
