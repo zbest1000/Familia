@@ -33,6 +33,7 @@ export function aUser(overrides: Partial<User> = {}): User {
     preferredUnits: "imperial",
     primaryLanguage: "en",
     timezone: "America/Los_Angeles",
+    country: "US",
     createdAt: now(),
     updatedAt: now(),
     deletedAt: null,

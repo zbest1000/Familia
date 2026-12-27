@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { EmailService } from "../src/email/email.service";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, type TestDb } from "./support/db";
+import { createTestDb, finishAccount, type TestDb } from "./support/db";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -49,6 +49,7 @@ it("signs up, signs in, refreshes and signs out", async () => {
     .send({ challengeId: await startChallenge("signup"), code: lastCode, firstName: "Ada" })
     .expect(200);
   const { userId } = signup.body;
+  await finishAccount(db, EMAIL);
 
   const signin = await http()
     .post("/auth/signin/verify")

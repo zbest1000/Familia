@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 
+import { AllowUnfinished } from "../account/allow-unfinished.decorator";
 import { requestMeta } from "../common/request-meta";
 import { AUTH_RATE_LIMIT } from "../common/throttler.guard";
 
@@ -65,6 +66,7 @@ export class AuthController {
   }
 
   @UseGuards(AuthGuard)
+  @AllowUnfinished()
   @Delete("signout")
   @HttpCode(204)
   async signout(@CurrentUser() user: RequestUser, @Req() req: Request) {

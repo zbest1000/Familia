@@ -4,7 +4,15 @@
 import { normalizeSignInCode, secondStepCodeKind } from "@familia/domain";
 import ky, { HTTPError, type KyInstance } from "ky";
 
-import type { CheckIn, Condition, Medication, RelationshipType, User } from "@familia/domain";
+import type {
+  AccountConsent,
+  AccountState,
+  CheckIn,
+  Condition,
+  Medication,
+  RelationshipType,
+  User,
+} from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
 
@@ -287,7 +295,9 @@ export class FamiliaClient {
   }
 
   // ---- Users ----
-  async me(): Promise<User & { familyEnabled: boolean }> {
+  async me(): Promise<
+    User & { accountState: AccountState; consents: AccountConsent[]; familyEnabled: boolean }
+  > {
     return this.http.get("users/me").json();
   }
 

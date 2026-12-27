@@ -12,7 +12,7 @@ import { SystemDbService } from "../src/common/system-db.service";
 import { ConditionsService } from "../src/health-records/conditions.service";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
+import { createTestDb, finishAccount, runPrismaCli, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
 import { appCode } from "./support/sign-in";
 
@@ -99,6 +99,7 @@ it("never logs the code, email body or a condition name", async () => {
       firstName: "Zed",
     }).expect(200);
     secrets.push(code, ses.lastCode(), session.accessToken, session.refreshToken);
+    await finishAccount(db, EMAIL);
 
     const bearer = session.accessToken;
     const created = await post(
@@ -243,6 +244,7 @@ describe("an unexpected error", () => {
         .post("/auth/signup/verify")
         .send({ challengeId: start.challengeId, code: ses.lastCode(), firstName: "Zed" })
         .expect(200);
+      await finishAccount(db, email);
       vi.spyOn(app.get(ConditionsService), "update").mockRejectedValue(plant(new Error(PLANTED)));
       await http
         .patch(`/health/conditions/${ID}?name=Zebra`)

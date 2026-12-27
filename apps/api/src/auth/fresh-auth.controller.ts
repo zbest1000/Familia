@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 
+import { AllowUnfinished } from "../account/allow-unfinished.decorator";
 import { requestMeta } from "../common/request-meta";
 import { AUTH_RATE_LIMIT } from "../common/throttler.guard";
 
@@ -14,6 +15,7 @@ import type { Request } from "express";
 /** Proving who you are while signed in, before a sensitive action. */
 @Throttle({ default: AUTH_RATE_LIMIT })
 @UseGuards(AuthGuard)
+@AllowUnfinished()
 @Controller("auth/fresh")
 export class FreshAuthController {
   constructor(private readonly fresh: FreshAuthService) {}

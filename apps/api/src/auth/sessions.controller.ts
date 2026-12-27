@@ -1,5 +1,6 @@
 import { Controller, Delete, Get, HttpCode, Param, Req, Res, UseGuards } from "@nestjs/common";
 
+import { AllowUnfinished } from "../account/allow-unfinished.decorator";
 import { requestMeta } from "../common/request-meta";
 
 import { AuthGuard, CurrentUser } from "./auth.guard";
@@ -11,6 +12,7 @@ import type { Request, Response } from "express";
 
 /** Where someone is signed in, on the web and on phones. For both to use. */
 @UseGuards(AuthGuard)
+@AllowUnfinished()
 @Controller("auth/sessions")
 export class SessionsController {
   constructor(private readonly sessions: SessionService) {}

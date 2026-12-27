@@ -66,6 +66,9 @@ const ask = (user: TestUser, body: object = {}) =>
 const read = async (user: TestUser, body: object = {}) =>
   textOfPdf((await ask(user, body).expect(201)).body as Buffer);
 
+/** The birth date that createUser gives everyone, because an account needs one. */
+const BORN = "Date of birth: 1980-02-03";
+
 describe("the doctor packet", () => {
   it.each([
     ["Zoë", "Žižka-Łuński", "Ağrı kesici"],
@@ -79,7 +82,7 @@ describe("the doctor packet", () => {
     await add.condition(user, { name: medicine });
     const text = await read(user, { reason: lastName });
     const [first, last, name] = [firstName, lastName, medicine].map((s) => s.normalize("NFC"));
-    expect(text).toContain(`Name: ${first} ${last} For: ${last}`);
+    expect(text).toContain(`Name: ${first} ${last} ${BORN} For: ${last}`);
     expect(text).toContain(`• ${name} · reported by patient for ${name}`);
     expect(text).toContain(`${t("en", "packet.conditions")} • ${name} · reported by patient`);
   });
@@ -151,12 +154,8 @@ describe("the doctor packet", () => {
   it("says on every page whose it is, and which page", async () => {
     const user = await person({ firstName: "Zoë", lastName: "Testova" });
     const pages = async () => pagesOfPdf((await ask(user).expect(201)).body as Buffer);
-    expect((await pages())[0]).toMatch(/ Zoë Testova Page 1 of 1$/);
+    expect((await pages())[0]).toMatch(/ Zoë Testova · Date of birth: 1980-02-03 Page 1 of 1$/);
 
-    await owner.user.update({
-      where: { id: user.userId },
-      data: { dateOfBirth: new Date("1980-02-03") },
-    });
     // Of different heights, so that a break comes at every place in one.
     for (let i = 0; i < 100; i++) {
       const name = `Medicine ${i} ${"long name ".repeat(i % 5 === 0 ? 14 : 1)}(end)`;
@@ -166,7 +165,7 @@ describe("the doctor packet", () => {
     const all = await pages();
     expect(all.length).toBeGreaterThan(3);
     all.forEach((page, i) => {
-      const line = `Zoë Testova · Date of birth: 1980-02-03 Page ${i + 1} of ${all.length}`;
+      const line = `Zoë Testova · ${BORN} Page ${i + 1} of ${all.length}`;
       expect(page.endsWith(line), page.slice(-120)).toBe(true);
       // Each entry is whole on the page where it begins.
       const starts = page.match(/• Medicine \d+ /g) ?? [];
@@ -179,7 +178,7 @@ describe("the doctor packet", () => {
 
   it("has room on every page for a name that it can't show, and for a long one", async () => {
     const user = await person({ firstName: "芳", lastName: "Wang" });
-    expect(await read(user)).toMatch(/ Name: _+ Page 1 of 1$/);
+    expect(await read(user)).toMatch(/ Name: _+ · Date of birth: 1980-02-03 Page 1 of 1$/);
     const long = "Maximiliana ".repeat(8).trim();
     const other = await person({ firstName: long, lastName: long });
     const [page, ...more] = await pagesOfPdf((await ask(other).expect(201)).body as Buffer);

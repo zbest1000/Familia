@@ -109,6 +109,9 @@ model User {
   primaryLanguage String     @default("en")
   timezone        String?
   privacyLevel    String     @default("standard")
+  country         String? // ISO 3166-1, such as "US"
+  /// under_18 | country_closed. If set, the person can only sign in and out.
+  restrictedReason String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -118,6 +121,7 @@ model User {
   authChallenges      AuthChallenge[]
   totpCredential      TotpCredential?
   recoveryCodes       RecoveryCode[]
+  consentRecords      ConsentRecord[]
   wearableSamples     WearableSample[]
   // Profiles owned by this user.
   ownedProfiles       Profile[]            @relation("ProfileOwner")
@@ -142,6 +146,20 @@ model User {
 
   @@index([email])
   @@index([phone])
+}
+
+// Each time that someone agreed to a text of ours (LEGAL in @familia/copy), and when they
+// took that back. Only app.accept_consent() and app.withdraw_consent() write it.
+model ConsentRecord {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind        String // terms | health_data | family_name_age
+  version     String
+  acceptedAt  DateTime  @default(now())
+  withdrawnAt DateTime?
+
+  @@index([userId])
 }
 
 // ─── Profiles ──────────────────────────────────────────────────────────────

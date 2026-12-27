@@ -1,4 +1,5 @@
 import { Iso8601, isPartialDateValue, Uuid } from "./common.js";
+import { CountryCode } from "./country.js";
 import { EmailAddress } from "./sign-in.js";
 import { z } from "./zod.js";
 
@@ -33,11 +34,31 @@ export const User = z.object({
   preferredUnits: z.enum(["imperial", "metric"]).default("imperial"),
   primaryLanguage: z.string().default("en"),
   timezone: z.string().nullable(),
+  country: CountryCode.nullable(),
   createdAt: Iso8601,
   updatedAt: Iso8601,
   deletedAt: Iso8601.nullable(),
 });
 export type User = z.infer<typeof User>;
+
+/** Whether an account can be used. Only a ready one reaches health and family data. */
+export const AccountState = z.enum([
+  "ready",
+  "needs_details",
+  "needs_consent",
+  "consent_withdrawn",
+  "restricted",
+]);
+export type AccountState = z.infer<typeof AccountState>;
+
+/** That a person agreed to a version of one of our texts, and whether they took it back. */
+export const AccountConsent = z.object({
+  kind: z.enum(["terms", "health_data", "family_name_age"]),
+  version: z.string(),
+  acceptedAt: Iso8601,
+  withdrawnAt: Iso8601.nullable(),
+});
+export type AccountConsent = z.infer<typeof AccountConsent>;
 
 export const NewUserInput = User.pick({
   email: true,

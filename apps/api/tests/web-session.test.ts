@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EmailService } from "../src/email/email.service";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, type TestDb } from "./support/db";
+import { createTestDb, finishAccount, type TestDb } from "./support/db";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -34,8 +34,10 @@ beforeAll(async () => {
   vi.spyOn(app.get(EmailService), "sendOtp").mockImplementation(async ({ code }) => {
     lastCode = code;
   });
-  await signUp("ada@example.com");
-  await signUp("grace@example.com");
+  for (const email of ["ada@example.com", "grace@example.com"]) {
+    await signUp(email);
+    await finishAccount(db, email);
+  }
 });
 
 afterAll(async () => {

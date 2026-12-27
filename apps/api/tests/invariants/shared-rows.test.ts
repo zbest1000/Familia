@@ -7,7 +7,7 @@ import { presetScopes } from "@familia/consent-engine";
 import { ConsentScope, ConsentState, Preset } from "@familia/domain";
 import { consent } from "@familia/state-machines";
 import { ConfigService } from "@nestjs/config";
-import { type Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { UserDbService } from "../../src/common/user-db.service";
@@ -94,7 +94,7 @@ async function sendAlert(sender: string, recipient: string): Promise<string> {
 }
 
 describe("functions that run as the owner", () => {
-  it("are open to one role at most, and have a fixed search path", async () => {
+  it("are open only to the roles that need them, and have a fixed search path", async () => {
     const functions = await owner.$queryRaw<{ name: string; roles: string[]; config: string[] }[]>`
       SELECT p.proname AS name, p.proconfig AS config, ARRAY(
         SELECT r.rolname::text FROM pg_roles r
@@ -106,6 +106,7 @@ describe("functions that run as the owner", () => {
       ORDER BY p.proname`;
     expect(functions.map(({ name, roles }) => [name, ...roles])).toEqual([
       ["abandoned_uploads", "familia_system"],
+      ["accept_consent", "familia_app", "familia_system"], // sign-up is on the second one
       ["accept_family_invite", "familia_app"],
       ["acknowledge_alert", "familia_app"],
       ["agreed_blood_relatives", "familia_app"],
@@ -120,9 +121,98 @@ describe("functions that run as the owner", () => {
       ["remove_family_relationship", "familia_app"],
       ["requeue_document", "familia_system"],
       ["waiting_documents", "familia_system"],
+      ["withdraw_consent", "familia_app"],
     ]);
     for (const { config } of functions) {
       expect(config).toEqual(["search_path=pg_catalog, pg_temp"]);
+    }
+  });
+});
+
+describe("agreements", () => {
+  const consentsOf = (userId: string) =>
+    owner.consentRecord.findMany({ where: { userId }, orderBy: { acceptedAt: "asc" } });
+  const call = async (tx: Tx, query: Prisma.Sql) =>
+    (await tx.$queryRaw<{ done: boolean }[]>(query))[0]?.done;
+  const accept = (tx: Tx, version = "2", kind = "terms") =>
+    call(tx, Prisma.sql`SELECT app.accept_consent(${kind}, ${version}) AS done`);
+  const withdraw = (tx: Tx, kind = "terms") =>
+    call(tx, Prisma.sql`SELECT app.withdraw_consent(${kind}) AS done`);
+
+  beforeEach(async () => {
+    await owner.consentRecord.deleteMany();
+  });
+
+  it("are saved for the person who gives them, once for each version", async () => {
+    expect(await as(me, (tx) => accept(tx, "1"))).toBe(true);
+    expect(await as(me, (tx) => accept(tx, "1"))).toBe(false);
+    expect(await as(me, (tx) => accept(tx, "2"))).toBe(true);
+    const saved = await consentsOf(me);
+    expect(saved).toMatchObject([
+      { kind: "terms", version: "1", withdrawnAt: null },
+      { kind: "terms", version: "2", withdrawnAt: null },
+    ]);
+    for (const { acceptedAt } of saved) {
+      expect(Math.abs(acceptedAt.getTime() - Date.now())).toBeLessThan(60_000);
+    }
+    expect(await consentsOf(stranger)).toEqual([]);
+  });
+
+  it("are withdrawn for every version of one kind, and stay as history", async () => {
+    await as(me, (tx) => accept(tx, "1"));
+    await as(me, (tx) => accept(tx, "2"));
+    await as(me, (tx) => accept(tx, "1", "health_data"));
+    await as(stranger, (tx) => accept(tx, "1"));
+
+    expect(await as(me, (tx) => withdraw(tx))).toBe(true);
+    const withdrawn = await consentsOf(me);
+    expect(withdrawn.map((c) => [c.kind, c.version, c.withdrawnAt !== null])).toEqual([
+      ["terms", "1", true],
+      ["terms", "2", true],
+      ["health_data", "1", false],
+    ]);
+    expect((await consentsOf(stranger)).map((c) => c.withdrawnAt)).toEqual([null]);
+
+    // A second time changes nothing, and agreeing again is a new entry.
+    expect(await as(me, (tx) => withdraw(tx))).toBe(false);
+    expect(await as(me, (tx) => accept(tx, "2"))).toBe(true);
+    const [first, second, , again] = await consentsOf(me);
+    expect([first, second]).toEqual(withdrawn.slice(0, 2));
+    expect(again).toMatchObject({ kind: "terms", version: "2", withdrawnAt: null });
+  });
+
+  it("are saved once when a person agrees twice at the same moment", async () => {
+    const answers = await Promise.all([1, 2, 3, 4].map(() => as(me, (tx) => accept(tx))));
+    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(await consentsOf(me)).toHaveLength(1);
+  });
+
+  it("cannot be saved for nobody, or for a text that does not exist", async () => {
+    const nobody = new PrismaClient({ datasourceUrl: db.appUrl });
+    try {
+      // Postgres: a column that must have a value got none.
+      await expect(accept(nobody)).rejects.toThrow("23502");
+      expect(await withdraw(nobody)).toBe(false);
+    } finally {
+      await nobody.$disconnect();
+    }
+    await expect(as(me, (tx) => accept(tx, "1", "other"))).rejects.toThrow("ConsentRecord_kind");
+    expect(await owner.consentRecord.count()).toBe(0);
+  });
+
+  it("can be saved by sign-up, for the person it names, but not withdrawn", async () => {
+    const system = new PrismaClient({ datasourceUrl: db.systemUrl });
+    const asMe = <T>(fn: (tx: Tx) => Promise<T>) =>
+      system.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_user_id', ${me}, true)`;
+        return fn(tx);
+      });
+    try {
+      expect(await asMe((tx) => accept(tx))).toBe(true);
+      await expect(asMe((tx) => withdraw(tx))).rejects.toThrow("permission denied for function");
+      expect(await consentsOf(me)).toMatchObject([{ version: "2", withdrawnAt: null }]);
+    } finally {
+      await system.$disconnect();
     }
   });
 });

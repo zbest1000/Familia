@@ -12,7 +12,7 @@ import { PrismaClient } from "@prisma/client";
 import IORedis from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { createTestDb, createUser, type TestDb } from "./support/db";
+import { createTestDb, createUser, finishAccount, type TestDb } from "./support/db";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
 import { collectOutput, startNotifier, startWorker, stop } from "./support/worker";
 
@@ -167,6 +167,7 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     },
   });
   const bearer: string = signedUp.accessToken;
+  await finishAccount(db, email);
   const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
 
   // Health records: words, and an ID in a path.
