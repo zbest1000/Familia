@@ -363,6 +363,9 @@ model PersonBlock {
   /// Is never told.
   blockedId String
   blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  /// Their name as the blocker could see it then, if at all. Never brought up to date.
+  firstName String?
+  lastName  String?
   createdAt DateTime @default(now())
 
   @@id([blockerId, blockedId])

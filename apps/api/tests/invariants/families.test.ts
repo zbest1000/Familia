@@ -1257,15 +1257,106 @@ describe("a block", () => {
     expect(await block(ben, dia)).toBe(false);
   });
 
-  it("shows the names of the people I blocked to me, and to nobody else", async () => {
+  it("shows the people I blocked to me, and to nobody else", async () => {
     await block(ben, dia);
     await block(dia, ada);
     const { userId, firstName, lastName } = person(dia, null);
-    expect(await blockedPeople(ben)).toEqual([{ userId, firstName, lastName }]);
+    expect(await blockedPeople(ben)).toEqual([
+      { userId, firstName, lastName, blockedAt: expect.any(Date) },
+    ]);
     expect(await blockedPeople(ada)).toEqual([]);
     expect(await blockedPeople(dia)).toMatchObject([{ userId: ada }]);
     await unblock(ben, dia);
     expect(await blockedPeople(ben)).toEqual([]);
+  });
+
+  describe("keeps the name that could be seen when it was made", () => {
+    const rename = (id: string) =>
+      owner.user.update({ where: { id }, data: { firstName: "New", lastName: "Name" } });
+    const NAMELESS = { firstName: null, lastName: null };
+    const nameOf = (id: string) => ({ firstName: `First ${id}`, lastName: `Last ${id}` });
+    /** Someone leaves the first family, as if it was this many days ago. */
+    const leftDaysAgo = async (days: number, who = ben) => {
+      await leave(who, first.id);
+      const at = (day: number) => new Date(Date.now() - day * DAY);
+      await owner.familyMember.updateMany({
+        where: { familyId: first.id },
+        data: { joinedAt: at(days + 10) },
+      });
+      await owner.familyMember.updateMany({
+        where: { familyId: first.id, userId: who },
+        data: { endedAt: at(days) },
+      });
+    };
+
+    it("so the one who blocked and left cannot be followed", async () => {
+      await block(ben, ada);
+      await leftDaysAgo(300);
+      await rename(ben);
+      const before = await everythingFor(ada, [first.id], []);
+      expect(before).not.toContain(ben);
+      // This needs Ben's ID, and says only what Ada knew: they were in a family together.
+      expect(await block(ada, ben)).toBe(true);
+      expect(await blockedPeople(ada)).toMatchObject([{ userId: ben, ...NAMELESS }]);
+      expect(await everythingFor(ada, [first.id], [])).toBe(before);
+      // Nor by doing it again, also once Ben has lifted his own.
+      await unblock(ben, ada);
+      expect(await block(ada, ben)).toBe(true);
+      await unblock(ada, ben);
+      await block(ada, ben);
+      expect(await blockedPeople(ada)).toMatchObject([{ userId: ben, ...NAMELESS }]);
+    });
+
+    it("and not a later one, also when I block them again", async () => {
+      await block(ben, dia);
+      const saved = await blockedPeople(ben);
+      expect(saved).toMatchObject([{ userId: dia, ...nameOf(dia) }]);
+      await rename(dia);
+      expect(await blockedPeople(ben)).toEqual(saved);
+      expect(await block(ben, dia)).toBe(true);
+      expect(await blockedPeople(ben)).toEqual(saved);
+      // Without the block Ben sees the new name in the family, so this keeps that one.
+      await unblock(ben, dia);
+      await block(ben, dia);
+      expect(await blockedPeople(ben)).toMatchObject([
+        { userId: dia, firstName: "New", lastName: "Name" },
+      ]);
+      // Once Dia has left for long, blocking again saves none.
+      await leftDaysAgo(31, dia);
+      await unblock(ben, dia);
+      await block(ben, dia);
+      expect(await blockedPeople(ben)).toMatchObject([{ userId: dia, ...NAMELESS }]);
+    });
+
+    it.each([
+      [29, true],
+      [31, false],
+    ])("of someone who left %i days ago: %s", async (days, visible) => {
+      await leftDaysAgo(days);
+      expect(await block(ada, ben)).toBe(true);
+      const name = visible ? nameOf(ben) : NAMELESS;
+      expect(await blockedPeople(ada)).toMatchObject([{ userId: ben, ...name }]);
+    });
+
+    it("by the rule for a family: none if they hide from me, but always the creator's", async () => {
+      await block(dia, ben);
+      await block(ben, dia);
+      expect(await blockedPeople(ben)).toMatchObject([{ userId: dia, ...NAMELESS }]);
+      await block(ada, ben);
+      await block(ben, ada);
+      expect(await blockedPeople(ben)).toMatchObject([
+        { userId: dia },
+        { userId: ada, ...nameOf(ada) },
+      ]);
+    });
+
+    it("until either account is deleted", async () => {
+      await block(cem, ben);
+      await block(ben, dia);
+      await owner.user.delete({ where: { id: ben } });
+      expect(await blockedPeople(cem)).toEqual([]);
+      expect(await owner.personBlock.count({ where: { blockedId: dia } })).toBe(0);
+    });
   });
 
   it("gives the same answer whether or not they blocked me, or I did before", async () => {
