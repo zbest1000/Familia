@@ -31,7 +31,7 @@ const day = (time: string) =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "long" }).format(new Date(time));
 
 export default function PrivacyPage() {
-  const { user, familyEnabled } = useSession();
+  const { user } = useSession();
   const [said, setSaid] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
 
@@ -62,7 +62,8 @@ export default function PrivacyPage() {
       </Text>
       <Said>{said}</Said>
       <div className="mt-6 space-y-4">
-        {[...KINDS, ...(familyEnabled ? (["family_name_age"] as const) : [])].map((kind) => {
+        {/* What someone has agreed to is theirs to withdraw, also while there are no families. */}
+        {[...KINDS, "family_name_age" as const].map((kind) => {
           const consent = latest(user.consents, kind);
           if (!consent) return null;
           // eslint-disable-next-line security/detect-object-injection -- one of three names
@@ -100,7 +101,9 @@ export default function PrivacyPage() {
 }
 
 function WithdrawHealthData() {
-  const { refresh, familyEnabled } = useSession();
+  const { user, refresh } = useSession();
+  // Nobody is in a family without it, or asks to be.
+  const mayBeInFamily = latest(user.consents, "family_name_age") !== undefined;
   return (
     <AskFirst
       open={t("en", "privacy.withdraw")}
@@ -116,7 +119,7 @@ function WithdrawHealthData() {
       }}
     >
       <Text className="text-sm">{WITHDRAWING}</Text>
-      {familyEnabled ? <Text className="text-sm">{WITHDRAWING_ENDS_FAMILIES}</Text> : null}
+      {mayBeInFamily ? <Text className="text-sm">{WITHDRAWING_ENDS_FAMILIES}</Text> : null}
     </AskFirst>
   );
 }

@@ -14,10 +14,13 @@ type Props = {
   searchParams: Promise<{ version?: string | string[] }>;
 };
 
-async function textOf({ params }: Props) {
+async function textOf({ params, searchParams }: Props) {
   const { kind } = await params;
-  // Nobody is asked to agree to it without families.
-  if (kind === "family_name_age" && familyOn()) return LEGAL.family_name_age;
+  // Without families, nobody is asked to agree to it. But whoever has agreed before finds a
+  // link to it at /me/privacy, which names the version.
+  if (kind === "family_name_age" && (familyOn() || (await searchParams).version)) {
+    return LEGAL.family_name_age;
+  }
   if (!isKind(kind)) notFound();
   // eslint-disable-next-line security/detect-object-injection -- one of two names
   return TEXTS[kind];

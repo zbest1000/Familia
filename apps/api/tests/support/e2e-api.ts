@@ -106,6 +106,22 @@ async function main(): Promise<void> {
         });
         return "";
       }
+      if (url.pathname === "/in-a-family") {
+        // From when this site still had families: alone in one, and agreed to `version`.
+        const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
+        const version = url.searchParams.get("version") ?? "";
+        await owner.consentRecord.create({ data: { userId, kind: "family_name_age", version } });
+        const family = { name: "Synthetic", creatorUserId: userId, state: "open" };
+        const { id: familyId } = await owner.family.create({ data: family });
+        const member = { familyId, userId, state: "member", joinedAt: new Date() };
+        await owner.familyMember.create({ data: member });
+        return "";
+      }
+      if (url.pathname === "/memberships") {
+        const where = { user: { email } };
+        const all = await owner.familyMember.findMany({ where });
+        return JSON.stringify(all.map(({ state }) => state));
+      }
       if (url.pathname === "/account") {
         // The account as the database has it, or null.
         const include = { consentRecords: { orderBy: { kind: "asc" as const } } };

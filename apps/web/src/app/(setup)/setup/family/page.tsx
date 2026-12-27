@@ -5,7 +5,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useSearchParams } from "next/navigation";
 import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 
-import { toHealthQuestions } from "@/lib/after-sign-up";
+import { afterFamily, toHealthQuestions } from "@/lib/after-sign-up";
 import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { CreateFamily } from "@/lib/create-family";
@@ -49,9 +49,7 @@ function SetUpFamily() {
   const [failed, setFailed] = useState(false);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
-  // What /join is for is done here.
-  const wanted = safeNext(useSearchParams().get("next"));
-  const next = /^\/join\b/.test(wanted) ? "/home" : wanted;
+  const next = afterFamily(safeNext(useSearchParams().get("next")));
   // A new page each time, because this one may use the camera and those may not.
   const goOn = (to = next) => window.location.assign(toHealthQuestions(to));
   const onNotNow = () => {

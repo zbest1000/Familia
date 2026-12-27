@@ -346,7 +346,11 @@ test.describe("the health questions after signing up", () => {
     await signUpOnPages(other, "drafts-questions-bob@example.com", "Bob");
     await page.getByRole("link", { name: "Go to the home page" }).click();
     await expect(homeOf(page, "Bob")).toBeVisible();
-    await start(page);
+    // Bob has seen the first screen on the way.
+    await page.getByRole("link", { name: "Go on", exact: true }).click();
+    await at(page, 2);
+    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await at(page, 1);
     await expect(female(page)).not.toBeChecked();
   });
 });

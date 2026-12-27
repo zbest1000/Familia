@@ -3,10 +3,10 @@
 import { en, LEGAL } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
-import { NO_FAMILY_WEB } from "../playwright.config";
+import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
 
 import { PAGES, SIGNED_IN_FAMILY } from "./pages";
-import { signIn, signUp, signUpOnPages, test } from "./people";
+import { control, finishLater, settled, signIn, signUp, signUpOnPages, test } from "./people";
 import { addRecords } from "./records";
 
 /** Words that only family features need. */
@@ -118,7 +118,7 @@ test.describe("off", () => {
   });
 
   test("the pages of families lead home, signed in or not", async ({ page }) => {
-    const pages = [...SIGNED_IN_FAMILY, "/setup/family"];
+    const pages = SIGNED_IN_FAMILY;
     expect(pages).toEqual(
       expect.arrayContaining(["/family", "/family/new", "/family/x", "/inbox"]),
     );
@@ -139,6 +139,29 @@ test.describe("off", () => {
     // And from an old link through the sign-in page.
     await signIn(page, "redirected@example.com", "/signin?next=/family");
     await expect(page).toHaveURL(`${NO_FAMILY_WEB}/home`);
+  });
+
+  test("the family step leads on to the health questions, and keeps the way", async ({ page }) => {
+    const ways = [
+      ["/setup/family", "/setup/health/1"],
+      ["/setup/family?next=%2Faudit", "/setup/health/1?next=%2Faudit"],
+      ["/setup/family?a=b&next=%2Frecords%3Fa%3Db", "/setup/health/1?next=%2Frecords%3Fa%3Db"],
+      // Not to what isn't there, not round in a circle, and not to another site.
+      ["/setup/family?next=%2Fjoin", "/setup/health/1"],
+      ["/setup/family?next=%2Fsetup%2Ffamily", "/setup/health/1"],
+      ["/setup/family?next=%2F%2Fevil.example", "/setup/health/1"],
+    ] as const;
+    for (const [path, to] of ways) {
+      const headers = { "x-familia-query": "next=%2Finbox" };
+      const res = await page.request.get(path, { maxRedirects: 0, headers });
+      expect(res.status(), path).toBe(307);
+      expect(res.headers().location, path).toBe(to);
+      expect(res.headers()["cache-control"]).toContain("no-store");
+    }
+    await signUp(page, "past-the-family@example.com");
+    await page.goto("/setup/family?next=%2Faudit");
+    await finishLater(page);
+    await expect(page).toHaveURL(`${NO_FAMILY_WEB}/audit`);
   });
 
   test("an old invite link says that sharing is not available, and asks nothing", async ({
@@ -174,6 +197,44 @@ test.describe("off", () => {
     await expect(page.getByRole("heading", { name: LEGAL.health_data.title })).toBeVisible();
     await expect(page.getByText(LEGAL.family_name_age.title)).toHaveCount(0);
     expect((await page.request.get("/legal/family_name_age")).status()).toBe(404);
+  });
+
+  test("whoever agreed to show their name and age before can read and withdraw it", async ({
+    page,
+  }) => {
+    for (const [i, title] of [LEGAL.health_data.title, LEGAL.family_name_age.title].entries()) {
+      const email = `in-a-family-before-${i}@example.com`;
+      const { version } = LEGAL.family_name_age;
+      await signUp(page, email);
+      await page.goto("/me/privacy");
+      const part = (name: string) => page.getByRole("region", { name });
+      const withdraw = () =>
+        part(title).getByRole("button", { name: "Withdraw this agreement" }).click();
+      const ends = page.getByText(/leave all your families/);
+
+      await control("in-a-family", email, { version }, PORTS.noFamilyControl);
+      const memberships = async () =>
+        JSON.parse(await control("memberships", email, {}, PORTS.noFamilyControl)) as string[];
+      expect(await memberships()).toEqual(["member"]);
+      await page.reload();
+      const [text] = await Promise.all([
+        page.waitForEvent("popup"),
+        part(LEGAL.family_name_age.title).getByRole("link", { name: /^Read/ }).click(),
+      ]);
+      await expect(
+        text.getByRole("heading", { name: LEGAL.family_name_age.title, level: 1 }),
+      ).toBeVisible();
+      await text.close();
+
+      await settled(page);
+      await withdraw();
+      await expect(ends).toBeVisible();
+      await settled(page);
+      await page.getByRole("button", { name: "Yes, withdraw it" }).click();
+      await expect(page.getByRole("button", { name: "Yes, withdraw it" })).toHaveCount(0);
+      expect(await memberships()).toEqual(["ended"]);
+      await page.context().clearCookies();
+    }
   });
 
   test("the forwarder answers as for a route that does not exist", async ({ page }) => {
