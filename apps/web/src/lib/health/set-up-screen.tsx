@@ -8,8 +8,10 @@ import { Suspense, useState } from "react";
 
 import { isSetup } from "@/lib/after-sign-up";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
+import { useAllDrafts } from "@/lib/drafts";
 import { FocusedTitle } from "@/lib/focused-title";
 import { type Actions, ScreenForm } from "@/lib/health/screen-form";
+import { type Unsaved, useUnsaved } from "@/lib/health/unsaved";
 import { useHealth } from "@/lib/health/use-health";
 import { HEALTH_SCREENS, screenAfter, screenOf, screenPage } from "@/lib/health-screens";
 import { Progress } from "@/lib/progress";
@@ -43,37 +45,80 @@ function Screen({ number }: { number: number }) {
   const { profile, records } = useHealth();
   const { next, pageOf } = useAfterHealth();
   const { title, why } = screenOf(number);
-  const [asksToLeave, setAsksToLeave] = useState(false);
+  const unsaved = useUnsaved();
+  const { drop } = useAllDrafts();
+  const [asks, setAsks] = useState<"leave" | "goOn" | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const seen = { seen: number };
-  const goOn = () => router.push(pageOf(screenAfter(number, profile, records)));
+  const [here, elsewhere] = [true, false].map((is) =>
+    unsaved.filter(({ screen }) => (screen === number) === is),
+  ) as [Unsaved[], Unsaved[]];
+  const goTo = (screen: number) => router.push(pageOf(screen));
+  const goOn = () => {
+    const left = elsewhere.map(({ screen }) => screen);
+    router.push(pageOf(screenAfter(number, profile, records, left)));
+  };
   const leave = () => router.push(next);
-  const ask = (on: boolean) => {
-    setAsksToLeave(on);
+  const ask = (what: typeof asks) => {
+    setAsks(what);
     refocus();
   };
 
-  const buttons = ({ busy, isUnsaved, only, forget }: Actions) =>
-    asksToLeave ? (
+  /** On the way on, nothing unsaved is passed, so only this screen can lose something. */
+  const lost = asks === "leave" ? unsaved : here;
+  // Nobody can save half a form for them.
+  const begun = lost.find((one) => one.entry);
+  function onBegun(open: Actions["open"]) {
+    if (!begun?.entry) return;
+    setAsks(null);
+    if (begun.screen === number) open(begun.entry);
+    else goTo(begun.screen);
+  }
+
+  function onSubmit({ save }: Actions) {
+    if (asks === "leave") return save(leave, { what: seen, all: true, wrongOn: goTo });
+    const isBegun = asks === null && here.some((one) => one.entry);
+    save(isBegun ? () => ask("goOn") : goOn, { what: seen });
+  }
+
+  const buttons = ({ busy, only, open }: Actions) =>
+    asks ? (
       <div className="mt-2 flex flex-col gap-3">
-        <Text data-focus tabIndex={-1} className="text-sm outline-none">
-          {t("en", "health.unsaved")}
-        </Text>
-        <button type="submit" disabled={busy} className={MAIN_BUTTON}>
-          {t("en", "health.saveAndLeave")}
-        </button>
+        <div data-focus tabIndex={-1} className="text-sm outline-none">
+          <p>{t("en", "health.unsaved")}</p>
+          <ul className="mt-1 list-disc pl-5">
+            {[...new Set(lost.map(({ screen }) => screen))].map((screen) => (
+              <li key={screen}>{t("en", screenOf(screen).title)}</li>
+            ))}
+          </ul>
+        </div>
+        {begun ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onBegun(open)}
+            className={MAIN_BUTTON}
+          >
+            {t("en", "health.finishBegun")}
+          </button>
+        ) : (
+          <button type="submit" disabled={busy} className={MAIN_BUTTON}>
+            {t("en", asks === "leave" ? "health.saveAndLeave" : "health.saveAndGoOn")}
+          </button>
+        )}
         <button
           type="button"
           disabled={busy}
           onClick={() => {
-            forget();
-            only(seen, leave, true);
+            for (const { key } of lost) drop(key);
+            if (asks === "leave") only(seen, leave, true);
+            else only(seen, goOn);
           }}
           className={SECOND_BUTTON}
         >
-          {t("en", "health.leaveUnsaved")}
+          {t("en", asks === "leave" ? "health.leaveUnsaved" : "health.goOnUnsaved")}
         </button>
-        <button type="button" disabled={busy} onClick={() => ask(false)} className={SECOND_BUTTON}>
+        <button type="button" disabled={busy} onClick={() => ask(null)} className={SECOND_BUTTON}>
           {t("en", "health.stay")}
         </button>
       </div>
@@ -86,7 +131,7 @@ function Screen({ number }: { number: number }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => only(seen, goOn)}
+            onClick={() => (here.length > 0 ? ask("goOn") : only(seen, goOn))}
             className={`flex-1 ${SECOND_BUTTON}`}
           >
             {t("en", "health.skip")}
@@ -95,7 +140,7 @@ function Screen({ number }: { number: number }) {
             type="button"
             data-focus
             disabled={busy}
-            onClick={() => (isUnsaved ? ask(true) : only(seen, leave, true))}
+            onClick={() => (unsaved.length > 0 ? ask("leave") : only(seen, leave, true))}
             className={`flex-1 ${SECOND_BUTTON}`}
           >
             {t("en", "health.finishLater")}
@@ -121,7 +166,8 @@ function Screen({ number }: { number: number }) {
       <ScreenForm
         number={number}
         page={pageOf(number)}
-        onSubmit={({ save }) => save(asksToLeave ? leave : goOn, seen)}
+        onSubmit={onSubmit}
+        {...(asks && { step: asks })}
       >
         {(actions) => <div ref={area}>{buttons(actions)}</div>}
       </ScreenForm>

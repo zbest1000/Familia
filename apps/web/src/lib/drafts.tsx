@@ -72,6 +72,13 @@ export function Drafts({ children }: { children: ReactNode }) {
   return <DraftsContext value={store}>{children}</DraftsContext>;
 }
 
+/** All that was typed and not saved, by the keys of the forms, and how to change them. */
+export function useAllDrafts(): Store {
+  const store = useContext(DraftsContext);
+  if (!store) throw new Error("useAllDrafts needs Drafts around it");
+  return store;
+}
+
 /**
  * Like useState for what is typed into a form, but it is still there when the person comes
  * back to the page. `empty` is the form as it is before they type.

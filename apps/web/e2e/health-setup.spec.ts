@@ -1,11 +1,12 @@
 // The health questions: the second stage of signing up, and the same questions in Me.
 
 import { en, t } from "@familia/copy";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
 
 import { hardToRead } from "./contrast";
+import { at, button, group, heading, inDatabase, open, press, rows } from "./health";
 import {
   agree,
   confirmEmail,
@@ -19,52 +20,6 @@ import {
   test,
   turnOn,
 } from "./people";
-
-type InDatabase = {
-  sexAtBirth: string | null;
-  answers: Record<string, { state: string; value?: unknown; typed?: unknown }>;
-  seenScreens: number[];
-  relatives: {
-    relative: string;
-    condition: string;
-    ageAtDiagnosis: number | null;
-    ageNotGiven: string | null;
-  }[];
-};
-const inDatabase = async (email: string, port?: number) =>
-  JSON.parse(await control("health", email, {}, port)) as InDatabase;
-const rows = async (email: string, kind: string) =>
-  JSON.parse(await control("rows", email, { kind })) as Record<string, unknown>[];
-
-const TITLES = [
-  "The basics",
-  "Allergies",
-  "Medications",
-  "Conditions",
-  "Smoking",
-  "Cancer and genes",
-  "Parents, siblings and children",
-];
-const button = (on: Page | Locator, name: string | RegExp) =>
-  on.getByRole("button", { name, exact: true });
-const group = (page: Page, name: string | RegExp) => page.getByRole("group", { name });
-const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
-
-/** Waits until this screen is there, and presses on it count. */
-async function at(page: Page, screen: number): Promise<void> {
-  await expect(page).toHaveURL(new RegExp(`/setup/health/${screen}(\\?|$)`));
-  await expect(heading(page, TITLES[screen - 1] ?? "")).toBeVisible();
-  await expect(page.getByRole("main").getByText(`Your health, step ${screen} of 7`)).toBeVisible();
-  await settled(page);
-}
-async function press(page: Page, name: string): Promise<void> {
-  await settled(page);
-  await button(page, name).click();
-}
-const open = async (page: Page, screen: number) => {
-  await page.goto(`/setup/health/${screen}`);
-  await at(page, screen);
-};
 
 test("signing up goes on with the seven screens, and all of them are saved", async ({ page }) => {
   test.setTimeout(90_000);
@@ -249,19 +204,21 @@ test("leaving with something typed asks first, and does what they choose", async
   await open(page, 5);
   await page.getByLabel("Never").check();
   await press(page, "Finish later");
-  await expect(page.getByText("What you typed here isn't saved yet.")).toBeFocused();
-  await button(page, "Stay here").click();
+  const question = page.locator("[data-focus]", { hasText: en["health.unsaved"] });
+  await expect(question).toBeFocused();
+  await expect(question.getByRole("listitem")).toHaveText(["Smoking"]);
+  await press(page, "Stay here");
   await expect(button(page, "Finish later")).toBeFocused();
   await expect(page.getByLabel("Never")).toBeChecked();
-  await button(page, "Finish later").click();
-  await button(page, "Leave without saving").click();
+  await press(page, "Finish later");
+  await press(page, "Leave without saving");
   await expect(heading(page, "Hello, Ada")).toBeVisible();
   expect((await inDatabase(email)).answers).toEqual({});
 
   await open(page, 5);
   await page.getByLabel("Never").check();
-  await button(page, "Finish later").click();
-  await button(page, "Save and finish later").click();
+  await press(page, "Finish later");
+  await press(page, "Save and finish later");
   await expect(heading(page, "Hello, Ada")).toBeVisible();
   expect((await inDatabase(email)).answers).toMatchObject({
     smoking: { value: { status: "never" } },
@@ -345,6 +302,7 @@ test.describe("organs", () => {
     await open(page, 1);
     await page.getByLabel("Male", { exact: true }).check();
     await press(page, "Skip");
+    await press(page, "Go on without saving");
     await at(page, 2);
     expect(await inDatabase(email)).toMatchObject({ sexAtBirth: null, answers: {} });
   });
@@ -389,6 +347,7 @@ test("another unit is rounded as people do, and one from elsewhere is never save
   await button(height, "Use centimeters").click();
   await expect(height.getByLabel("Centimeters")).toHaveValue("171.5"); // 171.45
   await press(page, "Skip");
+  await press(page, "Go on without saving");
   await at(page, 2);
 
   // More digits than the API takes from a person, and a day without a time.

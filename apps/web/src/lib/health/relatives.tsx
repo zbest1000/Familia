@@ -93,8 +93,8 @@ export function Relatives({ form, set, open }: QuestionsProps) {
               ]
             : [{ value: "answered", label: "health.relatives.none" }, ...NO_VALUE]
         }
-        value={form.familyHistoryNone}
-        onChange={(familyHistoryNone) => set({ familyHistoryNone })}
+        value={form.familyHistoryNone === "yes" ? "" : form.familyHistoryNone}
+        onChange={(familyHistoryNone) => set({ familyHistoryNone, aboutOthers: isSome })}
       />
       <button
         type="button"
@@ -301,7 +301,7 @@ export function RelativeForm({
       return refocus(opener);
     }
     forget();
-    const ended = await reload();
+    const { ended } = await reload();
     end(true);
     if (isHere()) onSaved(ended);
     else tell({ text: t("en", "left.health.saved") });

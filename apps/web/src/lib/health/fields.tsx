@@ -2,11 +2,11 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import { Text } from "@familia/ui-web";
+import { type ReactNode, useRef } from "react";
 
 import { Field, type FieldProblem } from "@/lib/field";
 
 import type { None, Typed } from "@/lib/health/form";
-import type { ReactNode } from "react";
 
 const LINK_BUTTON = "inline-flex min-h-11 items-center text-left text-sm underline";
 
@@ -40,14 +40,20 @@ export function Choice<V extends string>({
   options,
   value,
   onChange,
+  problem = null,
 }: {
   id: string;
   question: CopyKey;
   hint?: CopyKey;
   options: Option<V>[];
   value: V | "";
-  onChange: (value: V | "") => void;
+  /** `byArrow`: an arrow key moved to it, which chooses it although they may only pass. */
+  onChange: (value: V | "", byArrow?: boolean) => void;
+  /** About one option: its ID is `${id}-${value}`. */
+  problem?: FieldProblem | null;
 }) {
+  const arrow = useRef(false);
+  const wrong = problem?.id.startsWith(`${id}-`) ? problem : null;
   return (
     <fieldset className="min-w-0" aria-describedby={hint && `${id}-hint`}>
       <legend className="text-sm font-medium">{t("en", question)}</legend>
@@ -65,12 +71,20 @@ export function Choice<V extends string>({
               id={`${id}-${option.value}`}
               className="h-5 w-5 shrink-0"
               checked={value === option.value}
-              onChange={() => onChange(option.value)}
+              onKeyDown={(e) => (arrow.current = e.key.startsWith("Arrow"))}
+              onKeyUp={() => (arrow.current = false)}
+              onChange={() => onChange(option.value, arrow.current)}
+              aria-describedby={wrong?.id === `${id}-${option.value}` ? `${id}-problem` : undefined}
             />
             {t("en", option.label)}
           </label>
         ))}
       </div>
+      {wrong ? (
+        <Text id={`${id}-problem`} role="alert" emphasis="error" className="text-sm">
+          {wrong.message}
+        </Text>
+      ) : null}
       {value ? (
         <TextButton
           onClick={() => {
@@ -103,10 +117,12 @@ export function NoValueBoxes({ none, onChange }: { none: None; onChange: (none: 
 }
 
 export function Box({
+  id,
   label,
   checked,
   onChange,
 }: {
+  id?: string;
   label: CopyKey;
   checked: boolean;
   onChange: (on: boolean) => void;
@@ -115,6 +131,7 @@ export function Box({
     <label className={ROW}>
       <input
         type="checkbox"
+        id={id}
         className="h-5 w-5 shrink-0"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}

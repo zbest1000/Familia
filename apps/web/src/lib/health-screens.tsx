@@ -121,15 +121,23 @@ export function nextScreen(profile: HealthProfile, records: Records): number | "
   );
 }
 
-/** What follows `number`: what is left after it, so that nobody goes round in circles. */
+/**
+ * What follows `number`: what is left after it, so that nobody goes round in circles. None of
+ * the screens with something `unsaved` is passed, and one before this comes before the end.
+ */
 export function screenAfter(
   number: number,
   profile: HealthProfile,
   records: Records,
+  unsaved: number[],
 ): number | "done" {
   const isLeft = (one: number) =>
-    !profile.seenScreens.includes(one) || isSkipped(one, profile, records);
-  return NUMBERS.find((one) => one > number && isLeft(one)) ?? "done";
+    !profile.seenScreens.includes(one) || isSkipped(one, profile, records) || unsaved.includes(one);
+  return (
+    NUMBERS.find((one) => one > number && isLeft(one)) ??
+    NUMBERS.find((one) => one < number && unsaved.includes(one)) ??
+    "done"
+  );
 }
 
 /** Nothing in it says what a screen asks: others can see an address. */

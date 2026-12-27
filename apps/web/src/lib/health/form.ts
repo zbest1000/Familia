@@ -5,6 +5,7 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import {
+  ageOn,
   inUnit,
   MEASURE_LIMITS,
   type AnswerKey,
@@ -28,6 +29,8 @@ import {
   toPartialDate,
   writtenParts,
 } from "@/lib/records/dates";
+
+import type { HealthProfileChanges } from "@familia/sdk";
 
 /** Instead of a value: nothing yet, or one of the two answers without one. */
 export type None = "" | NoValue;
@@ -56,10 +59,16 @@ export type HealthForm = {
   smoking: SmokingForm;
   hadCancer: CancerForm;
   riskGene: GeneForm;
-} & Record<NoneStatement, None | "answered">;
+  /** "yes" is that there are some, which they still have to add. It is never sent. */
+} & Record<NoneStatement, None | "answered" | "yes">;
 
 /** What someone changed and has not saved. */
-export type Draft = Partial<HealthForm>;
+export type Draft = Partial<HealthForm> & {
+  /** Whether `familyHistoryNone` was said beside a relative, so about the others. */
+  aboutOthers?: boolean;
+  /** The sex at birth that stood there when they said something about `organs`. */
+  organsFor?: HealthForm["sexAtBirth"];
+};
 
 /** As of today, the most and least that the API takes. */
 export const MOST = { perDay: 200, years: 100, cancers: 20 } as const;
@@ -169,13 +178,32 @@ const USUAL: Partial<Record<HealthForm["sexAtBirth"], Organ[]>> = {
   male: ["prostate"],
 };
 
+/** The organs that fit a sex at birth, or null if nothing can be guessed. */
+export const usualOrgans = (sexAtBirth: HealthForm["sexAtBirth"]): Organ[] | null =>
+  // eslint-disable-next-line security/detect-object-injection -- one of our own answers
+  USUAL[sexAtBirth] ?? null;
+
 /**
- * The organs that are ticked only because of the sex at birth. Null as soon as the person has
- * said anything about them, also if they took it back.
+ * The organs that are ticked only because of the sex at birth that they are choosing right now.
+ * Null once they have said anything about organs, also if they took it back, and if the sex at
+ * birth was saved before: then they have seen the suggestion, and it isn't what they said.
  */
 export function suggestedOrgans(draft: Draft, answers: HealthAnswers): Organ[] | null {
-  if (draft.organs || answers.organs) return null;
-  return USUAL[draft.sexAtBirth ?? sexOf(answers)] ?? null;
+  if (!draft.sexAtBirth || draft.organs || answers.organs) return null;
+  return usualOrgans(draft.sexAtBirth);
+}
+
+/**
+ * Whether the organs were said for another sex at birth than the one that they chose now. They
+ * stay, because surgery and much else can be the reason, but the person should look at them.
+ */
+export function isForAnotherSex(draft: Draft, answers: HealthAnswers): boolean {
+  if (!draft.sexAtBirth || !(draft.organs?.state ?? answers.organs?.state)) return false;
+  const before = draft.organs ? (draft.organsFor ?? "") : sexOf(answers);
+  if (before === "" || before === draft.sexAtBirth) return false;
+  const value =
+    draft.organs?.value ?? (answers.organs?.state === "answered" ? answers.organs.value : []);
+  return !isSame(value, usualOrgans(draft.sexAtBirth));
 }
 
 const sexOf = ({ sexAtBirth }: HealthAnswers): HealthForm["sexAtBirth"] =>
@@ -232,13 +260,53 @@ export function formOf(answers: HealthAnswers, units: "metric" | "imperial"): He
 
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Only what differs from what is saved. What they said about organs stays: see `suggestedOrgans`. */
+/**
+ * Only what differs from what is saved. Organs that were taken away stay beside a sex at birth,
+ * or they would be suggested again.
+ */
 export function onlyChanged(draft: Draft, saved: HealthForm): Draft {
-  const entries = Object.entries(draft).filter(
-    ([key, value]) =>
-      !isSame(value, Reflect.get(saved, key)) || (key === "organs" && saved.organs.state === ""),
+  const { aboutOthers, organsFor, ...answers } = draft;
+  const isChanged = (key: string, value: unknown) => !isSame(value, Reflect.get(saved, key));
+  const rest: Draft = Object.fromEntries(
+    Object.entries(answers).filter(
+      ([key, value]) =>
+        isChanged(key, value) ||
+        (key === "organs" && isChanged("sexAtBirth", answers.sexAtBirth ?? saved.sexAtBirth)),
+    ),
   );
-  return Object.fromEntries(entries);
+  return {
+    ...rest,
+    ...(rest.organs && organsFor !== undefined && { organsFor }),
+    ...(rest.familyHistoryNone !== undefined && aboutOthers !== undefined && { aboutOthers }),
+  };
+}
+
+/** Fields that say one thing together. */
+const TOGETHER = [
+  ["which", "none"],
+  ["stopped", "stoppedDeclined"],
+];
+
+/**
+ * What they changed, after an answer was changed elsewhere too. Of one that has several fields,
+ * those that they left alone are as they are saved now.
+ */
+export function rebased(draft: Draft, before: HealthForm, now: HealthForm): Draft {
+  const parts = (["smoking", "hadCancer", "riskGene"] as const).flatMap((key) => {
+    // eslint-disable-next-line security/detect-object-injection -- three names of our own
+    const [mine, old, saved] = [draft[key], before[key], now[key]];
+    if (!mine) return [];
+    const head = key === "smoking" ? "status" : key === "hadCancer" ? "had" : "has";
+    // The fields belong to another answer now, so theirs stay together.
+    if (Reflect.get(mine, head) !== Reflect.get(saved, head)) return [];
+    const changed = Object.keys(mine).filter(
+      (field) => !isSame(Reflect.get(mine, field), Reflect.get(old, field)),
+    );
+    const all = TOGETHER.filter((fields) => fields.some((one) => changed.includes(one))).flat();
+    const kept = Object.entries(mine).filter(([field]) => [...changed, ...all].includes(field));
+    return [[key, { ...saved, ...Object.fromEntries(kept) }] as const];
+  });
+  return onlyChanged({ ...draft, ...Object.fromEntries(parts) }, now);
 }
 
 /** A detail as the API takes it: left out if nothing was said. */
@@ -306,21 +374,31 @@ function toAnswer(key: string, form: HealthForm): object | null {
 /** Only what the person changed, or saw as a suggestion and let stand. */
 export function toSend(draft: Draft, saved: HealthForm, answers: HealthAnswers) {
   const suggested = suggestedOrgans(draft, answers);
-  const all: Draft = {
-    ...draft,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- two that are no answers
+  const { aboutOthers, organsFor, ...said } = draft;
+  const all: Partial<HealthForm> = {
+    ...said,
     ...(suggested && { organs: { state: "answered" as const, value: suggested } }),
   };
   const form = { ...saved, ...all };
   const given: [string, object][] = [];
   const clear: AnswerKey[] = [];
   for (const key of Object.keys(all)) {
+    if (Reflect.get(form, key) === "yes") continue;
     const answer = toAnswer(key, form);
     if (answer) given.push([key, answer]);
     else if (Object.hasOwn(answers, key)) clear.push(key as AnswerKey);
   }
+  // What this page knows of them. If one was changed elsewhere, they hear about it instead.
+  const since = [...given.map(([key]) => key), ...clear]
+    .filter((key) => key !== "sexAtBirth")
+    .map((key) => [key, (Reflect.get(answers, key) as { at: string } | undefined)?.at ?? null]);
   return {
     ...(given.length > 0 && { answers: Object.fromEntries(given) as HealthAnswersInput }),
     ...(clear.length > 0 && { clear }),
+    ...(since.length > 0 && {
+      since: Object.fromEntries(since) as NonNullable<HealthProfileChanges["since"]>,
+    }),
   };
 }
 
@@ -331,29 +409,48 @@ function problemOfNumber(id: string, { text }: Typed, max: number): FieldProblem
   return number >= 1 && number <= max ? null : { id, message };
 }
 
-function problemOfSmoking({ status, perDay, years, stopped }: SmokingForm): FieldProblem | null {
+function problemOfSmoking(
+  { status, perDay, years, stopped }: SmokingForm,
+  born: string,
+): FieldProblem | null {
   if (status !== "former" && status !== "current") return null;
   const found =
     problemOfNumber("perDay", perDay, MOST.perDay) ?? problemOfNumber("years", years, MOST.years);
-  if (found || status === "current") return found;
+  if (found) return found;
+  // Only what can't be. What is unlikely is theirs to say.
+  if (Number(years.text) > ageOn(born, todayHere())) {
+    return { id: "years", message: t("en", "health.smoking.yearsImpossible") };
+  }
+  if (status === "current") return null;
   const date = problemOfParts(stopped);
   if (date) return { id: `stopped-${date.part}`, message: t("en", date.message) };
   const known = writtenParts(stopped);
   if (known && isBefore(todayHere(), known)) {
     return { id: "stopped-year", message: t("en", "date.future") };
   }
+  if (known && known < born.slice(0, known.length)) {
+    return { id: "stopped-year", message: t("en", "health.smoking.stoppedImpossible") };
+  }
   return null;
 }
 
-/** The first thing in what they changed that the API would refuse. */
-export function problemOf(draft: Draft): FieldProblem | null {
+const TO_ADD = {
+  noAllergies: "health.allergies.addOne",
+  noMedications: "health.medications.addOne",
+  noConditions: "health.conditions.addOne",
+} as const;
+
+/** The first thing in what they changed that the API would refuse. `born`: "1985-05-01". */
+export function problemOf(draft: Draft, born: string): FieldProblem | null {
   const { heightCm, weightKg, smoking, hadCancer, riskGene } = draft;
   const text = (id: string, label: CopyKey, value: string, limit: number) =>
     findProblem([{ id, label: t("en", label), value, limit }]);
+  const toAdd = Object.entries(TO_ADD).find(([key]) => Reflect.get(draft, key) === "yes");
+  if (toAdd) return { id: `${toAdd[0]}-yes`, message: t("en", toAdd[1]) };
   return (
     (heightCm && problemOfMeasure("heightCm", heightCm)) ||
     (weightKg && problemOfMeasure("weightKg", weightKg)) ||
-    (smoking && problemOfSmoking(smoking)) ||
+    (smoking && problemOfSmoking(smoking, born)) ||
     (hadCancer?.had === "yes" &&
       hadCancer.which
         .map((name, i) => text(`cancer-${i}`, "health.cancer.which", name, TEXT_LIMITS.cancerName))

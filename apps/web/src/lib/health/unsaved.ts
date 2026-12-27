@@ -1,0 +1,82 @@
+// What someone changed in the health questions and has not saved, on whatever screen.
+
+import { useAllDrafts } from "@/lib/drafts";
+import {
+  ANSWERED_BY_RECORDS,
+  type AnsweringKind,
+  type Records,
+  STATEMENT_OF,
+  useHealth,
+} from "@/lib/health/use-health";
+
+import type { Draft } from "@/lib/health/form";
+import type { Opened } from "@/lib/health/questions";
+import type { HealthProfile } from "@familia/domain";
+
+/**
+ * Changed answers of one screen, or a form on it that they began to fill in: a record or a
+ * relative.
+ */
+export type Unsaved = { key: string; screen: number } & (
+  | { entry: null; draft: Draft }
+  | { entry: Opened }
+);
+
+export const answersKey = (screen: number) => `health:${screen}`;
+
+/**
+ * Without the statements that something else has settled since. A record ends the question if
+ * there are any. And what was said about all relatives is not said about the others: once one
+ * is listed, or none any more, they are asked again.
+ */
+export function withoutSettled(
+  { aboutOthers, ...draft }: Draft,
+  { records, profile }: { records: Records; profile: HealthProfile },
+): Draft {
+  const kinds = ANSWERED_BY_RECORDS.filter(
+    // eslint-disable-next-line security/detect-object-injection -- one of three names
+    (kind) => records[kind].length > 0,
+  );
+  // eslint-disable-next-line security/detect-object-injection -- one of three names
+  const settled = new Set<string>(kinds.map((kind) => STATEMENT_OF[kind]));
+  const isSome = profile.familyHistory.length > 0;
+  if (aboutOthers !== isSome) settled.add("familyHistoryNone");
+  const rest: Draft = Object.fromEntries(
+    Object.entries(draft).filter(([key]) => !settled.has(key)),
+  );
+  return rest.familyHistoryNone === undefined ? rest : { ...rest, aboutOthers: isSome };
+}
+
+/** The form that a key belongs to, if it is one of those inside the screens. */
+function entryOf(key: string): { screen: number; entry: Opened } | null {
+  const [, relative] = /^relative:(.+)$/s.exec(key) ?? [];
+  if (relative) {
+    return { screen: 7, entry: { form: "relative", id: relative === "new" ? null : relative } };
+  }
+  const [, name, slot = ""] = /^record:([a-z]+):(.*)$/s.exec(key) ?? [];
+  const at = ANSWERED_BY_RECORDS.indexOf(name as AnsweringKind);
+  // eslint-disable-next-line security/detect-object-injection -- a place that we looked up
+  const kind = ANSWERED_BY_RECORDS[at];
+  if (!kind) return null;
+  if (slot === "new") return { screen: at + 2, entry: { form: "record", kind } };
+  const [, from] = /^from:(.*)$/s.exec(slot) ?? [];
+  return from ? { screen: 6, entry: { form: "record", kind, slot, name: from } } : null;
+}
+
+/** In the order of the screens. */
+export function useUnsaved(): Unsaved[] {
+  const { typed } = useAllDrafts();
+  const health = useHealth();
+  return [...typed]
+    .flatMap(([key, value]): Unsaved[] => {
+      const [, screen] = /^health:(\d)$/.exec(key) ?? [];
+      if (!screen) {
+        const found = entryOf(key);
+        return found ? [{ key, ...found }] : [];
+      }
+      const draft = withoutSettled(value as Draft, health);
+      const isEmpty = Object.keys(draft).length === 0;
+      return isEmpty ? [] : [{ key, screen: Number(screen), entry: null, draft }];
+    })
+    .sort((a, b) => a.screen - b.screen);
+}

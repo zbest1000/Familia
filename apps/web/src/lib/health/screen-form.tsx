@@ -1,19 +1,20 @@
 "use client";
 
 import { type CopyKey, t } from "@familia/copy";
+import { FIRST_BIRTH_DATE } from "@familia/domain";
 import { healthProfileProblem } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { SECOND_BUTTON } from "@/lib/buttons";
-import { useDraft } from "@/lib/drafts";
+import { useAllDrafts, useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
-import { type Draft, formOf, onlyChanged, problemOf, toSend } from "@/lib/health/form";
-import { relativeKey, RelativeForm } from "@/lib/health/relatives";
-import { type AnsweringKind, useHealth } from "@/lib/health/use-health";
+import { type Draft, formOf, onlyChanged, problemOf, rebased, toSend } from "@/lib/health/form";
+import { RelativeForm } from "@/lib/health/relatives";
+import { answersKey, useUnsaved, withoutSettled } from "@/lib/health/unsaved";
+import { useHealth } from "@/lib/health/use-health";
 import { screenOf, STATEMENT_TEXTS } from "@/lib/health-screens";
-import { draftKey } from "@/lib/records/kinds";
 import { AddRecord } from "@/lib/records/record-form";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
@@ -29,23 +30,26 @@ import type { Route } from "next";
 
 /** Only a ready account has them, and RequireSession lets no other in here. */
 const unitsOf = (user: Me) => (user.accountState === "ready" ? user.preferredUnits : "metric");
+const bornOn = (user: Me) => (user.accountState === "ready" ? user.dateOfBirth : FIRST_BIRTH_DATE);
 
 export type Actions = {
   busy: boolean;
-  /** Something is typed or chosen here and not saved. */
-  isUnsaved: boolean;
-  /** Saves what they changed, and `more` with it. Then `done`, if they are still here. */
-  save: (done: () => void, more?: HealthProfileChanges) => void;
+  /** Saves what they changed, and more with it. Then `done`, if they are still here. */
+  save: (done: () => void, more?: SaveMore) => void;
   /** Saves only `what`. If that fails, it says so, or goes on all the same. */
   only: (what: HealthProfileChanges, done: () => void, evenIfFailed?: boolean) => void;
   forget: () => void;
+  /** Opens a form in place of the questions. */
+  open: (what: Opened) => void;
 };
 
-/** Which records a screen adds, by its statement. */
-const KIND_OF: Partial<Record<NoneStatement, AnsweringKind>> = {
-  noAllergies: "allergies",
-  noMedications: "medications",
-  noConditions: "conditions",
+type SaveMore = {
+  /** What to save beside the answers. */
+  what?: HealthProfileChanges;
+  /** Also the changed answers of the other screens. */
+  all?: boolean;
+  /** In place of saving, if something is wrong on another screen. */
+  wrongOn?: (screen: number) => void;
 };
 
 /**
@@ -57,34 +61,42 @@ export function ScreenForm({
   number,
   page,
   onSubmit,
+  step,
   children,
 }: {
   number: number;
   /** Where it is, for a message after the page was left. */
   page: Route;
   onSubmit: (actions: Actions) => void;
+  /** Which buttons there are. When others take their place, a second tap doesn't press them. */
+  step?: string;
   children: (actions: Actions) => ReactNode;
 }) {
   const { user } = useSession();
-  const { profile, change, reload } = useHealth();
+  const health = useHealth();
+  const { profile, change, reload } = health;
   const { Questions, statement } = screenOf(number);
-  const saved = formOf(profile.answers, unitsOf(user));
-  const key = `health:${number}`;
-  const [draft, setDraft, forget] = useDraft<Draft>(key, {});
+  const units = unitsOf(user);
+  const saved = formOf(profile.answers, units);
+  const key = answersKey(number);
+  const [stored, setDraft, forget] = useDraft<Draft>(key, {});
+  const draft = withoutSettled(stored, health);
+  const isSettled = JSON.stringify(draft) !== JSON.stringify(stored);
+  useEffect(() => {
+    if (isSettled) setDraft(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- both are new each time
+  }, [isSettled]);
+  const { drop, put } = useAllDrafts();
+  const unsaved = useUnsaved();
   const { busy, begin, end, isHere, tell } = useSaving(key);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
-  const kind = statement && KIND_OF[statement];
-  const [halfDone] = useDraft<unknown>(
-    kind ? draftKey(kind, "new") : statement ? relativeKey(null) : "",
-    null,
-  );
   // Someone who left while they filled in such a form finds it open.
   const [opened, setOpened] = useState<Opened | "closing" | null>(
-    !halfDone ? null : kind ? { form: "record", kind } : { form: "relative", id: null },
+    unsaved.find(({ screen, entry }) => screen === number && entry)?.entry ?? null,
   );
 
   function set(some: Draft) {
@@ -94,7 +106,12 @@ export function ScreenForm({
     setSaid(null);
   }
 
-  async function send(what: HealthProfileChanges, done: () => void, evenIfFailed: boolean) {
+  /** `sent`: the drafts that `what` was made of. */
+  async function send(
+    what: HealthProfileChanges,
+    done: () => void,
+    { evenIfFailed = false, sent = [] }: { evenIfFailed?: boolean; sent?: [string, Draft][] },
+  ) {
     const opener = document.activeElement;
     if (!begin()) return;
     setError(null);
@@ -102,54 +119,69 @@ export function ScreenForm({
     try {
       await change(what);
     } catch (err) {
-      const isAgainstRecords = (await healthProfileProblem(err)) === "has_records";
-      if (isAgainstRecords) {
-        await reload();
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- all but the statement
-        const { [statement as NoneStatement]: _gone, ...rest } = draft;
-        setDraft(rest);
+      const code = await healthProfileProblem(err);
+      const refused =
+        code === "has_records"
+          ? t("en", "health.hasRecords")
+          : code === "changed_since"
+            ? t("en", "health.changedSince")
+            : null;
+      if (refused) {
+        const { now } = await reload();
+        for (const [one, was] of now ? sent : []) {
+          const rest = rebased(was, saved, formOf(now?.answers ?? {}, units));
+          if (Object.keys(rest).length > 0) put(one, rest);
+          else drop(one);
+        }
       }
       end(false);
       if (evenIfFailed && isHere()) return done();
       const why = (failed: CopyKey, unsure: CopyKey) =>
         whyNotSurelySaved(err, { wasOnline, failed: t("en", failed), unsure: t("en", unsure) });
       if (isHere()) {
-        setError(
-          isAgainstRecords ? t("en", "health.hasRecords") : why("form.failed", "form.unsure"),
-        );
+        setError(refused ?? why("form.failed", "form.unsure"));
       } else {
         tell({
           failed: true,
-          text: why("left.health.failed", "left.health.unsure"),
+          text: refused
+            ? t("en", "left.health.failed")
+            : why("left.health.failed", "left.health.unsure"),
           page: { href: page, name: t("en", "left.health.page") },
         });
       }
       return refocus(opener);
     }
-    if (what.answers || what.clear) forget();
+    for (const [one] of sent) drop(one);
     end(true);
     if (isHere()) done();
     else tell({ text: t("en", "left.health.saved") });
   }
 
-  function save(done: () => void, more: HealthProfileChanges = {}) {
-    const found = problemOf(draft);
+  function save(done: () => void, { what: more = {}, all = false, wrongOn }: SaveMore = {}) {
+    const found = problemOf(draft, bornOn(user));
     flushSync(() => setProblem(found));
     if (found) return goToProblem(found);
-    const what = { ...toSend(draft, saved, profile.answers), ...more };
+    const sent: [string, Draft][] = [[key, draft]];
+    for (const one of all ? unsaved : []) {
+      if (one.entry || one.key === key) continue;
+      if (problemOf(one.draft, bornOn(user))) return wrongOn?.(one.screen);
+      sent.push([one.key, one.draft]);
+    }
+    const together = Object.assign({}, ...sent.map(([, one]) => one)) as Draft;
+    const what = { ...toSend(together, saved, profile.answers), ...more };
     if (Object.keys(what).length === 0) {
       forget();
       return done();
     }
-    void send(what, done, false);
+    void send(what, done, { sent });
   }
 
   const actions: Actions = {
     busy,
-    isUnsaved: Object.keys(draft).length > 0,
     save,
-    only: (what, done, evenIfFailed = false) => void send(what, done, evenIfFailed),
+    only: (what, done, evenIfFailed = false) => void send(what, done, { evenIfFailed }),
     forget,
+    open: setOpened,
   };
 
   /** Back to the questions, after an entry was saved or not. */
@@ -168,13 +200,13 @@ export function ScreenForm({
   async function onRecordSaved() {
     // Not the empty form, which could be saved again.
     flushSync(() => setOpened("closing"));
-    close(addedText(await reload(), "health.records.added"));
+    close(addedText((await reload()).ended, "health.records.added"));
   }
   /** What they tried to save may be there although no answer came, and may have ended an answer. */
   async function onBack(tried: boolean) {
     if (!tried) return close(null);
     flushSync(() => setOpened("closing"));
-    const ended = await reload();
+    const { ended } = await reload();
     close(ended.length > 0 ? addedText(ended, "health.records.added") : null);
   }
 
@@ -214,7 +246,7 @@ export function ScreenForm({
     );
   }
   return (
-    <Settled key="questions" onlyFirst className="mt-6">
+    <Settled key="questions" onlyFirst step={step} className="mt-6">
       <div ref={area}>
         <Said className="mb-4">{said}</Said>
         {statement ? <EndedNotice statement={statement} /> : null}

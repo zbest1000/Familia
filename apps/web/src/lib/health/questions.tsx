@@ -20,20 +20,22 @@ import {
 import {
   type Draft,
   type HealthForm,
+  isForAnotherSex,
   type MeasureForm,
   MOST,
   NOTHING,
   ORGANS,
   shownIn,
   suggestedOrgans,
+  usualOrgans,
 } from "@/lib/health/form";
-import { type AnsweringKind, useHealth } from "@/lib/health/use-health";
+import { type AnsweringKind, STATEMENT_OF, useHealth } from "@/lib/health/use-health";
 import { NO_DATE } from "@/lib/records/dates";
 import { isSensitive, label } from "@/lib/records/kinds";
 import { PartialDate } from "@/lib/records/partial-date";
 import { nameOf } from "@/lib/records/show";
 
-import type { MeasureUnit, NoneStatement, Organ } from "@familia/domain";
+import type { MeasureUnit, Organ } from "@familia/domain";
 
 export type QuestionsProps = {
   /** What stands in the form: what they changed, and else what is saved. */
@@ -45,6 +47,7 @@ export type QuestionsProps = {
   open: (what: Opened) => void;
 };
 
+/** A form that stands in place of the questions. */
 export type Opened =
   | { form: "record"; kind: AnsweringKind; slot?: string; name?: string }
   /** Null for a new one. */
@@ -58,11 +61,20 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
   const { state } = form.organs;
   const ticked = suggested ?? form.organs.value;
 
+  const say = (organs: HealthForm["organs"]) => set({ organs, organsFor: form.sexAtBirth });
   const tick = (organ: Organ, on: boolean) => {
     const value = ORGANS.filter((one) => (one === organ ? on : ticked.includes(one)));
     // Nothing ticked is not the same as "None of these", which they would have to say.
-    set({ organs: { state: value.length > 0 ? "answered" : "", value } });
+    say({ state: value.length > 0 ? "answered" : "", value });
   };
+  const usual = usualOrgans(form.sexAtBirth);
+  const wasKept = isForAnotherSex(draft, profile.answers);
+
+  function onFit() {
+    if (usual) say({ state: "answered", value: usual });
+    // The button goes away, and the keyboard goes on from what it ticked.
+    document.getElementById(`organ-${ORGANS[0]}`)?.focus();
+  }
 
   return (
     <>
@@ -85,11 +97,19 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
         </Text>
         {/* Always there, so that a screen reader says what comes into it. */}
         <Text role="status" className="text-sm font-medium">
-          {suggested ? t("en", "health.organs.suggested") : null}
+          {suggested
+            ? t("en", "health.organs.suggested")
+            : wasKept
+              ? t("en", "health.organs.kept")
+              : null}
         </Text>
+        {wasKept && usual ? (
+          <TextButton onClick={onFit}>{t("en", "health.organs.fit")}</TextButton>
+        ) : null}
         {ORGANS.map((organ) => (
           <Box
             key={organ}
+            id={`organ-${organ}`}
             label={`health.organ.${organ}`}
             checked={ticked.includes(organ)}
             onChange={(on) => tick(organ, on)}
@@ -98,11 +118,11 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
         <Box
           label="health.organs.none"
           checked={state === "answered" && form.organs.value.length === 0}
-          onChange={(on) => set({ organs: { state: on ? "answered" : "", value: [] } })}
+          onChange={(on) => say({ state: on ? "answered" : "", value: [] })}
         />
         <NoValueBoxes
           none={state === "answered" ? "" : state}
-          onChange={(none) => set({ organs: { state: none, value: [] } })}
+          onChange={(none) => say({ state: none, value: [] })}
         />
       </Question>
       <Measure
@@ -198,17 +218,11 @@ function Measure({
 
 // ─── 2 to 4. Records, or the statement that there are none ────────────────
 
-const STATEMENTS: Record<AnsweringKind, NoneStatement> = {
-  allergies: "noAllergies",
-  medications: "noMedications",
-  conditions: "noConditions",
-};
-
 export const RecordsOrNone = (kind: AnsweringKind) =>
-  function RecordsQuestion({ form, set, open }: QuestionsProps) {
+  function RecordsQuestion({ form, set, problem, open }: QuestionsProps) {
     const { records } = useHealth();
     // eslint-disable-next-line security/detect-object-injection -- one of three names
-    const [saved, key] = [records[kind], STATEMENTS[kind]];
+    const [saved, key] = [records[kind], STATEMENT_OF[kind]];
     const add = (
       <button
         type="button"
@@ -241,10 +255,19 @@ export const RecordsOrNone = (kind: AnsweringKind) =>
         <Choice
           id={key}
           question={`health.${kind}.question`}
-          options={[{ value: "answered", label: `health.${kind}.none` }, ...NO_VALUE]}
+          options={[
+            { value: "yes", label: `health.${kind}.yes` },
+            { value: "answered", label: `health.${kind}.none` },
+            ...NO_VALUE,
+          ]}
           // eslint-disable-next-line security/detect-object-injection -- one of three names
           value={form[key]}
-          onChange={(value) => set({ [key]: value })}
+          onChange={(value, byArrow) => {
+            set({ [key]: value });
+            // Someone who only passes over it with the arrow keys stays here.
+            if (value === "yes" && !byArrow) open({ form: "record", kind });
+          }}
+          problem={problem}
         />
         {add}
       </>
@@ -317,13 +340,14 @@ const isNamed = (name: string) => (other: string) =>
   other.trim().toLowerCase() === name.trim().toLowerCase();
 
 export function CancerAndGenes({ form, set, problem, open }: QuestionsProps) {
-  const { records } = useHealth();
+  const { allConditions } = useHealth();
   const { hadCancer, riskGene } = form;
   const { had, which, none } = hadCancer;
   const change = (some: Partial<HealthForm["hadCancer"]>) =>
     set({ hadCancer: { ...hadCancer, ...some } });
   const names = which.map((name) => name.trim()).filter(Boolean);
-  const conditions = records.conditions.map((record) => nameOf("conditions", record));
+  // Also those that are over: they may have had this one long ago.
+  const conditions = allConditions.map((record) => nameOf("conditions", record));
 
   function addAnother() {
     change({ which: [...which, ""] });

@@ -1031,9 +1031,12 @@ export const en = {
   "health.optional": "Every question is optional.",
   "health.skip": "Skip",
   "health.finishLater": "Finish later",
-  "health.unsaved": "What you typed here isn't saved yet.",
+  "health.unsaved": "What you changed here isn't saved yet:",
   "health.saveAndLeave": "Save and finish later",
   "health.leaveUnsaved": "Leave without saving",
+  "health.saveAndGoOn": "Save and go on",
+  "health.goOnUnsaved": "Go on without saving",
+  "health.finishBegun": "Finish what I began",
   "health.stay": "Stay here",
   "health.dontKnow": "I don't know",
   "health.ratherNot": "I'd rather not say",
@@ -1046,6 +1049,8 @@ export const en = {
   "health.hide": "Hide",
   "health.hasRecords":
     "You have something like this in your records now, so we didn't save your answer. Your records are shown here.",
+  "health.changedSince":
+    "Your saved answers have changed since this page was loaded, so nothing was saved just now. Look at them here, and save again if they're right.",
   "health.ended":
     'You had answered "{answer}". That answer has ended, because a record that came in since says something else.',
   "health.endedNow": 'Before, you had answered "{answer}". That answer has ended.',
@@ -1064,6 +1069,9 @@ export const en = {
     "Whatever your gender. If you've had surgery, answer for your body as it is today.",
   "health.organs.suggested":
     "We ticked what fits your sex at birth. It's only a suggestion and isn't saved yet, so change what isn't right for you.",
+  "health.organs.kept":
+    "We left this as it was before you changed your sex at birth. Is it still right?",
+  "health.organs.fit": "Tick what usually fits",
   "health.organ.cervix": "Cervix",
   "health.organ.uterus": "Uterus",
   "health.organ.ovaries": "Ovaries",
@@ -1094,13 +1102,19 @@ export const en = {
   "health.allergies.why":
     "A doctor or pharmacist needs to know this before they give you anything.",
   "health.allergies.question": "Do you have any allergies?",
+  "health.allergies.yes": "Yes, I'll add my allergies",
+  "health.allergies.addOne": "Add an allergy, or choose another answer.",
   "health.allergies.none": "I have no known allergies",
   "health.medications.why":
     "Some medications don't go well together, so doctors ask what you take.",
   "health.medications.question": "Do you take any medications?",
+  "health.medications.yes": "Yes, I'll add what I take",
+  "health.medications.addOne": "Add a medication, or choose another answer.",
   "health.medications.none": "I take none",
   "health.conditions.why": "What you have now can change which care suits you.",
   "health.conditions.question": "Do you have any conditions?",
+  "health.conditions.yes": "Yes, I'll add my conditions",
+  "health.conditions.addOne": "Add a condition, or choose another answer.",
   "health.conditions.none": "None that I know of",
   "health.records.now": "In your records now",
   "health.records.changeThere": "You can change them under Records.",
@@ -1116,6 +1130,8 @@ export const en = {
   "health.smoking.perDay": "About how many cigarettes a day?",
   "health.smoking.years": "For about how many years?",
   "health.smoking.stopped": "When did you stop?",
+  "health.smoking.yearsImpossible": "That's more years than your age. Check the number.",
+  "health.smoking.stoppedImpossible": "That's before you were born. Check the year.",
   "health.number.range": "Write a whole number from {min} to {max}.",
   "health.smoking.perDayValue": "About {count} a day",
   "health.smoking.yearsValue": "About {count} years",

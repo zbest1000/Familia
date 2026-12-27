@@ -21,15 +21,18 @@ const controlAt = (target: EventTarget | null): Element | null => {
  * the focus moves to a box by itself when something is missing or new.
  *
  * `onlyFirst`: only the first moment counts, for a form that gets longer with its answers.
+ * `step`: when it changes, other buttons stand in the same place, and a moment begins again.
  */
 export function Settled({
   children,
   className,
   onlyFirst = false,
+  step,
 }: {
   children: ReactNode;
   className?: string;
   onlyFirst?: boolean;
+  step?: string | undefined;
 }) {
   const area = useRef<HTMLDivElement>(null);
 
@@ -109,7 +112,7 @@ export function Settled({
       window.removeEventListener("pointercancel", onCancel, true);
       window.removeEventListener("click", onClick, true);
     };
-  }, [onlyFirst]);
+  }, [onlyFirst, step]);
 
   return (
     <div ref={area} className={className}>

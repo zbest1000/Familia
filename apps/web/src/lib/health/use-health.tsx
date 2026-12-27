@@ -18,18 +18,31 @@ export type AnsweringKind = (typeof ANSWERED_BY_RECORDS)[number];
 /** Those that "I have none" can't stand beside. */
 export type Records = Record<AnsweringKind, SavedRecord[]>;
 
+/** The statement that each of them ends. */
+export const STATEMENT_OF = {
+  allergies: "noAllergies",
+  medications: "noMedications",
+  conditions: "noConditions",
+} as const satisfies Record<AnsweringKind, NoneStatement>;
+
 /** The records that count as an answer, out of all of a kind. */
 export const thatCount = (records: SavedRecord[]) => records.filter(isAgainstNone);
 
-type Loaded = { profile: HealthProfile; records: Records };
+type Loaded = {
+  profile: HealthProfile;
+  records: Records;
+  /** Also the past ones, which answer nothing. */
+  allConditions: SavedRecord[];
+};
 type Health = Loaded & {
   /** Saves it, and shows what the API then has. */
   change: (what: HealthProfileChanges) => Promise<void>;
   /**
    * Looks again, after something was saved on another way. Gives the statements that ended
-   * since, also if the answer that would have said so was lost.
+   * since, also if the answer that would have said so was lost, and what is saved now: null if
+   * it could not be loaded.
    */
-  reload: () => Promise<NoneStatement[]>;
+  reload: () => Promise<{ ended: NoneStatement[]; now: HealthProfile | null }>;
 };
 
 const HealthContext = createContext<Health | null>(null);
@@ -41,20 +54,21 @@ export function useHealth(): Health {
 }
 
 async function load(): Promise<Loaded> {
-  const [profile, allergies, medications, conditions] = await Promise.all([
+  const [profile, allergies = [], medications = [], conditions = []] = await Promise.all([
     api.getHealthProfile(),
     ...ANSWERED_BY_RECORDS.map((kind) =>
       // eslint-disable-next-line security/detect-object-injection -- one of three names
-      CALLS[kind].list().then(thatCount),
+      CALLS[kind].list(),
     ),
   ] as const);
   return {
     profile,
     records: {
-      allergies: allergies ?? [],
-      medications: medications ?? [],
-      conditions: conditions ?? [],
+      allergies: thatCount(allergies),
+      medications: thatCount(medications),
+      conditions: thatCount(conditions),
     },
+    allConditions: conditions,
   };
 }
 
@@ -100,19 +114,20 @@ export function HealthAnswers({ children }: { children: ReactNode }) {
     if (what.answers?.sexAtBirth || what.clear?.includes("sexAtBirth")) await refresh();
   }
 
-  async function reload(): Promise<NoneStatement[]> {
+  async function reload() {
     const before = loaded?.profile.answers ?? {};
     const now = await load().catch(() => null);
     setLoaded(now);
     if (!now) {
       // What is on the page may not be so any more. What was typed is still in the drafts.
       setFailed(true);
-      return [];
+      return { ended: [], now: null };
     }
-    // eslint-disable-next-line security/detect-object-injection -- one of our own names
-    return STATEMENTS.filter(
+    const ended = STATEMENTS.filter(
+      // eslint-disable-next-line security/detect-object-injection -- one of our own names
       (key) => before[key]?.state === "answered" && !now.profile.answers[key],
     );
+    return { ended, now: now.profile };
   }
 
   return <HealthContext value={{ ...loaded, change, reload }}>{children}</HealthContext>;
