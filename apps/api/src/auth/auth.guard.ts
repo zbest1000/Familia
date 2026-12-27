@@ -1,14 +1,13 @@
 import {
   type CanActivate,
   type ExecutionContext,
-  ForbiddenException,
   Injectable,
   UnauthorizedException,
   createParamDecorator,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 
-import { stateOf } from "../account/account-state";
+import { accountNotReady, stateOf } from "../account/account-state";
 import { ALLOW_UNFINISHED } from "../account/allow-unfinished.decorator";
 
 import { CsrfGuard } from "./csrf.guard";
@@ -50,7 +49,7 @@ export class AuthGuard implements CanActivate {
       ctx.getClass(),
     ]);
     if (state !== "ready" && !allowed) {
-      throw new ForbiddenException({ error: "account_not_ready", state });
+      throw accountNotReady(state);
     }
     return true;
   }

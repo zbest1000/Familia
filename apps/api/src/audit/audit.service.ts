@@ -5,8 +5,11 @@ import { Injectable } from "@nestjs/common";
 import type { AuditEntry } from "@familia/domain";
 import type { Prisma } from "@prisma/client";
 
+/** The part of a transaction that writing an entry needs. */
+type AuditTx = { auditEntry: Pick<Prisma.TransactionClient["auditEntry"], "createMany"> };
+
 class PostgresAuditSink implements AuditSink {
-  constructor(private readonly tx: Prisma.TransactionClient) {}
+  constructor(private readonly tx: AuditTx) {}
 
   async writeSync(entry: AuditEntry): Promise<void> {
     // createMany because create also reads the new row back, which needs the
@@ -39,7 +42,7 @@ export class AuditService {
    * `metadata` must not contain health content: no names of conditions or
    * medications, no document types or titles, and no text that a user typed.
    */
-  async write(entry: AuditWriteInput, tx: Prisma.TransactionClient): Promise<void> {
+  async write(entry: AuditWriteInput, tx: AuditTx): Promise<void> {
     await new AuditWriter(new PostgresAuditSink(tx)).write(entry);
   }
 
@@ -55,7 +58,7 @@ export class AuditService {
       subjectId?: string;
     },
     clientIp: string | null | undefined,
-    tx: Prisma.TransactionClient,
+    tx: AuditTx,
   ): Promise<void> {
     await this.write(
       {

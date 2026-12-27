@@ -2,7 +2,7 @@ import { POLICY_VERSION } from "@familia/consent-engine";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { UserDbService } from "../common/user-db.service";
+import { type ReadTx, UserDbService } from "../common/user-db.service";
 import { ConsentService } from "../consent/consent.service";
 
 import { auditedRead } from "./audited-read";
@@ -10,8 +10,6 @@ import { NewConditionDto, UpdateConditionDto } from "./dto";
 import { endWhenBack, endWhenOver, endWhenRemoved, NO_CODE, stripUndef } from "./partial-change";
 import { CONDITION_SELECT, toCondition } from "./record-rows";
 import { toStoredDate } from "./stored-date";
-
-import type { Prisma } from "@prisma/client";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
@@ -199,11 +197,7 @@ export class ConditionsService {
     });
   }
 
-  private readAs<T>(
-    meta: ReqMeta,
-    target: string,
-    read: (tx: Prisma.TransactionClient) => Promise<T>,
-  ): Promise<T> {
+  private readAs<T>(meta: ReqMeta, target: string, read: (tx: ReadTx) => Promise<T>): Promise<T> {
     const args = {
       scope: "conditions" as const,
       actor: meta.actorUserId,

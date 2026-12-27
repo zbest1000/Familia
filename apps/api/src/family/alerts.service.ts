@@ -192,7 +192,7 @@ export class AlertsService {
   }
 
   async listSent(meta: ReqMeta) {
-    return this.db.run(meta.actorUserId, (tx) =>
+    return this.db.read(meta.actorUserId, (tx) =>
       tx.alert.findMany({
         where: { senderUserId: meta.actorUserId },
         orderBy: { createdAt: "desc" },
@@ -219,7 +219,7 @@ export class AlertsService {
   }
 
   async inbox(meta: ReqMeta) {
-    return this.db.run(
+    return this.db.read(
       meta.actorUserId,
       (tx) => tx.$queryRaw<ReceivedAlert[]>`SELECT * FROM app.received_alerts(50)`,
     );

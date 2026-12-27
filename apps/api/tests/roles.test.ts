@@ -39,7 +39,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Session: { app: "", system: "SIU", worker: "" },
   StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
   TotpCredential: { app: "", system: "SIUD", worker: "" },
-  User: { app: "SIU", system: "SIU", worker: "" },
+  User: { app: "SI", system: "SIU", worker: "" }, // and UPDATE, but not of every column
   VaultDocument: { app: "SIUD", system: "", worker: "SU" },
   WearableSample: { app: "SIUD", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
@@ -49,7 +49,8 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
 // rows. Nothing belongs here: a new table's migration must add its policies.
 const WITHOUT_ROW_SECURITY: string[] = [];
 
-const ROLES_MIGRATION = join(__dirname, "../prisma/migrations/20261227000000_roles/migration.sql");
+const migration = (name: string) => join(__dirname, "../prisma/migrations", name, "migration.sql");
+const ROLES_MIGRATION = migration("20261227000000_roles");
 
 let db: TestDb;
 let owner: PrismaClient;
@@ -135,11 +136,21 @@ it("closes a table added by a later migration until access is granted", async ()
 });
 
 it("leaves access unchanged when the roles migration runs again", async () => {
-  await runPrismaCli(
-    ["db", "execute", "--schema", "prisma/schema.prisma", "--file", ROLES_MIGRATION],
-    db.ownerUrl,
-  );
+  for (const file of [ROLES_MIGRATION, migration("20261228100030_restricted_reason")]) {
+    await runPrismaCli(
+      ["db", "execute", "--schema", "prisma/schema.prisma", "--file", file],
+      db.ownerUrl,
+    );
+  }
   expect(await readAccess()).toEqual(ACCESS);
+});
+
+it("lets the app change every column of a user except why they are restricted", async () => {
+  const rows = await owner.$queryRaw<{ name: string }[]>`
+    SELECT attname AS name FROM pg_attribute
+    WHERE attrelid = '"User"'::regclass AND attnum > 0 AND NOT attisdropped
+      AND NOT has_column_privilege('familia_app', attrelid, attnum, 'UPDATE')`;
+  expect(rows).toEqual([{ name: "restrictedReason" }]);
 });
 
 it("has row-level security on every table", async () => {

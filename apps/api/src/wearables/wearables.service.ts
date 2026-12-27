@@ -59,7 +59,7 @@ export class WearablesService {
 
   async summary(userId: string, daysBack: number, meta: { clientIp?: string | null }) {
     const since = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
-    const rows = await this.db.run(userId, async (tx) => {
+    const rows = await this.db.read(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "wearable_samples" }, meta.clientIp, tx);
       return tx.wearableSample.findMany({
         where: { userId, capturedAt: { gte: since } },

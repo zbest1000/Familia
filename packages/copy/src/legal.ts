@@ -5,7 +5,8 @@
 // is marked below.
 //
 // To change a text, give it a new version and add the old one to EARLIER. Set `asksAgain`
-// if people must agree to the new one before they go on.
+// if people must agree to the new one before they go on. A version is the day of the text,
+// with "-2" at the end for a second one on that day. The database takes no other form.
 
 import { APP_NAME } from "./app-name.js";
 

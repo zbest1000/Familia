@@ -49,7 +49,7 @@ beforeEach(async () => {
   await relate(relative, me);
 });
 
-const as = <T>(userId: string, fn: (tx: Tx) => Promise<T>) => userDb.run(userId, fn);
+const as = <T>(userId: string, fn: (tx: Tx) => Promise<T>) => userDb.runForAnyAccount(userId, fn);
 
 async function relate(userId: string, relatedUserId: string, type = "cousin"): Promise<string> {
   return (await owner.familyRelationship.create({ data: { userId, relatedUserId, type } })).id;
@@ -132,7 +132,7 @@ describe("functions that run as the owner", () => {
       ["join_requests", "familia_app"],
       ["leave_all_families", "familia_app"],
       ["leave_family", "familia_app"],
-      ["lock_my_account_if_ready", "familia_worker"],
+      ["lock_my_account_if_ready", "familia_app", "familia_worker"],
       ["my_families", "familia_app"],
       ["offer_family", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
@@ -142,6 +142,7 @@ describe("functions that run as the owner", () => {
       ["remove_family_relationship", "familia_app"],
       ["remove_member", "familia_app"],
       ["requeue_document", "familia_system"],
+      ["restrict_my_account", "familia_app"],
       ["set_family_link", "familia_app"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
@@ -154,11 +155,12 @@ describe("functions that run as the owner", () => {
 });
 
 describe("agreements", () => {
+  const [V1, V2] = ["2026-01-01", "2026-01-01-2"];
   const consentsOf = (userId: string) =>
     owner.consentRecord.findMany({ where: { userId }, orderBy: { acceptedAt: "asc" } });
   const call = async (tx: Tx, query: Prisma.Sql) =>
     (await tx.$queryRaw<{ done: boolean }[]>(query))[0]?.done;
-  const accept = (tx: Tx, version = "2", kind = "terms") =>
+  const accept = (tx: Tx, version = V2, kind = "terms") =>
     call(tx, Prisma.sql`SELECT app.accept_consent(${kind}, ${version}) AS done`);
   const withdraw = (tx: Tx, kind = "terms") =>
     call(tx, Prisma.sql`SELECT app.withdraw_consent(${kind}) AS done`);
@@ -168,13 +170,13 @@ describe("agreements", () => {
   });
 
   it("are saved for the person who gives them, once for each version", async () => {
-    expect(await as(me, (tx) => accept(tx, "1"))).toBe(true);
-    expect(await as(me, (tx) => accept(tx, "1"))).toBe(false);
-    expect(await as(me, (tx) => accept(tx, "2"))).toBe(true);
+    expect(await as(me, (tx) => accept(tx, V1))).toBe(true);
+    expect(await as(me, (tx) => accept(tx, V1))).toBe(false);
+    expect(await as(me, (tx) => accept(tx, V2))).toBe(true);
     const saved = await consentsOf(me);
     expect(saved).toMatchObject([
-      { kind: "terms", version: "1", withdrawnAt: null },
-      { kind: "terms", version: "2", withdrawnAt: null },
+      { kind: "terms", version: V1, withdrawnAt: null },
+      { kind: "terms", version: V2, withdrawnAt: null },
     ]);
     for (const { acceptedAt } of saved) {
       expect(Math.abs(acceptedAt.getTime() - Date.now())).toBeLessThan(60_000);
@@ -183,26 +185,26 @@ describe("agreements", () => {
   });
 
   it("are withdrawn for every version of one kind, and stay as history", async () => {
-    await as(me, (tx) => accept(tx, "1"));
-    await as(me, (tx) => accept(tx, "2"));
-    await as(me, (tx) => accept(tx, "1", "health_data"));
-    await as(stranger, (tx) => accept(tx, "1"));
+    await as(me, (tx) => accept(tx, V1));
+    await as(me, (tx) => accept(tx, V2));
+    await as(me, (tx) => accept(tx, V1, "health_data"));
+    await as(stranger, (tx) => accept(tx, V1));
 
     expect(await as(me, (tx) => withdraw(tx))).toBe(true);
     const withdrawn = await consentsOf(me);
     expect(withdrawn.map((c) => [c.kind, c.version, c.withdrawnAt !== null])).toEqual([
-      ["terms", "1", true],
-      ["terms", "2", true],
-      ["health_data", "1", false],
+      ["terms", V1, true],
+      ["terms", V2, true],
+      ["health_data", V1, false],
     ]);
     expect((await consentsOf(stranger)).map((c) => c.withdrawnAt)).toEqual([null]);
 
     // A second time changes nothing, and agreeing again is a new entry.
     expect(await as(me, (tx) => withdraw(tx))).toBe(false);
-    expect(await as(me, (tx) => accept(tx, "2"))).toBe(true);
+    expect(await as(me, (tx) => accept(tx, V2))).toBe(true);
     const [first, second, , again] = await consentsOf(me);
     expect([first, second]).toEqual(withdrawn.slice(0, 2));
-    expect(again).toMatchObject({ kind: "terms", version: "2", withdrawnAt: null });
+    expect(again).toMatchObject({ kind: "terms", version: V2, withdrawnAt: null });
   });
 
   it("are saved once when a person agrees twice at the same moment", async () => {
@@ -211,7 +213,7 @@ describe("agreements", () => {
     expect(await consentsOf(me)).toHaveLength(1);
   });
 
-  it("cannot be saved for nobody, or for a text that does not exist", async () => {
+  it("cannot be saved for nobody, or for a kind or a version that no text can have", async () => {
     const nobody = new PrismaClient({ datasourceUrl: db.appUrl });
     try {
       // Postgres: a column that must have a value got none.
@@ -220,7 +222,18 @@ describe("agreements", () => {
     } finally {
       await nobody.$disconnect();
     }
-    await expect(as(me, (tx) => accept(tx, "1", "other"))).rejects.toThrow("ConsentRecord_kind");
+    await expect(as(me, (tx) => accept(tx, V1, "other"))).rejects.toThrow("ConsentRecord_kind");
+    const wrong = [
+      "",
+      "no-such-version",
+      "2026-1-1",
+      "2026-01-01-0",
+      `${V1}\n`,
+      V1.repeat(100_000),
+    ];
+    for (const version of wrong) {
+      await expect(as(me, (tx) => accept(tx, version))).rejects.toThrow("ConsentRecord_version");
+    }
     expect(await owner.consentRecord.count()).toBe(0);
   });
 
@@ -234,10 +247,41 @@ describe("agreements", () => {
     try {
       expect(await asMe((tx) => accept(tx))).toBe(true);
       await expect(asMe((tx) => withdraw(tx))).rejects.toThrow("permission denied for function");
-      expect(await consentsOf(me)).toMatchObject([{ version: "2", withdrawnAt: null }]);
+      expect(await consentsOf(me)).toMatchObject([{ version: V2, withdrawnAt: null }]);
     } finally {
       await system.$disconnect();
     }
+  });
+});
+
+describe("a restriction", () => {
+  const reasonOf = async (id: string) =>
+    (await owner.user.findUniqueOrThrow({ where: { id } })).restrictedReason;
+  const restrict = (reason: string | null) =>
+    as(me, async (tx) => {
+      const [row] = await tx.$queryRaw<{ done: boolean }[]>`
+        SELECT app.restrict_my_account(${reason}) AS done`;
+      return row?.done;
+    });
+
+  it("is for the person themselves, and never changes or ends", async () => {
+    await expect(restrict(null)).rejects.toThrow("a reason is required");
+    await expect(restrict("other")).rejects.toThrow("User_restricted_reason");
+    expect(await reasonOf(me)).toBeNull();
+
+    expect(await restrict("under_18")).toBe(true);
+    expect(await restrict("country_closed")).toBe(false);
+    await expect(restrict(null)).rejects.toThrow("a reason is required");
+    expect([await reasonOf(me), await reasonOf(stranger)]).toEqual(["under_18", null]);
+  });
+
+  it("can't be changed by the app in another way, unlike the rest of the account", async () => {
+    await restrict("under_18");
+    const change = (data: Prisma.UserUpdateInput) =>
+      as(me, (tx) => tx.user.update({ where: { id: me }, data }));
+    await expect(change({ restrictedReason: null })).rejects.toThrow("permission denied");
+    await change({ firstName: "Changed", dateOfBirth: null });
+    expect(await reasonOf(me)).toBe("under_18");
   });
 });
 

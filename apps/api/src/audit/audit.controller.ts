@@ -78,7 +78,7 @@ export class AuditController {
   async list(@CurrentUser() me: RequestUser, @Query() rawQuery: unknown) {
     const q = QueryDto.parse(rawQuery);
 
-    const rows = await this.db.run(
+    const rows = await this.db.read(
       me.userId,
       (tx) => tx.$queryRaw<AuditTrailEntry[]>`
         SELECT * FROM app.audit_trail(
