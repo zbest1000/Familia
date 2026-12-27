@@ -8,6 +8,8 @@ import type * as Session from "../src/lib/api";
 const store = vi.hoisted(() => ({
   kept: new Map<string, string>(),
   broken: false,
+  /** Keys that can't be removed. */
+  stuck: [] as string[],
   /** How long it takes to write, in milliseconds. */
   slow: 0,
 }));
@@ -23,7 +25,11 @@ vi.mock("expo-secure-store", () => ({
     store.kept.set(key, value);
   },
   // Faster, so that it would overtake a write.
-  deleteItemAsync: async (key: string) => (check(), void store.kept.delete(key)),
+  deleteItemAsync: async (key: string) => {
+    check();
+    if (store.stuck.includes(key)) throw new Error("it can't be removed");
+    store.kept.delete(key);
+  },
 }));
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { extra: { apiBaseUrl: "http://api.example.com" } } },
@@ -47,6 +53,7 @@ const json = (status: number, body: object = {}) =>
 beforeEach(async () => {
   got = [];
   store.broken = false;
+  store.stuck = [];
   store.slow = 0;
   store.kept = new Map([
     ["familia.accessToken", "old"],
@@ -333,6 +340,52 @@ describe("starting", () => {
   it("shows the tabs to someone who is signed in", async () => {
     answer(() => json(200, { accountState: "ready" }));
     expect(await start()).toContain('"Tabs"');
+  });
+
+  const TOKENS = ["familia.accessToken", "familia.refreshToken", "familia.userId"];
+  const offline = () => {
+    throw new TypeError("Network request failed");
+  };
+  /** The app is closed and opened again. */
+  const reopen = async () => {
+    vi.resetModules();
+    session = await import("../src/lib/api");
+    got = [];
+  };
+
+  it.each([...TOKENS, "all of them"])(
+    "removes what was left of a session that was signed out: %s",
+    async (key) => {
+      // The API doesn't know that it is over, and would still take the tokens.
+      answer(offline);
+      await session.bootstrapSession();
+      store.stuck = key === "all of them" ? TOKENS : [key];
+      expect(await session.signOut()).toBe(false);
+      // The others are gone at once.
+      expect(TOKENS.filter((name) => store.kept.has(name))).toEqual(store.stuck);
+
+      // Still not possible: nobody is signed in, all the same.
+      answer(() => json(200, { accountState: "ready" }));
+      await reopen();
+      expect(await start()).toContain('"AuthStack"');
+      await act(async () => shown?.unmount());
+
+      store.stuck = [];
+      await reopen();
+      expect(await start()).toContain('"AuthStack"');
+      expect(got).toEqual([]);
+      expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
+    },
+  );
+
+  it("keeps the next person signed in, after what was left has been replaced", async () => {
+    answer(offline);
+    await session.bootstrapSession();
+    store.stuck = TOKENS;
+    await session.signOut();
+    await session.setSession({ userId: "ben", accessToken: "ben-1", refreshToken: "ben-2" });
+    await reopen();
+    expect(await session.bootstrapSession()).toEqual({ accessToken: "ben-1", userId: "ben" });
   });
 
   it("goes to sign-in when what is kept can't be read", async () => {

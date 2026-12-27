@@ -14,6 +14,8 @@ const ACCESS_KEY = "familia.accessToken";
 const REFRESH_KEY = "familia.refreshToken";
 const USER_KEY = "familia.userId";
 const DEVICE_KEY = "familia.deviceId";
+/** There while the tokens of a session that is over may still be kept. */
+const OVER_KEY = "familia.sessionOver";
 
 /** One sign-in. Renewing changes its tokens, and signing in again makes another one. */
 type Session = {
@@ -78,14 +80,24 @@ function store(session: Session): Promise<void> {
     await SecureStore.setItemAsync(ACCESS_KEY, access);
     if (refresh) await SecureStore.setItemAsync(REFRESH_KEY, refresh);
     if (userId) await SecureStore.setItemAsync(USER_KEY, userId);
+    // Last: until then, the tokens of the session before could still be there.
+    await SecureStore.deleteItemAsync(OVER_KEY);
   });
 }
 
+/**
+ * Removes each of them, also if another one can't be removed. The next start then tries
+ * again. It knows from `OVER_KEY`, which goes only when nothing is left.
+ */
 function removeStored(): Promise<void> {
   return inTurn(async () => {
-    await SecureStore.deleteItemAsync(ACCESS_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_KEY);
-    await SecureStore.deleteItemAsync(USER_KEY);
+    await SecureStore.setItemAsync(OVER_KEY, "1").catch(() => undefined);
+    const keys = [ACCESS_KEY, REFRESH_KEY, USER_KEY];
+    const removed = await Promise.allSettled(keys.map((key) => SecureStore.deleteItemAsync(key)));
+    if (removed.some(({ status }) => status === "rejected")) {
+      throw new Error("could not remove all of the session");
+    }
+    await SecureStore.deleteItemAsync(OVER_KEY);
   });
 }
 
@@ -98,10 +110,13 @@ export async function bootstrapSession(): Promise<{
     const access = await SecureStore.getItemAsync(ACCESS_KEY);
     const refresh = await SecureStore.getItemAsync(REFRESH_KEY);
     const userId = await SecureStore.getItemAsync(USER_KEY);
-    if (access) startSession(userId, access, refresh);
+    const isOver = (await SecureStore.getItemAsync(OVER_KEY)) !== null;
+    if (access && !isOver) startSession(userId, access, refresh);
+    // They signed out, and something could not be removed then. Nothing is shown before this.
+    else if (access || refresh || userId || isOver) await removeStored();
   } catch {
-    // It can't be read, for example after the phone was restored from a backup. Signing
-    // in again replaces it.
+    // It can't be read, for example after the phone was restored from a backup, or still not
+    // removed. Signing in again replaces it.
   }
   cachedDeviceId = await deviceId();
   return { accessToken: getAccessToken(), userId: getUserId() };
@@ -140,7 +155,8 @@ async function endHere(session: Session): Promise<void> {
   current = null;
   const removed = removeStored();
   notify(null);
-  // If it can't be removed, the API refuses it at the next start.
+  // What can't be removed now is not used at the next start, which removes it. Only if the
+  // phone can't note that either is it used again, unless the API ended the session.
   await removed.catch(() => undefined);
 }
 
