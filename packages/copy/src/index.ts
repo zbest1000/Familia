@@ -28,3 +28,4 @@ export function t(locale: Locale, key: CopyKey, vars?: Record<string, string | n
 export { APP_NAME, APP_NAME_IN_FILES, en };
 export { missingText } from "./document.js";
 export { doseOf } from "./dose.js";
+export { type ConsentKind, currentConsents, hasDrafts, LEGAL, refuseDrafts } from "./legal.js";

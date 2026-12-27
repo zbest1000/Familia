@@ -220,11 +220,16 @@ migrate
 create_logins
 start_storage
 
+# For both servers that people reach. The legal texts are drafts, so without
+# TESTERS_ONLY neither starts.
+PUBLIC=(--env SUPPORT_EMAIL=support@example.com --env TESTERS_ONLY=1)
+
 # The settings for email are made up. Nothing here sends any.
 start api \
   --network-alias api \
   --publish 127.0.0.1::3000 \
   "${STORAGE[@]}" \
+  "${PUBLIC[@]}" \
   --env DATABASE_URL="$(database_url familia_app_dev)" \
   --env SYSTEM_DATABASE_URL="$(database_url familia_system_dev)" \
   --env REDIS_URL="$REDIS_URL" \
@@ -256,6 +261,7 @@ echo "ok: api: saves an upload"
 start web \
   --tmpfs /app/apps/web/.next/cache:uid=1000 \
   --publish 127.0.0.1::3001 \
+  "${PUBLIC[@]}" \
   --env API_INTERNAL_URL=http://api:3000 \
   --env WEB_PROXY_SECRET="$WEB_PROXY_SECRET"
 wait_for web "answers /signin" answers web 3001 /signin "</html>"

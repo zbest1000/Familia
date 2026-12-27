@@ -9,11 +9,12 @@ vi.mock("../src/app-name.js", async (original) => {
   return { APP_NAME, APP_NAME_IN_FILES: inFileNames(APP_NAME), inFileNames };
 });
 
-const { APP_NAME, en, t } = await import("../src/index.js");
+const { APP_NAME, en, LEGAL, t } = await import("../src/index.js");
 
 it("no text has the old name", () => {
   const old = Object.entries(en).filter(([key, text]) => /familia/i.test(`${key} ${text}`));
   expect(old).toEqual([]);
+  expect(JSON.stringify(LEGAL)).not.toMatch(/familia/i);
 });
 
 it.each([

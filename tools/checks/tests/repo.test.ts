@@ -159,6 +159,20 @@ describe("deploy/k8s", () => {
       "DEV_PRINT_OTP is for development only",
     ],
     [
+      "testers and draft legal texts",
+      "01-configmap.yaml",
+      "\ndata:\n",
+      '\ndata:\n  TESTERS_ONLY: "1"\n',
+      "familia-api: TESTERS_ONLY is never for a release",
+    ],
+    [
+      "nowhere to write for support",
+      "01-configmap.yaml",
+      "  SUPPORT_EMAIL:",
+      "  SUPPORT:",
+      "familia-web: nothing sets SUPPORT_EMAIL",
+    ],
+    [
       "a development setting from a Secret",
       "02-external-secrets.yaml",
       "- secretKey: OTP_SECRET",

@@ -13,6 +13,15 @@ data:
   # they start, so restart all three after a change. Nothing is deleted.
   FAMILY_ENABLED: "1"
 
+  # API and web: the address that people write to for help. The owner supplies it, and
+  # neither server starts without it. They do not start with draft legal texts either
+  # (packages/copy/src/legal.ts).
+  SUPPORT_EMAIL: ""
+
+  # API: the countries where people can sign up, such as "US,DE". Each new one needs a
+  # privacy review first.
+  OPEN_COUNTRIES: "US"
+
   # FIELD_KEYS, for the second sign-in step, is a secret: 02-external-secrets.yaml.
 
   # API

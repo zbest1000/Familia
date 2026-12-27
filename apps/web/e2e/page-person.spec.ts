@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { withoutBanner } from "./pages";
 import { control, signIn, signUp, test } from "./people";
 
 const notice = (page: Page) =>
@@ -15,6 +16,8 @@ const notes = async (email: string) =>
   (JSON.parse(await control("records", email)) as { checkIns: string[] }).checkIns;
 const look = (page: Page) =>
   page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+const allText = async (page: Page) => withoutBanner(await page.locator("body").innerText());
 
 /** The API answers who is signed in right away, but the page hears it when we say so. */
 async function holdAnswers(page: Page): Promise<(() => Promise<void>)[]> {
@@ -111,7 +114,7 @@ test.describe("when someone signs in in another tab", () => {
     await isHeld(held, 1);
     await page.bringToFront();
 
-    expect((await page.locator("body").innerText()).trim()).toBe("Loading…");
+    expect(await allText(page)).toBe("Loading…");
     await expect(note(page)).toBeHidden();
     await expect(save(page)).toHaveCount(0); // for a screen reader
     expect(await page.locator("body").ariaSnapshot()).not.toMatch(/Save|note|Pain/);
@@ -150,7 +153,7 @@ test.describe("when someone signs in in another tab", () => {
     await signIn(other, ada);
     await isHeld(held, 1);
     await page.bringToFront();
-    expect((await page.locator("body").innerText()).trim()).toBe("Loading…");
+    expect(await allText(page)).toBe("Loading…");
     // Not for a moment either: the next Escape would reach the dialog of the page.
     await page.evaluate(() => {
       const count = () => (document.body.dataset.closed = "yes");
@@ -160,7 +163,7 @@ test.describe("when someone signs in in another tab", () => {
       await page.keyboard.press(key);
     }
     await expect(page.locator("body")).not.toHaveAttribute("data-closed");
-    expect((await page.locator("body").innerText()).trim()).toBe("Loading…");
+    expect(await allText(page)).toBe("Loading…");
 
     await Promise.all(held.map((answer) => answer()));
     await expect(code).toBeFocused();

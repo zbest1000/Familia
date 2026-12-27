@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, WEB } from "../playwright.config";
 
-import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
+import { SIGNED_IN, SIGNED_IN_FAMILY, withoutBanner } from "./pages";
 import { signUp, startSetup, test, turnOn } from "./people";
 
 // Playwright turns this cache off, and the smaller browser that it uses by default
@@ -111,7 +111,7 @@ for (const [name, site, pages] of [
         // As if it was signed out from another device.
         await page.context().clearCookies();
         const { text } = await goBack(page, path);
-        expect(text.trim(), path).toBe("Loading…");
+        expect(withoutBanner(text), path).toBe("Loading…");
         await expect(page).toHaveURL(/\/signin/);
       }
     });

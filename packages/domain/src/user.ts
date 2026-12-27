@@ -11,6 +11,16 @@ const FIRST_BIRTH_DATE = "1900-01-01";
 export const isBirthDate = (value: string, today: string): boolean =>
   isPartialDateValue(value, "day") && value >= FIRST_BIRTH_DATE && value <= today;
 
+/**
+ * How many years old someone is on a day, both "YYYY-MM-DD". Someone born on 29 February
+ * is a year older on 1 March in the years without that day.
+ */
+export function ageOn(dateOfBirth: string, today: string): number {
+  const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4));
+  const birthdayToCome = today.slice(5) < dateOfBirth.slice(5);
+  return birthdayToCome ? years - 1 : years;
+}
+
 export const User = z.object({
   id: Uuid,
   email: EmailAddress.nullable(),

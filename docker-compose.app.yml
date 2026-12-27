@@ -25,6 +25,13 @@
 #   # nor the document worker without S3. S3_ENDPOINT is for services like S3.
 #   export SES_REGION=... SES_FROM_ADDRESS=... AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
 #   export S3_REGION=... S3_BUCKET=...
+#   # Where people write for help. The API and the web server do not start without it.
+#   export SUPPORT_EMAIL=...
+#   # Nor do they start while the legal texts are drafts, except for testers with made-up
+#   # data. Then every page of the website says so.
+#   export TESTERS_ONLY=1
+#   # Optional: the countries where people can sign up. The US if not set.
+#   export OPEN_COUNTRIES=US,DE
 #   docker compose -f docker-compose.app.yml up --build
 
 services:
@@ -49,6 +56,9 @@ services:
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
       WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3001}
       FAMILY_ENABLED: ${FAMILY_ENABLED:-1}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      TESTERS_ONLY: ${TESTERS_ONLY:-0}
+      OPEN_COUNTRIES: ${OPEN_COUNTRIES:-US}
       S3_REGION: ${S3_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -77,6 +87,8 @@ services:
       # Its port is published directly too.
       TRUSTED_PROXY_HOPS: ${WEB_TRUSTED_PROXY_HOPS:-0}
       FAMILY_ENABLED: ${FAMILY_ENABLED:-1}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      TESTERS_ONLY: ${TESTERS_ONLY:-0}
     ports:
       - "3001:3001"
     depends_on:

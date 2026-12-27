@@ -1,0 +1,123 @@
+// The texts that people agree to. Each agreement is stored with the version of its text.
+//
+// These are drafts for testers. A privacy lawyer writes the real ones. Until then, say
+// only what the app does today, and check each sentence against the code. The one exception
+// is marked below.
+//
+// To change a text, give it a new version and add the old one to EARLIER. Set `asksAgain`
+// if people must agree to the new one before they go on.
+
+import { APP_NAME } from "./app-name.js";
+
+export type ConsentKind = "terms" | "health_data" | "family_name_age";
+
+type Version = { version: string; asksAgain: boolean };
+type LegalText = Version & { draft: boolean; title: string; body: string[] };
+
+export const LEGAL: Record<ConsentKind, LegalText> = {
+  terms: {
+    version: "2026-12-26",
+    draft: true,
+    asksAgain: true,
+    title: `Using ${APP_NAME}`,
+    body: [
+      `${APP_NAME} is a place to keep your own health records. It is still being tested, so use made-up data only.`,
+      "It doesn't give medical advice, and it can't tell you what you have or how to treat it. It doesn't check that what you enter is right. For questions about your health, talk to a doctor. In an emergency, call your local emergency number.",
+      "Other people who use the app can't see your health records. If you write a family alert, the people you send it to can read it.",
+      "We don't sell your data. There are no ads and no trackers.",
+      "You can't yet delete your account or download all your data in the app.",
+    ],
+  },
+  health_data: {
+    version: "2026-12-26",
+    draft: true,
+    asksAgain: true,
+    title: "Keeping your health data",
+    body: [
+      "We keep what you enter and upload: conditions, medications, check-ins and documents. We also keep the text that we read from your documents.",
+      "We use your conditions and medications to show them to you, and to make a summary for your doctor when you ask for one.",
+      "Some of what we keep, you can't see in the app yet: your check-ins, and the text from your documents. You can see a list of your documents, but you can't open them again yet. None of these are in the summary for your doctor.",
+      "You can't delete a record or a document yet. A condition or medication that is removed is only marked as ended, and we keep it for now.",
+      "We also keep your name, your email address, your time zone, and your birth date if you gave it. For signing in, we keep the devices you use, their internet addresses, and your second step if you turn it on. We keep a log of what was done with your data.",
+      "We use these to sign you in, to email you about your account, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date if you gave it.",
+      "If you invite a relative or accept an invite, we keep the invite, who you're connected with, and how you're related. The other person sees that too. We also keep the alerts you send.",
+      "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
+      "Other people can then learn your name. Until an invite is answered or ends, anyone who has its link can see your first name and how you said you're related, without signing in. People you're connected with see your first and last name. So do people who get an alert that you send with your name.",
+      "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
+      "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
+      "A court can order us to hand over your data.",
+    ],
+  },
+  // The one text that describes more than the app does today: families as they will be
+  // when they are finished (sections 6.1 to 6.3 of the design of step 2). Until all of
+  // that works, blocking and leaving too, no page may show this text and no route may
+  // record an agreement to it.
+  family_name_age: {
+    version: "2026-12-26",
+    draft: true,
+    asksAgain: true,
+    title: "Your name and age in a family",
+    body: [
+      "If you join a family, its members see your name and your age in years. So do people who join later. Blocking is the exception, and it's explained below.",
+      "The person who created the family sees both before they decide whether you can join. If one of you has blocked the other, they see only your name.",
+      "Members don't see your birth date, email address, country, health records or other families.",
+      "If you change your name or birth date, the family sees the change.",
+      "You can block a person you are or were connected with. We don't tell them. In a family, the two of you then don't see each other's name or age, or that the other one is no longer in it. But if one of you created the family, you still see each other's name, just not the age.",
+      "Blocking can't hide everything. Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
+      "You can leave at any time. If you created the family, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
+    ],
+  },
+};
+
+/** The versions before the ones above, oldest first. */
+const EARLIER: Record<ConsentKind, Version[]> = {
+  terms: [],
+  health_data: [],
+  family_name_age: [],
+};
+
+/** All versions of each text, oldest first. The last one is in LEGAL. */
+export const VERSIONS: Record<ConsentKind, Version[]> = {
+  terms: [...EARLIER.terms, LEGAL.terms],
+  health_data: [...EARLIER.health_data, LEGAL.health_data],
+  family_name_age: [...EARLIER.family_name_age, LEGAL.family_name_age],
+};
+
+/**
+ * Which agreements still count. One to an older version does, unless a later version asks
+ * again. Leave out the ones that the person has withdrawn.
+ */
+export function currentConsents(
+  accepted: { kind: ConsentKind; version: string }[],
+  versions: Record<ConsentKind, Version[]> = VERSIONS,
+): Record<ConsentKind, "current" | "missing"> {
+  const state = (kind: ConsentKind, history: Version[]) => {
+    // Everything from the last version that asks again.
+    const from = history.map(({ asksAgain }) => asksAgain).lastIndexOf(true);
+    const enough = history.slice(Math.max(from, 0)).map(({ version }) => version);
+    const agreed = accepted.some((a) => a.kind === kind && enough.includes(a.version));
+    return agreed ? "current" : "missing";
+  };
+  return {
+    terms: state("terms", versions.terms),
+    health_data: state("health_data", versions.health_data),
+    family_name_age: state("family_name_age", versions.family_name_age),
+  };
+}
+
+const drafts = () => Object.entries(LEGAL).filter(([, { draft }]) => draft);
+
+/** While there are any, only testers can use a live site: see refuseDrafts. */
+export const hasDrafts = (): boolean => drafts().length > 0;
+
+/** Stops a server that would ask people to agree to a draft, unless only testers use it. */
+export function refuseDrafts({ testersOnly }: { testersOnly: boolean }): void {
+  if (testersOnly || !hasDrafts()) return;
+  const kinds = drafts()
+    .map(([kind]) => kind)
+    .join(", ");
+  throw new Error(
+    `Refusing to start: these legal texts are drafts: ${kinds}. ` +
+      "Only for testers with made-up data, set TESTERS_ONLY=1",
+  );
+}

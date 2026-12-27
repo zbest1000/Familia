@@ -107,9 +107,11 @@ const NEEDED: Record<string, string[]> = {
     ...["NODE_ENV", "DATABASE_URL", "SYSTEM_DATABASE_URL", "REDIS_URL", "WEB_ORIGINS"],
     ...["JWT_SECRET", "OTP_SECRET", "FIELD_KEYS", "WEB_PROXY_SECRET", "TRUSTED_PROXY_HOPS"],
     ...["S3_REGION", "S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"],
-    ...["SES_REGION", "SES_FROM_ADDRESS"],
+    ...["SES_REGION", "SES_FROM_ADDRESS", "SUPPORT_EMAIL"],
   ],
-  web: ["NODE_ENV", "API_INTERNAL_URL", "WEB_PROXY_SECRET", "TRUSTED_PROXY_HOPS"],
+  web: [
+    ...["NODE_ENV", "API_INTERNAL_URL", "WEB_PROXY_SECRET", "TRUSTED_PROXY_HOPS", "SUPPORT_EMAIL"],
+  ],
   ocr: [
     ...["NODE_ENV", "WORKER_DATABASE_URL", "REDIS_URL"],
     ...["S3_REGION", "S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"],
@@ -151,6 +153,10 @@ export type Queues = Record<string, string[]>;
 function checkSettings(label: string, env: Iterable<[string, unknown]>): string[] {
   const problems: string[] = [];
   for (const [name, value] of env) {
+    // docker-compose.app.yml passes it on, because testers may use that.
+    if (name === "TESTERS_ONLY" && !label.startsWith("docker-compose")) {
+      problems.push(`${label}: TESTERS_ONLY is never for a release`);
+    }
     if (DEVELOPMENT_ONLY.test(name)) problems.push(`${label}: ${name} is for development only`);
     if (name === "NODE_ENV" && value !== "production") {
       problems.push(`${label}: NODE_ENV must be production, not ${String(value)}`);

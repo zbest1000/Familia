@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { type ConsentKind, currentConsents, hasDrafts, LEGAL, refuseDrafts } from "../src/index.js";
+import { VERSIONS } from "../src/legal.js";
+
+type Versions = NonNullable<Parameters<typeof currentConsents>[1]>;
+
+/** The versions of `terms`, oldest first, each with whether it asks again. */
+const terms = (...versions: [string, boolean][]): Versions => ({
+  terms: versions.map(([version, asksAgain]) => ({ version, asksAgain })),
+  health_data: [{ version: "h1", asksAgain: true }],
+  family_name_age: [{ version: "f1", asksAgain: true }],
+});
+
+describe("currentConsents", () => {
+  const accepted = [{ kind: "terms" as const, version: "1" }];
+
+  it("knows the versions in LEGAL", () => {
+    const all = Object.entries(LEGAL).map(([kind, { version }]) => ({
+      kind: kind as ConsentKind,
+      version,
+    }));
+    expect(currentConsents(all)).toEqual({
+      terms: "current",
+      health_data: "current",
+      family_name_age: "current",
+    });
+    expect(currentConsents([])).toEqual({
+      terms: "missing",
+      health_data: "missing",
+      family_name_age: "missing",
+    });
+  });
+
+  it("keeps an older version until a later one asks again", () => {
+    const state = (versions: Versions) => currentConsents(accepted, versions).terms;
+    expect(state(terms(["1", true], ["2", false]))).toBe("current");
+    expect(state(terms(["1", true], ["2", true]))).toBe("missing");
+    // Also when the one that asks again is not the newest.
+    expect(state(terms(["1", true], ["2", true], ["3", false]))).toBe("missing");
+  });
+
+  it("counts any accepted version that is still current", () => {
+    const both = [{ kind: "terms" as const, version: "2" }, ...accepted];
+    expect(currentConsents(both, terms(["1", true], ["2", true], ["3", false])).terms).toBe(
+      "current",
+    );
+  });
+
+  it("does not take a version of another kind, or one that never was", () => {
+    const wrong = [
+      { kind: "health_data" as const, version: "1" },
+      { kind: "terms" as const, version: "h1" },
+    ];
+    expect(currentConsents(wrong, terms(["1", true]))).toEqual({
+      terms: "missing",
+      health_data: "missing",
+      family_name_age: "missing",
+    });
+  });
+});
+
+describe("drafts", () => {
+  // Not the texts' own flags: these tests hold before and after a text is approved.
+  const real = Object.values(LEGAL).map((text) => ({ text, draft: text.draft }));
+  afterEach(() => {
+    for (const { text, draft } of real) text.draft = draft;
+  });
+  const setAll = (draft: boolean) => {
+    for (const { text } of real) text.draft = draft;
+  };
+
+  it("are for testers and nobody else", () => {
+    setAll(true);
+    expect(hasDrafts()).toBe(true);
+    expect(() => refuseDrafts({ testersOnly: true })).not.toThrow();
+    expect(() => refuseDrafts({ testersOnly: false })).toThrow(
+      "Refusing to start: these legal texts are drafts: terms, health_data, family_name_age.",
+    );
+  });
+
+  it("stop nobody once every text is approved", () => {
+    setAll(false);
+    expect(hasDrafts()).toBe(false);
+    expect(() => refuseDrafts({ testersOnly: false })).not.toThrow();
+    LEGAL.health_data.draft = true;
+    expect(hasDrafts()).toBe(true);
+    expect(() => refuseDrafts({ testersOnly: false })).toThrow("drafts: health_data.");
+  });
+});
+
+describe("the texts", () => {
+  const text = (kind: ConsentKind) => LEGAL[kind].body.join(" ");
+
+  it("never use a version twice for the same kind", () => {
+    for (const versions of Object.values(VERSIONS)) {
+      const names = versions.map(({ version }) => version);
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+
+  it("have a title and short paragraphs", () => {
+    for (const { title, body } of Object.values(LEGAL)) {
+      expect(title).not.toBe("");
+      expect(body.length).toBeGreaterThan(1);
+      for (const paragraph of body) expect(paragraph.split(" ").length).toBeLessThan(60);
+    }
+  });
+
+  it("say what is kept but can't be seen or deleted yet", () => {
+    expect(text("health_data")).toMatch(/can't see in the app yet: your check-ins, and the text/);
+    expect(text("health_data")).toMatch(/can't delete.*only marked as ended, and we keep it/);
+  });
+
+  it("say who learns the name and where the birth date is printed", () => {
+    expect(text("health_data")).toMatch(/link can see your first name.*without signing in/);
+    expect(text("health_data")).toMatch(/connected with see your first and last name/);
+    expect(text("health_data")).toMatch(/an alert that you send with your name/);
+    expect(text("health_data")).toMatch(/printed on the summary.*birth date/);
+  });
+
+  it("say what the design asks for", () => {
+    expect(text("terms")).toMatch(/medical advice/);
+    expect(text("terms")).toMatch(/don't sell.*no ads/);
+    expect(text("health_data")).toMatch(/HIPAA.*generally doesn't cover/);
+    expect(text("health_data")).toMatch(/court can order/);
+    expect(text("family_name_age")).toMatch(/name.*age in years.*join later/);
+    expect(text("family_name_age")).toMatch(/block.*still mention.*number of people/);
+  });
+});

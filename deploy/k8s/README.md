@@ -50,6 +50,9 @@ You also need:
 
 - A **`SecretStore`** named `familia-secret-store` in the `familia` namespace (so create it after `00-namespace.yaml`) pointed at AWS Secrets Manager / GCP Secret Manager / Vault. It must expose every entry under [Secrets](#secrets).
 - **The web app's address** in `WEB_ORIGINS` (`01-configmap.yaml`). It must match the host in `60-ingress.yaml`, or nobody can sign in on the web.
+- **Approved legal texts.** The API and the web server do not start while a text in `packages/copy/src/legal.ts` is a draft, which all of them are now. The setting that lets testers use drafts, `TESTERS_ONLY`, never goes into these files.
+- **An address that people can write to for help**, from the owner: `SUPPORT_EMAIL` in `01-configmap.yaml`. Without it the API and the web server do not start.
+- **The countries where people can sign up**: `OPEN_COUNTRIES` in `01-configmap.yaml`. Each new one needs a privacy review first.
 - **Family features** are on. `FAMILY_ENABLED: "0"` in `01-configmap.yaml` turns them off. After a change, restart the API, the web server and the notifier.
 - **An address for another S3-compatible service**, only if you do not use Amazon S3: `S3_ENDPOINT` in `01-configmap.yaml`. Outside development, the API and the document worker refuse to start without complete S3 settings.
 - **The OpenTelemetry collector** in the namespace `observability`, on port 4318, or change `OTEL_EXPORTER_OTLP_ENDPOINT` in `01-configmap.yaml` and the port and namespace in `70-network-policy.yaml` together. Without one, nothing else breaks.
@@ -105,7 +108,7 @@ sed -i -E "s#(ghcr.io/zbest1000/familia-[a-z-]+):latest#\1:$TAG#" deploy/k8s/*.y
 
 For a cluster and a database with nothing in them. Do not apply the whole folder at once: the API would start before its database logins can exist, and stop again and again.
 
-**1. Settings, secrets and network rules.** Fill in the [Secrets](#secrets), and the addresses in `01-configmap.yaml` and `60-ingress.yaml`.
+**1. Settings, secrets and network rules.** Fill in the [Secrets](#secrets), and the addresses in `01-configmap.yaml` (`WEB_ORIGINS`, `SUPPORT_EMAIL`) and `60-ingress.yaml`.
 
 ```bash
 kubectl apply -f deploy/k8s/00-namespace.yaml
@@ -174,7 +177,7 @@ Restore it once into an empty database, to be sure that it works. Keep the list 
 
 - New: `familia/prod/otp-secret`, `familia/prod/field-keys`, `familia/prod/web-proxy-secret`, `familia/prod/system-database-url`, `familia/prod/worker-database-url`, `familia/prod/redis-address`, `familia/prod/redis-password`.
 - `familia/prod/migration-database-url`: the URL that `familia/prod/database-url` has now. That user made the tables, so it owns them.
-- Put your own addresses in `01-configmap.yaml` (`WEB_ORIGINS`) and `60-ingress.yaml`, and [the tag of the new images](#build--push-images) in all files.
+- Put your own addresses in `01-configmap.yaml` (`WEB_ORIGINS`, `SUPPORT_EMAIL`) and `60-ingress.yaml`, and [the tag of the new images](#build--push-images) in all files.
 - Check that `external-secrets.io/v1` is in the output of `kubectl api-versions`. If not, upgrade the operator first.
 
 Do not change `database-url` or `jwt-secret` yet: a pod of the old release that restarts would read them.
