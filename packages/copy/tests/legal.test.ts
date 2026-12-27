@@ -8,6 +8,7 @@ import {
   hasDrafts,
   LEGAL,
   refuseDrafts,
+  t,
   WAS_MEMBER_NOTE,
 } from "../src/index.js";
 import { VERSIONS } from "../src/legal.js";
@@ -176,12 +177,22 @@ describe("the texts", () => {
     expect(health).toMatch(/change an answer or take it back in the app/);
     // As the pages do: see lib/health in the website.
     expect(health).toMatch(/sex at birth only to suggest which organs/);
+    // And as the PDF does: see describe.ts in the API.
+    expect(health).toMatch(/organs to tick .*, and in the summary for your doctor/);
+    expect(health).toMatch(/don't use your gender for anything/);
+  });
+
+  it("say what can go into the summary for a doctor, and what never does", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/your records and your answers .* summary for your doctor when you ask/);
+    expect(health).toMatch(/You choose what goes into it/);
+    expect(health).toMatch(/check-ins and documents are never in it/);
   });
 
   it("say who learns the name and where the birth date is printed", () => {
     expect(text("health_data")).toMatch(/in your families see your first and last name/);
     expect(text("health_data")).toMatch(/invite connected you with, until one of you declines/);
-    expect(text("health_data")).toMatch(/an alert that you send with your name/);
+    expect(text("health_data")).toMatch(/an alert that you send, as it always has your name/);
     expect(text("health_data")).toMatch(/printed on the summary.*birth date/);
   });
 
@@ -227,7 +238,8 @@ describe("the texts", () => {
     expect(health).toMatch(/email you when someone asks to join/);
     expect(health).toMatch(/Withdrawing.*leave all your families.*requests to join end/);
     expect(health).toMatch(/passes to the member.*Agreeing again doesn't bring/);
-    expect(text("family_name_age")).toMatch(/withdraw.*others still see your name for 30 days/);
+    expect(text("family_name_age")).toMatch(/withdraw.*others see your current name for 30 days/);
+    expect(text("family_name_age")).toMatch(/name you had when you left, and not a later one/);
   });
 
   it("say what becomes of someone whom an invite connected them with", () => {
@@ -267,6 +279,12 @@ describe("the texts", () => {
     expect(limits).toMatch(/undo a block.*as before.*said about each other/);
     expect(limits).toMatch(/other person can notice that there was a block/);
     expect(limits).toMatch(/still don't see them.*may have blocked you too/);
+    expect(limits).toMatch(
+      /never let anyone see records.*block ends it for good, also if you undo/,
+    );
+    expect(limits).toMatch(/other person can see that it ended, and when/);
+    expect(limits).toMatch(/If you have none, nothing ends/);
+    expect(t("en", "blocked.undo.does")).toMatch(/old choice about sharing.*stays ended/);
   });
 
   it("say who sees how two people are related, and until when", () => {

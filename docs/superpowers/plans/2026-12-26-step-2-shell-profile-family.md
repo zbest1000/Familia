@@ -97,11 +97,11 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `AuthGuard` refuses anything but `ready` with 403 `{ error: "account_not_ready", state }`, unless the route or controller has `@AllowUnfinished()`.
 - `GET /users/me` returns `accountState`, `country`, and `consents`. The SDK's `me()` type follows.
 
-- [ ] **Step 1: Write the failing test that lists every route** from the running app (as `isolation.test.ts` does) and calls each with an account in each unfinished state. Only this list may answer without `account_not_ready`: `GET /users/me`, sign-out, `/auth/sessions`, `/auth/totp*`, `/auth/fresh*`, and the account routes of Task 3. A new route is refused until someone adds it to the list on purpose.
-- [ ] **Step 2: Run it.** Expected: FAIL, health routes answer 200.
-- [ ] **Step 3: Migration, state and guard.** Existing accounts get no country and no consent, so they become `needs_details`.
-- [ ] **Step 4: Run it and the invariants.** Expected: PASS. Run every API test; they use finished accounts through the helper, and no expectation changes.
-- [ ] **Step 5: Commit** `feat: refuse every route until the account is finished`.
+- [x] **Step 1: Write the failing test that lists every route** from the running app (as `isolation.test.ts` does) and calls each with an account in each unfinished state. Only this list may answer without `account_not_ready`: `GET /users/me`, sign-out, `/auth/sessions`, `/auth/totp*`, `/auth/fresh*`, and the account routes of Task 3. A new route is refused until someone adds it to the list on purpose.
+- [x] **Step 2: Run it.** Expected: FAIL, health routes answer 200.
+- [x] **Step 3: Migration, state and guard.** Existing accounts get no country and no consent, so they become `needs_details`.
+- [x] **Step 4: Run it and the invariants.** Expected: PASS. Run every API test; they use finished accounts through the helper, and no expectation changes.
+- [x] **Step 5: Commit** `feat: refuse every route until the account is finished`.
 
 ### Task 3: Sign-up in two steps, and changing an account
 
@@ -121,11 +121,11 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `POST auth/signup/*` for the phone is removed (Task 6 removes its screen first in the same release); the SDK methods go with it.
 - Audit events: `account.details_changed` (names of fields only), `consent.accepted`, `consent.withdrawn` (kind and version only), `account.restricted` (no reason).
 
-- [ ] **Step 1: Write the failing tests.** Turning 18 today is accepted, tomorrow refused. After `adults_only`, the cookie is gone, the same challenge gives 404, and no `User`, `Profile`, `ConsentRecord` or audit row holds anything of the attempt. `complete` twice at once makes one account. `confirm` twice at once makes one confirmation. A confirmation older than 30 minutes gives 404. An account completed for US that changes to DE stays `ready`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** The account, profile, consents, audit entries and first session are one transaction, as `signUp` is today.
-- [ ] **Step 4: Units and FHIR region.** `fhirRegion(country: CountryCode): Region` replaces `FHIR_REGION`: `us` for US, else `international`. Setting a country at sign-up sets `preferredUnits` to `usualUnits(country)`; changing it later does not touch chosen units.
-- [ ] **Step 5: Run tests, invariants and lint. Commit** `feat: create the account only after details and consent`. The website's sign-up does not work again until Task 4, so browser tests run there and not here.
+- [x] **Step 1: Write the failing tests.** Turning 18 today is accepted, tomorrow refused. After `adults_only`, the cookie is gone, the same challenge gives 404, and no `User`, `Profile`, `ConsentRecord` or audit row holds anything of the attempt. `complete` twice at once makes one account. `confirm` twice at once makes one confirmation. A confirmation older than 30 minutes gives 404. An account completed for US that changes to DE stays `ready`.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.** The account, profile, consents, audit entries and first session are one transaction, as `signUp` is today.
+- [x] **Step 4: Units and FHIR region.** `fhirRegion(country: CountryCode): Region` replaces `FHIR_REGION`: `us` for US, else `international`. Setting a country at sign-up sets `preferredUnits` to `usualUnits(country)`; changing it later does not touch chosen units.
+- [x] **Step 5: Run tests, invariants and lint. Commit** `feat: create the account only after details and consent`. The website's sign-up does not work again until Task 4, so browser tests run there and not here.
 
 ### Task 4: Sign-up pages, stage "Your account"
 
@@ -140,10 +140,10 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `<Progress stage step of>`: visible text such as "Your account, step 2 of 4", and the same for screen readers.
 - After `complete`, goes to `/setup/family` when family is on, otherwise `/setup/health/1`; until Tasks 11 and 15 exist, to `/home`.
 
-- [ ] **Step 1: Write the failing browser tests.** The whole path at 375px by keyboard. Reload after the code, and again after the details: the person is still in the same sign-up, though typed details are asked again. Both boxes start empty, and Continue says which is missing. Country starts at "Choose your country". Under 18 and a closed country show their texts, and Back does not lead to the form with the old sign-up. An account without a country is led through and lands where it was going. A new version of the health-data text with `asksAgain` shows that step on the next request, without signing out; one without it shows a notice once, with a link to the text.
-- [ ] **Step 2: Run them. Expected: FAIL. Implement. Run. Expected: PASS.**
-- [ ] **Step 3: Measure.** The test completes the account stage in at most 4 screens. Contrast, policy and wording specs cover the new pages (`e2e/pages.ts`).
-- [ ] **Step 4: Commit** `feat: guided sign-up, stage one`.
+- [x] **Step 1: Write the failing browser tests.** The whole path at 375px by keyboard. Reload after the code, and again after the details: the person is still in the same sign-up, though typed details are asked again. Both boxes start empty, and Continue says which is missing. Country starts at "Choose your country". Under 18 and a closed country show their texts, and Back does not lead to the form with the old sign-up. An account without a country is led through and lands where it was going. A new version of the health-data text with `asksAgain` shows that step on the next request, without signing out; one without it shows a notice once, with a link to the text.
+- [x] **Step 2: Run them. Expected: FAIL. Implement. Run. Expected: PASS.**
+- [x] **Step 3: Measure.** The test completes the account stage in at most 4 screens. Contrast, policy and wording specs cover the new pages (`e2e/pages.ts`).
+- [x] **Step 4: Commit** `feat: guided sign-up, stage one`.
 
 ### Task 5: Layout, drafts and Me
 
@@ -158,19 +158,19 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `useDraft<T>(key: string, empty: T): [T, (next: T) => void, () => void]`, kept in a provider in the signed-in layout. Never in browser storage. Cleared on save, sign-out and session end. While any draft differs from empty, closing or reloading the tab asks first.
 - `/health` and `/vault` redirect to `/records/conditions` and `/records/documents`; until Task 13 `/records` links to today's pages.
 
-- [ ] **Step 1: Write the failing browser tests.** The bar at 375px and the sidebar at 1280px show the same names, and with family off no Family. At 200% text size on 375px nothing overlaps or runs out. By keyboard, focus goes to the new page's heading. Text typed in the check-in and the doctor PDF is still there after going to Home and back, and `localStorage`, `sessionStorage` and IndexedDB hold none of it. After sign-out and sign-in as someone else it is gone. With the network off, Save says that it needs a connection and the text stays.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Replace every own link with `next/link`** and add a lint rule that refuses a plain `<a href="/...">`. `RequireSession` still empties a page kept by the Back button; today's `back-button.spec.ts` passes unchanged.
-- [ ] **Step 4: Home:** check-in, "My health" with counts of current records that link to the lists, Family. The five-item lists go.
-- [ ] **Step 5: Me:** Profile (names, birth date, country, units, sex at birth, gender), Privacy choices (each text with version and date, withdraw with one confirmation), Sign-in security, Devices, Activity log, Support, Sign out.
-- [ ] **Step 6: Run all browser tests** and update only those that name the old layout. Commit `feat: one layout with five places, and typed text that survives`.
+- [x] **Step 1: Write the failing browser tests.** The bar at 375px and the sidebar at 1280px show the same names, and with family off no Family. At 200% text size on 375px nothing overlaps or runs out. By keyboard, focus goes to the new page's heading. Text typed in the check-in and the doctor PDF is still there after going to Home and back, and `localStorage`, `sessionStorage` and IndexedDB hold none of it. After sign-out and sign-in as someone else it is gone. With the network off, Save says that it needs a connection and the text stays.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Replace every own link with `next/link`** and add a lint rule that refuses a plain `<a href="/...">`. `RequireSession` still empties a page kept by the Back button; today's `back-button.spec.ts` passes unchanged.
+- [x] **Step 4: Home:** check-in, "My health" with counts of current records that link to the lists, Family. The five-item lists go.
+- [x] **Step 5: Me:** Profile (names, birth date, country, units, sex at birth, gender), Privacy choices (each text with version and date, withdraw with one confirmation), Sign-in security, Devices, Activity log, Support, Sign out.
+- [x] **Step 6: Run all browser tests** and update only those that name the old layout. Commit `feat: one layout with five places, and typed text that survives`.
 
 ### Task 6: Phone app follows
 
 **Files:** `apps/mobile/src/{navigation,screens,lib}`, `apps/mobile/tests/screens.test.tsx`, `apps/mobile/README.md`
 
-- [ ] **Step 1: Failing tests:** the sign-up button opens the website's sign-up in the browser; any `account_not_ready` shows "Finish setting up on the website" with a button and Sign out, not an error; a `ready` account sees its records as before.
-- [ ] **Step 2: Implement, remove `SignUpScreen`, run mobile tests, typecheck and lint.** Commit `feat(mobile): sign-up and setup happen on the website`.
+- [x] **Step 1: Failing tests:** the sign-up button opens the website's sign-up in the browser; any `account_not_ready` shows "Finish setting up on the website" with a button and Sign out, not an error; a `ready` account sees its records as before.
+- [x] **Step 2: Implement, remove `SignUpScreen`, run mobile tests, typecheck and lint.** Commit `feat(mobile): sign-up and setup happen on the website`.
 
 **Part 2a gate:** merge, all checks, browser tests, pull request updated. The owner can try the layout and the sign-up.
 
@@ -210,10 +210,10 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - **When the last shared family of two people ends:** delete both `FamilyRelationship` answers between them and revoke open grants, in the same transaction.
 - Age is counted for the viewer's time zone (`User.timezone`, else UTC).
 
-- [ ] **Step 1: Write the failing invariants.** For three people in two families: nobody reads a name or age before approval, after leaving, across families, or through a block in either direction, by any function. Each function refuses a stranger, a former member and, where it applies, a member who is not the creator, with the same answer as for a family that does not exist. A person known from an ended family can be blocked; a stranger's ID cannot, with the same answer as an unknown one.
-- [ ] **Step 2: Same-moment tests,** 30 rounds each, no deadlock and one consistent result: approve twice; approve and cancel; approve and withdraw consent; two people leaving two shared families in opposite order; leave and approve elsewhere; the 30th and 31st member approved together; accept a handover while the creator closes.
-- [ ] **Step 3: Run. Expected: FAIL. Write the migration. Run. Expected: PASS,** with `policies.test.ts` listing every new policy and function right.
-- [ ] **Step 4: Commit** `feat: families in the database`.
+- [x] **Step 1: Write the failing invariants.** For three people in two families: nobody reads a name or age before approval, after leaving, across families, or through a block in either direction, by any function. Each function refuses a stranger, a former member and, where it applies, a member who is not the creator, with the same answer as for a family that does not exist. A person known from an ended family can be blocked; a stranger's ID cannot, with the same answer as an unknown one.
+- [x] **Step 2: Same-moment tests,** 30 rounds each, no deadlock and one consistent result: approve twice; approve and cancel; approve and withdraw consent; two people leaving two shared families in opposite order; leave and approve elsewhere; the 30th and 31st member approved together; accept a handover while the creator closes.
+- [x] **Step 3: Run. Expected: FAIL. Write the migration. Run. Expected: PASS,** with `policies.test.ts` listing every new policy and function right.
+- [x] **Step 4: Commit** `feat: families in the database`.
 
 ### Task 8: Family API and emails
 
@@ -229,8 +229,8 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `EmailService.sendReviewNotice({ to })` and `sendJoinedNotice({ to })`. No name, family or health word; sent after the transaction; a failed email changes nothing and is logged without the address.
 - Withdrawing or restriction ends all memberships and requests. If the person was the creator, the longest-standing member becomes the creator and is told in the app; with nobody left the family closes.
 
-- [ ] **Step 1: Failing tests:** the approved five steps end to end; a wrong, old, replaced and ended link give identical answers, also in time taken within the test's tolerance; 20 previews a minute per address, then 429; the token is in no log line, audit row, error or `Location` header (search the captured logs); declined people cannot ask again with that link but can with a new one; removing someone replaces the link; approving someone who is no longer `ready` returns 409 and ends the request; every email body equals the fixed text.
-- [ ] **Step 2: Run, implement, run. Commit** `feat: create, join and leave families`.
+- [x] **Step 1: Failing tests:** the approved five steps end to end; a wrong, old, replaced and ended link give identical answers, also in time taken within the test's tolerance; 20 previews a minute per address, then 429; the token is in no log line, audit row, error or `Location` header (search the captured logs); declined people cannot ask again with that link but can with a new one; removing someone replaces the link; approving someone who is no longer `ready` returns 409 and ends the request; every email body equals the fixed text.
+- [x] **Step 2: Run, implement, run. Commit** `feat: create, join and leave families`.
 
 ### Task 9: How we are related, blocks and alerts
 
@@ -243,17 +243,17 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `POST blocks { userId }`, `GET blocks`, `DELETE blocks/:userId`. `POST families/preview` adds `someoneYouBlocked: boolean` for a signed-in person. After an approval, a member who blocked the new person gets the notice `blocked_person_joined`.
 - Alerts: recipients come from `connected_people()`. Relationship wording only when both types are each other's inverse, otherwise the `general_family` wording. The rules on blood relation from step 1 (never learnable by the other person) stay as they are.
 
-- [ ] **Step 1: Failing tests:** two members without an answer can alert each other and read "a family member"; "my mother" one-sided uses the general wording, confirmed uses the named one; a blocked person cannot be alerted, with the same answer as a stranger; compare every answer each person receives before and after a block: the blocked person's answers differ only by the missing person; unblocking restores.
-- [ ] **Step 2: Run, implement, run. Commit** `feat: relationships by agreement, blocking, and alerts within families`.
+- [x] **Step 1: Failing tests:** two members without an answer can alert each other and read "a family member"; "my mother" one-sided uses the general wording, confirmed uses the named one; a blocked person cannot be alerted, with the same answer as a stranger; compare every answer each person receives before and after a block: the blocked person's answers differ only by the missing person; unblocking restores.
+- [x] **Step 2: Run, implement, run. Commit** `feat: relationships by agreement, blocking, and alerts within families`.
 
 ### Task 10: Move old connections, remove one-to-one invites
 
 **Files:** migration `<timestamp>_connections_to_families`, `apps/api/tests/family-migration.test.ts`; delete the invite routes, service parts, functions, SDK methods, `apps/web/src/app/accept/**`; `apps/mobile/src/screens/FamilyScreen.tsx`
 
-- [ ] **Step 1: Failing migration tests** on old data of every kind: a two-way pair becomes one `proposed` family named "Family" with two `proposed` members, created by the invite's sender or, if unknown, the person of the older row; one-sided rows stay as notes; a pair with two relationship types becomes one family and keeps one answer each; open invites end; grants are unchanged and give nothing.
-- [ ] **Step 2: Agreeing:** a `proposed` member sees the family's name and the other's name only, as before, and "Agree" (with the `family_name_age` text) or "Decline". Ages appear, and the family opens, when both have agreed.
-- [ ] **Step 3: `/accept/<token>`** shows "This kind of invite has ended. Ask for a family link." The phone's Family screen says the same feature is on the website, with a button.
-- [ ] **Step 4: No leftovers:** a test fails if `FamilyInvite` is read anywhere but the migration. The table stays, empty of open invites, until a later release drops it. Commit `feat: one way to connect`.
+- [x] **Step 1: Failing migration tests** on old data of every kind: a two-way pair becomes one `proposed` family named "Family" with two `proposed` members, created by the invite's sender or, if unknown, the person of the older row; one-sided rows stay as notes; a pair with two relationship types becomes one family and keeps one answer each; open invites end; grants are unchanged and give nothing.
+- [x] **Step 2: Agreeing:** a `proposed` member sees the family's name and the other's name only, as before, and "Agree" (with the `family_name_age` text) or "Decline". Ages appear, and the family opens, when both have agreed.
+- [x] **Step 3: `/accept/<token>`** shows "This kind of invite has ended. Ask for a family link." The phone's Family screen says the same feature is on the website, with a button.
+- [x] **Step 4: No leftovers:** a test fails if `FamilyInvite` is read anywhere but the migration. The table stays, empty of open invites, until a later release drops it. Commit `feat: one way to connect`.
 
 ### Task 11: Family pages, scanning and the family step
 
@@ -268,10 +268,10 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `readJoinLink(text: string): string | null` accepts only this site's own origin, path `/join` and a well-formed token.
 - `<ScanCode onLink>` asks for the camera after a tap, decodes in the page, and stops the camera when it closes, finds a code or the page is hidden. The paste field is always there.
 
-- [ ] **Step 1: Failing browser tests:** create, show the QR code, and join from another browser that has no account: preview, sign-up with a reload in between, back at the Family step, agree, wait; the creator approves; both see name and age, and nothing else. The same by scanning, with Chromium's fake camera playing a drawn code. A code from another site is refused by name of the problem. Camera refused: the paste field works. The token appears in no request address (record all requests of the context). Leave, remove, hand over, close, block, each with its confirmation. "Not now" leads on.
-- [ ] **Step 2: Run, implement, run.** The Family page shows families, requests, alerts and inbox; a family's page shows people, "How are you related?", the link and QR code for the creator, and Leave. Home shows "Someone asked to join" and the other notices.
-- [ ] **Step 3: Wording test:** no family text contains a promise about seeing records; the block text states both limits of section 6.3.
-- [ ] **Step 4: Run with `FAMILY_ENABLED=0`:** no tab, no step, `/join` says that families are not available. Commit `feat: create and join families by link or code`.
+- [x] **Step 1: Failing browser tests:** create, show the QR code, and join from another browser that has no account: preview, sign-up with a reload in between, back at the Family step, agree, wait; the creator approves; both see name and age, and nothing else. The same by scanning, with Chromium's fake camera playing a drawn code. A code from another site is refused by name of the problem. Camera refused: the paste field works. The token appears in no request address (record all requests of the context). Leave, remove, hand over, close, block, each with its confirmation. "Not now" leads on.
+- [x] **Step 2: Run, implement, run.** The Family page shows families, requests, alerts and inbox; a family's page shows people, "How are you related?", the link and QR code for the creator, and Leave. Home shows "Someone asked to join" and the other notices.
+- [x] **Step 3: Wording test:** no family text contains a promise about seeing records; the block text states both limits of section 6.3.
+- [x] **Step 4: Run with `FAMILY_ENABLED=0`:** no tab, no step, `/join` says that families are not available. Commit `feat: create and join families by link or code`.
 
 **Part 2b gate:** merge, all checks, browser tests, a security review of the whole part, pull request updated. The owner can create a family and join it from a phone.
 

@@ -14,7 +14,13 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 
 ## Family features
 
-`FAMILY_ENABLED` is read when the server starts, and is on unless it is 0. Pages for families go in `src/app/(app)/(gated)`, whose layout sends everyone home when it is off. Add their addresses to `FAMILY_PAGES` in `src/lib/family.ts` too, or the server answers 200 before the browser goes home. Elsewhere use `useSession().familyEnabled`. `src/lib/api-proxy.ts` then does not forward `/family` and `/families/proposed` either.
+`FAMILY_ENABLED` is read when the server starts, and is on unless it is 0. Pages for families go in `src/app/(app)/(gated)`, whose layout sends everyone home when it is off. Add their addresses to `FAMILY_PAGES` in `src/lib/family.ts` too, or the server answers 200 before the browser goes home. Elsewhere use `useSession().familyEnabled`. `src/lib/api-proxy.ts` then forwards no route for families, blocks or notices either. While it is on, it forwards only those that are listed there, one by one.
+
+- **Links.** A link to join is `/join#…`. What comes after the `#` is a secret: whoever has it can ask to join. `src/lib/join-link.ts` takes it out of the address and the history at once and keeps it in this tab's storage until it is used, skipped, someone signs out in any tab, or another person signs in. Never put it in an address, a title, a log or a request's header.
+- **Pages.** `/join` and `/setup/family`, the fourth and last step of "Your account", are outside `(app)`: the first one works without an account, and only these two may use the camera (`next.config.mjs`). A browser keeps that rule from the page that it loaded, so go to and from them with `NewPageLink` or `location.assign`.
+- **Scanning.** `src/lib/scan-code.tsx` reads the camera's pictures in the page, with `jsqr`, which loads only when someone scans. Browser tests let Chromium play a drawn code as its camera (`e2e/scan.spec.ts`). Safari on a phone has to be tried by hand.
+- **Names.** One from before the rule on hidden characters could turn the text around it. `src/lib/names.ts` cleans the names in every answer about families, and keeps a name that is written from the right apart from the sentence. Give a field for a new name `isName` in `findProblem`.
+- **Blocks.** Say only what is true: a warning that is missing tells nothing. The limits are in `packages/copy/src/legal.ts`, and `src/lib/block.tsx` shows them before a block.
 
 ## Testers
 

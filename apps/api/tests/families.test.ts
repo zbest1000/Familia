@@ -147,6 +147,7 @@ it("lets people create a family, share its link, ask, approve, and see name and 
       creatorFirstName: "Ada",
       openRequests: 0,
       offerId: null,
+      offeredToUserId: null,
     },
   ]);
 
@@ -186,6 +187,7 @@ it("lets people create a family, share its link, ask, approve, and see name and 
       creatorFirstName: "Ada",
       openRequests: null,
       offerId: null,
+      offeredToUserId: null,
     },
   ]);
   expect((await preview(token).expect(200)).body.members).toBe(2);
@@ -330,6 +332,7 @@ it("limits every route that writes, before anything else happens", async () => {
     ["delete", `/families/${id}/me`, 30],
     ["delete", `/families/${id}/people/${id}`, 30],
     ["post", `/families/handovers/${id}`, 30],
+    ["delete", `/families/${id}/handover`, 30],
     ["delete", `/families/${id}`, 30],
     ["post", `/notices/${id}/seen`, 30],
   ] as const) {
@@ -825,6 +828,7 @@ it("answers about a family that is not yours as about one that does not exist", 
     ["post", `/families/${family}/requests/${requestId}`, { approve: true }],
     ["delete", `/families/${family}/people/${ada.userId}`],
     ["post", `/families/${family}/handover`, { userId: ada.userId }],
+    ["delete", `/families/${family}/handover`],
     ["delete", `/families/${family}`],
   ];
   const forMember = (family: string): [Method, string, object?][] => [

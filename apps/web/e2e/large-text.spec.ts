@@ -7,6 +7,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { ask, makeFamily } from "./families";
 import { APP, PAGES } from "./pages";
 import {
   agree,
@@ -21,6 +22,7 @@ import {
   fromPage,
   signIn,
   settled,
+  skipFamily,
   signUp,
   signUpOnPages,
   startSetup,
@@ -83,7 +85,6 @@ for (const width of [375, 320]) {
 
 /** Every form and dialog in the source. The test below opens each of them. */
 const FORMS = {
-  "app/(app)/(gated)/family/page.tsx": 1,
   "app/(app)/checkin/page.tsx": 1,
   "app/(app)/me/security/page.tsx": 1,
   "app/(app)/me/profile/page.tsx": 1,
@@ -91,14 +92,20 @@ const FORMS = {
   "app/(auth)/signin/page.tsx": 2,
   "app/(auth)/signup/page.tsx": 2,
   "lib/account-closed.tsx": 1,
+  "lib/alert-form.tsx": 1,
   "lib/agree-form.tsx": 1,
+  "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
+  "lib/family-link.tsx": 1,
+  "lib/family-person.tsx": 1,
   "lib/fresh-auth.tsx": 2,
   "lib/health/relatives.tsx": 1,
   "lib/health/screen-form.tsx": 1,
+  "lib/join-family.tsx": 1,
   "lib/records/record-form.tsx": 1,
   "lib/records/record-page.tsx": 1,
+  "lib/scan-code.tsx": 1,
   "lib/session.tsx": 1,
 };
 
@@ -147,6 +154,12 @@ for (const width of [375, 320]) {
     await expect(alert).toHaveCount(2);
     await check("the agreements, with both missing");
     await agree(page);
+    await expect(page.getByRole("heading", { name: "Your family" })).toBeVisible();
+    await check("the step about a family");
+    await button("Join a family").click();
+    await check("joining a family, at sign-up");
+    await button("Back to the choices").click();
+    await skipFamily(page);
     await finishLater(page);
     await expect(page.getByRole("heading", { name: "Hello, Maximiliana" })).toBeVisible();
     await signUpAgain(page, email);
@@ -331,16 +344,72 @@ for (const width of [375, 320]) {
       await each.goto("/family");
       await expect(each.getByRole("button", { name: /^Decline/ })).toBeVisible();
       await check("an old connection", each);
+      await settled(each);
       await each.getByRole("button", { name: /^Agree/ }).click();
       await expect(each.getByRole("status")).toBeVisible();
       await check("agreed", each);
     }
-    await button(/alert/i).first().click();
-    await page.locator("[id^=kind-]").selectOption({ index: 1 });
-    await page.locator("[id^=topic-]").fill("x".repeat(301));
-    await page.locator("form button[type=submit]").first().click();
+    await button("Send an alert").click();
+    await page.locator("#alert-kind").selectOption({ index: 1 });
+    await button("Send").click();
+    await expect(alert).toBeVisible();
+    await check("an alert to nobody");
+    await page.locator("#alert-to input").check();
+    await page.locator("#alert-topic").fill("x".repeat(301));
+    await button("Send").click();
     await expect(alert).toBeVisible();
     await check("an alert, with a mistake");
+    await settled(page);
+    await button(/^Delete: /).click();
+    await check("the question before deleting a note");
+
+    // A family with a long name, from both sides.
+    await page.goto("/family/new");
+    await settled(page);
+    await button("Create the family").click();
+    await expect(alert).toBeVisible();
+    await check("a new family, without a name");
+    await page.getByLabel("Name of the family").fill("Wolfeschlegelsteinhausenbergerdorff");
+    await settled(page);
+    await button("Create the family").click();
+    await expect(alert).toBeVisible();
+    await check("a new family, with the agreement missing");
+    await page.goto("/family");
+    const family = await makeFamily(page, "Wolfeschlegelsteinhausenbergerdorff 1985");
+    await ask(other, family);
+    await page.goto("/home");
+    await expect(page.getByText(/^Someone asked to join/)).toBeVisible();
+    await check("home, with something new");
+    await page.goto(`/family/${family.id}`);
+    await expect(page.getByText("Asking to join")).toBeVisible();
+    await check("a family's page, with a request");
+    await settled(page);
+    await button(/^Approve: /).click();
+    await expect(page.getByRole("status")).toBeVisible();
+    await button("Show the code large").click();
+    await check("the code, large");
+    await page.keyboard.press("Escape");
+    await button(/^More about /).click();
+    await button(/^What is .* to you\?$/).click();
+    await check("how they are related");
+    await button("Cancel").click();
+    await settled(page);
+    await button(/^Block /).click();
+    await page.getByText("What a block can't hide").click();
+    await check("the question before blocking");
+    await other.goto(family.url);
+    await settled(other);
+    await button("Ask to join", other).click();
+    await expect(other.getByRole("main").getByRole("alert")).toBeVisible();
+    await check("asking to join, with a mistake", other);
+    await other.goto("/join");
+    await settled(other);
+    await button("Not now", other).click();
+    await expect(other).toHaveURL(`${WEB}/family`);
+    await other.goto("/join");
+    await button("Open the link", other).click();
+    await expect(other.getByRole("main").getByRole("alert")).toBeVisible();
+    await check("joining a family, with a mistake", other);
 
     // The second step, and the dialog that asks whether it is them.
     await page.goto("/me/security");

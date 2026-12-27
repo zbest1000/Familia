@@ -331,7 +331,7 @@ test("no page skips a level of headings", async ({ page }) => {
 test("Family leads to the alerts that relatives sent", async ({ page }) => {
   await signUp(page, "finds-inbox@example.com");
   await place(page, "Family").click();
-  await page.getByRole("link", { name: "Your inbox: alerts from your family" }).click();
+  await page.getByRole("link", { name: "Alerts that people sent you" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeFocused();
   await expect(place(page, "Family")).toHaveAttribute("aria-current", "true");
 });

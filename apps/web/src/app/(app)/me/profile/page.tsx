@@ -137,12 +137,15 @@ function Profile({ user }: { user: Ready }) {
         value: form.firstName,
         limit: TEXT_LIMITS.personName,
         needed: t("en", "signup.noName"),
+        // One from before the rule can stay as it is.
+        isName: changed.firstName !== undefined,
       },
       {
         id: "lastName",
         label: t("en", "signup.lastName"),
         value: form.lastName,
         limit: TEXT_LIMITS.personName,
+        isName: changed.lastName !== undefined,
       },
     ]);
     if (names) return names;

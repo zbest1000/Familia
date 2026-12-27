@@ -119,6 +119,8 @@ describe("a push message about an alert", () => {
   afterEach(async () => {
     await owner.consentRecord.updateMany({ data: { withdrawnAt: null } });
     await owner.user.updateMany({ data: { restrictedReason: null } });
+    // The limit on alerts is not what is tested here.
+    await owner.alert.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
   });
 
   const send = (recipientUserIds: string[]) =>
@@ -280,14 +282,9 @@ describe("the words of an alert", () => {
     expect(await message(one, two)).toMatch(/^A family member shared/);
     await rename(one, " Ada ", " ");
     expect(await message(one, two)).toMatch(/^Ada shared/);
-    expect(await message(one, two, { disclosureMode: "partial" })).toMatch(/^A family member /);
-  });
-
-  it("call the sender what they are to the recipient, not the other way round", async () => {
-    const [one, two] = await pair("direction", ["parent", "child"]);
-    const more = { type: "emergency", disclosureMode: "relationship_only" };
-    expect(await message(one, two, more)).toMatch(/^Your child /);
-    expect(await message(two, one, more)).toMatch(/^Your parent /);
+    // From before names could not have such characters. It must not turn the rest around.
+    await rename(one, "Mom\u202E moc", "Ann\u200Ba\nLee");
+    expect(await message(one, two)).toMatch(/^Mom moc Anna Lee shared/);
   });
 
   it("do not stop someone whose name is also a medical word", async () => {
@@ -341,25 +338,6 @@ describe("the words of an alert", () => {
     },
   );
 
-  it.each(["anonymous", "partial"])("of an alert sent as '%s' fit any relative", async (mode) => {
-    const words = new Set<string>();
-    for (const [i, types] of (
-      [
-        ["spouse", "spouse"],
-        ["child", "parent"],
-        ["caregiver", "care_recipient"],
-        ["cousin", "cousin"],
-      ] as [string, string][]
-    ).entries()) {
-      const [one, two] = await pair(`${mode}-${i}`, types, [true, true]);
-      words.add(await message(one, two, { ...hereditary, disclosureMode: mode }));
-      words.add(await message(one, two, { disclosureMode: mode }));
-    }
-    expect([...words]).toEqual([
-      "A family member shared a health update they'd like you to know about.",
-    ]);
-  });
-
   it("need a topic that says something", async () => {
     const [one, two] = await pair("blank-topic", ["cousin", "cousin"]);
     expect((await send(one, two, { topic: "  " })).status).toBe(400);
@@ -382,26 +360,9 @@ describe("the words of an alert", () => {
     expect(answers[0]).toEqual(answers[1]);
     expect((await as(two, "get", "/family/alerts/inbox").expect(200)).body).toEqual([]);
   });
-
-  it("can't promise to hide a name that the topic gives away", async () => {
-    const [one, two] = await pair("named-topic", ["cousin", "cousin"]);
-    await rename(one, "Quillon", "Ray");
-    for (const disclosureMode of ["anonymous", "partial", "relationship_only"]) {
-      for (const topic of ["quillon's surgery", "Surgery (RAY)"]) {
-        const refused = await send(one, two, { topic, disclosureMode });
-        expect(refused.status).toBe(400);
-        expect(refused.body.message).toBe(
-          "The topic has your name in it. Take it out, or send the alert with your name.",
-        );
-      }
-      expect((await send(one, two, { topic: "X-ray", disclosureMode })).status).toBe(400);
-      expect((await send(one, two, { topic: "Array", disclosureMode })).status).toBe(201);
-    }
-    expect((await send(one, two, { topic: "Quillon's surgery" })).status).toBe(201);
-  });
 });
 
-describe("an anonymous alert", () => {
+describe("an anonymous alert, from when there were some", () => {
   let spouse: TestUser;
   let alertId: string;
   /** Anything that gives the sender away. */
@@ -420,20 +381,25 @@ describe("an anonymous alert", () => {
       ],
     });
     await shareFamily(owner, userId, spouse.userId);
-    const add = vi
-      .spyOn(app.get<Queue>(NOTIFIER_QUEUE_TOKEN, { strict: false }), "add")
-      .mockResolvedValue({} as never);
-    add.mockClear();
     const sent = await as(anonymous, "post", "/family/alerts")
       .send({
         type: "general_health_update",
         topic: "Checkup",
         personalNote: "Quillon here",
         recipientUserIds: [spouse.userId],
-        disclosureMode: "anonymous",
       })
       .expect(201);
     alertId = sent.body.id;
+    // Nobody can send one any more, so this makes it what it would have been.
+    await owner.alert.update({ where: { id: alertId }, data: { disclosureMode: "anonymous" } });
+    await owner.alertRecipient.updateMany({
+      where: { alertId },
+      data: {
+        relationshipClass: "general_family",
+        messageVariantKey: "alert.generalFamily",
+        renderedMessage: "A family member shared a health update they'd like you to know about.",
+      },
+    });
     // The identity is kept for the record.
     const stored = await owner.auditEntry.findFirstOrThrow({
       where: { subjectId: alertId, targetUserId: spouse.userId },
@@ -444,10 +410,6 @@ describe("an anonymous alert", () => {
       where: { subjectId: alertId },
       data: { clientIp: "203.0.113.7" },
     });
-
-    // The push message.
-    expect(add).toHaveBeenCalledOnce();
-    expect(JSON.stringify(add.mock.calls)).not.toMatch(secrets);
   });
 
   it("does not tell the recipient who sent it through the API", async () => {

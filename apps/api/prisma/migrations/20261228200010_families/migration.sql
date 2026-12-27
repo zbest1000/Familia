@@ -25,6 +25,13 @@ CREATE TABLE "FamilyMember" (
   "joinedAt" TIMESTAMP(3),
   "pastPeriods" tsmultirange NOT NULL DEFAULT '{}'::tsmultirange,
   "endedAt" TIMESTAMP(3),
+  -- What they were called when they left. The others see this and never a later name, so that
+  -- nobody can follow someone who has gone. See app.forget_names_of_former_members().
+  "leftFirstName" TEXT,
+  "leftLastName" TEXT,
+  -- From the form that they made this family with, so that sending it again makes no other.
+  -- Here and not in "Family", as it stays theirs when someone else takes over.
+  "draftId" UUID,
 
   CONSTRAINT "FamilyMember_pkey" PRIMARY KEY ("id")
 );
@@ -86,6 +93,7 @@ CREATE TABLE "Notice" (
 CREATE INDEX "Family_creatorUserId_idx" ON "Family"("creatorUserId");
 CREATE INDEX "FamilyMember_userId_state_idx" ON "FamilyMember"("userId", "state");
 CREATE UNIQUE INDEX "FamilyMember_familyId_userId_key" ON "FamilyMember"("familyId", "userId");
+CREATE UNIQUE INDEX "FamilyMember_userId_draftId_key" ON "FamilyMember"("userId", "draftId");
 CREATE UNIQUE INDEX "FamilyLink_tokenHash_key" ON "FamilyLink"("tokenHash");
 CREATE INDEX "FamilyLink_familyId_idx" ON "FamilyLink"("familyId");
 CREATE UNIQUE INDEX "FamilyJoinRequest_familyId_userId_key" ON "FamilyJoinRequest"("familyId", "userId");
@@ -135,7 +143,7 @@ ALTER TABLE "PersonBlock" ADD CONSTRAINT "PersonBlock_two_people_check"
   CHECK ("blockerId" <> "blockedId");
 ALTER TABLE "Notice" ADD CONSTRAINT "Notice_kind_check" CHECK ("kind" IN (
   'request_waiting', 'joined', 'not_accepted', 'now_creator', 'handover_offered',
-  'blocked_person_joined', 'blocked_person_creator', 'family_closed'
+  'handover_declined', 'blocked_person_joined', 'blocked_person_creator', 'family_closed'
 ));
 
 -- ─── Direct access ────────────────────────────────────────────────────
@@ -280,9 +288,9 @@ AS $$
   END;
 $$;
 
--- A family's name as it is saved, without spaces around it. NULL if it does not fit, or
--- if nobody could see it. The same as canBeSeen() in @familia/domain, after trim(): both
--- lists are of Unicode characters that show nothing.
+-- A family's name as it is saved, without spaces around it. NULL if it does not fit, if
+-- nobody could see it, or if it has something hidden in it. After trim(), the same as
+-- canBeSeen() and hasHiddenCharacters() in @familia/domain, which explains the second one.
 CREATE FUNCTION app.family_name(name text) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
 AS $$
@@ -296,6 +304,25 @@ AS $$
     '[^\u0001-\u0020\u007F-\u00A0\u00AD\u034F\u061C\u115F\u1160\u1680\u17B4\u17B5\u180B-\u180F'
     '\u2000-\u200F\u2028-\u202F\u205F-\u206F\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8'
     '\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]'
+  ) AND trimmed !~ (
+    -- Line breaks, control and direction characters, and others that nobody can see
+    '[\u0001-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F'
+    '\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF0-\uFFFB\U0001BCA0-\U0001BCA3'
+    '\U0001D173-\U0001D17A\U000E0000-\U000E001F\U000E0080-\U000E00FF\U000E01F0-\U000E0FFF]'
+    -- Zero-width non-joiner and joiner, unless after a letter of a script that needs them
+    '|(?<![\u0600-\u0DFF\u1000-\u109F\u1780-\u18AF\u1900-\u1C7F\u1CC0-\u1CFF\uA800-\uAAFF'
+    '\uABC0-\uABFF\uFB50-\uFDFF\uFE70-\uFEFE\U00010A00-\U00011FFF\U0001E900-\U0001E95F])\u200C'
+    '|(?<![\u0600-\u0DFF\u1000-\u109F\u1780-\u18AF\u1900-\u1C7F\u1CC0-\u1CFF\uA800-\uAAFF'
+    '\uABC0-\uABFF\uFB50-\uFDFF\uFE70-\uFEFE\U00010A00-\U00011FFF\U0001E900-\U0001E95F'
+    '\u2190-\u2BFF\uFE0F\U0001F000-\U0001FAFF])\u200D'
+    -- or between two emoji
+    '|(?<=[\u2190-\u2BFF\uFE0F\U0001F000-\U0001FAFF])\u200D(?![\u2190-\u2BFF\U0001F000-\U0001FAFF])'
+    -- What changes how the character before it looks, unless that has another look
+    '|(?<![#*0-9\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299'
+    '\U0001F000-\U0001FAFF])[\uFE0E\uFE0F]'
+    '|(?<![\u3400-\u9FFF\uF900-\uFAFF\U00020000-\U0003FFFF])[\uFE00-\uFE0D\U000E0100-\U000E01EF]'
+    '|(?<![\u1820-\u18AA])[\u180B-\u180D\u180F]'
+    '|(?<![\U0001F3F4\U000E0020-\U000E007E])[\U000E0020-\U000E007F]'
   );
 $$;
 
@@ -357,25 +384,65 @@ AS $$
     AND app.is_family_member(family_id, b."blockerId");
 $$;
 
--- Ends a person's place in a family that is locked, and what they still had open there.
+-- Whether this person has blocked someone who is in the family, to warn them before they ask
+-- to join and when they are let in. It says nothing about people who blocked them. False for a
+-- member. For someone who has just been let in, ask before the row that says so is written.
+CREATE FUNCTION app.blocked_someone_in(family_id text, person text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT app.is_family_member(family_id, person) AND EXISTS (
+    SELECT 1 FROM public."PersonBlock" b
+    WHERE b."blockerId" = person AND app.is_family_member(family_id, b."blockedId")
+  );
+$$;
+
+-- Ends a person's place in a family that is locked, and what they still had open there. It
+-- keeps the name that they have at this moment, for the others to see.
 -- clock_timestamp(), here and on joining, is the time now, not when the transaction
 -- started. So of two people who took turns, one never seems to have met the other.
 CREATE FUNCTION app.end_membership(family_id text, person text) RETURNS void
 LANGUAGE sql SET search_path = pg_catalog, pg_temp
 AS $$
-  UPDATE public."FamilyMember"
-  SET state = 'ended', "endedAt" = timezone('UTC', clock_timestamp())
-  WHERE "familyId" = family_id AND "userId" = person AND state <> 'ended';
+  UPDATE public."FamilyMember" m
+  SET state = 'ended', "endedAt" = timezone('UTC', clock_timestamp()),
+    -- Someone who was only proposed was never seen there.
+    "leftFirstName" = CASE WHEN m."joinedAt" IS NOT NULL THEN u."firstName" END,
+    "leftLastName" = CASE WHEN m."joinedAt" IS NOT NULL THEN u."lastName" END
+  FROM public."User" u
+  WHERE m."familyId" = family_id AND m."userId" = person AND m.state <> 'ended'
+    AND u.id = person;
   UPDATE public."FamilyHandover" SET state = 'ended'
   WHERE "familyId" = family_id AND "toUserId" = person AND state = 'offered';
 $$;
 
--- Closes a family that is locked, for everyone who is still in it.
+-- For the API's regular sweep (apps/api/src/sweep): nobody sees that someone left after 30 days,
+-- and then the name that they had goes too. Returns how many it deleted. Several servers can do
+-- this at once: each skips the rows that someone else is using.
+CREATE FUNCTION app.forget_names_of_former_members(max_rows integer) RETURNS integer
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH old AS MATERIALIZED (
+    SELECT m.id FROM public."FamilyMember" m
+    WHERE m."leftFirstName" IS NOT NULL
+      AND m."endedAt" <= timezone('UTC', now()) - interval '30 days'
+    LIMIT max_rows
+    FOR UPDATE SKIP LOCKED
+  ), forgotten AS (
+    UPDATE public."FamilyMember" m SET "leftFirstName" = NULL, "leftLastName" = NULL
+    FROM old WHERE m.id = old.id RETURNING 1
+  )
+  SELECT count(*)::int FROM forgotten;
+$$;
+
+-- Closes a family that is locked, for everyone who is still in it. Nobody can see who was in
+-- it after that, so no name of someone who left stays.
 CREATE FUNCTION app.end_family(family_id text) RETURNS void
 LANGUAGE sql SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT app.end_membership(family_id, m."userId") FROM public."FamilyMember" m
   WHERE m."familyId" = family_id AND m.state <> 'ended';
+  UPDATE public."FamilyMember" SET "leftFirstName" = NULL, "leftLastName" = NULL
+  WHERE "familyId" = family_id AND "leftFirstName" IS NOT NULL;
   UPDATE public."FamilyLink" SET "endedAt" = timezone('UTC', now())
   WHERE "familyId" = family_id AND "endedAt" IS NULL;
   UPDATE public."FamilyJoinRequest" SET state = 'ended', "decidedAt" = timezone('UTC', now())
@@ -391,16 +458,43 @@ CREATE FUNCTION app.policy_version() RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
 AS $$ SELECT '2026-04-26' $$;
 
+-- Revokes every sharing grant between two people that is not already over. The caller holds the
+-- lock on the two. Each one gets an audit entry here, for both people, so the caller writes
+-- none. It has no actor, and always the same reason: another one would tell a person that they
+-- were blocked, or who left or was removed, and by whom.
+--
+-- Returns the grants, with the state each had.
+CREATE FUNCTION app.revoke_between(one text, other text) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH between_them AS (
+    SELECT id, state FROM public."ConsentGrant"
+    WHERE state NOT IN ('expired', 'revoked', 'superseded', 'declined')
+      AND ("grantorUserId", "recipientUserId") IN ((one, other), (other, one))
+    ORDER BY id FOR UPDATE
+  ), now_revoked AS (
+    UPDATE public."ConsentGrant" g
+    SET state = 'revoked', "updatedAt" = timezone('UTC', now())
+    FROM between_them
+    WHERE g.id = between_them.id
+    RETURNING g.id, between_them.state
+  ), written AS (
+    INSERT INTO public."AuditEntry" (
+      "eventId", "eventType", "subjectId", "targetUserId", "fromState", "toState", metadata,
+      "policyVersion", "requestSource", "createdAt"
+    )
+    SELECT gen_random_uuid()::text, 'consent.revoked', id, person, state, 'revoked',
+      '{"reason": "no_shared_family"}', app.policy_version(), 'api', timezone('UTC', now())
+    FROM now_revoked CROSS JOIN unnest(ARRAY[one, other]) person
+  )
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'state', state)), '[]') FROM now_revoked;
+$$;
+
 -- After people have left: for each of them and each of the others who now share no family,
--- deletes what the two said about each other, and revokes every grant between them that is
--- not already over.
+-- deletes what the two said about each other, and revokes the grants between them.
 --
 -- Two people can end their last two families at the same moment. Neither sees yet what the
 -- other did, but the one who gets the lock on the pair last does, and cleans up.
---
--- Each revoked grant gets an audit entry here, for both people, so the caller writes none.
--- It has no actor: for a grant between two others that would tell them who left or was
--- removed, and by whom.
 --
 -- Returns the revoked grants that I gave or received, with the state each had. Those
 -- between two others are not mine to know about.
@@ -430,29 +524,7 @@ BEGIN
     DELETE FROM public."FamilyRelationship"
     WHERE ("userId", "relatedUserId") IN ((pair.one, pair.other), (pair.other, pair.one));
 
-    WITH between_them AS (
-      SELECT id, state FROM public."ConsentGrant"
-      WHERE state NOT IN ('expired', 'revoked', 'superseded', 'declined')
-        AND ("grantorUserId", "recipientUserId")
-          IN ((pair.one, pair.other), (pair.other, pair.one))
-      ORDER BY id FOR UPDATE
-    ), now_revoked AS (
-      UPDATE public."ConsentGrant" g
-      SET state = 'revoked', "updatedAt" = timezone('UTC', now())
-      FROM between_them
-      WHERE g.id = between_them.id
-      RETURNING g.id, between_them.state
-    ), written AS (
-      INSERT INTO public."AuditEntry" (
-        "eventId", "eventType", "subjectId", "targetUserId", "fromState", "toState", metadata,
-        "policyVersion", "requestSource", "createdAt"
-      )
-      SELECT gen_random_uuid()::text, 'consent.revoked', id, person, state, 'revoked',
-        '{"reason": "no_shared_family"}', app.policy_version(), 'api', timezone('UTC', now())
-      FROM now_revoked CROSS JOIN unnest(ARRAY[pair.one, pair.other]) person
-    )
-    SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'state', state)), '[]') INTO ended
-    FROM now_revoked;
+    ended := app.revoke_between(pair.one, pair.other);
     IF me IN (pair.one, pair.other) THEN
       revoked := revoked || ended;
     END IF;
@@ -471,9 +543,29 @@ $$;
 -- A family counts only while it is open, and a person in it only while they are a member. So
 -- a proposed family, or a proposed member, shows nothing and connects nobody.
 
--- Returns the new family's ID, or NULL if the name does not fit, shows nothing, or I am in 10
--- families already.
-CREATE FUNCTION app.create_family(name text) RETURNS text
+-- The family that I made with this draft: its ID if I am still in it, and 'ended' if I am not,
+-- or it is closed. NULL if there is none. Two at the same moment take turns, and the second one
+-- finds what the first one made.
+CREATE FUNCTION app.family_of_draft(draft_id uuid) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  me text := app.current_user_id();
+BEGIN
+  IF me IS NULL THEN
+    RETURN NULL;
+  END IF;
+  PERFORM app.lock_person(me);
+  RETURN (
+    SELECT CASE WHEN app.is_family_member(m."familyId", me) THEN m."familyId" ELSE 'ended' END
+    FROM public."FamilyMember" m WHERE m."userId" = me AND m."draftId" = draft_id
+  );
+END;
+$$;
+
+-- Returns the new family's ID, or NULL if the name is refused by app.family_name(), or I am in
+-- 10 families already. With a draft, call app.family_of_draft() before this.
+CREATE FUNCTION app.create_family(name text, draft_id uuid DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
@@ -494,25 +586,32 @@ BEGIN
   utc_now := timezone('UTC', clock_timestamp());
   INSERT INTO public."Family" (id, name, "creatorUserId", state, "createdAt")
   VALUES (family_id, clean_name, me, 'open', utc_now);
-  INSERT INTO public."FamilyMember" (id, "familyId", "userId", state, "joinedAt")
-  VALUES (gen_random_uuid()::text, family_id, me, 'member', utc_now);
+  INSERT INTO public."FamilyMember" (id, "familyId", "userId", state, "joinedAt", "draftId")
+  VALUES (gen_random_uuid()::text, family_id, me, 'member', utc_now, draft_id);
   RETURN family_id;
 END;
 $$;
 
--- "openRequests" is NULL if I am not the creator.
+-- "openRequests" is NULL if I am not the creator. So is "offeredToUserId", which is whom I have
+-- asked to take over, until they answer or leave. It is the same whether or not one of us has
+-- blocked the other, as is what comes of a no: only then can nobody learn of a block from it.
 CREATE FUNCTION app.my_families()
 RETURNS TABLE (
   id text,
   name text,
   "isCreator" boolean,
   "creatorFirstName" text,
-  "openRequests" integer
+  "openRequests" integer,
+  "offeredToUserId" text
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT f.id, f.name, f."creatorUserId" = m."userId", creator."firstName",
-    CASE WHEN f."creatorUserId" = m."userId" THEN app.count_open_requests(f.id) END
+    CASE WHEN f."creatorUserId" = m."userId" THEN app.count_open_requests(f.id) END,
+    CASE WHEN f."creatorUserId" = m."userId" THEN (
+      SELECT h."toUserId" FROM public."FamilyHandover" h
+      WHERE h."familyId" = f.id AND h.state = 'offered'
+    ) END
   FROM public."FamilyMember" m
   JOIN public."Family" f ON f.id = m."familyId"
   JOIN public."User" creator ON creator.id = f."creatorUserId"
@@ -521,7 +620,8 @@ AS $$
 $$;
 
 -- The other people in a family of mine, without those that a block hides. Those who are no
--- longer in it stay for 30 days, without an age, for whoever was in it with them.
+-- longer in it stay for 30 days, without an age, for whoever was in it with them, and by the
+-- name that they had when they left.
 --
 -- The creator decides who is in the family, so a block does not hide the creator and a
 -- member from each other, only their ages.
@@ -536,7 +636,9 @@ RETURNS TABLE (
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT u.id, u."firstName", u."lastName",
+  SELECT u.id,
+    CASE them.state WHEN 'member' THEN u."firstName" ELSE them."leftFirstName" END,
+    CASE them.state WHEN 'member' THEN u."lastName" ELSE them."leftLastName" END,
     CASE WHEN them.state = 'member' AND NOT block.exists
       THEN app.age_in_years(u."dateOfBirth", u.timezone) END,
     them.state, them."joinedAt"
@@ -555,6 +657,7 @@ AS $$
       WHEN 'ended' THEN
         NOT block.exists AND them."joinedAt" IS NOT NULL AND them."endedAt" > mine."joinedAt"
           AND them."endedAt" > timezone('UTC', now()) - interval '30 days'
+          AND them."leftFirstName" IS NOT NULL
       ELSE false
     END
   ORDER BY them."joinedAt", u.id;
@@ -777,6 +880,7 @@ DECLARE
   request record;
   person text;
   utc_now timestamp;
+  must_warn boolean;
 BEGIN
   SELECT r."familyId", r."userId" INTO request FROM public."FamilyJoinRequest" r
   WHERE r.id = request_id AND r.state = 'waiting';
@@ -812,14 +916,20 @@ BEGIN
     RETURN 'full';
   END IF;
 
+  -- Now, as it depends on whether they have been in the family before.
+  must_warn := app.blocked_someone_in(request."familyId", person);
   INSERT INTO public."FamilyMember" AS m (id, "familyId", "userId", state, "joinedAt")
   VALUES (gen_random_uuid()::text, request."familyId", person, 'member', utc_now)
   ON CONFLICT ("familyId", "userId") DO UPDATE
   SET state = 'member', "joinedAt" = utc_now, "endedAt" = NULL,
-    "pastPeriods" = app.member_periods(m);
+    "pastPeriods" = app.member_periods(m), "leftFirstName" = NULL, "leftLastName" = NULL;
   UPDATE public."FamilyJoinRequest" SET state = 'approved', "decidedAt" = utc_now
   WHERE id = request_id;
   PERFORM app.add_notice(person, 'joined', request."familyId");
+  -- The person they blocked may have got in after they looked at the link, or been blocked since.
+  IF must_warn THEN
+    PERFORM app.add_notice(person, 'blocked_person_joined', request."familyId");
+  END IF;
   -- Not to me: the request told me.
   PERFORM app.warn_blockers(person, 'blocked_person_joined', request."familyId", me);
   RETURN 'approved';
@@ -998,6 +1108,10 @@ BEGIN
   END IF;
   UPDATE public."FamilyHandover" SET state = 'ended'
   WHERE "familyId" = family_id AND state = 'offered';
+  -- Otherwise a "no" from before, which I have not looked at, would seem to be about this one.
+  UPDATE public."Notice" SET "seenAt" = timezone('UTC', now())
+  WHERE "userId" = app.current_user_id() AND kind = 'handover_declined'
+    AND "familyId" = family_id AND "seenAt" IS NULL;
   INSERT INTO public."FamilyHandover" (id, "familyId", "toUserId", state, "createdAt")
   VALUES (gen_random_uuid()::text, family_id, to_user_id, 'offered', timezone('UTC', now()))
   ON CONFLICT ("familyId", "toUserId") DO UPDATE
@@ -1018,7 +1132,7 @@ AS $$
 $$;
 
 -- Answers an offer to me. True if it was still open. Accepting makes me the creator, and
--- the one before stays a member.
+-- the one before stays a member. The creator is told of a no.
 CREATE FUNCTION app.answer_offer(offer_id text, accept boolean) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -1039,6 +1153,9 @@ BEGIN
   IF accept THEN
     UPDATE public."Family" SET "creatorUserId" = me WHERE id = offer."familyId";
     PERFORM app.warn_blockers(me, 'blocked_person_creator', offer."familyId", NULL);
+  ELSE
+    PERFORM app.add_notice(f."creatorUserId", 'handover_declined', f.id)
+    FROM public."Family" f WHERE f.id = offer."familyId";
   END IF;
   RETURN true;
 END;
@@ -1112,8 +1229,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1 FROM app.working_link(token_hash) link
-    JOIN public."PersonBlock" b ON b."blockerId" = app.current_user_id()
-    WHERE app.is_family_member(link.family_id, b."blockedId")
+    WHERE app.blocked_someone_in(link.family_id, app.current_user_id())
   );
 $$;
 
@@ -1196,11 +1312,15 @@ REVOKE EXECUTE ON FUNCTION
   app.working_link(text),
   app.add_notice(text, text, text),
   app.warn_blockers(text, text, text, text),
+  app.blocked_someone_in(text, text),
   app.end_membership(text, text),
+  app.forget_names_of_former_members(integer),
   app.end_family(text),
   app.policy_version(),
+  app.revoke_between(text, text),
   app.end_connections(text[], text[]),
-  app.create_family(text),
+  app.family_of_draft(uuid),
+  app.create_family(text, uuid),
   app.my_families(),
   app.family_people(text),
   app.connected_people(),
@@ -1228,7 +1348,8 @@ REVOKE EXECUTE ON FUNCTION
   app.blocked_in(text)
 FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
-  app.create_family(text),
+  app.family_of_draft(uuid),
+  app.create_family(text, uuid),
   app.my_families(),
   app.family_people(text),
   app.connected_people(),
@@ -1257,3 +1378,4 @@ GRANT EXECUTE ON FUNCTION
 TO familia_app;
 -- A link can be opened before signing in.
 GRANT EXECUTE ON FUNCTION app.preview_family(text) TO familia_system;
+GRANT EXECUTE ON FUNCTION app.forget_names_of_former_members(integer) TO familia_system;

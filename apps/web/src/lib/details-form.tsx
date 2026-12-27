@@ -94,8 +94,9 @@ export function DetailsForm({
         value: firstName,
         limit,
         needed: t("en", "signup.noName"),
+        isName: true,
       },
-      { id: "lastName", label: t("en", "signup.lastName"), value: lastName, limit },
+      { id: "lastName", label: t("en", "signup.lastName"), value: lastName, limit, isName: true },
     ]);
     if (names) return names;
     const half = findHalfFilled(area);

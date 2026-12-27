@@ -113,7 +113,8 @@ type Between = "nothing" | "a block" | "Ben has left" | "Ben has just left";
  * Ada's family with Ben, Cem and Dia. Eve asks to join. Ben and Dia have said how they are
  * related, and have sent each other an alert. Cem has another family with both, and one with
  * only Ben. Ben leaves all three, or none. An old invite had connected each of the four with
- * Eve, and each has a private note about Sam.
+ * Eve, and each has a private note about Sam. Before there were families, Ben and Dia had shared
+ * something with each other.
  */
 async function world(between: Between) {
   const who = Object.fromEntries(
@@ -144,6 +145,18 @@ async function world(between: Between) {
     await alert(from, to).expect(201);
   }
 
+  for (const [from, to] of pairs) {
+    await owner.consentGrant.create({
+      data: {
+        grantorUserId: from.userId,
+        recipientUserId: to.userId,
+        preset: "test",
+        consentTermsVersion: "test",
+        state: "active",
+      },
+    });
+  }
+
   const sam = await person("Sam");
   for (const { userId } of [Ada, Ben, Cem, Dia]) {
     await proposeFamily(owner, Eve.userId, userId);
@@ -162,8 +175,13 @@ async function world(between: Between) {
     const days = between === "Ben has left" ? 60 : 0;
     await owner.familyMember.updateMany({
       where: { userId: Ben.userId, familyId: { in: [family, ...others] } },
-      data: { state: "ended", endedAt: new Date(Date.now() - days * DAY) },
+      data: {
+        state: "ended",
+        endedAt: new Date(Date.now() - days * DAY),
+        leftFirstName: days < 30 ? "Ben" : null,
+      },
     });
+    await owner.$queryRaw`SELECT app.revoke_between(${Ben.userId}, ${Dia.userId})`;
     const both = { in: [Ben.userId, Dia.userId] };
     await owner.familyRelationship.deleteMany({ where: { userId: both, relatedUserId: both } });
   }
@@ -251,7 +269,8 @@ const ROUTES: Record<string, Call> = {
   },
   "DELETE /families/proposed/:id": async ({ me, answers }) =>
     send(me, "delete", `/families/proposed/${answers["GET /families/proposed"][0].id}`),
-  "DELETE /family/grants/:id": call("delete", `/family/grants/${randomUUID()}`),
+  "DELETE /family/grants/:id": async ({ me, answers }) =>
+    send(me, "delete", `/family/grants/${answers["GET /family/grants"][0]?.id ?? randomUUID()}`),
   "POST /families": call("post", "/families", { name: "Second", accept: ACCEPT }),
   "POST /families/requests": async ({ me, world }) => {
     const token = await linkOf(world.who.Ada, world.family);
@@ -268,6 +287,14 @@ const ROUTES: Record<string, Call> = {
     // For the next one, which needs an offer.
     if (me !== world.who.Ada) await send(world.who.Ada, "post", path, { userId: me.userId });
     return send(me, "post", path, { userId: them.userId });
+  },
+  "DELETE /families/:id/handover": async ({ me, them, world }) => {
+    const path = `/families/${world.family}/handover`;
+    await send(me, "post", path, { userId: them.userId });
+    const taken = await send(me, "delete", path);
+    // For the next one, which needs an offer.
+    if (me !== world.who.Ada) await send(world.who.Ada, "post", path, { userId: me.userId });
+    return taken;
   },
   "POST /families/handovers/:id": async ({ me, world }) => {
     const { body } = await send(me, "get", "/families").expect(200);
@@ -349,6 +376,7 @@ describe("after Ben blocks Dia", () => {
         "GET /families/:id/people",
         "GET /families/people/:userId",
         "GET /family/relationships",
+        "GET /family/grants",
         "PUT /families/people/:userId/relationship",
         "PUT /families/people/:userId/mute",
         "POST /family/alerts",

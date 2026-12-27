@@ -46,7 +46,10 @@ export const NoticeKind = z.enum([
   "not_accepted", // to the person who asked
   "now_creator", // to the member who took over from a creator who left
   "handover_offered", // to the member who can take over
-  "blocked_person_joined", // to a member who blocked the person who joined
+  "handover_declined", // to the creator whose offer it was
+  // To a member who blocked the person who joined, and to someone who joins and has blocked
+  // a person who is in it. It doesn't say which of the two.
+  "blocked_person_joined",
   "blocked_person_creator", // to a member who blocked the person who is now the creator
   "family_closed", // to the members
 ]);

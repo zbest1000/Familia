@@ -388,6 +388,10 @@ $$;
 -- As before, and also for someone whom an old invite had connected me with: the two of us have
 -- a proposed family, or had one that never opened. Only those have members without "joinedAt".
 -- The block ends the proposed family, and keeps the name that I see there.
+--
+-- It also ends all sharing between us, for good and in both directions. The log says of it what
+-- it says when someone leaves, and there is nothing left to end, or to notice, when one of us
+-- leaves later.
 CREATE OR REPLACE FUNCTION app.block_person(user_id text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -416,15 +420,18 @@ BEGIN
   )
   SELECT me, user_id, seen."firstName", seen."lastName", timezone('UTC', now())
   FROM (SELECT) always LEFT JOIN (
-    SELECT p."firstName", p."lastName"
+    -- Today's name only while I can see it somewhere, or else the one that they left with.
+    SELECT p."firstName", p."lastName", p.state = 'member' AS today, p."joinedAt"
     FROM public."FamilyMember" mine CROSS JOIN LATERAL app.family_people(mine."familyId") p
     WHERE mine."userId" = me AND mine.state = 'member' AND p."userId" = block_person.user_id
     UNION ALL
-    SELECT u."firstName", u."lastName" FROM public."User" u
+    SELECT u."firstName", u."lastName", true, NULL FROM public."User" u
     WHERE u.id = block_person.user_id AND app.proposals_with(u.id) <> '{}'
+    ORDER BY today DESC, "joinedAt" DESC NULLS LAST
     LIMIT 1
   ) seen ON true
   ON CONFLICT DO NOTHING;
+  PERFORM app.revoke_between(me, user_id);
 
   -- Again, as one may have opened or ended while this waited.
   proposed := app.proposals_with(user_id);

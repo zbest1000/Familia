@@ -11,28 +11,43 @@ let channel: BroadcastChannel | null = null;
 
 const open = () => (typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(NAME));
 
+/** `signedOut`: someone chose to leave, unlike a session that ran out. */
+type News = "changed" | "signedOut";
+
+const listeners = new Set<(news: News) => void>();
+
 /** After signing in, up or out. This tab does not get the message itself. */
-export function tellOtherTabs(): void {
+export function tellOtherTabs(news: News = "changed"): void {
   const via = channel ?? open();
-  via?.postMessage("changed");
+  via?.postMessage(news);
   if (via !== channel) via?.close();
 }
 
-/** Calls `fn` when another tab signed someone in, up or out. One at a time. */
-export function onOtherTab(fn: () => void): () => void {
-  const listen = () => {
-    channel ??= open();
-    if (channel) channel.onmessage = fn;
+function listen(): void {
+  channel ??= open();
+  if (!channel) return;
+  channel.onmessage = ({ data }: MessageEvent<News>) => {
+    for (const fn of [...listeners]) fn(data);
   };
-  const stop = () => {
-    channel?.close();
-    channel = null;
-  };
-  listen();
-  // Browsers do not keep a page for the Back button while it has an open channel.
-  window.addEventListener("pagehide", stop);
-  window.addEventListener("pageshow", listen);
+}
+
+function stop(): void {
+  channel?.close();
+  channel = null;
+}
+
+/** Calls `fn` when another tab signed someone in, up or out. */
+export function onOtherTab(fn: (news: News) => void): () => void {
+  if (listeners.size === 0) {
+    listen();
+    // Browsers do not keep a page for the Back button while it has an open channel.
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", listen);
+  }
+  listeners.add(fn);
   return () => {
+    listeners.delete(fn);
+    if (listeners.size > 0) return;
     window.removeEventListener("pagehide", stop);
     window.removeEventListener("pageshow", listen);
     stop();

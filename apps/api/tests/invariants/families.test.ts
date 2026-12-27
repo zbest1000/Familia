@@ -10,6 +10,7 @@ import {
   activityOf,
   ageOn,
   canBeSeen,
+  hasHiddenCharacters,
   FAMILY_LIMITS,
   FamilyHandoverState,
   FamilyJoinRequestState,
@@ -96,6 +97,8 @@ const close = (me: string, id: string) => value<Grants>(me, sql`app.close_family
 const leaveAll = (me: string) => value<Grants>(me, sql`app.leave_all_families()`);
 const offer = (me: string, id: string, to: string) =>
   value<boolean>(me, sql`app.offer_family(${id}, ${to})`);
+/** Null if it is not my family, or else whether there was an offer. */
+const takeBack = (me: string, id: string) => value<boolean>(me, sql`app.take_back_offer(${id})`);
 const answer = (me: string, offerId: string, accept: boolean) =>
   value<boolean>(me, sql`app.answer_offer(${offerId}, ${accept})`);
 const block = (me: string, userId: string) => value<boolean>(me, sql`app.block_person(${userId})`);
@@ -481,6 +484,7 @@ describe("a refusal", () => {
     remove_member: (me: string, id: string, member: string) => removeMember(me, id, member),
     close_family: (me: string, id: string) => close(me, id),
     offer_family: (me: string, id: string, member: string) => offer(me, id, member),
+    take_back_offer: (me: string, id: string) => takeBack(me, id),
   };
 
   /** Every row of every family table. */
@@ -582,7 +586,14 @@ describe("creating a family", () => {
   it("makes me its creator and only member", async () => {
     const id = await createFamily(dia, "Dia's");
     expect(await myFamilies(dia)).toEqual([
-      { id, name: "Dia's", isCreator: true, creatorFirstName: `First ${dia}`, openRequests: 0 },
+      {
+        id,
+        name: "Dia's",
+        isCreator: true,
+        creatorFirstName: `First ${dia}`,
+        openRequests: 0,
+        offeredToUserId: null,
+      },
     ]);
     expect(await myFamilies(ben)).toMatchObject([
       { id: first.id, isCreator: false, creatorFirstName: `First ${ada}`, openRequests: null },
@@ -597,14 +608,22 @@ describe("creating a family", () => {
   });
 
   it("trims the name, and refuses one that nobody can see", async () => {
-    const id = await createFamily(dia, `\u3000 Dia's \u200B family\n\uFEFF${" ".repeat(60)}`);
-    expect(await myFamilies(dia)).toMatchObject([{ id, name: "Dia's \u200B family" }]);
-    for (const name of ["   ", "\u200B", " \u2060\uFE0F ", "\u3164", "\u{E0020}"]) {
+    const id = await createFamily(dia, `\u3000 Dia's family\n\uFEFF${" ".repeat(60)}`);
+    expect(await myFamilies(dia)).toMatchObject([{ id, name: "Dia's family" }]);
+    for (const name of [
+      "   ",
+      "\u200B",
+      " \u2060\uFE0F ",
+      "\u3164",
+      "\u{E0020}",
+      "a\nb",
+      "a\u202Eb",
+    ]) {
       expect(await createFamily(dia, name)).toBeNull();
     }
   });
 
-  it("agrees with the app on every character, whether it can be seen and is trimmed", async () => {
+  it("agrees with the app on every character, whether it is refused and is trimmed", async () => {
     const all = Array.from({ length: 0x10ffff }, (_, i) => i + 1).filter(
       (code) => code < 0xd800 || code > 0xdfff,
     );
@@ -615,10 +634,63 @@ describe("creating a family", () => {
         SELECT code FROM generate_series(1, 1114111) code
         WHERE code NOT BETWEEN 55296 AND 57343 AND ${test} ORDER BY code`;
     const hidden = await inDatabase(sql`app.family_name(chr(code)) IS NULL`);
-    expect(hidden.map((row) => row.code)).toEqual(unlike(canBeSeen));
+    expect(hidden.map((row) => row.code)).toEqual(
+      unlike((char) => canBeSeen(char) && !hasHiddenCharacters(char)),
+    );
     const trimmed = await inDatabase(sql`app.family_name(chr(code) || 'x' || chr(code)) = 'x'`);
     expect(trimmed.map((row) => row.code)).toEqual(unlike((char) => char.trim() !== ""));
-  }, 60_000);
+
+    // And next to others, on which the rule depends for some. Without the large blocks in which
+    // all characters are alike, as this asks for each of them many times.
+    const ranges = [
+      [1, 0x3500],
+      [0x9f00, 0xac10],
+      [0xd7a0, 0xd7ff],
+      [0xe000, 0xe010],
+      [0xf800, 0x12100],
+      [0x1b000, 0x1fc00],
+      [0x1fff0, 0x20010],
+      [0x3fff0, 0x40010],
+      [0xe0000, 0xe1010],
+    ] as const;
+    const some = all.filter((code) => ranges.some(([from, to]) => code >= from && code <= to));
+    const refusedOf = async (name: Prisma.Sql) => {
+      const rows = await owner.$queryRaw<{ code: number }[]>`
+        SELECT code FROM unnest(${some}::int[]) code
+        WHERE app.family_name(${name}) IS NULL ORDER BY code`;
+      return rows.map((row) => row.code);
+    };
+    const hiddenIn = (name: (char: string) => string) =>
+      some.filter((code) => hasHiddenCharacters(name(String.fromCodePoint(code))));
+    for (const [before, after] of [
+      ["a", "b"],
+      ["\u0645", "\u0646"], // Arabic
+      ["\u0915\u094D", "\u0937"], // Devanagari
+      ["\u{1F468}", "\u{1F469}"], // emoji
+      ["\u2764\uFE0F", "\u{1F525}"],
+      ["\u8FBB", "\u8FBB"], // Han
+      ["\u1820", "\u1820"], // Mongolian
+      ["\u{1F3F4}", "\u{E007F}"], // a flag
+    ] as const) {
+      expect(await refusedOf(sql`${before} || chr(code) || ${after}`)).toEqual(
+        hiddenIn((char) => before + char + after),
+      );
+    }
+    // Every character before and after those that depend on one.
+    for (const hidden of [
+      "\u200C",
+      "\u200D",
+      "\uFE0F",
+      "\uFE00",
+      "\u{E0100}",
+      "\u180B",
+      "\u{E0062}",
+    ]) {
+      expect(await refusedOf(sql`'a' || chr(code) || ${hidden} || chr(code) || 'a'`)).toEqual(
+        hiddenIn((char) => `a${char}${hidden}${char}a`),
+      );
+    }
+  }, 120_000);
 
   it("stops at 10 families", async () => {
     const { familiesPerPerson } = FAMILY_LIMITS;
@@ -1053,6 +1125,29 @@ describe("the creator", () => {
     expect(await close(ada, first.id)).toBeNull();
     expect(await leave(ada, first.id)).toEqual([]);
     expect(await creatorOf(first.id)).toBe(ben);
+  });
+
+  it("takes an offer back: it can't be accepted, and leaves nothing new to read", async () => {
+    await offer(ada, first.id, ben);
+    const id = await openOffer(first.id);
+    expect(await takeBack(ada, first.id)).toBe(true);
+    expect(await myOffers(ben)).toEqual([]);
+    expect(await answer(ben, id, true)).toBe(false);
+    expect(await answer(ben, id, false)).toBe(false);
+    expect(await creatorOf(first.id)).toBe(ada);
+    const left = await owner.notice.findMany({ where: { userId: ben, familyId: first.id } });
+    expect(left.filter(({ seenAt }) => !seenAt).map(({ kind }) => kind)).not.toContain(
+      "handover_offered",
+    );
+    // Again, it changes nothing.
+    const count = await owner.notice.count();
+    expect(await takeBack(ada, first.id)).toBe(false);
+    expect(await owner.notice.count()).toBe(count);
+    // They can be asked again, and hear of that.
+    expect(await offer(ada, first.id, ben)).toBe(true);
+    expect(await myOffers(ben)).toHaveLength(1);
+    const unseen = { userId: ben, kind: "handover_offered", seenAt: null };
+    expect(await owner.notice.count({ where: unseen })).toBe(1);
   });
 
   it("stays the creator after a no, or when the offer is not open any more", async () => {
@@ -2115,6 +2210,30 @@ describe("two things at the same moment", () => {
     TIMEOUT,
   );
 
+  it.each([true, false])(
+    "take an offer back while it is answered with %s: exactly one of the two counts",
+    async (accept) => {
+      await rounds(async (together) => {
+        const { id } = await newFamily(ada, ben);
+        await offer(ada, id, ben);
+        const offerId = await openOffer(id);
+        const [taken, answered] = await together(
+          () => takeBack(ada, id),
+          () => answer(ben, offerId, accept),
+        );
+        expect(answered).toBe(taken !== true);
+        // After a yes the family is not Ada's any more. After a no there was nothing left.
+        if (answered) expect(taken).toBe(accept ? null : false);
+        const isBens = answered === true && accept;
+        expect(await creatorOf(id)).toBe(isBens ? ben : ada);
+        const { state } = await owner.familyHandover.findUniqueOrThrow({ where: { id: offerId } });
+        expect(state).toBe(!answered ? "ended" : accept ? "accepted" : "declined");
+        await close(isBens ? ben : ada, id);
+      });
+    },
+    TIMEOUT,
+  );
+
   it(
     "agree at once: the second of the two opens the family",
     async () => {
@@ -2230,6 +2349,7 @@ describe("two things at the same moment", () => {
         withdrawC: ["c", withdraw],
         withdrawG: ["g", withdraw],
         offerC1: ["a", (w) => sql`app.offer_family(${w.one.id}, ${w.c})`],
+        takeBack1: ["a", (w) => sql`app.take_back_offer(${w.one.id})`],
         acceptB1: ["b", (w) => sql`app.answer_offer(${w.one.offer}, true)`],
         acceptC2: ["c", (w) => sql`app.answer_offer(${w.two.offer}, true)`],
         blockBC: ["b", block("c")],

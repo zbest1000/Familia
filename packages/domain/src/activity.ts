@@ -51,6 +51,7 @@ const BY_TYPE = {
   "family.member_removed": "familyMemberRemoved",
   "family.closed": "familyClosed",
   "family.handover_offered": "familyHandoverOffered",
+  "family.handover_taken_back": "familyHandoverTakenBack",
   "family.handover_accepted": "familyHandoverAccepted",
   "family.handover_declined": "familyHandoverDeclined",
   "family.relationship_changed": "familyRelationshipChanged",

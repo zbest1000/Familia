@@ -25,6 +25,7 @@ export const BLOCK_LIMITS = [
   "A missing warning can show that the other person blocked you first. A warning that comes or goes can show that they undid their block or blocked you again. To know who was first, we keep which of you blocked the other first, even after a block is undone.",
   "Someone who blocked you can learn from a family's link whether you're in that family.",
   "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. So the other person can notice that there was a block. If you still don't see them, they may have blocked you too.",
+  "Before there were families, two people could save a choice about sharing. It never let anyone see records. If you two still have one, a block ends it for good, also if you undo the block, and the other person can see that it ended, and when. If you have none, nothing ends.",
 ];
 
 /** For the page that a family link opens, if the person was in that family and gets no warning. */
@@ -34,6 +35,14 @@ export const WAS_MEMBER_NOTE =
 /** What withdrawing does, in the words of the text that people agree to. Shown before it. */
 export const WITHDRAWING =
   "Your health pages then close and we don't save anything new in them. We keep what is already there. You can agree again to open them, or write to support and ask us to delete it.";
+
+/** The same for families, as people who withdraw it also leave them. */
+export const WITHDRAWING_ENDS_FAMILIES =
+  "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.";
+
+/** What withdrawing the agreement about a name and age does. */
+export const WITHDRAWING_NAME_AND_AGE =
+  "You then leave all your families, and your requests to join end. The others see your current name for 30 days. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.";
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
@@ -62,7 +71,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "They ask whether a parent, sibling or child had breast, ovarian or colorectal cancer, and how old they were. These answers are about other people, so please don't write their names. We don't tell them, we don't connect it with anyone's account, and nobody in your families can see it.",
       "If you say that you have none, that you don't know, or that you'd rather not say, we keep that too, with the date. If you skip a question, we keep no answer to it. We only keep which questions we have shown you, so that you can go on later.",
       "You can change an answer or take it back in the app. We then don't keep what it was before. Our log says that your health answers were changed, and when, but not which one or what it said.",
-      "We use your records and your answers to show them to you. We use your conditions and medications to make a summary for your doctor when you ask for one. Nothing else that you enter or upload is in that summary yet.",
+      "We use your records and your answers to show them to you, and to make a summary for your doctor when you ask for one. You choose what goes into it. Your check-ins and documents are never in it.",
       "Some of what we keep, you can't see in the app yet: your check-ins, and the text from your documents.",
       "You can delete a condition, medication, allergy, vaccine or visit in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a check-in or a document yet.",
       "If you change a record that came from somewhere else, we also keep what it said before, and show it to you.",
@@ -70,9 +79,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "For signing in, we keep the devices you use, their internet addresses, and your second step if you turn it on. We keep a log of what was done with your data.",
       "We use this, your email address and your time zone to sign you in, to email you about your account and your families, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date.",
       "When someone asks us to email a code, we keep the email address and their internet address for about a day, even if they don't get an account. This lets us count wrong codes.",
-      "Your birth date and country tell us whether you can use the app, and your country which units are usual there. We use your sex at birth only to suggest which organs to tick in the health questions. We don't use your gender for anything yet. We only keep it and show it to you.",
+      "Your birth date and country tell us whether you can use the app, and your country which units are usual there.",
+      "We use your sex at birth only to suggest which organs to tick in the health questions, and in the summary for your doctor if you leave it in. We don't use your gender for anything yet. We only keep it and show it to you.",
       `You can withdraw this agreement in the app at any time. ${WITHDRAWING}`,
-      "Withdrawing it also ends your part in families: you leave all your families, and your requests to join end. A family that you manage passes to the member who has been there longest, or closes if nobody else is in it. Agreeing again doesn't bring any of this back.",
+      WITHDRAWING_ENDS_FAMILIES,
       "Before there were families, an invite could connect you with a relative. We keep who sent and accepted it, and what you both said about how you're related. The other person sees your name and can agree, as you can, to become a family of two. Until then, either of you can decline, or block the other.",
       "If one of you declines, blocks the other or withdraws, we delete what you said about each other, unless you share another family. We also delete it when you leave the last family that you share. We keep that the invite connected you.",
       "If only you said something about a person before there were families, or the two of you couldn't become a family, it stays as a private note, which you can delete. We keep which account it was about, but don't show that to anyone.",
@@ -80,14 +90,14 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "If you create a family or ask to join one, we first ask you separately about showing your name and age. We then keep the family's name, who is or was in it, its link, requests to join, offers to take over, and your notices about them. We keep all this after it ends, too.",
       "We email you when someone asks to join a family that you manage, and when you are let into one. The email doesn't say which family it is, or who it is about.",
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
-      "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send with your name.",
+      "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send, as it always has your name.",
       "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
       "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
       "A court can order us to hand over your data.",
     ],
   },
   family_name_age: {
-    version: "2026-12-27-2",
+    version: "2026-12-27-4",
     draft: true,
     asksAgain: true,
     title: "Your name and age in a family",
@@ -104,9 +114,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "You can also block a person if we asked the two of you to become a family. A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
       "Blocking can't hide everything:",
       ...BLOCK_LIMITS,
-      "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it. For 30 days, the others see your name and that you are no longer in the family, but not why. They see the same if you are removed.",
-      "After that, nobody in the family sees your name there any more. We still keep that you were in it.",
-      "You can withdraw this agreement in the app at any time. You then leave all your families, and your requests to join end. The others still see your name for 30 days. In a family that you manage, the member who has been there longest takes over. The same happens if you withdraw your agreement about your health data.",
+      "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it.",
+      "For 30 days, the others see that you are no longer in the family, but not why. They see the name you had when you left, and not a later one. They see the same if you are removed.",
+      "After that, nobody in the family sees your name there any more, and we delete the name that we had kept for that. We still keep that you were in it.",
+      `You can withdraw this agreement in the app at any time. ${WITHDRAWING_NAME_AND_AGE}`,
     ],
   },
 };
@@ -118,11 +129,13 @@ const EARLIER: Record<ConsentKind, Version[]> = {
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
     { version: "2026-12-27-2", asksAgain: true },
-    { version: "2026-12-27-3", asksAgain: false },
+    { version: "2026-12-27-3", asksAgain: true },
   ],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
+    { version: "2026-12-27-2", asksAgain: true },
+    { version: "2026-12-27-3", asksAgain: true },
   ],
 };
 

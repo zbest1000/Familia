@@ -13,6 +13,16 @@ ALTER TABLE "FamilyRelationship" ALTER COLUMN "type" DROP NOT NULL;
 -- The recipient had muted the sender, and never sees this alert.
 ALTER TABLE "AlertRecipient" ADD COLUMN "muted" BOOLEAN NOT NULL DEFAULT false;
 
+-- When the recipient read it, if there was a block by then. Only for them, never for the
+-- sender: see app.acknowledge_alert().
+ALTER TABLE "AlertRecipient" ADD COLUMN "readUnseenAt" TIMESTAMP(3);
+
+-- From the form, so that sending the same alert again does not send another.
+ALTER TABLE "Alert" ADD COLUMN "draftId" UUID;
+CREATE UNIQUE INDEX "Alert_senderUserId_draftId_key" ON "Alert"("senderUserId", "draftId");
+DROP INDEX "Alert_senderUserId_idx";
+CREATE INDEX "Alert_senderUserId_createdAt_idx" ON "Alert"("senderUserId", "createdAt");
+
 -- ─── Not for the app ──────────────────────────────────────────────────────
 
 -- What `person` says about `other`: always one row. People connected in the old way may have
@@ -241,6 +251,51 @@ AS $$
     CROSS JOIN LATERAL app.answer_about(p."userId", app.current_user_id()) theirs;
 $$;
 
+-- One alert of mine at a time, until the end of the transaction: otherwise several at the same
+-- moment would not count each other. Before any lock on two people. The same lock as for the
+-- number of families that I am in.
+CREATE FUNCTION app.lock_my_alerts() RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT app.lock_person(app.current_user_id()) $$;
+
+-- Whether I have to wait before I send an alert to these people: no row if not. "nextAt" is
+-- when I can send it. "userIds" are those who had as many from me as they may get. It is empty
+-- if I have sent too many in all, and then it does not help to leave someone out. The numbers
+-- are ALERT_LIMITS in @familia/domain, which says why.
+--
+-- It counts what I sent, whoever got it. So it is the same whether or not someone has muted
+-- me, and says nothing about a block.
+CREATE FUNCTION app.alert_limit(urgent boolean, recipients text[])
+RETURNS TABLE ("nextAt" timestamp(3), "userIds" text[])
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH mine AS (
+    SELECT a.id, a."createdAt" + interval '24 hours' AS over
+    FROM public."Alert" a
+    WHERE a."senderUserId" = app.current_user_id() AND (a.type = 'emergency') = urgent
+      AND a."createdAt" > timezone('UTC', now()) - interval '24 hours'
+  ), of_all AS (
+    -- The one that has to be over, counted from the newest.
+    SELECT over FROM mine ORDER BY over DESC
+    LIMIT 1 OFFSET CASE WHEN urgent THEN 10 ELSE 20 END - 1
+  ), of_each AS (
+    SELECT person, (
+      SELECT over FROM mine
+      WHERE EXISTS (
+        SELECT 1 FROM public."AlertRecipient" r
+        WHERE r."alertId" = mine.id AND r."recipientUserId" = person
+      )
+      ORDER BY over DESC LIMIT 1 OFFSET CASE WHEN urgent THEN 3 ELSE 5 END - 1
+    ) AS over
+    FROM unnest(recipients) person
+  )
+  SELECT greatest((SELECT over FROM of_all), max(e.over)),
+    CASE WHEN EXISTS (SELECT 1 FROM of_all) THEN '{}'
+      ELSE array_agg(e.person ORDER BY e.person) FILTER (WHERE e.over IS NOT NULL) END
+  FROM of_each e
+  HAVING EXISTS (SELECT 1 FROM of_all) OR count(e.over) > 0;
+$$;
+
 DROP POLICY alert_recipient_sender_insert ON "AlertRecipient";
 CREATE POLICY alert_recipient_sender_insert ON "AlertRecipient" FOR INSERT TO familia_app
   WITH CHECK (
@@ -248,8 +303,12 @@ CREATE POLICY alert_recipient_sender_insert ON "AlertRecipient" FOR INSERT TO fa
     AND "recipientUserId" IN (SELECT "userId" FROM app.connected_people())
   );
 
--- As before, without alerts from someone I had muted.
-CREATE OR REPLACE FUNCTION app.received_alerts(max_rows integer)
+-- As before, without alerts from someone I had muted, and with the newest of each sender: so
+-- many urgent ones and as many others. So nobody can push out what someone else sent, or their
+-- own urgent alert with others. The old ones that do not name the sender count together, or
+-- someone could tell who sent one by when it goes.
+DROP FUNCTION app.received_alerts(integer);
+CREATE FUNCTION app.received_alerts(max_of_each integer)
 RETURNS TABLE (
   "alertId" text,
   type text,
@@ -269,11 +328,19 @@ AS $$
       THEN split_part(r."renderedMessage", ' has shared a health concern', 1)
         || ' shared a health update they''d like you to know about.'
       ELSE r."renderedMessage" END,
-    r.state, r."openedAt", r."acknowledgedAt"
-  FROM public."AlertRecipient" r JOIN public."Alert" a ON a.id = r."alertId"
-  WHERE r."recipientUserId" = app.current_user_id() AND NOT r.muted
-  ORDER BY a."sentAt" DESC NULLS LAST, a.id
-  LIMIT max_rows;
+    CASE WHEN r."readUnseenAt" IS NULL THEN r.state ELSE 'acknowledged' END,
+    coalesce(r."openedAt", r."readUnseenAt"), coalesce(r."acknowledgedAt", r."readUnseenAt")
+  FROM (
+    SELECT mine.*, row_number() OVER (
+      PARTITION BY sent.type = 'emergency',
+        CASE WHEN sent."disclosureMode" = 'identified' THEN sent."senderUserId" END
+      ORDER BY sent."sentAt" DESC NULLS LAST, sent.id
+    ) AS place
+    FROM public."AlertRecipient" mine JOIN public."Alert" sent ON sent.id = mine."alertId"
+    WHERE mine."recipientUserId" = app.current_user_id() AND NOT mine.muted
+  ) r JOIN public."Alert" a ON a.id = r."alertId"
+  WHERE r.place <= max_of_each
+  ORDER BY a."sentAt" DESC NULLS LAST, a.id;
 $$;
 
 -- As before, without those who had muted the sender.
@@ -298,12 +365,18 @@ REVOKE EXECUTE ON FUNCTION
   app.set_relationship(text, text, boolean, boolean),
   app.set_muted(text, boolean),
   app.my_relationships(),
-  app.alert_recipients()
+  app.alert_recipients(),
+  app.lock_my_alerts(),
+  app.alert_limit(boolean, text[]),
+  app.received_alerts(integer)
 FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   app.answers_with(text),
   app.set_relationship(text, text, boolean, boolean),
   app.set_muted(text, boolean),
   app.my_relationships(),
-  app.alert_recipients()
+  app.alert_recipients(),
+  app.lock_my_alerts(),
+  app.alert_limit(boolean, text[]),
+  app.received_alerts(integer)
 TO familia_app;

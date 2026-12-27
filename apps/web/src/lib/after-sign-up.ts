@@ -2,11 +2,9 @@
 
 import { withNext } from "@/lib/safe-next";
 
-/**
- * The first page after there is an account. The family step comes here, before the health
- * questions: `familyEnabled ? withNext("/setup/family", next) : toHealthQuestions(next)`.
- */
-export const afterAccount = (next: string): string => toHealthQuestions(next);
+/** The first page after there is an account. The family step leads on to the health questions. */
+export const afterAccount = (next: string, familyEnabled: boolean): string =>
+  familyEnabled ? withNext("/setup/family", next) : toHealthQuestions(next);
 
 /** The health questions, which lead on to `next`. Only new accounts come here by themselves. */
 export const toHealthQuestions = (next: string): string =>

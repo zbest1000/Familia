@@ -1,10 +1,11 @@
 // Puts right what is left when the API or Redis stops between two steps of an upload:
 // a document that waits to be read but has no job, and a file without a document.
-// Also deletes old sign-in codes, which hold addresses of people who may have no account.
+// Also deletes old sign-in codes, which hold addresses of people who may have no account, and
+// the names of people who left a family once nobody there sees them any more.
 //
 // Every API server does this, at any time. The database decides which of them requeues a
-// document, and how often, and which codes are old: see the migrations document_sweep and
-// delete_old_codes.
+// document, and how often, and which codes and names are old: see the migrations document_sweep,
+// delete_old_codes and families.
 //
 // Logs counts only. A file's name has the ID of its owner.
 
@@ -16,6 +17,7 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 
 import { SystemDbService } from "../common/system-db.service";
 import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
@@ -27,7 +29,7 @@ import type { Queue } from "bullmq";
 const FIRST_AFTER_MS = 60_000;
 const EVERY_MS = 10 * 60_000;
 const PAGE = 100;
-const CODES_AT_ONCE = 500;
+const ROWS_AT_ONCE = 500;
 /** The client waits for ever while Redis is down. */
 const REDIS_TIMEOUT_MS = 5_000;
 
@@ -37,6 +39,8 @@ const { terms, health_data } = countingVersions();
 type Waiting = { id: string; userId: string };
 type Counts = {
   codesDeleted: number;
+  /** Of people who left a family. */
+  namesDeleted: number;
   requeued: number;
   gaveUp: number;
   /** Documents that the sweep could do nothing for. They have their turn next time. */
@@ -81,18 +85,30 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
   async run(): Promise<Counts> {
     const counts: Counts = {
       codesDeleted: 0,
+      namesDeleted: 0,
       requeued: 0,
       gaveUp: 0,
       failed: 0,
       filesDeleted: 0,
       filesLeft: 0,
     };
-    await this.attempt("codes", () => this.sweepCodes(counts));
+    await this.attempt("codes", async () => {
+      await this.repeat(
+        Prisma.sql`app.delete_old_codes(${ROWS_AT_ONCE}::int)`,
+        (count) => (counts.codesDeleted += count),
+      );
+    });
+    await this.attempt("names", async () => {
+      await this.repeat(
+        Prisma.sql`app.forget_names_of_former_members(${ROWS_AT_ONCE}::int)`,
+        (count) => (counts.namesDeleted += count),
+      );
+    });
     await this.attempt("documents", () => this.sweepDocuments(counts));
     await this.attempt("files", () => this.sweepFiles(counts));
     if (Object.values(counts).some((count) => count > 0)) {
       this.log.log(
-        `codes_deleted=${counts.codesDeleted} requeued=${counts.requeued} ` +
+        `codes_deleted=${counts.codesDeleted} names_deleted=${counts.namesDeleted} requeued=${counts.requeued} ` +
           `gave_up=${counts.gaveUp} failed=${counts.failed} ` +
           `files_deleted=${counts.filesDeleted} files_left=${counts.filesLeft}`,
       );
@@ -110,13 +126,13 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
     }
   }
 
-  private async sweepCodes(counts: Counts): Promise<void> {
+  /** Until the function, which says how many rows it took, has none left. */
+  private async repeat(fn: Prisma.Sql, add: (count: number) => void): Promise<void> {
     while (!this.stopped) {
-      const [row] = await this.db.$queryRaw<{ count: number }[]>`
-        SELECT app.delete_old_codes(${CODES_AT_ONCE}::int) AS count`;
+      const [row] = await this.db.$queryRaw<{ count: number }[]>`SELECT ${fn} AS count`;
       const count = row?.count ?? 0;
-      counts.codesDeleted += count;
-      if (count < CODES_AT_ONCE) return;
+      add(count);
+      if (count < ROWS_AT_ONCE) return;
     }
   }
 

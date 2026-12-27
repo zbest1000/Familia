@@ -231,6 +231,18 @@ export class FamiliesController {
 
   @UseGuards(AuthGuard)
   @LimitChanges()
+  @Delete(":id/handover")
+  @HttpCode(204)
+  async takeBackFamilyOffer(
+    @Id() id: string,
+    @CurrentUser() me: RequestUser,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.families.takeBackOffer(id, metaOf(me, req));
+  }
+
+  @UseGuards(AuthGuard)
+  @LimitChanges()
   @Post("handovers/:id")
   @HttpCode(204)
   async answerFamilyOffer(

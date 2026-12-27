@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { FamilyNewsProvider, useFamilyNews } from "@/lib/family-news";
 import { NewTexts } from "@/lib/new-texts";
 import { NewsOfForms } from "@/lib/saving";
 import { SensitiveNotice } from "@/lib/sensitive-notice";
@@ -81,7 +82,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     );
   }
 
-  return (
+  const page = (
     <div className="relative flex min-h-dvh flex-col md:flex-row">
       <SkipLink />
       <nav
@@ -102,6 +103,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+  return familyEnabled ? <FamilyNewsProvider>{page}</FamilyNewsProvider> : page;
 }
 
 /** Out of sight until the keyboard reaches it, which is before anything else. */
@@ -122,7 +124,8 @@ function SkipLink() {
 }
 
 function PlaceLink({ place, pathname }: { place: Place; pathname: string }) {
-  const { href, name, has, icon } = place;
+  const { href, name, has, icon, onlyWithFamily } = place;
+  const { unseen } = useFamilyNews();
   const isHere = has.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   return (
     <Link
@@ -145,7 +148,12 @@ function PlaceLink({ place, pathname }: { place: Place; pathname: string }) {
       >
         <path d={icon} />
       </svg>
-      {t("en", name)}
+      <span className="flex flex-col items-center md:items-start">
+        {t("en", name)}
+        {onlyWithFamily && unseen > 0 ? (
+          <span className="font-normal text-zinc-600">{t("en", "nav.new", { count: unseen })}</span>
+        ) : null}
+      </span>
     </Link>
   );
 }

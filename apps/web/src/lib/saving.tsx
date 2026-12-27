@@ -42,6 +42,7 @@ type Store = {
   end: (key: string, saved: boolean) => void;
   tell: (key: string, news: News | null) => void;
   idOf: (key: string, answers: unknown, untilSaved: boolean) => string;
+  idOfSame: (key: string, answers: unknown, lifetime: number) => string;
   tried: (key: string) => unknown[];
   endDraft: (key: string) => void;
 };
@@ -49,7 +50,15 @@ type Store = {
 /** What was tried to be saved under one ID, and since when. */
 type Tried = { id: string; since: number; answers: string[] };
 
-const HOUR = 60 * 60 * 1000;
+/** For `draftIdOfSame`. */
+export const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+/** What can't be corrected, by what was in it. `last` is the one that was tried last. */
+type Sent = { ids: Map<string, { id: string; since: number }>; last: string };
+
+/** Less than nothing if the clock was set back. Then nobody knows how long it was. */
+const isWithin = (time: number, since: number, now: number) => now >= since && now - since <= time;
 
 /**
  * Whether these answers belong to what was tried before. If they are the same, always: they may
@@ -59,8 +68,7 @@ const HOUR = 60 * 60 * 1000;
 function isSameDraft({ since, answers }: Tried, now: number, next: string): boolean {
   if (answers.includes(next)) return true;
   const isToday = new Date(since).toDateString() === new Date(now).toDateString();
-  // Less than nothing if the clock was set back. Then nobody knows how long it was.
-  return isToday && now >= since && now - since <= HOUR;
+  return isToday && isWithin(HOUR, since, now);
 }
 
 const SavingContext = createContext<Store | null>(null);
@@ -89,6 +97,7 @@ export function Saving({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [news, setNews] = useState<ReadonlyMap<string, News>>(new Map());
   const drafts = useRef(new Map<string, Tried>());
+  const sent = useRef(new Map<string, Sent>());
 
   const tell = useCallback(
     (key: string, one: News | null) =>
@@ -105,12 +114,20 @@ export function Saving({ children }: { children: ReactNode }) {
     },
     [tell],
   );
-  const end = useCallback((key: string, saved: boolean) => {
-    running.current.delete(key);
-    setBusy(new Set(running.current));
-    if (saved) drafts.current.delete(key);
+  const endDraft = useCallback((key: string) => {
+    drafts.current.delete(key);
+    // Only this one. Others may have been sent too, without an answer.
+    const all = sent.current.get(key);
+    all?.ids.delete(all.last);
   }, []);
-  const endDraft = useCallback((key: string) => void drafts.current.delete(key), []);
+  const end = useCallback(
+    (key: string, saved: boolean) => {
+      running.current.delete(key);
+      setBusy(new Set(running.current));
+      if (saved) endDraft(key);
+    },
+    [endDraft],
+  );
   const tried = useCallback(
     (key: string) =>
       (drafts.current.get(key)?.answers ?? []).map((one) => JSON.parse(one) as unknown),
@@ -127,10 +144,22 @@ export function Saving({ children }: { children: ReactNode }) {
     drafts.current.set(key, draft);
     return draft.id;
   }, []);
+  const idOfSame = useCallback((key: string, answers: unknown, lifetime: number) => {
+    const now = Date.now();
+    const what = JSON.stringify(answers);
+    const ids = sent.current.get(key)?.ids ?? new Map();
+    const before = ids.get(what);
+    const one =
+      before && isWithin(lifetime, before.since, now)
+        ? before
+        : { id: crypto.randomUUID(), since: now };
+    sent.current.set(key, { ids: ids.set(what, one), last: what });
+    return one.id;
+  }, []);
 
   const store = useMemo(
-    () => ({ busy, news, begin, end, tell, idOf, tried, endDraft }),
-    [busy, news, begin, end, tell, idOf, tried, endDraft],
+    () => ({ busy, news, begin, end, tell, idOf, idOfSame, tried, endDraft }),
+    [busy, news, begin, end, tell, idOf, idOfSame, tried, endDraft],
   );
   return <SavingContext value={store}>{children}</SavingContext>;
 }
@@ -145,13 +174,16 @@ export function Saving({ children }: { children: ReactNode }) {
  *   first answer was lost. For a check-in, the API puts other answers with the same ID in place
  *   of the saved ones, so they only get it as a correction: within an hour of the first try, on
  *   the same day. For a record it changes nothing and asks, so `untilSaved` keeps the ID.
+ * - `draftIdOfSame` is for what can't be corrected, such as something that was sent. The API then
+ *   ignores other answers with the same ID, so only the very same ones get it again, and only
+ *   for `lifetime`: whoever sends the same words later means something new.
  * - `tried` gives the answers that were sent under this ID, the first ones first.
- * - `endDraft`: the form is empty again, so what is written next is something else.
+ * - `endDraft`: what was tried last is over, so the next one is something else.
  * - `isHere`: whether the page that began it is still there. If not, `tell` says what became
  *   of it wherever they are.
  */
 export function useSaving(key: string) {
-  const { busy, begin, end, tell, idOf, tried, endDraft } = useStore();
+  const { busy, begin, end, tell, idOf, idOfSame, tried, endDraft } = useStore();
   const here = useRef(false);
   useEffect(() => {
     here.current = true;
@@ -165,6 +197,7 @@ export function useSaving(key: string) {
     end: (saved: boolean) => end(key, saved),
     tell: (news: News) => tell(key, news),
     draftId: (answers: unknown, { untilSaved = false } = {}) => idOf(key, answers, untilSaved),
+    draftIdOfSame: (answers: unknown, lifetime: number) => idOfSame(key, answers, lifetime),
     tried: () => tried(key),
     endDraft: () => endDraft(key),
     isHere: () => here.current,

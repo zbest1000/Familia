@@ -82,7 +82,38 @@ const ALLOWED = [
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */
-const ALLOWED_WITH_FAMILY = [...ALLOWED, "families/proposed", "family"];
+const ALLOWED_WITH_FAMILY = [...ALLOWED, "family"];
+
+/**
+ * These too, and nothing below them that isn't here. An ID is written ":id".
+ */
+const FAMILY_ROUTES = new Set([
+  "families",
+  "families/:id",
+  "families/:id/handover",
+  "families/:id/link",
+  "families/:id/me",
+  "families/:id/people",
+  "families/:id/people/:id",
+  "families/:id/requests",
+  "families/:id/requests/:id",
+  "families/handovers/:id",
+  "families/people/:id",
+  "families/people/:id/mute",
+  "families/people/:id/relationship",
+  "families/preview",
+  "families/proposed",
+  "families/proposed/:id",
+  "families/proposed/:id/agree",
+  "families/requests",
+  "families/requests/:id",
+  "families/requests/mine",
+  "blocks",
+  "blocks/:id",
+  "notices",
+  "notices/:id/seen",
+]);
+const ID = /(?<=\/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/g;
 
 /** The API's path for a request to /api/*, or null if it may not be forwarded. */
 export function apiPath(pathname: string): string | null {
@@ -90,9 +121,15 @@ export function apiPath(pathname: string): string | null {
   // server reads the path the same way and it cannot climb out.
   const path = /^\/api(\/[A-Za-z0-9_/-]+)$/.exec(pathname)?.[1];
   if (!path || path.includes("//")) return null;
-  const routes = familyOn() ? ALLOWED_WITH_FAMILY : ALLOWED;
+  const withFamily = familyOn();
+  if (withFamily && FAMILY_ROUTES.has(path.slice(1).replace(ID, ":id"))) return path;
+  const routes = withFamily ? ALLOWED_WITH_FAMILY : ALLOWED;
   return routes.some((allowed) => `${path}/`.startsWith(`/${allowed}/`)) ? path : null;
 }
+
+/** What someone says about another person is replaced as a whole. No other route takes a PUT. */
+export const takesPut = (path: string) =>
+  /^\/families\/people\/[^/]+\/(relationship|mute)$/.test(path);
 
 /** Whether this is where files are uploaded. */
 export const isUpload = (method: string, path: string) =>

@@ -3,10 +3,9 @@
 import { t } from "@familia/copy";
 import { isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useState } from "react";
 
 import { api } from "@/lib/api";
-import { whyFailed } from "@/lib/why-failed";
+import { AskFirst } from "@/lib/ask-first";
 
 export type Note = Awaited<ReturnType<typeof api.listNotes>>[number];
 
@@ -16,24 +15,16 @@ export function PrivateNotes({
   onDone,
 }: {
   notes: Note[];
-  /** Why it could not be deleted, or else that it was. */
-  onDone: (problem: string | null, done: string | null) => void;
+  onDone: (problem: null, done: string) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-
   async function onDelete(id: string) {
-    if (!confirm(t("en", "family.notes.deleteConfirm"))) return;
-    setBusy(true);
     try {
       await api.deleteNote(id);
-      onDone(null, t("en", "family.notes.deleted"));
     } catch (err) {
-      // Deleted in another tab.
-      if (isNotFound(err)) onDone(null, t("en", "family.notes.deleted"));
-      else onDone(whyFailed(err, t("en", "family.notes.deleteFailed")), null);
-    } finally {
-      setBusy(false);
+      // Or it was deleted in another tab.
+      if (!isNotFound(err)) throw err;
     }
+    onDone(null, t("en", "family.notes.deleted"));
   }
 
   return (
@@ -64,14 +55,17 @@ export function PrivateNotes({
                     </Text>
                   ) : null}
                 </div>
-                <button
-                  disabled={busy}
-                  onClick={() => void onDelete(id)}
-                  aria-label={`${t("en", "family.notes.delete")}: ${said}, ${date}`}
-                  className="rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                <AskFirst
+                  open={t("en", "family.notes.delete")}
+                  label={`${t("en", "family.notes.delete")}: ${said}, ${date}`}
+                  title={t("en", "family.notes.deleteTitle")}
+                  yes={t("en", "family.notes.delete")}
+                  no={t("en", "family.notes.keep")}
+                  failed={t("en", "family.notes.deleteFailed")}
+                  onYes={() => onDelete(id)}
                 >
-                  {t("en", "family.notes.delete")}
-                </button>
+                  <Text className="text-sm">{t("en", "family.notes.deleteDoes")}</Text>
+                </AskFirst>
               </Card>
             </li>
           );

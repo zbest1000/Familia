@@ -76,6 +76,7 @@ export async function signUpOnPages(page: Page, email: string, firstName = "Ada"
   await confirmEmail(page, email);
   await fillDetails(page, { firstName });
   await agree(page);
+  await skipFamily(page);
   await finishLater(page);
   await expect(page.getByRole("heading", { name: `Hello, ${firstName}` })).toBeVisible();
 }
@@ -98,16 +99,16 @@ export async function fillDetails(
   await expect(page.getByRole("heading", { name: "Your privacy" })).toBeVisible();
 }
 
-/** Until presses count in the part of a page that needs a deliberate one (lib/settled.tsx). */
+/** Until presses count in each part of a page that needs a deliberate one (lib/settled.tsx). */
 export async function settled(page: Page): Promise<void> {
   // Its title can be there before, while the rest is still loading.
-  const part = page.locator("[data-settled]");
-  await expect(part).toBeVisible();
+  const parts = page.locator("[data-settled]");
+  await expect(parts.first()).toBeVisible();
   // The page notices what has moved with its next picture.
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
-  await expect(part).toHaveAttribute("data-settled", "true");
+  await expect(page.locator('[data-settled]:not([data-settled="true"])')).toHaveCount(0);
 }
 
 /** The two boxes, and on. */
@@ -123,6 +124,12 @@ export async function finishLater(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/setup\/health\/\d/, { timeout: 20_000 });
   await settled(page);
   await page.getByRole("button", { name: "Finish later" }).click();
+}
+
+/** The step about a family, on a site that has it. */
+export async function skipFamily(page: Page): Promise<void> {
+  if (page.url().startsWith(NO_FAMILY_WEB)) return;
+  await page.getByRole("button", { name: "Not now" }).click();
 }
 
 /** On the sign-up or sign-in page, up to the screen that asks for the code. */

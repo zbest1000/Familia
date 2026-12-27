@@ -5,7 +5,7 @@ import { en } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { connect, control, signUp, test } from "./people";
+import { connect, control, settled, signUp, test } from "./people";
 import { addRecords } from "./records";
 
 const button = (page: Page | Locator, name: string) =>
@@ -157,7 +157,8 @@ async function connected(page: Page, name: string): Promise<{ ada: Page; bob: Pa
 
 test("alerts: each change is said, and the keyboard goes on", async ({ page }) => {
   const { ada, bob } = await connected(page, "said-family");
-  await press(button(ada, "Send alert"));
+  await press(button(ada, "Send an alert"));
+  await ada.getByLabel("Bob").check();
   await ada.getByLabel("What kind of alert?").selectOption("general_health_update");
   const topic = ada.getByLabel("What is it about?");
   await topic.fill("x".repeat(TEXT_LIMITS.alertTopic + 1));
@@ -169,8 +170,7 @@ test("alerts: each change is said, and the keyboard goes on", async ({ page }) =
   await expect(focused(ada)).toHaveText("Sent. It's in their inbox.");
   // Nothing is left to cancel.
   await expect(button(ada, "Cancel")).toHaveCount(0);
-  await press(button(ada, "Close"));
-  await expect(button(ada, "Send alert")).toBeFocused();
+  await expect(button(ada, "Send an alert")).toBeVisible();
 
   await bob.goto("/inbox");
   await press(button(bob, "Mark as read"));
@@ -190,12 +190,20 @@ test("old connections and notes: each answer is said, and the keyboard goes on",
   await connect(ada, cem, { proposed: "1" });
   await control("note", ada, { other: dia, type: "sibling" });
   await page.goto("/family");
-  page.on("dialog", (dialog) => void dialog.accept());
+  await settled(page);
   await press(page.getByRole("button", { name: /^Agree/ }).first());
   await expect(focused(page)).toHaveText("You agreed. We're waiting for Someone's answer.");
+  await settled(page);
   await press(page.getByRole("button", { name: /^Decline/ }).first());
+  await expect(focused(page)).toHaveText("Decline the family with Someone?");
+  await settled(page);
+  await press(button(page, "Decline"));
   await expect(focused(page)).toHaveText("Declined.");
+  await settled(page);
   await press(page.getByRole("button", { name: /^Delete: Sibling/ }));
+  await expect(focused(page)).toHaveText("Delete this note?");
+  await settled(page);
+  await press(button(page, "Delete"));
   await expect(focused(page)).toHaveText("The note is deleted.");
 });
 
@@ -271,7 +279,7 @@ test("after too many requests, pages say when to try again", async ({ page }) =>
     ["/audit", "/audit"],
     ["/me/sessions", "/auth/sessions"],
     ["/me/security", "/auth/totp"],
-    ["/family", "/family/relationships"],
+    ["/family", "/families"],
     ["/inbox", "/family/alerts/inbox"],
     ["/home", "/users/me"],
   ] as const) {

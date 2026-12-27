@@ -10,6 +10,8 @@
 
 import { FamiliaClient, type Me } from "@familia/sdk";
 
+import { fetchWithShownNames } from "@/lib/names";
+
 type Listener = {
   /** Nobody is signed in, or not any more. */
   onSignedOut: () => void;
@@ -54,6 +56,7 @@ const settings = {
   // Shows the API that a request comes from our own pages (its CsrfGuard).
   headers: { "X-Requested-With": "familia" },
   getPerson: pagePerson,
+  fetch: fetchWithShownNames,
   onTooMany: (seconds: number) => {
     waitUntil = Date.now() + seconds * 1000;
   },
@@ -64,6 +67,14 @@ export const api = new FamiliaClient({
   onUnauthorized: () => listener?.onSignedOut(),
   onOtherPerson: () => listener?.onOtherPerson(),
   onNotReady: () => listener?.onNotReady(),
+});
+
+/** For what works without signing in: a session that has ended would be refused there. */
+export const apiSignedOut = new FamiliaClient({
+  baseUrl: settings.baseUrl,
+  headers: settings.headers,
+  onTooMany: settings.onTooMany,
+  fetch: (request, init) => fetchWithShownNames(request, { ...init, credentials: "omit" }),
 });
 
 export type SignedIn =
