@@ -212,6 +212,7 @@ for (const width of [375, 320]) {
         await button("Save").click();
         await expect(alert).toBeVisible();
         await check("when it was stopped, with a mistake");
+        await settled(page);
         await button("Not now").click();
       }
       await button("Remove").click();
