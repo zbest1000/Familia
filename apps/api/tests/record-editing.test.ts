@@ -9,6 +9,7 @@ import { createTestDb, createUser, waitUntilBlocked, type TestDb } from "./suppo
 import { textOfPdf } from "./support/pdf";
 import { FOR_GOOD, importRecord, KINDS, sender, type TestUser } from "./support/records";
 
+import type { PacketChoices } from "@familia/domain";
 import type { INestApplication } from "@nestjs/common";
 
 const MEDICATIONS = "/health/medications";
@@ -455,7 +456,12 @@ it("has the originals in GET /:id only: not in logs, the audit trail, FHIR or th
       const list = await send(a, "get", kind.path).expect(200);
       expect(list.text).not.toContain(marker);
     }
-    ({ body: packet } = await send(a, "post", "/exports/doctor-packet", {}).expect(201));
+    // Some of theirs from above are sensitive. The packet has to be told what it will lack.
+    const choices = await send(a, "get", "/exports/doctor-packet/sensitive").expect(200);
+    expect(choices.text).not.toContain(marker);
+    const { items, unchecked } = choices.body as PacketChoices;
+    const leftOut = [...items, ...unchecked].map(({ kind, id }) => ({ kind, id }));
+    ({ body: packet } = await send(a, "post", "/exports/doctor-packet", { leftOut }).expect(201));
   } finally {
     for (const spy of spies) spy.mockRestore();
   }
