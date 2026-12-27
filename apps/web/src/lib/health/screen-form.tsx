@@ -11,7 +11,7 @@ import { SECOND_BUTTON } from "@/lib/buttons";
 import { useAllDrafts, useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
 import { type Draft, formOf, onlyChanged, problemOf, rebased, toSend } from "@/lib/health/form";
-import { RelativeForm } from "@/lib/health/relatives";
+import { goneWith, RelativeForm } from "@/lib/health/relatives";
 import { answersKey, useUnsaved, withoutSettled } from "@/lib/health/unsaved";
 import { useHealth } from "@/lib/health/use-health";
 import { screenOf, STATEMENT_TEXTS } from "@/lib/health-screens";
@@ -198,6 +198,12 @@ export function ScreenForm({
     const answer = t("en", STATEMENT_TEXTS[first]);
     return `${t("en", text)} ${t("en", "health.endedNow", { answer })}`;
   };
+  /** The same for a relative. `now` is how many there are. */
+  const relativeText = (ended: NoneStatement[], now: number) => {
+    const { familyHistoryNone } = { ...saved, ...draft };
+    const gone = goneWith(familyHistoryNone, { before: profile.familyHistory.length, now });
+    return [addedText(ended, "health.relatives.added"), gone].filter(Boolean).join(" ");
+  };
   async function onRecordSaved() {
     // Not the empty form, which could be saved again.
     flushSync(() => setOpened("closing"));
@@ -211,7 +217,11 @@ export function ScreenForm({
     const isChange = opened !== "closing" && opened?.form === "record" && opened.changes;
     if (!tried && !isChange) return close(null);
     flushSync(() => setOpened("closing"));
-    const { ended } = await reload();
+    const { ended, now } = await reload();
+    if (opened !== "closing" && opened?.form === "relative") {
+      const count = now?.familyHistory.length ?? 0;
+      return close(count > profile.familyHistory.length ? relativeText(ended, count) : null);
+    }
     close(ended.length > 0 ? addedText(ended, "health.records.added") : null);
   }
 
@@ -246,7 +256,8 @@ export function ScreenForm({
           <RelativeForm
             id={opened.id}
             page={page}
-            onSaved={(ended) => close(addedText(ended, "health.relatives.added"))}
+            // There is one now, at least.
+            onSaved={(ended) => close(relativeText(ended, 1))}
             onBack={(tried) => void onBack(tried)}
           />
         )}

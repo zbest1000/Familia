@@ -1425,6 +1425,11 @@ export const en = {
   "health.relatives.ageDeclined": "Age: I'd rather not say",
   "health.relatives.added": "It's saved.",
   "health.relatives.removed": "It's removed.",
+  // When the first one is added, and when the last one is removed
+  "health.relatives.notForOthers":
+    'Your earlier "{answer}" was about all of them, so we don\'t keep it for the others.',
+  "health.relatives.notForAll":
+    'Your earlier "{answer}" was only about the others, so we don\'t keep it for all of them.',
   "health.relatives.remove": "Remove",
   "health.relatives.removeOne": "Remove {entry}",
   "health.relatives.changeOne": "Change {entry}",

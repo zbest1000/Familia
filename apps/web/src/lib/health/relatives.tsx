@@ -7,6 +7,7 @@ import {
   type FamilyCondition,
   type FamilyHistoryEntry,
   type NoneStatement,
+  type NoValue,
   type Relative,
 } from "@familia/domain";
 import { healthProfileProblem, isNotFound } from "@familia/sdk";
@@ -20,7 +21,7 @@ import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem, Labelled } from "@/lib/field";
 import { FocusedTitle } from "@/lib/focused-title";
 import { Choice, NO_VALUE, TypedField } from "@/lib/health/fields";
-import { NOTHING, type Typed } from "@/lib/health/form";
+import { type HealthForm, NOTHING, type Typed } from "@/lib/health/form";
 import { useHealth } from "@/lib/health/use-health";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
@@ -51,21 +52,47 @@ export function entryInWords({ relative, condition, ageAtDiagnosis: age }: Famil
   return { name: parts.join(": "), age: ageText };
 }
 
+/**
+ * What to say if "I don't know" or "I'd rather not say" goes away, saved or not: it was about all
+ * relatives, and now one is listed, or it was about the others, and now none is.
+ */
+export function goneWith(
+  said: HealthForm["familyHistoryNone"],
+  { before, now }: { before: number; now: number },
+): string | null {
+  if ((said !== "unknown" && said !== "declined") || before > 0 === now > 0) return null;
+  if (before === 0) {
+    const answer = t("en", said === "unknown" ? "health.dontKnow" : "health.ratherNot");
+    return t("en", "health.relatives.notForOthers", { answer });
+  }
+  const answer = t("en", OTHERS[said]);
+  return t("en", "health.relatives.notForAll", { answer });
+}
+
+const OTHERS = {
+  unknown: "health.relatives.othersUnknown",
+  declined: "health.relatives.othersDeclined",
+} as const satisfies Record<NoValue, CopyKey>;
+
 export function Relatives({ form, set, open, settleAgain }: QuestionsProps) {
   const { profile } = useHealth();
   const entries = profile.familyHistory;
-  const [said, setSaid] = useState<{ text: CopyKey; failed: boolean } | null>(null);
+  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
-  const say = (text: CopyKey, failed: boolean) => {
+  const say = (text: string, failed: boolean) => {
     setSaid({ text, failed });
     refocus();
   };
   const isSome = entries.length > 0;
+  function onRemoved(now: number) {
+    const gone = goneWith(form.familyHistoryNone, { before: entries.length, now });
+    say([t("en", "health.relatives.removed"), gone].filter(Boolean).join(" "), false);
+  }
   return (
     <>
       <div ref={area}>
         <Said className="mb-2" failed={said?.failed ?? false}>
-          {said && t("en", said.text)}
+          {said?.text ?? null}
         </Said>
         {isSome ? (
           <ul className="flex flex-col gap-3">
@@ -75,7 +102,8 @@ export function Relatives({ form, set, open, settleAgain }: QuestionsProps) {
                 entry={entry}
                 onChange={() => open({ form: "relative", id: entry.id })}
                 onAsk={settleAgain}
-                onEnd={say}
+                onFailed={(text) => say(t("en", text), true)}
+                onRemoved={onRemoved}
               />
             ))}
           </ul>
@@ -89,8 +117,8 @@ export function Relatives({ form, set, open, settleAgain }: QuestionsProps) {
           // "None" can't stand beside an entry, but the other two can: about everyone else.
           isSome
             ? [
-                { value: "unknown", label: "health.relatives.othersUnknown" },
-                { value: "declined", label: "health.relatives.othersDeclined" },
+                { value: "unknown", label: OTHERS.unknown },
+                { value: "declined", label: OTHERS.declined },
               ]
             : [{ value: "answered", label: "health.relatives.none" }, ...NO_VALUE]
         }
@@ -112,13 +140,16 @@ function Entry({
   entry,
   onChange,
   onAsk,
-  onEnd,
+  onFailed,
+  onRemoved,
 }: {
   entry: FamilyHistoryEntry;
   onChange: () => void;
   /** It asks if they are sure, or stops asking. */
   onAsk: () => void;
-  onEnd: (text: CopyKey, failed: boolean) => void;
+  onFailed: (text: CopyKey) => void;
+  /** With how many there are now. */
+  onRemoved: (now: number) => void;
 }) {
   const { reload } = useHealth();
   const [asks, setAsks] = useState(false);
@@ -136,15 +167,14 @@ function Entry({
       if (!isNotFound(err)) {
         end(false);
         const why = whyNotSurelySaved(err, { wasOnline, failed: "failed", unsure: "unsure" });
-        return onEnd(
+        return onFailed(
           why === "unsure" ? "health.relatives.removeUnsure" : "health.relatives.removeFailed",
-          true,
         );
       }
     }
-    await reload();
+    const { now } = await reload();
     end(true);
-    onEnd("health.relatives.removed", false);
+    if (now) onRemoved(now.familyHistory.length);
   }
 
   const ask = (on: boolean) => {

@@ -4,7 +4,7 @@
 import { en } from "@familia/copy";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { at, button, group, inDatabase, open, press, rows } from "./health";
+import { at, button, group, heading, inDatabase, open, press, rows } from "./health";
 import { control, settled, signUp, test } from "./people";
 
 const main = (page: Page) => page.getByRole("main");
@@ -133,4 +133,47 @@ test.describe("'Yes, I'll add them' and then one that is over", () => {
     await press(page, "Continue");
     await expect(alert(main(page))).toHaveText(en["health.conditions.addOne"]);
   });
+});
+
+test("what was said about all relatives doesn't go without a word", async ({ page }) => {
+  const email = "relatives-a-word@example.com";
+  await signUp(page, email);
+  const add = async () => {
+    await press(page, "Add someone");
+    await page.getByLabel("Who had it?").selectOption("Mother");
+    await page.getByLabel("Which cancer?").selectOption("Breast cancer");
+    await press(page, "Save");
+    await expect(page.getByText("Mother: Breast cancer")).toBeVisible();
+  };
+  const news = page.getByRole("main").getByRole("status");
+  await open(page, 7);
+  await page.getByLabel("I'd rather not say").check();
+  await press(page, "Continue");
+  await expect(heading(page, "That's it for now")).toBeVisible();
+  await open(page, 7);
+  await add();
+  const others = `Your earlier "I'd rather not say" was about all of them, so we don't keep it for the others.`;
+  await expect(news.filter({ hasText: "It's saved." })).toHaveText(`It's saved. ${others}`);
+  expect(await answersOf(email)).toEqual({});
+
+  await settled(page);
+  await page.getByLabel("I don't know about the others").check();
+  await press(page, "Continue");
+  await expect(heading(page, "That's it for now")).toBeVisible();
+  await open(page, 7);
+  await press(page, "Remove Mother: Breast cancer");
+  await press(page, "Remove it for good");
+  await expect(news.filter({ hasText: "It's removed." })).toHaveText(
+    `It's removed. Your earlier "I don't know about the others" was only about the others, so we don't keep it for all of them.`,
+  );
+  expect(await answersOf(email)).toEqual({});
+
+  // The same if it wasn't saved yet. Without such an answer there is nothing to say.
+  await settled(page);
+  await page.getByLabel("I'd rather not say").check();
+  await add();
+  await expect(news.filter({ hasText: "It's saved." })).toHaveText(`It's saved. ${others}`);
+  await press(page, "Remove Mother: Breast cancer");
+  await press(page, "Remove it for good");
+  await expect(news.filter({ hasText: "It's removed." })).toHaveText("It's removed.");
 });
