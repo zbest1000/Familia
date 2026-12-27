@@ -5,6 +5,7 @@ import { accountProblem } from "@familia/sdk";
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect } from "react";
 
+import { afterAccount } from "@/lib/after-sign-up";
 import { AgreeForm } from "@/lib/agree-form";
 import { api } from "@/lib/api";
 import { toSend } from "@/lib/details-form";
@@ -63,7 +64,7 @@ function YourPrivacy() {
       }
     }
     // Still busy, until the next page is there.
-    goOnSignedIn(next);
+    goOnSignedIn(afterAccount(next));
     return true;
   }
 

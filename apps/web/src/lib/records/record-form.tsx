@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, goToProblem, Labelled } from "@/lib/field";
+import { FocusedTitle } from "@/lib/focused-title";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
@@ -43,6 +44,9 @@ import { useRefocus } from "@/lib/refocus";
 import { useSaving } from "@/lib/saving";
 import { whyNotSaved, whyNotSurelySaved } from "@/lib/why-failed";
 
+import type { EndsAnswers } from "@familia/domain";
+import type { Route } from "next";
+
 /** What was typed, and into what. */
 type Draft = {
   form: Form;
@@ -59,6 +63,29 @@ const NEEDED: Record<RecordKind, CopyKey> = {
   vaccines: "form.onlyName",
   visits: "form.onlyType",
 };
+
+/** For the form inside another page, which stays: see `AddRecord`. */
+type Inside = {
+  /** Another draft than the one of the page for a new record. */
+  slot?: string;
+  /** What stands in it already. Nothing of it is saved before they save the form. */
+  start?: { name: string; sensitive: boolean };
+  /** Where the form is, for the message after the page was left. */
+  page: Route;
+  onSaved: () => void;
+  /** Back without saving. What was typed stays. */
+  onBack: () => void;
+};
+
+/** The form for a new record inside another page. Its title gets the focus. */
+export function AddRecord({ kind, ...inside }: { kind: RecordKind } & Inside) {
+  return (
+    <section>
+      <FocusedTitle level={2}>{t("en", label(kind, "add"))}</FocusedTitle>
+      <RecordForm kind={kind} id={inside.slot ?? "new"} record={null} inside={inside} />
+    </section>
+  );
+}
 
 export function NewRecord({ kind }: { kind: RecordKind }) {
   return (
@@ -122,21 +149,27 @@ function RecordForm({
   kind,
   id,
   record: loaded,
+  inside,
 }: {
   kind: RecordKind;
   id: string;
   record: SavedRecord | null;
+  inside?: Inside;
 }) {
   // eslint-disable-next-line security/detect-object-injection -- one of five names
   const [calls, fields] = [CALLS[kind], RECORD_FIELDS[kind]];
-  const isNew = id === "new";
+  const isNew = id === "new" || inside !== undefined;
   const key = draftKey(kind, id);
   const router = useRouter();
   const [draft, setDraft, forget] = useDraft<Draft | null>(key, null);
   const { busy, begin, end, draftId, endDraft, isHere, tell } = useSaving(key);
   const [record, setRecord] = useState(loaded);
   const isGone = !isNew && record === null;
-  const saved = useMemo(() => formOf(kind, record), [kind, record]);
+  const empty = useMemo(() => formOf(kind, record), [kind, record]);
+  const start = inside?.start;
+  const saved = start
+    ? { ...empty, texts: { ...empty.texts, name: start.name }, sensitive: start.sensitive }
+    : empty;
   const isOlder = draft !== null && record !== null && draft.since !== record.updatedAt;
   const form = !draft
     ? saved
@@ -174,24 +207,23 @@ function RecordForm({
 
   const setText = (name: string, value: string) => set({ texts: { ...form.texts, [name]: value } });
 
-  /** Sends it. Gives the ID of the saved record, or why it was not sent. */
-  async function save(onSend: () => void): Promise<string | "changed"> {
+  /** Sends it. Gives the ID of the saved record and what it ended, or why it was not sent. */
+  async function save(onSend: () => void): Promise<({ id: string } & EndsAnswers) | "changed"> {
     if (record) {
       const now = await calls.get(id);
       if (now.updatedAt !== record.updatedAt) {
-        if (saysTheSame(kind, form, formOf(kind, now))) return id;
+        if (saysTheSame(kind, form, formOf(kind, now))) return { id };
         // Also if they left the page: then the next look at it says so.
         setDraft({ form, base: saved, since: record.updatedAt });
         setRecord(now);
         return "changed";
       }
       onSend();
-      await calls.update(id, toSend(kind, form, record));
-      return id;
+      return calls.update(id, toSend(kind, form, record));
     }
     const all = toSend(kind, form, null);
     onSend();
-    return (await calls.add({ ...all, draftId: draftId(all) })).id;
+    return calls.add({ ...all, draftId: draftId(all) });
   }
 
   async function onSubmit(e: FormEvent) {
@@ -209,7 +241,7 @@ function RecordForm({
     const failed = (here: Outcome, left: string) => {
       if (isHere()) setOutcome(here);
       else {
-        const href = isNew ? newPage(kind) : editPage(kind, id);
+        const href = inside?.page ?? (isNew ? newPage(kind) : editPage(kind, id));
         tell({ failed: true, text: left, page: { href, name: t("en", "left.record.page") } });
       }
       end(false);
@@ -222,8 +254,11 @@ function RecordForm({
       }
       forget();
       end(true);
-      tell({ text: t("en", "left.record.saved") });
-      if (isHere()) router.replace(recordPage(kind, result));
+      // The page around it says so itself, and also what the record ended.
+      if (inside && isHere()) return inside.onSaved();
+      const { endedAnswers = [] } = result;
+      tell({ text: t("en", endedAnswers.length > 0 ? "left.record.ended" : "left.record.saved") });
+      if (isHere()) router.replace(recordPage(kind, result.id));
     } catch (err) {
       if (record && isNotFound(err)) {
         setDraft({ form, base: saved, since: record.updatedAt });
@@ -251,6 +286,7 @@ function RecordForm({
   function onDiscard() {
     forget();
     endDraft();
+    if (inside) return inside.onBack();
     router.replace(record ? recordPage(kind, id) : listPage(kind));
   }
 
@@ -301,6 +337,16 @@ function RecordForm({
             className={`${SECOND_BUTTON} bg-white`}
           >
             {t("en", isGone ? "form.letGo" : "form.discard")}
+          </button>
+        ) : null}
+        {inside ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={inside.onBack}
+            className={`${SECOND_BUTTON} bg-white`}
+          >
+            {t("en", "action.back")}
           </button>
         ) : null}
       </form>

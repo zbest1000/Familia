@@ -130,6 +130,21 @@ async function main(): Promise<void> {
           }),
         });
       }
+      if (url.pathname === "/health") {
+        // What they answered about their health, and the relatives, as the database has it.
+        const user = await owner.user.findUniqueOrThrow({
+          where: { email },
+          include: { ownedProfiles: true },
+        });
+        const where = { where: { profileId: user.ownedProfiles[0]?.id ?? "" } };
+        const row = await owner.healthProfile.findUnique(where);
+        return JSON.stringify({
+          sexAtBirth: user.sexAtBirth,
+          answers: row?.answers ?? {},
+          seenScreens: row?.seenScreens ?? [],
+          relatives: await owner.familyHistoryEntry.findMany(where),
+        });
+      }
       if (url.pathname === "/rows" || url.pathname === "/import") {
         // The records of one kind as the database has them, or a new one that did not come
         // from the person, with "fields" as JSON. "kind" is the name of its table.

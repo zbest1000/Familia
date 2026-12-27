@@ -6,24 +6,34 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { MAIN_LINK } from "@/lib/buttons";
+import { SetUpCard } from "@/lib/health/set-up-card";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
-import { isAmongCurrent, listPage, RECORD_KINDS, type RecordKind } from "@/lib/records/kinds";
+import {
+  isAmongCurrent,
+  listPage,
+  RECORD_KINDS,
+  type RecordKind,
+  type SavedRecord,
+} from "@/lib/records/kinds";
 import { useSession } from "@/lib/session";
 
-type Counts = { kind: RecordKind; count: number }[];
+type Lists = Record<RecordKind, SavedRecord[]>;
+
+async function listsOf(): Promise<Lists> {
+  // eslint-disable-next-line security/detect-object-injection -- one of five names
+  const listed = RECORD_KINDS.map(async (kind) => [kind, await CALLS[kind].list()] as const);
+  return Object.fromEntries(await Promise.all(listed)) as Lists;
+}
 
 /** How many are current. Of visits, all: most of them are over. */
-async function countOf(kind: RecordKind) {
+const countOf = (kind: RecordKind, lists: Lists) =>
   // eslint-disable-next-line security/detect-object-injection -- one of five names
-  const records = await CALLS[kind].list();
-  const counted = records.filter((record) => kind === "visits" || isAmongCurrent(kind, record));
-  return { kind, count: counted.length };
-}
+  lists[kind].filter((record) => kind === "visits" || isAmongCurrent(kind, record)).length;
 
 export default function HomePage() {
   const { user: me, familyEnabled, signOut } = useSession();
-  const [counts, setCounts] = useState<Counts | null>(null);
+  const [lists, setLists] = useState<Lists | null>(null);
   const [failed, setFailed] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
@@ -32,7 +42,7 @@ export default function HomePage() {
   async function load() {
     setFailed(false);
     try {
-      setCounts(await Promise.all(RECORD_KINDS.map(countOf)));
+      setLists(await listsOf());
     } catch {
       setFailed(true);
     }
@@ -66,6 +76,7 @@ export default function HomePage() {
       </Text>
 
       <div className="mt-6 space-y-4">
+        {lists ? <SetUpCard records={lists} /> : null}
         <Card>
           <Heading level={2} className="!text-xl">
             {t("en", "home.checkIn")}
@@ -88,15 +99,15 @@ export default function HomePage() {
               message={t("en", "home.loadFailed")}
               onRetry={() => void load()}
             />
-          ) : counts ? (
+          ) : lists ? (
             <ul className="mt-1">
-              {counts.map(({ kind, count }) => (
+              {RECORD_KINDS.map((kind) => (
                 <li key={kind}>
                   <Link
                     href={listPage(kind)}
                     className="inline-flex min-h-11 items-center underline"
                   >
-                    {t("en", `home.${kind}`, { count })}
+                    {t("en", `home.${kind}`, { count: countOf(kind, lists) })}
                   </Link>
                 </li>
               ))}

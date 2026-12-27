@@ -94,6 +94,8 @@ const FORMS = {
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
   "lib/fresh-auth.tsx": 2,
+  "lib/health/relatives.tsx": 1,
+  "lib/health/screen-form.tsx": 1,
   "lib/records/record-form.tsx": 1,
   "lib/session.tsx": 1,
 };

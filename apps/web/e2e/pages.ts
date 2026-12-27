@@ -32,6 +32,7 @@ const KNOWN: Record<string, string[]> = {
   "/records/x/new": KINDS.map((kind) => `/records/${kind}/new`),
   "/records/x/x": [`/records/conditions/${NO_ID}`],
   "/records/x/x/edit": [`/records/visits/${NO_ID}/edit`],
+  "/setup/health/x": [1, 2, 3, 4, 5, 6, 7].map((screen) => `/setup/health/${screen}`),
   "/records/documents/x": [`/records/documents/${NO_ID}`],
 };
 

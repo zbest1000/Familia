@@ -19,8 +19,18 @@ const controlAt = (target: EventTarget | null): Element | null => {
  *
  * The keyboard and screen readers press without a pointer. For them only the moment counts:
  * the focus moves to a box by itself when something is missing or new.
+ *
+ * `onlyFirst`: only the first moment counts, for a form that gets longer with its answers.
  */
-export function Settled({ children, className }: { children: ReactNode; className?: string }) {
+export function Settled({
+  children,
+  className,
+  onlyFirst = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  onlyFirst?: boolean;
+}) {
   const area = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -40,7 +50,7 @@ export function Settled({ children, className }: { children: ReactNode; classNam
     /** Also before each press, because the observer hears of a change only afterwards. */
     const look = () => {
       const now = page.offsetHeight;
-      if (now > height) {
+      if (now > height && !(onlyFirst && height > 0)) {
         since = performance.now();
         // For our own browser tests.
         here.dataset.settled = "false";
@@ -99,7 +109,7 @@ export function Settled({ children, className }: { children: ReactNode; classNam
       window.removeEventListener("pointercancel", onCancel, true);
       window.removeEventListener("click", onClick, true);
     };
-  }, []);
+  }, [onlyFirst]);
 
   return (
     <div ref={area} className={className}>

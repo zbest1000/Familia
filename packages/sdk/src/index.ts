@@ -1130,6 +1130,22 @@ export async function accountProblem(err: unknown): Promise<AccountProblem | nul
   return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
 }
 
+const HEALTH_PROBLEMS = [
+  /** "I have none", beside a record that says otherwise. Nothing was saved. */
+  "has_records",
+  /** This form about a relative was saved before, and its entry was deleted since. */
+  "draft_used",
+  "too_many_entries",
+] as const;
+export type HealthProfileProblem = (typeof HEALTH_PROBLEMS)[number];
+
+/** Why the API refused an answer about someone's health. Null for other failures. */
+export async function healthProfileProblem(err: unknown): Promise<HealthProfileProblem | null> {
+  if (!hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return HEALTH_PROBLEMS.find((problem) => problem === code) ?? null;
+}
+
 /** What the doctor packet can't show, in words for the person. Null for other failures. */
 export async function packetProblem(err: unknown): Promise<string | null> {
   if (!hasStatus(err, 422)) return null;

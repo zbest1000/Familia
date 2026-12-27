@@ -68,6 +68,17 @@ export const en = {
   "home.allergies": "Current allergies ({count})",
   "home.vaccines": "Vaccines ({count})",
   "home.visits": "Visits ({count})",
+  "home.setUp": "Finish setting up",
+  "home.setUp.about":
+    "You've answered {count} of 7 short screens about your health. Each question is optional.",
+  "home.setUp.go": "Go on",
+  "home.setUp.dismiss": "Don't show this again",
+  "home.setUp.dismissFailed": "That didn't work. Try again in a moment.",
+  "home.setUp.dismissed": "You can answer the questions in Me whenever you like.",
+  "home.setUp.dismissedLink": "Your health questions",
+  "home.ended":
+    "One of your answers about your health has ended, because a record that came in since says something else.",
+  "home.endedLink": "Look at your answers",
   "home.family": "Connect with relatives, and send each other family alerts.",
   "home.openFamily": "Open Family",
   "home.alerts": "Family alerts",
@@ -87,6 +98,13 @@ export const en = {
     "We don't know if your profile was saved. What you typed is still there. Save it again to be sure.",
   "left.profile.page": "Go to your profile",
   "left.record.saved": "Your record is saved.",
+  "left.record.ended":
+    "Your record is saved. Before, you had told us that you have none of this kind. That answer has ended.",
+  "left.health.saved": "Your answers are saved.",
+  "left.health.failed": "We couldn't save your answers. What you typed is still there.",
+  "left.health.unsure":
+    "We don't know if your answers were saved. What you typed is still there. Save it again to be sure.",
+  "left.health.page": "Go to your answers",
   "left.record.failed": "We couldn't save your record. What you typed is still there.",
   "left.record.unsure":
     "We don't know if your record was saved. What you typed is still there. You can save it again.",
@@ -136,6 +154,7 @@ export const en = {
 
   // Me
   "me.profile.about": "Your name, date of birth, country and units",
+  "me.health.about": "What you told us about your body and your health",
   "me.privacy.about": "What you agreed to, and how to withdraw it",
   "me.security": "Sign-in security",
   "me.devices": "Devices",
@@ -147,10 +166,10 @@ export const en = {
   "profile.units.imperial": "Pounds, feet and inches",
   "profile.units.metric": "Kilograms and centimeters",
   "profile.unitsHint":
-    "For measurements such as height and weight. The app doesn't show any yet. Changing this never changes what you've saved.",
+    "For your height and weight, when you fill them in. Changing this never changes what you've saved.",
   "profile.optionalTitle": "Only if you want to say",
   "profile.optionalUse":
-    "We don't use these for anything yet. We only keep them and show them to you.",
+    "In your health questions, we use your sex at birth to suggest which organs to tick. We don't use your gender for anything yet.",
   "profile.sexAtBirth": "Sex at birth",
   "profile.sexAtBirth.female": "Female",
   "profile.sexAtBirth.male": "Male",
@@ -270,6 +289,7 @@ export const en = {
 
   // Where someone is in a stage of several screens
   "progress.account": "Your account",
+  "progress.health": "Your health",
   "progress.step": "{stage}, step {step} of {of}",
 
   // About the person, at sign-up and for an account from before
@@ -1000,6 +1020,185 @@ export const en = {
   "record.completeUnsure":
     "We don't know if it was marked as completed. Load this page again to see.",
   "record.gone": "This record isn't here any more. It was removed.",
+
+  // The health questions, after signing up and in Me
+  "health.title": "Your health questions",
+  "health.intro":
+    "Answer what you like, change it, or take it back at any time. You've answered {count} of 7 parts.",
+  "health.loadFailed": "We couldn't load your answers. Try again in a moment.",
+  "health.onlyYou": "In the app, only you can see your answers. People in your families can't.",
+  "health.onlyYou.noFamily": "In the app, only you can see your answers.",
+  "health.optional": "Every question is optional.",
+  "health.skip": "Skip",
+  "health.finishLater": "Finish later",
+  "health.unsaved": "What you typed here isn't saved yet.",
+  "health.saveAndLeave": "Save and finish later",
+  "health.leaveUnsaved": "Leave without saving",
+  "health.stay": "Stay here",
+  "health.dontKnow": "I don't know",
+  "health.ratherNot": "I'd rather not say",
+  "health.notAnswered": "Not answered",
+  "health.clear": "Take my answer back",
+  "health.answer": "Answer",
+  "health.change": "Change",
+  "health.hidden": "Hidden, so that nobody next to you can read it.",
+  "health.show": "Show",
+  "health.hide": "Hide",
+  "health.hasRecords":
+    "You have something like this in your records now, so we didn't save your answer. Your records are shown here.",
+  "health.ended":
+    'You had answered "{answer}". That answer has ended, because a record that came in since says something else.',
+  "health.endedNow": 'Before, you had answered "{answer}". That answer has ended.',
+  "health.endedHidden": "Something changed here. Show it to see what.",
+  "health.endedOpen": "An answer here has ended. Open it to see what changed.",
+  "health.endedOk": "OK, I've seen it",
+  "health.endedFailed": "That didn't work. Try again in a moment.",
+  "health.answeredOn": "Answered on {date}",
+
+  "health.basics": "The basics",
+  "health.basics.why":
+    "Which check-ups matter for someone depends on their body, so doctors ask about this first.",
+  "health.sex.hint": "What was written down when you were born.",
+  "health.organs": "Which of these do you have?",
+  "health.organs.hint":
+    "Whatever your gender. If you've had surgery, answer for your body as it is today.",
+  "health.organs.suggested":
+    "We ticked what fits your sex at birth. It's only a suggestion and isn't saved yet, so change what isn't right for you.",
+  "health.organ.cervix": "Cervix",
+  "health.organ.uterus": "Uterus",
+  "health.organ.ovaries": "Ovaries",
+  "health.organ.breasts": "Breasts",
+  "health.organ.prostate": "Prostate",
+  "health.organs.none": "None of these",
+  "health.height": "Height",
+  "health.weight": "Weight",
+  "health.height.cm": "Centimeters",
+  "health.height.ft": "Feet",
+  "health.height.in": "Inches",
+  "health.weight.kg": "Kilograms",
+  "health.weight.lb": "Pounds",
+  "health.height.toCm": "Use centimeters",
+  "health.height.toIn": "Use feet and inches",
+  "health.weight.toKg": "Use kilograms",
+  "health.weight.toLb": "Use pounds",
+  "health.height.cmValue": "{value} cm",
+  "health.height.inValue": "{feet} ft {inches} in",
+  "health.weight.kgValue": "{value} kg",
+  "health.weight.lbValue": "{value} lb",
+  "health.measure.number": "Write a number, with at most two decimals.",
+  "health.height.cmRange": "Write a height from {min} to {max} centimeters.",
+  "health.height.inRange": "Write a height from {min} to {max}.",
+  "health.weight.kgRange": "Write a weight from {min} to {max} kilograms.",
+  "health.weight.lbRange": "Write a weight from {min} to {max} pounds.",
+
+  "health.allergies.why":
+    "A doctor or pharmacist needs to know this before they give you anything.",
+  "health.allergies.question": "Do you have any allergies?",
+  "health.allergies.none": "I have no known allergies",
+  "health.medications.why":
+    "Some medications don't go well together, so doctors ask what you take.",
+  "health.medications.question": "Do you take any medications?",
+  "health.medications.none": "I take none",
+  "health.conditions.why": "What you have now can change which care suits you.",
+  "health.conditions.question": "Do you have any conditions?",
+  "health.conditions.none": "None that I know of",
+  "health.records.now": "In your records now",
+  "health.records.changeThere": "You can change them under Records.",
+  "health.records.added": "It's in your records now.",
+
+  "health.smoking": "Smoking",
+  "health.smoking.why":
+    "How much and how long someone has smoked changes which check-ups doctors suggest.",
+  "health.smoking.question": "Do you smoke, or did you?",
+  "health.smoking.never": "Never",
+  "health.smoking.former": "I used to",
+  "health.smoking.current": "I do now",
+  "health.smoking.perDay": "About how many cigarettes a day?",
+  "health.smoking.years": "For about how many years?",
+  "health.smoking.stopped": "When did you stop?",
+  "health.number.range": "Write a whole number from {min} to {max}.",
+  "health.smoking.perDayValue": "About {count} a day",
+  "health.smoking.yearsValue": "About {count} years",
+
+  "health.cancer": "Cancer and genes",
+  "health.cancer.why":
+    "Having had cancer, or some gene changes, can mean other check-ups, or earlier ones.",
+  "health.cancer.question": "Have you ever had cancer?",
+  "health.cancer.yes": "Yes, now or in the past",
+  "health.cancer.no": "No",
+  "health.cancer.which": "Which kind?",
+  "health.cancer.whichHint": "In your own words, such as thyroid cancer.",
+  "health.cancer.another": "Another kind",
+  "health.cancer.addAnother": "Add another kind",
+  "health.cancer.toConditions": 'Add "{name}" to your conditions too',
+  "health.cancer.toConditionsAbout":
+    "This opens the form for a condition. Nothing is added until you save it.",
+  "health.cancer.inConditions": '"{name}" is in your conditions.',
+  "health.gene.question":
+    "Has a test found a gene change that raises your risk of cancer, such as BRCA or Lynch syndrome?",
+  "health.gene.yes": "Yes",
+  "health.gene.no": "No, a test found none",
+  "health.gene.unknown": "I don't know, or I had no test",
+  "health.gene.which": "Which one?",
+  "health.gene.whichHint": "As it's written in the result, such as BRCA2.",
+
+  "health.relatives": "Parents, siblings and children",
+  "health.relatives.why":
+    "Some cancers can be passed on through genes, so doctors ask who else had one, and at what age.",
+  "health.relatives.question":
+    "Has a parent, sibling or child of yours had breast, ovarian or colorectal cancer?",
+  "health.relatives.hint":
+    "Only those related to you by blood. We don't ask for names, and we don't tell anyone.",
+  "health.relatives.none": "None that I know of",
+  "health.relatives.others": "And the others?",
+  "health.relatives.othersUnknown": "I don't know about the others",
+  "health.relatives.othersDeclined": "I'd rather not say about the others",
+  "health.relatives.add": "Add someone",
+  "health.relatives.edit": "Change this entry",
+  "health.relatives.who": "Who had it?",
+  "health.relatives.who.needed": "Choose who had it.",
+  "health.relatives.which": "Which cancer?",
+  "health.relatives.which.needed": "Choose which cancer it was.",
+  "health.relatives.age": "How old were they when it was found?",
+  "health.relatives.ageHint": "About is fine. Leave it empty if you like.",
+  "health.relatives.choose": "Choose",
+  "health.relatives.ageValue": "Found at age {age}",
+  "health.relatives.ageUnknown": "Age: I don't know",
+  "health.relatives.ageDeclined": "Age: I'd rather not say",
+  "health.relatives.added": "It's saved.",
+  "health.relatives.removed": "It's removed.",
+  "health.relatives.remove": "Remove",
+  "health.relatives.removeOne": "Remove {entry}",
+  "health.relatives.changeOne": "Change {entry}",
+  "health.relatives.removeSure": "Remove this entry? This can't be undone.",
+  "health.relatives.gone":
+    "This entry isn't here any more. It was removed in another tab or on another device.",
+  "health.relatives.usedDraft":
+    "This was saved before and removed since, so we didn't add it again. To add it after all, save it once more.",
+  "health.relatives.tooMany": "You can add up to 50, and you have that many.",
+  "health.relatives.removeFailed": "We couldn't remove it. It's still here. Try again.",
+  "health.relatives.removeUnsure": "We don't know if it was removed. Try again to be sure.",
+  "health.relative.mother": "Mother",
+  "health.relative.father": "Father",
+  "health.relative.sister": "Sister",
+  "health.relative.brother": "Brother",
+  "health.relative.daughter": "Daughter",
+  "health.relative.son": "Son",
+  "health.relative.parent": "A parent",
+  "health.relative.sibling": "A sibling",
+  "health.relative.child": "A child",
+  "health.relative.breast": "Breast cancer",
+  "health.relative.ovarian": "Ovarian cancer",
+  "health.relative.colorectal": "Colorectal cancer",
+
+  "health.done.title": "That's it for now",
+  "health.done.about":
+    "You've answered {count} of 7 parts. You can answer the rest or change anything in Me whenever you like.",
+  "health.done.all":
+    "You've answered all 7 parts. You can change anything in Me whenever you like.",
+  "health.done.skipped": "Go through the ones you skipped",
+  "health.done.home": "Go to Home",
+  "health.done.next": "Go on",
 
   // The form for a record. It says at the top that only the name is needed, so the fields
   // don't each say "optional".

@@ -76,6 +76,7 @@ export async function signUpOnPages(page: Page, email: string, firstName = "Ada"
   await confirmEmail(page, email);
   await fillDetails(page, { firstName });
   await agree(page);
+  await finishLater(page);
   await expect(page.getByRole("heading", { name: `Hello, ${firstName}` })).toBeVisible();
 }
 
@@ -115,6 +116,13 @@ export async function agree(page: Page): Promise<void> {
   await page.getByLabel("I agree to the terms").check();
   await page.getByLabel(/^I agree that .* keeps my health data/).check();
   await page.getByRole("button", { name: "Continue" }).click();
+}
+
+/** On any screen of the health questions, out of them. */
+export async function finishLater(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/setup\/health\/\d/);
+  await settled(page);
+  await page.getByRole("button", { name: "Finish later" }).click();
 }
 
 /** On the sign-up or sign-in page, up to the screen that asks for the code. */

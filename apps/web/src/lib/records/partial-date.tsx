@@ -7,6 +7,7 @@ import { type DatePart, type DateParts, NO_DATE } from "@/lib/records/dates";
 
 import type { FieldProblem } from "@/lib/field";
 import type { CopyKey } from "@familia/copy";
+import type { ReactNode } from "react";
 
 const MONTHS = Array.from({ length: 12 }, (_, month) => ({
   value: String(month + 1),
@@ -29,6 +30,7 @@ export function PartialDate({
   onChange,
   problem,
   withTime = false,
+  children,
 }: {
   /** Its fields are `${id}-year` and so on. */
   id: string;
@@ -37,6 +39,8 @@ export function PartialDate({
   onChange: (value: DateParts) => void;
   problem: FieldProblem | null;
   withTime?: boolean;
+  /** Another answer that is no date, below "I don't know". */
+  children?: ReactNode;
 }) {
   const message = problem?.id.startsWith(`${id}-`) ? problem.message : null;
   const set = (some: Partial<DateParts>) => onChange({ ...value, ...some, unknown: false });
@@ -104,6 +108,7 @@ export function PartialDate({
         />
         {t("en", "date.dontKnow")}
       </label>
+      {children}
     </fieldset>
   );
 }
