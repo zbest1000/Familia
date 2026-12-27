@@ -300,7 +300,7 @@ it("has the originals in GET /:id only: not in logs, the audit trail, FHIR or th
     patient: {
       ...{ firstName: "Test", lastName: null, displayName: null, dateOfBirth: null },
       ...{ sexAtBirth: null, genderIdentity: null, email: null, phone: null },
-      ...{ primaryLanguage: null, deceasedAt: null },
+      ...{ primaryLanguage: null, deceasedAt: null, genderDeclined: false },
     },
     timestamp: "2026-02-03T04:05:06.789Z",
     conditions: of("condition"),
