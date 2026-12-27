@@ -317,6 +317,22 @@ export const en = {
   "closed.agreeAgain": "Agree again",
   "closed.signIn": "How you sign in",
 
+  // The phone app, which leaves making and finishing an account to the website
+  "phone.finish.title": "Finish setting up on the website",
+  "phone.finish":
+    "There's something left to do before you can use your account here. You can do it on our website. Then come back to this app.",
+  "phone.agreeAgain":
+    "You can agree again on our website, and then come back to this app. Or write to support and ask us to delete your data.",
+  "phone.openWebsite": "Open the website",
+  "phone.checkAgain": "Check again",
+  "phone.stillNotReady": "This account isn't ready yet.",
+  "phone.checkFailed": "We couldn't check your account. Try again in a moment.",
+  "phone.stillFailed": "We tried again, and it didn't work.",
+  "phone.signingOut": "Signing out…",
+  "phone.notOpened": "That didn't open",
+  "phone.noBrowser": "You can go to {address} in your browser.",
+  "phone.noEmailApp": "You can write to {email} from your email app.",
+
   // Confirming that it's you, before something sensitive
   "fresh.title": "Confirm it's you",
   "fresh.why": "It's been a while since you signed in, so we check before this step.",
