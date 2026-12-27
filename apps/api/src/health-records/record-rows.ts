@@ -110,6 +110,20 @@ export const withOriginals = <T extends object>(
   { originalValues }: { originalValues: Prisma.JsonValue },
 ) => ({ ...record, originalValues });
 
+/**
+ * For a list: the sensitive ones after all others, in the order in which they were added.
+ * Elsewhere, their place among the names or dates of the others would say what they hide.
+ */
+export function sensitiveLast<
+  T extends { id: string; createdAt: string; sensitivity: SensitivityTier },
+>(records: T[]): T[] {
+  const isHidden = ({ sensitivity }: T) => sensitivity !== "standard";
+  // By ID if several came at once, and never as they were before.
+  const key = ({ createdAt, id }: T) => `${createdAt} ${id}`;
+  const hidden = records.filter(isHidden).sort((a, b) => (key(a) < key(b) ? -1 : 1));
+  return [...records.filter((record) => !isHidden(record)), ...hidden];
+}
+
 export function toCondition(row: ConditionRow): Listed<Condition> {
   const { onsetDate, onsetDatePrecision, resolvedDate, resolvedDatePrecision, ...rest } =
     sharedFields(row);

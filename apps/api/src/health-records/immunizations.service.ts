@@ -8,16 +8,24 @@ import { auditedRead } from "./audited-read";
 import { NewImmunizationDto, UpdateImmunizationDto } from "./dto";
 import { NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  assertSameVersion,
   changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
+  nextVersion,
   type ReqMeta,
   saveNew,
   writeRecordEntry,
 } from "./record-changes";
 import { checkImmunizationDate } from "./record-dates";
-import { IMMUNIZATION_SELECT, ORIGINALS, toImmunization, withOriginals } from "./record-rows";
+import {
+  IMMUNIZATION_SELECT,
+  ORIGINALS,
+  toImmunization,
+  sensitiveLast,
+  withOriginals,
+} from "./record-rows";
 import { toStoredDate } from "./stored-date";
 
 @Injectable()
@@ -35,7 +43,7 @@ export class ImmunizationsService {
         orderBy: [{ administeredAt: { sort: "desc", nulls: "last" } }, { name: "asc" }],
         select: IMMUNIZATION_SELECT,
       });
-      return rows.map(toImmunization);
+      return sensitiveLast(rows.map(toImmunization));
     });
   }
 
@@ -77,12 +85,6 @@ export class ImmunizationsService {
           add: (row) =>
             tx.immunization.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
           find: (where) => tx.immunization.findFirst({ where, select: IMMUNIZATION_SELECT }),
-          correct: (id, times) =>
-            tx.immunization.update({
-              where: { id },
-              select: IMMUNIZATION_SELECT,
-              data: { ...fields, ...times },
-            }),
         },
         meta,
       );
@@ -98,6 +100,8 @@ export class ImmunizationsService {
         select: { ...IMMUNIZATION_SELECT, ...ORIGINALS },
       });
       if (!existing) throw new NotFoundException();
+      const before = toImmunization(existing);
+      assertSameVersion(dto.ifUpdatedAt, existing, before);
 
       const administeredAt = toStoredDate(dto.administeredAt);
       const data = {
@@ -114,13 +118,17 @@ export class ImmunizationsService {
           ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
-      const [before, after] = [toImmunization(existing), toImmunization({ ...existing, ...data })];
+      const after = toImmunization({ ...existing, ...data });
       const changed = changedFields(before, after);
       checkImmunizationDate(after, changed);
       const updated = await tx.immunization.update({
         where: { id },
         select: IMMUNIZATION_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, changed) },
+        data: {
+          ...data,
+          ...keepOriginals(existing, before, changed),
+          updatedAt: nextVersion(existing),
+        },
       });
 
       await writeRecordEntry(

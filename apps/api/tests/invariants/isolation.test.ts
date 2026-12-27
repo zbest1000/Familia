@@ -815,6 +815,10 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     return alertId;
   },
   "GET /vault/documents/:id": F.VaultDocument,
+  "PATCH /vault/documents/:id": async (u) => ({
+    params: { id: await F.VaultDocument(u) },
+    body: { sensitivity: "sensitive" },
+  }),
   "GET /vault/documents/:id/download": F.VaultDocument,
   "POST /vault/documents/:id/extraction/accept": async (u) => {
     const where = { id: await F.StagedExtraction(u) };
@@ -983,6 +987,7 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /health/visits": NO_ID,
   "DELETE /health/visits/:id": NO_ID, // likewise
   "PATCH /health/visits/:id": NO_ID, // likewise
+  "PATCH /vault/documents/:id": NO_ID, // likewise
   "POST /exports/doctor-packet": async (a, b) => {
     const { userId, profileId } = b;
     const { id } = await owner.condition.create({

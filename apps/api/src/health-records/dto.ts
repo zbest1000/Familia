@@ -49,6 +49,9 @@ const ownWords = {
 // Only for a new record. Without it, sending the same record again saves another one.
 const draft = { draftId: Uuid.optional() };
 
+// Only for a change: the `updatedAt` of the record that it was made from. See `assertSameVersion`.
+const version = { ifUpdatedAt: Iso8601.optional() };
+
 const MedicationFields = z.object({
   name: visibleText(TEXT_LIMITS.medicationName),
   genericName: text(200),
@@ -69,7 +72,7 @@ const MedicationFields = z.object({
 export const NewMedicationDto = MedicationFields.extend(draft);
 export type NewMedicationDto = z.infer<typeof NewMedicationDto>;
 
-export const UpdateMedicationDto = MedicationFields.partial();
+export const UpdateMedicationDto = MedicationFields.partial().extend(version);
 export type UpdateMedicationDto = z.infer<typeof UpdateMedicationDto>;
 
 const ConditionFields = z.object({
@@ -109,7 +112,9 @@ function renameOldDates<T extends Dates & OldDates>(
 export const NewConditionDto = ConditionFields.extend(draft).transform(renameOldDates);
 export type NewConditionDto = z.infer<typeof NewConditionDto>;
 
-export const UpdateConditionDto = ConditionFields.partial().transform(renameOldDates);
+export const UpdateConditionDto = ConditionFields.partial()
+  .extend(version)
+  .transform(renameOldDates);
 export type UpdateConditionDto = z.infer<typeof UpdateConditionDto>;
 
 const AllergyFields = z.object({
@@ -125,7 +130,7 @@ const AllergyFields = z.object({
 export const NewAllergyDto = AllergyFields.extend(draft);
 export type NewAllergyDto = z.infer<typeof NewAllergyDto>;
 
-export const UpdateAllergyDto = AllergyFields.partial();
+export const UpdateAllergyDto = AllergyFields.partial().extend(version);
 export type UpdateAllergyDto = z.infer<typeof UpdateAllergyDto>;
 
 const ImmunizationFields = z.object({
@@ -140,7 +145,7 @@ const ImmunizationFields = z.object({
 export const NewImmunizationDto = ImmunizationFields.extend(draft);
 export type NewImmunizationDto = z.infer<typeof NewImmunizationDto>;
 
-export const UpdateImmunizationDto = ImmunizationFields.partial();
+export const UpdateImmunizationDto = ImmunizationFields.partial().extend(version);
 export type UpdateImmunizationDto = z.infer<typeof UpdateImmunizationDto>;
 
 const VisitFields = z.object({
@@ -211,5 +216,5 @@ function readVisitTimes<T extends VisitTimes>(visit: T, ctx: z.RefinementCtx): T
 export const NewVisitDto = VisitFields.extend(draft).transform(readVisitTimes);
 export type NewVisitDto = z.infer<typeof NewVisitDto>;
 
-export const UpdateVisitDto = VisitFields.partial().transform(readVisitTimes);
+export const UpdateVisitDto = VisitFields.partial().extend(version).transform(readVisitTimes);
 export type UpdateVisitDto = z.infer<typeof UpdateVisitDto>;

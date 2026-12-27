@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { looksSensitive } from "../src/index.js";
+import { looksSensitive, sensitiveWords } from "../src/index.js";
 
 describe("looksSensitive", () => {
   it.each([
@@ -94,4 +94,10 @@ describe("looksSensitive", () => {
     expect(looksSensitive("Hearing aids, depression")).toBe(true);
     expect(looksSensitive("Herpes zoster and herpes")).toBe(true);
   });
+});
+
+it("names the words that it found, each once", () => {
+  expect(sensitiveWords("HIV test", "hiv, Depression", null)).toEqual(["hiv", "depression"]);
+  expect(sensitiveWords("Therapy")).toEqual(["therapy"]);
+  expect(sensitiveWords("Hearing aids", "")).toEqual([]);
 });

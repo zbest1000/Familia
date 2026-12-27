@@ -41,7 +41,8 @@ type Store = {
   begin: (key: string) => boolean;
   end: (key: string, saved: boolean) => void;
   tell: (key: string, news: News | null) => void;
-  idOf: (key: string, answers: unknown) => string;
+  idOf: (key: string, answers: unknown, untilSaved: boolean) => string;
+  tried: (key: string) => unknown[];
   endDraft: (key: string) => void;
 };
 
@@ -87,7 +88,7 @@ export function Saving({ children }: { children: ReactNode }) {
   const running = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [news, setNews] = useState<ReadonlyMap<string, News>>(new Map());
-  const tried = useRef(new Map<string, Tried>());
+  const drafts = useRef(new Map<string, Tried>());
 
   const tell = useCallback(
     (key: string, one: News | null) =>
@@ -107,24 +108,29 @@ export function Saving({ children }: { children: ReactNode }) {
   const end = useCallback((key: string, saved: boolean) => {
     running.current.delete(key);
     setBusy(new Set(running.current));
-    if (saved) tried.current.delete(key);
+    if (saved) drafts.current.delete(key);
   }, []);
-  const endDraft = useCallback((key: string) => void tried.current.delete(key), []);
-  const idOf = useCallback((key: string, answers: unknown) => {
+  const endDraft = useCallback((key: string) => void drafts.current.delete(key), []);
+  const tried = useCallback(
+    (key: string) =>
+      (drafts.current.get(key)?.answers ?? []).map((one) => JSON.parse(one) as unknown),
+    [],
+  );
+  const idOf = useCallback((key: string, answers: unknown, untilSaved: boolean) => {
     const now = Date.now();
     const next = JSON.stringify(answers);
-    const before = tried.current.get(key);
+    const before = drafts.current.get(key);
     const draft =
-      before && isSameDraft(before, now, next)
+      before && (untilSaved || isSameDraft(before, now, next))
         ? { ...before, answers: [...before.answers, next] }
         : { id: crypto.randomUUID(), since: now, answers: [next] };
-    tried.current.set(key, draft);
+    drafts.current.set(key, draft);
     return draft.id;
   }, []);
 
   const store = useMemo(
-    () => ({ busy, news, begin, end, tell, idOf, endDraft }),
-    [busy, news, begin, end, tell, idOf, endDraft],
+    () => ({ busy, news, begin, end, tell, idOf, tried, endDraft }),
+    [busy, news, begin, end, tell, idOf, tried, endDraft],
   );
   return <SavingContext value={store}>{children}</SavingContext>;
 }
@@ -136,14 +142,16 @@ export function Saving({ children }: { children: ReactNode }) {
  *   form is disabled then, or they could save the same thing again.
  * - `begin` and `end` go around the saving. Stop if `begin` gives false: it runs already.
  * - `draftId` gives the ID to send with these answers, by which the API knows a repeat when the
- *   first answer was lost. The API puts other answers with the same ID in place of the saved
- *   ones, so they only get it as a correction: within an hour of the first try, on the same day.
+ *   first answer was lost. For a check-in, the API puts other answers with the same ID in place
+ *   of the saved ones, so they only get it as a correction: within an hour of the first try, on
+ *   the same day. For a record it changes nothing and asks, so `untilSaved` keeps the ID.
+ * - `tried` gives the answers that were sent under this ID, the first ones first.
  * - `endDraft`: the form is empty again, so what is written next is something else.
  * - `isHere`: whether the page that began it is still there. If not, `tell` says what became
  *   of it wherever they are.
  */
 export function useSaving(key: string) {
-  const { busy, begin, end, tell, idOf, endDraft } = useStore();
+  const { busy, begin, end, tell, idOf, tried, endDraft } = useStore();
   const here = useRef(false);
   useEffect(() => {
     here.current = true;
@@ -156,7 +164,8 @@ export function useSaving(key: string) {
     begin: () => begin(key),
     end: (saved: boolean) => end(key, saved),
     tell: (news: News) => tell(key, news),
-    draftId: (answers: unknown) => idOf(key, answers),
+    draftId: (answers: unknown, { untilSaved = false } = {}) => idOf(key, answers, untilSaved),
+    tried: () => tried(key),
     endDraft: () => endDraft(key),
     isHere: () => here.current,
   };

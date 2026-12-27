@@ -2,7 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { DOCUMENT_TEXT_LIMIT } from "@familia/domain";
-import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { type ReadTx, UserDbService } from "../common/user-db.service";
@@ -73,6 +80,20 @@ async function withHowMuchWasRead<T extends { id: string; pageCount: number | nu
     };
   });
 }
+
+const EXTENSIONS = new Map([
+  ["application/pdf", ".pdf"],
+  ["image/jpeg", ".jpg"],
+  ["image/png", ".png"],
+  ["image/heic", ".heic"],
+  ["image/webp", ".webp"],
+]);
+
+/** What a downloaded file is called. It is part of the address, which others can read. */
+const nameOfFile = (doc: VaultDocument): string =>
+  doc.sensitivity === "standard"
+    ? doc.title || `document-${doc.id}`
+    : `document${EXTENSIONS.get(doc.contentType) ?? ""}`;
 
 /** The upload library reads the bytes of a name as Latin-1, but browsers send UTF-8. */
 function fileName(asRead: string): string {
@@ -234,6 +255,46 @@ export class VaultService {
     });
   }
 
+  /** The switch of a document that is there. One about mental health is always sensitive. */
+  async setSensitivity(
+    userId: string,
+    id: string,
+    sensitivity: "standard" | "sensitive",
+    meta: ReqMeta,
+  ) {
+    return this.db.run(userId, async (tx) => {
+      const doc = await tx.vaultDocument.findUnique({ where: { id } });
+      if (!doc) throw new NotFoundException();
+      if (doc.userId !== userId) throw new ForbiddenException();
+      const isHighly = doc.sensitivity === "highly_sensitive";
+      if (isHighly && sensitivity === "standard") {
+        throw new ConflictException({ error: "always_sensitive" });
+      }
+      const saved = await tx.vaultDocument.update({
+        where: { id },
+        data: isHighly ? {} : { sensitivity },
+        select: DOCUMENT_SELECT,
+      });
+      await this.audit.write(
+        {
+          eventType: "document.updated",
+          subjectId: id,
+          actorUserId: userId,
+          targetUserId: userId,
+          fromState: "saved",
+          toState: "saved",
+          metadata: { changedKeys: ["sensitivity"] },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      const [document] = await withHowMuchWasRead(tx, [saved]);
+      return document;
+    });
+  }
+
   async getSignedDownload(userId: string, id: string, meta: ReqMeta) {
     const doc = await this.db.read(userId, (tx) => tx.vaultDocument.findUnique({ where: { id } }));
     if (!doc) throw new NotFoundException();
@@ -241,7 +302,7 @@ export class VaultService {
 
     const signed = await this.storage.signedDownloadUrl(doc.storageKey, {
       ttlSeconds: 300,
-      downloadFilename: doc.title || `document-${doc.id}`,
+      downloadFilename: nameOfFile(doc),
     });
 
     // Recorded before the link is handed out: no entry, no link.

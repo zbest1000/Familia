@@ -9,17 +9,25 @@ import { doseToSave } from "./dose";
 import { NewMedicationDto, UpdateMedicationDto } from "./dto";
 import { endWhenBack, endWhenOver, NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  assertSameVersion,
   changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
+  nextVersion,
   type ReqMeta,
   saveNew,
   withEndedAnswers,
   writeRecordEntry,
 } from "./record-changes";
 import { checkMedicationDates } from "./record-dates";
-import { MEDICATION_SELECT, ORIGINALS, toMedication, withOriginals } from "./record-rows";
+import {
+  MEDICATION_SELECT,
+  ORIGINALS,
+  toMedication,
+  sensitiveLast,
+  withOriginals,
+} from "./record-rows";
 import { toStoredDate } from "./stored-date";
 
 @Injectable()
@@ -37,7 +45,7 @@ export class MedicationsService {
         orderBy: [{ status: "asc" }, { name: "asc" }],
         select: MEDICATION_SELECT,
       });
-      return rows.map(toMedication);
+      return sensitiveLast(rows.map(toMedication));
     });
   }
 
@@ -91,12 +99,6 @@ export class MedicationsService {
           add: (row) =>
             tx.medication.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
           find: (where) => tx.medication.findFirst({ where, select: MEDICATION_SELECT }),
-          correct: (id, times) =>
-            tx.medication.update({
-              where: { id },
-              select: MEDICATION_SELECT,
-              data: { ...fields, ...times },
-            }),
         },
         meta,
       );
@@ -115,6 +117,8 @@ export class MedicationsService {
       if (existing.userId !== meta.actorUserId) {
         throw new ForbiddenException("you can only edit your own records");
       }
+      const before = toMedication(existing);
+      assertSameVersion(dto.ifUpdatedAt, existing, before);
 
       const startDate = toStoredDate(dto.startDate);
       const stopDate = toStoredDate(dto.stopDate);
@@ -140,13 +144,17 @@ export class MedicationsService {
           ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
-      const [before, after] = [toMedication(existing), toMedication({ ...existing, ...data })];
+      const after = toMedication({ ...existing, ...data });
       const changed = changedFields(before, after);
       checkMedicationDates(after, changed);
       const updated = await tx.medication.update({
         where: { id },
         select: MEDICATION_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, changed) },
+        data: {
+          ...data,
+          ...keepOriginals(existing, before, changed),
+          updatedAt: nextVersion(existing),
+        },
       });
 
       await writeRecordEntry(

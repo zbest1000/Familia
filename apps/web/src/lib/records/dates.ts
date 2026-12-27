@@ -155,7 +155,6 @@ export function visitInWords(locale: string, visit: VisitTime): string {
   const time = format.format(clock).replace(/\s/g, " ");
   const said = t("en", "date.at", { date, time });
   const offset = offsetOf(visit.time);
-  if (offset === offsetHere(visit.time.slice(0, 16))) return said;
-  const text = offsetText(offset).replace("-", "\u2212");
-  return t("en", "date.withOffset", { date: said, offset: text });
+  const isHere = offset === offsetHere(visit.time.slice(0, 16));
+  return isHere ? said : t("en", "date.localThere", { date: said });
 }

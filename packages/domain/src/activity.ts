@@ -78,6 +78,7 @@ const BY_TYPE = {
   "record.hard_deleted": "recordDeleted",
 
   "document.uploaded": "documentUploaded",
+  "document.updated": "documentChanged",
   "document.ocr_completed": "documentScanned",
   "document.extracted": "documentScanned",
   "document.reviewed": "documentReviewed",

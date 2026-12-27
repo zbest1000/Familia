@@ -123,10 +123,16 @@ export type Opened<T> = Listed<T> & { originalValues: Partial<T> | null };
 
 /**
  * What was said in a new record. `draftId` is a random UUID: sending the same one again gets
- * the record that is saved, with what is said now, instead of a second one. If that record was
- * changed elsewhere in between: 409.
+ * the record that is saved, instead of a second one. If that says something else, nothing is
+ * changed: see `savedAlready`.
  */
 export type NewRecord<T> = Partial<T> & { draftId?: string };
+
+/**
+ * What to change in a record. `ifUpdatedAt` is the `updatedAt` of the record that the person
+ * looked at: if it was changed since, nothing is saved. See `changedSince`.
+ */
+export type RecordChange<T> = Partial<T> & { ifUpdatedAt?: string };
 
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
@@ -554,7 +560,7 @@ export class FamiliaClient {
 
   async updateMedication(
     id: string,
-    input: Partial<Medication>,
+    input: RecordChange<Medication>,
   ): Promise<Listed<Medication> & EndsAnswers> {
     return this.http.patch(`health/medications/${id}`, { json: input }).json();
   }
@@ -582,7 +588,7 @@ export class FamiliaClient {
 
   async updateCondition(
     id: string,
-    input: Partial<Condition>,
+    input: RecordChange<Condition>,
   ): Promise<Listed<Condition> & EndsAnswers> {
     return this.http.patch(`health/conditions/${id}`, { json: input }).json();
   }
@@ -642,7 +648,10 @@ export class FamiliaClient {
     return this.http.post("health/allergies", { json: input }).json();
   }
 
-  async updateAllergy(id: string, input: Partial<Allergy>): Promise<Listed<Allergy> & EndsAnswers> {
+  async updateAllergy(
+    id: string,
+    input: RecordChange<Allergy>,
+  ): Promise<Listed<Allergy> & EndsAnswers> {
     return this.http.patch(`health/allergies/${id}`, { json: input }).json();
   }
 
@@ -669,7 +678,7 @@ export class FamiliaClient {
 
   async updateImmunization(
     id: string,
-    input: Partial<Immunization>,
+    input: RecordChange<Immunization>,
   ): Promise<Listed<Immunization>> {
     return this.http.patch(`health/immunizations/${id}`, { json: input }).json();
   }
@@ -693,7 +702,7 @@ export class FamiliaClient {
     return this.http.post("health/visits", { json: input }).json();
   }
 
-  async updateVisit(id: string, input: Partial<Encounter>): Promise<Listed<Encounter>> {
+  async updateVisit(id: string, input: RecordChange<Encounter>): Promise<Listed<Encounter>> {
     return this.http.patch(`health/visits/${id}`, { json: input }).json();
   }
 
@@ -1004,8 +1013,18 @@ export class FamiliaClient {
    * Where the file can be fetched, for a few minutes. `url` is null if the server keeps files
    * on its own disk, as in development, where nothing serves them.
    */
-  async documentLink(id: string): Promise<{ url: string | null; contentType: string }> {
+  async documentLink(
+    id: string,
+  ): Promise<{ url: string | null; expiresAt: string | null; contentType: string }> {
     return this.http.get(`vault/documents/${id}/download`).json();
+  }
+
+  /** Whether lists hide its title. Refused with 409 for one that is always sensitive. */
+  async setDocumentSensitivity(
+    id: string,
+    sensitivity: "standard" | "sensitive",
+  ): Promise<StoredDocument> {
+    return this.http.patch(`vault/documents/${id}`, { json: { sensitivity } }).json();
   }
 
   async acceptDocumentExtraction(id: string): Promise<{ ok: true; extractionState: string }> {
@@ -1212,6 +1231,26 @@ export function isConflict(err: unknown): boolean {
 }
 
 /**
+ * The ID of the record that a draft was saved as already, if a new record was refused because
+ * that one says something else. Null for any other failure.
+ */
+export async function savedAlready(err: unknown): Promise<string | null> {
+  if (!hasStatus(err, 409)) return null;
+  const body = await errorBody(err.response);
+  return body?.error === "already_saved" && typeof body.id === "string" ? body.id : null;
+}
+
+/**
+ * The record as it is now, if a change was refused because it was made from an older version.
+ * Null for any other failure.
+ */
+export async function changedSince(err: unknown): Promise<unknown> {
+  if (!hasStatus(err, 409)) return null;
+  const body = await errorBody(err.response);
+  return body?.error === "changed_since" ? (body.current ?? null) : null;
+}
+
+/**
  * True if a request that failed may have done its work all the same: no answer came, or one that
  * says nothing about that, such as from a load balancer. Only a refusal by the API is a clear no.
  */
@@ -1245,7 +1284,14 @@ async function errorCode(response: Response): Promise<unknown> {
   return (await errorBody(response))?.error;
 }
 
-type ErrorBody = { error?: unknown; methods?: unknown; places?: unknown };
+type ErrorBody = {
+  error?: unknown;
+  methods?: unknown;
+  message?: unknown;
+  id?: unknown;
+  current?: unknown;
+  places?: unknown;
+};
 
 async function errorBody(response: Response): Promise<ErrorBody | null> {
   try {

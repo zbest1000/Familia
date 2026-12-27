@@ -1,21 +1,24 @@
 "use client";
 
 import { type CopyKey, t } from "@familia/copy";
-import { isConflict, isNotFound } from "@familia/sdk";
+import { changedSince, isNotFound, savedAlready } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
+import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
-import { Field, type FieldProblem, goToProblem, Labelled } from "@/lib/field";
+import { Field, type FieldProblem, findHalfFilled, goToProblem, Labelled } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
 import {
   carryOver,
+  changedNames,
+  clashesOf,
   dateIn,
   type Form,
   formOf,
@@ -24,6 +27,7 @@ import {
   switchOf,
   textIn,
   toSend,
+  withFieldOf,
 } from "@/lib/records/form";
 import {
   draftKey,
@@ -37,7 +41,9 @@ import {
 } from "@/lib/records/kinds";
 import { allOf } from "@/lib/records/marks";
 import { PartialDate } from "@/lib/records/partial-date";
+import { SavedAlready } from "@/lib/records/saved-already";
 import { SensitiveSwitch } from "@/lib/records/sensitive-switch";
+import { inWords } from "@/lib/records/show";
 import { useRecord } from "@/lib/records/use-record";
 import { useRefocus } from "@/lib/refocus";
 import { useSaving } from "@/lib/saving";
@@ -50,7 +56,26 @@ type Draft = {
   base: Form;
   /** `updatedAt` of the record that it began with. */
   since: string | null;
+  /**
+   * The names of fields that were changed here and also somewhere else, of which they haven't
+   * chosen yet which one to keep. `form` has theirs.
+   */
+  clashes?: string[];
 };
+
+/** A draft together with what the record says now, if that is something else than before. */
+function catchUp(kind: RecordKind, draft: Draft, record: SavedRecord | null, saved: Form) {
+  const { form, base, since, clashes = [] } = draft;
+  if (!record || since === record.updatedAt) {
+    // Also if they typed the same as is there by now.
+    const differs = changedNames(kind, form, saved);
+    return { form, clashes: clashes.filter((name) => differs.includes(name)) };
+  }
+  const merged = carryOver(kind, form, base, saved);
+  const differs = changedNames(kind, merged, saved);
+  const all = new Set([...clashes, ...clashesOf(kind, form, base, saved)]);
+  return { form: merged, clashes: differs.filter((name) => all.has(name)) };
+}
 
 const NEEDED: Record<RecordKind, CopyKey> = {
   conditions: "form.onlyName",
@@ -80,7 +105,14 @@ export function EditRecord({ kind, id }: { kind: RecordKind; id: string }) {
         <LoadFailed className="mt-6" message={t("en", "records.oneLoadFailed")} onRetry={retry} />
       ) : (
         <Text emphasis="secondary" className="mt-4">
-          {t("en", isGone ? "record.gone" : "state.loading")}
+          {t(
+            "en",
+            loaded.is !== "gone"
+              ? "state.loading"
+              : loaded.known
+                ? "record.gone"
+                : "record.notFound",
+          )}
         </Text>
       )}
     </Frame>
@@ -109,14 +141,14 @@ function Frame({
 }
 
 /** What stands above the buttons after it could not simply be saved. */
-type Outcome = { text: string; addedAndChanged?: true } | null;
+type Outcome = string | null;
 
 /**
  * One form for a new record and for a saved one. `record` is null for a new one, and for one
  * that was removed while they typed: that can only be added again, as a new one.
  *
- * Saving a change first looks at the record again. If it says something else than when they
- * began, nothing is saved: they see what is new together with their own changes.
+ * A change is only saved if the record still says what it did when they began. If not, they see
+ * what is new together with their own changes, and choose where both changed the same field.
  */
 function RecordForm({
   kind,
@@ -133,18 +165,16 @@ function RecordForm({
   const key = draftKey(kind, id);
   const router = useRouter();
   const [draft, setDraft, forget] = useDraft<Draft | null>(key, null);
-  const { busy, begin, end, draftId, endDraft, isHere, tell } = useSaving(key);
+  const { busy, begin, end, draftId, tried, endDraft, isHere, tell } = useSaving(key);
   const [record, setRecord] = useState(loaded);
   const isGone = !isNew && record === null;
   const saved = useMemo(() => formOf(kind, record), [kind, record]);
   const isOlder = draft !== null && record !== null && draft.since !== record.updatedAt;
-  const form = !draft
-    ? saved
-    : isOlder
-      ? carryOver(kind, draft.form, draft.base, saved)
-      : draft.form;
+  const { form, clashes } = draft
+    ? catchUp(kind, draft, record, saved)
+    : { form: saved, clashes: [] };
   // Then it was their own change, of which the answer was lost.
-  const isSavedAlready = isOlder && saysTheSame(kind, draft.form, saved);
+  const isSavedAlready = isOlder && saysTheSame(kind, form, saved);
   useEffect(() => {
     if (isSavedAlready) forget();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `forget` is new each time
@@ -153,50 +183,82 @@ function RecordForm({
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [outcome, setOutcome] = useState<Outcome>(
     isGone
-      ? { text: t("en", "form.gone") }
+      ? t("en", "form.gone")
       : isOlder && !isSavedAlready
-        ? { text: t("en", "form.changedElsewhere") }
+        ? t("en", "form.changedElsewhere")
         : null,
   );
+  /** The ID of the record that this draft was saved as before, with something else in it. */
+  const [first, setFirst] = useState<string | null>(null);
+  const [, setDraftOfFirst] = useDraft<Draft | null>(draftKey(kind, first ?? "none"), null);
+  const written = useRef<HTMLFormElement>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
-  function set(some: Partial<Form>) {
+  function set(some: Partial<Form>, open = clashes) {
     const next = { ...form, ...some };
     setProblem(null);
+    setFirst(null);
     // What it says about a removed record goes on being so.
     if (!isGone) setOutcome(null);
     // Nothing of theirs is in it any more: what they write next is something else.
     if (!isGone && JSON.stringify({ ...next, chosen: false }) === JSON.stringify(saved)) endDraft();
     // Not if they have only used the switch: then the word list leaves it alone from now on.
     if (!isGone && JSON.stringify(next) === JSON.stringify(saved)) setDraft(null);
-    else setDraft({ form: next, base: saved, since: record?.updatedAt ?? null });
+    else {
+      const since = record?.updatedAt ?? null;
+      setDraft({ form: next, base: saved, since, ...(open.length > 0 && { clashes: open }) });
+    }
+  }
+
+  /** Of a field that was changed in both places, theirs or the one that is saved. */
+  function choose(name: string, which: "mine" | "saved") {
+    const left = clashes.filter((other) => other !== name);
+    flushSync(() => set(which === "mine" ? {} : withFieldOf(form, saved, name), left));
+    // The buttons are gone.
+    goToProblem({ id: idOf(kind, name), message: "" });
   }
 
   const setText = (name: string, value: string) => set({ texts: { ...form.texts, [name]: value } });
 
-  /** Sends it. Gives the ID of the saved record, or why it was not sent. */
-  async function save(onSend: () => void): Promise<string | "changed"> {
-    if (record) {
-      const now = await calls.get(id);
-      if (now.updatedAt !== record.updatedAt) {
-        if (saysTheSame(kind, form, formOf(kind, now))) return id;
-        // Also if they left the page: then the next look at it says so.
-        setDraft({ form, base: saved, since: record.updatedAt });
-        setRecord(now);
-        return "changed";
+  /** Sends it. Gives the ID of the saved record, or why it was not saved. */
+  async function save(): Promise<string | "changed" | { first: string }> {
+    if (!record) {
+      const all = toSend(kind, form, null);
+      try {
+        return (await calls.add({ ...all, draftId: draftId(form, { untilSaved: true }) })).id;
+      } catch (err) {
+        const before = await savedAlready(err);
+        if (before) return { first: before };
+        throw err;
       }
-      onSend();
-      await calls.update(id, toSend(kind, form, record));
-      return id;
     }
-    const all = toSend(kind, form, null);
-    onSend();
-    return (await calls.add({ ...all, draftId: draftId(all) })).id;
+    const { updatedAt } = record;
+    try {
+      await calls.update(id, { ...toSend(kind, form, record), ifUpdatedAt: updatedAt });
+      return id;
+    } catch (err) {
+      const now = (await changedSince(err)) as SavedRecord | null;
+      if (!now) throw err;
+      const mine: Draft = { form, base: saved, since: updatedAt };
+      const nowSaved = formOf(kind, now);
+      if (saysTheSame(kind, catchUp(kind, mine, now, nowSaved).form, nowSaved)) return id;
+      // Also if they left the page: then the next look at it says so.
+      setDraft(mine);
+      setRecord(now);
+      return "changed";
+    }
   }
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const found = problemOf(kind, form, saved);
+  function findWrong(): FieldProblem | null {
+    const half = written.current && findHalfFilled(written.current);
+    if (half) return half;
+    const [open] = clashes;
+    if (open) return { id: idOf(kind, open), message: t("en", "form.clash.choose") };
+    return problemOf(kind, form, saved);
+  }
+
+  async function onSave() {
+    const found = findWrong();
     flushSync(() => {
       setProblem(found);
       if (!isGone) setOutcome(null);
@@ -205,7 +267,6 @@ function RecordForm({
     const opener = document.activeElement;
     if (!begin()) return;
     const wasOnline = navigator.onLine;
-    let sent = false;
     const failed = (here: Outcome, left: string) => {
       if (isHere()) setOutcome(here);
       else {
@@ -216,9 +277,13 @@ function RecordForm({
       refocus(opener);
     };
     try {
-      const result = await save(() => (sent = true));
+      const result = await save();
       if (result === "changed") {
-        return failed({ text: t("en", "form.changedElsewhere") }, t("en", "left.record.changed"));
+        return failed(t("en", "form.changedElsewhere"), t("en", "left.record.changed"));
+      }
+      if (typeof result === "object") {
+        setFirst(result.first);
+        return failed(isGone ? outcome : null, t("en", "left.record.savedAlready"));
       }
       forget();
       end(true);
@@ -228,22 +293,61 @@ function RecordForm({
       if (record && isNotFound(err)) {
         setDraft({ form, base: saved, since: record.updatedAt });
         setRecord(null);
-        return failed({ text: t("en", "form.gone") }, t("en", "left.record.changed"));
-      }
-      if (!record && isConflict(err)) {
-        return failed(
-          { text: t("en", "form.addedAndChanged"), addedAndChanged: true },
-          t("en", "left.record.changed"),
-        );
+        return failed(t("en", "form.gone"), t("en", "left.record.changed"));
       }
       const why = (no: CopyKey, unsure: CopyKey) =>
-        sent
-          ? whyNotSurelySaved(err, { wasOnline, failed: t("en", no), unsure: t("en", unsure) })
-          : whyNotSaved(err, t("en", no));
-      failed(
-        { text: why("form.failed", "form.unsure") },
-        why("left.record.failed", "left.record.unsure"),
+        whyNotSurelySaved(err, { wasOnline, failed: t("en", no), unsure: t("en", unsure) });
+      failed(why("form.failed", "form.unsure"), why("left.record.failed", "left.record.unsure"));
+    }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void onSave();
+  }
+
+  /** It is another record than the first one, so it gets an ID of its own. */
+  function onAnother() {
+    endDraft();
+    flushSync(() => setFirst(null));
+    void onSave();
+  }
+
+  /** It is a correction of the first one: on to its form, with what they typed. */
+  async function onChangeFirst(savedId: string) {
+    const opener = document.activeElement;
+    if (!begin()) return;
+    try {
+      const now = await calls.get(savedId);
+      // The switch as they see it, also if the word list turned it on.
+      const { on } = switchOf(form, saved);
+      const typed = { ...form, sensitive: on, chosen: form.chosen || on };
+      const nowSaved = formOf(kind, now);
+      // One of those that were sent is the one that was saved. If the record says none of
+      // them, it was changed since, and its form shows what clashes with the first one.
+      const sent = tried() as Form[];
+      const isAsSent = sent.some((one) => saysTheSame(kind, one, nowSaved));
+      setDraftOfFirst(
+        isAsSent
+          ? { form: typed, base: nowSaved, since: now.updatedAt }
+          : { form: typed, base: sent[0] ?? saved, since: null },
       );
+      forget();
+      end(true);
+      if (isHere()) router.replace(editPage(kind, savedId));
+    } catch (err) {
+      const isRemoved = isNotFound(err);
+      if (isRemoved) {
+        endDraft();
+        setFirst(null);
+      }
+      setOutcome(
+        isRemoved
+          ? t("en", "form.savedAlready.gone")
+          : whyNotSaved(err, t("en", "form.savedAlready.failed")),
+      );
+      end(false);
+      refocus(opener);
     }
   }
 
@@ -262,20 +366,28 @@ function RecordForm({
         {t("en", NEEDED[kind])}
       </Text>
       {/* noValidate: the browser would say what is missing in its own words. */}
-      <form noValidate onSubmit={(e) => void onSubmit(e)} className="mt-6 flex flex-col gap-4">
+      <form ref={written} noValidate onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
         {/* Not while it saves: what is saved is always what is on the page. */}
         <fieldset disabled={busy} className="min-w-0">
           <Card className="flex flex-col gap-5">
             {fields.map((field) => (
-              <OneField
-                key={field.name}
-                field={field}
-                form={form}
-                savedValue={isNew ? "" : String(record ? Reflect.get(record, field.name) : "")}
-                problem={problem}
-                onText={(value) => setText(field.name, value)}
-                onDate={(value) => set({ dates: { ...form.dates, [field.name]: value } })}
-              />
+              <div key={field.name}>
+                <OneField
+                  field={field}
+                  form={form}
+                  savedValue={isNew ? "" : String(record ? Reflect.get(record, field.name) : "")}
+                  problem={problem}
+                  onText={(value) => setText(field.name, value)}
+                  onDate={(value) => set({ dates: { ...form.dates, [field.name]: value } })}
+                />
+                {record && clashes.includes(field.name) ? (
+                  <Clash
+                    field={field}
+                    record={record}
+                    onChoose={(which) => choose(field.name, which)}
+                  />
+                ) : null}
+              </div>
             ))}
             <SensitiveSwitch
               on={on}
@@ -285,14 +397,22 @@ function RecordForm({
           </Card>
         </fieldset>
 
-        {outcome ? (
+        {outcome || clashes.length > 0 ? (
           <Text role="alert" emphasis="error" className="text-sm">
-            {outcome.text}
+            {clashes.length > 0 ? t("en", "form.clash") : outcome}
           </Text>
         ) : null}
-        <button type="submit" disabled={busy} className={MAIN_BUTTON}>
-          {t("en", busy ? "form.saving" : isGone ? "form.addAsNew" : "action.save")}
-        </button>
+        {first ? (
+          <SavedAlready
+            busy={busy}
+            onChange={() => void onChangeFirst(first)}
+            onAnother={onAnother}
+          />
+        ) : (
+          <button type="submit" data-focus disabled={busy} className={MAIN_BUTTON}>
+            {t("en", busy ? "form.saving" : isGone ? "form.addAsNew" : "action.save")}
+          </button>
+        )}
         {draft ? (
           <button
             type="button"
@@ -304,6 +424,47 @@ function RecordForm({
           </button>
         ) : null}
       </form>
+    </div>
+  );
+}
+
+/** The ID of the first box of a field. */
+const idOf = (kind: RecordKind, name: string): string =>
+  // eslint-disable-next-line security/detect-object-injection -- one of five names
+  RECORD_FIELDS[kind].some((field) => field.name === name && /date|time/.test(field.type))
+    ? `${name}-year`
+    : name;
+
+/** Below a field that was changed here and also somewhere else: what is saved, and the choice. */
+function Clash({
+  field,
+  record,
+  onChoose,
+}: {
+  field: FieldSpec;
+  record: SavedRecord;
+  onChoose: (which: "mine" | "saved") => void;
+}) {
+  const { locale } = useDates();
+  const value = inWords(field, record, locale);
+  const id = `${field.name}-there`;
+  return (
+    <div role="group" aria-labelledby={id} className="mt-2 border-l-4 border-zinc-900 pl-3">
+      <Text id={id} className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+        {value === null ? t("en", "form.clash.nothing") : t("en", "form.clash.there", { value })}
+      </Text>
+      <div className="mt-2 flex flex-wrap gap-3">
+        {(["mine", "saved"] as const).map((which) => (
+          <button
+            key={which}
+            type="button"
+            onClick={() => onChoose(which)}
+            className={`${SECOND_BUTTON} bg-white`}
+          >
+            {t("en", which === "mine" ? "form.clash.mine" : "form.clash.theirs")}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

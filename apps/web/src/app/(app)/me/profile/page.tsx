@@ -18,7 +18,14 @@ import { api } from "@/lib/api";
 import { MAIN_BUTTON } from "@/lib/buttons";
 import { countries, dateInWords, today } from "@/lib/details-form";
 import { useDraft } from "@/lib/drafts";
-import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
+import {
+  Field,
+  type FieldProblem,
+  findHalfFilled,
+  findProblem,
+  goToProblem,
+  Labelled,
+} from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
@@ -122,7 +129,7 @@ function Profile({ user }: { user: Ready }) {
     set({ country, preferredUnits: units });
   }
 
-  function check(): FieldProblem | null {
+  function check(area: HTMLFormElement): FieldProblem | null {
     const names = findProblem([
       {
         id: "firstName",
@@ -139,6 +146,8 @@ function Profile({ user }: { user: Ready }) {
       },
     ]);
     if (names) return names;
+    const half = findHalfFilled(area);
+    if (half) return half;
     if (!form.dateOfBirth) return { id: "dob", message: t("en", "signup.noBirthDate") };
     if (!possible) return { id: "dob", message: t("en", "signup.birthDateWrong") };
     return findProblem([
@@ -151,9 +160,9 @@ function Profile({ user }: { user: Ready }) {
     ]);
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const found = check();
+    const found = check(e.currentTarget);
     flushSync(() => {
       forgetMessages();
       setProblem(found);

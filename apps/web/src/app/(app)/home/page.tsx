@@ -8,16 +8,19 @@ import { useEffect, useState } from "react";
 import { MAIN_LINK } from "@/lib/buttons";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
-import { isAmongCurrent, listPage, RECORD_KINDS, type RecordKind } from "@/lib/records/kinds";
+import { listPage, partOf, RECORD_KINDS, type RecordKind } from "@/lib/records/kinds";
 import { useSession } from "@/lib/session";
 
 type Counts = { kind: RecordKind; count: number }[];
 
-/** How many are current. Of visits, all: most of them are over. */
+/** How many are current. Of visits also the past ones: most of them are. */
 async function countOf(kind: RecordKind) {
   // eslint-disable-next-line security/detect-object-injection -- one of five names
   const records = await CALLS[kind].list();
-  const counted = records.filter((record) => kind === "visits" || isAmongCurrent(kind, record));
+  const counted = records.filter((record) => {
+    const part = partOf(kind, record);
+    return part === "current" || (kind === "visits" && part === "past");
+  });
   return { kind, count: counted.length };
 }
 

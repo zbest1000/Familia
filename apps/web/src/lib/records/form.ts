@@ -1,7 +1,7 @@
 // The form for a record: what stands in it, what is wrong with it, and what is sent.
 
 import { doseOf, t } from "@familia/copy";
-import { looksSensitive, type PartialDate } from "@familia/domain";
+import { type PartialDate, sensitiveWords } from "@familia/domain";
 
 import { type FieldProblem, findProblem } from "@/lib/field";
 import {
@@ -77,23 +77,24 @@ export function formOf(kind: RecordKind, record: SavedRecord | null): Form {
 }
 
 /** Each on its own, or the last word of one and the first of the next would make a third. */
-const suggests = (form: Form): boolean =>
-  looksSensitive(...Object.values(form.texts).map((text) => text.replaceAll("_", " ")));
+const wordsIn = (form: Form): string[] =>
+  sensitiveWords(...Object.values(form.texts).map((text) => text.replaceAll("_", " ")));
 
 /**
  * Whether the switch is on, and whether the word list turned it on. The list speaks up only
- * about what is new: in a saved record, the person has seen the switch with the old words.
+ * about words that are new: in a saved record, the person has seen the switch with the old ones.
  */
 export function switchOf(form: Form, saved: Form): { on: boolean; suggested: boolean } {
   if (form.chosen || form.sensitive) return { on: form.sensitive, suggested: false };
-  const suggested = suggests(form) && !suggests(saved);
+  const old = new Set(wordsIn(saved));
+  const suggested = wordsIn(form).some((word) => !old.has(word));
   return { on: suggested, suggested };
 }
 
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The names of the fields that stand differently in the two. */
-function changedNames(kind: RecordKind, form: Form, saved: Form): string[] {
+export function changedNames(kind: RecordKind, form: Form, saved: Form): string[] {
   // eslint-disable-next-line security/detect-object-injection -- one of five names
   return RECORD_FIELDS[kind]
     .map(({ name }) => name)
@@ -124,6 +125,24 @@ export function carryOver(kind: RecordKind, form: Form, base: Form, now: Form): 
     chosen: form.chosen,
   };
 }
+
+/**
+ * What was changed here and also there, to something else. `now` is what the record says, and
+ * `base` is what both began with.
+ */
+export function clashesOf(kind: RecordKind, form: Form, base: Form, now: Form): string[] {
+  const [here, there] = [changedNames(kind, form, base), changedNames(kind, now, base)];
+  return changedNames(kind, form, now).filter(
+    (name) => here.includes(name) && there.includes(name),
+  );
+}
+
+/** `form` with one of its fields as it is in `other`. */
+export const withFieldOf = (form: Form, other: Form, name: string): Form => ({
+  ...form,
+  texts: { ...form.texts, ...(name in other.texts && { [name]: textIn(other, name) }) },
+  dates: { ...form.dates, ...(name in other.dates && { [name]: dateIn(other, name) }) },
+});
 
 /** The first thing that the API would refuse, or that can't be meant. */
 export function problemOf(kind: RecordKind, form: Form, saved: Form): FieldProblem | null {

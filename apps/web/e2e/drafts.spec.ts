@@ -224,6 +224,8 @@ test("a session that ended takes the text along, wherever the person is", async 
   await typeBoth(page);
   await place(page, "Me").click();
   await expect(button(page, "Sign out")).toBeVisible();
+  // Or a request of this page finds out first, and it leaves before the press below.
+  await page.waitForLoadState("networkidle");
   await page.context().clearCookies();
   await place(page, "Home").click();
   await expect(page).toHaveURL(/\/signin\?/);

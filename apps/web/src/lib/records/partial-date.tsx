@@ -88,7 +88,18 @@ export function PartialDate({
           "date.day",
           <input inputMode="numeric" autoComplete="off" maxLength={2} {...box("day")} />,
         )}
-        {withTime ? column("time", "date.time", <input type="time" {...box("time")} />) : null}
+        {withTime
+          ? column(
+              "time",
+              "date.time",
+              <input
+                // A new one when they don't know: half a time would stay in the old one.
+                key={String(value.unknown)}
+                type="time"
+                {...box("time")}
+              />,
+            )
+          : null}
       </div>
       {message ? (
         <Text id={`${id}-problem`} role="alert" emphasis="error" className="mt-1 text-sm">

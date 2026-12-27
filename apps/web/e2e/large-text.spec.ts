@@ -95,6 +95,7 @@ const FORMS = {
   "lib/document-list.tsx": 1,
   "lib/fresh-auth.tsx": 2,
   "lib/records/record-form.tsx": 1,
+  "lib/records/record-page.tsx": 1,
   "lib/session.tsx": 1,
 };
 
@@ -204,6 +205,16 @@ for (const width of [375, 320]) {
       await button("Save").click();
       await expect(button("Remove")).toBeVisible();
       await check(`${kind}: one of them`);
+      if (kind === "medications") {
+        await button("Mark as completed").click();
+        await settled(page);
+        await page.getByLabel("Year", { exact: true }).fill("2018");
+        await button("Save").click();
+        await expect(alert).toBeVisible();
+        await check("when it was stopped, with a mistake");
+        await settled(page);
+        await button("Not now").click();
+      }
       await button("Remove").click();
       await expect(button("Keep it")).toBeVisible();
       await check(`${kind}: removing it`);
