@@ -1,7 +1,7 @@
 // What someone types stays while they look at other pages. It is only in the memory of the
 // tab: never in browser storage, and never there for anyone else.
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
@@ -341,4 +341,116 @@ test.describe("a page that the browser keeps for the Back button", () => {
     await checkIn(page);
     await expect(note(page)).toHaveValue("");
   });
+});
+
+test("offline, whoever chooses to stay keeps the page, however often they try to leave", async ({
+  page,
+  context,
+}) => {
+  await signUp(page, "drafts-stay-often@example.com");
+  let asked = 0;
+  page.on("dialog", (dialog) => {
+    asked++;
+    void dialog.dismiss();
+  });
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: "Add", exact: true }).click();
+  // Whether Next.js drew an empty page depended on the moment, so on a slow phone and often.
+  const phone = await context.newCDPSession(page);
+  await phone.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await page.getByRole("link", { name: /^Check-in/ }).click();
+  const note = page.getByLabel("Anything else (optional)");
+  await note.fill("Zebra");
+  await context.setOffline(true);
+  for (let i = 1; i <= 16; i++) {
+    const name = ["Me", "Records", "Family", "Add"][i % 4] ?? "";
+    await nav.getByRole("link", { name, exact: true }).click();
+    await expect.poll(() => asked, { message: `${i}: ${name}` }).toBe(i);
+    await expect(note, `${i}: ${name}`).toHaveValue("Zebra");
+    await expect(page).toHaveURL(`${WEB}/checkin`);
+  }
+  // With the connection back, the same links work, and what was typed is still there.
+  await context.setOffline(false);
+  await nav.getByRole("link", { name: "Me", exact: true }).click();
+  await expect(page).toHaveURL(`${WEB}/me`);
+  await nav.getByRole("link", { name: "Add", exact: true }).click();
+  await page.getByRole("link", { name: /^Check-in/ }).click();
+  await expect(note).toHaveValue("Zebra");
+});
+
+for (const [what, fail] of [
+  ["the connection breaks", (route: Route) => route.abort()],
+  ["the server is being restarted", (route: Route) => route.fulfill({ status: 502, body: "" })],
+] as const) {
+  test(`staying when ${what}: the links work again afterwards, without another question`, async ({
+    page,
+  }) => {
+    await signUp(page, `drafts-${what.replaceAll(" ", "-")}@example.com`);
+    await page.reload();
+    await checkIn(page);
+    await note(page).fill(NOTE);
+    const seen = answerWith(page, false);
+    // The browser still says that it is online. Also what a page is fetched for in advance fails.
+    await page.route(/_rsc=/, fail);
+    for (const name of ["Me", "Me", "Home"]) {
+      const before = seen.asked;
+      await place(page, name).click();
+      await expect.poll(() => seen.asked).toBe(before + 1);
+      await expect(note(page)).toHaveValue(NOTE);
+    }
+    await page.unroute(/_rsc=/);
+    // Home is the page that was loaded as a whole.
+    for (const [name, path] of [
+      ["Home", "/home"],
+      ["Me", "/me"],
+    ] as const) {
+      await place(page, name).click();
+      await expect(page).toHaveURL(`${WEB}${path}`);
+      await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
+    }
+    expect(seen.asked).toBe(3);
+    await checkIn(page);
+    await expect(note(page)).toHaveValue(NOTE);
+  });
+}
+
+test("a page that fails after they went on to another one does not pull them back", async ({
+  page,
+}) => {
+  await signUp(page, "drafts-late-failure@example.com");
+  await checkIn(page);
+  await note(page).fill(NOTE);
+  const seen = answerWith(page, false);
+  const held: Route[] = [];
+  await page.route(/\/me\?_rsc=/, (route) =>
+    route.request().headers()["next-router-prefetch"] ? route.continue() : void held.push(route),
+  );
+  await place(page, "Me").click();
+  await expect.poll(() => held.length).toBe(1);
+  await place(page, "Home").click();
+  await expect(homeOf(page, "Ada")).toBeVisible();
+  await held[0]?.abort();
+  // One more round trip, by when it would have asked.
+  await checkIn(page);
+  await expect(note(page)).toHaveValue(NOTE);
+  expect(seen.asked).toBe(0);
+});
+
+test("Back to a page that has to be fetched again, offline: the text stays", async ({
+  page,
+  context,
+}) => {
+  await signUp(page, "drafts-back-offline@example.com");
+  await checkIn(page);
+  await page.reload();
+  await note(page).fill(NOTE);
+  const seen = answerWith(page, false);
+  await context.setOffline(true);
+  await page.evaluate(() => history.back());
+  await expect.poll(() => seen.asked).toBe(1);
+  await expect(note(page)).toHaveValue(NOTE);
+  await expect(page).toHaveURL(`${WEB}/checkin`);
+  await context.setOffline(false);
+  await button(page, "Save check-in").click();
+  await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 });

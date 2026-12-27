@@ -1,14 +1,19 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+
+import { openFailedPagesInBrowser, type Shown } from "@/lib/failed-pages";
 
 /** What was typed and not saved, by the key of its form. Only what differs from empty. */
 type Typed = ReadonlyMap<string, unknown>;
@@ -46,6 +51,13 @@ export function Drafts({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Changes only once the page is on the screen.
+  const pathname = usePathname();
+  const shown = useRef<Shown | null>(null);
+  useEffect(() => {
+    shown.current = { href: window.location.href, state: window.history.state };
+  }, [pathname]);
+
   const unsaved = typed.size > 0;
   // A layout effect, because it must be over before RequireSession leaves for the sign-in
   // page: a question there would keep the page for whoever comes next.
@@ -62,7 +74,9 @@ export function Drafts({ children }: { children: ReactNode }) {
     };
     window.addEventListener("beforeunload", ask);
     window.addEventListener("click", onClick, true);
+    const undo = openFailedPagesInBrowser(() => shown.current);
     return () => {
+      undo();
       window.removeEventListener("beforeunload", ask);
       window.removeEventListener("click", onClick, true);
     };
