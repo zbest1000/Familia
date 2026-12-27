@@ -9,7 +9,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EmailService } from "../src/email/email.service";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, finishAccount, type TestDb } from "./support/db";
+import { createTestDb, type TestDb } from "./support/db";
+import { signUpWith } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -36,7 +37,6 @@ beforeAll(async () => {
   });
   for (const email of ["ada@example.com", "grace@example.com"]) {
     await signUp(email);
-    await finishAccount(db, email);
   }
 });
 
@@ -73,10 +73,7 @@ async function startChallenge(purpose: "signup" | "signin", email: string): Prom
 
 async function signUp(email: string): Promise<request.Response> {
   const challengeId = await startChallenge("signup", email);
-  return send("post", "/web/auth/signup/verify")
-    .set(FROM_PAGE)
-    .send({ challengeId, code: lastCode, firstName: "Test" })
-    .expect(200);
+  return signUpWith((path) => send("post", path), { challengeId, code: lastCode });
 }
 
 async function verifyOnWeb(email: string): Promise<request.Response> {
@@ -144,7 +141,9 @@ describe("signing in", () => {
     const token = tokenOf(res);
 
     // The second names the browser and is no way in: see new-device.test.ts.
-    expect(setCookies(res).map((c) => c.split("=")[0])).toEqual([COOKIE, "__Host-device"]);
+    const names = setCookies(res).map((c) => c.split("=")[0]);
+    const cleared = how === "signup" ? ["__Host-signup"] : [];
+    expect(names).toEqual([COOKIE, "__Host-device", ...cleared]);
     const [, ...attributes] = (setCookies(res)[0] ?? "").split("; ");
     expectAttributes(attributes, 30 * 24 * 60 * 60);
     expect(Buffer.from(token, "base64url")).toHaveLength(32);
@@ -237,14 +236,16 @@ describe("the person that a page was opened for", () => {
     "get /health/ready",
     "get /health/startup",
     "post /auth/signup/start",
-    "post /auth/signup/verify",
     "post /auth/signin/start",
     "post /auth/signin/verify",
     "post /auth/signin/second-step",
     "post /auth/refresh",
     "post /auth/totp/undo",
     "get /family/invites/by-token/:token",
-    "post /web/auth/signup/verify",
+    "post /web/auth/signup/confirm",
+    "get /web/auth/signup",
+    "delete /web/auth/signup",
+    "post /web/auth/signup/complete",
     "post /web/auth/signin/verify",
     "post /web/auth/signin/second-step",
     "delete /web/auth/session",
@@ -389,7 +390,6 @@ describe("requests from other sites", () => {
     // These use no session: the code or token in the body is the proof.
     const open = [
       "post /auth/signup/start",
-      "post /auth/signup/verify",
       "post /auth/signin/start",
       "post /auth/signin/verify",
       "post /auth/signin/second-step",

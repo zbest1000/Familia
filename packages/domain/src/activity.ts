@@ -16,6 +16,9 @@ const BY_TYPE = {
   "user.updated": "profileChanged",
   "user.account_deleted": "accountDeleted",
 
+  "account.details_changed": "profileChanged",
+  "account.restricted": "accountRestricted",
+
   "invite.created": "inviteCreated",
   "invite.sent": "inviteSent",
   "invite.opened": "inviteOpened",
@@ -32,6 +35,8 @@ const BY_TYPE = {
   "consent.expired": "accessExpired",
   "consent.superseded": "accessChanged",
   "consent.access_evaluated": "recordsViewed",
+  "consent.accepted": "textAgreed",
+  "consent.withdrawn": "agreementWithdrawn",
 
   "alert.created": "alertWritten",
   "alert.previewed": "alertPreviewed",
@@ -116,8 +121,8 @@ const KINDS = new Map<string, Activity>(Object.entries(BY_KIND));
 
 const LOOK = "consent.access_evaluated";
 const SECOND_STEP = "security.mfa_changed";
-/** Only family features write these. */
-const FAMILY_ONLY = /^(invite|consent|alert|comanager)\./;
+/** Only family features write these. The two about our texts are not among them. */
+const FAMILY_ONLY = /^(invite|consent(?!\.(accepted|withdrawn)$)|alert|comanager)\./;
 
 /** `familyEnabled`: off, old entries of family features don't say what they were. */
 export function activityOf(

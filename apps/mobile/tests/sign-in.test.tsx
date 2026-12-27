@@ -1,4 +1,4 @@
-// The phone's forms for signing in and up: what is wrong is named, and nothing is lost.
+// The phone's form for signing in: what is wrong is named, and nothing is lost.
 
 import { TEXT_LIMITS } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
@@ -87,55 +87,45 @@ const paths = () => sent.map(({ path }) => path);
 
 const CODE = "2222-2222";
 const signIn = <SignInScreen onSwitchToSignUp={() => {}} />;
-const signUp = <SignUpScreen onSwitchToSignIn={() => {}} />;
-const FORMS = [
-  ["in", signIn, "/auth/signin/verify", "Verify and sign in"],
-  ["up", signUp, "/auth/signup/verify", "Verify and create account"],
-] as const;
 
-async function askForCode(screen: ReactElement): Promise<void> {
-  await show(screen);
-  if (screen === signUp) await type("First name", "Ada");
+async function askForCode(): Promise<void> {
+  await show(signIn);
   await type("Email", "ada@example.com");
   await press("Send code");
   await type("Code sent to ada@example.com", CODE);
 }
 
-it.each(FORMS)(
-  "signing %s blames the code only when it is the code",
-  async (_, screen, path, verify) => {
-    await askForCode(screen);
-    const answers: [() => Response | Promise<Response>, string][] = [
-      [() => json(401), "That code didn't work."],
-      [() => Promise.reject(new TypeError("offline")), "We don't know if that code went through."],
-      [() => json(502), "We don't know if that code went through."],
-      [() => json(429, {}, { "Retry-After": "42" }), "Try again in 42 seconds."],
-    ];
-    for (const [answer, words] of answers) {
-      reply = (to) => (to === path ? answer() : json(200, { challengeId: "c" }));
-      await press(verify);
-      expect(lastSaid()).toContain(words);
-      if (words !== answers[0]?.[1]) expect(lastSaid()).not.toContain("didn't work");
-    }
-  },
-);
+it("signing in blames the code only when it is the code", async () => {
+  await askForCode();
+  const answers: [() => Response | Promise<Response>, string][] = [
+    [() => json(401), "That code didn't work."],
+    [() => Promise.reject(new TypeError("offline")), "We don't know if that code went through."],
+    [() => json(502), "We don't know if that code went through."],
+    [() => json(429, {}, { "Retry-After": "42" }), "Try again in 42 seconds."],
+  ];
+  for (const [answer, words] of answers) {
+    reply = (to) => (to === "/auth/signin/verify" ? answer() : json(200, { challengeId: "c" }));
+    await press("Verify and sign in");
+    expect(lastSaid()).toContain(words);
+    if (words !== answers[0]?.[1]) expect(lastSaid()).not.toContain("didn't work");
+  }
+});
 
-it.each(FORMS)("signing %s can send a new code", async (_, screen) => {
-  await askForCode(screen);
+it("signing in can send a new code", async () => {
+  await askForCode();
   await press("Send a new code");
   expect(paths().filter((path) => path.endsWith("/start"))).toHaveLength(2);
   expect(field("Code sent to ada@example.com").props.value).toBe("");
   expect(lastSaid()).toBe("We sent a new code to ada@example.com.");
 });
 
-it.each(FORMS)("signing %s blames the email only when it is the email", async (_, screen) => {
-  await show(screen);
-  if (screen === signUp) await type("First name", "Ada");
+it("signing in blames the email only when it is the email", async () => {
+  await show(signIn);
   await type("Email", "ada@example.com");
   const offline = () => Promise.reject(new TypeError("offline"));
   reply = offline;
   await press("Send code");
-  expect(lastSaid()).toMatch(/^We couldn't start sign-(in|up)\. Try again\.$/);
+  expect(lastSaid()).toMatch(/^We couldn't start sign-in\. Try again\.$/);
   reply = () => json(400);
   await press("Send code");
   expect(lastSaid()).toBe("Check the email address and try again.");
@@ -146,33 +136,13 @@ it.each(FORMS)("signing %s blames the email only when it is the email", async (_
   expect(lastSaid()).toContain("We don't know if the email was sent.");
 });
 
-it("signing up says that there is an account already", async () => {
-  await askForCode(signUp);
-  reply = () => json(409);
-  await press("Verify and create account");
-  expect(lastSaid()).toContain("There is already an account for ada@example.com.");
-});
-
-it("signing up checks the names before a code is sent, and keeps them on the way back", async () => {
-  await show(signUp);
-  await type("Email", "ada@example.com");
-  await type("First name", "   ");
-  await press("Send code");
-  expect(lastSaid()).toBe("Write your first name.");
-  await type("First name", " Ada ");
-  await type("Last name (optional)", "x".repeat(TEXT_LIMITS.personName + 1));
-  await press("Send code");
-  expect(lastSaid()).toContain('"Last name" is too long. It can have up to 100');
+it("sends people to the website to sign up", async () => {
+  const back = vi.fn();
+  await show(<SignUpScreen onSwitchToSignIn={back} />);
+  expect(JSON.stringify(shown.toJSON())).toContain("create an account on our website");
+  await press("Already have an account? Sign in");
+  expect(back).toHaveBeenCalledOnce();
   expect(sent).toEqual([]);
-  await type("Last name (optional)", "Example");
-  await press("Send code");
-  await press("Change your details");
-  expect(field("First name").props.value).toBe(" Ada ");
-  expect(field("Last name (optional)").props.value).toBe("Example");
-  await press("Send code");
-  await type("Code sent to ada@example.com", CODE);
-  await press("Verify and create account");
-  expect(sent.at(-1)?.body).toMatchObject({ firstName: "Ada", lastName: "Example" });
 });
 
 it("a check-in says when its note is too long, or when to try again", async () => {
@@ -196,12 +166,10 @@ it("every field has a name, and nothing is in the lightest grey", async () => {
     }
     expect(JSON.stringify(shown.toJSON())).not.toContain(color.light.textTertiary);
   };
-  for (const [, screen] of FORMS) {
-    await show(screen);
-    checkAll();
-    await askForCode(screen);
-    checkAll();
-  }
+  await show(signIn);
+  checkAll();
+  await askForCode();
+  checkAll();
   await show(<CheckInScreen />);
   checkAll();
   reply = (path) => (path === "/users/me" ? json(200, { firstName: "Ada" }) : json(200, []));

@@ -12,8 +12,9 @@ import { PrismaClient } from "@prisma/client";
 import IORedis from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { createTestDb, createUser, finishAccount, type TestDb } from "./support/db";
+import { createTestDb, createUser, type TestDb } from "./support/db";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
+import { DETAILS, FROM_PAGE } from "./support/sign-in";
 import { collectOutput, startNotifier, startWorker, stop } from "./support/worker";
 
 import type { AddressInfo } from "node:net";
@@ -119,7 +120,22 @@ async function send(
   method: string,
   path: string,
   status: number,
-  { bearer, body }: { bearer?: string; body?: object | FormData } = {},
+  { bearer, body, headers }: SendOptions = {},
+) {
+  return (await sendAndRead(method, path, status, { bearer, body, headers })).body;
+}
+
+type SendOptions = {
+  bearer?: string | undefined;
+  body?: object | FormData | undefined;
+  headers?: Record<string, string> | undefined;
+};
+
+async function sendAndRead(
+  method: string,
+  path: string,
+  status: number,
+  { bearer, body, headers }: SendOptions,
 ) {
   const isForm = body instanceof FormData;
   const res = await fetch(`${API}${path}`, {
@@ -132,12 +148,16 @@ async function send(
       baggage: "x=marked-baggage",
       ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
       ...(body && !isForm ? { "Content-Type": "application/json" } : {}),
+      ...headers,
     },
     ...(body ? { body: isForm ? body : JSON.stringify(body) } : {}),
   });
   const text = await res.text();
   expect(`${method} ${path}: ${res.status} ${text}`).toContain(`: ${status} `);
-  return text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text;
+  return {
+    body: text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text,
+    cookies: res.headers.getSetCookie(),
+  };
 }
 
 const services = (body: string): string[] =>
@@ -154,20 +174,25 @@ function spans(): (Span & { scope: string })[] {
 }
 
 it("says nothing about anyone, whatever they do and whatever goes wrong", async () => {
-  // Signing up: an email address, a name and a code.
+  // Signing up: an email address, a code, a name and a birth date.
   const email = "marked-address@example.com";
+  const BORN = "1981-04-05";
   const start = await send("POST", "/auth/signup/start", 200, { body: { email } });
   const code = ses.lastCode();
-  const signedUp = await send("POST", "/auth/signup/verify", 200, {
-    body: {
-      challengeId: start.challengeId,
-      code,
-      firstName: "Markedfirst",
-      lastName: "Markedlast",
-    },
+  const { cookies } = await sendAndRead("POST", "/web/auth/signup/confirm", 204, {
+    headers: FROM_PAGE,
+    body: { challengeId: start.challengeId, code },
   });
-  const bearer: string = signedUp.accessToken;
-  await finishAccount(db, email);
+  const [signup = ""] = cookies[0]?.split(";") ?? [];
+  await send("POST", "/web/auth/signup/complete", 201, {
+    headers: { ...FROM_PAGE, Cookie: signup },
+    body: { ...DETAILS, firstName: "Markedfirst", lastName: "Markedlast", dateOfBirth: BORN },
+  });
+  const signin = await send("POST", "/auth/signin/start", 200, { body: { email } });
+  const signedIn = await send("POST", "/auth/signin/verify", 200, {
+    body: { challengeId: signin.challengeId, code: ses.lastCode() },
+  });
+  const bearer: string = signedIn.accessToken;
   const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
 
   // Health records: words, and an ID in a path.
@@ -249,8 +274,10 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   const about = [
     /marked/i,
     code,
-    signedUp.accessToken,
-    signedUp.refreshToken,
+    BORN,
+    signup.split("=")[1] ?? "",
+    signedIn.accessToken,
+    signedIn.refreshToken,
     start.challengeId,
     userId,
     medicine.id,
@@ -277,7 +304,7 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   const names = all.map((span) => span.name);
   expect(names).toEqual(
     expect.arrayContaining([
-      "POST /auth/signup/verify",
+      "POST /web/auth/signup/complete",
       "PATCH /health/medications/:id",
       "GET /family/invites/by-token/:token",
       "MedicationsController.update",

@@ -4,6 +4,7 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerModule } from "@nestjs/throttler";
 
+import { AccountModule } from "./account/account.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { PrismaModule } from "./common/prisma.module";
@@ -29,6 +30,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     HealthModule,
     AuthModule,
     UsersModule,
+    AccountModule,
     ConsentModule,
     HealthRecordsModule,
     AuditModule,

@@ -5,6 +5,7 @@
 export const TEXT_LIMITS = {
   /** A first or last name. */
   personName: 100,
+  genderIdentity: 100,
   medicationName: 200,
   dose: 200,
   frequency: 120,

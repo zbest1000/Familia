@@ -27,13 +27,15 @@ const FOR_ANYONE = [
   "GET /health/ready",
   "GET /health/startup",
   "POST /auth/signup/start",
-  "POST /auth/signup/verify",
   "POST /auth/signin/start",
   "POST /auth/signin/verify",
   "POST /auth/signin/second-step",
   "POST /auth/refresh",
   "POST /auth/totp/undo",
-  "POST /web/auth/signup/verify",
+  "POST /web/auth/signup/confirm",
+  "GET /web/auth/signup",
+  "DELETE /web/auth/signup",
+  "POST /web/auth/signup/complete",
   "POST /web/auth/signin/verify",
   "POST /web/auth/signin/second-step",
   "GET /family/invites/by-token/:token",
@@ -46,6 +48,10 @@ const FOR_ANYONE = [
  */
 const FOR_ANY_ACCOUNT = [
   "GET /users/me",
+  // How an account gets finished, and how an agreement is given or taken back.
+  "POST /account/setup",
+  "POST /account/consents",
+  "DELETE /account/consents/health_data",
   "GET /auth/sessions",
   "DELETE /auth/sessions/:id",
   "GET /auth/totp",

@@ -1,0 +1,185 @@
+// What a person can do with their own account once it exists: finish it, change it, and
+// agree to our texts or take that back. AuthService makes new accounts.
+
+import { isDeepStrictEqual } from "node:util";
+
+import { POLICY_VERSION } from "@familia/consent-engine";
+import { openCountries, usualUnits } from "@familia/domain";
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  UnprocessableEntityException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+
+import { AuditService } from "../audit/audit.service";
+import { UserDbService } from "../common/user-db.service";
+
+import { stateOf } from "./account-state";
+import { acceptText } from "./agreements";
+import { displayName, isAdult, requireNewest } from "./rules";
+
+import type { AcceptTextDto, ChangeAccountDto, SetUpAccountDto } from "./dto";
+import type { AccountState, AuditEventType } from "@familia/domain";
+import type { Prisma } from "@prisma/client";
+
+type Meta = { userId: string; clientIp: string | null };
+type Tx = Prisma.TransactionClient;
+type Account = Awaited<ReturnType<typeof lockAccount>>;
+type Details = Omit<ChangeAccountDto, "dateOfBirth"> & { dateOfBirth?: Date | undefined };
+
+@Injectable()
+export class AccountService {
+  constructor(
+    private readonly db: UserDbService,
+    private readonly audit: AuditService,
+    private readonly config: ConfigService,
+  ) {}
+
+  /** For an account from before we asked for these, or when a new text needs agreement. */
+  async setUp(dto: SetUpAccountDto, meta: Meta): Promise<void> {
+    const refused = await this.db.run(meta.userId, async (tx) => {
+      const user = await lockAccount(tx, meta.userId);
+      const state = stateOf(user);
+      if (state === "ready") throw new ConflictException({ error: "already_set_up" });
+      requireState(state, ["needs_details", "needs_consent"]);
+
+      const { accept, dateOfBirth, ...rest } = dto;
+      // Returned, not thrown, so that the restriction is saved.
+      if (!isAdult(dateOfBirth, dto.timezone ?? user.timezone)) {
+        await this.restrict(tx, "under_18", meta);
+        return "adults_only";
+      }
+      // Only the first time. Someone who has moved since then keeps their account.
+      const first = user.country === null;
+      if (first && !openCountries(this.config.get("OPEN_COUNTRIES")).includes(dto.country)) {
+        await this.restrict(tx, "country_closed", meta);
+        return "country_closed";
+      }
+
+      requireNewest(accept);
+      const units = first ? { preferredUnits: usualUnits(dto.country) } : {};
+      await this.save(tx, user, { ...rest, ...units, dateOfBirth: new Date(dateOfBirth) }, meta);
+      for (const kind of ["terms", "health_data"] as const) {
+        // eslint-disable-next-line security/detect-object-injection -- one of two names
+        await acceptText(tx, this.audit, { ...meta, kind, version: accept[kind] });
+      }
+      return null;
+    });
+    if (refused) throw new ForbiddenException({ error: refused });
+  }
+
+  async change(dto: ChangeAccountDto, meta: Meta): Promise<void> {
+    await this.db.run(meta.userId, async (tx) => {
+      const user = await lockAccount(tx, meta.userId);
+      requireState(stateOf(user), ["ready"]);
+      const { dateOfBirth, ...rest } = dto;
+      if (dateOfBirth && !isAdult(dateOfBirth, dto.timezone ?? user.timezone)) {
+        throw new UnprocessableEntityException({ error: "adults_only" });
+      }
+      const born = dateOfBirth ? { dateOfBirth: new Date(dateOfBirth) } : {};
+      await this.save(tx, user, { ...rest, ...born }, meta);
+    });
+  }
+
+  /** Also to agree again after withdrawing. */
+  async accept({ kind, version }: AcceptTextDto, meta: Meta): Promise<void> {
+    requireNewest({ [kind]: version });
+    await this.db.run(meta.userId, async (tx) => {
+      const state = stateOf(await lockAccount(tx, meta.userId));
+      // Without their details it is not known whether they may have an account.
+      requireState(state, ["ready", "needs_consent", "consent_withdrawn"]);
+      await acceptText(tx, this.audit, { ...meta, kind, version });
+    });
+  }
+
+  /** Possible in every state. The records stay, and nobody can open them. */
+  async withdrawHealthData(meta: Meta): Promise<void> {
+    await this.db.run(meta.userId, async (tx) => {
+      const { consentRecords } = await lockAccount(tx, meta.userId);
+      const last = consentRecords
+        .filter(({ kind, withdrawnAt }) => kind === "health_data" && withdrawnAt === null)
+        .at(-1);
+      if (!last) return;
+      await tx.$queryRaw`SELECT app.withdraw_consent('health_data')`;
+      await leaveAllFamilies(tx, meta.userId);
+      const { kind, version } = last;
+      await this.write(tx, "consent.withdrawn", { kind, version }, meta);
+    });
+  }
+
+  /** Saves what is different, here and on the person's own profile, which has copies. */
+  private async save(tx: Tx, user: Account, details: Details, meta: Meta): Promise<void> {
+    const changed = Object.entries(details).filter(
+      ([field, value]) =>
+        value !== undefined && !isDeepStrictEqual(value, user[field as keyof Details]),
+    );
+    if (changed.length === 0) return;
+    const now = await tx.user.update({
+      where: { id: user.id },
+      data: Object.fromEntries(changed),
+    });
+    await tx.profile.updateMany({
+      where: { ownerUserId: user.id, kind: "self" },
+      data: { displayName: displayName(now), dateOfBirth: now.dateOfBirth },
+    });
+    const fields = changed.map(([field]) => field);
+    await this.write(tx, "account.details_changed", { fields }, meta);
+  }
+
+  /** The log and the person are not told why, and the birth date is not kept. */
+  private async restrict(
+    tx: Tx,
+    restrictedReason: "under_18" | "country_closed",
+    meta: Meta,
+  ): Promise<void> {
+    const { userId } = meta;
+    const data = { dateOfBirth: null };
+    await tx.user.update({ where: { id: userId }, data: { ...data, restrictedReason } });
+    await tx.profile.updateMany({ where: { ownerUserId: userId, kind: "self" }, data });
+    await this.write(tx, "account.restricted", {}, meta);
+  }
+
+  private async write(
+    tx: Tx,
+    eventType: AuditEventType,
+    metadata: Record<string, unknown>,
+    { userId, clientIp }: Meta,
+  ): Promise<void> {
+    await this.audit.write(
+      {
+        eventType,
+        subjectId: userId,
+        actorUserId: userId,
+        targetUserId: userId,
+        fromState: null,
+        toState: null,
+        metadata,
+        policyVersion: POLICY_VERSION,
+        requestSource: "api",
+        clientIp,
+      },
+      tx,
+    );
+  }
+}
+
+/** The account, which nothing else changes until the transaction ends. */
+async function lockAccount(tx: Tx, userId: string) {
+  await tx.$executeRaw`SELECT 1 FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
+  return tx.user.findUniqueOrThrow({
+    where: { id: userId },
+    include: { consentRecords: { orderBy: { acceptedAt: "asc" } } },
+  });
+}
+
+/** As AuthGuard answers. It may have changed since AuthGuard looked. */
+function requireState(state: AccountState, allowed: AccountState[]): void {
+  if (!allowed.includes(state)) {
+    throw new ForbiddenException({ error: "account_not_ready", state });
+  }
+}
+
+/** Does nothing yet: there are no families to leave. */
+async function leaveAllFamilies(_tx: Tx, _userId: string): Promise<void> {}

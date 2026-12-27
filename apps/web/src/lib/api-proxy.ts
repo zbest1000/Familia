@@ -54,10 +54,11 @@ export function proxySettings(env: NodeJS.ProcessEnv = process.env): ProxySettin
  * What the website uses. Everything else is 404, so that a new or internal route
  * is not public here until someone adds it. In particular, never add:
  *   - health, health/live, health/ready and health/startup, for monitoring;
- *   - auth/signup/verify, auth/signin/verify, auth/signin/second-step and
- *     auth/refresh, which return tokens. Browsers use web/auth, which sets a cookie.
+ *   - auth/signin/verify, auth/signin/second-step and auth/refresh, which return
+ *     tokens. Browsers use web/auth, which sets a cookie.
  */
 const ALLOWED = [
+  "account",
   "audit",
   "auth/fresh",
   "auth/sessions",

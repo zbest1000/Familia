@@ -14,7 +14,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   AlertRecipient: { app: "SIUD", system: "", worker: "" },
   Allergy: { app: "SIUD", system: "", worker: "" },
   AuditEntry: { app: "SI", system: "SI", worker: "" },
-  AuthChallenge: { app: "", system: "SIU", worker: "" },
+  AuthChallenge: { app: "", system: "SIUD", worker: "" },
   CheckIn: { app: "SIUD", system: "", worker: "" },
   Condition: { app: "SIUD", system: "", worker: "" },
   ConsentGrant: { app: "SIUD", system: "", worker: "" },
@@ -198,6 +198,7 @@ it("gives the sign-in role policies only for the actions it uses", async () => {
     WHERE roles = ARRAY['familia_system']::name[] ORDER BY tablename, cmd`;
   expect(rows.map((r) => `${r.table} ${r.action}`)).toEqual([
     "AuditEntry INSERT",
+    "AuthChallenge DELETE",
     "AuthChallenge INSERT",
     "AuthChallenge SELECT",
     "AuthChallenge UPDATE",

@@ -5,8 +5,9 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | Routes                                             | For                                                                         |
 | -------------------------------------------------- | --------------------------------------------------------------------------- |
 | `/auth/*`                                          | sign-up and sign-in codes, the second step, phone tokens, signed-in devices |
-| `/web/auth/*`                                      | the website's session cookie                                                |
+| `/web/auth/*`                                      | the website's sign-up and session cookies                                   |
 | `/users/me`                                        | the signed-in person, and `familyEnabled`                                   |
+| `/account`, `/account/setup`, `/account/consents`  | finishing and changing an account, and agreeing to our texts                |
 | `/health/conditions`, `/medications`, `/check-ins` | health records                                                              |
 | `/vault/documents`                                 | uploaded documents                                                          |
 | `/exports/doctor-packet`                           | PDF summary for a doctor                                                    |
@@ -67,8 +68,12 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A web session ends 30 days after its last use. The API decides that. The cookie has the same 30 days and is sent again at each renewal, at most every 5 minutes.
 - `AuthGuard` runs `CsrfGuard` for every change made with the cookie: it needs `X-Requested-With: familia` and an `Origin` from `WEB_ORIGINS`. A route that takes the cookie without `AuthGuard` must use `CsrfGuard` itself.
 - With the cookie, `AuthGuard` also needs `X-Familia-Person`, the ID of the person that the page was opened for. Without it the answer is 400 `person_required`, and with someone else's 409 `other_person`, before anything else happens. Only `GET /users/me` works without it, marked with `@PersonMayBeUnknown()`. A test goes through all routes.
-- `AuthGuard` then refuses an account that is not ready with 403 `account_not_ready` and its `state`: `restricted`, `needs_details` (no birth date or country), `consent_withdrawn` or `needs_consent`. `src/account/account-state.ts` decides, from what is read together with the session. A route is refused unless it, or its controller, says `@AllowUnfinished()` and `tests/account-state.test.ts` lists it. Only sign-in, sign-out, devices and `GET /users/me` do.
-- Agreements to our legal texts are in `ConsentRecord`. Only `app.accept_consent()` and `app.withdraw_consent()` write it, for the current user. On the sign-in connection, set `app.current_user_id` first, in the same transaction.
+- `AuthGuard` then refuses an account that is not ready with 403 `account_not_ready` and its `state`: `restricted`, `needs_details` (no birth date or country), `consent_withdrawn` or `needs_consent`. `src/account/account-state.ts` decides, from what is read together with the session. A route is refused unless it, or its controller, says `@AllowUnfinished()` and `tests/account-state.test.ts` lists it. Only sign-in, sign-out, devices, `GET /users/me`, `POST /account/setup` and the agreements do.
+- Agreements to our legal texts are in `ConsentRecord`. Only `app.accept_consent()` and `app.withdraw_consent()` write it, for the current user. On the sign-in connection, set `app.current_user_id` first, in the same transaction. They take any version, so call `requireNewest()` before them. No route records `family_name_age` until families work as its text says.
+- Someone signs up in the browser in two steps. `POST /web/auth/signup/confirm` takes the emailed code and sets the `__Host-signup` cookie for 30 minutes. Only its hash is stored, as an `AuthChallenge` with the purpose `signup_confirmed`. `POST /web/auth/signup/complete` takes the details and agreements, and makes the account, its profile, the agreements, the audit entries and the first session in one transaction. Until then there is no account.
+- Someone who is under 18 or in a country that is not open gets 403 `adults_only` or `country_closed`. Nothing they entered is kept, and they need a new code to try again. Delete the confirmation, and never set its `consumedAt`: that would allow one more wrong guess. In `POST /account/setup`, the same people get a `restrictedReason`, and their birth date is removed.
+- The country is checked once. Someone who moves later keeps their account, and their units.
+- A person's name and birth date are also on their own `Profile`. Change them only through `AccountService`.
 - The web server forwards only the routes listed in `apps/web/src/lib/api-proxy.ts`. Add a new route there if the website needs it.
 
 ## Sign-in codes and logs

@@ -280,7 +280,11 @@ describe("a NUL character", () => {
 
   it.each<[string, object, Record<string, string>?]>([
     ["/auth/signup/start", { email: NUL }],
-    ["/auth/signup/verify", { challengeId: ID, code: "12345678", firstName: NUL }],
+    ["/web/auth/signup/confirm", { challengeId: ID, code: NUL }, web],
+    ["/web/auth/signup/complete", { firstName: NUL }, web],
+    ["/account/setup", { lastName: NUL }],
+    ["PATCH /account", { firstName: NUL }],
+    ["/account/consents", { kind: "terms", version: NUL }],
     ["/auth/signin/start", { email: NUL }],
     ["/auth/signin/verify", { challengeId: NUL, code: "12345678" }],
     ["/auth/signin/second-step", { challengeId: ID, code: NUL }],

@@ -21,7 +21,7 @@ datasource db {
 // The database refuses others, so @unique holds regardless of case.
 //
 // One attempt to prove who someone is. Has exactly one of two things: the hash of
-// an emailed code, or the person whose authenticator app must give one.
+// an emailed code or of a cookie, or the person whose authenticator app must give one.
 model AuthChallenge {
   id          String    @id @default(uuid())
   email       String?
@@ -30,6 +30,7 @@ model AuthChallenge {
   userId      String?
   user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   // Emailed: 'signup' | 'signin' | 'fresh'.
+  // In a cookie, once the emailed code was right: 'signup_confirmed'. Deleted after use.
   // Authenticator app: 'second_step' | 'fresh_totp' | 'totp_setup'.
   purpose     String
   attempts    Int       @default(0)
@@ -42,6 +43,7 @@ model AuthChallenge {
   @@index([email, purpose, expiresAt])
   @@index([phone, purpose, expiresAt])
   @@index([email, createdAt])
+  @@index([codeHash])
   @@index([userId, createdAt])
 }
 

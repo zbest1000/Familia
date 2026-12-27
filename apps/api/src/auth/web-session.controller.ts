@@ -1,21 +1,43 @@
-import { Body, Controller, Delete, HttpCode, Post, Req, Res, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 
+import { CompleteSignupDto } from "../account/dto";
 import { requestMeta } from "../common/request-meta";
 import { AUTH_RATE_LIMIT } from "../common/throttler.guard";
 
 import { AuthService, type SecondStepNeeded } from "./auth.service";
 import { CsrfGuard } from "./csrf.guard";
 import { setDeviceCookie, webMeta } from "./device";
-import { SecondStepDto, VerifySigninDto, VerifySignupDto } from "./dto";
+import { ConfirmSignupDto, SecondStepDto, VerifySigninDto } from "./dto";
+import { OtpService } from "./otp.service";
 import { checkPagePerson } from "./page-person";
-import { clearSessionCookie, sessionCookies, setSessionCookie } from "./session-cookie";
+import {
+  clearSessionCookie,
+  clearSignupCookie,
+  sessionCookies,
+  setSessionCookie,
+  setSignupCookie,
+  signupCookies,
+} from "./session-cookie";
 import { SessionService } from "./session.service";
 
 import type { Request, Response } from "express";
 
 /**
- * Signing in and out in a browser. The session token goes into the cookie and
+ * Signing up, in and out in a browser. The session token goes into the cookie and
  * never into a response body, so no script can read it.
  *
  * Signing in replaces the session that the browser already had, which nobody could
@@ -29,22 +51,68 @@ import type { Request, Response } from "express";
 export class WebSessionController {
   constructor(
     private readonly auth: AuthService,
+    private readonly otp: OtpService,
     private readonly sessions: SessionService,
   ) {}
 
+  /** The first half of signing up. The second one needs the cookie that this sets. */
   @Throttle({ default: AUTH_RATE_LIMIT })
-  @Post("signup/verify")
-  @HttpCode(200)
-  async verifySignup(
+  @Post("signup/confirm")
+  @HttpCode(204)
+  async confirmSignup(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const dto = ConfirmSignupDto.parse(body);
+    const earlier = signupCookies(req);
+    const token = await this.auth.confirmSignup(dto, webMeta(req));
+    await this.forget(earlier);
+    setSignupCookie(res, token);
+  }
+
+  /** So that a page that was loaded again goes on with the same sign-up. */
+  @Get("signup")
+  async signup(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ email: string }> {
+    const token = signupToken(req, res);
+    const email = await this.otp.confirmedEmail(token);
+    if (!email) throw noSignup(res);
+    return { email };
+  }
+
+  @Delete("signup")
+  @HttpCode(204)
+  async forgetSignup(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.forget(signupCookies(req));
+    clearSignupCookie(res);
+  }
+
+  @Throttle({ default: AUTH_RATE_LIMIT })
+  @Post("signup/complete")
+  @HttpCode(201)
+  async completeSignup(
     @Body() body: unknown,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ userId: string }> {
-    const dto = VerifySignupDto.parse(body);
+    const dto = CompleteSignupDto.parse(body);
     const earlier = sessionCookies(req);
     const meta = webMeta(req);
-    const signedIn = await this.auth.completeWebSignup(dto, meta);
-    return this.start(req, res, { ...signedIn, earlier, deviceId: meta.deviceId });
+    const result = await this.auth.completeWebSignup(signupToken(req, res), dto, meta);
+    if (!("error" in result)) {
+      return this.start(req, res, { ...result, earlier, deviceId: meta.deviceId });
+    }
+    const { error } = result;
+    if (error === "no_signup") throw noSignup(res);
+    clearSignupCookie(res);
+    if (error === "account_exists") throw new ConflictException({ error });
+    throw new ForbiddenException({ error });
   }
 
   @Throttle({ default: AUTH_RATE_LIMIT })
@@ -103,7 +171,16 @@ export class WebSessionController {
     await this.end(args.earlier, req);
     setSessionCookie(res, args.token);
     setDeviceCookie(res, args.deviceId);
+    // Also one that someone else began here and left, so that nobody goes on with it.
+    const signups = signupCookies(req);
+    await this.forget(signups);
+    if (signups.length > 0) clearSignupCookie(res);
     return { userId: args.userId };
+  }
+
+  /** Forgets the sign-ups of these cookies. */
+  private async forget(tokens: string[]): Promise<void> {
+    for (const token of tokens) await this.otp.forgetConfirmedEmail(token);
   }
 
   /** Ends the sessions of these cookies. Those that have already ended are skipped. */
@@ -119,4 +196,18 @@ export class WebSessionController {
       }
     }
   }
+}
+
+/** The one sign-up cookie. With more than one, nobody can say which is right. */
+function signupToken(req: Request, res: Response): string {
+  const [first, ...more] = signupCookies(req);
+  if (!first) throw new NotFoundException({ error: "no_signup" });
+  if (more.length > 0) throw noSignup(res);
+  return first;
+}
+
+/** The person needs a new code. Also removes the cookie, which is of no use any more. */
+function noSignup(res: Response): NotFoundException {
+  clearSignupCookie(res);
+  return new NotFoundException({ error: "no_signup" });
 }
