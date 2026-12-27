@@ -10,6 +10,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/account`, `/account/setup`, `/account/consents`                                             | finishing and changing an account, and agreeing to our texts                |
 | `/account/sensitive-notice`                                                                   | `DELETE`: the person has seen that records were marked as sensitive         |
 | `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |
+| `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/vault/documents`                                                                            | uploaded documents                                                          |
 | `/exports/doctor-packet`                                                                      | PDF summary for a doctor                                                    |
 | `/audit`                                                                                      | the person's activity log                                                   |
@@ -56,7 +57,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 
 ## Database access
 
-- A signed-in user: `UserDbService`, the only way to query. `run(userId, (tx) => …)` saves: it holds the account's state until the end of the transaction, and refuses with 403 `account_not_ready` if the person has withdrawn or was restricted since the request started. `read` only reads, without a lock. It can add audit entries, and the database refuses raw SQL in it that saves something. If raw SQL in it fails, so does the whole `read`, also if you catch the error, because its audit entries are gone. `runForAnyAccount` checks nothing, for an account that is not ready; `tests/account-state.test.ts` lists its uses. Row-level security limits each query to that user's rows, and no user means no rows.
+- A signed-in user: `UserDbService`, the only way to query. `run(userId, (tx) => …)` saves: it holds the account's state until the end of the transaction, and refuses with 403 `account_not_ready` if the person has withdrawn or was restricted since the request started. `read` only reads, without a lock. It can add audit entries, and the database refuses raw SQL in it that saves something. If raw SQL in it fails, so does the whole `read`, also if you catch the error, because its audit entries are gone. `runWithAccount` is `run` for a change of the person's own `User` row, which it locks for that. `runForAnyAccount` checks nothing, for an account that is not ready; `tests/account-state.test.ts` lists its uses. Row-level security limits each query to that user's rows, and no user means no rows.
 - Steps that involve another person's rows, such as reading a relative's name: a function in the `app` schema (`SELECT … FROM app.connected_people()`). Each one runs as the owner of the tables, so it must check `app.current_user_id()` itself. See `prisma/migrations/20261227010000_rls_complete`.
 - Families: only through the functions in `prisma/migrations/20261228200010_families`. They decide what one person learns about another, and refuse with the same answer whatever the reason. They write the audit entries for the grants they revoke, so the caller writes none.
 - Old connections: `20261228500000_connections_to_families` made a `proposed` family of each two people whom an invite had connected. It connects nobody until both agree (`app.agree_to_family`). Until then they see each other's name only, and what they said about each other stays unused. Someone who agreed is a `member` there without a `joinedAt`, which the family gets when it opens. An agreement counts only while the texts that they agreed to then still do (`app.still_agrees`), and ends when they get into their tenth family. Neither depends on the other person, who could otherwise be found out.
@@ -69,6 +70,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
   2. One person's families (`app.lock_person`). Agreeing to a proposed family locks both people's, in the order of their IDs.
   3. `Family` rows, in the order of their IDs.
   4. Pairs of people (`app.lock_two_people`), in the order of their IDs.
+  5. The health record that changes, and after it the person's own `Profile` row, for what may not stand beside what in the health answers. The trigger on the records takes that one itself.
 
   The functions for families take 2 to 4 themselves. So a transaction calls at most one of those that change something, or several for the same family, and locks no pair before it. A transaction that withdraws a consent or restricts an account then calls `app.leave_all_families()`: an approval at the same moment does not see the withdrawal, and this waits for it.
 
@@ -129,6 +131,17 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `sensitivity` is `standard` or `sensitive`. A record can come from elsewhere as `highly_sensitive`. Sending `sensitive` leaves it so, and only `standard` lowers it. The original value then stays in `originalValues`, and `sensitive` brings it back. `changedByUser` does not count this switch.
 - **Send `sensitivity` only from a form that shows the switch**, and then always, also if the person left it as it was. It means that they made the choice, which `sensitivityChosen` keeps and the API does not return. Any other change leaves the key out, such as "Mark as completed" or a form without the switch.
 - The word list in `packages/domain/src/sensitive-words.ts` only suggests. `src/scripts/mark-sensitive.ts` uses it once, as the database owner, for the records without such a choice: see `deploy/k8s/README.md`.
+
+## Health answers
+
+- `GET /health-profile` returns every answer, the family history and the screens that were shown. An answer is `answered`, `unknown` or `declined`. One that is missing was not answered. Never treat two of these as the same.
+- `PATCH /health-profile` takes `answers`, `clear`, `seen` and `dismissPrompt`, saves all of it or nothing, and returns the whole. **Send only what the person changed**, or one tab undoes another. Sending the same again changes nothing, also not its date.
+- Height and weight are saved as typed (`typed`), with the metric value beside it. Show and export `typed`.
+- Sex at birth is one of the answers here, but is on `User`, as before.
+- "I have no known allergies" (and medications, conditions, family history) can't stand beside a current record of that kind, nor can "I don't know" or "I'd rather not say". The rule is `isAgainstNone` in `@familia/domain` and `app.is_against_none` in the database; a test compares them. The answer gets 409 `has_records`. A record that is added, imported or made current again ends the answer instead, in a trigger, whoever saves it. Deleting the record does not bring the answer back.
+- `POST /family-history` takes a `draftId`, a random ID that the form keeps: sent again, it is the same entry. There can be 50 (409 `too_many_entries`). Relatives have no name here and no link to family members in the app, and nobody else in a family can read this.
+- The activity log says that health answers were viewed or changed, and not which. An entry with the question alone could tell that there was a cancer. So nothing is written either when a record ends an answer.
+- The FHIR form is in `packages/fhir/README.md`.
 
 ## Doctor packet
 
