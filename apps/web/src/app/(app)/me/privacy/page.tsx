@@ -1,7 +1,7 @@
 "use client";
 
 import { t, WITHDRAWING } from "@familia/copy";
-import { Card, Heading, SteadyButton, Text } from "@familia/ui-web";
+import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { type ReactNode, useRef, useState } from "react";
 
@@ -11,6 +11,7 @@ import { type Kind, KINDS, TEXTS } from "@/lib/legal-texts";
 import { tellOtherTabs } from "@/lib/other-tabs";
 import { useRefocus } from "@/lib/refocus";
 import { useSession } from "@/lib/session";
+import { Settled } from "@/lib/settled";
 import { SupportLink } from "@/lib/support";
 import { whyNotSaved } from "@/lib/why-failed";
 
@@ -63,7 +64,7 @@ export default function PrivacyPage() {
                   </Text>
                 </div>
                 <Link
-                  href={`/legal/${kind}`}
+                  href={`/legal/${kind}?version=${consent.version}`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex min-h-11 items-center text-sm underline"
@@ -111,38 +112,48 @@ function WithdrawHealthData() {
 
   if (!asking) {
     return (
-      <div ref={area}>
-        <SteadyButton key="ask" data-focus onClick={() => ask(true)} className={SECOND_BUTTON}>
-          {t("en", "privacy.withdraw")}
-        </SteadyButton>
-      </div>
+      <Settled key="ask">
+        <div ref={area}>
+          <button type="button" data-focus onClick={() => ask(true)} className={SECOND_BUTTON}>
+            {t("en", "privacy.withdraw")}
+          </button>
+        </div>
+      </Settled>
     );
   }
+  // Another one than before, because a press counts only once its step has settled.
   return (
-    <div ref={area} className="flex w-full flex-col items-start gap-3">
-      <Heading level={3} data-focus tabIndex={-1} className="!text-base outline-none">
-        {t("en", "privacy.withdraw.title")}
-      </Heading>
-      <Text className="text-sm">{WITHDRAWING}</Text>
-      <div className="flex flex-wrap gap-3">
-        <SteadyButton key="no" disabled={busy} onClick={() => ask(false)} className={SECOND_BUTTON}>
-          {t("en", "privacy.withdraw.no")}
-        </SteadyButton>
-        <SteadyButton
-          key="yes"
-          ref={confirm}
-          disabled={busy}
-          onClick={() => void onWithdraw()}
-          className={SECOND_BUTTON}
-        >
-          {t("en", "privacy.withdraw.yes")}
-        </SteadyButton>
+    <Settled key="asking" className="w-full">
+      <div ref={area} className="flex w-full flex-col items-start gap-3">
+        <Heading level={3} data-focus tabIndex={-1} className="!text-base outline-none">
+          {t("en", "privacy.withdraw.title")}
+        </Heading>
+        <Text className="text-sm">{WITHDRAWING}</Text>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => ask(false)}
+            className={SECOND_BUTTON}
+          >
+            {t("en", "privacy.withdraw.no")}
+          </button>
+          <button
+            type="button"
+            ref={confirm}
+            disabled={busy}
+            onClick={() => void onWithdraw()}
+            className={SECOND_BUTTON}
+          >
+            {t("en", "privacy.withdraw.yes")}
+          </button>
+        </div>
+        {error ? (
+          <Text role="alert" emphasis="error" className="text-sm">
+            {error}
+          </Text>
+        ) : null}
       </div>
-      {error ? (
-        <Text role="alert" emphasis="error" className="text-sm">
-          {error}
-        </Text>
-      ) : null}
-    </div>
+    </Settled>
   );
 }

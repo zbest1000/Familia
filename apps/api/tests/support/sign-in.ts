@@ -130,16 +130,22 @@ export function signInFlow(app: INestApplication, ses: FakeSes) {
     return { challengeId: res.body.challengeId as string, code: ses.lastCode() };
   }
 
-  const confirmEmail = async (email: string): Promise<string> =>
-    signupCookie(
+  const addresses = new Map<string, string>();
+  const confirmEmail = async (email: string): Promise<string> => {
+    const token = signupCookie(
       await send("post", "/web/auth/signup/confirm", undefined, FROM_PAGE)
         .send(await signupCode(email))
         .expect(204),
     );
+    addresses.set(token, email);
+    return token;
+  };
+  /** The address that `confirmEmail` gave this token for, as the page of that sign-up shows it. */
+  const addressOf = (token: string) => addresses.get(token) ?? "nobody@example.com";
 
   /** All of it, in a browser. The session cookie is in the response. */
   const signUp = async (email: string, details: object = {}): Promise<request.Response> =>
-    signUpWith((path) => send("post", path), await signupCode(email), details);
+    signUpWith((path) => send("post", path), { email, ...(await signupCode(email)) }, details);
 
   /** Turns the second step on for a session that was just signed in. */
   async function turnOn(as: Credential): Promise<{ secret: string; recoveryCodes: string[] }> {
@@ -166,6 +172,7 @@ export function signInFlow(app: INestApplication, ses: FakeSes) {
     signingUp,
     signupCode,
     confirmEmail,
+    addressOf,
     signUp,
     turnOn,
   };
@@ -180,7 +187,7 @@ export function cookiesOf(res: request.Response): string[] {
 /** Signs up with an emailed code, as the pages do. `post` makes a request to a path. */
 export async function signUpWith(
   post: (path: string) => request.Test,
-  challenge: { challengeId: string; code: string },
+  { email, ...challenge }: { email: string; challengeId: string; code: string },
   details: object = {},
 ): Promise<request.Response> {
   const confirmed = await post("/web/auth/signup/confirm")
@@ -189,7 +196,7 @@ export async function signUpWith(
     .expect(204);
   return post("/web/auth/signup/complete")
     .set({ ...FROM_PAGE, Cookie: `__Host-signup=${signupCookie(confirmed)}` })
-    .send({ ...DETAILS, ...details })
+    .send({ ...DETAILS, email, ...details })
     .expect(201);
 }
 

@@ -38,7 +38,13 @@ type Meta = SignInMeta & { secondStep?: SecondStepMethod };
 type Account = { id: string; email: string | null; timezone: string | null };
 
 /** Why there is no account. The answer has no more than this. */
-export type SignupRefusal = "no_signup" | "account_exists" | "adults_only" | "country_closed";
+export type SignupRefusal =
+  | "no_signup"
+  /** The browser has a confirmation, but for another address than the page shows. */
+  | "signup_replaced"
+  | "account_exists"
+  | "adults_only"
+  | "country_closed";
 
 /** Creates a session, in the transaction that signs someone in. */
 type Issue<T> = (tx: Prisma.TransactionClient, user: Account, meta: Meta) => Promise<T>;
@@ -110,9 +116,10 @@ export class AuthService {
   }
 
   /**
-   * Makes the account, or says why not. A reason other than `text_changed` ends the
-   * sign-up: another birth date or country needs a new code. The row of the
-   * emailed code stays for a day, because a refusal must not make up for wrong guesses.
+   * Makes the account, or says why not. A reason other than `text_changed` and
+   * `signup_replaced` ends the sign-up: another birth date or country needs a new code. The
+   * row of the emailed code stays for a day, because a refusal must not make up for wrong
+   * guesses.
    */
   async completeWebSignup(
     token: string,
@@ -124,6 +131,8 @@ export class AuthService {
     return this.db.$transaction(async (tx) => {
       const email = await this.otp.lockConfirmedEmail(tx, token);
       if (!email) return { error: "no_signup" };
+      // First, because the rest is about someone else than whose confirmation this is.
+      if (email !== dto.email) return { error: "signup_replaced" };
       const error = await this.whyNoAccount(tx, email, dto);
       if (error) {
         // All of them, or another browser could go on with other answers.

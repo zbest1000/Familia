@@ -11,11 +11,10 @@ import { api } from "@/lib/api";
 import { MAIN_BUTTON } from "@/lib/buttons";
 import { whyNotSent, whyRefused } from "@/lib/emailed-code";
 import { Field } from "@/lib/field";
-import { Progress } from "@/lib/progress";
 import { useRefocus } from "@/lib/refocus";
 import { withNext } from "@/lib/safe-next";
 
-import { useNext, useSignUp } from "./sign-up";
+import { SignUpProgress, useNext, useSignUp } from "./sign-up";
 
 /**
  * Which code this page waits for, so that it still can after it was loaded again, as phones
@@ -50,7 +49,7 @@ function SignUpForm() {
   const router = useRouter();
   const next = useNext();
   const signIn = `/signin?next=${encodeURIComponent(next)}`;
-  const { steps, startAfresh } = useSignUp();
+  const { startAfresh } = useSignUp();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -60,11 +59,12 @@ function SignUpForm() {
   const [sentAgain, setSentAgain] = useState(false);
   const { area, refocus } = useRefocus<HTMLElement>();
 
+  // What was typed for an earlier code stays until there is a new one: this may be the Back
+  // button, and Forward goes on.
   useEffect(() => {
-    startAfresh();
     const id = waiting.get();
     if (id) setChallenge({ id, email: null });
-  }, [startAfresh]);
+  }, []);
 
   function clearMessages() {
     setError(null);
@@ -77,6 +77,7 @@ function SignUpForm() {
     setBusy(true);
     try {
       const { challengeId } = await api.startSignup(email);
+      startAfresh();
       waiting.set(challengeId);
       setChallenge({ id: challengeId, email });
       setCode("");
@@ -90,6 +91,7 @@ function SignUpForm() {
   }
 
   function goOn() {
+    startAfresh();
     waiting.set(null);
     router.push(withNext("/signup/details", next));
   }
@@ -124,7 +126,7 @@ function SignUpForm() {
 
   return (
     <main ref={area} className="mx-auto max-w-md px-4 py-16">
-      <Progress stage="progress.account" step={1} of={steps} />
+      <SignUpProgress step={1} />
       <Heading level={1}>{t("en", "signup.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "promise.line1")} {t("en", "promise.line2")}

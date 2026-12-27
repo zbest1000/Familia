@@ -99,7 +99,8 @@ it("never logs the code, email body or a condition name", async () => {
       .send({ challengeId, code: wrong })
       .expect(401);
     const details = { firstName: "Zed", lastName: "Zebra-last", dateOfBirth: "1981-04-05" };
-    const signedUp = await signUpWith((path) => http.post(path), { challengeId, code }, details);
+    const mine = { email: EMAIL, challengeId, code };
+    const signedUp = await signUpWith((path) => http.post(path), mine, details);
     secrets.push(code, ses.lastCode(), sessionCookie(signedUp), details.dateOfBirth);
     const again = await post("/auth/signin/start", { email: EMAIL }).expect(200);
     const { body: session } = await post("/auth/signin/verify", {

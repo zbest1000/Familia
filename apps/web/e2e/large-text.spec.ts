@@ -18,6 +18,7 @@ import {
   fillDetails,
   fromPage,
   signIn,
+  settled,
   signUp,
   signUpOnPages,
   startSetup,
@@ -138,6 +139,7 @@ for (const width of [375, 320]) {
     await expect(alert).toBeVisible();
     await check("the details, with a mistake");
     await fillDetails(page, { firstName: "Maximiliana-Alexandra", dateOfBirth: "1985-09-30" });
+    await settled(page);
     await button("Continue").click();
     await expect(alert).toHaveCount(2);
     await check("the agreements, with both missing");
@@ -162,6 +164,7 @@ for (const width of [375, 320]) {
     await button("Continue", before).click();
     await expect(before.getByText("Is 30 September 1985 right?")).toBeVisible();
     await check("is the date right", before);
+    await settled(before);
     await button("Yes, that's right", before).click();
     await expect(before.getByRole("heading", { name: "Your privacy" })).toBeVisible();
     await check("the agreements of an account from before", before);
@@ -174,6 +177,8 @@ for (const width of [375, 320]) {
       await fromPage(before),
     );
     await before.reload();
+    await expect(button("Agree again", before)).toBeVisible();
+    await settled(before);
     await button("Agree again", before).click();
     await expect(before.getByRole("main").getByRole("alert")).toBeVisible();
     await check("withdrawn, with the agreement missing", before);
@@ -224,10 +229,9 @@ for (const width of [375, 320]) {
     await check("the profile, with a mistake");
     await page.getByLabel("Date of birth").fill("1985-09-30");
     await page.goto("/me/privacy");
-    await expect(async () => {
-      await button("Withdraw this agreement").click();
-      await expect(button("Keep it")).toBeVisible({ timeout: 500 });
-    }).toPass();
+    await settled(page);
+    await button("Withdraw this agreement").click();
+    await expect(button("Keep it")).toBeVisible();
     await check("the question before withdrawing");
 
     // Connecting, and an alert.

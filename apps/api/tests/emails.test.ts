@@ -51,8 +51,9 @@ async function startChallenge(purpose: "signin" | "signup", email: string) {
 }
 
 it("signs in with a different capitalisation than at sign-up", async () => {
-  const signup = await startChallenge("signup", " Ada@Example.com ");
-  const created = await signUpWith((path) => post(path, {}), signup);
+  const email = " Ada@Example.com ";
+  const signup = await startChallenge("signup", email);
+  const created = await signUpWith((path) => post(path, {}), { email, ...signup });
   const user = await owner.user.findUniqueOrThrow({ where: { id: created.body.userId } });
   expect(user.email).toBe("ada@example.com");
 

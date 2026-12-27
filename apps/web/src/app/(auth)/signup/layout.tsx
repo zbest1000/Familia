@@ -1,6 +1,5 @@
 import { APP_NAME, t } from "@familia/copy";
 
-import { familyOn } from "@/lib/family";
 import { EmptiedForm } from "@/lib/session";
 
 import { SignUp } from "./sign-up";
@@ -16,8 +15,7 @@ export const metadata: Metadata = {
 export default function SignUpLayout({ children }: { children: ReactNode }) {
   return (
     <EmptiedForm>
-      {/* The last step is the family. */}
-      <SignUp steps={familyOn() ? 4 : 3}>{children}</SignUp>
+      <SignUp>{children}</SignUp>
     </EmptiedForm>
   );
 }

@@ -6,12 +6,9 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
-import { control, signUp, test } from "./people";
+import { control, settled, signUp, test } from "./people";
 
 const SUPPORT = "support@example.com";
-
-/** A button that just came up takes no press for this long (SteadyButton). */
-const STEADY_MS = 700;
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const main = (page: Page) => page.getByRole("main");
@@ -200,7 +197,7 @@ test("a second tap right after Withdraw presses nothing", async ({ page }) => {
   await page.goto("/me/privacy");
   const ask = button(page, "Withdraw this agreement");
   await expect(ask).toBeVisible();
-  await page.waitForTimeout(STEADY_MS);
+  await settled(page);
   // Both taps in one go, with the second one on the button that would do harm.
   await page.evaluate(() => {
     const tap = (name: string) => {
@@ -214,7 +211,7 @@ test("a second tap right after Withdraw presses nothing", async ({ page }) => {
   });
   await page.waitForFunction(() => "tapped" in window);
   expect(await page.evaluate(() => "tapped" in window && window.tapped)).toBe(true);
-  await page.waitForTimeout(STEADY_MS);
+  await settled(page);
   await expect(page.getByText(WITHDRAWING)).toBeVisible();
   const { consentRecords } = await account(email);
   expect(consentRecords.map((c) => c.withdrawnAt)).toEqual([null, null]);
@@ -339,7 +336,7 @@ test("the choices show each text, with its version and the day", async ({ page }
     await expect(card).toContainText(`You agreed on ${day}.`);
     await expect(card).toContainText(`Version ${version}`);
     const read = card.getByRole("link", { name: `Read "${title}" (opens in a new tab)` });
-    await expect(read).toHaveAttribute("href", `/legal/${kind}`);
+    await expect(read).toHaveAttribute("href", `/legal/${kind}?version=${version}`);
   }
   await expect(main(page).getByRole("region")).toHaveCount(2);
   // The terms end only with the account, which support deletes.
@@ -369,11 +366,11 @@ test("withdrawing says first what happens, and closes the health pages", async (
   expect(LEGAL.health_data.body).toContain(WITHDRAWING);
   await expect(page.getByText(WITHDRAWING)).toHaveCount(0);
   // Someone who taps everything twice has not said yes, nor no.
-  await page.waitForTimeout(STEADY_MS);
+  await settled(page);
   await button(page, "Withdraw this agreement").dblclick();
   await expect(page.getByText(WITHDRAWING)).toBeVisible();
   expect(await open()).toHaveLength(2);
-  await page.waitForTimeout(STEADY_MS);
+  await settled(page);
   await expect(page.locator(":focus")).toHaveText("Withdraw this agreement?");
   await button(page, "Keep it").click();
   await expect(page.getByText(WITHDRAWING)).toHaveCount(0);
@@ -382,15 +379,16 @@ test("withdrawing says first what happens, and closes the health pages", async (
 
   // Without an answer, they stay where they are and can try again.
   await page.route("**/api/account/consents/health_data", (route) => route.abort());
-  await page.waitForTimeout(STEADY_MS);
+  await settled(page);
   await button(page, "Withdraw this agreement").click();
-  await page.waitForTimeout(STEADY_MS);
+  await settled(page);
   await button(page, "Yes, withdraw it").click();
   await expect(main(page).getByRole("alert")).toHaveText(
     "We don't know if that worked. Try again.",
   );
   await expect(button(page, "Yes, withdraw it")).toBeFocused();
   await page.unrouteAll();
+  await settled(page);
   await button(page, "Yes, withdraw it").click();
   const closed = "You withdrew your agreement";
   await expect(page.getByRole("heading", { name: closed })).toBeFocused();

@@ -273,6 +273,8 @@ export const en = {
   // The pages with the full texts
   "legal.version": "Version {version}",
   "legal.draft": "This is a draft, for testers only.",
+  "legal.otherVersion":
+    "This isn't the version from the page you came from. To agree to this one, load that page again.",
 
   // When a text has changed and nobody needs to agree again
   "notice.changed": 'We\'ve changed "{title}".',
