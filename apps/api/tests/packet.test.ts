@@ -122,7 +122,7 @@ describe("the doctor packet", () => {
       message:
         `The packet can't show these characters: ${characters}. ` +
         `They are in ${t("en", `packet.field.${kind}.${field}` as CopyKey)}: "${entry}". ` +
-        `To make the packet without it, leave out your ${kind}s.`,
+        `Change them in that record, or leave out your ${kind}s.`,
     });
     // No packet was made, so the log does not say so.
     const entries = { eventType: "export.generated", targetUserId: user.userId };
