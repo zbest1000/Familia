@@ -8,6 +8,7 @@ import {
   hasDrafts,
   LEGAL,
   refuseDrafts,
+  WAS_MEMBER_NOTE,
 } from "../src/index.js";
 import { VERSIONS } from "../src/legal.js";
 
@@ -197,6 +198,14 @@ describe("the texts", () => {
     expect(limits).toMatch(/mention.*number of people/);
     expect(limits).toMatch(/both blocked each other.*only warn the one who was the first/);
     expect(limits).toMatch(/missing warning can show.*blocked you first/);
+    expect(limits).toMatch(/were in a family before, we can't tell you.*unless they manage it/);
+    expect(WAS_MEMBER_NOTE).toBe(
+      "You were in this family before. We can't tell you if someone you blocked is in it.",
+    );
+    expect(limits).toMatch(/is in one that you want to join and were never in\./);
+    expect(limits).toMatch(/blocked you first can keep you from being warned.*block stands/);
+    expect(limits).toMatch(/still warned about you.*undid that first block and have blocked/);
+    expect(limits).toMatch(/warning that comes or goes can show.*undid.*or blocked you again/);
     expect(limits).toMatch(/keep which of you blocked the other first, even after.*undone/);
     expect(limits).toMatch(/Someone who blocked you can learn from a family's link whether you/);
     expect(text("family_name_age")).toMatch(/or other families\. There's one exception/);

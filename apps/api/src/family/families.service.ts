@@ -157,12 +157,13 @@ export class FamiliesService {
   /**
    * What a link opens, for whoever has it. Someone who is signed in and not in the family is
    * also told whether they blocked anyone in it. Nobody is told that they are blocked
-   * themselves, and so the warning can be missing: see app.may_warn.
+   * themselves, and so the warning can be missing: see app.may_warn. Someone who was in the
+   * family is told that, as they are only warned about whoever manages it.
    */
   async previewFamily(
     token: string,
     userId?: string,
-  ): Promise<FamilyPreview & { someoneYouBlocked?: boolean }> {
+  ): Promise<FamilyPreview & { someoneYouBlocked?: boolean; wasMember?: boolean }> {
     const hash = sha256(token);
     return this.db.read(userId ?? SIGNED_OUT, async (tx) => {
       const [family] = await tx.$queryRaw<FamilyPreview[]>`
@@ -172,6 +173,7 @@ export class FamiliesService {
       return {
         ...family,
         someoneYouBlocked: await call<boolean>(tx, Prisma.sql`app.blocked_in(${hash})`),
+        wasMember: await call<boolean>(tx, Prisma.sql`app.was_member(${hash})`),
       };
     });
   }

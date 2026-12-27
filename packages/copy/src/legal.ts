@@ -19,11 +19,17 @@ export const BLOCK_LIMITS = [
   "The person may notice that you're gone from their list at once. Someone who leaves a family is still listed for 30 days, as no longer in it.",
   "If one of you manages a family that the other is in or asks to join, now or later, you still see each other's name there, but no age. The other person can work out from this that there is a block.",
   "Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
-  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join. If you have both blocked each other, we only warn the one who was the first ever to do it, unless the other one manages the family.",
-  "So a missing warning can show that the other person blocked you first. To know this, we keep which of you blocked the other first, even after a block is undone.",
+  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join and were never in. If you were in a family before, we can't tell you if someone you blocked is in it, unless they manage it.",
+  "If you have both blocked each other, we only warn the one who was the first ever to do it, unless the other one manages the family.",
+  "So someone who blocked you first can keep you from being warned about them for as long as their block stands. They are still warned about you. This is also true if they undid that first block and have blocked you again.",
+  "A missing warning can show that the other person blocked you first. A warning that comes or goes can show that they undid their block or blocked you again. To know who was first, we keep which of you blocked the other first, even after a block is undone.",
   "Someone who blocked you can learn from a family's link whether you're in that family.",
   "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. So the other person can notice that there was a block. If you still don't see them, they may have blocked you too.",
 ];
+
+/** For the page that a family link opens, if the person was in that family and gets no warning. */
+export const WAS_MEMBER_NOTE =
+  "You were in this family before. We can't tell you if someone you blocked is in it.";
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
