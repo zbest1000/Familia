@@ -861,7 +861,7 @@ export const en = {
   "packet.intro":
     "A summary of your records and health answers, to print or send to a doctor. You choose what goes in.",
   "packet.neverIn":
-    "It never has your check-ins, your uploaded documents, your gender, anything about your families in the app, or who prescribed something or saw you.",
+    "It never has your check-ins, your uploaded documents, your gender, or who prescribed something or saw you.",
   "packet.reason": "Reason / specialty (optional)",
   "packet.reason.hint": "It's printed at the top. Such as: heart check, first visit",
   "packet.sections": "What goes in",
