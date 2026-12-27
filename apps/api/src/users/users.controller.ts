@@ -22,18 +22,28 @@ export class UsersController {
   async me(@CurrentUser() me: RequestUser) {
     const user = await this.users.findById(me.userId);
     if (!user) throw new NotFoundException();
-    // Don't return passwordHash even though it's currently always null.
-    // Nor why an account is restricted: the state says that it is.
-    const {
-      passwordHash: _passwordHash,
-      restrictedReason: _restrictedReason,
-      consentRecords,
-      ...rest
-    } = user;
+    const accountState = stateOf(user);
     return {
-      ...rest,
-      accountState: stateOf(user),
-      consents: consentRecords.map(
+      // What setting up an account asks for, and who is signed in.
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      dateOfBirth: user.dateOfBirth,
+      country: user.country,
+      ...(accountState === "ready" && {
+        phone: user.phone,
+        sexAtBirth: user.sexAtBirth,
+        genderIdentity: user.genderIdentity,
+        preferredUnits: user.preferredUnits,
+        primaryLanguage: user.primaryLanguage,
+        timezone: user.timezone,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+        deletedAt: user.deletedAt,
+      }),
+      accountState,
+      consents: user.consentRecords.map(
         ({ kind, version, acceptedAt, withdrawnAt }): AccountConsent => ({
           kind: consentKind(kind),
           version,

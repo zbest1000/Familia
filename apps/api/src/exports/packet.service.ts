@@ -48,7 +48,7 @@ export class PacketService {
 
   async generate(opts: PacketOptions, meta: ReqMeta): Promise<NodeJS.ReadableStream> {
     // The audit entry is written before the packet leaves: no entry, no packet.
-    const records = await this.db.run(meta.actorUserId, async (tx) => {
+    const records = await this.db.read(meta.actorUserId, async (tx) => {
       const user = await tx.user.findUnique({ where: { id: meta.actorUserId } });
       if (!user) throw new NotFoundException("user");
 

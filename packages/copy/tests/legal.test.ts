@@ -114,6 +114,13 @@ describe("the texts", () => {
     }
   });
 
+  it("have versions that the database takes", () => {
+    // The check on ConsentRecord, in the migration account_writes.
+    for (const { version } of Object.values(VERSIONS).flat()) {
+      expect(version).toMatch(/^\d{4}-\d{2}-\d{2}(-[1-9]\d?)?$/);
+    }
+  });
+
   it("have a title and short paragraphs", () => {
     for (const { title, body } of Object.values(LEGAL)) {
       expect(title).not.toBe("");

@@ -1,6 +1,8 @@
-// Whether an account can be used yet, or still. AuthGuard refuses every other request.
+// Whether an account can be used yet, or still. If not, AuthGuard refuses the request, and
+// UserDbService refuses to save.
 
 import { currentConsents, type VERSIONS } from "@familia/copy";
+import { ForbiddenException } from "@nestjs/common";
 
 import type { AccountConsent, AccountState } from "@familia/domain";
 import type { Prisma } from "@prisma/client";
@@ -46,6 +48,9 @@ export async function accountState(
     await tx.user.findUniqueOrThrow({ where: { id: userId }, select: ACCOUNT_STATE_FIELDS }),
   );
 }
+
+export const accountNotReady = (state: AccountState) =>
+  new ForbiddenException({ error: "account_not_ready", state });
 
 /** The database allows no other kinds. */
 export const consentKind = (kind: string) => kind as AccountConsent["kind"];

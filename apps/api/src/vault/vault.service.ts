@@ -5,14 +5,14 @@ import { DOCUMENT_TEXT_LIMIT } from "@familia/domain";
 import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { UserDbService } from "../common/user-db.service";
+import { type ReadTx, UserDbService } from "../common/user-db.service";
 import { enqueueSaved } from "../notifier/enqueue";
 import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 import { StorageService } from "../storage/storage.service";
 
 import { extractionJob } from "./extraction-job";
 
-import type { Prisma, VaultDocument } from "@prisma/client";
+import type { VaultDocument } from "@prisma/client";
 import type { Queue } from "bullmq";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
@@ -48,7 +48,7 @@ const DOCUMENT_SELECT = {
  * database, because the text of all documents together can be large.
  */
 async function withHowMuchWasRead<T extends { id: string; pageCount: number | null }>(
-  tx: Prisma.TransactionClient,
+  tx: ReadTx,
   documents: T[],
 ) {
   const ids = documents.map(({ id }) => id);
@@ -193,14 +193,17 @@ export class VaultService {
     }
     try {
       await this.storage.delete(storageKey);
-      await this.db.run(userId, (tx) => tx.pendingUpload.deleteMany({ where: { storageKey } }));
+      // Also if the account is no longer ready, which may be why it was not saved.
+      await this.db.runForAnyAccount(userId, (tx) =>
+        tx.pendingUpload.deleteMany({ where: { storageKey } }),
+      );
     } catch {
       this.log.error("could not clean up after a document that was not saved");
     }
   }
 
   async list(userId: string, meta: Pick<ReqMeta, "clientIp">) {
-    return this.db.run(userId, async (tx) => {
+    return this.db.read(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "document_list" }, meta.clientIp, tx);
       const documents = await tx.vaultDocument.findMany({
         where: { userId },
@@ -212,7 +215,7 @@ export class VaultService {
   }
 
   async getDetail(userId: string, id: string, meta: Pick<ReqMeta, "clientIp">) {
-    return this.db.run(userId, async (tx) => {
+    return this.db.read(userId, async (tx) => {
       const found = await tx.vaultDocument.findUnique({
         where: { id },
         select: { ...DOCUMENT_SELECT, userId: true },
@@ -228,7 +231,7 @@ export class VaultService {
   }
 
   async getSignedDownload(userId: string, id: string, meta: ReqMeta) {
-    const doc = await this.db.run(userId, (tx) => tx.vaultDocument.findUnique({ where: { id } }));
+    const doc = await this.db.read(userId, (tx) => tx.vaultDocument.findUnique({ where: { id } }));
     if (!doc) throw new NotFoundException();
     if (doc.userId !== userId) throw new ForbiddenException();
 
@@ -238,7 +241,7 @@ export class VaultService {
     });
 
     // Recorded before the link is handed out: no entry, no link.
-    await this.db.run(userId, (tx) =>
+    await this.db.read(userId, (tx) =>
       this.audit.write(
         {
           eventType: "document.downloaded",

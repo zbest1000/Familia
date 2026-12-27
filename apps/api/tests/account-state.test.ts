@@ -2,23 +2,29 @@
 // answers it but the few listed here.
 
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { type IncomingMessage, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { countingVersions, LEGAL, VERSIONS } from "@familia/copy";
+import { User } from "@familia/domain";
 import { Prisma, PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ACCOUNT_STATE_FIELDS, accountState, stateOf } from "../src/account/account-state";
+import { SessionService } from "../src/auth/session.service";
 import { UserDbService } from "../src/common/user-db.service";
+import { ConditionsService } from "../src/health-records/conditions.service";
+import { StorageService } from "../src/storage/storage.service";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, createUser, type TestDb } from "./support/db";
+import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
 import { type Credential, FROM_PAGE, type SignInFlow, signInFlow } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
+import type { AddressInfo } from "node:net";
 
 /** These need no account. They answer everyone alike. */
 const FOR_ANYONE = [
@@ -206,13 +212,16 @@ describe.each(["phone", "browser"] as const)("in a %s", (kind) => {
     const userDb = app.get(UserDbService);
     await flow.send("get", "/health/conditions", as).expect(200);
 
-    await userDb.run(userId, (tx) => tx.$queryRaw`SELECT app.withdraw_consent('health_data')`);
+    await userDb.runForAnyAccount(
+      userId,
+      (tx) => tx.$queryRaw`SELECT app.withdraw_consent('health_data')`,
+    );
     await flow
       .send("get", "/health/conditions", as)
       .expect(403, { error: "account_not_ready", state: "consent_withdrawn" });
 
     const { version } = LEGAL.health_data;
-    await userDb.run(
+    await userDb.runForAnyAccount(
       userId,
       (tx) => tx.$queryRaw`SELECT app.accept_consent('health_data', ${version})`,
     );
@@ -236,6 +245,142 @@ it("does not read an upload before it refuses it", async () => {
     .attach("file", Buffer.from("synthetic"), { filename: "x.pdf", contentType: "application/pdf" })
     .expect(403);
   expect(await readdir(uploads)).toEqual([]);
+});
+
+// The guard let these requests in while the account was still ready.
+describe.each([
+  ["withdraws", "consent_withdrawn", "SELECT app.withdraw_consent('health_data')"],
+  ["is restricted", "restricted", "SELECT app.restrict_my_account('under_18')"],
+])("someone who %s during a request", (_, state, change) => {
+  const changeAccount = (userId: string) =>
+    app.get(UserDbService).runForAnyAccount(userId, (tx) => tx.$queryRawUnsafe(change));
+  const REFUSED = { error: "account_not_ready", state };
+  const files = async () =>
+    (await readdir(uploads, { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
+
+  async function nothingSaved(userId: string) {
+    const where = { userId };
+    expect(await owner.vaultDocument.count({ where })).toBe(0);
+    expect(await owner.condition.count({ where })).toBe(0);
+    expect(await owner.pendingUpload.count({ where })).toBe(0);
+    expect(await files()).toEqual([]);
+    const events = await owner.auditEntry.findMany({ where: { targetUserId: userId } });
+    expect(events.filter(({ eventType }) => !/^(auth|security)\./.test(eventType))).toEqual([]);
+  }
+  async function signedIn() {
+    const { email, userId } = await person();
+    return { userId, as: await flow.signInOnPhone(email) };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("can't save a file that they are still sending", async () => {
+    const { userId, as } = await signedIn();
+    const guarded = new Promise<void>((done) => {
+      const sessions = app.get(SessionService);
+      const touch = sessions.touch.bind(sessions);
+      vi.spyOn(sessions, "touch").mockImplementationOnce((session) => {
+        done();
+        return touch(session);
+      });
+    });
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    const [boundary, name] = ["synthetic-boundary", 'name="file"; filename="x.pdf"'];
+    const sending = httpRequest({
+      ...{ port, method: "POST", path: "/vault/documents" },
+      headers: {
+        Authorization: `Bearer ${as.bearer}`,
+        "Content-Type": `multipart/form-data; boundary=${boundary}`,
+      },
+    });
+    const answered = new Promise<IncomingMessage>((done, fail) =>
+      sending.once("response", done).once("error", fail),
+    );
+    sending.write(`--${boundary}\r\nContent-Disposition: form-data; ${name}\r\n`);
+    sending.write("Content-Type: application/pdf\r\n\r\nthe first half, ");
+    await guarded;
+    await changeAccount(userId);
+    sending.end(`and the second\r\n--${boundary}--\r\n`);
+    const answer = await answered;
+    let body = "";
+    for await (const chunk of answer) body += String(chunk);
+    expect([answer.statusCode, JSON.parse(body)]).toEqual([403, REFUSED]);
+    await nothingSaved(userId);
+  });
+
+  it("keeps no file that was stored but not yet saved as a document", async () => {
+    const { userId, as } = await signedIn();
+    const storage = app.get(StorageService);
+    const put = storage.put.bind(storage);
+    vi.spyOn(storage, "put").mockImplementationOnce(async (...file) => {
+      await put(...file);
+      expect(await files()).toHaveLength(1);
+      await changeAccount(userId);
+    });
+    await flow
+      .send("post", "/vault/documents", as)
+      .attach("file", Buffer.from("x"), { filename: "x.pdf", contentType: "application/pdf" })
+      .expect(403, REFUSED);
+    await nothingSaved(userId);
+  });
+
+  it("can't save a record", async () => {
+    const { userId, as } = await signedIn();
+    const conditions = app.get(ConditionsService);
+    const create = conditions.create.bind(conditions);
+    vi.spyOn(conditions, "create").mockImplementationOnce(async (...args) => {
+      await changeAccount(userId);
+      return create(...args);
+    });
+    await flow.send("post", "/health/conditions", as).send({ name: "Asthma" }).expect(403, REFUSED);
+    await nothingSaved(userId);
+  });
+
+  it("is first or second, but never both, when it is the same moment", async () => {
+    const { userId, as } = await signedIn();
+    const post = () => flow.send("post", "/health/conditions", as).send({ name: "Asthma" });
+    // First: the record waits for it, and is refused. Reading does not wait.
+    const answer = await owner.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
+      await tx.$executeRawUnsafe(change);
+      const saving = post().then((res) => res);
+      await waitUntilBlocked(owner, 1);
+      await flow.send("get", "/health/conditions", as).expect(200, []);
+      return { saving };
+    });
+    const { status, body } = await answer.saving;
+    expect([status, body]).toEqual([403, REFUSED]);
+
+    // Second: it waits until the record is saved.
+    const { userId: other, profileId } = await createUser(db, `${randomUUID()}@example.com`);
+    let changing: Promise<unknown> = Promise.resolve();
+    await app.get(UserDbService).run(other, async (tx) => {
+      changing = changeAccount(other);
+      await waitUntilBlocked(owner, 1);
+      const data = { name: "Asthma", status: "active", source: "manual" };
+      await tx.condition.create({ data: { ...data, userId: other, profileId } });
+    });
+    await changing;
+    expect(await owner.condition.count({ where: { userId: other } })).toBe(1);
+    await expect(
+      app.get(UserDbService).run(other, (tx) => tx.condition.count()),
+    ).rejects.toMatchObject({ response: REFUSED });
+  });
+});
+
+it("lists all that may write for an account that is not ready", async () => {
+  const src = join(__dirname, "../src");
+  const found: string[] = [];
+  for (const file of (await readdir(src, { recursive: true })).sort()) {
+    if (!file.endsWith(".ts") || file === "common/user-db.service.ts") continue;
+    const uses = (await readFile(join(src, file), "utf8")).match(/\brunForAnyAccount\b/g) ?? [];
+    found.push(...uses.map(() => file));
+  }
+  // Add a use only if it saves no health or family data, or takes such data away.
+  expect(found).toEqual([
+    "family/family.service.ts", // what an invite says to someone who is not signed in
+    "users/users.service.ts", // GET /users/me
+    "vault/vault.service.ts", // forgets a file that was stored and is deleted again
+  ]);
 });
 
 it("still says first that a page was opened for someone else", async () => {
@@ -298,11 +443,42 @@ describe("the state of an account", () => {
     ],
   ])("%s: %s", async (_name, state, account) => {
     const { email, userId } = await person(account);
-    expect(await app.get(UserDbService).run(userId, (tx) => accountState(tx, userId))).toBe(state);
+    expect(
+      await app.get(UserDbService).runForAnyAccount(userId, (tx) => accountState(tx, userId)),
+    ).toBe(state);
     const as = await flow.signInOnPhone(email);
     expect((await flow.send("get", "/users/me", as).expect(200)).body.accountState).toBe(state);
     await flow.send("get", "/health/conditions", as).expect(state === "ready" ? 200 : 403);
   });
+});
+
+it.each(UNFINISHED)(
+  "tells someone in the state %s only what setting up needs",
+  async (_, account) => {
+    const { email } = await person(account);
+    const { body } = await flow
+      .send("get", "/users/me", await flow.signInOnPhone(email))
+      .expect(200);
+    expect(Object.keys(body).sort()).toEqual([
+      "accountState",
+      "consents",
+      "country",
+      "dateOfBirth",
+      "email",
+      "familyEnabled",
+      "firstName",
+      "id",
+      "lastName",
+    ]);
+  },
+);
+
+it("tells a ready person what User in @familia/domain has, and no other column", async () => {
+  const as = await flow.signInOnPhone((await person()).email);
+  const { body } = await flow.send("get", "/users/me", as).expect(200);
+  expect(Object.keys(body).sort()).toEqual(
+    [...Object.keys(User.shape), "accountState", "consents", "familyEnabled"].sort(),
+  );
 });
 
 it("tells people where they are, and what they agreed to when", async () => {
@@ -344,8 +520,8 @@ it("is the same in the database and in the API, in every combination", async () 
   const agreements = each.flatMap((first) =>
     each.flatMap((second) =>
       each.map((third) => [
-        ...first.map((withdrawnAt) => ({ version: "first", withdrawnAt })),
-        ...second.map((withdrawnAt) => ({ version: "second", withdrawnAt })),
+        ...first.map((withdrawnAt) => ({ version: "2026-01-01", withdrawnAt })),
+        ...second.map((withdrawnAt) => ({ version: "2026-01-02", withdrawnAt })),
         ...third.map((withdrawnAt) => ({ version: now, withdrawnAt })),
       ]),
     ),
@@ -387,8 +563,8 @@ it("is the same in the database and in the API, in every combination", async () 
   expect(read).toHaveLength(3 * 2 * 2 * 28 * 28);
 
   const history = [
-    { version: "first", asksAgain: true },
-    { version: "second", asksAgain: true },
+    { version: "2026-01-01", asksAgain: true },
+    { version: "2026-01-02", asksAgain: true },
     { version: now, asksAgain: false },
   ];
   // The first has ended, and the second still counts beside the newest.
