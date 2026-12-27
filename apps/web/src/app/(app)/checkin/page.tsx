@@ -3,12 +3,15 @@
 import { t } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
+import { MAIN_BUTTON, MAIN_LINK } from "@/lib/buttons";
+import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
-import { whyFailed } from "@/lib/why-failed";
+import { whyNotSaved } from "@/lib/why-failed";
 
 const SYMPTOM_CHIPS = [
   "headache",
@@ -59,7 +62,7 @@ function Question({
           // 0 is an answer.
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
           aria-describedby={hint ? `${id}-hint` : undefined}
-          className="w-56 max-w-full rounded-md border border-zinc-300 bg-white px-2 py-2 text-sm"
+          className="min-h-11 w-56 max-w-full rounded-md border border-zinc-300 bg-white px-2 py-2 text-sm"
         >
           <option value="">{t("en", "checkin.notAnswered")}</option>
           {scores.map((score) => (
@@ -78,13 +81,28 @@ function Question({
   );
 }
 
+type CheckIn = {
+  physical: Answer;
+  mental: Answer;
+  energy: Answer;
+  pain: Answer;
+  symptoms: string[];
+  freeText: string;
+};
+
+const EMPTY: CheckIn = {
+  physical: undefined,
+  mental: undefined,
+  energy: undefined,
+  pain: undefined,
+  symptoms: [],
+  freeText: "",
+};
+
 export default function CheckInPage() {
-  const [physical, setPhysical] = useState<Answer>();
-  const [mental, setMental] = useState<Answer>();
-  const [energy, setEnergy] = useState<Answer>();
-  const [pain, setPain] = useState<Answer>();
-  const [symptoms, setSymptoms] = useState<string[]>([]);
-  const [freeText, setFreeText] = useState("");
+  const [draft, setDraft, forget] = useDraft("check-in", EMPTY);
+  const { physical, mental, energy, pain, symptoms, freeText } = draft;
+  const set = (some: Partial<CheckIn>) => setDraft({ ...draft, ...some });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,9 +142,10 @@ export default function CheckInPage() {
         symptoms,
         freeText: freeText.trim() || undefined,
       });
+      forget();
       setDone(true);
     } catch (err) {
-      setError(whyFailed(err, t("en", "checkin.failed")));
+      setError(whyNotSaved(err, t("en", "checkin.failed")));
     } finally {
       setBusy(false);
       refocus(opener);
@@ -134,7 +153,7 @@ export default function CheckInPage() {
   }
 
   function toggleSymptom(s: string) {
-    setSymptoms((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
+    set({ symptoms: symptoms.includes(s) ? symptoms.filter((x) => x !== s) : [...symptoms, s] });
   }
 
   if (done) {
@@ -145,12 +164,9 @@ export default function CheckInPage() {
         </Heading>
         <Card role="status" className="mt-6">
           <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
-          <a
-            href="/home"
-            className="mt-4 inline-block rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-          >
+          <Link href="/home" className={`mt-4 ${MAIN_LINK}`}>
             Go home
-          </a>
+          </Link>
         </Card>
       </main>
     );
@@ -158,59 +174,72 @@ export default function CheckInPage() {
 
   return (
     <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "checkin.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "checkin.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "checkin.intro")}
       </Text>
 
       <Card className="mt-6">
         <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
-          <Question id="physical" label="Physical" value={physical} onChange={setPhysical} />
-          <Question id="mental" label="Mental" value={mental} onChange={setMental} />
-          <Question id="energy" label="Energy" value={energy} onChange={setEnergy} />
-          <Question
-            id="pain"
-            label="Pain"
-            hint={t("en", "checkin.pain.scale")}
-            scores={PAIN_SCORES}
-            value={pain}
-            onChange={setPain}
-          />
+          {/* Not while it saves: what is saved is always what is on the page. */}
+          <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
+            <Question
+              id="physical"
+              label="Physical"
+              value={physical}
+              onChange={(v) => set({ physical: v })}
+            />
+            <Question
+              id="mental"
+              label="Mental"
+              value={mental}
+              onChange={(v) => set({ mental: v })}
+            />
+            <Question
+              id="energy"
+              label="Energy"
+              value={energy}
+              onChange={(v) => set({ energy: v })}
+            />
+            <Question
+              id="pain"
+              label="Pain"
+              hint={t("en", "checkin.pain.scale")}
+              scores={PAIN_SCORES}
+              value={pain}
+              onChange={(v) => set({ pain: v })}
+            />
 
-          <div>
-            <Text className="text-sm">Anything in particular?</Text>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {SYMPTOM_CHIPS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={symptoms.includes(s)}
-                  onClick={() => toggleSymptom(s)}
-                  className={`rounded-full px-3 py-1 text-xs ${
-                    symptoms.includes(s)
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "border border-zinc-300 dark:border-zinc-700"
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
+            <div>
+              <Text className="text-sm">Anything in particular?</Text>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {SYMPTOM_CHIPS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={symptoms.includes(s)}
+                    onClick={() => toggleSymptom(s)}
+                    className={`min-h-11 rounded-full px-4 py-1 text-sm ${
+                      symptoms.includes(s)
+                        ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                        : "border border-zinc-300 dark:border-zinc-700"
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          <Field
-            id="note"
-            label={t("en", "checkin.note")}
-            rows={3}
-            value={freeText}
-            onChange={setFreeText}
-            problem={problem}
-          />
+            <Field
+              id="note"
+              label={t("en", "checkin.note")}
+              rows={3}
+              value={freeText}
+              onChange={(v) => set({ freeText: v })}
+              problem={problem}
+            />
+          </fieldset>
 
           {tried && nothing ? (
             <Text role="alert" emphasis="error" className="text-sm">
@@ -223,11 +252,7 @@ export default function CheckInPage() {
             </Text>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-          >
+          <button type="submit" disabled={busy} className={MAIN_BUTTON}>
             {busy ? "Saving…" : "Save check-in"}
           </button>
         </form>

@@ -21,7 +21,7 @@ export type AllDetails = Details & { country: CountryCode };
 export const NO_DETAILS: Details = { firstName: "", lastName: "", dateOfBirth: "", country: "" };
 
 /** Today where this person is, as YYYY-MM-DD. */
-function today(): string {
+export function today(): string {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
@@ -33,10 +33,10 @@ const inWords = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 /** "4 March 1990", which nobody can read as the third of April. */
-const words = (date: string) => inWords.format(new Date(date));
+export const dateInWords = (date: string) => inWords.format(new Date(date));
 
 /** Every country, by its name. A name that only the code is known of is left as that. */
-function countries(): { code: CountryCode; name: string }[] {
+export function countries(): { code: CountryCode; name: string }[] {
   const names = new Intl.DisplayNames("en", { type: "region" });
   return CountryCode.options
     .map((code) => ({ code, name: names.of(code) ?? code }))
@@ -113,7 +113,7 @@ export function DetailsForm({
     return (
       <Card className="mt-6 flex flex-col gap-3">
         <Heading level={2} ref={question} tabIndex={-1} className="!text-xl outline-none">
-          {t("en", "details.isDateRight", { date: words(dateOfBirth) })}
+          {t("en", "details.isDateRight", { date: dateInWords(dateOfBirth) })}
         </Heading>
         <button type="button" onClick={() => onDone(asking)} className={MAIN_BUTTON}>
           {t("en", "details.dateIsRight")}
@@ -166,7 +166,7 @@ export function DetailsForm({
           <Text role="status" className="mt-1 text-sm">
             {possible
               ? t("en", "details.dateAndAge", {
-                  date: words(dateOfBirth),
+                  date: dateInWords(dateOfBirth),
                   age: ageOn(dateOfBirth, today()),
                 })
               : null}

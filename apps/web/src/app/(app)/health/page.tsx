@@ -3,6 +3,7 @@
 import { doseOf, t } from "@familia/copy";
 import { isCurrent, isDenied, TEXT_LIMITS } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
@@ -11,7 +12,7 @@ import { LoadFailed } from "@/lib/load-failed";
 import { RecordMarks } from "@/lib/record-marks";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
-import { whyFailed } from "@/lib/why-failed";
+import { whyNotSaved } from "@/lib/why-failed";
 
 import type { Condition, Medication } from "@familia/domain";
 
@@ -28,19 +29,26 @@ export default function HealthPage() {
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
 
-  const [showAddMed, setShowAddMed] = useState(false);
+  // From the Add page, which kind they chose.
+  const wanted = useSearchParams().get("add");
+  const [showAddMed, setShowAddMed] = useState(wanted === "medication");
   const [medName, setMedName] = useState("");
   const [medDoseText, setMedDoseText] = useState("");
   const [medFrequency, setMedFrequency] = useState("");
   const [medReason, setMedReason] = useState("");
 
-  const [showAddCondition, setShowAddCondition] = useState(false);
+  const [showAddCondition, setShowAddCondition] = useState(wanted === "condition");
   const [condName, setCondName] = useState("");
   const [condSeverity, setCondSeverity] = useState("");
 
   useEffect(() => {
     void refresh();
   }, []);
+
+  const loaded = meds !== null && conditions !== null;
+  useEffect(() => {
+    if (loaded && wanted) document.getElementById(`${wanted}-name`)?.focus();
+  }, [loaded, wanted]);
 
   async function refresh() {
     setFailed(false);
@@ -71,7 +79,7 @@ export default function HealthPage() {
     try {
       await change();
     } catch (err) {
-      setError(whyFailed(err, failed));
+      setError(whyNotSaved(err, failed));
       refocus(opener);
       return;
     }
@@ -204,12 +212,7 @@ export default function HealthPage() {
 
   return (
     <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>Health</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
-        </a>
-      </div>
+      <Heading level={1}>Health</Heading>
       <Text emphasis="secondary" className="mt-2">
         Your medications and conditions.
       </Text>
@@ -226,7 +229,7 @@ export default function HealthPage() {
           <Heading level={3}>Medications ({meds.filter(isCurrent).length} active)</Heading>
           <button
             onClick={() => showMedForm(!showAddMed)}
-            className="text-xs text-zinc-500 underline"
+            className="min-h-11 min-w-11 text-sm text-zinc-600 underline"
           >
             {showAddMed ? "Cancel" : "Add"}
           </button>
@@ -269,7 +272,7 @@ export default function HealthPage() {
             />
             <button
               type="submit"
-              className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+              className="min-h-11 rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
             >
               Save
             </button>
@@ -298,7 +301,10 @@ export default function HealthPage() {
                   ) : null}
                 </span>
                 {m.status === "active" ? (
-                  <button onClick={() => onComplete(m)} className="text-xs text-zinc-500 underline">
+                  <button
+                    onClick={() => onComplete(m)}
+                    className="min-h-11 min-w-11 text-sm text-zinc-600 underline"
+                  >
                     Mark as completed
                   </button>
                 ) : null}
@@ -314,7 +320,7 @@ export default function HealthPage() {
           <Heading level={3}>Conditions ({conditions.filter(isCurrent).length} active)</Heading>
           <button
             onClick={() => showConditionForm(!showAddCondition)}
-            className="text-xs text-zinc-500 underline"
+            className="min-h-11 min-w-11 text-sm text-zinc-600 underline"
           >
             {showAddCondition ? "Cancel" : "Add"}
           </button>
@@ -338,7 +344,7 @@ export default function HealthPage() {
               id="condition-severity"
               value={condSeverity}
               onChange={(e) => setCondSeverity(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             >
               <option value="">{t("en", "health.severity.choose")}</option>
               {SEVERITIES.map((severity) => (
@@ -350,7 +356,7 @@ export default function HealthPage() {
             </select>
             <button
               type="submit"
-              className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+              className="min-h-11 rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
             >
               Save
             </button>

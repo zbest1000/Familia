@@ -129,7 +129,8 @@ test("returns to sign-in once when the session is ended from another browser", a
   const other = await browser.newPage();
   await signIn(other, EMAIL);
   await expect(other.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
-  await other.getByRole("link", { name: "Signed-in devices" }).click();
+  await other.getByRole("link", { name: "Me", exact: true }).click();
+  await other.getByRole("link", { name: /^Devices/ }).click();
   await expect(other.getByText("This device")).toHaveCount(1);
   // Every other session, so whichever one the first browser has.
   const others = other.getByRole("listitem").filter({ hasNotText: "This device" });
@@ -140,7 +141,7 @@ test("returns to sign-in once when the session is ended from another browser", a
   await expect(other.getByRole("status")).toHaveText(/ is signed out\.$/);
 
   const addresses = watchAddresses(page);
-  await page.getByRole("link", { name: "Health" }).click();
+  await page.getByRole("link", { name: /^Current medications/ }).click();
   await expect(page.getByText("You've been signed out.")).toBeVisible();
   // Time for a loop to show itself.
   await page.waitForTimeout(1_000);

@@ -700,9 +700,10 @@ const ACCOUNT_PROBLEMS = [
 ] as const;
 export type AccountProblem = (typeof ACCOUNT_PROBLEMS)[number];
 
-/** Why the API refused to make or finish an account. Null for other failures. */
+/** Why the API refused to make, finish or change an account. Null for other failures. */
 export async function accountProblem(err: unknown): Promise<AccountProblem | null> {
-  if (!hasStatus(err, 403) && !hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  if (!hasStatus(err, 403) && !hasStatus(err, 404) && !hasStatus(err, 409) && !hasStatus(err, 422))
+    return null;
   const code = await errorCode(err.response);
   return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
 }

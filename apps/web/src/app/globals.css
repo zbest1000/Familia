@@ -22,6 +22,18 @@ textarea::placeholder {
   opacity: 1;
 }
 
+/* A heading has the focus after going to a new page. It can't be pressed, so no ring. */
+h1[tabindex="-1"] {
+  outline: none;
+}
+
+/* What gets the focus must not be behind the bar at the bottom (lib/navigation.tsx). */
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: 8rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

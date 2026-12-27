@@ -28,8 +28,8 @@ type AlertKind = (typeof ALERT_KINDS)[number];
 
 const FIELD = "w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm";
 const MAIN_BUTTON =
-  "rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
-const BUTTON = "rounded-md border border-zinc-300 px-3 py-2 text-sm";
+  "min-h-11 rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const BUTTON = "min-h-11 rounded-md border border-zinc-300 px-3 py-2 text-sm";
 
 export default function FamilyPage() {
   const [relationships, setRelationships] = useState<Relationship[] | null>(null);
@@ -149,12 +149,7 @@ export default function FamilyPage() {
 function Page({ ref, children }: { ref?: Ref<HTMLElement>; children: ReactNode }) {
   return (
     <main ref={ref} className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "nav.family")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          {t("en", "nav.home")}
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "nav.family")}</Heading>
       {children}
     </main>
   );

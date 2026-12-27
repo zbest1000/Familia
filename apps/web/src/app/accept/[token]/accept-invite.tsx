@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState, type ReactNode, type Ref } from "reac
 import { api } from "@/lib/api";
 import { BloodQuestion, saidByBlood, type BloodAnswer } from "@/lib/blood-question";
 import { LoadFailed } from "@/lib/load-failed";
+import { NewPageLink } from "@/lib/new-page-link";
 import { useRefocus } from "@/lib/refocus";
 import { WithOrWithoutSession } from "@/lib/session";
 import { whyFailed } from "@/lib/why-failed";
@@ -108,12 +109,12 @@ function Invitation({ signedIn }: { signedIn: boolean }) {
           <Text emphasis="secondary">
             {t("en", done === "accepted" ? "invite.connectedIntro" : "invite.declinedIntro")}
           </Text>
-          <a
+          <NewPageLink
             href={done === "accepted" ? "/family" : "/home"}
             className="mt-4 inline-block rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white"
           >
             {t("en", done === "accepted" ? "home.openFamily" : "page.goHome")}
-          </a>
+          </NewPageLink>
         </Card>
       </Page>
     );
@@ -126,9 +127,9 @@ function Invitation({ signedIn }: { signedIn: boolean }) {
           <Text role="status" emphasis="secondary">
             {over ?? t("en", "invite.own")}
           </Text>
-          <a href="/home" className="mt-4 inline-block text-sm underline">
+          <NewPageLink href="/home" className="mt-4 inline-block text-sm underline">
             {t("en", "page.goHome")}
-          </a>
+          </NewPageLink>
         </Card>
       </Page>
     );

@@ -32,5 +32,7 @@ export const withoutBanner = (text: string) => text.replaceAll(en["testers.banne
 export const PAGES = paths(files);
 
 /** Behind sign-in: on every site, and only with family features. */
-export const SIGNED_IN = paths(files.filter((file) => file.startsWith("(app)")));
-export const SIGNED_IN_FAMILY = paths(files.filter((file) => file.startsWith("(gated)")));
+export const SIGNED_IN = paths(
+  files.filter((file) => file.startsWith("(app)") && !file.startsWith("(app)/(gated)")),
+);
+export const SIGNED_IN_FAMILY = paths(files.filter((file) => file.startsWith("(app)/(gated)")));

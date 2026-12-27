@@ -41,7 +41,7 @@ export function LoadFailed({
         type="button"
         ref={button}
         onClick={onClick}
-        className="mt-3 rounded-md border border-zinc-300 px-3 py-1.5 text-sm"
+        className="mt-3 min-h-11 rounded-md border border-zinc-300 px-3 py-1.5 text-sm"
       >
         {t("en", "page.tryAgain")}
       </button>

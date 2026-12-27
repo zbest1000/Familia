@@ -59,7 +59,11 @@ export const en = {
   "inbox.loadFailed": "We couldn't load your inbox. Try again in a moment.",
 
   // Home
+  "nav.main": "Main",
   "nav.home": "Home",
+  "nav.records": "Records",
+  "nav.add": "Add",
+  "nav.me": "Me",
   "nav.health": "Health",
   "nav.documents": "Documents",
   "nav.packet": "Doctor packet",
@@ -69,20 +73,77 @@ export const en = {
   "home.hello": "Hello, {name}",
   "home.intro": "Here's your health today.",
   "home.loadFailed": "We couldn't load your data. Try again in a moment.",
+  "home.myHealth": "My health",
   "home.checkIn": "Today's check-in",
   "home.checkInIntro": "Take 30 seconds to log how you feel today.",
   "home.startCheckIn": "Start a check-in",
   "home.medications": "Current medications ({count})",
-  "home.noMedications": "None yet.",
   "home.conditions": "Current conditions ({count})",
-  "home.noConditions": "None yet.",
-  "home.add": "Add one",
   "home.family": "Connect with relatives, and send each other family alerts.",
   "home.openFamily": "Open Family",
   "home.alerts": "Family alerts",
   "home.alertsOnPhone": "You can see your alerts on the website.",
   "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
   "home.checkInOnPhone": "You can do your check-in on the website.",
+
+  // Records: what there is
+  "records.intro": "What you've written down and uploaded.",
+  "records.health": "Conditions and medications",
+  "records.health.about": "See your lists, and add to them",
+  "records.documents.about": "Lab reports, prescriptions and anything else you've uploaded",
+  "records.packet.about": "A summary of your records to print for a doctor",
+
+  // Add: one row for each kind
+  "add.intro": "What do you want to add?",
+  "add.checkIn": "Check-in",
+  "add.checkIn.about": "How you feel today",
+  "add.condition": "Condition",
+  "add.condition.about": "Something you have now",
+  "add.medication": "Medication",
+  "add.medication.about": "What you take, also without a prescription",
+  "add.document": "Document",
+  "add.document.about": "A PDF, or a photo of a document",
+
+  // Me
+  "me.profile.about": "Your name, date of birth, country and units",
+  "me.privacy.about": "What you agreed to, and how to withdraw it",
+  "me.security": "Sign-in security",
+  "me.devices": "Devices",
+  "me.devices.about": "Where you're signed in",
+  "me.activity.about": "What was done with your data",
+
+  "profile.title": "Profile",
+  "profile.units": "Units",
+  "profile.units.imperial": "Pounds, feet and inches",
+  "profile.units.metric": "Kilograms and centimeters",
+  "profile.unitsHint":
+    "For measurements such as height and weight. The app doesn't show any yet. Changing this never changes what you've saved.",
+  "profile.optionalTitle": "Only if you want to say",
+  "profile.optionalUse":
+    "We don't use these for anything yet. We only keep them and show them to you.",
+  "profile.sexAtBirth": "Sex at birth",
+  "profile.sexAtBirth.female": "Female",
+  "profile.sexAtBirth.male": "Male",
+  "profile.sexAtBirth.intersex": "Intersex",
+  "profile.sexAtBirth.unknown": "I don't know",
+  "profile.notAnswered": "Not answered",
+  "profile.ratherNotSay": "I'd rather not say",
+  "profile.gender": "Gender",
+  "profile.genderHint": "In your own words.",
+  "profile.nothingChanged": "You haven't changed anything.",
+  "profile.failed": "We couldn't save your profile. Try again in a moment.",
+  "profile.adultsOnly": `${APP_NAME} is for adults for now, so we didn't save this and nothing has changed. If the date of birth is right, write to support.`,
+
+  "privacy.title": "Privacy choices",
+  "privacy.intro": "The texts you agreed to.",
+  "privacy.agreed": "You agreed on {date}.",
+  "privacy.terms.end":
+    "You can't withdraw this one in the app, because nobody can use the app without it. If you no longer agree, write to support and ask us to delete your account.",
+  "privacy.withdraw": "Withdraw this agreement",
+  "privacy.withdraw.title": "Withdraw this agreement?",
+  "privacy.withdraw.yes": "Yes, withdraw it",
+  "privacy.withdraw.no": "Keep it",
+  "privacy.withdraw.unsure": "We don't know if that worked. Try again.",
 
   // Phone app: family
   "family.onPhone":
@@ -361,6 +422,9 @@ export const en = {
   // Below a field. `label` is what the field is called on the page.
   "form.tooLong":
     '"{label}" is too long. It can have up to {limit} characters, and yours has {length}.',
+  // Above what was typed, when it can't be sent
+  "form.offline":
+    "You're offline, and this needs a connection. What you typed is still here. Try again when you're back online.",
   // After too many requests in a short time
   "wait.seconds": "That's too many tries in a short time. Try again in {seconds} seconds.",
   // In place of a page that was opened for someone who is not signed in any more.
@@ -744,6 +808,7 @@ export const en = {
   "packet.reason": "Reason / specialty (optional)",
   "packet.sections": "Include sections:",
   "packet.failed": "We couldn't make the packet. Try again.",
+  "packet.made": "Your PDF is made. Look in your downloads.",
   "packet.logged": "Each one you make is listed in your activity log.",
   "packet.fileName": "health-summary-{date}.pdf",
   // What a section says instead of a list
@@ -754,7 +819,7 @@ export const en = {
   "packet.medications": "Current medications",
   "packet.conditions": "Current conditions",
   "packet.doseWithoutUnit": "{value} (unit not stated)",
-  // For a name in letters that the file can't show. Nobody can change their name yet.
+  // For a name in letters that the file can't show
   "packet.nameByHand":
     "Name: ______________________________ (Please write it here. This file can't show its letters.)",
   // At the foot of every page, so that a loose one still says whose it is

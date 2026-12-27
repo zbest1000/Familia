@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -84,9 +85,9 @@ export function NewTexts({ user }: { user: Me }) {
       <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {/* eslint-disable-next-line security/detect-object-injection -- one of two names */}
         <Text>{t("en", "notice.changed", { title: TEXTS[kind].title })}</Text>
-        <a href={`/legal/${kind}`} target="_blank" rel="noreferrer" className="py-1 underline">
+        <Link href={`/legal/${kind}`} target="_blank" rel="noreferrer" className="py-1 underline">
           {t("en", "notice.read")}
-        </a>
+        </Link>
         <button type="button" onClick={() => onClose(mark)} className={SECOND_BUTTON}>
           {t("en", "notice.close")}
         </button>

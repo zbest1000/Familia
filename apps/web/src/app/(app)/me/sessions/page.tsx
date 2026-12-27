@@ -68,12 +68,7 @@ export default function SessionsPage() {
 
   return (
     <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "sessions.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "sessions.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "sessions.intro")}
       </Text>
@@ -115,7 +110,7 @@ export default function SessionsPage() {
                       times: timesOf(s),
                     },
                   )}
-                  className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
+                  className="min-h-11 shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
                 >
                   {t("en", "action.signOut")}
                 </button>
