@@ -71,6 +71,8 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
   };
   const usual = usualOrgans(form.sexAtBirth);
   const wasKept = isForAnotherSex(draft, profile.answers);
+  // The sex at birth was saved before, so nothing is ticked by itself.
+  const isOffered = usual && !suggested && !draft.organs && !profile.answers.organs;
 
   function onFit() {
     if (usual) say({ state: "answered", value: usual });
@@ -103,9 +105,11 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
             ? t("en", "health.organs.suggested")
             : wasKept
               ? t("en", "health.organs.kept")
-              : null}
+              : isOffered
+                ? t("en", "health.organs.offer")
+                : null}
         </Text>
-        {wasKept && usual ? (
+        {isOffered || (wasKept && usual) ? (
           <TextButton onClick={onFit}>{t("en", "health.organs.fit")}</TextButton>
         ) : null}
         {ORGANS.map((organ) => (

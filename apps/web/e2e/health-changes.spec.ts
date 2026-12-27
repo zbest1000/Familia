@@ -188,6 +188,36 @@ test.describe("organs that were suggested", () => {
     expect(Object.keys(await answersOf(email))).toEqual(["weightKg"]);
   });
 
+  test("are offered, and not ticked, if the sex at birth was saved before", async ({ page }) => {
+    const email = "organs-offered@example.com";
+    await signUp(page, email);
+    await open(page, 1);
+    const organs = organsOf(page);
+    await expect(button(organs, "Tick what usually fits")).toHaveCount(0);
+    await page.getByLabel("Male", { exact: true }).check();
+    await organs.getByLabel("Prostate").uncheck();
+    await press(page, "Continue");
+    await at(page, 2);
+
+    await open(page, 1);
+    expect(await tickedIn(organs)).toEqual([]);
+    await expect(organs.getByRole("status")).toHaveText(en["health.organs.offer"]);
+    await group(page, "Weight").getByLabel("I don't know").check();
+    await press(page, "Continue");
+    await at(page, 2);
+    expect(Object.keys(await answersOf(email))).toEqual(["weightKg"]);
+
+    await open(page, 1);
+    await button(organs, "Tick what usually fits").click();
+    expect(await tickedIn(organs)).toEqual(["Prostate"]);
+    await expect(button(organs, "Tick what usually fits")).toHaveCount(0);
+    await expect(organs.getByLabel("Cervix")).toBeFocused();
+    expect(Object.keys(await answersOf(email))).toEqual(["weightKg"]);
+    await press(page, "Continue");
+    await at(page, 2);
+    expect((await answersOf(email)).organs).toMatchObject({ value: ["prostate"] });
+  });
+
   test("never replace what another tab saved since", async ({ page, context }) => {
     const email = "organs-older-tab@example.com";
     await signUp(page, email);
