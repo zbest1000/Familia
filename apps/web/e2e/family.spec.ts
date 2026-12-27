@@ -219,7 +219,7 @@ for (const signedIn of [false, true]) {
     page,
   }) => {
     if (signedIn) await signUp(page, "old-link@example.com");
-    const token = "Zebra-token_0123456789";
+    const token = "zebra-token-of-an-old-invite";
     const asked: { url: string; headers: string }[] = [];
     page.on("request", (req) => {
       asked.push({ url: req.url(), headers: JSON.stringify(req.headers()) });

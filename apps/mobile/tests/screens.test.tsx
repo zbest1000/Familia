@@ -169,7 +169,7 @@ describe("the Family tab", () => {
 
 it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
   await show(<FamilyScreen />);
-  expect(words()).toBe("Family\nYou can see your family on the website.\nOpen the website\n");
+  expect(words().trim()).toBe("Family\nYou can see your family on the website.\nOpen the website");
   // Nor does it ask for anything about them.
   for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
 });
