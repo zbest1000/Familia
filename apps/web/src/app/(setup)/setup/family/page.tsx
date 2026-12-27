@@ -223,7 +223,11 @@ function Chosen({
 }
 
 const ToChoices = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" onClick={onClick} className="inline-flex min-h-11 items-center underline">
+  <button
+    type="button"
+    onClick={onClick}
+    className="inline-flex min-h-11 items-center text-left underline"
+  >
     {t("en", "family.setup.others")}
   </button>
 );

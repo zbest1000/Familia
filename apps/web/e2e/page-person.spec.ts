@@ -47,6 +47,9 @@ test("no order of late answers gives Ada's page to Bob", async ({ page, context,
     route.fulfill({ json: { unseen: 0, notices: [] } }),
   );
   await page.route("**/api/families", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/family/alerts/unread", (route) =>
+    route.fulfill({ json: { unread: 0, urgent: false } }),
+  );
   await signUp(page, ada);
   const elsewhere = await browser.newPage();
   await signUp(elsewhere, bob, "Bob");
