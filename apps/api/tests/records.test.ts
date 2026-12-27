@@ -174,6 +174,38 @@ describe("a check-in with the ID of its draft", () => {
     ]);
   });
 
+  it("keeps a correction when an earlier try arrives after it", async () => {
+    const me = await createUser(db, "repeats-late@example.com");
+    const saved = async (draftId: string) => {
+      const { freeText } = await owner.checkIn.findFirstOrThrow({ where: { draftId } });
+      return freeText;
+    };
+    for (const [arriving, expected] of [
+      [[2, 1], "Try 2"],
+      [[1, 3, 2], "Try 3"],
+      [[1, 2, 3], "Try 3"],
+    ] as const) {
+      const draftId = randomUUID();
+      for (const draftTry of arriving) {
+        const { status } = await post(me, { draftId, draftTry, freeText: `Try ${draftTry}` });
+        expect(status).toBe(201);
+      }
+      expect(await saved(draftId)).toBe(expected);
+    }
+    // They went back to what they had written first, and that was saved already.
+    const draftId = randomUUID();
+    await post(me, { draftId, draftTry: 1, freeText: "One" });
+    await post(me, { draftId, draftTry: 3, freeText: "One" });
+    await post(me, { draftId, draftTry: 2, freeText: "Two" });
+    expect(await saved(draftId)).toBe("One");
+    // A form that doesn't count is taken as it comes.
+    await post(me, { draftId, freeText: "Not counted" });
+    expect(await saved(draftId)).toBe("Not counted");
+    for (const draftTry of [0, 1.5, -1, "2", 2 ** 31]) {
+      expect((await post(me, { draftId, draftTry, pain: 1 })).status).toBe(400);
+    }
+  });
+
   it("neither blocks nor shows anything with the ID of someone else", async () => {
     const [me, other] = [
       await createUser(db, "repeats-mine@example.com"),

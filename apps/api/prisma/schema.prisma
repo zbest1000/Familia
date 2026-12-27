@@ -779,6 +779,8 @@ model CheckIn {
   freeText  String?
   /// From the form, so that sending it again with the same one does not add another.
   draftId   String?  @db.Uuid
+  /// Which try to save it these answers are from, counted by the form.
+  draftTry  Int?
   createdAt DateTime @default(now())
 
   @@unique([userId, draftId])

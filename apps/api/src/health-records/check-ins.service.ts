@@ -22,6 +22,8 @@ const Answers = z.object({
   freeText: z.string().max(TEXT_LIMITS.checkInNote).optional(),
   /** Without it, sending the same check-in again saves another one. */
   draftId: Uuid.optional(),
+  /** Which try to save this draft it is, from 1. An earlier one never undoes a later one. */
+  draftTry: z.int32().min(1).optional(),
 });
 
 export const NewCheckInDto = Answers.refine(
@@ -56,6 +58,7 @@ export class CheckInsService {
         symptoms: dto.symptoms,
         freeText: dto.freeText ?? null,
       };
+      const draftTry = dto.draftTry ?? null;
       const id = randomUUID();
       // If the same draft arrives twice at once, the second waits here for the first.
       const { count } = await tx.checkIn.createMany({
@@ -65,6 +68,7 @@ export class CheckInsService {
           profileId: profile.id,
           scoredAt: new Date(),
           draftId: dto.draftId ?? null,
+          draftTry,
           ...answers,
         },
         skipDuplicates: true,
@@ -79,11 +83,19 @@ export class CheckInsService {
       const before = await tx.checkIn.findFirstOrThrow({
         where: { userId, draftId: dto.draftId ?? null },
       });
-      if (isDeepStrictEqual({ ...before, ...answers }, before)) return before;
+      // This one was on its way for longer than a later try, which has what they want.
+      if (draftTry !== null && before.draftTry !== null && draftTry < before.draftTry) {
+        return before;
+      }
+      const where = { id: before.id };
+      const latestTry = { draftTry: draftTry ?? before.draftTry };
+      if (isDeepStrictEqual({ ...before, ...answers }, before)) {
+        return tx.checkIn.update({ where, data: latestTry });
+      }
       await this.write(tx, "record.updated", before.id, userId, meta);
       // Never scoredAt: it says when they answered. They corrected that check-in, and did not do
       // another one, so it keeps its day and its place among the others.
-      return tx.checkIn.update({ where: { id: before.id }, data: answers });
+      return tx.checkIn.update({ where, data: { ...answers, ...latestTry } });
     });
   }
 

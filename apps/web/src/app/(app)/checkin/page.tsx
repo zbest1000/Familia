@@ -110,7 +110,7 @@ const isNothing = ({ physical, mental, energy, pain, symptoms, freeText }: Check
 export default function CheckInPage() {
   const [draft, setDraft, forget] = useDraft("check-in", EMPTY);
   const { physical, mental, energy, pain, symptoms, freeText } = draft;
-  const { busy, begin, end, draftId, endDraft, isHere, tell } = useSaving("check-in");
+  const { busy, begin, end, draftId, tried: tries, endDraft, isHere, tell } = useSaving("check-in");
   const set = (some: Partial<CheckIn>) => {
     const next = { ...draft, ...some };
     setDraft(next);
@@ -153,8 +153,9 @@ export default function CheckInPage() {
       symptoms: [...symptoms].sort(),
       freeText: freeText.trim() || undefined,
     };
+    const id = draftId(answers);
     try {
-      await api.submitCheckIn({ ...answers, draftId: draftId(answers) });
+      await api.submitCheckIn({ ...answers, draftId: id, draftTry: tries().length });
       saved = true;
       forget();
       if (isHere()) setDone(true);

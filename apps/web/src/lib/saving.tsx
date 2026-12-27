@@ -177,7 +177,8 @@ export function Saving({ children }: { children: ReactNode }) {
  * - `draftIdOfSame` is for what can't be corrected, such as something that was sent. The API then
  *   ignores other answers with the same ID, so only the very same ones get it again, and only
  *   for `lifetime`: whoever sends the same words later means something new.
- * - `tried` gives the answers that were sent under this ID, the first ones first.
+ * - `tried` gives the answers that were sent under this ID, the first ones first. How many
+ *   there are tells the API which of two check-ins with one ID is the newer one.
  * - `endDraft`: what was tried last is over, so the next one is something else.
  * - `isHere`: whether the page that began it is still there. If not, `tell` says what became
  *   of it wherever they are.

@@ -112,6 +112,29 @@ test("a check-in whose answer was lost is not saved twice, also after a change",
   expect((await checkInsOf(email)).sort()).toEqual(["One", "Two, and more"]);
 });
 
+test("a first try that arrives late does not undo the correction", async ({ page }) => {
+  const email = "saving-late@example.com";
+  await signUp(page, email);
+  await checkIn(page);
+  await note(page).fill("One");
+  let first: unknown;
+  await page.route(CHECK_INS, async (route) => {
+    first = route.request().postDataJSON();
+    await route.abort();
+  });
+  await button(page, "Save check-in").click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await page.unroute(CHECK_INS);
+  await note(page).fill("Two");
+  await button(page, "Save check-in").click();
+  await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
+
+  const headers = await fromPage(page);
+  const late = await page.request.post("/api/health/check-ins", { data: first, headers });
+  expect(late.status()).toBe(201);
+  expect(await checkInsOf(email)).toEqual(["Two"]);
+});
+
 type Stored = { freeText: string | null; pain: number | null; scoredAt: string };
 
 /** What the person has, with the oldest first. */
