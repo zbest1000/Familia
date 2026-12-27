@@ -1,7 +1,8 @@
-import { t } from "@familia/copy";
+import { LEGAL, t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { notFound } from "next/navigation";
 
+import { familyOn } from "@/lib/family";
 import { isKind, TEXTS } from "@/lib/legal-texts";
 import { SupportLink } from "@/lib/support";
 
@@ -15,6 +16,8 @@ type Props = {
 
 async function textOf({ params }: Props) {
   const { kind } = await params;
+  // Nobody is asked to agree to it without families.
+  if (kind === "family_name_age" && familyOn()) return LEGAL.family_name_age;
   if (!isKind(kind)) notFound();
   // eslint-disable-next-line security/detect-object-injection -- one of two names
   return TEXTS[kind];

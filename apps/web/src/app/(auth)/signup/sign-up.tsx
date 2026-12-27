@@ -43,10 +43,15 @@ type Typed = {
   done: AllDetails | null;
 };
 
-/** The email, the details and the agreements. Count only what there is. */
+/**
+ * The email, the details and the agreements. With family features, the page after them
+ * (setup/family) is the fourth.
+ */
 const STEPS = 3;
 
 type Shared = {
+  /** Whether this site has family features. */
+  familyEnabled: boolean;
   typed: Typed | null;
   setTyped: Dispatch<SetStateAction<Typed | null>>;
   ended: Ended | null;
@@ -73,7 +78,13 @@ export function useSignUp(): Shared {
   return shared;
 }
 
-export function SignUp({ children }: { children: ReactNode }) {
+export function SignUp({
+  familyEnabled,
+  children,
+}: {
+  familyEnabled: boolean;
+  children: ReactNode;
+}) {
   const [typed, setTyped] = useState<Typed | null>(null);
   const [ended, setEnded] = useState<Ended | null>(null);
   const [askedAgain, setAskedAgain] = useState(false);
@@ -91,7 +102,18 @@ export function SignUp({ children }: { children: ReactNode }) {
 
   return (
     <SignUpContext
-      value={{ typed, setTyped, ended, end, askedAgain, setAskedAgain, busy, setBusy, startAfresh }}
+      value={{
+        familyEnabled,
+        typed,
+        setTyped,
+        ended,
+        end,
+        askedAgain,
+        setAskedAgain,
+        busy,
+        setBusy,
+        startAfresh,
+      }}
     >
       {children}
     </SignUpContext>
@@ -100,9 +122,10 @@ export function SignUp({ children }: { children: ReactNode }) {
 
 export const useNext = () => safeNext(useSearchParams().get("next"));
 
-export const SignUpProgress = ({ step }: { step: number }) => (
-  <Progress stage="progress.account" step={step} of={STEPS} />
-);
+export function SignUpProgress({ step }: { step: number }) {
+  const { familyEnabled } = useSignUp();
+  return <Progress stage="progress.account" step={step} of={familyEnabled ? STEPS + 1 : STEPS} />;
+}
 
 /** A page after the code. `children` gets the address that was confirmed. */
 export function AfterCode({

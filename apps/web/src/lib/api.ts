@@ -66,6 +66,14 @@ export const api = new FamiliaClient({
   onNotReady: () => listener?.onNotReady(),
 });
 
+/** For what works without signing in: a session that has ended would be refused there. */
+export const apiSignedOut = new FamiliaClient({
+  baseUrl: settings.baseUrl,
+  headers: settings.headers,
+  onTooMany: settings.onTooMany,
+  fetch: (request, init) => fetch(request, { ...init, credentials: "omit" }),
+});
+
 export type SignedIn =
   | { is: "person"; user: Me }
   | { is: "nobody"; sessionEnded: boolean }

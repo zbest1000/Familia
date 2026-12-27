@@ -20,6 +20,7 @@ import { flushSync } from "react-dom";
 import { AccountClosed } from "@/lib/account-closed";
 import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
+import { forgetJoinToken, JOIN_TOKEN } from "@/lib/join-link";
 import { LoadFailed } from "@/lib/load-failed";
 import { NewPageLink } from "@/lib/new-page-link";
 import { onOtherTab, tellOtherTabs } from "@/lib/other-tabs";
@@ -332,6 +333,7 @@ const useSignOut = (become: (next: View) => void) =>
     } catch {
       return false;
     }
+    forgetJoinToken();
     tellOtherTabs();
     become({ is: "leaving", to: "/signin" });
     return true;
@@ -548,7 +550,7 @@ export function goOnSignedIn(next: string): void {
   window.location.assign(next);
 }
 
-/** Earlier versions of the site kept sign-in tokens in browser storage. */
+/** Earlier versions of the site kept sign-in tokens in browser storage. Not JOIN_TOKEN. */
 export function RemoveOldTokens() {
   useEffect(() => {
     for (const area of ["localStorage", "sessionStorage"] as const) {
@@ -556,7 +558,7 @@ export function RemoveOldTokens() {
         // eslint-disable-next-line security/detect-object-injection -- a fixed set of keys
         const storage = window[area];
         for (const key of Object.keys(storage)) {
-          if (key.startsWith("familia.")) storage.removeItem(key);
+          if (key.startsWith("familia.") && key !== JOIN_TOKEN) storage.removeItem(key);
         }
       } catch {
         // Storage is blocked, so nothing was kept there.

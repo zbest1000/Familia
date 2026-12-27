@@ -28,7 +28,7 @@ export default function SignUpPrivacyPage() {
 function YourPrivacy() {
   const router = useRouter();
   const next = useNext();
-  const { typed, ended, end, setAskedAgain, busy, setBusy } = useSignUp();
+  const { familyEnabled, typed, ended, end, setAskedAgain, busy, setBusy } = useSignUp();
 
   // Loaded again, so what was typed is gone. Or changed since, with the browser's Back and
   // Forward around it.
@@ -63,7 +63,7 @@ function YourPrivacy() {
       }
     }
     // Still busy, until the next page is there.
-    goOnSignedIn(next);
+    goOnSignedIn(familyEnabled ? withNext("/setup/family", next) : next);
     return true;
   }
 
