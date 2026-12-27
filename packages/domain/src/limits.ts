@@ -29,6 +29,10 @@ export const TEXT_LIMITS = {
   documentTitle: 200,
   packetReason: 200,
   alertTopic: 300,
+  /** One kind of cancer that the person had. */
+  cancerName: 100,
+  /** A gene that raises the risk of cancer. */
+  geneName: 200,
 } as const;
 
 /** The most text that is kept of what was read from one document. */

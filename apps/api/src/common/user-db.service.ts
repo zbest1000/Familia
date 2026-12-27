@@ -30,6 +30,7 @@ export type ReadTx = {
  *
  * - `run` saves. It refuses with 403 `account_not_ready` unless the account is
  *   ready, also if that ended after AuthGuard let the request in.
+ * - `runWithAccount` does the same, and may change the person's own row in "User".
  * - `read` only reads, for which AuthGuard's check is enough. It can add audit entries, and
  *   the database refuses raw SQL that saves something.
  * - `runForAnyAccount` checks nothing. account-state.test.ts lists its uses.
@@ -57,9 +58,19 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
    */
   run<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
     return this.runForAnyAccount(userId, async (tx) => {
-      const [account] = await tx.$queryRaw<{ ready: boolean }[]>`
-        SELECT app.lock_my_account_if_ready(${terms}::text[], ${health_data}::text[]) AS ready`;
-      if (!account?.ready) throw accountNotReady(await accountState(tx, userId));
+      await requireReady(tx, userId);
+      return fn(tx);
+    });
+  }
+
+  /**
+   * `run` for an `fn` that also changes the person's own row in "User". It locks that row for
+   * the change at once, so two of them never wait for each other.
+   */
+  runWithAccount<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.runForAnyAccount(userId, async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
+      await requireReady(tx, userId);
       return fn(tx);
     });
   }
@@ -96,6 +107,13 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.#client.$disconnect();
   }
+}
+
+/** The account then stays ready until the transaction ends. */
+async function requireReady(tx: Tx, userId: string): Promise<void> {
+  const [account] = await tx.$queryRaw<{ ready: boolean }[]>`
+    SELECT app.lock_my_account_if_ready(${terms}::text[], ${health_data}::text[]) AS ready`;
+  if (!account?.ready) throw accountNotReady(await accountState(tx, userId));
 }
 
 /**

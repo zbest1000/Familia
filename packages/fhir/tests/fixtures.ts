@@ -1,9 +1,13 @@
+import { AnswerKey, NoValue, Organ } from "@familia/domain";
+
 import type { PatientInput } from "../src/index.js";
 import type {
   Allergy,
   CheckIn,
   Condition,
   Encounter,
+  FamilyHistoryEntry,
+  HealthAnswers,
   Immunization,
   Medication,
 } from "@familia/domain";
@@ -120,6 +124,63 @@ export const checkIn: CheckIn = {
   symptoms: ["headache", "low mood"],
   freeText: "Slept badly",
   createdAt: owner.createdAt,
+};
+
+export const ANSWERED_AT = "2026-01-02T08:00:00.000Z";
+const said = <T>(value: T) => ({ state: "answered", value, at: ANSWERED_AT }) as const;
+const measured = <T>(value: number, typed: T) => ({ ...said(value), typed });
+
+/** Every answer in every state, and every detail of it: one in each. */
+export const EVERY_ANSWER: HealthAnswers[] = [
+  ...AnswerKey.exclude(["sexAtBirth"]).options.flatMap((key) =>
+    NoValue.options.map((state) => ({ [key]: { state, at: ANSWERED_AT } }) as HealthAnswers),
+  ),
+  { organs: said([]) },
+  { organs: said([...Organ.options]) },
+  ...Organ.options.map((organ) => ({ organs: said([organ]) })),
+  { heightCm: measured(177.8, { value: 70, unit: "in" as const }) },
+  { heightCm: measured(180.5, { value: 180.5, unit: "cm" as const }) },
+  { weightKg: measured(69.99, { value: 154.3, unit: "lb" as const }) },
+  { weightKg: measured(70.25, { value: 70.25, unit: "kg" as const }) },
+  { noAllergies: said(true as const) },
+  { noMedications: said(true as const) },
+  { noConditions: said(true as const) },
+  { familyHistoryNone: said(true as const) },
+  { smoking: said({ status: "never" as const }) },
+  { smoking: said({ status: "current" as const }) },
+  { smoking: said({ status: "current" as const, perDay: 10, years: 20 }) },
+  ...NoValue.options.map((none) => ({
+    smoking: said({ status: "former" as const, perDay: none, years: none, stopped: none }),
+  })),
+  ...(["2019", "2019-05", "2019-05-04"] as const).map((value, i) => ({
+    smoking: said({
+      status: "former" as const,
+      stopped: { value, precision: (["year", "month", "day"] as const)[i] ?? "day" },
+    }),
+  })),
+  { hadCancer: said({ had: false }) },
+  { hadCancer: said({ had: true }) },
+  { hadCancer: said({ had: true, which: ["Skin", TRICKY_NAME] }) },
+  { riskGene: said({ has: false }) },
+  { riskGene: said({ has: true }) },
+  { riskGene: said({ has: true, which: { name: "BRCA1" } }) },
+  // A name that is also our word for a state.
+  ...NoValue.options.map((name) => ({ riskGene: said({ has: true, which: { name } }) })),
+  ...NoValue.options.map((name) => ({ hadCancer: said({ had: true, which: [name] }) })),
+  ...NoValue.options.flatMap((which) => [
+    { hadCancer: said({ had: true, which }) },
+    { riskGene: said({ has: true, which }) },
+  ]),
+];
+
+export const relativeIllness: FamilyHistoryEntry = {
+  id: "10000000-0000-4000-8000-000000000007",
+  profileId: PATIENT_ID,
+  relative: "mother",
+  condition: "breast",
+  ageAtDiagnosis: 48,
+  createdAt: owner.createdAt,
+  updatedAt: owner.updatedAt,
 };
 
 export const patient: PatientInput = {

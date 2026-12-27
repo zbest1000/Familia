@@ -4,6 +4,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -31,7 +32,8 @@ beforeAll(async () => {
   process.env.LOCAL_STORAGE_ROOT = uploads;
   db = await createTestDb();
   app = await createTestApp(db);
-  // Otherwise supertest closes it after each request, also while others are under way.
+  // Else each request opens the server or finds it open, and the one that opened it closes it
+  // while others are still being answered.
   await app.listen(0);
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
   vi.spyOn(app.get<Queue>(OCR_QUEUE_TOKEN, { strict: false }), "add").mockResolvedValue(
@@ -163,6 +165,7 @@ it("goes on while people change their records", async () => {
     for (let i = offset; !isDone; i += 7) {
       const path = `${conditions.path}/${ids[i % ids.length]}`;
       statuses.add((await send(user, "patch", path, { notes: `Note ${i}` })).status);
+      await setTimeout(10); // or they reach the limit of requests a minute
     }
   };
   const edits = Promise.all([0, 1, 2, 3, 4, 5].map(edit));

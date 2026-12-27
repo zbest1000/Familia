@@ -22,12 +22,16 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Encounter: { app: "SIUD", system: "", worker: "" },
   Family: { app: "", system: "", worker: "" },
   FamilyHandover: { app: "", system: "", worker: "" },
+  // Also UPDATE of what an entry says. See health-profile.test.ts.
+  FamilyHistoryEntry: { app: "SID", system: "", worker: "" },
   FamilyInvite: { app: "", system: "", worker: "" },
   FamilyJoinRequest: { app: "", system: "", worker: "" },
   FamilyLink: { app: "", system: "", worker: "" },
   FamilyMember: { app: "", system: "", worker: "" },
   FamilyRelationship: { app: "SIUD", system: "", worker: "" },
   FirstBlock: { app: "", system: "", worker: "" },
+  // Likewise, of the answers.
+  HealthProfile: { app: "SI", system: "", worker: "" },
   Immunization: { app: "SIUD", system: "", worker: "" },
   Medication: { app: "SIUD", system: "", worker: "" },
   // The app can also update one column, "seenAt". See families.test.ts.

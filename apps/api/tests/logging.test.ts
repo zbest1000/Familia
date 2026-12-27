@@ -560,3 +560,60 @@ it("leaves nothing about someone's health in existing audit entries", async () =
     }
   }
 });
+
+it("keeps health answers out of logs, audit entries, addresses and refusals", async () => {
+  const me = await createUser(db, "zebra-health@example.com");
+  // Words that a person can type, and choices with a meaning of their own.
+  const secrets = ["Zebraoma", "ZEBRA1", "hadCancer", "riskGene", "colorectal", "intersex"];
+  const paths: string[] = [];
+  const refusals: string[] = [];
+  const logs = await captureLogs({}, async (app) => {
+    const send = async (
+      method: "get" | "post" | "patch" | "delete",
+      path: string,
+      body?: object,
+    ) => {
+      paths.push(path);
+      const http = request(app.getHttpServer());
+      // eslint-disable-next-line security/detect-object-injection -- one of four names
+      const res = await http[method](path).set("Authorization", `Bearer ${me.bearer}`).send(body);
+      if (res.status >= 400) refusals.push(res.text);
+      return res;
+    };
+    const answers = {
+      sexAtBirth: { state: "answered", value: "intersex" },
+      hadCancer: { state: "answered", value: { had: true, which: ["Zebraoma"] } },
+      riskGene: { state: "answered", value: { has: true, which: { name: "ZEBRA1" } } },
+    };
+    expect((await send("patch", "/health-profile", { answers })).status).toBe(200);
+    const relative = { relative: "mother", condition: "colorectal", ageAtDiagnosis: 41 };
+    const { body: entry } = await send("post", "/family-history", relative);
+    const change = { ageAtDiagnosis: "declined" };
+    expect((await send("patch", `/family-history/${entry.id}`, change)).status).toBe(200);
+    expect((await send("get", "/health-profile")).status).toBe(200);
+    // Refused, for a value that is not allowed.
+    const wrong = { hadCancer: { state: "answered", value: { had: "Zebraoma" } } };
+    expect((await send("patch", "/health-profile", { answers: wrong })).status).toBe(400);
+    expect((await send("post", "/family-history", { relative: "Zebraoma" })).status).toBe(400);
+    // The database refuses. An unexpected error is the likeliest to quote what was sent.
+    await owner.$executeRaw`
+      ALTER TABLE "HealthProfile" ADD CONSTRAINT no_change CHECK (false) NOT VALID`;
+    try {
+      expect((await send("patch", "/health-profile", { answers })).status).toBe(500);
+    } finally {
+      await owner.$executeRaw`ALTER TABLE "HealthProfile" DROP CONSTRAINT no_change`;
+    }
+    expect((await send("delete", `/family-history/${entry.id}`)).status).toBe(200);
+  });
+
+  expect(logs).toContain("route=PATCH /health-profile");
+  const audit = await owner.auditEntry.findMany({ where: { targetUserId: me.userId } });
+  expect(audit.map((e) => e.eventType)).toHaveLength(5);
+  for (const secret of secrets) {
+    expect(logs).not.toContain(secret);
+    expect(JSON.stringify(audit)).not.toContain(secret);
+    expect(paths.join()).not.toContain(secret);
+  }
+  // A refusal names the question, to the person who sent it, and never what they answered.
+  for (const secret of ["Zebraoma", "ZEBRA1"]) expect(refusals.join()).not.toContain(secret);
+});

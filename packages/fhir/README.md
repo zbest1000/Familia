@@ -2,16 +2,18 @@
 
 Converts health records to and from HL7 FHIR R4 (4.0.1), for the US (US Core 6.1.0) or any other country (plain R4). Pure functions: no database, network or clock.
 
-| Record      | FHIR resource         | Functions                                    |
-| ----------- | --------------------- | -------------------------------------------- |
-| Profile     | Patient               | `toFhirPatient`, `fromFhirPatient`           |
-| Condition   | Condition             | `toFhirCondition`, `fromFhirCondition`       |
-| Medication  | MedicationStatement   | `toFhirMedication`, `fromFhirMedication`     |
-| Allergy     | AllergyIntolerance    | `toFhirAllergy`, `fromFhirAllergy`           |
-| Vaccine     | Immunization          | `toFhirImmunization`, `fromFhirImmunization` |
-| Visit       | Encounter             | `toFhirEncounter`, `fromFhirEncounter`       |
-| Check-in    | QuestionnaireResponse | `toFhirCheckIn`, `fromFhirCheckIn`           |
-| All of them | Bundle (`collection`) | `toBundle`                                   |
+| Record              | FHIR resource         | Functions                                      |
+| ------------------- | --------------------- | ---------------------------------------------- |
+| Profile             | Patient               | `toFhirPatient`, `fromFhirPatient`             |
+| Condition           | Condition             | `toFhirCondition`, `fromFhirCondition`         |
+| Medication          | MedicationStatement   | `toFhirMedication`, `fromFhirMedication`       |
+| Allergy             | AllergyIntolerance    | `toFhirAllergy`, `fromFhirAllergy`             |
+| Vaccine             | Immunization          | `toFhirImmunization`, `fromFhirImmunization`   |
+| Visit               | Encounter             | `toFhirEncounter`, `fromFhirEncounter`         |
+| Check-in            | QuestionnaireResponse | `toFhirCheckIn`, `fromFhirCheckIn`             |
+| Health answers      | See "Health answers"  | `toFhirHealthAnswers`, `fromFhirHealthAnswer`  |
+| A relative's cancer | FamilyMemberHistory   | `toFhirFamilyHistory`, `fromFhirFamilyHistory` |
+| All of them         | Bundle (`collection`) | `toBundle`                                     |
 
 ## Region
 
@@ -28,6 +30,31 @@ Someone who would rather not say gets the code `asked-declined` for either answe
 "International" does not claim any country's own profile. Imports read both forms.
 
 The API takes its region from one constant, `apps/api/src/health-records/fhir-region.ts`.
+
+## Health answers
+
+Each answer is a resource of its own, because each has its own date and privacy label. Its ID is made from the profile's ID and the question, so it is the same in every export.
+
+| Answer                                                                      | When answered                                                                                                                                                                                                                  | "I don't know", "I'd rather not say"                                    |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Height                                                                      | Observation, LOINC 8302-2, `us-core-body-height`, UCUM `cm` or `[in_i]`                                                                                                                                                        | QuestionnaireResponse                                                   |
+| Weight                                                                      | Observation, LOINC 29463-7, `us-core-body-weight`, UCUM `kg` or `[lb_av]`                                                                                                                                                      | QuestionnaireResponse                                                   |
+| Smoking                                                                     | Observation, LOINC 72166-2, `us-core-smokingstatus`, SNOMED CT 266919005 never, 8517006 former, 77176002 current. Components: years (LOINC 67741-9, UCUM `a`), date of stopping (LOINC 74010-0), cigarettes a day (words only) | QuestionnaireResponse; for a detail, the component's `dataAbsentReason` |
+| No known allergies                                                          | AllergyIntolerance, SNOMED CT 716186003, active, confirmed, the patient as asserter                                                                                                                                            | QuestionnaireResponse                                                   |
+| Organs, no medications, no conditions, cancer, risk gene, no family history | QuestionnaireResponse                                                                                                                                                                                                          | QuestionnaireResponse                                                   |
+| A relative's cancer                                                         | FamilyMemberHistory, `partial`: relative in v3-RoleCode; SNOMED CT 254837009 breast, 363443007 ovary, 781382000 colon or rectum; age in years                                                                                  | For the age: a `data-absent-reason` extension                           |
+
+- **Three things stay apart.** "I don't know" is `asked-unknown`, "I'd rather not say" is `asked-declined`, and a question without an answer is not in the export. The first two are worded as a question ("Known allergies?"), so that a reader who ignores the reason sees no denial.
+- **Height and weight go out as typed,** in that unit. Nothing is converted.
+- **Cancer, gene and family history are labelled restricted** in every state, also "I'd rather not say". An answer about cancer never becomes a Condition.
+- **A record wins over "I have none".** `toBundle` leaves the statement out, in every state, beside a current record of that kind, by the same rule as the API (`isAgainstNone`). Family history differs: "I don't know" stays beside a relative's cancer, because it is about the others, and its text says so. That includes a record read from a document that nobody has confirmed. Such a record is itself never exported.
+- **"partial"** and a note say that we asked about three cancers only. "completed" could be read as "this relative had nothing else".
+- **Family history names no relative** and links to none of the person's family members in the app.
+- R4 also allows an empty List with `nilknown` for "no medications" and "no conditions". We use the response, so that all three states have one form.
+
+To import: read an AllergyIntolerance for which `isNoKnownAllergy` is true with `fromFhirHealthAnswer`, never as an allergy. `fromFhirAllergy` never takes a denial ("NKDA", "Allergies: none") for a name, and asks for a review. If a real name stands beside it ("NKDA, but peanuts"), it keeps the name and asks too. It reads English only. `fromFhirHealthAnswer` returns `answers` (at most one, checked against the limits of the app) and `at`, both without a guess: an Observation or a form that we do not know gives no answer and a loss. Save the answers with the API's own rules, because an allergy may be there already. An answer has no field for what else a resource says. So anything besides it asks for a review, unless `src/strict.ts` or the mapper lists it as harmless: other words for the same thing, dates, who wrote it down. That includes a second code, another text, a unit that differs from its code, two answers, a note, a reaction, a `focus`, and "Step-mother" beside the code for a mother. An element that nobody thought of asks too. A list or text of the wrong type is left out by `src/tidy.ts` and asks.
+
+One FamilyMemberHistory can hold several cancers, so `fromFhirFamilyHistory` returns `entries`.
 
 ## Before an importer saves a record
 

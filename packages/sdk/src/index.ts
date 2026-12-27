@@ -7,12 +7,19 @@ import ky, { HTTPError, type KyInstance } from "ky";
 import type {
   AccountConsent,
   Allergy,
+  AnswerKey,
   CheckIn,
   Condition,
   CountryCode,
   Encounter,
+  EndsAnswers,
+  FamilyHistoryEntry,
+  FamilyHistoryInput,
+  HealthAnswersInput,
+  HealthProfile,
   Immunization,
   Medication,
+  NoneStatement,
   NoticeKind,
   RelationshipAnswer,
   User,
@@ -222,6 +229,27 @@ export type AccountChanges = {
   genderDeclined?: boolean;
   timezone?: string;
 };
+
+/**
+ * Only what this page changes: anything else in it could undo what another tab saved.
+ * An answer is "answered", "unknown" or "declined". To make it "not answered", clear it.
+ */
+export type HealthProfileChanges = {
+  answers?: HealthAnswersInput;
+  clear?: AnswerKey[];
+  /** A screen of "Your health" that was shown, from 1 to 7. */
+  seen?: number;
+  dismissPrompt?: true;
+  /** Which of `endedAnswers` the person has been told about. */
+  endedSeen?: NoneStatement[];
+};
+
+/** `ageAtDiagnosis` left out is "not answered". */
+export type NewFamilyHistory = Pick<FamilyHistoryInput, "relative" | "condition"> &
+  Partial<Pick<FamilyHistoryInput, "ageAtDiagnosis">> & {
+    /** A random ID that the form keeps, so that sending it again changes nothing. */
+    draftId?: string;
+  };
 
 export type SigninVerifyInput = {
   challengeId: string;
@@ -512,11 +540,14 @@ export class FamiliaClient {
     return this.http.get(`health/medications/${id}`).json();
   }
 
-  async addMedication(input: NewRecord<Medication>): Promise<Listed<Medication>> {
+  async addMedication(input: NewRecord<Medication>): Promise<Listed<Medication> & EndsAnswers> {
     return this.http.post("health/medications", { json: input }).json();
   }
 
-  async updateMedication(id: string, input: Partial<Medication>): Promise<Listed<Medication>> {
+  async updateMedication(
+    id: string,
+    input: Partial<Medication>,
+  ): Promise<Listed<Medication> & EndsAnswers> {
     return this.http.patch(`health/medications/${id}`, { json: input }).json();
   }
 
@@ -537,17 +568,54 @@ export class FamiliaClient {
     return this.http.get(`health/conditions/${id}`).json();
   }
 
-  async addCondition(input: NewRecord<Condition>): Promise<Listed<Condition>> {
+  async addCondition(input: NewRecord<Condition>): Promise<Listed<Condition> & EndsAnswers> {
     return this.http.post("health/conditions", { json: input }).json();
   }
 
-  async updateCondition(id: string, input: Partial<Condition>): Promise<Listed<Condition>> {
+  async updateCondition(
+    id: string,
+    input: Partial<Condition>,
+  ): Promise<Listed<Condition> & EndsAnswers> {
     return this.http.patch(`health/conditions/${id}`, { json: input }).json();
   }
 
   /** For good. */
   async deleteCondition(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/conditions/${id}`, FOR_GOOD).json();
+  }
+
+  // ---- Health answers and family history ----
+  /** All answers, the family history, and which screens were shown. */
+  async getHealthProfile(): Promise<HealthProfile> {
+    return this.http.get("health-profile").json();
+  }
+
+  /**
+   * Saves all of it or nothing, and returns everything as it is now. 409 `has_records` for "I
+   * have none" beside a record of one, which also counts if a tab doesn't show it yet.
+   */
+  async changeHealthProfile(changes: HealthProfileChanges): Promise<HealthProfile> {
+    return this.http.patch("health-profile", { json: changes }).json();
+  }
+
+  /**
+   * Sent again with the same `draftId`, it returns the entry as it is now, or 409 `draft_used`
+   * if that was deleted since. 409 `too_many_entries` after 50.
+   */
+  async addFamilyHistory(input: NewFamilyHistory): Promise<FamilyHistoryEntry & EndsAnswers> {
+    return this.http.post("family-history", { json: input }).json();
+  }
+
+  async updateFamilyHistory(
+    id: string,
+    input: Partial<FamilyHistoryInput>,
+  ): Promise<FamilyHistoryEntry> {
+    return this.http.patch(`family-history/${id}`, { json: input }).json();
+  }
+
+  /** For good. 404 if it is gone already. */
+  async deleteFamilyHistory(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`family-history/${id}`).json();
   }
 
   // ---- Allergies ----
@@ -562,11 +630,11 @@ export class FamiliaClient {
     return this.http.get(`health/allergies/${id}`).json();
   }
 
-  async addAllergy(input: NewRecord<Allergy>): Promise<Listed<Allergy>> {
+  async addAllergy(input: NewRecord<Allergy>): Promise<Listed<Allergy> & EndsAnswers> {
     return this.http.post("health/allergies", { json: input }).json();
   }
 
-  async updateAllergy(id: string, input: Partial<Allergy>): Promise<Listed<Allergy>> {
+  async updateAllergy(id: string, input: Partial<Allergy>): Promise<Listed<Allergy> & EndsAnswers> {
     return this.http.patch(`health/allergies/${id}`, { json: input }).json();
   }
 

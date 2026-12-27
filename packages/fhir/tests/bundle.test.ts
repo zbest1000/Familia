@@ -1,12 +1,17 @@
+import { AnswerKey } from "@familia/domain";
 import { describe, expect, it } from "vitest";
 
 import {
   fromFhirAllergy,
+  fromFhirCheckIn,
   fromFhirCondition,
   fromFhirEncounter,
+  fromFhirFamilyHistory,
+  fromFhirHealthAnswer,
   fromFhirImmunization,
   fromFhirMedication,
   fromFhirPatient,
+  isNoKnownAllergy,
   toBundle,
 } from "../src/index.js";
 
@@ -15,6 +20,7 @@ import { sampleBundle } from "./sample-bundles.js";
 import { expectValidR4 } from "./schema.js";
 
 import type { BundleInput, MappingLoss } from "../src/index.js";
+import type { AllergyIntolerance, QuestionnaireResponse } from "fhir/r4";
 
 const input: BundleInput = {
   patientId: fx.PATIENT_ID,
@@ -26,6 +32,11 @@ const input: BundleInput = {
   immunizations: [fx.immunization],
   encounters: [fx.encounter],
   checkIns: [fx.checkIn],
+  healthProfile: {
+    profileId: fx.PATIENT_ID,
+    answers: { smoking: { state: "answered", value: { status: "never" }, at: fx.ANSWERED_AT } },
+    familyHistory: [fx.relativeIllness],
+  },
   timestamp: "2026-02-03T04:05:06.789Z",
 };
 
@@ -50,12 +61,14 @@ describe("toBundle", () => {
       "Immunization",
       "Encounter",
       "QuestionnaireResponse",
+      "Observation",
+      "FamilyMemberHistory",
     ]);
   });
 
   it("has unique fullUrls, and references that resolve inside the bundle", () => {
     const urls = bundle.entry?.map((e) => e.fullUrl) ?? [];
-    expect(new Set(urls).size).toBe(7);
+    expect(new Set(urls).size).toBe(9);
     for (const entry of bundle.entry ?? []) {
       const contained = (entry.resource as { contained?: Array<{ id: string }> }).contained ?? [];
       const known = [...urls, ...contained.map((r) => `#${r.id}`)];
@@ -101,6 +114,8 @@ describe("the bundles for the HL7 validator", () => {
         "Immunization",
         "Encounter",
         "QuestionnaireResponse",
+        "Observation",
+        "FamilyMemberHistory",
       ]),
     );
     expect(JSON.stringify(bundle).includes("/us/core/")).toBe(region === "us");
@@ -110,7 +125,14 @@ describe("the bundles for the HL7 validator", () => {
     const readers = {
       Condition: fromFhirCondition,
       MedicationStatement: fromFhirMedication,
-      AllergyIntolerance: fromFhirAllergy,
+      AllergyIntolerance: (r: AllergyIntolerance) =>
+        isNoKnownAllergy(r) ? fromFhirHealthAnswer(r) : fromFhirAllergy(r),
+      Observation: fromFhirHealthAnswer,
+      QuestionnaireResponse: (r: QuestionnaireResponse) =>
+        AnswerKey.safeParse(r.item?.[0]?.linkId).success
+          ? fromFhirHealthAnswer(r)
+          : fromFhirCheckIn(r),
+      FamilyMemberHistory: fromFhirFamilyHistory,
       Immunization: fromFhirImmunization,
       Encounter: fromFhirEncounter,
       Patient: fromFhirPatient,

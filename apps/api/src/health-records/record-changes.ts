@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 
 import type { AuditService } from "../audit/audit.service";
 import type { UserDbService } from "../common/user-db.service";
+import type { EndsAnswers, NoneStatement } from "@familia/domain";
 
 type Tx = Prisma.TransactionClient;
 export type ReqMeta = { actorUserId: string; clientIp?: string | null };
@@ -172,6 +173,20 @@ function found<Row>(row: Row | null): Row {
   // Removed on another page in the meantime.
   if (!row) throw new ConflictException({ error: "changed_since" });
   return row;
+}
+
+/**
+ * What the API answers after a record or an entry was saved: with `endedAnswers`, if that ended
+ * an answer such as "I have no known allergies". The database ends it. The person learns it
+ * here, so call this in the transaction that saved, and return what it returns.
+ */
+export async function withEndedAnswers<T extends object>(
+  tx: Tx,
+  saved: T,
+): Promise<T & EndsAnswers> {
+  const [row] = await tx.$queryRaw<{ keys: NoneStatement[] }[]>`
+    SELECT app.take_ended_answers() AS keys`;
+  return row && row.keys.length > 0 ? { ...saved, endedAnswers: row.keys } : saved;
 }
 
 /** Refuses to delete unless the request says, with `?permanent=true`, that it is for good. */

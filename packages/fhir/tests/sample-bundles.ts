@@ -7,12 +7,15 @@ import {
   CheckIn,
   Condition,
   Encounter,
+  FamilyCondition,
   Immunization,
   Medication,
+  NoValue,
+  Relative,
   VisitTimePrecision,
 } from "@familia/domain";
 
-import { toBundle } from "../src/index.js";
+import { toBundle, toFhirHealthAnswers } from "../src/index.js";
 
 import * as fx from "./fixtures.js";
 
@@ -41,7 +44,7 @@ export function sampleBundle(region: Region): Bundle {
     ),
   ];
 
-  return toBundle({
+  const bundle = toBundle({
     patientId: fx.PATIENT_ID,
     region,
     patient: fx.patient,
@@ -91,5 +94,22 @@ export function sampleBundle(region: Region): Bundle {
       ),
     ],
     checkIns: vary(fx.checkIn, { cadence: [...CheckIn.shape.cadence.unwrap().options, null] }),
+    healthProfile: {
+      profileId: fx.PATIENT_ID,
+      answers: {},
+      familyHistory: vary(fx.relativeIllness, {
+        relative: Relative.options,
+        condition: FamilyCondition.options,
+        ageAtDiagnosis: [...NoValue.options, null],
+      }),
+    },
   });
+  // A person has one answer to a question. Here each has all of them, with an ID for each.
+  const answers = fx.EVERY_ANSWER.flatMap((a) =>
+    toFhirHealthAnswers(a, { patientId: fx.PATIENT_ID, region }),
+  ).map(withId);
+  bundle.entry?.push(
+    ...answers.map((resource) => ({ fullUrl: `urn:uuid:${resource.id}`, resource })),
+  );
+  return bundle;
 }
