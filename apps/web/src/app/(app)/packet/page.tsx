@@ -89,13 +89,14 @@ export default function PacketPage() {
           ...(reason.trim() && { reason: reason.trim() }),
           sections: PacketSection.options.filter((section) => !left.includes(section)),
           includeSensitive: included.map(refOf),
-          // All that this page says is missing. If there is more by now, no PDF is made.
+          // What this page says is missing. Without exactly that by now, no PDF is made.
           leftOut: [
             ...items.filter((item) => !included.includes(item) && isWanted(item.section)),
             ...unchecked.filter(
               ({ kind }) => kind !== "answer" && isWanted(PACKET_SECTION_OF[kind]),
             ),
           ].map(refOf),
+          nameByHand: choices.nameByHand,
         }),
       );
       if (!packet) {

@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 
 import { en } from "@familia/copy";
-import { PacketSection } from "@familia/domain";
+import { PACKET_SECTION_OF, PacketSection } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -55,14 +55,21 @@ const imported = (user: TestUser, name: Kind["kind"], fields: object) =>
 const answer = (user: TestUser, answers: object) =>
   send(user, "patch", "/health-profile", { answers }).expect(200);
 
-/** As a client that shows the person all that will be left out, right before. */
+/** As a client that shows the person exactly what will be left out, right before. */
 async function make(user: TestUser, body: PacketInput = {}, status = 201) {
-  return send(user, "post", PATH, { leftOut: await told(user), ...body }).expect(status);
+  return send(user, "post", PATH, { ...(await told(user, body)), ...body }).expect(status);
 }
-const told = async (user: TestUser) => {
-  const { items, unchecked } = await choices(user);
-  return [...items, ...unchecked].map(({ kind, id }) => ({ kind, id }));
-};
+async function told(user: TestUser, { sections, includeSensitive = [] }: PacketInput = {}) {
+  const { items, unchecked, nameByHand } = await choices(user);
+  const isChosen = (id: string) => includeSensitive.some((one) => one.id === id);
+  const isWanted = (section: PacketSection | null) =>
+    !section || !sections || sections.includes(section);
+  const leftOut = [
+    ...items.filter(({ id, section }) => !isChosen(id) && isWanted(section)),
+    ...unchecked.filter(({ kind }) => kind !== "answer" && isWanted(PACKET_SECTION_OF[kind])),
+  ].map(({ kind, id }) => ({ kind, id }));
+  return { leftOut, nameByHand };
+}
 const file = async (user: TestUser, body: PacketInput = {}) =>
   (await make(user, body)).body as Buffer;
 const read = async (user: TestUser, body: PacketInput = {}) => textOfPdf(await file(user, body));
@@ -664,60 +671,91 @@ describe("sensitive items", () => {
   });
 });
 
-describe("what the person was not told", () => {
+describe("what the person was told", () => {
   const changed = { error: "packet_choice_changed" };
   const sensitive = { sensitivity: "sensitive" };
   const unchecked = { source: "ocr_extracted_pending" };
+  type Ids = { milk: string; known: string; read: string };
+  const markMilk = (user: TestUser, { milk }: Ids) =>
+    send(user, "patch", `/health/allergies/${milk}`, sensitive).expect(200);
+  const unmark = (user: TestUser, { known }: Ids) =>
+    send(user, "patch", `/health/conditions/${known}`, { sensitivity: "standard" }).expect(200);
 
-  it("stops the PDF, whatever came in between, and nothing says what it was", async () => {
-    const cases: [string, (user: TestUser, milk: string) => Promise<unknown>][] = [
-      [
-        "marked",
-        (user, milk) => send(user, "patch", `/health/allergies/${milk}`, sensitive).expect(200),
-      ],
-      [
-        "added",
-        (user) => add(user, "allergy", { allergen: "Zebra", allergyType: "food", ...sensitive }),
-      ],
-      ["unchecked", (user) => imported(user, "allergy", { allergen: "Zebra", ...unchecked })],
-      ["answered", (user) => answer(user, { hadCancer: { state: "declined" } })],
-    ];
-    for (const [name, change] of cases) {
-      const user = await person();
-      const milk = await add(user, "allergy", { allergen: "Milk", allergyType: "food" });
-      // Something they do know of makes no difference.
-      await add(user, "condition", { name: "Known", ...sensitive });
-      const leftOut = await told(user);
-      await make(user, { leftOut });
-      await change(user, milk);
-      const made = { eventType: "export.generated", targetUserId: user.userId };
-      const res = await make(user, { leftOut }, 409);
-      expect(res.body, name).toEqual(changed);
-      expect(await owner.auditEntry.count({ where: made })).toBe(1);
-      // Told of it, they can go on.
-      expect(await read(user)).toContain(INCOMPLETE);
-    }
+  it.each<[string, (user: TestUser, ids: Ids) => Promise<unknown>]>([
+    ["one is marked as sensitive", markMilk],
+    [
+      "a sensitive one is added",
+      (user) => add(user, "allergy", { allergen: "Zebra", allergyType: "food", ...sensitive }),
+    ],
+    ["an unchecked one arrives", (user) => imported(user, "allergy", unchecked)],
+    ["a question is answered", (user) => answer(user, { hadCancer: { state: "declined" } })],
+    ["one isn't sensitive any more", unmark],
+    [
+      "an unchecked one was checked",
+      (_user, { read }) =>
+        owner.medication.update({
+          where: { id: read },
+          data: { source: "ocr_extracted_reviewed" },
+        }),
+    ],
+    [
+      "one was deleted",
+      (user, { known }) =>
+        send(user, "delete", `/health/conditions/${known}?permanent=true`).expect(200),
+    ],
+    [
+      "one takes the place of another",
+      async (user, ids) => {
+        await markMilk(user, ids);
+        await unmark(user, ids);
+      },
+    ],
+    [
+      "the name can't be shown any more",
+      (user) => owner.user.update({ where: { id: user.userId }, data: { firstName: "נועה" } }),
+    ],
+  ])("has to be as it is, and nothing says what differs: %s", async (_name, change) => {
+    const user = await person();
+    const ids = {
+      milk: await add(user, "allergy", { allergen: "Milk", allergyType: "food" }),
+      known: await add(user, "condition", { name: "Known", ...sensitive }),
+      read: await imported(user, "medication", { name: "Read", ...unchecked }),
+    };
+    const before = await told(user);
+    expect(before.leftOut).toHaveLength(2);
+    // As long as nothing has changed, it can be made as often as they like.
+    await make(user, before);
+    await make(user, before);
+    await change(user, ids);
+    const res = await make(user, before, 409);
+    expect(res.body).toEqual(changed);
+    const made = { eventType: "export.generated", targetUserId: user.userId };
+    expect(await owner.auditEntry.count({ where: made })).toBe(2);
+    // Told of it, they can go on.
+    await make(user);
   });
 
-  it("is everything, for a client that says nothing", async () => {
+  it("is nothing, for a client that says nothing", async () => {
     const user = await person();
     await send(user, "post", PATH).expect(201);
     await add(user, "condition", { name: "Zebra", ...sensitive });
     expect((await send(user, "post", PATH).expect(409)).body).toEqual(changed);
   });
 
-  it("matters only if it would be left out, and in a part that is wanted", async () => {
+  it("is only about parts that are wanted, and not about versions", async () => {
     const user = await person();
     const id = await add(user, "condition", { name: "Zebra", ...sensitive });
-    // Chosen, so it isn't left out.
-    await make(user, { leftOut: [], includeSensitive: await chosen(user) });
+    // Chosen, so it isn't left out. To say that it is would be wrong too.
+    const includeSensitive = await chosen(user);
+    const { leftOut } = await told(user);
+    await make(user, { leftOut: [], includeSensitive });
+    await make(user, { leftOut, includeSensitive }, 409);
     await make(user, { leftOut: [], sections: without("conditions") });
-    // Changed, but still left out as they were told. Or gone.
-    const leftOut = await told(user);
+    // Changed, but still left out as they were told.
     await send(user, "patch", `/health/conditions/${id}`, { notes: "New" }).expect(200);
-    await make(user, { leftOut });
-    await send(user, "delete", `/health/conditions/${id}?permanent=true`).expect(200);
-    await make(user, { leftOut });
+    const text = await read(user, { leftOut });
+    expect(text).toContain(INCOMPLETE);
+    expect(text).not.toContain("Zebra");
   });
 });
 

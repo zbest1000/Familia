@@ -958,8 +958,8 @@ export class FamiliaClient {
   }
 
   /**
-   * A PDF. It has no sensitive item that isn't in `includeSensitive`. `leftOut` is all that the
-   * person was told is missing. See `packetProblem`.
+   * A PDF. It has no sensitive item that isn't in `includeSensitive`. `leftOut` is exactly
+   * what the person was told is missing. See `packetProblem`.
    */
   async generateDoctorPacket(input: PacketInput = {}): Promise<Blob> {
     const timeout = PACKET_TIMEOUT_MS;
@@ -1150,8 +1150,8 @@ export type PacketProblem =
   /** It can't show some letters, and these are the places. Never what is written there. */
   | { is: "unprintable"; places: UnprintablePlace[] }
   /**
-   * A chosen item has changed or is gone, or something would be left out that isn't in the
-   * `leftOut` of the request. Load the choices again, and let the person decide again.
+   * A chosen item has changed or is gone, or the PDF would lack something else than
+   * the `leftOut` of the request. Load the choices again, and let the person decide again.
    */
   | { is: "choiceChanged" }
   | { is: "tooLarge" }

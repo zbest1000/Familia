@@ -41,6 +41,7 @@ type Sent = {
   sections: string[];
   includeSensitive: object[];
   leftOut: object[];
+  nameByHand: boolean;
 };
 /** The API adds a version, so that a record that was changed has to be chosen again. */
 const ref = (kind: string, id: string | undefined) => ({
@@ -90,6 +91,7 @@ test("has every part to begin with, and says what the PDF never has", async ({ p
     sections: PacketSection.options,
     includeSensitive: [],
     leftOut: [],
+    nameByHand: false,
   });
   await expect(page.getByRole("status")).toHaveText(en["packet.made"]);
   await expect(page.getByRole("status")).toBeFocused();
@@ -222,6 +224,36 @@ test("makes no PDF that lacks something the page hasn't told of", async ({ page 
   await expect(page.getByRole("status")).toHaveText(en["packet.madeIncomplete"]);
 });
 
+test("makes no PDF that has something the page calls left out", async ({ page }) => {
+  const email = "packet-back@example.com";
+  await signUp(page, email);
+  const zebrosis = { name: "Zebrosis", sensitivity: "sensitive" };
+  const ids = [await add(email, "condition", zebrosis), await add(email, "condition", zebrosis)];
+  await page.goto("/packet");
+  await expect(page.getByText("2 sensitive items are left out.", { exact: false })).toBeVisible();
+  const headers = { ...(await fromPage(page)), Origin: new URL(page.url()).origin };
+  const path = (i: number) => `/api/health/conditions/${ids[i]}`;
+  const refused = async () => {
+    await button(page, "Generate PDF").click();
+    await expect(alert(page)).toHaveText(en["packet.choiceChanged"]);
+    await expect(page.getByRole("status")).toHaveCount(0);
+  };
+
+  // From another tab: one isn't sensitive any more, so it would be printed.
+  const data = { sensitivity: "standard" };
+  expect((await page.request.patch(path(0), { headers, data })).ok()).toBe(true);
+  await refused();
+  await expect(page.getByText(en["packet.sensitive.leftOut.one"])).toBeVisible();
+
+  // The other one is gone, so the PDF would be complete.
+  const gone = await page.request.delete(`${path(1)}?permanent=true`, { headers });
+  expect(gone.ok()).toBe(true);
+  await refused();
+  await expect(page.getByText(en["packet.sensitive.none"])).toBeVisible();
+  expect((await make(page)).leftOut).toEqual([]);
+  await expect(page.getByRole("status")).toHaveText(en["packet.made"]);
+});
+
 test("shows the notes of a sensitive item if they will be printed", async ({ page }) => {
   const email = "packet-notes@example.com";
   await signUp(page, email);
@@ -244,9 +276,10 @@ test("has room for the most that can be chosen, and a text for more", async ({ p
   const id = "00000000-0000-4000-8000-000000000000@2026-01-01T00:00:00.000Z";
   const ask = (count: number) => {
     const leftOut = Array.from({ length: count }, () => ({ kind: "immunization", id }));
+    // They have none of these. So this gets past the limit, and no further.
     return page.request.post("/api/exports/doctor-packet", { headers, data: { leftOut } });
   };
-  expect((await ask(2_000)).status()).toBe(201);
+  expect((await ask(2_000)).status()).toBe(409);
   expect((await ask(4_000)).status()).toBe(413);
   await page.route(PACKET, (route) =>
     route.fulfill({ status: 413, contentType: "text/html", body: "<h1>413</h1>" }),
@@ -304,7 +337,7 @@ test("says what is left out for other reasons, and that a name can't be shown", 
   await expect(page.getByText(en["packet.unchecked"])).toBeVisible();
   await expect(page.getByText(en["packet.nameByHand"])).toBeVisible();
   await expect(main(page)).not.toContainText("Zebra");
-  await make(page);
+  expect((await make(page)).nameByHand).toBe(true);
   await expect(page.getByRole("status")).toHaveText(en["packet.madeIncomplete"]);
 });
 

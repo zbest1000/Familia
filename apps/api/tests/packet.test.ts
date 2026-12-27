@@ -134,7 +134,9 @@ describe("the doctor packet", () => {
 
   // They could not change it, and would never get a packet.
   it("leaves room for a name that it can't show", async () => {
-    const text = await read(await person({ firstName: "芳", lastName: "Wang" }));
+    const text = await read(await person({ firstName: "芳", lastName: "Wang" }), {
+      nameByHand: true,
+    });
     expect(text).toContain(t("en", "pdf.nameByHand"));
     expect(text).not.toContain("Wang");
   });
@@ -168,7 +170,9 @@ describe("the doctor packet", () => {
 
   it("has room on every page for a name that it can't show, and for a long one", async () => {
     const user = await person({ firstName: "芳", lastName: "Wang" });
-    expect(await read(user)).toMatch(/ Name: _+ · Date of birth: February 3, 1980 Page 1 of 1$/);
+    expect(await read(user, { nameByHand: true })).toMatch(
+      / Name: _+ · Date of birth: February 3, 1980 Page 1 of 1$/,
+    );
     const long = "Maximiliana ".repeat(8).trim();
     const other = await person({ firstName: long, lastName: long });
     const [page, ...more] = await pagesOfPdf((await ask(other).expect(201)).body as Buffer);

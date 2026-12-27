@@ -223,10 +223,23 @@ function leftOutOf(stored: Stored, { sections, chosen, dates }: Wish): PacketIte
   return [...records, ...answers];
 }
 
-/** Whether something would be missing that the person wasn't told of. Never say what. */
-export function isMoreLeftOut(stored: Stored, wish: Wish, told: PacketItemRef[]): boolean {
-  const known = new Set(told.map(withoutVersion));
-  return leftOutOf(stored, wish).some((item) => !known.has(withoutVersion(item)));
+/**
+ * Whether the packet lacks exactly what the person was told. More would be missing without
+ * their knowing, and less would print something that they believe is left out. That a hidden
+ * item was changed makes no difference. Never say what differs.
+ */
+export function isAsTold(
+  stored: Stored,
+  wish: Wish,
+  told: { leftOut: PacketItemRef[]; nameByHand: boolean },
+): boolean {
+  const known = new Set(told.leftOut.map(withoutVersion));
+  const missing = new Set(leftOutOf(stored, wish).map(withoutVersion));
+  return (
+    known.size === missing.size &&
+    [...missing].every((item) => known.has(item)) &&
+    told.nameByHand === (printableName(stored.person) === null)
+  );
 }
 
 // ─── The packet ───────────────────────────────────────────────────────────

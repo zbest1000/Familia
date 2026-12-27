@@ -64,10 +64,13 @@ export const PacketInput = z.strictObject({
   // More of them than records get the same answer as too many records: see the API.
   includeSensitive: z.array(PacketItemRef).default([]),
   /**
-   * What the person was told would be left out: all from `PacketChoices` that isn't chosen. If
-   * anything else would be, there is no PDF, or they would not know that it is missing.
+   * What the person was told is left out: all from `PacketChoices` that isn't chosen, of the
+   * `sections` above. There is only a PDF if that is exactly what it lacks. Otherwise it would
+   * lack something that they don't know of, or have something that they believe is left out.
    */
   leftOut: z.array(PacketItemRef).default([]),
+  /** Whether they were told that the PDF has a line for their name. The same goes for this. */
+  nameByHand: z.boolean().default(false),
 });
 export type PacketInput = z.input<typeof PacketInput>;
 

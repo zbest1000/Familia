@@ -910,7 +910,7 @@ export const en = {
   "packet.logged": "Each one you make is listed in your activity log.",
   "packet.fileName": "health-summary-{date}.pdf",
   "packet.choiceChanged":
-    "Something in your records changed after you opened this page, so no PDF was made. Look again at what is left out and at what you chose. Then make the PDF once more.",
+    "Something changed after you opened this page, so no PDF was made. Look again at what is left out and at what you chose. Then make the PDF once more.",
   "packet.tooMany":
     "You've made many PDFs in a short time. Try again in {minutes} minutes. The last ones are in your downloads.",
   "packet.oneAtATime": "One PDF is being made already. Try again in a moment.",

@@ -30,7 +30,7 @@ import {
   type Content,
   contentOf,
   idOf,
-  isMoreLeftOut,
+  isAsTold,
   missingChoices,
   printableName,
   RECORD_KINDS,
@@ -104,7 +104,13 @@ export class PacketService {
   }
 
   private async contentFor(
-    { reason, sections, includeSensitive: chosen, leftOut }: z.output<typeof PacketInput>,
+    {
+      reason,
+      sections,
+      includeSensitive: chosen,
+      leftOut,
+      nameByHand,
+    }: z.output<typeof PacketInput>,
     { actorUserId: userId, clientIp }: ReqMeta,
   ): Promise<Content> {
     // All of it as it was at one moment: otherwise "no known allergies" could be read just
@@ -133,8 +139,8 @@ export class PacketService {
           : {};
       const all = { ...stored, records: { ...stored.records, ...rest } };
       const isGone = missingChoices(all, chosen, dates).length > 0;
-      // One answer for both: it doesn't say what has changed, only to look again.
-      if (isGone || isMoreLeftOut(stored, { sections, chosen, dates }, leftOut)) {
+      // One answer for all of it: it doesn't say what has changed, only to look again.
+      if (isGone || !isAsTold(stored, { sections, chosen, dates }, { leftOut, nameByHand })) {
         throw new ConflictException({ error: "packet_choice_changed" });
       }
 
