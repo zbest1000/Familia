@@ -31,6 +31,8 @@ beforeAll(async () => {
   process.env.LOCAL_STORAGE_ROOT = uploads;
   db = await createTestDb();
   app = await createTestApp(db);
+  // Otherwise supertest closes it after each request, also while others are under way.
+  await app.listen(0);
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
   vi.spyOn(app.get<Queue>(OCR_QUEUE_TOKEN, { strict: false }), "add").mockResolvedValue(
     {} as never,

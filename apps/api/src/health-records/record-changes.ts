@@ -1,9 +1,10 @@
 // What all kinds of record share when somebody adds, corrects or deletes one.
 
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
 import type { AuditService } from "../audit/audit.service";
@@ -98,6 +99,79 @@ export async function writeRecordEntry(
     },
     tx,
   );
+}
+
+/** What a new record has besides what was said in it. */
+type NewRow = {
+  id: string;
+  userId: string;
+  profileId: string;
+  draftId: string | null;
+  source: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type Saved = { id: string; createdAt: Date; updatedAt: Date };
+
+/** How `saveNew` reads and writes the table of one kind. `fields` are what the form says. */
+type NewRecord<Row extends Saved> = {
+  kind: RecordKind;
+  draftId: string | undefined;
+  fields: object;
+  add: (row: NewRow) => Promise<{ count: number }>;
+  find: (where: { userId: string } & ({ id: string } | { draftId: string })) => Promise<Row | null>;
+  correct: (id: string, times: { createdAt: Date; updatedAt: Date }) => Promise<Row>;
+};
+
+/**
+ * Saves a new record of the person, once for each draft. The form may send the same draft
+ * again because it never heard the answer. Then it gets the record that is there, with what
+ * the form says now. Only if that was changed somewhere else since, nothing is saved, so that
+ * an old form can't undo it: 409 `changed_since`.
+ */
+export async function saveNew<Row extends Saved>(
+  audit: AuditService,
+  tx: Tx,
+  { kind, draftId, fields, add, find, correct }: NewRecord<Row>,
+  meta: ReqMeta,
+): Promise<Row> {
+  const userId = meta.actorUserId;
+  const profileId = await ownProfileId(tx, userId);
+  const id = randomUUID();
+  // The same twice says that nobody has changed it since.
+  const now = new Date();
+  const times = { createdAt: now, updatedAt: now };
+  // If the same draft arrives twice at once, the second waits here for the first.
+  const { count } = await add({
+    id,
+    userId,
+    profileId,
+    draftId: draftId ?? null,
+    source: "manual",
+    ...times,
+  });
+  if (count === 1 || draftId === undefined) {
+    await writeRecordEntry(audit, tx, "created", { kind, id }, meta);
+    return found(await find({ userId, id }));
+  }
+
+  await tx.$queryRaw`
+    SELECT 1 FROM ${tableOf(kind)}
+    WHERE "userId" = ${userId} AND "draftId" = ${draftId}::uuid FOR UPDATE`;
+  const before = found(await find({ userId, draftId }));
+  if (changedFields(before, { ...before, ...fields }).length === 0) return before;
+  if (before.updatedAt.getTime() !== before.createdAt.getTime()) {
+    throw new ConflictException({ error: "changed_since" });
+  }
+  await writeRecordEntry(audit, tx, "updated", { kind, id: before.id }, meta);
+  return correct(before.id, times);
+}
+
+function found<Row>(row: Row | null): Row {
+  // Removed on another page in the meantime.
+  if (!row) throw new ConflictException({ error: "changed_since" });
+  return row;
 }
 
 /** Refuses to delete unless the request says, with `?permanent=true`, that it is for good. */

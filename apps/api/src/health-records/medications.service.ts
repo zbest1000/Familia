@@ -13,8 +13,8 @@ import {
   deleteRecord,
   keepOriginals,
   lockRecord,
-  ownProfileId,
   type ReqMeta,
+  saveNew,
   writeRecordEntry,
 } from "./record-changes";
 import { checkMedicationDates } from "./record-dates";
@@ -57,46 +57,49 @@ export class MedicationsService {
     }
     checkMedicationDates(dto, Object.keys(dto));
     return this.db.run(meta.actorUserId, async (tx) => {
-      const profileId = await ownProfileId(tx, targetUserId);
-
       const startDate = toStoredDate(dto.startDate ?? null);
       const stopDate = toStoredDate(dto.stopDate ?? null);
-      const created = await tx.medication.create({
-        select: MEDICATION_SELECT,
-        data: {
-          userId: targetUserId,
-          profileId,
-          name: dto.name,
-          genericName: dto.genericName ?? null,
-          codeSystem: dto.codeSystem ?? null,
-          code: dto.code ?? null,
-          ...doseToSave(dto),
-          route: dto.route ?? null,
-          frequencyText: dto.frequencyText ?? null,
-          status: dto.status,
-          startDate: startDate.date,
-          startDatePrecision: startDate.precision,
-          stopDate: stopDate.date,
-          stopDatePrecision: stopDate.precision,
-          prescriber: dto.prescriber ?? null,
-          pharmacy: dto.pharmacy ?? null,
-          reason: dto.reason ?? null,
-          notes: dto.notes ?? null,
-          source: "manual",
-          sensitivity: dto.sensitivity ?? "standard",
-          sensitivityChosen: dto.sensitivity !== undefined,
-        },
-      });
-
-      await writeRecordEntry(
+      const fields = {
+        name: dto.name,
+        genericName: dto.genericName ?? null,
+        codeSystem: dto.codeSystem ?? null,
+        code: dto.code ?? null,
+        doseText: null,
+        ...doseToSave(dto),
+        route: dto.route ?? null,
+        frequencyText: dto.frequencyText ?? null,
+        status: dto.status,
+        startDate: startDate.date,
+        startDatePrecision: startDate.precision,
+        stopDate: stopDate.date,
+        stopDatePrecision: stopDate.precision,
+        prescriber: dto.prescriber ?? null,
+        pharmacy: dto.pharmacy ?? null,
+        reason: dto.reason ?? null,
+        notes: dto.notes ?? null,
+        sensitivity: dto.sensitivity ?? "standard",
+        sensitivityChosen: dto.sensitivity !== undefined,
+      };
+      const saved = await saveNew(
         this.audit,
         tx,
-        "created",
-        { kind: "medication", id: created.id },
+        {
+          kind: "medication",
+          draftId: dto.draftId,
+          fields,
+          add: (row) =>
+            tx.medication.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
+          find: (where) => tx.medication.findFirst({ where, select: MEDICATION_SELECT }),
+          correct: (id, times) =>
+            tx.medication.update({
+              where: { id },
+              select: MEDICATION_SELECT,
+              data: { ...fields, ...times },
+            }),
+        },
         meta,
       );
-
-      return toMedication(created);
+      return toMedication(saved);
     });
   }
 

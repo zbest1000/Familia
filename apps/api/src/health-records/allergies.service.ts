@@ -12,8 +12,8 @@ import {
   deleteRecord,
   keepOriginals,
   lockRecord,
-  ownProfileId,
   type ReqMeta,
+  saveNew,
   writeRecordEntry,
 } from "./record-changes";
 import { ALLERGY_SELECT, ORIGINALS, toAllergy, withOriginals } from "./record-rows";
@@ -53,28 +53,40 @@ export class AllergiesService {
   async create(dto: NewAllergyDto, meta: ReqMeta) {
     return this.db.run(meta.actorUserId, async (tx) => {
       const firstObserved = toStoredDate(dto.firstObserved ?? null);
-      const created = await tx.allergy.create({
-        select: ALLERGY_SELECT,
-        data: {
-          userId: meta.actorUserId,
-          profileId: await ownProfileId(tx, meta.actorUserId),
-          allergen: dto.allergen,
-          allergyType: dto.allergyType,
-          codeSystem: dto.codeSystem ?? null,
-          code: dto.code ?? null,
-          status: dto.status,
-          reaction: dto.reaction ?? null,
-          severity: dto.severity ?? null,
-          firstObserved: firstObserved.date,
-          firstObservedPrecision: firstObserved.precision,
-          notes: dto.notes ?? null,
-          source: "manual",
-          sensitivity: dto.sensitivity ?? "standard",
-          sensitivityChosen: dto.sensitivity !== undefined,
+      const fields = {
+        allergen: dto.allergen,
+        allergyType: dto.allergyType,
+        codeSystem: dto.codeSystem ?? null,
+        code: dto.code ?? null,
+        status: dto.status,
+        reaction: dto.reaction ?? null,
+        severity: dto.severity ?? null,
+        firstObserved: firstObserved.date,
+        firstObservedPrecision: firstObserved.precision,
+        notes: dto.notes ?? null,
+        sensitivity: dto.sensitivity ?? "standard",
+        sensitivityChosen: dto.sensitivity !== undefined,
+      };
+      const saved = await saveNew(
+        this.audit,
+        tx,
+        {
+          kind: "allergy",
+          draftId: dto.draftId,
+          fields,
+          add: (row) =>
+            tx.allergy.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
+          find: (where) => tx.allergy.findFirst({ where, select: ALLERGY_SELECT }),
+          correct: (id, times) =>
+            tx.allergy.update({
+              where: { id },
+              select: ALLERGY_SELECT,
+              data: { ...fields, ...times },
+            }),
         },
-      });
-      await writeRecordEntry(this.audit, tx, "created", { kind: "allergy", id: created.id }, meta);
-      return toAllergy(created);
+        meta,
+      );
+      return toAllergy(saved);
     });
   }
 

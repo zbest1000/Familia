@@ -12,8 +12,8 @@ import {
   deleteRecord,
   keepOriginals,
   lockRecord,
-  ownProfileId,
   type ReqMeta,
+  saveNew,
   writeRecordEntry,
 } from "./record-changes";
 import { checkVisitTimes } from "./record-dates";
@@ -54,35 +54,41 @@ export class VisitsService {
   async create(dto: NewVisitDto, meta: ReqMeta) {
     checkVisitTimes(dto, Object.keys(dto));
     return this.db.run(meta.actorUserId, async (tx) => {
-      const created = await tx.encounter.create({
-        select: ENCOUNTER_SELECT,
-        data: {
-          userId: meta.actorUserId,
-          profileId: await ownProfileId(tx, meta.actorUserId),
-          type: dto.type,
-          codeSystem: dto.codeSystem ?? null,
-          code: dto.code ?? null,
-          status: dto.status,
-          setting: dto.setting ?? "unknown",
-          providerName: dto.providerName ?? null,
-          facilityName: dto.facilityName ?? null,
-          location: dto.location ?? null,
-          ...stripUndef(timesToSave(dto)),
-          reason: dto.reason ?? null,
-          notes: dto.notes ?? null,
-          source: "manual",
-          sensitivity: dto.sensitivity ?? "standard",
-          sensitivityChosen: dto.sensitivity !== undefined,
-        },
-      });
-      await writeRecordEntry(
+      const fields = {
+        type: dto.type,
+        codeSystem: dto.codeSystem ?? null,
+        code: dto.code ?? null,
+        status: dto.status,
+        setting: dto.setting ?? "unknown",
+        providerName: dto.providerName ?? null,
+        facilityName: dto.facilityName ?? null,
+        location: dto.location ?? null,
+        ...timesToSave(withAllTimes(dto)),
+        reason: dto.reason ?? null,
+        notes: dto.notes ?? null,
+        sensitivity: dto.sensitivity ?? "standard",
+        sensitivityChosen: dto.sensitivity !== undefined,
+      };
+      const saved = await saveNew(
         this.audit,
         tx,
-        "created",
-        { kind: "encounter", id: created.id },
+        {
+          kind: "encounter",
+          draftId: dto.draftId,
+          fields,
+          add: (row) =>
+            tx.encounter.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
+          find: (where) => tx.encounter.findFirst({ where, select: ENCOUNTER_SELECT }),
+          correct: (id, times) =>
+            tx.encounter.update({
+              where: { id },
+              select: ENCOUNTER_SELECT,
+              data: { ...fields, ...times },
+            }),
+        },
         meta,
       );
-      return toEncounter(created);
+      return toEncounter(saved);
     });
   }
 
@@ -147,6 +153,14 @@ export class VisitsService {
     return auditedRead({ db: this.db, consent: this.consent, audit: this.audit }, args, read);
   }
 }
+
+/** The times of a new visit, where nothing was left as it is. */
+const withAllTimes = (dto: NewVisitDto) => ({
+  startTime: dto.startTime ?? null,
+  startTimePrecision: dto.startTimePrecision ?? "time",
+  endTime: dto.endTime ?? null,
+  endTimePrecision: dto.endTimePrecision ?? "time",
+});
 
 /** Each time with its offset, which the column for the time can't hold. */
 function timesToSave(dto: UpdateVisitDto) {

@@ -121,6 +121,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 ## Records
 
 - A new record needs a status, because nobody else can say it: `unknown` is "not sure". In a change, null empties a field and a missing one stays as it is.
+- A form gives a new record a random `draftId` and sends the same one until it hears that the record is saved. So a lost answer never makes a second copy: the repeat gets the record that is there, with what the form says now. If the record was changed on another page in between, nothing is saved: 409 `changed_since`. The ID is unique for each person, never returned, and ignored in a change.
 - `DELETE /health/…/:id?permanent=true` removes the row for good. Without `permanent=true` it changes nothing and gets 400 `permanent_required`: older clients used `DELETE` to mark something as over, which is a change of its `status`. The activity log keeps the ID and kind.
 - An end before the start gets 400: `resolved` and `onset` of a condition, `stopDate` and `startDate` of a medication, `endTime` and `startTime` of a visit. So does a date in the future for the `onset` of a condition, or for the `administeredAt` of a vaccine that is `completed`. Only what is known of a date counts, and the day may have begun anywhere on earth. What a source sent is not checked, unless the person changes it.
 - An entry `record.updated` in the audit trail names the fields that changed, not those that were sent.

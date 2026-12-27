@@ -111,6 +111,13 @@ export type Listed<T> = T & {
 /** One record, with what its changed fields said before the person first changed them. */
 export type Opened<T> = Listed<T> & { originalValues: Partial<T> | null };
 
+/**
+ * What was said in a new record. `draftId` is a random UUID: sending the same one again gets
+ * the record that is saved, with what is said now, instead of a second one. If that record was
+ * changed elsewhere in between: 409.
+ */
+export type NewRecord<T> = Partial<T> & { draftId?: string };
+
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
 
@@ -505,7 +512,7 @@ export class FamiliaClient {
     return this.http.get(`health/medications/${id}`).json();
   }
 
-  async addMedication(input: Partial<Medication>): Promise<Listed<Medication>> {
+  async addMedication(input: NewRecord<Medication>): Promise<Listed<Medication>> {
     return this.http.post("health/medications", { json: input }).json();
   }
 
@@ -530,7 +537,7 @@ export class FamiliaClient {
     return this.http.get(`health/conditions/${id}`).json();
   }
 
-  async addCondition(input: Partial<Condition>): Promise<Listed<Condition>> {
+  async addCondition(input: NewRecord<Condition>): Promise<Listed<Condition>> {
     return this.http.post("health/conditions", { json: input }).json();
   }
 
@@ -555,7 +562,7 @@ export class FamiliaClient {
     return this.http.get(`health/allergies/${id}`).json();
   }
 
-  async addAllergy(input: Partial<Allergy>): Promise<Listed<Allergy>> {
+  async addAllergy(input: NewRecord<Allergy>): Promise<Listed<Allergy>> {
     return this.http.post("health/allergies", { json: input }).json();
   }
 
@@ -580,7 +587,7 @@ export class FamiliaClient {
     return this.http.get(`health/immunizations/${id}`).json();
   }
 
-  async addImmunization(input: Partial<Immunization>): Promise<Listed<Immunization>> {
+  async addImmunization(input: NewRecord<Immunization>): Promise<Listed<Immunization>> {
     return this.http.post("health/immunizations", { json: input }).json();
   }
 
@@ -606,7 +613,7 @@ export class FamiliaClient {
     return this.http.get(`health/visits/${id}`).json();
   }
 
-  async addVisit(input: Partial<Encounter>): Promise<Listed<Encounter>> {
+  async addVisit(input: NewRecord<Encounter>): Promise<Listed<Encounter>> {
     return this.http.post("health/visits", { json: input }).json();
   }
 
@@ -910,6 +917,14 @@ export class FamiliaClient {
 
   async getDocument(id: string): Promise<StoredDocument> {
     return this.http.get(`vault/documents/${id}`).json();
+  }
+
+  /**
+   * Where the file can be fetched, for a few minutes. `url` is null if the server keeps files
+   * on its own disk, as in development, where nothing serves them.
+   */
+  async documentLink(id: string): Promise<{ url: string | null; contentType: string }> {
+    return this.http.get(`vault/documents/${id}/download`).json();
   }
 
   async acceptDocumentExtraction(id: string): Promise<{ ok: true; extractionState: string }> {

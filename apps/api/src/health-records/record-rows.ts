@@ -3,7 +3,7 @@
 // `fhirOriginal`, the imported FHIR resource, is never read here, so it cannot
 // reach a response or a log. `originalValues` is read only for one record at a
 // time, and only `withOriginals` returns it. `sensitivityChosen` is only for
-// scripts/mark-sensitive.ts.
+// scripts/mark-sensitive.ts, and `draftId` only for `saveNew`.
 
 import { Prisma } from "@prisma/client";
 
@@ -35,30 +35,35 @@ const {
   fhirOriginal: _condition,
   originalValues: _conditionValues,
   sensitivityChosen: _conditionChosen,
+  draftId: _conditionDraft,
   ...conditionColumns
 } = Prisma.ConditionScalarFieldEnum;
 const {
   fhirOriginal: _medication,
   originalValues: _medicationValues,
   sensitivityChosen: _medicationChosen,
+  draftId: _medicationDraft,
   ...medicationColumns
 } = Prisma.MedicationScalarFieldEnum;
 const {
   fhirOriginal: _allergy,
   originalValues: _allergyValues,
   sensitivityChosen: _allergyChosen,
+  draftId: _allergyDraft,
   ...allergyColumns
 } = Prisma.AllergyScalarFieldEnum;
 const {
   fhirOriginal: _immunization,
   originalValues: _immunizationValues,
   sensitivityChosen: _immunizationChosen,
+  draftId: _immunizationDraft,
   ...immunizationColumns
 } = Prisma.ImmunizationScalarFieldEnum;
 const {
   fhirOriginal: _encounter,
   originalValues: _encounterValues,
   sensitivityChosen: _encounterChosen,
+  draftId: _encounterDraft,
   ...encounterColumns
 } = Prisma.EncounterScalarFieldEnum;
 

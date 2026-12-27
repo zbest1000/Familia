@@ -107,7 +107,10 @@ it("deletes and changes no record, also not one that somebody had removed", asyn
 
   await runPrismaCli(["migrate", "deploy"], db.ownerUrl);
 
-  const added = { originalValues: null, changedByUserAt: null, sensitivityChosen: false };
+  const added = {
+    ...{ originalValues: null, changedByUserAt: null, sensitivityChosen: false },
+    draftId: null, // of a later migration
+  };
   const offsets = { startOffsetMinutes: null, endOffsetMinutes: null };
   const expected = [...before].map(([table, rows]): [string, Row[]] => {
     if (table === "AuditEntry") return [table, rows];

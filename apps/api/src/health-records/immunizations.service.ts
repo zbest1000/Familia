@@ -12,8 +12,8 @@ import {
   deleteRecord,
   keepOriginals,
   lockRecord,
-  ownProfileId,
   type ReqMeta,
+  saveNew,
   writeRecordEntry,
 } from "./record-changes";
 import { checkImmunizationDate } from "./record-dates";
@@ -55,32 +55,38 @@ export class ImmunizationsService {
     checkImmunizationDate(dto, Object.keys(dto));
     return this.db.run(meta.actorUserId, async (tx) => {
       const administeredAt = toStoredDate(dto.administeredAt ?? null);
-      const created = await tx.immunization.create({
-        select: IMMUNIZATION_SELECT,
-        data: {
-          userId: meta.actorUserId,
-          profileId: await ownProfileId(tx, meta.actorUserId),
-          name: dto.name,
-          codeSystem: dto.codeSystem ?? null,
-          code: dto.code ?? null,
-          status: dto.status,
-          administeredAt: administeredAt.date,
-          administeredAtPrecision: administeredAt.precision,
-          lotNumber: dto.lotNumber ?? null,
-          notes: dto.notes ?? null,
-          source: "manual",
-          sensitivity: dto.sensitivity ?? "standard",
-          sensitivityChosen: dto.sensitivity !== undefined,
-        },
-      });
-      await writeRecordEntry(
+      const fields = {
+        name: dto.name,
+        codeSystem: dto.codeSystem ?? null,
+        code: dto.code ?? null,
+        status: dto.status,
+        administeredAt: administeredAt.date,
+        administeredAtPrecision: administeredAt.precision,
+        lotNumber: dto.lotNumber ?? null,
+        notes: dto.notes ?? null,
+        sensitivity: dto.sensitivity ?? "standard",
+        sensitivityChosen: dto.sensitivity !== undefined,
+      };
+      const saved = await saveNew(
         this.audit,
         tx,
-        "created",
-        { kind: "immunization", id: created.id },
+        {
+          kind: "immunization",
+          draftId: dto.draftId,
+          fields,
+          add: (row) =>
+            tx.immunization.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
+          find: (where) => tx.immunization.findFirst({ where, select: IMMUNIZATION_SELECT }),
+          correct: (id, times) =>
+            tx.immunization.update({
+              where: { id },
+              select: IMMUNIZATION_SELECT,
+              data: { ...fields, ...times },
+            }),
+        },
         meta,
       );
-      return toImmunization(created);
+      return toImmunization(saved);
     });
   }
 

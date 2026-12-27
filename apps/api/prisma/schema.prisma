@@ -540,11 +540,14 @@ model Condition {
   originalValues        Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt       DateTime?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId               String?   @db.Uuid
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -590,11 +593,14 @@ model Medication {
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -633,11 +639,14 @@ model Allergy {
   originalValues         Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt        DateTime?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId                String?   @db.Uuid
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -673,11 +682,14 @@ model Immunization {
   originalValues          Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt         DateTime?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId                 String?   @db.Uuid
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -721,6 +733,8 @@ model Encounter {
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -728,6 +742,7 @@ model Encounter {
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }

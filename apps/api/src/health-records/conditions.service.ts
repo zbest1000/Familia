@@ -12,8 +12,8 @@ import {
   deleteRecord,
   keepOriginals,
   lockRecord,
-  ownProfileId,
   type ReqMeta,
+  saveNew,
   writeRecordEntry,
 } from "./record-changes";
 import { checkConditionDates } from "./record-dates";
@@ -56,40 +56,42 @@ export class ConditionsService {
     }
     checkConditionDates(dto, Object.keys(dto));
     return this.db.run(meta.actorUserId, async (tx) => {
-      const profileId = await ownProfileId(tx, targetUserId);
-
       const onset = toStoredDate(dto.onset ?? null);
       const resolved = toStoredDate(dto.resolved ?? null);
-      const created = await tx.condition.create({
-        select: CONDITION_SELECT,
-        data: {
-          userId: targetUserId,
-          profileId,
-          name: dto.name,
-          codeSystem: dto.codeSystem ?? null,
-          code: dto.code ?? null,
-          status: dto.status,
-          onsetDate: onset.date,
-          onsetDatePrecision: onset.precision,
-          resolvedDate: resolved.date,
-          resolvedDatePrecision: resolved.precision,
-          severity: dto.severity ?? null,
-          notes: dto.notes ?? null,
-          source: "manual",
-          sensitivity: dto.sensitivity ?? "standard",
-          sensitivityChosen: dto.sensitivity !== undefined,
-        },
-      });
-
-      await writeRecordEntry(
+      const fields = {
+        name: dto.name,
+        codeSystem: dto.codeSystem ?? null,
+        code: dto.code ?? null,
+        status: dto.status,
+        onsetDate: onset.date,
+        onsetDatePrecision: onset.precision,
+        resolvedDate: resolved.date,
+        resolvedDatePrecision: resolved.precision,
+        severity: dto.severity ?? null,
+        notes: dto.notes ?? null,
+        sensitivity: dto.sensitivity ?? "standard",
+        sensitivityChosen: dto.sensitivity !== undefined,
+      };
+      const saved = await saveNew(
         this.audit,
         tx,
-        "created",
-        { kind: "condition", id: created.id },
+        {
+          kind: "condition",
+          draftId: dto.draftId,
+          fields,
+          add: (row) =>
+            tx.condition.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
+          find: (where) => tx.condition.findFirst({ where, select: CONDITION_SELECT }),
+          correct: (id, times) =>
+            tx.condition.update({
+              where: { id },
+              select: CONDITION_SELECT,
+              data: { ...fields, ...times },
+            }),
+        },
         meta,
       );
-
-      return toCondition(created);
+      return toCondition(saved);
     });
   }
 
