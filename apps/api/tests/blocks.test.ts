@@ -2,6 +2,9 @@
 // this compares all that each person gets with and without a block.
 
 import { randomInt, randomUUID } from "node:crypto";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
 
 import { LEGAL } from "@familia/copy";
 import { PrismaClient } from "@prisma/client";
@@ -11,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, createUser, type TestDb } from "./support/db";
+import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/db";
 import { comparable, familyRoutes, proposeFamily, shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
@@ -371,12 +374,22 @@ describe("after Ben blocks Dia", () => {
         await blockBack(at);
       },
     ],
-  ])("Dia can't tell it from leaving when %s", async (_, first) => {
+    [
+      "she blocks him back, and he undoes his and does it again",
+      async (at: World, there: boolean) => {
+        await blockBack(at);
+        if (!there) return;
+        await unblock(at.who.Ben, at.who.Dia).expect(204);
+        await block(at.who.Ben, at.who.Dia).expect(204);
+      },
+    ],
+  ])("Dia can't tell it from leaving when %s", async (_, happens) => {
+    const [first, afterLeaving] = [true, false].map((there) => (at: World) => happens(at, there));
     const blocked = await allAnswers("Dia", "a block", first);
-    expect(blocked).toEqual(oneMore(await allAnswers("Dia", "Ben has left", first)));
+    expect(blocked).toEqual(oneMore(await allAnswers("Dia", "Ben has left", afterLeaving)));
 
     // If he has only just left, there is a line about it, and so a name for her own block.
-    const justLeft = oneMore(await allAnswers("Dia", "Ben has just left", first));
+    const justLeft = oneMore(await allAnswers("Dia", "Ben has just left", afterLeaving));
     const different = Object.keys(ROUTES).filter(
       (route) => JSON.stringify(justLeft[route]) !== JSON.stringify(blocked[route]),
     );
@@ -403,6 +416,24 @@ describe("after Ben blocks Dia", () => {
     expect(both).toEqual(onlyHers);
     // She is in the first two families, and is warned of the third.
     expect(JSON.stringify(both)).toContain('\\"someoneYouBlocked\\":true');
+
+    // Also if she undoes hers and does it again. Only the name in her list then depends on
+    // whether she could see him in between, as undoing a block shows.
+    const again =
+      (he: boolean) =>
+      async (at: World): Promise<void> => {
+        await blockBack(at);
+        if (he) await block(at.who.Ben, at.who.Dia).expect(204);
+        await unblock(at.who.Dia, at.who.Ben).expect(204);
+        const sees = (await people(at.who.Dia, at.family)).some((p) => p.firstName === "Ben");
+        await blockBack(at);
+        expect((await blocks(at.who.Dia))[0].firstName).toBe(sees ? "Ben" : null);
+      };
+    const withoutName = (seen: Awaited<ReturnType<typeof untilUndone>>) =>
+      seen.filter(([route]) => route !== "GET /blocks");
+    const redone = await untilUndone(again(true));
+    expect(withoutName(redone)).toEqual(withoutName(await untilUndone(again(false))));
+    expect(JSON.stringify(redone)).toContain('\\"someoneYouBlocked\\":true');
   });
 
   it.each(["Ada", "Cem"] as const)("%s gets the same from every route as before", async (name) => {
@@ -574,7 +605,15 @@ describe("when two people have blocked each other", () => {
   /** Each is in a family without the other, and can open its link. */
   async function apart() {
     const [ada, one, two] = [await person("Ada"), await person("Ben"), await person("Dia")];
-    await shareFamily(owner, one.userId, two.userId);
+    // They met in a family that is long over, so neither sees the other anywhere.
+    await owner.familyMember.updateMany({
+      where: { familyId: await shareFamily(owner, one.userId, two.userId) },
+      data: {
+        joinedAt: new Date(Date.now() - 90 * DAY),
+        state: "ended",
+        endedAt: new Date(Date.now() - 60 * DAY),
+      },
+    });
     const families = [
       await shareFamily(owner, ada.userId, one.userId),
       await shareFamily(owner, ada.userId, two.userId),
@@ -595,7 +634,15 @@ describe("when two people have blocked each other", () => {
       const { body: list } = await send(me, "get", "/notices").expect(200);
       return list.notices.some((n: { kind: string }) => n.kind === "blocked_person_joined");
     };
-    return { one, two, flags, joins };
+    /** All that `me` can learn: the link's warning, the own blocks, and the notice. */
+    const learns = async (me: Person) => ({
+      flag: await warned(me),
+      blocks: (await blocks(me)).map(({ blockedAt: _, ...rest }: { blockedAt: string }) =>
+        JSON.stringify(rest).replace(me === one ? two.userId : one.userId, "THEM"),
+      ),
+      notice: await joins(me, me === one ? two : one),
+    });
+    return { ada, one, two, families, links, flags, joins, learns };
   }
 
   it("only the first is warned, by the link and by a notice", async () => {
@@ -611,15 +658,85 @@ describe("when two people have blocked each other", () => {
     }
   });
 
-  it("undoing it and doing it again makes it the second", async () => {
-    const { one, two, flags, joins } = await apart();
+  const SECOND = {
+    nothing: [],
+    "one block": ["block"],
+    "a block, undone": ["block", "undo"],
+    "a block, undone and done again": ["block", "undo", "block"],
+  } as const;
+  const does = (me: Person, them: Person, step: "block" | "undo" | undefined) =>
+    step && (step === "block" ? block(me, them) : unblock(me, them)).expect(204);
+
+  it.each([
+    ["blocks", ["block"], true],
+    ["undoes it", ["block", "undo"], false],
+    ["undoes it and does it again", ["block", "undo", "block"], true],
+    ["does so twice", ["block", "undo", "block", "undo", "block"], true],
+  ] as const)("the first %s, and learns nothing of the other's block", async (_, steps, warned) => {
+    const seen = [];
+    for (const others of Object.values(SECOND)) {
+      // The other one acts in between, or at the end.
+      for (const between of [true, false]) {
+        const { one, two, learns } = await apart();
+        for (const [i, step] of steps.entries()) {
+          await does(one, two, step);
+          if (between) await does(two, one, others[i]);
+        }
+        for (const step of between ? others.slice(steps.length) : others) {
+          await does(two, one, step);
+        }
+        seen.push(await learns(one));
+      }
+    }
+    expect(seen[0]).toMatchObject({ flag: warned, notice: warned });
+    for (const one of seen) expect(one).toEqual(seen[0]);
+  });
+
+  it.each([
+    ["blocks", ["block"]],
+    ["undoes it and does it again", ["block", "undo", "block"]],
+  ] as const)(
+    "the second %s, and is warned only while the first has no block",
+    async (_, steps) => {
+      for (const [firsts, warned] of [
+        [["block"], false],
+        [["block", "undo", "block"], false],
+        [["block", "undo"], true],
+      ] as const) {
+        for (const secondStartsAfter of [1, firsts.length]) {
+          const { one, two, learns } = await apart();
+          for (const step of firsts.slice(0, secondStartsAfter)) await does(one, two, step);
+          for (const step of steps) await does(two, one, step);
+          for (const step of firsts.slice(secondStartsAfter)) await does(one, two, step);
+          expect(await learns(two)).toEqual({
+            flag: warned,
+            // The name they could see: none, as for someone who left long ago.
+            blocks: ['{"userId":"THEM","firstName":null,"lastName":null}'],
+            notice: warned,
+          });
+        }
+      }
+    },
+  );
+
+  it("both are warned of the other as manager, whose name the link shows, but not as a member", async () => {
+    const { ada, one, two, links, families, flags } = await apart();
     await block(one, two).expect(204);
     await block(two, one).expect(204);
-    await unblock(one, two).expect(204);
-    expect(await flags()).toEqual([false, true]);
-    await block(one, two).expect(204);
-    expect(await flags()).toEqual([false, true]);
-    expect(await joins(one, two)).toBe(false);
+    expect(await flags()).toEqual([true, false]);
+    await owner.family.update({ where: { id: families[0] }, data: { creatorUserId: one.userId } });
+    await owner.family.update({ where: { id: families[1] }, data: { creatorUserId: two.userId } });
+    expect(await flags()).toEqual([true, true]);
+    const { body } = await send(two, "post", "/families/preview", { token: links[0] });
+    expect(body.creatorFirstName).toBe("Ben");
+    // Someone who blocked nobody gets no warning.
+    const { body: other } = await send(ada, "post", "/families/preview", { token: links[0] });
+    expect(other.someoneYouBlocked).toBe(false);
+    const joinedAt = new Date();
+    await owner.familyMember.create({
+      data: { familyId: families[0], userId: two.userId, state: "member", joinedAt },
+    });
+    expect(await flags()).toEqual([true, false]);
   });
 
   it("exactly one is the first, also when both do it at the same moment", async () => {
@@ -662,4 +779,52 @@ describe("the preview of a link", () => {
       error: "link_not_working",
     });
   });
+});
+
+it("takes the earlier of two blocks from before it was remembered who was first", async () => {
+  // Our migrations up to, and without, the one that remembers it.
+  const earlier = await mkdtemp(join(tmpdir(), "familia-migrations-"));
+  let old: TestDb | undefined;
+  let rows: PrismaClient | undefined;
+  try {
+    await cp(resolve(__dirname, "../prisma"), earlier, {
+      recursive: true,
+      filter: (source) =>
+        !(/^\d{14}_/.test(basename(source)) && basename(source) >= "20261228400020"),
+    });
+    old = await createTestDb(join(earlier, "schema.prisma"));
+    rows = new PrismaClient({ datasourceUrl: old.ownerUrl });
+    await rows.$executeRaw`
+      INSERT INTO "User" (id, "firstName", "updatedAt")
+      SELECT id, 'Test', now() FROM unnest(ARRAY['a', 'b', 'c', 'd', 'e']) AS id`;
+    // Saved in this order, which is not the order of the times.
+    for (const [blocker, blocked, time] of [
+      ["a", "b", "2026-02-02"],
+      ["b", "a", "2026-01-01"],
+      ["c", "d", "2026-01-01"],
+      ["d", "c", "2026-02-02"],
+      ["e", "a", "2026-01-01"],
+      ["a", "e", "2026-01-01"],
+      ["e", "b", "2026-01-01"],
+    ]) {
+      await rows.$executeRaw`
+        INSERT INTO "PersonBlock" ("blockerId", "blockedId", "createdAt")
+        VALUES (${blocker}, ${blocked}, ${time}::timestamp)`;
+    }
+    await runPrismaCli(["migrate", "deploy"], old.ownerUrl);
+    expect(
+      await rows.$queryRaw`SELECT "firstId", "otherId" FROM "FirstBlock" ORDER BY 1, 2`,
+    ).toEqual([
+      // At the same time: the lower ID.
+      { firstId: "a", otherId: "e" },
+      { firstId: "b", otherId: "a" },
+      { firstId: "c", otherId: "d" },
+      { firstId: "e", otherId: "b" },
+    ]);
+    expect(await rows.$queryRaw`SELECT count(*)::int AS n FROM "PersonBlock"`).toEqual([{ n: 7 }]);
+  } finally {
+    await rows?.$disconnect();
+    await old?.drop();
+    await rm(earlier, { recursive: true, force: true });
+  }
 });

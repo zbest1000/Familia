@@ -477,6 +477,7 @@ describe("an anonymous alert", () => {
       "FamilyJoinRequest",
       "FamilyLink",
       "FamilyMember",
+      "FirstBlock",
       "RecoveryCode",
       "Session",
       "TotpCredential",

@@ -446,6 +446,8 @@ describe("when two people no longer share a family", () => {
 
     await shareFamily(owner, ada.userId, ben.userId);
     expect((await about(ben, ada)).body).toEqual(NOTHING_SAID);
+    // With what Ada had said about blood.
+    expect((await about(ada, ben)).body).toEqual(NOTHING_SAID);
     await alert(ada, [ben]).expect(201);
     expect(await inbox(ben)).toHaveLength(1);
 

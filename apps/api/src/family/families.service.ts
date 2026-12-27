@@ -201,7 +201,7 @@ export class FamiliesService {
   /**
    * What a link opens, for whoever has it. Someone who is signed in and not in the family is
    * also told whether they blocked anyone in it. Nobody is told that they are blocked
-   * themselves, and so not either if the other person blocked them first: see app.blocked_in.
+   * themselves, and so the warning can be missing: see app.may_warn.
    */
   async previewFamily(
     token: string,

@@ -19,8 +19,10 @@ export const BLOCK_LIMITS = [
   "The person may notice that you're gone from their list at once. Someone who leaves a family is still listed for 30 days, as no longer in it.",
   "If one of you manages a family that the other is in or asks to join, now or later, you still see each other's name there, but no age. The other person can work out from this that there is a block.",
   "Other members may still mention either of you. Someone who compares the number of people in the family's link with the names they see may notice that a person is missing.",
-  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join. If you have both blocked each other, we only warn the one who did it first.",
-  "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. If the other person has blocked you too, that block stays.",
+  "We warn you if a person you blocked joins a family you're in, or is in one that you want to join. If you have both blocked each other, we only warn the one who was the first ever to do it, unless the other one manages the family.",
+  "So a missing warning can show that the other person blocked you first. To know this, we keep which of you blocked the other first, even after a block is undone.",
+  "Someone who blocked you can learn from a family's link whether you're in that family.",
+  "If you undo a block, you both see each other as before in the families you still share, with what you had said about each other. So the other person can notice that there was a block. If you still don't see them, they may have blocked you too.",
 ];
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
@@ -76,10 +78,11 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "If you create or join a family, its members see your name and your age in years. So do people who join later. Blocking is the exception, and it's explained below.",
       "If you ask to join, the person who manages the family sees your name and age before they decide. That is the person who created it, or a member who took over from them. If one of you has blocked the other, they see only your name.",
       "If you manage a family, anyone who has its link can see your first name, the family's name and the number of members, without signing in.",
-      "Members don't see your birth date, email address, country, health records or other families.",
+      "Members don't see your birth date, email address, country, health records or other families. There's one exception for other families: someone who blocked you, as explained below.",
       "If you change your name or birth date, the family sees your new name or age.",
-      "You can say how you're related to each member. Only that person can see it. You can turn off alerts from someone, and we don't tell them. When you no longer share a family, we delete all of this.",
+      "You can say how you're related to each member. Only that person can see it. You can turn off alerts from someone, and we don't tell them.",
       "You can also say whether you're related by blood. We don't show the other person your answer. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered. That's also possible for someone who says yes only to find out.",
+      "When you no longer share a family, we delete all of this: how you're related, your answer about blood, and whether you turned off alerts.",
       "You can block a person you are or were in a family with. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
       "A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
       "Blocking can't hide everything:",

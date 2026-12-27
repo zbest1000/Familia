@@ -27,6 +27,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   FamilyLink: { app: "", system: "", worker: "" },
   FamilyMember: { app: "", system: "", worker: "" },
   FamilyRelationship: { app: "SIUD", system: "", worker: "" },
+  FirstBlock: { app: "", system: "", worker: "" },
   Immunization: { app: "SIUD", system: "", worker: "" },
   Medication: { app: "SIUD", system: "", worker: "" },
   // The app can also update one column, "seenAt". See families.test.ts.
