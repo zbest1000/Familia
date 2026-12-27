@@ -187,6 +187,17 @@ for (const width of [375, 320]) {
     await check("withdrawn, with the agreement missing", before);
     await before.close();
 
+    // Before there are any.
+    await page.goto("/setup/health/2");
+    await settled(page);
+    await page.getByLabel("Yes, I'll add my allergies").click();
+    await settled(page);
+    await button("Back").click();
+    await settled(page);
+    await button("Continue").click();
+    await expect(alert).toBeVisible();
+    await check("allergies, with none added");
+
     // What is written down.
     for (const kind of ["conditions", "medications", "allergies", "vaccines", "visits"]) {
       await page.goto(`/records/${kind}/new`);
@@ -228,7 +239,9 @@ for (const width of [375, 320]) {
     await button("Finish later").click();
     await expect(button("Stay here")).toBeVisible();
     await check("leaving with something typed");
+    await settled(page);
     await button("Stay here").click();
+    await settled(page);
     await button(/^Add "Adeno/).click();
     await settled(page);
     await check("a condition from an answer");

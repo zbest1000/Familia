@@ -888,6 +888,14 @@ test("the controls are large enough, readable, and fit in large text", async ({ 
         await page.getByLabel("Name", { exact: true }).fill("Adenocarcinomaofthelung".repeat(4));
         await page.getByLabel("Yes", { exact: true }).check();
       }
+      if (screen === 2) {
+        await page.getByLabel("Yes, I'll add my allergies").click();
+        await press(page, "Back");
+        await press(page, "Continue");
+        await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+        await press(page, "Skip");
+        await expect(button(page, "Go on without saving")).toBeVisible();
+      }
       await check(`screen ${screen} at ${width}`);
       if (screen === 7) {
         await press(page, "Add someone");
