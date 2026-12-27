@@ -163,6 +163,47 @@ describe("allergies", () => {
     expect(past).toMatch(/Milk .*said by the patient · resolved/);
     expect(text).not.toContain("Mistake");
   });
+
+  it("that are over are pointed at from the statement that there are none", async () => {
+    const user = await person();
+    await answer(user, { noAllergies: YES, noMedications: YES, noConditions: YES });
+    const none = `No known allergies, said by the patient on ${today()}`;
+    const plain = await read(user);
+    expect(plain).toContain(`${none} Medications`);
+    expect(plain).not.toMatch(/listed below|past/i);
+
+    await add(user, "allergy", { allergen: "Milk", allergyType: "food", status: "resolved" });
+    await add(user, "medication", { name: "Oldol", status: "stopped" });
+    await add(user, "condition", { name: "Oldosis", status: "resolved" });
+    const text = await read(user);
+    expect(text).toContain(`${none} Past allergies are listed below.`);
+    expect(text).toMatch(/Takes no medications, said [^.]* Past medications are listed below\./);
+    expect(text).toMatch(/No known conditions, said [^.]* Past conditions are listed below\./);
+    expect(text).toMatch(/Past allergies Milk/);
+    expect(text).not.toContain(INCOMPLETE);
+  });
+
+  it("that are over and sensitive are only pointed at if they were chosen", async () => {
+    const user = await person();
+    await answer(user, { noAllergies: YES });
+    const over = { allergyType: "food", status: "resolved" };
+    await add(user, "allergy", { ...over, allergen: "Zebra", sensitivity: "sensitive" });
+    let text = await read(user);
+    expect(text).toContain("No known allergies");
+    expect(text).toContain(INCOMPLETE);
+    expect(text).not.toMatch(/listed below|past|zebra/i);
+    text = await read(user, { includeSensitive: await chosen(user) });
+    expect(text).toContain("Past allergies are listed below.");
+    expect(text).toMatch(/Past allergies Zebra/);
+    expect(text).not.toContain(INCOMPLETE);
+    // With one that can be shown, it is the same as without the hidden one.
+    await add(user, "allergy", { ...over, allergen: "Milk" });
+    text = await read(user);
+    expect(text).toContain("Past allergies are listed below.");
+    expect(text).toMatch(/Past allergies Milk/);
+    expect(text).toContain(INCOMPLETE);
+    expect(text).not.toMatch(/zebra/i);
+  });
 });
 
 describe("the other sections", () => {

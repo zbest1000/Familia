@@ -981,6 +981,9 @@ export const en = {
   "pdf.none.noAllergies": "No known allergies",
   "pdf.none.noMedications": "Takes no medications",
   "pdf.none.noConditions": "No known conditions",
+  "pdf.pastBelow.allergies": "Past allergies are listed below.",
+  "pdf.pastBelow.medications": "Past medications are listed below.",
+  "pdf.pastBelow.conditions": "Past conditions are listed below.",
   "pdf.none.familyHistoryNone": "None of them had one of these, as far as the patient knows",
 
   "pdf.familyHistory.about":

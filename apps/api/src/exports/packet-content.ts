@@ -299,6 +299,13 @@ const NONE_TEXT = {
   familyHistoryNone: "pdf.none.familyHistoryNone",
 } as const satisfies Record<NoneStatement, CopyKey>;
 
+/** Beside a statement that there are none, so that nobody stops reading there. */
+const PAST_BELOW = {
+  allergy: "pdf.pastBelow.allergies",
+  medication: "pdf.pastBelow.medications",
+  condition: "pdf.pastBelow.conditions",
+} as const satisfies Partial<Record<RecordKind, CopyKey>>;
+
 const listed = (title: string, entries: Entry[]): Section => ({
   title,
   blocks: [{ type: "list", entries }],
@@ -320,7 +327,12 @@ function emptyList(
   if (statement && answer?.state === "answered") {
     // eslint-disable-next-line security/detect-object-injection -- one of four names
     const text = said(words(NONE_TEXT[statement]), answer.at, dates);
-    return { title: what, blocks: [{ type: "statement", text }] };
+    const blocks: Block[] = [{ type: "statement", text }];
+    // Only of what is printed. A past one that is left out may not even be hinted at.
+    if (hasPast && kind in PAST_BELOW) {
+      blocks.push({ type: "text", text: words(PAST_BELOW[kind as keyof typeof PAST_BELOW]) });
+    }
+    return { title: what, blocks };
   }
   const nothingNow =
     kind === "immunization" ? words("pdf.nothingNow.vaccines") : words("pdf.nothingNow", { what });
