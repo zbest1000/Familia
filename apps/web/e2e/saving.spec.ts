@@ -1,5 +1,5 @@
-// Saving goes on when someone leaves the page. Nothing is saved twice, and they hear what
-// became of it wherever they are.
+// Saving goes on when someone leaves the page. The same draft is not saved twice, and they hear
+// what became of it wherever they are.
 
 import { expect, type Page, type Route } from "@playwright/test";
 
@@ -122,8 +122,7 @@ async function stored(page: Page): Promise<Stored[]> {
 }
 const notes = async (page: Page) => (await stored(page)).map(({ freeText }) => freeText);
 
-const UNSURE =
-  "We don't know if your check-in was saved. Save it again to be sure. It won't be saved twice.";
+const UNSURE = "We don't know if your check-in was saved. You can save it again.";
 
 /** Presses Save, and the answer is lost. `arrives` is whether the API got it. */
 async function saveInVain(page: Page, arrives = true): Promise<void> {
@@ -280,7 +279,7 @@ test("a save that fails after leaving says so on the page where they are", async
 
   failCheckIn();
   await expect(news(page)).toContainText(
-    "We don't know if your check-in was saved. What you typed is still there. Save it again to be sure. It won't be saved twice.",
+    "We don't know if your check-in was saved. What you typed is still there. You can save it again.",
   );
   failProfile();
   await expect(news(page)).toContainText(

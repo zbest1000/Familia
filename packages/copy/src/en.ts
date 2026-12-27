@@ -91,7 +91,7 @@ export const en = {
   // says nothing that they typed and nothing about their health.
   "left.checkIn.failed": "We couldn't save your check-in. What you typed is still there.",
   "left.checkIn.unsure":
-    "We don't know if your check-in was saved. What you typed is still there. Save it again to be sure. It won't be saved twice.",
+    "We don't know if your check-in was saved. What you typed is still there. You can save it again.",
   "left.checkIn.page": "Go to your check-in",
   "left.profile.saved": "Your profile is saved.",
   "left.profile.failed": "We couldn't save your profile. What you typed is still there.",
@@ -816,8 +816,7 @@ export const en = {
   "checkin.title": "Today's check-in",
   "checkin.note": "Anything else (optional)",
   "checkin.failed": "We couldn't save it. Try again in a moment.",
-  "checkin.unsure":
-    "We don't know if your check-in was saved. Save it again to be sure. It won't be saved twice.",
+  "checkin.unsure": "We don't know if your check-in was saved. You can save it again.",
   "checkin.savedTitle": "Saved",
   "checkin.saved": "Your check-in is saved.",
 

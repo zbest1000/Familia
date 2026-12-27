@@ -14,9 +14,9 @@ export function whyNotSaved(err: unknown, otherwise: string): string {
 }
 
 /**
- * The same for something that can be saved again without harm. If the answer was lost, nobody
- * knows whether it was saved, and it says `unsure`. `wasOnline` is from before the request:
- * without a connection it was never sent.
+ * The same for a form that they can save again. If the answer was lost, nobody knows whether it
+ * was saved, and it says `unsure`. `wasOnline` is from before the request: without a connection
+ * it was never sent.
  */
 export function whyNotSurelySaved(
   err: unknown,

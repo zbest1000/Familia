@@ -533,7 +533,7 @@ model CheckIn {
   pain      Int?
   symptoms  String[]
   freeText  String?
-  /// From the form, so that sending it again does not save another one.
+  /// From the form, so that sending it again with the same one does not add another.
   draftId   String?  @db.Uuid
   createdAt DateTime @default(now())
 
