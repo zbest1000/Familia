@@ -580,7 +580,14 @@ describe("creating a family", () => {
   it("makes me its creator and only member", async () => {
     const id = await createFamily(dia, "Dia's");
     expect(await myFamilies(dia)).toEqual([
-      { id, name: "Dia's", isCreator: true, creatorFirstName: `First ${dia}`, openRequests: 0 },
+      {
+        id,
+        name: "Dia's",
+        isCreator: true,
+        creatorFirstName: `First ${dia}`,
+        openRequests: 0,
+        offeredToUserId: null,
+      },
     ]);
     expect(await myFamilies(ben)).toMatchObject([
       { id: first.id, isCreator: false, creatorFirstName: `First ${ada}`, openRequests: null },

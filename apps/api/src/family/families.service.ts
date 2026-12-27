@@ -30,6 +30,8 @@ type MyFamily = {
   creatorFirstName: string;
   /** Null if I am not the creator. */
   openRequests: number | null;
+  /** Whom I asked to take over. Null if nobody has to answer, or I am not the creator. */
+  offeredToUserId: string | null;
 };
 /** Names only, until both have agreed. */
 type ProposedFamily = {

@@ -122,6 +122,11 @@ export type Family = {
   openRequests: number | null;
   /** The creator asks this person to take over: for `answerFamilyOffer`. */
   offerId: string | null;
+  /**
+   * Whom the creator has asked to take over, until they answer or leave: one of `familyPeople`.
+   * Null for anyone but the creator. After a no, the creator gets the notice `handover_declined`.
+   */
+  offeredToUserId: string | null;
 };
 
 export type FamilyPerson = {

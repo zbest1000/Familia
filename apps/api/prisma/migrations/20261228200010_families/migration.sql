@@ -143,7 +143,7 @@ ALTER TABLE "PersonBlock" ADD CONSTRAINT "PersonBlock_two_people_check"
   CHECK ("blockerId" <> "blockedId");
 ALTER TABLE "Notice" ADD CONSTRAINT "Notice_kind_check" CHECK ("kind" IN (
   'request_waiting', 'joined', 'not_accepted', 'now_creator', 'handover_offered',
-  'blocked_person_joined', 'blocked_person_creator', 'family_closed'
+  'handover_declined', 'blocked_person_joined', 'blocked_person_creator', 'family_closed'
 ));
 
 -- ─── Direct access ────────────────────────────────────────────────────
@@ -592,19 +592,26 @@ BEGIN
 END;
 $$;
 
--- "openRequests" is NULL if I am not the creator.
+-- "openRequests" is NULL if I am not the creator. So is "offeredToUserId", which is whom I have
+-- asked to take over, until they answer or leave. It is the same whether or not one of us has
+-- blocked the other, as is what comes of a no: only then can nobody learn of a block from it.
 CREATE FUNCTION app.my_families()
 RETURNS TABLE (
   id text,
   name text,
   "isCreator" boolean,
   "creatorFirstName" text,
-  "openRequests" integer
+  "openRequests" integer,
+  "offeredToUserId" text
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT f.id, f.name, f."creatorUserId" = m."userId", creator."firstName",
-    CASE WHEN f."creatorUserId" = m."userId" THEN app.count_open_requests(f.id) END
+    CASE WHEN f."creatorUserId" = m."userId" THEN app.count_open_requests(f.id) END,
+    CASE WHEN f."creatorUserId" = m."userId" THEN (
+      SELECT h."toUserId" FROM public."FamilyHandover" h
+      WHERE h."familyId" = f.id AND h.state = 'offered'
+    ) END
   FROM public."FamilyMember" m
   JOIN public."Family" f ON f.id = m."familyId"
   JOIN public."User" creator ON creator.id = f."creatorUserId"
@@ -1101,6 +1108,10 @@ BEGIN
   END IF;
   UPDATE public."FamilyHandover" SET state = 'ended'
   WHERE "familyId" = family_id AND state = 'offered';
+  -- Otherwise a "no" from before, which I have not looked at, would seem to be about this one.
+  UPDATE public."Notice" SET "seenAt" = timezone('UTC', now())
+  WHERE "userId" = app.current_user_id() AND kind = 'handover_declined'
+    AND "familyId" = family_id AND "seenAt" IS NULL;
   INSERT INTO public."FamilyHandover" (id, "familyId", "toUserId", state, "createdAt")
   VALUES (gen_random_uuid()::text, family_id, to_user_id, 'offered', timezone('UTC', now()))
   ON CONFLICT ("familyId", "toUserId") DO UPDATE
@@ -1121,7 +1132,7 @@ AS $$
 $$;
 
 -- Answers an offer to me. True if it was still open. Accepting makes me the creator, and
--- the one before stays a member.
+-- the one before stays a member. The creator is told of a no.
 CREATE FUNCTION app.answer_offer(offer_id text, accept boolean) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -1142,6 +1153,9 @@ BEGIN
   IF accept THEN
     UPDATE public."Family" SET "creatorUserId" = me WHERE id = offer."familyId";
     PERFORM app.warn_blockers(me, 'blocked_person_creator', offer."familyId", NULL);
+  ELSE
+    PERFORM app.add_notice(f."creatorUserId", 'handover_declined', f.id)
+    FROM public."Family" f WHERE f.id = offer."familyId";
   END IF;
   RETURN true;
 END;
