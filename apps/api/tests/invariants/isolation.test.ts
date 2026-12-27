@@ -146,6 +146,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { familyId, userId: u.userId, state: "member", joinedAt: new Date() };
     return (await owner.familyMember.create({ data })).id;
   },
+  FirstBlock: async (u) => {
+    const data = { firstId: u.userId, otherId: (await newUser()).userId };
+    return (await owner.firstBlock.create({ data })).otherId;
+  },
   FamilyRelationship: async (u) => {
     const relatedUserId = (await newUser()).userId;
     const data = { userId: u.userId, relatedUserId, type: "cousin", notes: secretOf(u) };
@@ -345,6 +349,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   FamilyLink: "familyId",
   FamilyMember: "userId",
   FamilyRelationship: "userId",
+  FirstBlock: "firstId",
   Immunization: "userId",
   Medication: "userId",
   Notice: "userId",
@@ -476,12 +481,11 @@ function idColumnOf(model: Prisma.ModelName): string {
   return column;
 }
 
-/** A column that any date can go in, so that every row can be updated. */
-function dateColumnOf(model: Prisma.ModelName): string {
+/** A change that every row can take: any date, or the ID as it is where there is no date. */
+function harmlessChangeOf(model: Prisma.ModelName): string {
   const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
-  const column = fields?.find((field) => field.type === "DateTime")?.name;
-  if (!column) throw new Error(`${model} has no date column`);
-  return column;
+  const date = fields?.find((field) => field.type === "DateTime")?.name;
+  return date ? `"${date}" = now()` : `"${idColumnOf(model)}" = "${idColumnOf(model)}"`;
 }
 
 /** What user A can do with a row of user B, and with A's own row. */
@@ -518,7 +522,7 @@ async function reachAsAnotherUser(model: Prisma.ModelName, options = { connected
     touches(a, model, key, whose, statement, ...values);
 
   return {
-    updatesAll: await asAOnAllRows(`UPDATE "${model}" SET "${dateColumnOf(model)}" = now()`),
+    updatesAll: await asAOnAllRows(`UPDATE "${model}" SET ${harmlessChangeOf(model)}`),
     takesAll: await asAOnAllRows(
       `UPDATE "${model}" SET "${ownerColumn}" = $1`,
       Reflect.get(rowOfA, ownerColumn),
@@ -610,6 +614,7 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   FamilyJoinRequest: NOTHING,
   FamilyLink: NOTHING,
   FamilyMember: NOTHING,
+  FirstBlock: NOTHING,
   // People can mark a notice as seen, and change nothing else in it.
   Notice: NOTHING_BUT_READ,
   // Written by functions only, and never removed.

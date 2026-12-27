@@ -195,8 +195,14 @@ describe("the texts", () => {
     expect(limits).toMatch(/gone from their list at once.*leaves.*30 days/);
     expect(limits).toMatch(/manages a family.*asks to join.*name.*no age.*there is a block/);
     expect(limits).toMatch(/mention.*number of people/);
-    expect(limits).toMatch(/both blocked each other.*only warn the one who did it first/);
+    expect(limits).toMatch(/both blocked each other.*only warn the one who was the first/);
+    expect(limits).toMatch(/missing warning can show.*blocked you first/);
+    expect(limits).toMatch(/keep which of you blocked the other first, even after.*undone/);
+    expect(limits).toMatch(/Someone who blocked you can learn from a family's link whether you/);
+    expect(text("family_name_age")).toMatch(/or other families\. There's one exception/);
     expect(limits).toMatch(/undo a block.*as before.*said about each other/);
+    expect(limits).toMatch(/other person can notice that there was a block/);
+    expect(limits).toMatch(/still don't see them.*may have blocked you too/);
   });
 
   it("say who sees how two people are related, and until when", () => {
@@ -204,6 +210,9 @@ describe("the texts", () => {
     expect(text("family_name_age")).toMatch(/related by blood\. We don't show/);
     expect(text("family_name_age")).toMatch(/both say yes, an alert.*can then tell what you/);
     expect(text("family_name_age")).toMatch(/says yes only to find out/);
-    expect(text("family_name_age")).toMatch(/no longer share a family, we delete all of this/);
+    // After all three, so that it is about all of them.
+    expect(text("family_name_age")).toMatch(
+      /turn off alerts.*related by blood\..*no longer share a family, we delete all of this: how you're related, your answer about blood.*alerts/,
+    );
   });
 });
