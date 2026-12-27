@@ -144,9 +144,38 @@ describe("the texts", () => {
     expect(health).not.toMatch(/marked as ended/);
   });
 
-  it("don't ask people again only because records can be deleted now", () => {
-    const agreed = [{ kind: "health_data" as const, version: "2026-12-27-2" }];
-    expect(currentConsents(agreed).health_data).toBe("current");
+  it("ask everyone again, because the health questions are more than they agreed to", () => {
+    for (const { version } of VERSIONS.health_data.slice(0, -1)) {
+      const agreed = [{ kind: "health_data" as const, version }];
+      expect(currentConsents(agreed).health_data, version).toBe("missing");
+    }
+  });
+
+  it("name everything that the health questions ask", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/what you tell us in the health questions/);
+    expect(health).toMatch(/health questions.*all optional/);
+    expect(health).toMatch(/sex at birth, which organs you have, your height and weight/);
+    expect(health).toMatch(/whether you smoke or used to, how much, for how long/);
+    expect(health).toMatch(/had cancer, and which.*gene.*raises the risk.*genetic data/);
+    expect(health).toMatch(/don't want us to keep genetic data, leave that question out/);
+  });
+
+  it("say that answers about relatives are about other people, and to leave out their names", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/parent, sibling or child had breast, ovarian or colorectal cancer/);
+    expect(health).toMatch(/how old they were/);
+    expect(health).toMatch(/about other people.*don't write their names/);
+    expect(health).toMatch(/don't tell them.*nobody in your families can see/);
+  });
+
+  it("say that not wanting to say is kept too, and what a change leaves", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/none, that you don't know, or that you'd rather not say, we keep that/);
+    expect(health).toMatch(/skip a question, we keep no answer/);
+    expect(health).toMatch(/change an answer or take it back in the app/);
+    // As the pages do: see lib/health in the website.
+    expect(health).toMatch(/sex at birth only to suggest which organs/);
   });
 
   it("say who learns the name and where the birth date is printed", () => {
@@ -166,7 +195,7 @@ describe("the texts", () => {
   });
 
   it("say what is not used yet, and how long an address without an account stays", () => {
-    expect(text("health_data")).toMatch(/don't use your sex at birth or gender for anything yet/);
+    expect(text("health_data")).toMatch(/don't use your gender for anything yet/);
     expect(text("health_data")).toMatch(/internet address for about a day.*don't get an account/);
   });
 
