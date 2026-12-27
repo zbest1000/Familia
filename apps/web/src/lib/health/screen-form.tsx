@@ -10,9 +10,19 @@ import { flushSync } from "react-dom";
 import { SECOND_BUTTON } from "@/lib/buttons";
 import { useAllDrafts, useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
-import { type Draft, formOf, onlyChanged, problemOf, rebased, toSend } from "@/lib/health/form";
+import { Clash } from "@/lib/health/clash";
+import {
+  caughtUp,
+  type Draft,
+  formOf,
+  onlyChanged,
+  problemOf,
+  refusedSmoking,
+  toSend,
+  withBase,
+} from "@/lib/health/form";
 import { goneWith, RelativeForm } from "@/lib/health/relatives";
-import { answersKey, useUnsaved, withoutSettled } from "@/lib/health/unsaved";
+import { answersKey, upToDate, useUnits, useUnsaved } from "@/lib/health/unsaved";
 import { useHealth } from "@/lib/health/use-health";
 import { screenOf, STATEMENT_TEXTS } from "@/lib/health-screens";
 import { RecordInside } from "@/lib/records/record-form";
@@ -24,12 +34,11 @@ import { Settled } from "@/lib/settled";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 
 import type { Opened } from "@/lib/health/questions";
-import type { NoneStatement } from "@familia/domain";
+import type { AnswerKey, NoneStatement } from "@familia/domain";
 import type { HealthProfileChanges, Me } from "@familia/sdk";
 import type { Route } from "next";
 
 /** Only a ready account has them, and RequireSession lets no other in here. */
-const unitsOf = (user: Me) => (user.accountState === "ready" ? user.preferredUnits : "metric");
 const bornOn = (user: Me) => (user.accountState === "ready" ? user.dateOfBirth : FIRST_BIRTH_DATE);
 
 export type Actions = {
@@ -48,9 +57,12 @@ type SaveMore = {
   what?: HealthProfileChanges;
   /** Also the changed answers of the other screens. */
   all?: boolean;
-  /** In place of saving, if something is wrong on another screen. */
-  wrongOn?: (screen: number) => void;
+  /** Goes to another screen, if something is wrong there. It says there what it is. */
+  wrongOn?: WrongOn;
 };
+type WrongOn = (screen: number) => void;
+/** Changed answers of one screen, and where they are kept. */
+type Sent = { key: string; draft: Draft; screen: number };
 
 /**
  * The questions of one screen, after signing up and in Me. `onSubmit` is for its main button,
@@ -76,11 +88,11 @@ export function ScreenForm({
   const health = useHealth();
   const { profile, change, reload } = health;
   const { Questions, statement } = screenOf(number);
-  const units = unitsOf(user);
+  const units = useUnits();
   const saved = formOf(profile.answers, units);
   const key = answersKey(number);
   const [stored, setDraft, forget] = useDraft<Draft>(key, {});
-  const draft = withoutSettled(stored, health);
+  const draft = upToDate(stored, health, units);
   const isSettled = JSON.stringify(draft) !== JSON.stringify(stored);
   useEffect(() => {
     if (isSettled) setDraft(draft);
@@ -100,18 +112,50 @@ export function ScreenForm({
     unsaved.find(({ screen, entry }) => screen === number && entry)?.entry ?? null,
   );
 
+  // They came here because of it, from another screen.
+  const { wrong } = stored;
+  useEffect(() => {
+    if (!wrong) return;
+    setDraft(onlyChanged(draft, saved));
+    setProblem(wrong);
+    if (draft.clashes) setError(t("en", "health.changedSince"));
+    goToProblem(wrong);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the others are new each time
+  }, [wrong]);
+
   function set(some: Draft) {
-    setDraft(onlyChanged({ ...draft, ...some }, saved));
+    setDraft(onlyChanged(withBase({ ...draft, ...some }, profile.answers), saved));
     setProblem(null);
     setError(null);
     setSaid(null);
+  }
+
+  /** After they looked at what another tab or device had saved. */
+  function onChosen(key: AnswerKey, which: "mine" | "saved") {
+    const { clashes = [], ...rest } = draft;
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    if (which === "saved") delete rest[key];
+    setDraft(onlyChanged({ ...rest, clashes: clashes.filter((one) => one !== key) }, saved));
+    setProblem(null);
+    setError(null);
+    setTurn((n) => n + 1);
+  }
+
+  /** Goes to the screen of one of the drafts, and says there what is wrong. */
+  function leadTo({ key: one, draft: was, screen }: Sent, found: FieldProblem, wrongOn?: WrongOn) {
+    put(one, { ...was, wrong: found });
+    wrongOn?.(screen);
   }
 
   /** `sent`: the drafts that `what` was made of. */
   async function send(
     what: HealthProfileChanges,
     done: () => void,
-    { evenIfFailed = false, sent = [] }: { evenIfFailed?: boolean; sent?: [string, Draft][] },
+    {
+      evenIfFailed = false,
+      sent = [],
+      wrongOn,
+    }: { evenIfFailed?: boolean; sent?: Sent[]; wrongOn?: WrongOn | undefined },
   ) {
     const opener = document.activeElement;
     if (!begin()) return;
@@ -128,11 +172,29 @@ export function ScreenForm({
             ? t("en", "health.changedSince")
             : null;
       if (refused) {
+        // Then each form shows what is saved now, beside what they changed: see `caughtUp`.
         const { now } = await reload();
-        for (const [one, was] of now ? sent : []) {
-          const rest = rebased(was, saved, formOf(now?.answers ?? {}, units));
-          if (Object.keys(rest).length > 0) put(one, rest);
-          else drop(one);
+        const other = sent.find(
+          (one) =>
+            one.key !== key && now && caughtUp(one.draft, now.answers, units).clashes !== undefined,
+        );
+        const found =
+          other && now && problemOf(caughtUp(other.draft, now.answers, units), bornOn(user));
+        if (found && isHere()) {
+          end(false);
+          return leadTo(other, found, wrongOn);
+        }
+      }
+      if (code === "impossible" || code === "not_yet") {
+        const smoked = sent.find((one) => one.draft.smoking);
+        if (smoked?.draft.smoking && isHere()) {
+          const found = refusedSmoking(code, smoked.draft.smoking);
+          flushSync(() => {
+            end(false);
+            if (smoked.key === key) setProblem(found);
+          });
+          if (smoked.key === key) return goToProblem(found);
+          return leadTo(smoked, found, wrongOn);
         }
       }
       end(false);
@@ -152,7 +214,7 @@ export function ScreenForm({
       }
       return refocus(opener);
     }
-    for (const [one] of sent) drop(one);
+    for (const one of sent) drop(one.key);
     end(true);
     if (isHere()) done();
     else tell({ text: t("en", "left.health.saved") });
@@ -162,19 +224,20 @@ export function ScreenForm({
     const found = problemOf(draft, bornOn(user));
     flushSync(() => setProblem(found));
     if (found) return goToProblem(found);
-    const sent: [string, Draft][] = [[key, draft]];
+    const sent: Sent[] = [{ key, draft, screen: number }];
     for (const one of all ? unsaved : []) {
       if (one.entry || one.key === key) continue;
-      if (problemOf(one.draft, bornOn(user))) return wrongOn?.(one.screen);
-      sent.push([one.key, one.draft]);
+      const wrongThere = problemOf(one.draft, bornOn(user));
+      if (wrongThere) return leadTo(one, wrongThere, wrongOn);
+      sent.push(one);
     }
-    const together = Object.assign({}, ...sent.map(([, one]) => one)) as Draft;
+    const together = Object.assign({}, ...sent.map((one) => one.draft)) as Draft;
     const what = { ...toSend(together, saved, profile.answers), ...more };
     if (Object.keys(what).length === 0) {
       forget();
       return done();
     }
-    void send(what, done, { sent });
+    void send(what, done, { sent, wrongOn });
   }
 
   const actions: Actions = {
@@ -285,6 +348,11 @@ export function ScreenForm({
               problem={problem}
               open={setOpened}
               settleAgain={() => setTurn((n) => n + 1)}
+              clash={(one) =>
+                draft.clashes?.includes(one) ? (
+                  <Clash of={one} problem={problem} onChoose={(which) => onChosen(one, which)} />
+                ) : null
+              }
             />
           </fieldset>
           {error ? (

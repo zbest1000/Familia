@@ -5,7 +5,6 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import {
-  ageOn,
   inUnit,
   MEASURE_LIMITS,
   type AnswerKey,
@@ -21,11 +20,9 @@ import {
 import { type FieldProblem, findProblem } from "@/lib/field";
 import {
   type DateParts,
-  isBefore,
   NO_DATE,
   partsOfDate,
   problemOfParts,
-  todayHere,
   toPartialDate,
   writtenParts,
 } from "@/lib/records/dates";
@@ -70,7 +67,23 @@ export type Draft = Partial<HealthForm> & {
   organsFor?: HealthForm["sexAtBirth"];
   /** The IDs of the records that were there when they said "yes", to add some. */
   known?: string[];
+  /** What was saved of each answer when they changed it, or null: see `caughtUp`. */
+  base?: Base;
+  /** Answers that were changed elsewhere too, for them to choose. Nothing is saved before. */
+  clashes?: AnswerKey[];
+  /** They were sent to this screen because of it. */
+  wrong?: FieldProblem;
 };
+type Base = Partial<Record<AnswerKey, unknown>>;
+
+/** Only the answers in it, without what we keep beside them. */
+function answersIn(draft: Draft): Partial<HealthForm> {
+  /* eslint-disable @typescript-eslint/no-unused-vars -- what is left out */
+  const { aboutOthers, organsFor, known, base, clashes, wrong, ...answers } = draft;
+  /* eslint-enable @typescript-eslint/no-unused-vars */
+  return answers;
+}
+const keysIn = (draft: Draft) => Object.keys(answersIn(draft)) as AnswerKey[];
 
 /** As of today, the most and least that the API takes. */
 export const MOST = { perDay: 200, years: 100, cancers: 20 } as const;
@@ -279,7 +292,8 @@ const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(
  * or they would be suggested again.
  */
 export function onlyChanged(draft: Draft, saved: HealthForm): Draft {
-  const { aboutOthers, organsFor, known, ...answers } = draft;
+  const { aboutOthers, organsFor, known, base = {}, clashes = [] } = draft;
+  const answers = answersIn(draft);
   const isChanged = (key: string, value: unknown) => !isSame(value, Reflect.get(saved, key));
   const rest: Draft = Object.fromEntries(
     Object.entries(answers).filter(
@@ -288,14 +302,66 @@ export function onlyChanged(draft: Draft, saved: HealthForm): Draft {
         (key === "organs" && isChanged("sexAtBirth", answers.sexAtBirth ?? saved.sexAtBirth)),
     ),
   );
+  const left = keysIn(rest);
+  const clashing = clashes.filter((key) => left.includes(key));
   return {
     ...rest,
+    ...(left.length > 0 && {
+      base: Object.fromEntries(Object.entries(base).filter(([key]) => Object.hasOwn(rest, key))),
+    }),
+    ...(clashing.length > 0 && { clashes: clashing }),
     ...(rest.organs && organsFor !== undefined && { organsFor }),
     ...(known && Object.values(rest).includes("yes") && { known }),
     ...(rest.familyHistoryNone !== undefined && aboutOthers !== undefined && { aboutOthers }),
   };
 }
 
+/** With what is saved of each answer that they have changed only now. */
+export function withBase(draft: Draft, answers: HealthAnswers): Draft {
+  const now = keysIn(draft).map((key) => [key, Reflect.get(answers, key) ?? null]);
+  return { ...draft, base: { ...(Object.fromEntries(now) as Base), ...draft.base } };
+}
+
+/** An answer without its date: saved again as it was, it is the same. */
+const undated = (answer: unknown) => answer && { ...(answer as object), at: undefined };
+
+/**
+ * What they changed, after some of it was changed elsewhere too, in another tab or on another
+ * device. What fits together is joined. What doesn't is in `clashes`, so that no answer from
+ * elsewhere is replaced by someone who hasn't seen it.
+ */
+export function caughtUp(
+  draft: Draft,
+  answers: HealthAnswers,
+  units: "metric" | "imperial",
+): Draft {
+  const base = new Map(Object.entries(draft.base ?? {}));
+  const changed = keysIn(draft).filter(
+    (key) => !isSame(undated(base.get(key)), undated(Reflect.get(answers, key) ?? null)),
+  );
+  if (changed.length === 0) return draft;
+  const known = Object.entries(draft.base ?? {}).filter(([, answer]) => answer !== null);
+  const [before, now] = [formOf(Object.fromEntries(known), units), formOf(answers, units)];
+  const joined = changed.map((key) => {
+    const [mine, old, saved] = [draft, before, now].map((form) => Reflect.get(form, key) as object);
+    return { key, ...join(key, mine as object, old as object, saved as object) };
+  });
+  const clashes = joined.filter(({ clash }) => clash).map(({ key }) => key);
+  const all = {
+    ...draft,
+    ...Object.fromEntries(joined.map(({ key, value }) => [key, value])),
+    base: undefined,
+    clashes: [...new Set([...(draft.clashes ?? []), ...clashes])],
+  };
+  return onlyChanged(withBase(all, answers), now);
+}
+
+/** In an answer of several fields, the one that says which of them there are. */
+const HEADS: Partial<Record<AnswerKey, string>> = {
+  smoking: "status",
+  hadCancer: "had",
+  riskGene: "has",
+};
 /** Fields that say one thing together. */
 const TOGETHER = [
   ["which", "none"],
@@ -303,25 +369,51 @@ const TOGETHER = [
 ];
 
 /**
- * What they changed, after an answer was changed elsewhere too. Of one that has several fields,
- * those that they left alone are as they are saved now.
+ * One answer that was changed here and elsewhere. Of one that has several fields, those that
+ * they left alone are as they are saved now.
  */
-export function rebased(draft: Draft, before: HealthForm, now: HealthForm): Draft {
-  const parts = (["smoking", "hadCancer", "riskGene"] as const).flatMap((key) => {
-    // eslint-disable-next-line security/detect-object-injection -- three names of our own
-    const [mine, old, saved] = [draft[key], before[key], now[key]];
-    if (!mine) return [];
-    const head = key === "smoking" ? "status" : key === "hadCancer" ? "had" : "has";
-    // The fields belong to another answer now, so theirs stay together.
-    if (Reflect.get(mine, head) !== Reflect.get(saved, head)) return [];
-    const changed = Object.keys(mine).filter(
-      (field) => !isSame(Reflect.get(mine, field), Reflect.get(old, field)),
-    );
-    const all = TOGETHER.filter((fields) => fields.some((one) => changed.includes(one))).flat();
-    const kept = Object.entries(mine).filter(([field]) => [...changed, ...all].includes(field));
-    return [[key, { ...saved, ...Object.fromEntries(kept) }] as const];
-  });
-  return onlyChanged({ ...draft, ...Object.fromEntries(parts) }, now);
+function join<T extends object>(
+  key: AnswerKey,
+  mine: T,
+  old: T,
+  saved: T,
+): { value: T; clash: boolean } {
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
+  const head = HEADS[key];
+  // "Yes, I'll add them" replaces nothing.
+  if (!head) return { value: mine, clash: !isSame(mine, "yes") };
+  // The fields belong to another answer now, so theirs stay together.
+  if (Reflect.get(mine, head) !== Reflect.get(saved, head)) return { value: mine, clash: true };
+
+  const isChanged = (to: T, field: string) =>
+    !isSame(Reflect.get(to, field), Reflect.get(old, field));
+  const changed = Object.keys(mine).filter((field) => isChanged(mine, field));
+  const all = TOGETHER.filter((fields) => fields.some((one) => changed.includes(one))).flat();
+  const kept = Object.entries(mine).filter(([field]) => [...changed, ...all].includes(field));
+  const value = { ...saved, ...Object.fromEntries(kept) };
+  const which =
+    key === "hadCancer" &&
+    joinedKinds(...([mine, old, saved] as unknown as [CancerForm, CancerForm, CancerForm]));
+  if (which) return { value: { ...value, which }, clash: false };
+  const isLost = (field: string) =>
+    isChanged(saved, field) && !isSame(Reflect.get(value, field), Reflect.get(saved, field));
+  return { value, clash: Object.keys(saved).some(isLost) };
+}
+
+/** Both lists, without what was taken out of either. Null if they can't be joined. */
+function joinedKinds(mine: CancerForm, old: CancerForm, saved: CancerForm): string[] | null {
+  if (mine.none || saved.none) return null;
+  const [here, before, there] = [mine, old, saved].map(({ which }) =>
+    which.map((name) => name.trim()).filter(Boolean),
+  ) as [string[], string[], string[]];
+  const isIn = (all: string[], name: string) =>
+    all.some((one) => one.toLowerCase() === name.toLowerCase());
+  const all = [
+    ...there.filter((name) => isIn(here, name) || !isIn(before, name)),
+    ...here.filter((name) => !isIn(there, name) && !isIn(before, name)),
+  ];
+  if (all.length > MOST.cancers) return null;
+  return all.length > 0 ? all : [""];
 }
 
 /** A detail as the API takes it: left out if nothing was said. */
@@ -389,10 +481,8 @@ function toAnswer(key: string, form: HealthForm): object | null {
 /** Only what the person changed, or saw as a suggestion and let stand. */
 export function toSend(draft: Draft, saved: HealthForm, answers: HealthAnswers) {
   const suggested = suggestedOrgans(draft, answers);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- three that are no answers
-  const { aboutOthers, organsFor, known, ...said } = draft;
   const all: Partial<HealthForm> = {
-    ...said,
+    ...answersIn(draft),
     ...(suggested && { organs: { state: "answered" as const, value: suggested } }),
   };
   const form = { ...saved, ...all };
@@ -405,9 +495,12 @@ export function toSend(draft: Draft, saved: HealthForm, answers: HealthAnswers) 
     else if (Object.hasOwn(answers, key)) clear.push(key as AnswerKey);
   }
   // What this page knows of them. If one was changed elsewhere, they hear about it instead.
-  const since = [...given.map(([key]) => key), ...clear]
-    .filter((key) => key !== "sexAtBirth")
-    .map((key) => [key, (Reflect.get(answers, key) as { at: string } | undefined)?.at ?? null]);
+  const since = [...given.map(([key]) => key), ...clear].map((key) => [
+    key,
+    key === "sexAtBirth"
+      ? sexOf(answers) || null
+      : ((Reflect.get(answers, key) as { at: string } | undefined)?.at ?? null),
+  ]);
   return {
     ...(given.length > 0 && { answers: Object.fromEntries(given) as HealthAnswersInput }),
     ...(clear.length > 0 && { clear }),
@@ -432,21 +525,26 @@ function problemOfSmoking(
   const found =
     problemOfNumber("perDay", perDay, MOST.perDay) ?? problemOfNumber("years", years, MOST.years);
   if (found) return found;
-  // Only what can't be. What is unlikely is theirs to say.
-  if (Number(years.text) > ageOn(born, todayHere())) {
-    return { id: "years", message: t("en", "health.smoking.yearsImpossible") };
-  }
   if (status === "current") return null;
   const date = problemOfParts(stopped);
   if (date) return { id: `stopped-${date.part}`, message: t("en", date.message) };
   const known = writtenParts(stopped);
-  if (known && isBefore(todayHere(), known)) {
-    return { id: "stopped-year", message: t("en", "date.future") };
-  }
+  // Only what can't be. What is unlikely is theirs to say.
   if (known && known < born.slice(0, known.length)) {
     return { id: "stopped-year", message: t("en", "health.smoking.stoppedImpossible") };
   }
   return null;
+}
+
+/** What the API refused in it: years that nobody can have smoked, or a date that is to come. */
+export function refusedSmoking(
+  why: "impossible" | "not_yet",
+  { years }: SmokingForm,
+): FieldProblem {
+  if (why === "not_yet") return { id: "stopped-year", message: t("en", "date.future") };
+  return years.text.trim()
+    ? { id: "years", message: t("en", "health.smoking.yearsImpossible") }
+    : { id: "stopped-year", message: t("en", "health.smoking.stoppedImpossible") };
 }
 
 const TO_ADD = {
@@ -455,9 +553,16 @@ const TO_ADD = {
   noConditions: "health.conditions.addOne",
 } as const;
 
-/** The first thing in what they changed that the API would refuse. `born`: "1985-05-01". */
+/** Of the first button beside an answer that was changed elsewhere too. */
+export const clashId = (key: AnswerKey) => `clash-${key}`;
+
+/**
+ * The first thing in what they changed that they have to look at again, or that the API would
+ * refuse. Not what depends on today: the clock of a device can be wrong, so the API says it, see
+ * `refusedSmoking`. `born`: "1985-05-01". */
 export function problemOf(draft: Draft, born: string): FieldProblem | null {
-  const { heightCm, weightKg, smoking, hadCancer, riskGene } = draft;
+  const { heightCm, weightKg, smoking, hadCancer, riskGene, clashes = [] } = draft;
+  if (clashes[0]) return { id: clashId(clashes[0]), message: t("en", "form.clash.choose") };
   const text = (id: string, label: CopyKey, value: string, limit: number) =>
     findProblem([{ id, label: t("en", label), value, limit }]);
   const toAdd = Object.entries(TO_ADD).find(([key]) => Reflect.get(draft, key) === "yes");

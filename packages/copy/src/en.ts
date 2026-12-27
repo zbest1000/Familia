@@ -1287,6 +1287,10 @@ export const en = {
     "You have something like this in your records now, so we didn't save your answer. Your records are shown here.",
   "health.changedSince":
     "Your saved answers have changed since this page was loaded, so nothing was saved just now. Check what's here now, and save it again if it's right.",
+  // Beside an answer that they changed here, if another one was saved elsewhere since
+  "health.savedNow": "Saved now: {value}",
+  "health.savedNow.nothing": "Saved now: nothing",
+  "health.savedNow.these": "Saved now:",
   "health.ended":
     'You had answered "{answer}". That answer has ended, because a record that came in since says something else.',
   "health.endedNow": 'Before, you had answered "{answer}". That answer has ended.',

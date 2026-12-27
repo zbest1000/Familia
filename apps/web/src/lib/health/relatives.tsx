@@ -74,7 +74,7 @@ const OTHERS = {
   declined: "health.relatives.othersDeclined",
 } as const satisfies Record<NoValue, CopyKey>;
 
-export function Relatives({ form, set, open, settleAgain }: QuestionsProps) {
+export function Relatives({ form, set, open, settleAgain, clash }: QuestionsProps) {
   const { profile } = useHealth();
   const entries = profile.familyHistory;
   const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
@@ -125,6 +125,7 @@ export function Relatives({ form, set, open, settleAgain }: QuestionsProps) {
         value={form.familyHistoryNone === "yes" ? "" : form.familyHistoryNone}
         onChange={(familyHistoryNone) => set({ familyHistoryNone, aboutOthers: isSome })}
       />
+      {clash("familyHistoryNone")}
       <button
         type="button"
         onClick={() => open({ form: "relative", id: null })}

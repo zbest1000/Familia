@@ -4,7 +4,7 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import { Text } from "@familia/ui-web";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { SECOND_BUTTON } from "@/lib/buttons";
 import { Field, type FieldProblem } from "@/lib/field";
@@ -36,7 +36,7 @@ import { isSensitive, label, type SavedRecord } from "@/lib/records/kinds";
 import { PartialDate } from "@/lib/records/partial-date";
 import { nameOf } from "@/lib/records/show";
 
-import type { MeasureUnit, Organ } from "@familia/domain";
+import type { AnswerKey, MeasureUnit, Organ } from "@familia/domain";
 
 export type QuestionsProps = {
   /** What stands in the form: what they changed, and else what is saved. */
@@ -48,6 +48,8 @@ export type QuestionsProps = {
   open: (what: Opened) => void;
   /** Other buttons are in the same place now, so the second tap of a double tap must not count. */
   settleAgain: () => void;
+  /** After a question, if that answer was changed elsewhere too. Its box comes right before. */
+  clash: (key: AnswerKey) => ReactNode;
 };
 
 /** A form that stands in place of the questions. */
@@ -59,7 +61,7 @@ export type Opened =
 
 // ─── 1. The basics ────────────────────────────────────────────────────────
 
-export function Basics({ form, draft, set, problem }: QuestionsProps) {
+export function Basics({ form, draft, set, problem, clash }: QuestionsProps) {
   const { profile } = useHealth();
   const suggested = suggestedOrgans(draft, profile.answers);
   const { state } = form.organs;
@@ -99,6 +101,7 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
         value={form.sexAtBirth}
         onChange={(sexAtBirth) => set({ sexAtBirth })}
       />
+      {clash("sexAtBirth")}
       <Question title="health.organs">
         <Text emphasis="secondary" className="text-sm">
           {t("en", "health.organs.hint")}
@@ -137,6 +140,7 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
           onChange={(none) => say({ state: none, value: [] })}
         />
       </Question>
+      {clash("organs")}
       <Measure
         id="heightCm"
         title="health.height"
@@ -145,6 +149,7 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
         onChange={(heightCm) => set({ heightCm })}
         problem={problem}
       />
+      {clash("heightCm")}
       <Measure
         id="weightKg"
         title="health.weight"
@@ -153,6 +158,7 @@ export function Basics({ form, draft, set, problem }: QuestionsProps) {
         onChange={(weightKg) => set({ weightKg })}
         problem={problem}
       />
+      {clash("weightKg")}
     </>
   );
 }
@@ -231,7 +237,7 @@ function Measure({
 // ─── 2 to 4. Records, or the statement that there are none ────────────────
 
 export const RecordsOrNone = (kind: AnsweringKind) =>
-  function RecordsQuestion({ form, set, problem, open }: QuestionsProps) {
+  function RecordsQuestion({ form, set, problem, open, clash }: QuestionsProps) {
     const { records, all } = useHealth();
     /* eslint-disable security/detect-object-injection -- one of three names */
     const [saved, key] = [records[kind], STATEMENT_OF[kind]];
@@ -284,6 +290,7 @@ export const RecordsOrNone = (kind: AnsweringKind) =>
           }}
           problem={problem}
         />
+        {clash(key)}
         {add}
       </>
     );
@@ -303,7 +310,7 @@ function Names({ kind, records }: { kind: AnsweringKind; records: SavedRecord[] 
 
 // ─── 5. Smoking ───────────────────────────────────────────────────────────
 
-export function Smoking({ form, set, problem }: QuestionsProps) {
+export function Smoking({ form, set, problem, clash }: QuestionsProps) {
   const { smoking } = form;
   const change = (some: Partial<HealthForm["smoking"]>) =>
     set({ smoking: { ...smoking, ...some } });
@@ -322,6 +329,7 @@ export function Smoking({ form, set, problem }: QuestionsProps) {
         value={status}
         onChange={(value) => change({ status: value })}
       />
+      {clash("smoking")}
       {status === "former" || status === "current" ? (
         <>
           <TypedField
@@ -366,7 +374,7 @@ export function Smoking({ form, set, problem }: QuestionsProps) {
 const isNamed = (name: string) => (other: string) =>
   other.trim().toLowerCase() === name.trim().toLowerCase();
 
-export function CancerAndGenes({ form, set, problem, open }: QuestionsProps) {
+export function CancerAndGenes({ form, set, problem, open, clash }: QuestionsProps) {
   const { all } = useHealth();
   const { hadCancer, riskGene } = form;
   const { had, which, none } = hadCancer;
@@ -395,6 +403,7 @@ export function CancerAndGenes({ form, set, problem, open }: QuestionsProps) {
         value={had}
         onChange={(value) => change({ had: value })}
       />
+      {clash("hadCancer")}
       {had === "yes" ? (
         <Question title="health.cancer.which">
           <div className="flex flex-col gap-3">
@@ -458,6 +467,7 @@ export function CancerAndGenes({ form, set, problem, open }: QuestionsProps) {
           set({ riskGene: { has, which: has === "yes" ? riskGene.which : NOTHING } })
         }
       />
+      {clash("riskGene")}
       {riskGene.has === "yes" ? (
         <TypedField
           id="gene"

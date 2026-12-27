@@ -16,7 +16,8 @@ export const ChangeHealthProfileDto = z
     clear: z.array(AnswerKey).max(AnswerKey.options.length).optional(),
     /**
      * `at` of the answers that the page knows, or null where it knows of none. If one is
-     * another by now, nothing is saved. Not for sex at birth, which has no date.
+     * another by now, nothing is saved. For sex at birth, which has no date, it is the answer
+     * itself, as "female" or "unknown".
      */
     since: z.partialRecord(AnswerKey, z.string().max(40).nullable()).optional(),
     /** A screen that was shown. */

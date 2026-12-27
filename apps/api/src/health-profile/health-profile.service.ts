@@ -41,7 +41,10 @@ export class HealthProfileService {
       if (contradicted.length > 0) throw new ConflictException({ error: "has_records" });
       const row = await tx.healthProfile.findUnique({ where: { profileId } });
       const before = (row?.answers ?? {}) as HealthAnswers;
-      if (isChangedSince(since, before, others)) {
+      if (
+        isChangedSince(since, before, others) ||
+        (await isSexChangedSince(tx, meta.userId, since.sexAtBirth, sexAtBirth))
+      ) {
         throw new ConflictException({ error: "changed_since" });
       }
       if (isImpossible(others, await birthOf(tx, meta.userId))) {
@@ -168,6 +171,22 @@ function isChangedSince(
     return !isDeepStrictEqual(now, next);
   });
 }
+
+/** The same for sex at birth, which has no date: `known` is what the page knew. */
+async function isSexChangedSince(
+  tx: Tx,
+  id: string,
+  known: string | null | undefined,
+  given: SexAnswer | undefined,
+): Promise<boolean> {
+  if (known === undefined) return false;
+  const user = await tx.user.findUniqueOrThrow({ where: { id }, select: { sexAtBirth: true } });
+  const now = user.sexAtBirth === null ? null : wordOf(toSexAnswer(user.sexAtBirth));
+  return now !== known && now !== (given ? wordOf(given) : null);
+}
+
+const wordOf = (answer: SexAnswer): string =>
+  answer.state === "answered" ? answer.value : answer.state;
 
 async function birthOf(tx: Tx, id: string): Promise<string | null> {
   const user = await tx.user.findUniqueOrThrow({ where: { id }, select: { dateOfBirth: true } });

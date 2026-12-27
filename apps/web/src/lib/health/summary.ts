@@ -1,7 +1,12 @@
 // What someone answered, in words, for the page in Me.
 
 import { type CopyKey, t } from "@familia/copy";
-import { isPartialDateValue, type HealthAnswers, type NoneStatement } from "@familia/domain";
+import {
+  type AnswerKey,
+  isPartialDateValue,
+  type HealthAnswers,
+  type NoneStatement,
+} from "@familia/domain";
 
 import { measureInWords } from "@/lib/health/form";
 import { STATEMENT_TEXTS } from "@/lib/health-screens";
@@ -139,4 +144,15 @@ export function cancerRows({ hadCancer, riskGene }: HealthAnswers, dates: Dates)
       "health.gene.unknown",
     ),
   ];
+}
+
+/** One answer in words. Only smoking can have several rows. */
+export function rowsOfAnswer(key: AnswerKey, answers: HealthAnswers, dates: Dates): Row[] {
+  const basics = ["sexAtBirth", "organs", "heightCm", "weightKg"].indexOf(key);
+  if (basics >= 0) return basicsRows(answers, dates).slice(basics, basics + 1);
+  if (key === "smoking") return smokingRows(answers, dates);
+  if (key === "hadCancer") return cancerRows(answers, dates).slice(0, 1);
+  if (key === "riskGene") return cancerRows(answers, dates).slice(1);
+  // No row shows the question of a statement here: it stands beside it.
+  return [statementRow(key as NoneStatement, "health.relatives.question", answers, dates)];
 }

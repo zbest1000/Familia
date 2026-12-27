@@ -1,6 +1,7 @@
 // What someone changed in the health questions and has not saved, on whatever screen.
 
 import { useAllDrafts } from "@/lib/drafts";
+import { caughtUp, type Draft } from "@/lib/health/form";
 import {
   ANSWERED_BY_RECORDS,
   type AnsweringKind,
@@ -8,8 +9,8 @@ import {
   STATEMENT_OF,
   useHealth,
 } from "@/lib/health/use-health";
+import { useSession } from "@/lib/session";
 
-import type { Draft } from "@/lib/health/form";
 import type { Opened } from "@/lib/health/questions";
 import type { HealthProfile } from "@familia/domain";
 
@@ -30,7 +31,7 @@ export const answersKey = (screen: number) => `health:${screen}`;
  * the page would ask for another, and push towards "none". And what was said about all relatives is not said about the others: once one
  * is listed, or none any more, they are asked again.
  */
-export function withoutSettled(
+function withoutSettled(
   { aboutOthers, ...draft }: Draft,
   { records, all, profile }: { records: Records; all: Records; profile: HealthProfile },
 ): Draft {
@@ -49,6 +50,19 @@ export function withoutSettled(
   );
   if (known && Object.values(rest).includes("yes")) return { ...rest, known };
   return rest.familyHistoryNone === undefined ? rest : { ...rest, aboutOthers: isSome };
+}
+
+/** What they changed, beside what is saved now: see `withoutSettled` and `caughtUp`. */
+export const upToDate = (
+  draft: Draft,
+  health: { records: Records; all: Records; profile: HealthProfile },
+  units: "metric" | "imperial",
+): Draft => caughtUp(withoutSettled(draft, health), health.profile.answers, units);
+
+/** Only a ready account has them, and RequireSession lets no other in here. */
+export function useUnits(): "metric" | "imperial" {
+  const { user } = useSession();
+  return user.accountState === "ready" ? user.preferredUnits : "metric";
 }
 
 /** The form that a key belongs to, if it is one of those inside the screens. */
@@ -73,6 +87,7 @@ function entryOf(key: string): { screen: number; entry: Opened } | null {
 export function useUnsaved(): Unsaved[] {
   const { typed } = useAllDrafts();
   const health = useHealth();
+  const units = useUnits();
   return [...typed]
     .flatMap(([key, value]): Unsaved[] => {
       const [, screen] = /^health:(\d)$/.exec(key) ?? [];
@@ -80,7 +95,7 @@ export function useUnsaved(): Unsaved[] {
         const found = entryOf(key);
         return found ? [{ key, ...found }] : [];
       }
-      const draft = withoutSettled(value as Draft, health);
+      const draft = upToDate(value as Draft, health, units);
       const isEmpty = Object.keys(draft).length === 0;
       return isEmpty ? [] : [{ key, screen: Number(screen), entry: null, draft }];
     })

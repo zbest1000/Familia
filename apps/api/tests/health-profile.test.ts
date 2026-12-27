@@ -113,6 +113,22 @@ describe("a page that was opened before", () => {
     await save({ answers: { smoking: never }, since: { smoking: at } }).expect(409);
   });
 
+  it("does the same for sex at birth, which has no date", async () => {
+    const female = { sexAtBirth: answered("female") };
+    const unknown = { sexAtBirth: { state: "unknown" } };
+    await save({ answers: female, since: { sexAtBirth: null } }).expect(200);
+    await save({ answers: female, since: { sexAtBirth: null } }).expect(200);
+    await save({ answers: unknown, since: { sexAtBirth: null } }).expect(409, {
+      error: "changed_since",
+    });
+    await save({ clear: ["sexAtBirth"], since: { sexAtBirth: "male" } }).expect(409);
+    expect((await read()).answers).toEqual(female);
+    await save({ answers: unknown, since: { sexAtBirth: "female" } }).expect(200);
+    await save({ clear: ["sexAtBirth"], since: { sexAtBirth: "unknown" } }).expect(200);
+    await save({ clear: ["sexAtBirth"], since: { sexAtBirth: "unknown" } }).expect(200);
+    expect((await read()).answers).toEqual({});
+  });
+
   it("wins at most once of several at the same moment", async () => {
     const values = [never, smoked, { state: "unknown" }];
     const sent = await Promise.all(

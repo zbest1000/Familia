@@ -1172,12 +1172,26 @@ const HEALTH_PROBLEMS = [
   /** This form about a relative was saved before, and its entry was deleted since. */
   "draft_used",
   "too_many_entries",
+  /** More years of smoking than of life, or stopped before being born. Nothing was saved. */
+  "impossible",
+  /** Stopped smoking on a day that is still to come. Nothing was saved. */
+  "not_yet",
 ] as const;
 export type HealthProfileProblem = (typeof HEALTH_PROBLEMS)[number];
 
 /** Why the API refused an answer about someone's health. Null for other failures. */
 export async function healthProfileProblem(err: unknown): Promise<HealthProfileProblem | null> {
-  if (!hasStatus(err, 409)) return null;
+  if (hasStatus(err, 400)) {
+    // The only thing in these answers that depends on the day, which a wrong clock can hide.
+    const issues = (await errorBody(err.response))?.issues;
+    const isDate =
+      Array.isArray(issues) &&
+      issues.some(
+        ({ path }: { path?: unknown }) => Array.isArray(path) && path.includes("stopped"),
+      );
+    return isDate ? "not_yet" : null;
+  }
+  if (!hasStatus(err, 409) && !hasStatus(err, 422)) return null;
   const code = await errorCode(err.response);
   return HEALTH_PROBLEMS.find((problem) => problem === code) ?? null;
 }
@@ -1311,6 +1325,7 @@ type ErrorBody = {
   id?: unknown;
   current?: unknown;
   places?: unknown;
+  issues?: unknown;
 };
 
 async function errorBody(response: Response): Promise<ErrorBody | null> {
