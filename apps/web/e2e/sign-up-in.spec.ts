@@ -9,6 +9,7 @@ import {
   control,
   enterCode,
   fillDetails,
+  finishLater,
   signIn,
   signUp,
   test,
@@ -62,6 +63,7 @@ test.describe("signing up", () => {
 
     await fillDetails(page);
     await agree(page);
+    await finishLater(page);
     await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
   });
 

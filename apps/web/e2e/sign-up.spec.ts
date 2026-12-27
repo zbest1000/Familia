@@ -13,6 +13,7 @@ import {
   control,
   enterCode,
   fillDetails,
+  finishLater,
   fromPage,
   settled,
   signIn,
@@ -132,6 +133,7 @@ test("the whole way at 375 px with the keyboard, on three screens", async ({ pag
   await page.keyboard.press("Space");
   await tabTo(page, /^Continue/);
   await page.keyboard.press("Enter");
+  await finishLater(page);
   await expect(heading(page, "Hello, Grace")).toBeVisible();
   expect(screens).toBeLessThanOrEqual(4);
 
@@ -178,6 +180,7 @@ test.describe("the page is loaded again", () => {
     await expect(page.getByLabel("First name")).toHaveValue("");
     await fillDetails(page);
     await agree(page);
+    await finishLater(page);
     await expect(page).toHaveURL(`${WEB}/records/medications`);
     await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   });
@@ -347,6 +350,7 @@ test.describe("another tab", () => {
     // The birth date was not theirs, so it ended nothing.
     await fillDetails(other);
     await agree(other);
+    await finishLater(other);
     await expect(heading(other, "Hello, Ada")).toBeVisible();
   });
 
@@ -405,6 +409,7 @@ test.describe("making the account", () => {
       await route.abort();
     });
     await agree(page);
+    await finishLater(page);
     await expect(heading(page, "Hello, Ada")).toBeVisible(SLOW);
   });
 
@@ -421,6 +426,7 @@ test.describe("making the account", () => {
     await page.unrouteAll();
     await settled(page);
     await button(page, "Continue").click();
+    await finishLater(page);
     await expect(heading(page, "Hello, Ada")).toBeVisible(SLOW);
   });
 
@@ -455,6 +461,7 @@ test.describe("making the account", () => {
     await settled(page);
     await healthData(page).check();
     await button(page, "Continue").click();
+    await finishLater(page);
     await expect(heading(page, "Hello, Ada")).toBeVisible();
     expect(accepted).toEqual([
       { terms: LEGAL.terms.version, health_data: LEGAL.health_data.version },
@@ -754,6 +761,7 @@ test.describe("a double tap", () => {
     await healthData(page).evaluate((box: HTMLInputElement) => box.click());
     await expect(healthData(page)).toBeChecked();
     await button(page, "Continue").evaluate((el: HTMLButtonElement) => el.click());
+    await finishLater(page);
     await expect(heading(page, "Hello, Ada")).toBeVisible();
   });
 });
@@ -775,6 +783,7 @@ test.describe("details that were corrected after going back", () => {
     await expect(terms(page)).toHaveCount(0);
     await button(page, "Continue").click();
     await agree(page);
+    await finishLater(page);
     await expect(heading(page, "Hello, Ada")).toBeVisible();
     expect(await account(email)).toMatchObject({ dateOfBirth: "1985-05-01T00:00:00.000Z" });
   });
@@ -865,6 +874,7 @@ test("nobody can start over while the account is made, or the other way round", 
   await expect(heading(page, "About you")).toBeVisible();
   await expect(startOver).toBeDisabled();
   release();
+  await finishLater(page);
   await expect(heading(page, "Hello, Ada")).toBeVisible();
 });
 
@@ -874,6 +884,7 @@ test("signing up never leads back to signing up", async ({ page }) => {
     await confirmEmail(page, `next-signup-${n}@example.com`);
     await fillDetails(page);
     await agree(page);
+    await finishLater(page);
     await expect(page).toHaveURL(`${WEB}/home`);
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/signin/);

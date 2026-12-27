@@ -120,7 +120,7 @@ export async function agree(page: Page): Promise<void> {
 
 /** On any screen of the health questions, out of them. */
 export async function finishLater(page: Page): Promise<void> {
-  await expect(page).toHaveURL(/\/setup\/health\/\d/);
+  await expect(page).toHaveURL(/\/setup\/health\/\d/, { timeout: 20_000 });
   await settled(page);
   await page.getByRole("button", { name: "Finish later" }).click();
 }

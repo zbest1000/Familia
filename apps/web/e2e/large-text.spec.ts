@@ -17,6 +17,7 @@ import {
   control,
   enterCode,
   fillDetails,
+  finishLater,
   fromPage,
   signIn,
   settled,
@@ -145,6 +146,7 @@ for (const width of [375, 320]) {
     await expect(alert).toHaveCount(2);
     await check("the agreements, with both missing");
     await agree(page);
+    await finishLater(page);
     await expect(page.getByRole("heading", { name: "Hello, Maximiliana" })).toBeVisible();
     await signUpAgain(page, email);
     await check("there is an account already");
@@ -210,6 +212,33 @@ for (const width of [375, 320]) {
       await expect(button("Keep it")).toBeVisible();
       await check(`${kind}: removing it`);
     }
+    // The health questions, with what they open and what can go wrong.
+    await page.goto("/setup/health/1");
+    await settled(page);
+    await page.getByLabel("Pounds").fill("1");
+    await button("Continue").click();
+    await expect(alert).toBeVisible();
+    await check("the basics, with a mistake");
+    await page.goto("/setup/health/6");
+    await settled(page);
+    await page.getByLabel("Yes, now or in the past").check();
+    await page.getByLabel("Name", { exact: true }).fill("Adenocarcinoma".repeat(6));
+    await page.getByLabel("Yes", { exact: true }).check();
+    await check("cancer and genes");
+    await button("Finish later").click();
+    await expect(button("Stay here")).toBeVisible();
+    await check("leaving with something typed");
+    await button("Stay here").click();
+    await button(/^Add "Adeno/).click();
+    await settled(page);
+    await check("a condition from an answer");
+    await page.goto("/setup/health/7");
+    await settled(page);
+    await button("Add someone").click();
+    await settled(page);
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("a relative, with a mistake");
     await page.goto("/checkin");
     await page.getByLabel("Pain").selectOption("7");
     await button("Save check-in").click();
