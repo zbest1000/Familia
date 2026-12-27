@@ -155,7 +155,9 @@ export default function VaultPage() {
       </Text>
 
       <Card className="mt-6">
-        <Heading level={3}>Upload a document</Heading>
+        <Heading level={2} className="!text-xl">
+          Upload a document
+        </Heading>
         <form onSubmit={(e) => void onUpload(e)} className="mt-3 flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <label htmlFor="document-file" className="text-sm font-medium">

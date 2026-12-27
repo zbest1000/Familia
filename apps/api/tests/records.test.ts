@@ -1,12 +1,13 @@
 // Signed-in requests over HTTP, with the restricted database users.
 
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AuditService } from "../src/audit/audit.service";
 import { NOTIFIER_QUEUE_TOKEN, OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
@@ -129,6 +130,85 @@ it.each([
   }
   await as(a, "get", `${path}${most}`).expect(200);
   await as(a, "get", path.replace(/\?.*/, "")).expect(200);
+});
+
+describe("a check-in with the ID of its draft", () => {
+  const post = (user: TestUser, body: object) =>
+    as(user, "post", "/health/check-ins")
+      .send(body)
+      .then(({ status, body: saved }) => ({ status, saved }));
+  const changes = (user: TestUser) =>
+    owner.auditEntry.findMany({
+      where: { actorUserId: user.userId, eventType: { startsWith: "record." } },
+      select: { eventType: true, subjectId: true },
+      orderBy: { createdAt: "asc" },
+    });
+
+  it("is saved once, however often it is sent", async () => {
+    const me = await createUser(db, "repeats@example.com");
+    const draft = { draftId: randomUUID(), pain: 3, symptoms: ["headache"], freeText: "Zebra" };
+    const first = await post(me, draft);
+    expect(first.status).toBe(201);
+    // The first answer was lost. Upper case is the same ID.
+    for (const draftId of [draft.draftId, draft.draftId.toUpperCase()]) {
+      expect(await post(me, { ...draft, draftId })).toEqual(first);
+    }
+    expect(await owner.checkIn.count({ where: { userId: me.userId } })).toBe(1);
+    expect(await changes(me)).toEqual([{ eventType: "record.created", subjectId: first.saved.id }]);
+  });
+
+  it("is saved once when both arrive at the same moment", async () => {
+    const me = await createUser(db, "repeats-at-once@example.com");
+    for (let round = 1; round <= 5; round++) {
+      const draft = { draftId: randomUUID(), pain: 3 };
+      const answers = await Promise.all([1, 2, 3, 4].map(() => post(me, draft)));
+      expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201]);
+      expect(new Set(answers.map(({ saved }) => saved.id)).size).toBe(1);
+      expect(await owner.checkIn.count({ where: { userId: me.userId } })).toBe(round);
+      expect(await changes(me)).toHaveLength(round);
+    }
+  });
+
+  it("has the newest answers when they were changed before it was sent again", async () => {
+    const me = await createUser(db, "repeats-changed@example.com");
+    const draftId = randomUUID();
+    const first = await post(me, { draftId, pain: 3, mental: 5, freeText: "Before" });
+    const second = await post(me, { draftId, pain: 4, freeText: "After" });
+    expect(second.saved).toEqual({ ...first.saved, pain: 4, mental: null, freeText: "After" });
+    const all = await owner.checkIn.findMany({ where: { userId: me.userId } });
+    expect(all).toMatchObject([{ pain: 4, mental: null, freeText: "After" }]);
+    expect((await changes(me)).map((c) => c.eventType)).toEqual([
+      "record.created",
+      "record.updated",
+    ]);
+  });
+
+  it("neither blocks nor shows anything with the ID of someone else", async () => {
+    const [me, other] = [
+      await createUser(db, "repeats-mine@example.com"),
+      await createUser(db, "repeats-other@example.com"),
+    ];
+    const draftId = randomUUID();
+    const theirs = await post(other, { draftId, freeText: "Private" });
+    const mine = await post(me, { draftId, freeText: "Mine" });
+    expect(mine.status).toBe(201);
+    expect(mine.saved.id).not.toBe(theirs.saved.id);
+    expect(JSON.stringify(mine)).not.toContain("Private");
+    const kept = await owner.checkIn.findMany({ where: { draftId }, orderBy: { scoredAt: "asc" } });
+    expect(kept.map((c) => [c.userId, c.freeText])).toEqual([
+      [other.userId, "Private"],
+      [me.userId, "Mine"],
+    ]);
+  });
+
+  it("can be left out, and must be a real ID", async () => {
+    const me = await createUser(db, "repeats-without@example.com");
+    for (let i = 0; i < 2; i++) expect((await post(me, { pain: 3 })).status).toBe(201);
+    expect(await owner.checkIn.count({ where: { userId: me.userId } })).toBe(2);
+    for (const draftId of ["", "1", "x".repeat(36)]) {
+      expect((await post(me, { pain: 3, draftId })).status).toBe(400);
+    }
+  });
 });
 
 it("saves check-ins, wearable samples and a doctor packet", async () => {

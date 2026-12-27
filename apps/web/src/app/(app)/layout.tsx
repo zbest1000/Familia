@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Drafts } from "@/lib/drafts";
 import { familyOn, isFamilyPage } from "@/lib/family";
 import { AppFrame } from "@/lib/navigation";
+import { Saving } from "@/lib/saving";
 import { RequireSession } from "@/lib/session";
 
 import type { ReactNode } from "react";
@@ -15,7 +16,9 @@ export default async function SignedInLayout({ children }: { children: ReactNode
   return (
     <RequireSession familyEnabled={familyOn()}>
       <Drafts>
-        <AppFrame>{children}</AppFrame>
+        <Saving>
+          <AppFrame>{children}</AppFrame>
+        </Saving>
       </Drafts>
     </RequireSession>
   );

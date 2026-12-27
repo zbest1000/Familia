@@ -226,7 +226,9 @@ export default function HealthPage() {
       {/* Medications */}
       <Card className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <Heading level={3}>Medications ({meds.filter(isCurrent).length} active)</Heading>
+          <Heading level={2} className="!text-xl">
+            Medications ({meds.filter(isCurrent).length} active)
+          </Heading>
           <button
             onClick={() => showMedForm(!showAddMed)}
             className="min-h-11 min-w-11 text-sm text-zinc-600 underline"
@@ -317,7 +319,9 @@ export default function HealthPage() {
       {/* Conditions */}
       <Card className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <Heading level={3}>Conditions ({conditions.filter(isCurrent).length} active)</Heading>
+          <Heading level={2} className="!text-xl">
+            Conditions ({conditions.filter(isCurrent).length} active)
+          </Heading>
           <button
             onClick={() => showConditionForm(!showAddCondition)}
             className="min-h-11 min-w-11 text-sm text-zinc-600 underline"

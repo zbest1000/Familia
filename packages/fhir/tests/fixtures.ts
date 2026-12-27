@@ -129,6 +129,7 @@ export const patient: PatientInput = {
   dateOfBirth: "1984-02-29",
   sexAtBirth: "intersex",
   genderIdentity: "non_binary",
+  genderDeclined: false,
   email: "zoe@example.com",
   phone: "+1 555 0100",
   primaryLanguage: "en",

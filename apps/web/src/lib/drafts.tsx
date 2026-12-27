@@ -15,7 +15,7 @@ type Typed = ReadonlyMap<string, unknown>;
 type Store = {
   typed: Typed;
   put: (key: string, value: unknown) => void;
-  drop: (key: string, only?: unknown) => void;
+  drop: (key: string) => void;
 };
 
 const DraftsContext = createContext<Store | null>(null);
@@ -36,9 +36,9 @@ export function Drafts({ children }: { children: ReactNode }) {
     [],
   );
   const drop = useCallback(
-    (key: string, only?: unknown) =>
+    (key: string) =>
       setTyped((all) => {
-        if (!all.has(key) || (only !== undefined && all.get(key) !== only)) return all;
+        if (!all.has(key)) return all;
         const rest = new Map(all);
         rest.delete(key);
         return rest;
@@ -77,7 +77,7 @@ export function Drafts({ children }: { children: ReactNode }) {
  * back to the page. `empty` is the form as it is before they type.
  *
  * The third one forgets the draft: call it once it is saved. It works after the page is
- * gone too, and leaves what was typed since the save began.
+ * gone too. Disable the form meanwhile, with `busy` of useSaving (lib/saving).
  *
  * While a draft differs from `empty`, closing or reloading the tab asks first.
  */
@@ -90,5 +90,5 @@ export function useDraft<T>(key: string, empty: T): [T, (next: T) => void, () =>
     else put(key, next);
   };
   const draft = typed.get(key);
-  return [draft === undefined ? empty : (draft as T), set, () => drop(key, draft)];
+  return [draft === undefined ? empty : (draft as T), set, () => drop(key)];
 }

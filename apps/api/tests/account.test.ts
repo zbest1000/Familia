@@ -251,6 +251,44 @@ describe("changing an account", () => {
     expect(await stored(me)).toMatchObject({ ...none, ownedProfiles: [{ displayName: "Test" }] });
   });
 
+  it("keeps not answered and rather not say apart, for sex at birth and gender", async () => {
+    const me = await person();
+    const about = async () => {
+      const { sexAtBirth, genderIdentity, genderDeclined } = await stored(me);
+      const { body } = await send(me, "get", "/users/me").expect(200);
+      expect(body).toMatchObject({ sexAtBirth, genderIdentity, genderDeclined });
+      return [sexAtBirth, genderIdentity, genderDeclined];
+    };
+    expect(await about()).toEqual([null, null, false]);
+    await change(me, { sexAtBirth: "prefer_not_to_say", genderDeclined: true }).expect(204);
+    expect(await about()).toEqual(["prefer_not_to_say", null, true]);
+    // Text is another answer, and declining takes the text away.
+    await change(me, { genderIdentity: "woman" }).expect(204);
+    expect(await about()).toEqual(["prefer_not_to_say", "woman", false]);
+    await change(me, { genderDeclined: true }).expect(204);
+    expect(await about()).toEqual(["prefer_not_to_say", null, true]);
+    await change(me, { sexAtBirth: null, genderIdentity: null }).expect(204);
+    expect(await about()).toEqual([null, null, true]);
+    await change(me, { genderDeclined: false }).expect(204);
+    expect(await about()).toEqual([null, null, false]);
+  });
+
+  it("does not log which answer was given about gender", async () => {
+    const me = await person();
+    await change(me, { genderDeclined: true }).expect(204);
+    await change(me, { genderIdentity: "woman" }).expect(204);
+    const changed = ["account.details_changed", { fields: ["genderIdentity"] }];
+    expect(await events(me)).toEqual([changed, changed]);
+  });
+
+  it("can't hold a gender and rather not say at once", async () => {
+    const me = await person({ genderIdentity: "woman" });
+    const where = { id: me.userId };
+    await expect(owner.user.update({ where, data: { genderDeclined: true } })).rejects.toThrow(
+      "User_genderDeclined_check",
+    );
+  });
+
   it("lets people move to any country, with the units they have", async () => {
     const me = await person();
     await change(me, { country: "DE" }).expect(204);
@@ -282,6 +320,8 @@ describe("changing an account", () => {
     { preferredUnits: "stones" },
     { sexAtBirth: "x" },
     { genderIdentity: " " },
+    { genderDeclined: null },
+    { genderIdentity: "woman", genderDeclined: true },
     { timezone: "Mars/Olympus" },
     { timezone: "+23:59" },
     { timezone: "-05" },

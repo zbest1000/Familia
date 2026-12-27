@@ -83,7 +83,7 @@ export class AccountService {
         throw new UnprocessableEntityException({ error: "adults_only" });
       }
       const born = dateOfBirth ? { dateOfBirth: new Date(dateOfBirth) } : {};
-      await this.save(tx, user, { ...rest, ...born }, meta);
+      await this.save(tx, user, { ...rest, ...oneGenderAnswer(dto), ...born }, meta);
     });
   }
 
@@ -139,7 +139,9 @@ export class AccountService {
       where: { ownerUserId: user.id, kind: "self" },
       data: { displayName: displayName(now), dateOfBirth: now.dateOfBirth },
     });
-    const fields = changed.map(([field]) => field);
+    // Which of the two it was would say what they answered.
+    const names = changed.map(([field]) => (field === "genderDeclined" ? "genderIdentity" : field));
+    const fields = [...new Set(names)];
     await this.write(tx, "account.details_changed", { fields }, meta);
   }
 
@@ -179,6 +181,12 @@ export class AccountService {
       tx,
     );
   }
+}
+
+/** Each of the two answers about gender takes the other one back. */
+function oneGenderAnswer({ genderIdentity, genderDeclined }: ChangeAccountDto): Partial<Details> {
+  if (genderDeclined) return { genderIdentity: null };
+  return genderIdentity ? { genderDeclined: false } : {};
 }
 
 /** The account, which nothing else changes until the transaction ends. */

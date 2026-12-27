@@ -87,7 +87,9 @@ export default function InboxPage() {
 
       {items.length === 0 ? (
         <Card className="mt-6">
-          <Heading level={3}>{t("en", "inbox.empty")}</Heading>
+          <Heading level={2} className="!text-xl">
+            {t("en", "inbox.empty")}
+          </Heading>
           <Text emphasis="secondary" className="mt-1">
             {t("en", "inbox.emptyIntro")}
           </Text>
