@@ -2,6 +2,7 @@ import { APP_NAME, t } from "@familia/copy";
 import { testersOnly } from "@familia/domain";
 import { headers } from "next/headers";
 
+import { FocusNewPage } from "@/lib/navigation";
 import { requirePagePolicy } from "@/lib/page-policy";
 import { RemoveOldTokens } from "@/lib/session";
 import { Support } from "@/lib/support";
@@ -28,6 +29,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body>
         <RemoveOldTokens />
+        <FocusNewPage />
         <ForTesters only={testersOnly(process.env.TESTERS_ONLY)}>
           <Support address={supportAddress()}>{children}</Support>
         </ForTesters>

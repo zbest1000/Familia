@@ -187,7 +187,13 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   const [signup = ""] = cookies[0]?.split(";") ?? [];
   await send("POST", "/web/auth/signup/complete", 201, {
     headers: { ...FROM_PAGE, Cookie: signup },
-    body: { ...DETAILS, firstName: "Markedfirst", lastName: "Markedlast", dateOfBirth: BORN },
+    body: {
+      ...DETAILS,
+      email,
+      firstName: "Markedfirst",
+      lastName: "Markedlast",
+      dateOfBirth: BORN,
+    },
   });
   const signin = await send("POST", "/auth/signin/start", 200, { body: { email } });
   const signedIn = await send("POST", "/auth/signin/verify", 200, {

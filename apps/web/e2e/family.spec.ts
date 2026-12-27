@@ -65,16 +65,7 @@ const declineFor = (page: Page) => page.getByRole("button", { name: /^Decline: /
 test("home shows family as a part of the app, and empty pages say what to do", async ({ page }) => {
   await signUp(page, "family-home@example.com");
   const links = page.getByRole("navigation").getByRole("link");
-  expect(await links.allTextContents()).toEqual([
-    "Health",
-    "Documents",
-    "Family",
-    "Inbox",
-    "Doctor packet",
-    "Activity log",
-    "Signed-in devices",
-    "Second sign-in step",
-  ]);
+  expect(await links.allTextContents()).toEqual(["Home", "Records", "Add", "Family", "Me"]);
   await expect(page.getByRole("heading", { name: "Family" })).toBeVisible();
   expect(await main(page)).not.toMatch(SHARING);
   await page.getByRole("link", { name: "Open Family" }).click();

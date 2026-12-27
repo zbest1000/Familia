@@ -102,7 +102,7 @@ describe("signing up", () => {
   const complete = (token: string, details: object) =>
     flow
       .signingUp("post", "/web/auth/signup/complete", token)
-      .send({ ...DETAILS, dateOfBirth: "1985-05-01", ...details });
+      .send({ ...DETAILS, email: flow.addressOf(token), dateOfBirth: "1985-05-01", ...details });
   const day = (hoursFromNow: number) =>
     new Date(Date.now() + hoursFromNow * 3_600_000).toISOString().slice(0, 10);
   const long = "x".repeat(TEXT_LIMITS.personName + 1);

@@ -3,16 +3,26 @@
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useSearchParams } from "next/navigation";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 import { api } from "@/lib/api";
 import { FocusedTitle } from "@/lib/focused-title";
 import { LoadFailed } from "@/lib/load-failed";
 import { Progress } from "@/lib/progress";
+import { useRefocus } from "@/lib/refocus";
 import { safeNext, withNext } from "@/lib/safe-next";
 import { whyFailed } from "@/lib/why-failed";
 
-import type { AllDetails } from "@/lib/details-form";
+import type { AllDetails, Details } from "@/lib/details-form";
 
 // Signing up is three pages. The server keeps only which email was confirmed in this
 // browser, for 30 minutes. What the person types about themselves is only in the memory
@@ -25,19 +35,32 @@ export type Ended =
   /** All tabs share one sign-up, and another one confirmed another address. */
   | { why: "replaced"; email: string };
 
-/** `email`: the address that they were typed for. */
-type Typed = { email: string; details: AllDetails };
+type Typed = {
+  /** The address that they were typed for. */
+  email: string;
+  details: Details;
+  /** What Continue accepted. Any edit takes it back, so nobody agrees with older details. */
+  done: AllDetails | null;
+};
+
+/** The email, the details and the agreements. Count only what there is. */
+const STEPS = 3;
 
 type Shared = {
-  steps: number;
   typed: Typed | null;
-  setTyped: (typed: Typed | null) => void;
+  setTyped: Dispatch<SetStateAction<Typed | null>>;
   ended: Ended | null;
   /** Nothing of what was typed stays. */
   end: (ended: Ended) => void;
   /** The page with the agreements was loaded again, so the details are asked again. */
   askedAgain: boolean;
   setAskedAgain: (askedAgain: boolean) => void;
+  /**
+   * One at a time: whoever starts over while the account is being made would leave it, and
+   * be signed in to it, on a computer that may not be theirs.
+   */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   /** Nothing is left of an earlier sign-up. */
   startAfresh: () => void;
 };
@@ -50,10 +73,11 @@ export function useSignUp(): Shared {
   return shared;
 }
 
-export function SignUp({ steps, children }: { steps: number; children: ReactNode }) {
+export function SignUp({ children }: { children: ReactNode }) {
   const [typed, setTyped] = useState<Typed | null>(null);
   const [ended, setEnded] = useState<Ended | null>(null);
   const [askedAgain, setAskedAgain] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const end = useCallback((why: Ended) => {
     setTyped(null);
@@ -67,7 +91,7 @@ export function SignUp({ steps, children }: { steps: number; children: ReactNode
 
   return (
     <SignUpContext
-      value={{ steps, typed, setTyped, ended, end, askedAgain, setAskedAgain, startAfresh }}
+      value={{ typed, setTyped, ended, end, askedAgain, setAskedAgain, busy, setBusy, startAfresh }}
     >
       {children}
     </SignUpContext>
@@ -75,6 +99,10 @@ export function SignUp({ steps, children }: { steps: number; children: ReactNode
 }
 
 export const useNext = () => safeNext(useSearchParams().get("next"));
+
+export const SignUpProgress = ({ step }: { step: number }) => (
+  <Progress stage="progress.account" step={step} of={STEPS} />
+);
 
 /** A page after the code. `children` gets the address that was confirmed. */
 export function AfterCode({
@@ -86,7 +114,7 @@ export function AfterCode({
   step: number;
   children: (email: string) => ReactNode;
 }) {
-  const { steps, ended, end } = useSignUp();
+  const { ended, end } = useSignUp();
   const [email, setEmail] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -104,7 +132,7 @@ export function AfterCode({
   if (ended) return <CannotGoOn ended={ended} />;
   return (
     <main className="mx-auto max-w-md px-4 py-16">
-      <Progress stage="progress.account" step={step} of={steps} />
+      <SignUpProgress step={step} />
       {email ? <FocusedTitle>{title}</FocusedTitle> : <Heading level={1}>{title}</Heading>}
       {failed ? (
         <LoadFailed className="mt-6" message={t("en", "signup.loadFailed")} onRetry={load} />
@@ -125,8 +153,9 @@ export function AfterCode({
 /** Someone may have left their sign-up open for the next person at this browser. */
 function WhoseSignUp({ email }: { email: string }) {
   const next = useNext();
-  const [busy, setBusy] = useState(false);
+  const { busy, setBusy } = useSignUp();
   const [error, setError] = useState<string | null>(null);
+  const { area, refocus } = useRefocus<HTMLDivElement>();
 
   async function onStartOver() {
     setBusy(true);
@@ -138,16 +167,18 @@ function WhoseSignUp({ email }: { email: string }) {
     } catch (err) {
       setError(whyFailed(err, t("en", "signup.startOverFailed")));
       setBusy(false);
+      refocus();
     }
   }
 
   return (
-    <div className="mt-2 text-sm">
+    <div ref={area} className="mt-2 text-sm">
       <Text emphasis="secondary" className="break-words">
         {t("en", "signup.as", { email })}
       </Text>
       <button
         type="button"
+        data-focus
         disabled={busy}
         onClick={() => void onStartOver()}
         className="py-1 underline disabled:opacity-50"

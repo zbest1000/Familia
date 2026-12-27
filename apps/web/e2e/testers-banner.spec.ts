@@ -87,16 +87,20 @@ for (const [width, textSize] of [
 }
 
 test("the server's setting decides, for each request", async ({ page }) => {
+  // Only for requests that say so. The first ones ask whether the server has started, and
+  // it looks at its settings only then: without TESTERS_ONLY it would refuse the drafts.
   const byHeader = `
     import { subscribe } from "node:diagnostics_channel";
     subscribe("http.server.request.start", ({ request }) => {
-      process.env.TESTERS_ONLY = request.headers["x-testers"] ?? "";
+      if (!request.headers["x-testers"]) return;
+      process.env.TESTERS_ONLY = request.headers["x-testers"] === "1" ? "1" : "";
       process.env.FAMILY_ENABLED = request.headers["x-break"] ? "broken" : "1";
     });`;
   const api = createServer((_, res) => res.writeHead(401).end("{}"));
   const web = await startWeb(api, 60, { after: byHeader });
   try {
     const url = `http://localhost:${PORTS.ownWeb}/accept`;
+    await page.setExtraHTTPHeaders({ "x-testers": "off" });
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(banner(page)).toHaveCount(0);

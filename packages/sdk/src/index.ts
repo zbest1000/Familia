@@ -89,6 +89,8 @@ export type SessionSummary = {
 export type Agreements = { terms: string; health_data: string };
 
 export type SignupDetails = {
+  /** The address that the page shows. The API refuses if another one was confirmed since. */
+  email: string;
   firstName: string;
   lastName?: string | undefined;
   dateOfBirth: string; // YYYY-MM-DD
@@ -351,7 +353,8 @@ export class FamiliaClient {
   }
 
   /**
-   * Makes the account and signs in. 409 `text_changed` if a text is newer. After any other
+   * Makes the account and signs in. 409 `text_changed` if a text is newer, and
+   * `signup_replaced` if this browser's sign-up is for another address now. After any other
    * 403, 404 or 409 the sign-up is gone, and the person needs a new code.
    */
   async completeSignup(details: SignupDetails): Promise<{ userId: string }> {
@@ -430,7 +433,7 @@ export class FamiliaClient {
   // ---- Account ----
   /** For the states `needs_details` and `needs_consent`. */
   async setUpAccount(
-    details: Omit<SignupDetails, "firstName" | "lastName"> & {
+    details: Omit<SignupDetails, "email" | "firstName" | "lastName"> & {
       firstName?: string;
       lastName?: string | null;
     },
@@ -903,6 +906,8 @@ const ACCOUNT_PROBLEMS = [
   "country_closed",
   /** The sign-up in this browser has ended, or there never was one. */
   "no_signup",
+  /** The sign-up in this browser is for another address now, and goes on. */
+  "signup_replaced",
   /** In another tab or on another device. */
   "already_set_up",
   /** The proposed family: the other person has just agreed too. */
@@ -910,9 +915,10 @@ const ACCOUNT_PROBLEMS = [
 ] as const;
 export type AccountProblem = (typeof ACCOUNT_PROBLEMS)[number];
 
-/** Why the API refused to make or finish an account. Null for other failures. */
+/** Why the API refused to make, finish or change an account. Null for other failures. */
 export async function accountProblem(err: unknown): Promise<AccountProblem | null> {
-  if (!hasStatus(err, 403) && !hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  if (!hasStatus(err, 403) && !hasStatus(err, 404) && !hasStatus(err, 409) && !hasStatus(err, 422))
+    return null;
   const code = await errorCode(err.response);
   return ACCOUNT_PROBLEMS.find((problem) => problem === code) ?? null;
 }

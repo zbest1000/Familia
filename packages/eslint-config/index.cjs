@@ -37,16 +37,7 @@ module.exports = {
       {
         "newlines-between": "always",
         alphabetize: { order: "asc", caseInsensitive: true },
-        groups: [
-          "builtin",
-          "external",
-          "internal",
-          "parent",
-          "sibling",
-          "index",
-          "object",
-          "type",
-        ],
+        groups: ["builtin", "external", "internal", "parent", "sibling", "index", "object", "type"],
       },
     ],
     "no-console": ["warn", { allow: ["warn", "error"] }],

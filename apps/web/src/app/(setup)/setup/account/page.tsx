@@ -1,17 +1,18 @@
 "use client";
 
-import { currentConsents, t } from "@familia/copy";
+import { t } from "@familia/copy";
 import { accountProblem, type Agreements } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, Suspense, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 
 import { AgreeForm } from "@/lib/agree-form";
 import { agreedBefore } from "@/lib/agreements";
 import { api } from "@/lib/api";
 import { type AllDetails, type Details, DetailsForm, toSend } from "@/lib/details-form";
 import { FocusedTitle } from "@/lib/focused-title";
-import { KINDS } from "@/lib/legal-texts";
+import { isNewer, KINDS, missingFor, newestTexts, type Texts, TEXTS } from "@/lib/legal-texts";
+import { LoadFailed } from "@/lib/load-failed";
 import { Progress } from "@/lib/progress";
 import { safeNext } from "@/lib/safe-next";
 import { useSession } from "@/lib/session";
@@ -38,7 +39,7 @@ function SetUpAccount() {
 /** A new page, which looks at the account again: it is ready now, or closed. */
 const useGoOn = () => {
   const next = safeNext(useSearchParams().get("next"));
-  return () => window.location.replace(next);
+  return useCallback(() => window.location.replace(next), [next]);
 };
 
 function FromBefore() {
@@ -46,28 +47,35 @@ function FromBefore() {
   const goOn = useGoOn();
   const params = useSearchParams();
   const stored = user.dateOfBirth?.slice(0, 10) ?? null;
-  const [start, setStart] = useState<Details>({
+  const [details, setDetails] = useState<Details>({
     firstName: user.firstName,
     lastName: user.lastName ?? "",
     dateOfBirth: stored ?? "",
     country: user.country ?? "",
   });
+  /** What Continue accepted. Any edit takes it back, so nobody agrees with older details. */
   const [done, setDone] = useState<AllDetails | null>(null);
 
   // Only the step is in the address, so that Back leads to the details. What was typed is
   // in memory, and asked again after the page was loaded again.
-  if (!done || params.get("step") !== "privacy") {
+  const isAtPrivacy = params.get("step") === "privacy";
+  if (!done || !isAtPrivacy) {
     return (
       <Step key="details" title={t("en", "details.title")} step={1}>
         <Text emphasis="secondary" className="mt-4">
           {t("en", "details.intro")}
         </Text>
         <DetailsForm
-          start={start}
+          details={details}
           askAbout={stored}
-          onDone={(details) => {
-            setStart(details);
-            setDone(details);
+          onEdit={(some) => {
+            setDetails((before) => ({ ...before, ...some }));
+            setDone(null);
+          }}
+          onDone={(accepted) => {
+            setDone(accepted);
+            // Forward led here already, with details that were changed since.
+            if (isAtPrivacy) return;
             const query = new URLSearchParams(params);
             query.set("step", "privacy");
             window.history.pushState(null, "", `?${query}`);
@@ -107,9 +115,8 @@ function FromBefore() {
 function NewTexts() {
   const { user } = useSession();
   const goOn = useGoOn();
-  const states = currentConsents(user.consents.filter(({ withdrawnAt }) => !withdrawnAt));
-  // eslint-disable-next-line security/detect-object-injection -- one of two names
-  const missing = KINDS.filter((kind) => states[kind] === "missing");
+  const [texts, setTexts] = useState<Texts>(TEXTS);
+  const missing = missingFor(user.consents, texts);
 
   async function accept(versions: Agreements): Promise<boolean> {
     // eslint-disable-next-line security/detect-object-injection -- one of two names
@@ -120,8 +127,54 @@ function NewTexts() {
 
   return (
     <Step title={t("en", "agree.title")}>
-      <AgreeForm kinds={missing} changed={agreedBefore(user.consents)} onAgreed={accept} />
+      {missing.length > 0 ? (
+        <AgreeForm
+          kinds={missing}
+          texts={texts}
+          changed={agreedBefore(user.consents)}
+          onAgreed={accept}
+        />
+      ) : (
+        <NotHereYet onFound={setTexts} />
+      )}
     </Step>
+  );
+}
+
+/**
+ * The API asks for an agreement to a text that this page doesn't know: this page is older
+ * than the text, or the whole website is, as while a new version of everything is installed.
+ */
+function NotHereYet({ onFound }: { onFound: (texts: Texts) => void }) {
+  const { user } = useSession();
+  const goOn = useGoOn();
+  const [failed, setFailed] = useState(false);
+
+  const look = useCallback(async () => {
+    setFailed(false);
+    const [newest, me] = await Promise.all([newestTexts(), api.me().catch(() => null)]);
+    // Agreed in another tab, for example.
+    if (me && me.accountState !== "needs_consent") return goOn();
+    const texts = newest && {
+      // An older server can answer too.
+      terms: isNewer("terms", newest, TEXTS) ? newest.terms : TEXTS.terms,
+      health_data: isNewer("health_data", newest, TEXTS) ? newest.health_data : TEXTS.health_data,
+    };
+    if (texts && missingFor(user.consents, texts).length > 0) onFound(texts);
+    else setFailed(true);
+  }, [goOn, onFound, user]);
+  useEffect(() => void look(), [look]);
+
+  return failed ? (
+    <LoadFailed
+      className="mt-6"
+      message={t("en", "agree.notHereYet")}
+      onRetry={() => void look()}
+    />
+  ) : (
+    <Text emphasis="secondary" className="mt-4">
+      {t("en", "state.loading")}
+    </Text>
   );
 }
 

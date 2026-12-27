@@ -1,4 +1,11 @@
-import { CountryCode, isBirthDate, SexAtBirth, TEXT_LIMITS, User } from "@familia/domain";
+import {
+  CountryCode,
+  EmailAddress,
+  isBirthDate,
+  SexAtBirth,
+  TEXT_LIMITS,
+  User,
+} from "@familia/domain";
 import { z } from "zod";
 
 import { visibleText } from "../common/visible-text";
@@ -26,6 +33,8 @@ const Needed = {
 };
 
 export const CompleteSignupDto = z.object({
+  /** The one that the page shows. Another tab may have confirmed another one meanwhile. */
+  email: EmailAddress,
   firstName: Name,
   lastName: Name.optional(),
   ...Needed,
@@ -33,8 +42,10 @@ export const CompleteSignupDto = z.object({
 export type CompleteSignupDto = z.infer<typeof CompleteSignupDto>;
 
 /** For an account that exists, whose name is known. Null takes the last name out. */
-export const SetUpAccountDto = CompleteSignupDto.partial({ firstName: true }).extend({
+export const SetUpAccountDto = z.object({
+  firstName: Name.optional(),
   lastName: Name.nullable().optional(),
+  ...Needed,
 });
 export type SetUpAccountDto = z.infer<typeof SetUpAccountDto>;
 

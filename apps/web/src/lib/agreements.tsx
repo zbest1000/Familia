@@ -2,10 +2,11 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 
-import { type Kind, KINDS, type Texts, TEXTS } from "@/lib/legal-texts";
+import { isNewer, type Kind, KINDS, newestTexts, type Texts } from "@/lib/legal-texts";
 
 import type { AccountConsent } from "@familia/domain";
 import type { Agreements } from "@familia/sdk";
@@ -18,26 +19,24 @@ const MISSING: Record<Kind, CopyKey> = {
 
 const goTo = (kind: Kind | undefined) => document.getElementById(`agree-${kind}`)?.focus();
 
-/** The newest texts that the server has. Null if there was no answer. */
-async function newestTexts(): Promise<Texts | null> {
-  try {
-    const res = await fetch("/legal/newest", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as Texts) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** The kinds that this person agreed to before, in whatever version. */
 export const agreedBefore = (consents: AccountConsent[]): Kind[] =>
   KINDS.filter((kind) => consents.some((consent) => consent.kind === kind));
 
 /**
  * The boxes for these agreements, and what they say. A box starts empty and belongs to one
- * version of its text: a newer text empties it.
+ * version of its text: a newer text empties it. What is agreed to is the version that the
+ * box shows, or that its link names. Put them in `Settled`.
+ *
+ * `shown`: the texts to begin with. `changedBefore`: those to show in full, because the
+ * person agreed to an older version.
  */
-export function useAgreements(kinds: readonly Kind[], changedBefore: readonly Kind[] = []) {
-  const [texts, setTexts] = useState<Texts>(TEXTS);
+export function useAgreements(
+  kinds: readonly Kind[],
+  shown: Texts,
+  changedBefore: readonly Kind[] = [],
+) {
+  const [texts, setTexts] = useState(shown);
   const [ticked, setTicked] = useState<readonly Kind[]>([]);
   const [changed, setChanged] = useState(changedBefore);
   const [missing, setMissing] = useState<readonly Kind[]>([]);
@@ -57,11 +56,13 @@ export function useAgreements(kinds: readonly Kind[], changedBefore: readonly Ki
   async function showNewer(): Promise<boolean> {
     const newest = await newestTexts();
     if (!newest) return false;
-    // eslint-disable-next-line security/detect-object-injection -- one of two names
-    const newer = kinds.filter((kind) => newest[kind].version !== texts[kind].version);
+    const newer = kinds.filter((kind) => isNewer(kind, newest, texts));
     if (newer.length === 0) return false;
     flushSync(() => {
-      setTexts(newest);
+      setTexts({
+        terms: newer.includes("terms") ? newest.terms : texts.terms,
+        health_data: newer.includes("health_data") ? newest.health_data : texts.health_data,
+      });
       setChanged((some) => [...some, ...newer]);
       setTicked((some) => some.filter((kind) => !newer.includes(kind)));
     });
@@ -73,7 +74,7 @@ export function useAgreements(kinds: readonly Kind[], changedBefore: readonly Ki
     <div className="flex flex-col gap-4">
       {kinds.map((kind) => {
         // eslint-disable-next-line security/detect-object-injection -- one of two names
-        const [{ title, body }, label, needed] = [texts[kind], LABEL[kind], MISSING[kind]];
+        const [{ title, body, version }, label, needed] = [texts[kind], LABEL[kind], MISSING[kind]];
         const isMissing = missing.includes(kind);
         const id = `agree-${kind}`;
         return (
@@ -112,14 +113,14 @@ export function useAgreements(kinds: readonly Kind[], changedBefore: readonly Ki
                 {t("en", needed)}
               </Text>
             ) : null}
-            <a
-              href={`/legal/${kind}`}
+            <Link
+              href={`/legal/${kind}?version=${version}`}
               target="_blank"
               rel="noreferrer"
               className="self-start py-1 text-sm underline"
             >
               {t("en", "agree.read", { title })}
-            </a>
+            </Link>
           </Card>
         );
       })}

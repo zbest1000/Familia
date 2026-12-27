@@ -19,6 +19,7 @@ import {
   fillDetails,
   fromPage,
   signIn,
+  settled,
   signUp,
   signUpOnPages,
   startSetup,
@@ -83,14 +84,15 @@ for (const width of [375, 320]) {
 
 /** Every form and dialog in the source. The test below opens each of them. */
 const FORMS = {
+  "app/(app)/(gated)/family/page.tsx": 1,
   "app/(app)/checkin/page.tsx": 1,
   "app/(app)/health/page.tsx": 2,
   "app/(app)/me/security/page.tsx": 1,
+  "app/(app)/me/profile/page.tsx": 1,
   "app/(app)/packet/page.tsx": 1,
   "app/(app)/vault/page.tsx": 1,
   "app/(auth)/signin/page.tsx": 2,
   "app/(auth)/signup/page.tsx": 2,
-  "app/(gated)/family/page.tsx": 1,
   "lib/account-closed.tsx": 1,
   "lib/agree-form.tsx": 1,
   "lib/details-form.tsx": 1,
@@ -138,6 +140,7 @@ for (const width of [375, 320]) {
     await expect(alert).toBeVisible();
     await check("the details, with a mistake");
     await fillDetails(page, { firstName: "Maximiliana-Alexandra", dateOfBirth: "1985-09-30" });
+    await settled(page);
     await button("Continue").click();
     await expect(alert).toHaveCount(2);
     await check("the agreements, with both missing");
@@ -162,6 +165,7 @@ for (const width of [375, 320]) {
     await button("Continue", before).click();
     await expect(before.getByText("Is 30 September 1985 right?")).toBeVisible();
     await check("is the date right", before);
+    await settled(before);
     await button("Yes, that's right", before).click();
     await expect(before.getByRole("heading", { name: "Your privacy" })).toBeVisible();
     await check("the agreements of an account from before", before);
@@ -174,6 +178,8 @@ for (const width of [375, 320]) {
       await fromPage(before),
     );
     await before.reload();
+    await expect(button("Agree again", before)).toBeVisible();
+    await settled(before);
     await button("Agree again", before).click();
     await expect(before.getByRole("main").getByRole("alert")).toBeVisible();
     await check("withdrawn, with the agreement missing", before);
@@ -212,6 +218,22 @@ for (const width of [375, 320]) {
     await button("Generate PDF").click();
     await expect(alert).toBeVisible();
     await check("the packet, with a mistake");
+    await page.locator("#reason").fill("");
+    await page.goto("/me/profile");
+    await page.getByLabel("Date of birth").fill("2019-03-04");
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("the profile, with a date under 18");
+    await page.getByLabel("Date of birth").fill("");
+    await button("Save").click();
+    await expect(page.getByLabel("Date of birth")).toBeFocused();
+    await check("the profile, with a mistake");
+    await page.getByLabel("Date of birth").fill("1985-09-30");
+    await page.goto("/me/privacy");
+    await settled(page);
+    await button("Withdraw this agreement").click();
+    await expect(button("Keep it")).toBeVisible();
+    await check("the question before withdrawing");
 
     // An old connection, a private note, and an alert.
     const other = await browser.newPage({ baseURL: WEB, viewport: { width, height: 800 } });

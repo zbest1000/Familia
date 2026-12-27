@@ -39,7 +39,8 @@ test.describe.configure({ mode: "serial" });
 
 test("turns the second step on, after confirming by email", async ({ page }, info) => {
   await signUp(page, EMAIL, "Grace");
-  await page.getByRole("link", { name: "Second sign-in step" }).click();
+  await page.getByRole("link", { name: "Me", exact: true }).click();
+  await page.getByRole("link", { name: /^Sign-in security/ }).click();
   await expect(page.getByText("The second step is off.")).toBeVisible();
   await expect(page.getByText("If you lose both the app and the codes")).toBeVisible();
   await look(page, "off", info.outputPath.bind(info));
@@ -145,7 +146,8 @@ test("asks for two codes in a row after many wrong ones", async ({ page }, info)
 test("makes a doctor packet after a code from the app", async ({ page }, info) => {
   await signIn(page, EMAIL);
   await enterSecondStep(page, recoveryCodes[1] ?? "");
-  await page.getByRole("link", { name: "Doctor packet" }).click();
+  await page.getByRole("link", { name: "Records" }).click();
+  await page.getByRole("link", { name: /^Doctor packet/ }).click();
   await control("not-fresh", EMAIL);
   await page.getByRole("button", { name: "Generate PDF" }).click();
   const dialog = page.getByRole("dialog", { name: "Confirm it's you" });

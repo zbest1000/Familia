@@ -48,12 +48,7 @@ export default function AuditPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "audit.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          {t("en", "nav.home")}
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "audit.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", familyEnabled ? "audit.introFamily" : "audit.intro")}
       </Text>
@@ -62,7 +57,7 @@ export default function AuditPage() {
         <button
           aria-pressed={scope === "mine"}
           onClick={() => setScope("mine")}
-          className={`rounded-md px-3 py-1.5 ${
+          className={`min-h-11 rounded-md px-4 py-2 ${
             scope === "mine"
               ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
               : "border border-zinc-300 dark:border-zinc-700"
@@ -73,7 +68,7 @@ export default function AuditPage() {
         <button
           aria-pressed={scope === "by_me"}
           onClick={() => setScope("by_me")}
-          className={`rounded-md px-3 py-1.5 ${
+          className={`min-h-11 rounded-md px-4 py-2 ${
             scope === "by_me"
               ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
               : "border border-zinc-300 dark:border-zinc-700"
@@ -134,7 +129,7 @@ export default function AuditPage() {
             <button
               disabled={busy}
               onClick={() => void load(cursor ?? undefined, scope)}
-              className="mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs disabled:opacity-50 dark:border-zinc-700"
+              className="mt-3 min-h-11 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs disabled:opacity-50 dark:border-zinc-700"
             >
               {t("en", busy ? "state.loading" : "audit.loadMore")}
             </button>

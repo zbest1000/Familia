@@ -53,8 +53,9 @@ function unsureText(unsure: Unsure): CopyKey {
 
 const FEW_CODES = 3;
 const PRIMARY =
-  "rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
-const SECONDARY = "rounded-md border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50";
+  "min-h-11 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const SECONDARY =
+  "min-h-11 rounded-md border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50";
 
 export default function SecurityPage() {
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
@@ -209,12 +210,7 @@ export default function SecurityPage() {
 
   return (
     <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "secondStep.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          {t("en", "nav.home")}
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "secondStep.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "secondStep.intro")}
       </Text>

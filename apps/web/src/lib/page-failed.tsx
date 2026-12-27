@@ -1,6 +1,8 @@
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 
+import { NewPageLink } from "@/lib/new-page-link";
+
 /** Shown in place of a page that broke. The one in Next.js has styles in the page. */
 export function PageFailed() {
   return (
@@ -15,9 +17,9 @@ export function PageFailed() {
         >
           {t("en", "page.tryAgain")}
         </button>
-        <a href="/home" className="mt-4 inline-block text-sm underline">
+        <NewPageLink href="/home" className="mt-4 inline-block text-sm underline">
           {t("en", "page.goHome")}
-        </a>
+        </NewPageLink>
       </Card>
     </main>
   );

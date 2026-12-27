@@ -1,5 +1,6 @@
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 
 import { familyOn } from "@/lib/family";
 
@@ -18,9 +19,9 @@ export default function OldInvitePage() {
         <Text emphasis="secondary">
           {t("en", familyOn() ? "invite.ended" : "share.notAvailable")}
         </Text>
-        <a href="/home" className="mt-4 inline-block text-sm underline">
+        <Link href="/home" className="mt-4 inline-block text-sm underline">
           {t("en", "page.goHome")}
-        </a>
+        </Link>
       </Card>
     </main>
   );

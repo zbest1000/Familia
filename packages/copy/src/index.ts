@@ -38,4 +38,5 @@ export {
   refuseDrafts,
   WAS_MEMBER_NOTE,
   VERSIONS,
+  WITHDRAWING,
 } from "./legal.js";

@@ -64,7 +64,9 @@ const newEmail = () => `new${++people}@example.com`;
 const confirm = (body: object) =>
   flow.send("post", `${PATH}/confirm`, undefined, FROM_PAGE).send(body);
 const complete = (token: string, changes: object = {}) =>
-  flow.signingUp("post", `${PATH}/complete`, token).send({ ...DETAILS, ...changes });
+  flow
+    .signingUp("post", `${PATH}/complete`, token)
+    .send({ ...DETAILS, email: flow.addressOf(token), ...changes });
 const pending = (token: string) => flow.signingUp("get", PATH, token);
 const confirmations = (email: string) =>
   owner.authChallenge.findMany({ where: { email, purpose: "signup_confirmed" } });
@@ -170,7 +172,7 @@ describe("confirming the email", () => {
       const challenge = await flow.signupCode(email);
       expect(challenge.code).toMatch(LONG);
       const token = signupCookie(await confirm(challenge).expect(204));
-      await complete(token, { dateOfBirth: "2020-01-01" }).expect(403);
+      await complete(token, { email, dateOfBirth: "2020-01-01" }).expect(403);
     }
     expect((await flow.signupCode(email)).code).toMatch(LONG);
   });
@@ -316,6 +318,8 @@ describe("completing it", () => {
     const { terms, health_data } = DETAILS.accept;
     for (const wrong of [
       { firstName: " " },
+      { email: undefined },
+      { email: "not an address" },
       { dateOfBirth: undefined },
       { dateOfBirth: "2023-02-29" },
       { country: undefined },
@@ -338,6 +342,28 @@ describe("completing it", () => {
     // A browser can know a time zone that this server does not.
     await complete(token, { timezone: "Mars/Olympus" }).expect(201);
     expect((await owner.user.findUniqueOrThrow({ where: { email } })).timezone).toBeNull();
+  });
+
+  // A page shows one address, and another tab has confirmed another one meanwhile.
+  it("makes nothing for another address than the page shows, and ends nothing", async () => {
+    const [shown, confirmed] = [newEmail(), newEmail()];
+    const token = await flow.confirmEmail(confirmed);
+    for (const details of [
+      {},
+      // Nothing here may be judged, because it is about someone else.
+      { dateOfBirth: "2015-08-09" },
+      { country: "FR" },
+      { accept: { ...DETAILS.accept, terms: "2020-01-01" } },
+    ]) {
+      const res = await complete(token, { email: shown, ...details });
+      expect([res.status, res.body]).toEqual([409, { error: "signup_replaced" }]);
+      expect(cookiesOf(res)).toEqual([]);
+    }
+    expect(await owner.user.count({ where: { email: { in: [shown, confirmed] } } })).toBe(0);
+    expect(await confirmations(confirmed)).toHaveLength(1);
+    await pending(token).expect(200, { email: confirmed });
+    // Written in another way, it is still the same address.
+    await complete(token, { email: ` ${confirmed.toUpperCase()} ` }).expect(201);
   });
 
   // At 03:00 in UTC it is still the 14th in Los Angeles. At 11:00 it is already the 16th
@@ -484,7 +510,7 @@ describe("when someone else is signed in, in the same browser", () => {
     const token = await flow.confirmEmail(newEmail());
     const res = await flow
       .send("post", `${PATH}/complete`, undefined, both(cookie, token))
-      .send(DETAILS)
+      .send({ ...DETAILS, email: flow.addressOf(token) })
       .expect(201);
     expect(res.body.userId).not.toBe(bobId);
     await flow.send("get", "/users/me", { cookie }).expect(401);
@@ -501,7 +527,7 @@ describe("when someone else is signed in, in the same browser", () => {
     const token = await flow.confirmEmail(newEmail());
     await flow
       .send("post", `${PATH}/complete`, undefined, both(cookie, token))
-      .send({ ...DETAILS, country: "FR" })
+      .send({ ...DETAILS, email: flow.addressOf(token), country: "FR" })
       .expect(403);
     await flow.send("get", "/users/me", { cookie }).expect(200);
   });

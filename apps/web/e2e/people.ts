@@ -36,7 +36,8 @@ export const fromPage = (page: Page): Promise<Record<string, string>> =>
     return { "X-Requested-With": "familia", "X-Familia-Person": me.id };
   });
 
-const details = (firstName: string) => ({
+const details = (email: string, firstName: string) => ({
+  email,
   firstName,
   dateOfBirth: "1985-05-01",
   country: "US",
@@ -64,7 +65,7 @@ export async function signUp(page: Page, email: string, firstName = "Ada"): Prom
   };
   const code = (await codeFor(page, email)).replaceAll("-", "");
   await post("web/auth/signup/confirm", { challengeId, code });
-  await post("web/auth/signup/complete", details(firstName));
+  await post("web/auth/signup/complete", details(email, firstName));
   await page.goto("/home");
   await expect(page.getByRole("heading", { name: `Hello, ${firstName}` })).toBeVisible();
 }
@@ -96,8 +97,21 @@ export async function fillDetails(
   await expect(page.getByRole("heading", { name: "Your privacy" })).toBeVisible();
 }
 
+/** Until presses count in the part of a page that needs a deliberate one (lib/settled.tsx). */
+export async function settled(page: Page): Promise<void> {
+  // Its title can be there before, while the rest is still loading.
+  const part = page.locator("[data-settled]");
+  await expect(part).toBeVisible();
+  // The page notices what has moved with its next picture.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await expect(part).toHaveAttribute("data-settled", "true");
+}
+
 /** The two boxes, and on. */
 export async function agree(page: Page): Promise<void> {
+  await settled(page);
   await page.getByLabel("I agree to the terms").check();
   await page.getByLabel(/^I agree that .* keeps my health data/).check();
   await page.getByRole("button", { name: "Continue" }).click();

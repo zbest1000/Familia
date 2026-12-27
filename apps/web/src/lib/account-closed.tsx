@@ -9,6 +9,9 @@ import { useAgreements } from "@/lib/agreements";
 import { api } from "@/lib/api";
 import { MAIN_BUTTON } from "@/lib/buttons";
 import { FocusedTitle } from "@/lib/focused-title";
+import { TEXTS } from "@/lib/legal-texts";
+import { useRefocus } from "@/lib/refocus";
+import { Settled } from "@/lib/settled";
 import { SignOutButton } from "@/lib/sign-out-button";
 import { SupportLink } from "@/lib/support";
 import { whyFailed } from "@/lib/why-failed";
@@ -37,7 +40,8 @@ export function AccountClosed({ user, signOut }: { user: Me; signOut: SignOut })
 const ONLY_HEALTH_DATA = ["health_data"] as const;
 
 function AgreeAgain() {
-  const { agreed, showNewer, boxes } = useAgreements(ONLY_HEALTH_DATA);
+  const { agreed, showNewer, boxes } = useAgreements(ONLY_HEALTH_DATA, TEXTS);
+  const { area, refocus } = useRefocus<HTMLFormElement>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,25 +57,28 @@ function AgreeAgain() {
       window.location.reload();
       return;
     } catch (err) {
-      const changed = (await accountProblem(err)) === "text_changed";
-      if (!changed) setError(whyFailed(err, t("en", "agree.failed")));
-      else if (!(await showNewer())) setError(t("en", "agree.notHereYet"));
+      const isNewer = (await accountProblem(err)) === "text_changed";
+      if (isNewer && (await showNewer())) return setBusy(false);
+      setError(isNewer ? t("en", "agree.notHereYet") : whyFailed(err, t("en", "agree.failed")));
     }
     setBusy(false);
+    refocus();
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} className="mt-6 flex flex-col gap-3">
-      {boxes}
-      <button type="submit" disabled={busy} className={MAIN_BUTTON}>
-        {t("en", "closed.agreeAgain")}
-      </button>
-      {error ? (
-        <Text role="alert" emphasis="error" className="text-sm">
-          {error}
-        </Text>
-      ) : null}
-    </form>
+    <Settled className="mt-6">
+      <form ref={area} onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-3">
+        {boxes}
+        <button type="submit" data-focus disabled={busy} className={MAIN_BUTTON}>
+          {t("en", "closed.agreeAgain")}
+        </button>
+        {error ? (
+          <Text role="alert" emphasis="error" className="text-sm">
+            {error}
+          </Text>
+        ) : null}
+      </form>
+    </Settled>
   );
 }
 

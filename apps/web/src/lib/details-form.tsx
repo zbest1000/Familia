@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
+import { Settled } from "@/lib/settled";
 
 /** As the person typed them. `country` is empty until they choose one. */
 export type Details = {
@@ -21,7 +22,7 @@ export type AllDetails = Details & { country: CountryCode };
 export const NO_DETAILS: Details = { firstName: "", lastName: "", dateOfBirth: "", country: "" };
 
 /** Today where this person is, as YYYY-MM-DD. */
-function today(): string {
+export function today(): string {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
@@ -33,10 +34,10 @@ const inWords = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 /** "4 March 1990", which nobody can read as the third of April. */
-const words = (date: string) => inWords.format(new Date(date));
+export const dateInWords = (date: string) => inWords.format(new Date(date));
 
 /** Every country, by its name. A name that only the code is known of is left as that. */
-function countries(): { code: CountryCode; name: string }[] {
+export function countries(): { code: CountryCode; name: string }[] {
   const names = new Intl.DisplayNames("en", { type: "region" });
   return CountryCode.options
     .map((code) => ({ code, name: names.of(code) ?? code }))
@@ -48,19 +49,23 @@ function countries(): { code: CountryCode; name: string }[] {
  * that follows, in the same way for every age: a wrong year can't be put right later, and
  * nothing here may hint at which age matters.
  *
+ * `onEdit` hears of every change at once, so that the browser's Back and Forward can't bring
+ * back what was corrected. `onDone` gets them when Continue has found nothing wrong.
+ *
  * `askAbout`: the date that is stored, or null if none is. A different one is asked about
  * once more, because a wrong one would close an account that is in use.
  */
 export function DetailsForm({
-  start,
+  details,
   askAbout,
+  onEdit,
   onDone,
 }: {
-  start: Details;
+  details: Details;
   askAbout?: string | null;
+  onEdit: (some: Partial<Details>) => void;
   onDone: (details: AllDetails) => void;
 }) {
-  const [details, setDetails] = useState(start);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [asking, setAsking] = useState<AllDetails | null>(null);
   const question = useRef<HTMLHeadingElement>(null);
@@ -68,7 +73,7 @@ export function DetailsForm({
 
   const { firstName, lastName, dateOfBirth, country } = details;
   const set = (some: Partial<Details>) => {
-    setDetails((before) => ({ ...before, ...some }));
+    onEdit(some);
     setProblem(null);
   };
   const possible = isBirthDate(dateOfBirth, today());
@@ -111,17 +116,19 @@ export function DetailsForm({
 
   if (asking) {
     return (
-      <Card className="mt-6 flex flex-col gap-3">
-        <Heading level={2} ref={question} tabIndex={-1} className="!text-xl outline-none">
-          {t("en", "details.isDateRight", { date: words(dateOfBirth) })}
-        </Heading>
-        <button type="button" onClick={() => onDone(asking)} className={MAIN_BUTTON}>
-          {t("en", "details.dateIsRight")}
-        </button>
-        <button type="button" onClick={onChangeDate} className={SECOND_BUTTON}>
-          {t("en", "details.changeDate")}
-        </button>
-      </Card>
+      <Settled className="mt-6">
+        <Card className="flex flex-col gap-3">
+          <Heading level={2} ref={question} tabIndex={-1} className="!text-xl outline-none">
+            {t("en", "details.isDateRight", { date: dateInWords(asking.dateOfBirth) })}
+          </Heading>
+          <button type="button" onClick={() => onDone(asking)} className={MAIN_BUTTON}>
+            {t("en", "details.dateIsRight")}
+          </button>
+          <button type="button" onClick={onChangeDate} className={SECOND_BUTTON}>
+            {t("en", "details.changeDate")}
+          </button>
+        </Card>
+      </Settled>
     );
   }
 
@@ -166,7 +173,7 @@ export function DetailsForm({
           <Text role="status" className="mt-1 text-sm">
             {possible
               ? t("en", "details.dateAndAge", {
-                  date: words(dateOfBirth),
+                  date: dateInWords(dateOfBirth),
                   age: ageOn(dateOfBirth, today()),
                 })
               : null}
