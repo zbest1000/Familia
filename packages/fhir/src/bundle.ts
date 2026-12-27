@@ -58,13 +58,16 @@ function withoutContradictions(input: BundleInput): HealthAnswers {
   const { noAllergies, noMedications, noConditions, familyHistoryNone, ...others } =
     input.healthProfile?.answers ?? {};
   const has = (records: Parameters<typeof isAgainstNone>[0][] = []) => records.some(isAgainstNone);
-  const hasFamilyHistory = (input.healthProfile?.familyHistory ?? []).length > 0;
+  // "I don't know" stands beside those that they know of: it is about the others.
+  const isFamilyAnswerWrong =
+    familyHistoryNone?.state === "answered" &&
+    (input.healthProfile?.familyHistory ?? []).length > 0;
   return {
     ...others,
     ...(noAllergies && !has(input.allergies) && { noAllergies }),
     ...(noMedications && !has(input.medications) && { noMedications }),
     ...(noConditions && !has(input.conditions) && { noConditions }),
-    ...(familyHistoryNone && !hasFamilyHistory && { familyHistoryNone }),
+    ...(familyHistoryNone && !isFamilyAnswerWrong && { familyHistoryNone }),
   };
 }
 

@@ -22,6 +22,8 @@ import {
   toMeta,
   unknownValue,
 } from "./elements.js";
+import { UNIT_NAMES } from "./strict.js";
+import { tidy } from "./tidy.js";
 
 import type { AnswerInput, Answered, ImportedAnswer } from "./answers.js";
 import type { PatientRef } from "./elements.js";
@@ -153,25 +155,80 @@ function toQuantity(key: MeasuredKey, typed: { value: number; unit: string }): Q
   return { value: typed.value, unit: typed.unit, system: UCUM, code };
 }
 
-export function fromFhirObservation(resource: Observation): ImportedAnswer {
-  assertResourceType(resource, "Observation");
+/** Published names of the codes above, and usual words for them. */
+const CODE_NAMES: Record<MeasuredKey, readonly string[]> = {
+  heightCm: ["body height", "height"],
+  weightKg: ["body weight", "weight"],
+  smoking: ["tobacco smoking status", "tobacco smoking status nhis", "smoking status"],
+};
+const SMOKING_NAMES: Record<Smoking["status"], readonly string[]> = {
+  never: ["never smoked", "never smoked tobacco", "never smoker"],
+  former: ["ex-smoker", "ex smoker", "former smoker", "smoked before, and stopped"],
+  current: [
+    ...["smokes", "smoker", "current smoker", "smokes tobacco daily", "current every day smoker"],
+    ...["occasional tobacco smoker", "current some day smoker", "light tobacco smoker"],
+    ...["heavy tobacco smoker"],
+  ],
+};
+const DETAIL_NAMES: Record<keyof typeof DETAILS, readonly string[]> = {
+  perDay: [],
+  years: ["smoking tobacco use duration"],
+  stopped: ["date quit tobacco smoking"],
+};
+
+/** Which words may stand beside the codes of this answer. */
+function namesFor(key: MeasuredKey, resource: Observation) {
+  const unit = resource.valueQuantity?.code;
+  const status = fromCode(SMOKING_FROM_CODE, codeIn(resource.valueCodeableConcept, SNOMED));
+  const details = (resource.component ?? []).map(({ code, valueQuantity }, i) => {
+    const [detail] =
+      Object.entries(DETAILS).find(
+        ([, { coding }]) => coding && codeIn(code, LOINC) === coding[0]?.code,
+      ) ?? [];
+    return {
+      [`component[${i}].code`]: fromCode(DETAIL_NAMES, detail),
+      [`component[${i}].valueQuantity.unit`]: fromCode(UNIT_NAMES, valueQuantity?.code),
+    };
+  });
+  return {
+    code: toCode(CODE_NAMES, key, "HealthAnswers"),
+    "valueQuantity.unit": fromCode(UNIT_NAMES, unit),
+    valueCodeableConcept: status && toCode(SMOKING_NAMES, status, "smoking.status"),
+    ...Object.assign({}, ...details),
+  } as Record<string, readonly string[] | undefined>;
+}
+
+export function fromFhirObservation(source: Observation): ImportedAnswer {
+  assertResourceType(source, "Observation");
+  const { resource, wrong } = tidy(source);
   const loinc = codeIn(resource.code, LOINC);
   const key = (Object.keys(KINDS) as MeasuredKey[]).find(
     (k) => toCode(KINDS, k, "HealthAnswers").loinc === loinc,
   );
   const value = key && (key === "smoking" ? readSmoking(resource) : readQuantity(key, resource));
-  const said = {
-    answers: key && value ? { [key]: { state: "answered", ...value } } : {},
+  return importAnswer({
+    resource,
+    wrong,
+    // Without a value that we can read, it is still about our question, so a person looks.
+    answers: key && { [key]: { state: "answered", ...value } },
     at: resource.effectiveDateTime,
-  };
-  const imported = importAnswer(resource, said, "effectiveDateTime", (input, ref) => ({
-    ...build(input, ref),
-    // Whom a receiver would call the patient has another name here.
-    performer: isPatient(resource.performer?.[0], resource.subject)
-      ? resource.performer?.slice(0, 1)
-      : undefined,
-  }));
-  return imported;
+    dateField: "effectiveDateTime",
+    rebuild: (input, ref) => ({
+      ...build(input, ref),
+      // Whom a receiver would call the patient has another name here.
+      performer: isPatient(resource.performer?.[0], resource.subject)
+        ? resource.performer?.slice(0, 1)
+        : undefined,
+    }),
+    harmless: {
+      fields: ["category"],
+      names: key ? namesFor(key, resource) : {},
+      // "Smokes daily" is kept as "smokes".
+      isMoreExact: (path, code) =>
+        /^valueCodeableConcept\.coding\[\d+\]\.code$/.test(path) &&
+        fromCode(SMOKING_FROM_CODE, String(code)) !== undefined,
+    },
+  });
 }
 
 function readQuantity(key: MeasuredKey, { valueQuantity }: Observation) {
@@ -187,8 +244,8 @@ function readSmoking({ valueCodeableConcept, component = [] }: Observation) {
   const status = fromCode(SMOKING_FROM_CODE, codeIn(valueCodeableConcept, SNOMED));
   if (!status) return null;
   const find = ({ coding, text }: CodeableConcept) =>
-    component.find(({ code }) =>
-      coding ? codeIn(code, LOINC) === coding[0]?.code : !code.coding && code.text === text,
+    component.find(({ code }: { code?: CodeableConcept }) =>
+      coding ? codeIn(code, LOINC) === coding[0]?.code : !code?.coding && code?.text === text,
     );
   const reason = (c: ObservationComponent | undefined) =>
     fromReasonCode(codeIn(c?.dataAbsentReason, DATA_ABSENT_REASON_CODES));

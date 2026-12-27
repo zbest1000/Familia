@@ -27,6 +27,7 @@ function toWords(text: string): string {
     .replace(/\bn\.?k\.?a\b/g, "no known allergy")
     .replace(/\bn\.?k\.?d\.?a\b/g, "no known drug allergy")
     .replace(/\bn\.?k\.?f\.?a\b/g, "no known food allergy")
+    .replace(/\bn\.?k\.?m\.?a\b/g, "no known medication allergy")
     .replace(/n['’]t\b/g, " not")
     .replace(/\br\/o\b/g, "rule out")
     .replace(/\bh\/o\b/g, "history of")
@@ -182,6 +183,34 @@ export function disagree(one: string, other: string): boolean {
   if (limitsOther(names[0], names[1]) || limitsOther(names[1], names[0])) return true;
   if (namesOpposite(a, b) || namesOpposite(b, a)) return true;
   return hasMarker(dropLimit(a, b)) || hasMarker(dropLimit(b, a));
+}
+
+/**
+ * Whether the words say that there is no allergy, or not one to something: "NKDA", "Allergies:
+ * none", "Not allergic to penicillin". Too long to read counts as that too.
+ */
+export function saysNoAllergy(text: string | undefined): boolean {
+  if (isTooLong(text)) return true;
+  const words = contentOf(toName(text ?? ""));
+  const denies = (word: string) =>
+    [
+      "no",
+      "not",
+      "none",
+      "nil",
+      "never",
+      "deny",
+      "denie",
+      "denied",
+      "denying",
+      "negative",
+    ].includes(word);
+  if (!words.some(denies)) return false;
+  const others = ["known", "reported", "recorded", "nothing"];
+  return (
+    words.some((word) => word.startsWith("allerg")) ||
+    words.every((word) => denies(word) || others.includes(word))
+  );
 }
 
 // "Beyond" is worse than any severity we can keep, so it never agrees.

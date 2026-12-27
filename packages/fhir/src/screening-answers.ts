@@ -13,6 +13,7 @@ import {
   toMeta,
   unknownValue,
 } from "./elements.js";
+import { tidy } from "./tidy.js";
 
 import type { AnswerInput, AnswerTo, ExportedKey, ImportedAnswer } from "./answers.js";
 import type { PatientRef } from "./elements.js";
@@ -40,6 +41,21 @@ const QUESTIONS: Record<ExportedKey, string> = {
   riskGene: "Has a gene that raises the risk of cancer",
   familyHistoryNone: "No parent, sibling or child had breast, ovarian or colorectal cancer",
 };
+/** Without an answer, a question: who ignores the reason must not read that there is nothing. */
+const ASKED: Record<ExportedKey, string> = {
+  organs: "Which of these organs does the person have: cervix, uterus, ovaries, breasts, prostate?",
+  heightCm: "Height?",
+  weightKg: "Weight?",
+  noAllergies: "Known allergies?",
+  noMedications: "Medications?",
+  noConditions: "Health conditions?",
+  smoking: "Smoking?",
+  hadCancer: "Cancer, now or before?",
+  riskGene: "A gene that raises the risk of cancer?",
+  // Some of them may be known, and are then exported beside it.
+  familyHistoryNone:
+    "Breast, ovarian or colorectal cancer of any parent, sibling or child who is not already listed?",
+};
 const WHICH = { hadCancer: "Which kind of cancer", riskGene: "Which gene" };
 
 // Words, because we have not found one list of codes for "has this organ".
@@ -66,7 +82,8 @@ export function toFhirScreeningAnswer<K extends ExportedKey>(
 }
 
 function build({ answers, at }: AnswerInput, ref: PatientRef): QuestionnaireResponse {
-  const [key] = Object.keys(answers) as [ExportedKey];
+  const [[key, { state }]] = Object.entries(answers) as [[ExportedKey, { state: string }]];
+  const text = toCode(state === "answered" ? QUESTIONS : ASKED, key, "HealthAnswers");
   return clean<QuestionnaireResponse>({
     resourceType: "QuestionnaireResponse",
     meta: toMeta(sensitivityOf(key), ref.region, "us-core-questionnaireresponse"),
@@ -75,9 +92,7 @@ function build({ answers, at }: AnswerInput, ref: PatientRef): QuestionnaireResp
     subject: patientReference(ref),
     authored: at ? fromTimestamp(at) : undefined,
     _authored: at ? undefined : unknownValue(),
-    item: [
-      { linkId: key, text: toCode(QUESTIONS, key, "HealthAnswers"), answer: toAnswers(answers) },
-    ],
+    item: [{ linkId: key, text, answer: toAnswers(answers) }],
   });
 }
 
@@ -98,7 +113,8 @@ function toAnswers(answers: AnswerInput["answers"]): QuestionnaireResponseItemAn
     return withWhich("hadCancer", hadCancer.value.had, hadCancer.value.which);
   }
   if (riskGene?.state === "answered") {
-    return withWhich("riskGene", riskGene.value.has, riskGene.value.which);
+    const { has, which } = riskGene.value;
+    return withWhich("riskGene", has, typeof which === "object" ? [which.name] : which);
   }
   if (noMedications ?? noConditions ?? familyHistoryNone) return [{ valueBoolean: true }];
   throw new TypeError("this answer belongs in another resource");
@@ -107,32 +123,40 @@ function toAnswers(answers: AnswerInput["answers"]): QuestionnaireResponseItemAn
 function withWhich(
   key: keyof typeof WHICH,
   valueBoolean: boolean,
-  which: string[] | string | undefined,
+  which: string[] | NoValue | undefined,
 ): QuestionnaireResponseItemAnswer[] {
   if (which === undefined) return [{ valueBoolean }];
   const answer =
-    which === "unknown" || which === "declined"
+    typeof which === "string"
       ? noValue(which)
-      : [which].flat().map((name) => ({ valueString: cleanText(name) }));
+      : which.map((name) => ({ valueString: cleanText(name) }));
   // eslint-disable-next-line security/detect-object-injection -- one of two names
   return [{ valueBoolean, item: [{ linkId: `${key}.which`, text: WHICH[key], answer }] }];
 }
 
-export function fromFhirScreeningAnswer(resource: QuestionnaireResponse): ImportedAnswer {
-  assertResourceType(resource, "QuestionnaireResponse");
+export function fromFhirScreeningAnswer(source: QuestionnaireResponse): ImportedAnswer {
+  assertResourceType(source, "QuestionnaireResponse");
+  const { resource, wrong } = tidy(source);
   // Another form may use the same ids for different questions.
   const item = resource.questionnaire === HEALTH_QUESTIONS ? resource.item?.[0] : undefined;
-  const said = { answers: item ? readItem(item) : {}, at: resource.authored };
-  return importAnswer(resource, said, "authored", build);
+  return importAnswer({
+    resource,
+    wrong,
+    answers: item && readItem(item),
+    at: resource.authored,
+    dateField: "authored",
+    rebuild: build,
+    harmless: { fields: [] },
+  });
 }
 
-function readItem({ linkId, answer = [] }: QuestionnaireResponseItem): object {
-  if (!Object.hasOwn(QUESTIONS, linkId)) return {};
+function readItem({ linkId, answer = [] }: QuestionnaireResponseItem): object | undefined {
+  if (!Object.hasOwn(QUESTIONS, linkId)) return undefined;
   const [first] = answer;
   const state = readReason(first?.extension);
   if (state) return { [linkId]: { state } };
   const value = readValue(linkId as ExportedKey, answer);
-  return value === undefined ? {} : { [linkId]: { state: "answered", value } };
+  return { [linkId]: { state: "answered", value } };
 }
 
 /** Whether the value is one that we take is checked afterwards. */
@@ -147,8 +171,9 @@ function readValue(key: ExportedKey, answer: QuestionnaireResponseItemAnswer[]):
 
   const answers = first?.item?.find((i) => i.linkId === `${key}.which`)?.answer ?? [];
   const names = answers.flatMap((a) => cleanText(a.valueString) ?? []);
+  const [name] = names;
   const which =
     readReason(answers[0]?.extension) ??
-    (names.length === 0 ? undefined : key === "riskGene" ? names[0] : names);
+    (name === undefined ? undefined : key === "riskGene" ? { name } : names);
   return clean({ [key === "hadCancer" ? "had" : "has"]: first?.valueBoolean, which });
 }

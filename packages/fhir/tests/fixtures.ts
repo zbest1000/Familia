@@ -163,7 +163,10 @@ export const EVERY_ANSWER: HealthAnswers[] = [
   { hadCancer: said({ had: true, which: ["Skin", TRICKY_NAME] }) },
   { riskGene: said({ has: false }) },
   { riskGene: said({ has: true }) },
-  { riskGene: said({ has: true, which: "BRCA1" }) },
+  { riskGene: said({ has: true, which: { name: "BRCA1" } }) },
+  // A name that is also our word for a state.
+  ...NoValue.options.map((name) => ({ riskGene: said({ has: true, which: { name } }) })),
+  ...NoValue.options.map((name) => ({ hadCancer: said({ had: true, which: [name] }) })),
   ...NoValue.options.flatMap((which) => [
     { hadCancer: said({ had: true, which }) },
     { riskGene: said({ has: true, which }) },

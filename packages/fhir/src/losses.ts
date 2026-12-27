@@ -265,6 +265,8 @@ function compare(source: unknown, rebuilt: unknown, path: string, kept: Kept): C
   return { losses: [{ path, kind: needsReview ? "needs_review" : "dropped" }], values: 1 };
 }
 
+const MOST_PAIRS = 2500;
+
 // Order carries no meaning here, so items are paired by likeness. Each rebuilt
 // item stands for one source item only, or a repeated item would go unnoticed.
 function compareLists(
@@ -273,6 +275,11 @@ function compareLists(
   path: string,
   kept: Kept,
 ): Comparison[] {
+  // Comparing each with each would take too long, so then the order counts. An item that is
+  // elsewhere is listed as a loss, which asks too often and hides nothing.
+  if (source.length * rebuilt.length > MOST_PAIRS) {
+    return source.map((item, i) => compare(item, rebuilt.at(i), `${path}[${i}]`, kept));
+  }
   const unpaired = source.map((item, i) => compare(item, undefined, `${path}[${i}]`, kept));
   const pairs = unpaired
     .flatMap((alone, i) =>

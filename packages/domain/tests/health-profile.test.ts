@@ -37,8 +37,9 @@ describe("what can be answered", () => {
     ["hadCancer", { had: true, which: "declined" }],
     ["hadCancer", { had: true }],
     ["hadCancer", { had: false }],
-    ["riskGene", { has: true, which: "BRCA1" }],
+    ["riskGene", { has: true, which: { name: "BRCA1" } }],
     ["riskGene", { has: true, which: "unknown" }],
+    ["riskGene", { has: true, which: { name: "unknown" } }], // typed, so it is a name
     ["riskGene", { has: false }],
   ])("%s: %j", (key, value) => {
     const input = { [key]: answered(value) };
@@ -76,9 +77,10 @@ describe("what can be answered", () => {
     ["hadCancer", { had: true, which: ["\u200b"] }],
     ["hadCancer", { had: true, which: ["x".repeat(101)] }],
     ["hadCancer", { had: true, which: Array(21).fill("Skin") }],
-    ["riskGene", { has: false, which: "BRCA1" }],
-    ["riskGene", { has: true, which: "x".repeat(201) }],
+    ["riskGene", { has: false, which: { name: "BRCA1" } }],
+    ["riskGene", { has: true, which: { name: "x".repeat(201) } }],
     ["riskGene", { has: true, name: "BRCA1" }],
+    ["riskGene", { has: true, which: "BRCA1" }], // only a state is a bare word
   ])("not %s: %j", (key, value) => {
     expect(isAccepted({ [key]: answered(value) })).toBe(false);
   });

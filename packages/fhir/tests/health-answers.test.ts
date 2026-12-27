@@ -136,6 +136,16 @@ describe("the resources", () => {
   });
 });
 
+it("asks a question where there is no answer, so that nobody reads a denial", () => {
+  for (const key of KEYS) {
+    for (const state of NoValue.options) {
+      const { item } = exported({ [key]: { state, at } }) as QuestionnaireResponse;
+      expect(item?.[0]?.text).toMatch(/\?$/);
+      expect(item?.[0]?.text).not.toMatch(/\b(no|none)\b/i);
+    }
+  }
+});
+
 describe("reading what others wrote", () => {
   const height = exported({
     heightCm: { state: "answered", value: 180, typed: { value: 180, unit: "cm" }, at },
@@ -290,7 +300,7 @@ describe("a relative's cancer", () => {
       ["ovarian", null],
     ]);
     expect(losses).toEqual([
-      { path: "FamilyMemberHistory.condition[2]", kind: "dropped" },
+      { path: "FamilyMemberHistory.condition[2]", kind: "needs_review" },
       { path: "FamilyMemberHistory.name", kind: "dropped" },
     ]);
   });
@@ -357,6 +367,25 @@ describe("an export", () => {
     expect(all.entry).toHaveLength(5);
   });
 
+  it("keeps an unsure answer about relatives beside one that is known", () => {
+    for (const state of ["unknown", "declined"] as const) {
+      const bundle = toBundle({
+        ...input,
+        healthProfile: {
+          profileId: fx.PATIENT_ID,
+          answers: { familyHistoryNone: { state, at } },
+          familyHistory: [fx.relativeIllness],
+        },
+      });
+      expect(idsOf(bundle)).toEqual([
+        fx.PATIENT_ID,
+        idOf("familyHistoryNone"),
+        fx.relativeIllness.id,
+      ]);
+      expect(JSON.stringify(bundle)).toContain("not already listed");
+    }
+  });
+
   it("keeps a statement beside what is over or was ruled out", () => {
     const bundle = toBundle({
       ...input,
@@ -394,7 +423,7 @@ describe("an export", () => {
   it("makes no condition of an answer about cancer or a gene", () => {
     const given: HealthAnswers = {
       hadCancer: { state: "answered", value: { had: true, which: ["Skin"] }, at },
-      riskGene: { state: "answered", value: { has: true, which: "BRCA1" }, at },
+      riskGene: { state: "answered", value: { has: true, which: { name: "BRCA1" } }, at },
     };
     const bundle = toBundle({
       ...input,

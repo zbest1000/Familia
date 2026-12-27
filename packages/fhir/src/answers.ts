@@ -7,9 +7,11 @@ import { HealthAnswersInput, SENSITIVE_ANSWERS } from "@familia/domain";
 import { toTimestamp } from "./dates.js";
 import { DATA_ABSENT_REASON, DATA_ABSENT_REASON_CODES } from "./elements.js";
 import { REBUILD_REF, findLosses } from "./losses.js";
+import { reviewOthers } from "./strict.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
+import type { Harmless } from "./strict.js";
 import type { AnswerKey, HealthAnswers, NoValue, SensitivityTier } from "@familia/domain";
 import type {
   AllergyIntolerance,
@@ -83,22 +85,37 @@ export function isPatient(who: Reference | undefined, patient: Reference | undef
   return who?.reference !== undefined && who.reference === patient?.reference;
 }
 
+type Reading = {
+  /** From `tidy`. */
+  resource: AnswerResource;
+  wrong: readonly string[];
+  /** What it says, not yet checked. Undefined if it is about none of our questions. */
+  answers: object | undefined;
+  at: string | undefined;
+  dateField: string;
+  rebuild: (input: AnswerInput, ref: PatientRef) => object;
+  /** Besides the dates, and who is involved. */
+  harmless: Harmless;
+};
+
 /**
- * The answer that was read, or none if we could not have it: too high, or in another form.
- * Then a person must look at the original.
+ * The answer that was read, or none if we could not have it: too high, or in another form. A
+ * person must then look at the original, and also if the resource says more than the answer.
  */
-export function importAnswer(
-  resource: AnswerResource,
-  said: { answers: object; at: string | undefined },
-  dateField: string,
-  rebuild: (input: AnswerInput, ref: PatientRef) => object,
-): ImportedAnswer {
+export function importAnswer(reading: Reading): ImportedAnswer {
+  const { resource, wrong, dateField, rebuild, harmless } = reading;
   const type = resource.resourceType;
-  const { success, data } = HealthAnswersInput.safeParse(said.answers);
-  const input: AnswerInput = { answers: success ? data : {}, at: toTimestamp(said.at) };
+  const { success, data } = HealthAnswersInput.safeParse(reading.answers ?? {});
+  const input: AnswerInput = { answers: success ? data : {}, at: toTimestamp(reading.at) };
   const isRead = Object.keys(input.answers).length > 0;
   const losses: MappingLoss[] = findLosses(resource, isRead ? rebuild(input, REBUILD_REF) : {});
-  if (!isRead) losses.push({ path: type, kind: success ? "missing" : "needs_review" });
+  if (isRead) {
+    const fields = [...HARMLESS, ...harmless.fields];
+    reviewOthers(losses, resource, { ...harmless, fields });
+    losses.push(...wrong.map((path) => ({ path, kind: "needs_review" as const })));
+  } else {
+    losses.push({ path: type, kind: reading.answers ? "needs_review" : "missing" });
+  }
   if (!input.at) losses.push({ path: `${type}.${dateField}`, kind: "missing" });
   if ("status" in resource && resource.status === "entered-in-error") {
     losses.push({ path: `${type}.status`, kind: "entered_in_error" });
@@ -106,3 +123,11 @@ export function importAnswer(
   const patient = "patient" in resource ? resource.patient : resource.subject;
   return { ...input, subjectReference: patient?.reference ?? null, losses };
 }
+
+/** When and where it was written down, by whom, and how private it is there. */
+const HARMLESS = [
+  ...["effectiveDateTime", "_effectiveDateTime", "effectivePeriod", "effectiveInstant", "issued"],
+  ...["authored", "_authored", "recordedDate", "_recordedDate", "meta.security"],
+  ...["identifier", "encounter", "basedOn", "partOf"],
+  ...["performer", "asserter", "recorder", "author", "source"],
+];

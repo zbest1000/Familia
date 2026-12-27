@@ -20,7 +20,10 @@ export type Answer<T> =
 const words = (max: number) =>
   z.string().trim().min(1).max(max).refine(canBeSeen, "write something that can be seen");
 
-/** Part of an answer. Left out, it was not answered, as with the questions themselves. */
+/**
+ * Part of an answer. Left out, it was not answered, as with the questions themselves. `T` is
+ * never a bare text, which could be one of the words for giving no value.
+ */
 const detail = <T extends z.ZodType>(value: T) => z.union([value, NoValue]).optional();
 
 // ─── Height and weight ────────────────────────────────────────────────────
@@ -114,7 +117,11 @@ export type HadCancer = z.infer<typeof HadCancer>;
 
 /** A gene that raises the risk of cancer. */
 export const RiskGene = z
-  .strictObject({ has: z.boolean(), which: detail(words(TEXT_LIMITS.geneName)) })
+  .strictObject({
+    has: z.boolean(),
+    /** An object, so that a gene typed as "unknown" is not taken for "I don't know". */
+    which: detail(z.strictObject({ name: words(TEXT_LIMITS.geneName) })),
+  })
   .refine(({ has, which }) => has || which === undefined, "no gene has no name");
 export type RiskGene = z.infer<typeof RiskGene>;
 
@@ -208,7 +215,13 @@ export const NONE_STATEMENTS = {
   noConditions: "condition",
   familyHistoryNone: "family_history",
 } as const satisfies Partial<Record<AnswerKey, string>>;
-export type NoneStatement = keyof typeof NONE_STATEMENTS;
+export const NoneStatement = AnswerKey.extract([
+  "noAllergies",
+  "noMedications",
+  "noConditions",
+  "familyHistoryNone",
+]);
+export type NoneStatement = z.infer<typeof NoneStatement>;
 
 /**
  * Whether "I have none" can't stand beside this record. More than what `isCurrent` lists: a
@@ -279,4 +292,12 @@ export type HealthProfile = {
   /** The screens that were shown, from 1 to HEALTH_SCREENS. */
   seenScreens: number[];
   promptDismissedAt: string | null;
+  /**
+   * Answers that a record ended which did not come from the person, such as an import. They
+   * stay here until the person has seen it, or answers again.
+   */
+  endedAnswers: NoneStatement[];
 };
+
+/** What saving a record returns besides, if it ended an answer. */
+export type EndsAnswers = { endedAnswers?: NoneStatement[] };

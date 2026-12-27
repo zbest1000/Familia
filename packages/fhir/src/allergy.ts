@@ -22,6 +22,7 @@ import {
 } from "./elements.js";
 import { REBUILD_REF, findLosses, reportLoss, reviewWords, textsIn } from "./losses.js";
 import { deniesAllergy } from "./no-known.js";
+import { tidy } from "./tidy.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -168,9 +169,12 @@ function toReactions(input: AllergyInput): AllergyIntoleranceReaction[] {
   return [{ manifestation, severity }];
 }
 
-export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyInput> {
-  assertResourceType(resource, "AllergyIntolerance");
-  const { name: allergen, ...standardCode } = fromCodedConcept(resource.code);
+export function fromFhirAllergy(source: AllergyIntolerance): Imported<AllergyInput> {
+  assertResourceType(source, "AllergyIntolerance");
+  const { resource, wrong } = tidy(source);
+  // "No known allergy" is not an allergy, so it gives no name: see isNoKnownAllergy.
+  const isDenied = deniesAllergy(resource.code);
+  const { name: allergen, ...standardCode } = fromCodedConcept(isDenied ? {} : resource.code);
   const reactions = resource.reaction ?? [];
   const manifestations = reactions.flatMap((r) => r.manifestation ?? []);
   const isAnaphylaxis = (c: CodeableConcept) => codeIn(c, SNOMED) === ANAPHYLAXIS_CODE;
@@ -235,10 +239,8 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
       reportLoss(losses, `${path}.description`, "needs_review");
     }
   });
-  if (deniesAllergy(resource.code)) {
-    // "No known allergy" is not an allergy: see isNoKnownAllergy.
-    reportLoss(losses, "AllergyIntolerance.code", "needs_review");
-  }
+  if (isDenied) reportLoss(losses, "AllergyIntolerance.code", "needs_review");
+  for (const path of wrong) reportLoss(losses, path, "needs_review");
   if (!allergen) losses.push({ path: "AllergyIntolerance.code", kind: "missing" });
   if (!resource.category?.length) {
     losses.push({ path: "AllergyIntolerance.category", kind: "missing" });

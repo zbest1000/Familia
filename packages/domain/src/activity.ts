@@ -124,9 +124,6 @@ const BY_KIND = {
   "record.updated medication": "medicationChanged",
   "record.updated condition": "conditionChanged",
   "record.updated health_profile": "healthAnswersChanged",
-  // Discreet: it doesn't say that this is about relatives.
-  "record.created family_history": "healthAnswersChanged",
-  "record.updated family_history": "healthAnswersChanged",
   "record.soft_deleted medication": "medicationEnded",
   "record.soft_deleted condition": "conditionEnded",
   "security.mfa_changed on": "secondStepOn",

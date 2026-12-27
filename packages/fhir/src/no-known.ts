@@ -3,6 +3,7 @@
 
 import { answerId, importAnswer, isPatient, sensitivityOf } from "./answers.js";
 import { fromTimestamp } from "./dates.js";
+import { saysNoAllergy } from "./doubt.js";
 import {
   SNOMED,
   assertResourceType,
@@ -12,6 +13,7 @@ import {
   toMeta,
   unknownValue,
 } from "./elements.js";
+import { tidy } from "./tidy.js";
 
 import type { AnswerInput, Answered, ImportedAnswer } from "./answers.js";
 import type { PatientRef } from "./elements.js";
@@ -32,14 +34,24 @@ const DENIALS = new Set([
   "716220001", // animals
 ]);
 
-/** Such a code is never the name of an allergy. */
+/** Whether a code or any of the words says so. Then it is not the name of an allergy. */
 export function deniesAllergy(concept: CodeableConcept | undefined): boolean {
-  return (concept?.coding ?? []).some((c) => c.system === SNOMED && DENIALS.has(c.code ?? ""));
+  const coding = concept?.coding ?? [];
+  return (
+    coding.some((c) => c.system === SNOMED && DENIALS.has(c.code ?? "")) ||
+    [concept?.text, ...coding.map((c) => c.display)].some(saysNoAllergy)
+  );
 }
 
+/** Other words for our answer. "No known drug allergies" says less, so it is not one. */
+const NAMES = [
+  ...["no known allergy", "no known allergies", "no known allergies, said by the patient"],
+  ...["nka", "patient has no known allergy"],
+];
+
 /** Read it with `fromFhirNoKnownAllergy` then, and not as an allergy. */
-export function isNoKnownAllergy({ code }: AllergyIntolerance): boolean {
-  return codeIn(code, SNOMED) === NO_KNOWN_ALLERGY;
+export function isNoKnownAllergy(resource: AllergyIntolerance): boolean {
+  return codeIn(tidy(resource).resource.code, SNOMED) === NO_KNOWN_ALLERGY;
 }
 
 export function toFhirNoKnownAllergy(
@@ -71,16 +83,27 @@ function build({ at }: Pick<AnswerInput, "at">, ref: PatientRef): AllergyIntoler
   });
 }
 
-export function fromFhirNoKnownAllergy(resource: AllergyIntolerance): ImportedAnswer {
-  assertResourceType(resource, "AllergyIntolerance");
+export function fromFhirNoKnownAllergy(source: AllergyIntolerance): ImportedAnswer {
+  assertResourceType(source, "AllergyIntolerance");
+  const { resource, wrong } = tidy(source);
   const answers = isNoKnownAllergy(resource)
     ? { noAllergies: { state: "answered", value: true } }
-    : {};
-  const said = { answers, at: resource.recordedDate };
-  const imported = importAnswer(resource, said, "recordedDate", (input, ref) => ({
-    ...build(input, ref),
-    asserter: isPatient(resource.asserter, resource.patient) ? resource.asserter : undefined,
-  }));
+    : undefined;
+  const imported = importAnswer({
+    resource,
+    wrong,
+    answers,
+    at: resource.recordedDate,
+    dateField: "recordedDate",
+    rebuild: (input, ref) => ({
+      ...build(input, ref),
+      asserter: isPatient(resource.asserter, resource.patient) ? resource.asserter : undefined,
+    }),
+    harmless: {
+      fields: [],
+      names: { code: NAMES, clinicalStatus: ["active"], verificationStatus: ["confirmed"] },
+    },
+  });
   if (codeIn(resource.verificationStatus, VERIFICATION) === "entered-in-error") {
     const path = "AllergyIntolerance.verificationStatus";
     imported.losses.push({ path, kind: "entered_in_error" });
