@@ -627,6 +627,22 @@ describe("the file", () => {
     expect(pages[0]).not.toContain("continued");
   });
 
+  it("goes on with a text that is longer than a page, and loses nothing of it", async () => {
+    const user = await person();
+    const notes = Array.from({ length: 3_000 }, (_, i) => `w${i}`).join(" ");
+    await imported(user, "medication", { name: "Testol", notes });
+    await add(user, "condition", { name: "Testitis" });
+    const pages = await pagesOfPdf(await file(user));
+    expect(pages.length).toBeGreaterThan(3);
+    const all = pages.join(" ").match(/\bw\d+\b/g) ?? [];
+    expect(all.join(" ")).toBe(notes);
+    // It begins on a page of its own, and the next one says what it belongs to.
+    expect(pages[1]).toMatch(/^Medications Testol/);
+    expect(pages[2]).toMatch(/w\d+/);
+    expect(pages[2]).toContain("Medications, continued");
+    expect(pages.at(-1)).toContain("Conditions Testitis");
+  });
+
   it("shows an emoji in a note as a word, and refuses other letters it can't show", async () => {
     const user = await person();
     await add(user, "condition", { name: "Testitis", notes: "Better 👍🏽 now" });
