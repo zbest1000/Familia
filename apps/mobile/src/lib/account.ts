@@ -1,0 +1,76 @@
+import { t } from "@familia/copy";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+
+import { onNotReady, whoIsSignedIn } from "./api";
+import { whyFailed } from "./why-failed";
+
+import type { Me } from "@familia/sdk";
+
+export type AccountState = Me["accountState"];
+
+export type AccountView =
+  | { is: "loading" }
+  /** We couldn't ask, and don't know the state. `why` is for the person. */
+  | { is: "failed"; why: string }
+  | { is: "known"; state: AccountState };
+
+/**
+ * Whether the account of the person who is signed in can be used. It asks at the start,
+ * when the app comes back to the front, and when `check` is called. The answer that was
+ * there stays until there is a new one.
+ *
+ * When the API refuses a request because the account is not ready any more, nothing is
+ * known until it has been asked again. Whoever shows health data only for a state that is
+ * known to be ready then shows none.
+ *
+ * `check` says why the account can't be used yet, or null if it can.
+ */
+export function useAccount(): { view: AccountView; check: () => Promise<string | null> } {
+  const [view, setView] = useState<AccountView>({ is: "loading" });
+
+  // The questions, by number. Answers can overtake each other: one that is older than what
+  // is known already changes nothing.
+  const asked = useRef(0);
+  const known = useRef(0);
+
+  const check = useCallback(async () => {
+    const mine = ++asked.current;
+    try {
+      const me = await whoIsSignedIn();
+      // Without anyone, the sign-in screen is there by now.
+      if (!me || mine <= known.current) return null;
+      known.current = mine;
+      setView({ is: "known", state: me.accountState });
+      return me.accountState === "ready" ? null : t("en", "phone.stillNotReady");
+    } catch (err) {
+      // A newer question may tell yet.
+      if (mine !== asked.current || mine <= known.current) return null;
+      const why = whyFailed(err, t("en", "phone.checkFailed"));
+      setView((before) => (before.is === "known" ? before : { is: "failed", why }));
+      return why;
+    }
+  }, []);
+
+  useEffect(() => {
+    const forgetQuestions = () => {
+      known.current = asked.current;
+    };
+    const stopNotReady = onNotReady(() => {
+      forgetQuestions();
+      setView({ is: "loading" });
+      void check();
+    });
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") void check();
+    });
+    void check();
+    return () => {
+      stopNotReady();
+      front.remove();
+      forgetQuestions();
+    };
+  }, [check]);
+
+  return { view, check };
+}

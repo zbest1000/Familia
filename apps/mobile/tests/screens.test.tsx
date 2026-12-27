@@ -6,7 +6,6 @@ import { useFamilyEnabled } from "../src/lib/family-enabled";
 import { CheckInScreen } from "../src/screens/CheckInScreen";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
-import { SignUpScreen } from "../src/screens/SignUpScreen";
 
 import type { ReactElement, ReactNode } from "react";
 
@@ -259,10 +258,4 @@ describe("the check-in", () => {
     await press("Save check-in");
     expect(answers()).toEqual({ pain: 3, symptoms: [] });
   });
-});
-
-it("signing up promises the same as the website", async () => {
-  await show(<SignUpScreen onSwitchToSignIn={() => {}} />);
-  expect(words()).toContain("We will never sell your data");
-  expect(words()).not.toMatch(/encrypt|export|delete/i);
 });

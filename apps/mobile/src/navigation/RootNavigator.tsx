@@ -3,8 +3,10 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
+import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
 import { useFamilyEnabled } from "../lib/family-enabled";
+import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
 import { FamilyScreen } from "../screens/FamilyScreen";
 import { HealthScreen } from "../screens/HealthScreen";
 import { HomeScreen } from "../screens/HomeScreen";
@@ -41,6 +43,33 @@ function MainTabs() {
   );
 }
 
+/**
+ * The tabs, for an account that is ready. Anything else takes their place, so that nothing
+ * of them stays on the screen or in memory.
+ */
+function SignedIn() {
+  const { view, check } = useAccount();
+  if (view.is === "loading") return <Loading />;
+  if (view.is === "failed") return <AccountUnknownScreen why={view.why} check={check} />;
+  if (view.state === "ready") return <MainTabs />;
+  return <AccountNotReadyScreen state={view.state} check={check} />;
+}
+
+function Loading() {
+  return (
+    <View
+      style={{
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center",
+        backgroundColor: color.light.surface0,
+      }}
+    >
+      <ActivityIndicator />
+    </View>
+  );
+}
+
 export function RootNavigator() {
   const [hydrated, setHydrated] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -55,20 +84,6 @@ export function RootNavigator() {
     return () => unsub();
   }, []);
 
-  if (!hydrated) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: color.light.surface0,
-        }}
-      >
-        <ActivityIndicator />
-      </View>
-    );
-  }
-
-  return signedIn ? <MainTabs /> : <AuthStack />;
+  if (!hydrated) return <Loading />;
+  return signedIn ? <SignedIn /> : <AuthStack />;
 }

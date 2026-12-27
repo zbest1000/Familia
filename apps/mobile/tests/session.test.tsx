@@ -54,7 +54,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function answer(reply: (path: string, token: string | null) => Response): void {
+type Reply = (path: string, token: string | null) => Response | Promise<Response>;
+function answer(reply: Reply): void {
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
     const token = request.headers.get("Authorization");
@@ -126,6 +127,60 @@ describe("signing out", () => {
   });
 });
 
+describe("asking who is signed in", () => {
+  const renewed = { accessToken: "new", refreshToken: "refresh-2", accessTtlSeconds: 900 };
+  const tooOld = (path: string, token: string | null) => {
+    if (path === "/auth/refresh") return json(200, renewed);
+    return token === "Bearer new" ? json(200, { accountState: "ready" }) : json(401);
+  };
+  const renewals = () => got.filter((request) => request.includes("/auth/refresh"));
+
+  it("renews a token that is too old, once, and keeps the new ones", async () => {
+    answer(tooOld);
+    await session.bootstrapSession();
+    const answers = await Promise.all([session.whoIsSignedIn(), session.whoIsSignedIn()]);
+    expect(answers).toEqual([{ accountState: "ready" }, { accountState: "ready" }]);
+    expect(renewals()).toHaveLength(1);
+    expect(store.kept.get("familia.accessToken")).toBe("new");
+    expect(store.kept.get("familia.refreshToken")).toBe("refresh-2");
+    expect(store.kept.get("familia.userId")).toBe("ada");
+  });
+
+  it("signs out here when the session has ended, and not when the API can't be reached", async () => {
+    await session.bootstrapSession();
+    answer((path) => (path === "/auth/refresh" ? json(429) : json(401)));
+    await expect(session.whoIsSignedIn()).rejects.toThrow();
+    expect(session.getAccessToken()).toBe("old");
+    answer(() => json(401));
+    expect(await session.whoIsSignedIn()).toBeNull();
+    expect(session.getAccessToken()).toBeNull();
+  });
+
+  it("ends the renewed session when they sign out meanwhile", async () => {
+    let renew = () => {};
+    const renewing = new Promise<void>((resolve) => (renew = resolve));
+    answer(async (path, token) => {
+      if (path === "/auth/refresh") await renewing;
+      return path === "/auth/signout" && token === "Bearer new"
+        ? new Response(null, { status: 204 })
+        : tooOld(path, token);
+    });
+    await session.bootstrapSession();
+    const asking = session.whoIsSignedIn();
+    await vi.waitFor(() => expect(renewals()).toHaveLength(1));
+    const signingOut = session.signOut();
+    // Time enough to send something with the old token.
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    renew();
+    expect(await signingOut).toBe(true);
+    await asking.catch(() => undefined);
+    expect(renewals()).toHaveLength(1);
+    expect(got).toContain("DELETE /auth/signout Bearer new");
+    expect(session.getAccessToken()).toBeNull();
+    expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
+  });
+});
+
 describe("starting", () => {
   const start = async () => {
     const { RootNavigator } = await import("../src/navigation/RootNavigator");
@@ -136,6 +191,7 @@ describe("starting", () => {
   };
 
   it("shows the tabs to someone who is signed in", async () => {
+    answer(() => json(200, { accountState: "ready" }));
     expect(await start()).toContain('"Tabs"');
   });
 

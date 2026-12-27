@@ -8,5 +8,5 @@ export default defineConfig({
     // The real one needs a phone, or Metro to compile it.
     alias: { "react-native": fileURLToPath(new URL("./tests/react-native.ts", import.meta.url)) },
   },
-  test: { include: ["tests/**/*.test.tsx"] },
+  test: { include: ["tests/**/*.test.{tsx,mjs}"] },
 });

@@ -98,14 +98,17 @@ so an OTA update only lands on builds with the same `version` — bumping
 
 ```bash
 # Push an OTA to production-channel installs
+EXPO_PUBLIC_ENV=production \
 EXPO_PUBLIC_API_BASE_URL=https://api.familia.example.com \
+EXPO_PUBLIC_WEB_BASE_URL=https://app.familia.example.com \
+EXPO_PUBLIC_SUPPORT_EMAIL=... \
   eas update --channel production --environment production \
   --message "Fix typo in onboarding copy"
 ```
 
-`eas update` does not read the `env` values in `eas.json`. Without the address
-in front, the update would send people's apps to `http://localhost:3000`. If the
-EAS environment also has a variable with this name, that one wins.
+`eas update` does not read the `env` values in `eas.json`. Without the addresses
+in front, the update would send people's apps to `localhost`. If the EAS
+environment also has a variable with one of these names, that one wins.
 
 **Not tested yet.** `expo-updates` is not installed, so no build can receive an
 update until it is.
@@ -118,6 +121,10 @@ default in `app.json:extra.apiBaseUrl`. So:
 - `development` → `http://localhost:3000` (your laptop)
 - `preview` → `https://api-staging.familia.example.com`
 - `production` → `https://api.familia.example.com`
+
+`EXPO_PUBLIC_WEB_BASE_URL` is the address of the website in the same way.
+`EXPO_PUBLIC_SUPPORT_EMAIL` is where people write for help. Preview and production
+builds fail until `eas.json` has a real address there.
 
 Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
 (deploy/k8s/60-ingress.yaml) terminates.
