@@ -156,7 +156,8 @@ function marksOf<K extends RecordKind>(kind: K, record: Records[K]): string[] {
   const { source, status, changedByUser } = record;
   const verificationStatus = "verificationStatus" in record ? record.verificationStatus : undefined;
   const known = SOURCES.find((one) => one === source);
-  const isStatusShown = !["active", "finished", "unknown", "not_done"].includes(status);
+  // Each other one is said here too: where the person chooses, no heading says it.
+  const isStatusShown = !["active", "finished", "unknown"].includes(status);
   // Only the vaccines that were given are "completed" by being in their list.
   const isGiven = kind === "immunization" && status === "completed";
   const marks = recordMarks({ source, status, verificationStatus });

@@ -647,6 +647,36 @@ describe("sensitive items", () => {
     expect((await choices(other)).items).toEqual([]);
   });
 
+  it("say in the list what only a heading of the summary would say", async () => {
+    const user = await person();
+    const states = [
+      ["allergy", ["active", "inactive", "resolved", "unknown"]],
+      ["medication", ["active", "paused", "completed", "stopped", "unknown"]],
+      ["condition", ["active", "inactive", "resolved", "in_remission", "unknown"]],
+      ["immunization", ["completed", "not_done", "unknown"]],
+      [
+        "encounter",
+        [
+          ...["planned", "arrived", "triaged", "in_progress", "on_leave", "finished"],
+          ...["cancelled", "unknown"],
+        ],
+      ],
+    ] as const;
+    for (const [kind, all] of states) {
+      for (const status of all) await imported(user, kind, { status, sensitivity: "sensitive" });
+    }
+    const { items } = await choices(user);
+    for (const [kind, all] of states) {
+      const texts = items.filter((one) => one.kind === kind).map((one) => one.details.join(" · "));
+      expect([kind, new Set(texts).size]).toEqual([kind, all.length]);
+    }
+    const notGiven = "Date: not recorded · from another health system · not given";
+    expect(items.map(({ details }) => details.join(" · "))).toContain(notGiven);
+    expect(await read(user, { includeSensitive: await chosen(user) })).toMatch(
+      /Vaccines not given Original Date: not recorded from another health system · not given/,
+    );
+  });
+
   it("are printed one by one", async () => {
     const user = await secretive();
     let text = await read(user, { includeSensitive: await chosen(user, (n) => /allergy/.test(n)) });
