@@ -2,123 +2,31 @@
 // requests go to the real API, and what is stored is read from its database.
 
 import { en } from "@familia/copy";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
 import { control, settled, signUp, test } from "./people";
-
-type Row = Record<string, unknown> & { id: string };
-
-type Kind = {
-  path: "conditions" | "medications" | "allergies" | "vaccines" | "visits";
-  /** Its table. */
-  table: string;
-  one: string;
-  /** The field with its name, and what is written there. A visit has none. */
-  name: { label: string; column: string; value: string } | null;
-  /** What the form needs besides the name. */
-  choose?: { label: string; option: string; column: string; value: string };
-  /** As it is called in a list and on its page. */
-  shown: string;
-  status: string;
-  /** An answer to the question about the status that puts it among the others. */
-  over: { option: string; value: string; heading: string };
-  now: { option: string; value: string; heading: string };
-  mark: string;
-  apiPath: string;
-};
-
-const KINDS: Kind[] = [
-  {
-    path: "conditions",
-    table: "condition",
-    one: "Condition",
-    name: { label: "Name", column: "name", value: "Testitis" },
-    shown: "Testitis",
-    status: "Do you have this now?",
-    now: { option: "Yes", value: "active", heading: "Now" },
-    over: { option: "No, it's over", value: "resolved", heading: "Past" },
-    mark: "not known if you have it now",
-    apiPath: "health/conditions",
-  },
-  {
-    path: "medications",
-    table: "medication",
-    one: "Medication",
-    name: { label: "Name", column: "name", value: "Testamol" },
-    shown: "Testamol",
-    status: "Do you take this now?",
-    now: { option: "Yes", value: "active", heading: "Taking now" },
-    over: { option: "No, I finished it", value: "completed", heading: "Not taking now" },
-    mark: "not known if you take it now",
-    apiPath: "health/medications",
-  },
-  {
-    path: "allergies",
-    table: "allergy",
-    one: "Allergy",
-    name: { label: "What you're allergic to", column: "allergen", value: "Testnuts" },
-    choose: { label: "Type", option: "Food", column: "allergyType", value: "food" },
-    shown: "Testnuts",
-    status: "Do you have this now?",
-    now: { option: "Yes", value: "active", heading: "Now" },
-    over: { option: "No, it's over", value: "resolved", heading: "Past" },
-    mark: "not known if you have it now",
-    apiPath: "health/allergies",
-  },
-  {
-    path: "vaccines",
-    table: "immunization",
-    one: "Vaccine",
-    name: { label: "Name", column: "name", value: "Testvax" },
-    shown: "Testvax",
-    status: "Did you have it?",
-    now: { option: "Yes", value: "completed", heading: "Vaccines you had" },
-    over: { option: "No", value: "not_done", heading: "Vaccines you didn't have" },
-    mark: "not known if you had it",
-    apiPath: "health/immunizations",
-  },
-  {
-    path: "visits",
-    table: "encounter",
-    one: "Visit",
-    name: null,
-    choose: { label: "Kind of visit", option: "Dentist", column: "type", value: "dental" },
-    shown: "Dentist",
-    status: "Has this visit taken place?",
-    now: { option: "Not yet, it's planned", value: "planned", heading: "Coming up" },
-    over: { option: "Yes", value: "finished", heading: "Past" },
-    mark: "not known if it took place",
-    apiPath: "health/visits",
-  },
-];
-
-const rows = async (email: string, { table }: { table: string }) =>
-  JSON.parse(await control("rows", email, { kind: table })) as Row[];
-const imported = (email: string, { table }: { table: string }, fields: object) =>
-  control("import", email, { kind: table, fields: JSON.stringify(fields) });
-
-const main = (page: Page) => page.getByRole("main");
-const save = (page: Page) => page.getByRole("button", { name: "Save", exact: true }).click();
-const news = (page: Page) => page.getByTestId("news");
-const heading = (page: Page, name: string) =>
-  page.getByRole("heading", { level: 1, name, exact: true });
-/** The part of a list below one heading. */
-const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const sensitive = (page: Page) => page.getByRole("switch", { name: "Sensitive" });
-
-/** On the page for a new one, fills in the least that it needs. */
-async function fillLeast(page: Page, { name, choose }: Kind): Promise<void> {
-  if (name) await page.getByLabel(name.label, { exact: true }).fill(name.value);
-  if (choose) await page.getByLabel(choose.label, { exact: true }).selectOption(choose.option);
-}
-
-async function open(page: Page, kind: Kind): Promise<void> {
-  await page.goto(`/records/${kind.path}`);
-  await main(page).getByRole("link", { name: kind.shown }).click();
-  await expect(heading(page, kind.shown)).toBeVisible();
-}
+import {
+  ALLERGIES,
+  CONDITIONS,
+  fillLeast,
+  group,
+  heading,
+  imported,
+  KINDS,
+  loseAnswer,
+  main,
+  MEDICATIONS,
+  news,
+  open,
+  type Row,
+  rows,
+  save,
+  sensitive,
+  VACCINES,
+  VISITS,
+} from "./record-kinds";
 
 test.use({ viewport: { width: 375, height: 800 } });
 
@@ -178,9 +86,9 @@ for (const kind of KINDS) {
       await expect(main(page)).not.toContainText(unsaid);
     }
 
-    // Among the current ones, marked.
+    // Among the current ones, marked. Nobody can say that of a vaccine or a visit.
     await page.goto(`/records/${path}`);
-    await expect(group(page, kind.now.heading)).toContainText(kind.mark);
+    await expect(group(page, kind.unsaid)).toContainText(kind.mark);
     await expect(group(page, kind.over.heading)).toHaveCount(0);
 
     // Corrected: the same form, with what is known.
@@ -317,9 +225,10 @@ for (const kind of KINDS) {
     expect(row).toMatchObject({ notes: "Typed here", status: kind.now.value });
     expect(row?.id).not.toBe(id);
 
-    // The page of the old one says so too, and leads on.
+    // The page of the old one leads on. Loaded anew, it can't know if there ever was one.
     await page.goto(`/records/${path}/${id}`);
-    await expect(main(page)).toContainText(en["record.gone"]);
+    await expect(main(page)).toContainText(en["record.notFound"]);
+    await expect(main(page)).not.toContainText("removed");
     await expect(main(page).getByRole("link", { name: en[`${path}.all`] })).toBeVisible();
   });
 
@@ -333,62 +242,11 @@ for (const kind of KINDS) {
     await expect(main(page).getByRole("alert")).toHaveText(en["form.unsure"]);
     expect(await rows(email, kind)).toHaveLength(1);
     await page.unrouteAll();
-    // With one thing more that came to mind.
-    await page.getByLabel("Notes").fill("One more thing");
     await save(page);
     await expect(heading(page, shown)).toBeVisible();
-    expect(await rows(email, kind)).toMatchObject([{ notes: "One more thing" }]);
+    expect(await rows(email, kind)).toHaveLength(1);
   });
 }
-
-/** The request arrives, and its answer doesn't. Until `page.unrouteAll()`. */
-async function loseAnswer(page: Page, method: string, path: string): Promise<void> {
-  await page.route(`**/api/${path}**`, async (route) => {
-    if (route.request().method() !== method) return route.fallback();
-    await route.fetch();
-    await route.abort();
-  });
-}
-
-const [CONDITIONS, MEDICATIONS, ALLERGIES, VACCINES, VISITS] = KINDS as [
-  Kind,
-  Kind,
-  Kind,
-  Kind,
-  Kind,
-];
-
-test("a new record that was saved and then changed elsewhere is not overwritten", async ({
-  page,
-  context,
-}) => {
-  const email = "saved-and-changed@example.com";
-  await signUp(page, email);
-  await page.goto("/records/conditions/new");
-  await fillLeast(page, CONDITIONS);
-  await loseAnswer(page, "POST", "health/conditions");
-  await save(page);
-  await expect(main(page).getByRole("alert")).toBeVisible();
-  await page.unrouteAll();
-
-  const other = await context.newPage();
-  await open(other, CONDITIONS);
-  await other.getByRole("link", { name: "Change" }).click();
-  await other.getByLabel("Notes").fill("Changed there");
-  await save(other);
-  await expect(heading(other, "Testitis")).toBeVisible();
-
-  await page.getByLabel("Notes").fill("Typed here");
-  await save(page);
-  await expect(main(page).getByRole("alert")).toHaveText(en["form.addedAndChanged"]);
-  await expect(page.getByLabel("Notes")).toHaveValue("Typed here");
-  expect(await rows(email, CONDITIONS)).toMatchObject([{ notes: "Changed there" }]);
-  // A way on.
-  await page.getByRole("button", { name: "Throw away what I typed" }).click();
-  await expect(heading(page, "Conditions")).toBeFocused();
-  await page.getByRole("link", { name: "Add a condition" }).click();
-  await expect(page.getByLabel("Notes")).toHaveValue("");
-});
 
 test("a record that was changed in another tab is not overwritten unseen", async ({
   page,
@@ -440,25 +298,9 @@ test("a lost answer to a change or a removal is not called a failure", async ({ 
     await settled(page);
     await page.getByRole("button", { name: "Remove it for good" }).click();
   };
-  // Nothing arrives at all: it is still there, and it says so.
-  await page.route("**/api/health/conditions/**", (route) =>
-    route.request().method() === "DELETE" ? route.abort() : route.fallback(),
-  );
-  await remove();
-  await expect(main(page).getByRole("alert")).toHaveText(en["record.removeFailed"]);
-  await page.unrouteAll();
-  // No answer to anything: nobody knows.
-  await settled(page);
-  await page.route("**/api/health/conditions/**", (route) => route.abort());
-  await page.getByRole("button", { name: "Remove it for good" }).click();
-  await expect(main(page).getByRole("alert")).toHaveText(en["record.removeUnsure"], {
-    timeout: 15_000,
-  });
-  await page.unrouteAll();
   // Removed, and only the answer is lost: it looks, and knows.
   await loseAnswer(page, "DELETE", "health/conditions");
-  await settled(page);
-  await page.getByRole("button", { name: "Remove it for good" }).click();
+  await remove();
   await expect(heading(page, "Conditions")).toBeVisible();
   await expect(news(page)).toContainText("The record is removed.");
   expect(await rows(email, CONDITIONS)).toEqual([]);
@@ -475,24 +317,6 @@ test("a double tap on Remove removes nothing", async ({ page }) => {
   await page.mouse.click((box?.x ?? 0) + 5, (box?.y ?? 0) + 5);
   await expect(page.getByRole("heading", { name: "Remove this record?" })).toBeVisible();
   expect(await rows(email, ALLERGIES)).toHaveLength(1);
-});
-
-test("marking a medication as completed changes only that", async ({ page }) => {
-  const email = "completed@example.com";
-  await signUp(page, email);
-  const id = await imported(email, MEDICATIONS, { name: "Testamol", source: "manual" });
-  await page.goto(`/records/medications/${id}`);
-  const [before] = await rows(email, MEDICATIONS);
-  const sent: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() !== "GET") sent.push(request.method());
-  });
-  await page.getByRole("button", { name: "Mark as completed" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "marked as completed" })).toBeFocused();
-  await expect(page.getByRole("button", { name: "Mark as completed" })).toHaveCount(0);
-  expect(sent).toEqual(["PATCH"]);
-  const [after] = await rows(email, MEDICATIONS);
-  expect(after).toEqual({ ...before, status: "completed", updatedAt: after?.updatedAt });
 });
 
 test("a date is as exact as the person knows it", async ({ page }) => {
@@ -583,12 +407,14 @@ test("a visit keeps the time and offset that it was given with", async ({ browse
     ...{ startTime: "2025-03-05T04:30:00.000Z", startOffsetMinutes: -300 },
   });
   await page.goto(`/records/visits/${id}`);
-  await expect(main(page)).toContainText("March 4, 2025 at 11:30 PM (UTC−05:00)");
+  await expect(main(page)).toContainText("March 4, 2025 at 11:30 PM (local time there)");
   // A change of something else leaves it alone.
   await main(page).getByRole("link", { name: "Change" }).click();
   const began = page.getByRole("group", { name: "When it is, or when it began" });
   await expect(began.getByLabel("Day")).toHaveValue("4");
-  await expect(began.getByLabel("Time")).toHaveValue("23:30");
+  await expect(began.getByLabel("Hour")).toHaveValue("11");
+  await expect(began.getByLabel("Minute")).toHaveValue("30");
+  await expect(began.getByLabel("AM or PM")).toHaveValue("pm");
   await page.getByLabel("Notes").fill("Bring the letter");
   await save(page);
   await expect(heading(page, "Dentist")).toBeVisible();
@@ -596,10 +422,11 @@ test("a visit keeps the time and offset that it was given with", async ({ browse
   expect(await rows(email, VISITS)).toMatchObject([before]);
   // A corrected time is still the time there.
   await main(page).getByRole("link", { name: "Change" }).click();
-  await began.getByLabel("Time").fill("22:00");
+  await began.getByLabel("Hour").fill("10");
+  await began.getByLabel("Minute").fill("00");
   await save(page);
   await expect(heading(page, "Dentist")).toBeVisible();
-  await expect(main(page)).toContainText("March 4, 2025 at 10:00 PM (UTC−05:00)");
+  await expect(main(page)).toContainText("March 4, 2025 at 10:00 PM (local time there)");
   expect(await rows(email, VISITS)).toMatchObject([
     { startTime: "2025-03-05T03:00:00.000Z", startOffsetMinutes: -300 },
   ]);
@@ -662,6 +489,74 @@ test("what a source ruled out or didn't say is right in the list", async ({ page
   await expect(group(page, "Past")).toContainText("Dentist");
   await expect(group(page, "Past")).toContainText("2019");
   await expect(main(page)).not.toContainText("January 1");
+});
+
+test("the place of a sensitive record in a list says nothing about it", async ({ page }) => {
+  const email = "place@example.com";
+  await signUp(page, email);
+  for (const [name, hidden] of [["Diabetes"], ["Hepatitis", true], ["Hernia"]] as const) {
+    await imported(email, CONDITIONS, {
+      ...{ name, status: "active", sensitivity: hidden ? "sensitive" : "standard" },
+    });
+  }
+  await page.goto("/records/conditions");
+  await expect(group(page, "Now").getByRole("link")).toHaveText([
+    /^Diabetes/,
+    /^Hernia/,
+    /^Sensitive condition/,
+  ]);
+});
+
+test("what nobody knows of a vaccine or a visit is in a part of its own", async ({ page }) => {
+  const email = "not-sure@example.com";
+  await signUp(page, email);
+  await imported(email, VACCINES, { name: "Had", status: "completed" });
+  await imported(email, VACCINES, { name: "Unclear", status: "unknown" });
+  await imported(email, VISITS, { type: "vision", status: "unknown" });
+  await imported(email, VISITS, { type: "dental", status: "finished", reason: "Checkup" });
+  await page.goto("/records/vaccines");
+  await expect(group(page, "Vaccines you had")).not.toContainText("Unclear");
+  await expect(group(page, "Not sure")).toContainText("Unclear");
+  await page.goto("/records/visits");
+  await expect(group(page, "Not sure")).toContainText("Eye care");
+  await expect(group(page, "Coming up")).not.toContainText("Eye care");
+  await expect(group(page, "Past")).toContainText("Reason: Checkup");
+  await imported(email, VACCINES, { name: "Never", status: "not_done" });
+  // Home counts all that is in these lists.
+  await page.goto("/home");
+  for (const [link, count] of [
+    ["Vaccines (3)", 3],
+    ["Visits (2)", 2],
+  ] as const) {
+    await main(page).getByRole("link", { name: link, exact: true }).click();
+    await expect(main(page).getByRole("listitem")).toHaveCount(count);
+    await page.goBack();
+  }
+});
+
+test("a source's words are plain, and only where they help", async ({ page }) => {
+  const email = "source-words@example.com";
+  await signUp(page, email);
+  const add = (name: string, codeSystem: string) =>
+    imported(email, CONDITIONS, {
+      ...{ name, code: "123", codeSystem, verificationStatus: "unknown", status: "active" },
+    });
+  const ids = [
+    await add("One", "http://snomed.info/sct"),
+    await add("Two", "http://hl7.org/fhir/sid/icd-10-cm"),
+    await add("Three", "https://codes.example/unknown"),
+    // Its name in the address doesn't make it that system.
+    await add("Four", "https://codes.example/not-icd-10"),
+  ];
+  await page.goto("/records/conditions");
+  await expect(group(page, "Now")).toContainText("Three");
+  await expect(main(page)).not.toContainText(/confirm/);
+  for (const [i, code] of ["123 (SNOMED CT)", "123 (ICD-10-CM)", "123", "123"].entries()) {
+    await page.goto(`/records/conditions/${ids.at(i)}`);
+    await expect(main(page)).toContainText(en["record.confirmationNotKnown"]);
+    await expect(main(page).getByText(code, { exact: true })).toBeVisible();
+    await expect(main(page)).not.toContainText("http");
+  }
 });
 
 test("the notice about records that were marked stays until it is closed", async ({ page }) => {

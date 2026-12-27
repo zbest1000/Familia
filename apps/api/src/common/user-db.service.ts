@@ -33,6 +33,8 @@ export type ReadTx = {
  * - `runWithAccount` does the same, and may change the person's own row in "User".
  * - `read` only reads, for which AuthGuard's check is enough. It can add audit entries, and
  *   the database refuses raw SQL that saves something.
+ * - `snapshot` is `read` with everything as it was at one moment, for answers that must fit
+ *   together. In the others, each query sees what was saved until then.
  * - `runForAnyAccount` checks nothing. account-state.test.ts lists its uses.
  *
  * Keep `fn` short: it holds a connection. Call file storage, queues and email
@@ -76,17 +78,22 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
   }
 
   read<T>(userId: string, fn: (tx: ReadTx) => Promise<T>): Promise<T> {
-    return this.runForAnyAccount(userId, async (tx) => {
-      const { reads, failure } = readOnly(tx);
-      const result = await fn(reads);
-      // Postgres has then undone the audit entries, also if `fn` caught the error.
-      const failed = failure();
-      if (failed) throw failed.error;
-      return result;
-    });
+    return this.runForAnyAccount(userId, reading(fn));
+  }
+
+  snapshot<T>(userId: string, fn: (tx: ReadTx) => Promise<T>): Promise<T> {
+    return this.#transaction(userId, reading(fn), { isolationLevel: "RepeatableRead" });
   }
 
   async runForAnyAccount<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.#transaction(userId, fn, {});
+  }
+
+  async #transaction<T>(
+    userId: string,
+    fn: (tx: Tx) => Promise<T>,
+    options: { isolationLevel?: Prisma.TransactionIsolationLevel },
+  ): Promise<T> {
     if (!userId.trim()) throw new Error("user id required");
     return this.#client.$transaction(
       async (tx) => {
@@ -95,7 +102,7 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
       },
       // How long to wait for a free connection. The default for a transaction is
       // 2 seconds; this is what Prisma allows a single query.
-      { maxWait: 10_000 },
+      { maxWait: 10_000, ...options },
     );
   }
 
@@ -108,6 +115,17 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
     await this.#client.$disconnect();
   }
 }
+
+const reading =
+  <T>(fn: (tx: ReadTx) => Promise<T>) =>
+  async (tx: Tx): Promise<T> => {
+    const { reads, failure } = readOnly(tx);
+    const result = await fn(reads);
+    // Postgres has then undone the audit entries, also if `fn` caught the error.
+    const failed = failure();
+    if (failed) throw failed.error;
+    return result;
+  };
 
 /** The account then stays ready until the transaction ends. */
 async function requireReady(tx: Tx, userId: string): Promise<void> {

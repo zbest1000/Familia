@@ -168,13 +168,15 @@ test("a document can be opened again", async ({ page, context }) => {
 
   // As the storage service gives them.
   const url = "https://storage.example/signed";
+  let lasts = 300_000;
+  const soon = () => new Date(Date.now() + lasts).toISOString();
   const asked: string[] = [];
   await context.route(`${url}*`, (route) => {
     asked.push(route.request().headers().referer ?? "none");
     return route.fulfill({ body: "the file" });
   });
   await page.route("**/api/vault/documents/*/download", (route) =>
-    route.fulfill({ json: { url, contentType: "application/pdf" } }),
+    route.fulfill({ json: { url, expiresAt: soon(), contentType: "application/pdf" } }),
   );
   const tab = context.waitForEvent("page");
   await open.click();
@@ -184,6 +186,13 @@ test("a document can be opened again", async ({ page, context }) => {
     "href",
     url,
   );
+  // It goes away when it would no longer work.
+  lasts = 1_500;
+  await open.click();
+  const link = page.getByRole("link", { name: "Didn't it open? Open it here" });
+  await expect(link).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: en["vault.linkOver"] })).toBeVisible();
+  await expect(link).toHaveCount(0);
   await page.unrouteAll();
   await page.route("**/api/vault/documents/*/download", (route) => route.fulfill({ status: 404 }));
   await open.click();
@@ -206,4 +215,41 @@ test("a lost answer to an upload is not called a failure", async ({ page }) => {
   // And the list shows it.
   await expect(page.getByRole("link", { name: "Test letter" })).toBeVisible();
   await expect(title).toHaveValue("Test letter");
+});
+
+test("a document can be marked as sensitive later", async ({ page }) => {
+  await signUp(page, "vault-switch@example.com");
+  await page.goto("/records/documents");
+  const { file, title, kind, send } = uploadForm(page);
+  const main = page.getByRole("main");
+  await file.setInputFiles(pdf(Buffer.from("x")));
+  await title.fill("Test letter");
+  await send.click();
+  await page.getByRole("link", { name: "Test letter" }).click();
+  await page.getByRole("button", { name: "Mark as sensitive" }).click();
+  const back = page.getByRole("button", { name: "Not sensitive any more" });
+  await expect(back).toBeFocused();
+  await expect(main.getByRole("status")).toHaveText(en["vault.hidden"]);
+  await page.getByRole("link", { name: "All documents" }).click();
+  await expect(main.getByRole("link", { name: "Sensitive document" })).toBeVisible();
+  await expect(main).not.toContainText("Test letter");
+  await main.getByRole("link", { name: "Sensitive document" }).click();
+  await back.click();
+  await expect(main.getByRole("status")).toHaveText(en["vault.shown"]);
+  await page.getByRole("link", { name: "All documents" }).click();
+  await expect(main.getByRole("link", { name: "Test letter" })).toBeVisible();
+
+  // One about mental health stays so.
+  await file.setInputFiles(pdf(Buffer.from("y")));
+  await kind.selectOption("Mental health");
+  await send.click();
+  await main.getByRole("link", { name: "Sensitive document" }).click();
+  await expect(main).toContainText(en["sensitive.always"]);
+  await expect(page.getByRole("button", { name: /sensitive/i })).toHaveCount(0);
+});
+
+test("an address without a document doesn't say that one was removed", async ({ page }) => {
+  await signUp(page, "vault-none@example.com");
+  await page.goto("/records/documents/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByRole("main")).toContainText(en["vault.notFound"]);
 });

@@ -111,6 +111,8 @@ export const en = {
   "left.record.changed":
     "Your record isn't saved yet, because it was changed or removed somewhere else. What you typed is still there.",
   "left.record.page": "Go to your record",
+  "left.record.savedAlready":
+    "Your record isn't saved yet. We need to know if it's a change or another one.",
   "left.removal.done": "The record is removed.",
   "left.removal.failed": "We couldn't remove the record. It's still there.",
   "left.removal.unsure": "We don't know if the record was removed. Look at it again to be sure.",
@@ -540,6 +542,14 @@ export const en = {
   "vault.sensitive": "Sensitive document",
   "vault.oneLoadFailed": "We couldn't load this document. Try again in a moment.",
   "vault.gone": "This document isn't here any more.",
+  "vault.notFound": "We can't find this document.",
+  "vault.linkOver": "The link to the file has ended. Open the file again to get a new one.",
+  "vault.hide": "Mark as sensitive",
+  "vault.show": "Not sensitive any more",
+  "vault.hidden": "It's marked as sensitive. Lists don't show its title.",
+  "vault.shown": "It isn't marked as sensitive any more. Lists show its title.",
+  "vault.switchFailed": "We couldn't change this. Try again.",
+  "vault.switchUnsure": "We don't know if this was changed. Try again.",
   "vault.open": "Open the file",
   "vault.opening": "Opening…",
   "vault.openFailed": "We couldn't open the file. Try again.",
@@ -787,6 +797,8 @@ export const en = {
   "activity.medicationsViewed": "Your medications were viewed.",
   "activity.conditionsViewed": "Your conditions were viewed.",
   "activity.checkInsViewed": "Your check-ins were viewed.",
+  // Doesn't say that there are any: a list without sensitive items is read too.
+  "activity.packetChoicesViewed": "The choices for a doctor packet were opened.",
   "activity.healthAnswersViewed": "Your health answers were viewed.",
   "activity.measurementsViewed": "Your measurements were viewed.",
   "activity.viewRefused": "Someone tried to view your records, and was not allowed to.",
@@ -806,6 +818,7 @@ export const en = {
   "activity.documentsViewed": "Your list of documents was viewed.",
   "activity.documentViewed": "The details of a document were viewed.",
   "activity.documentUploaded": "A document was uploaded.",
+  "activity.documentChanged": "A document was marked as sensitive, or no longer.",
   "activity.documentScanned": "The text of a document was read.",
   "activity.documentReviewed": "The text read from a document was checked.",
   "activity.documentDownloaded": "A document was downloaded.",
@@ -875,54 +888,258 @@ export const en = {
   "checkin.savedTitle": "Saved",
   "checkin.saved": "Your check-in is saved.",
 
-  // Doctor packet
-  "packet.documentTitle": `${APP_NAME}: health summary`,
-  "packet.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
-  // Printed before the lists
-  "packet.noAllergyInformation":
-    "This summary has no information about allergies. Please ask the patient.",
-  "packet.madeOn": "Made on {time} UTC.",
+  // Doctor packet: its page
   "packet.intro":
-    "A short summary that you can print and give to a doctor, made from your records. It has no information about allergies, so tell your doctor about those yourself.",
+    "A summary of your records and health answers, to print or send to a doctor. You choose what goes in.",
+  "packet.neverIn":
+    "It never has your check-ins, your uploaded documents, or your gender. It has who prescribed something or saw you, if your records do.",
   "packet.reason": "Reason / specialty (optional)",
-  "packet.sections": "Include sections:",
+  "packet.reason.hint": "It's printed at the top. Such as: heart check, first visit",
+  "packet.sections": "What goes in",
+  "packet.sections.hint": "If you leave something out, the PDF says that it may not be complete.",
+  "packet.section.allergies": "Allergies",
+  "packet.section.medications": "Medications",
+  "packet.section.conditions": "Conditions",
+  "packet.section.vaccines": "Vaccines",
+  "packet.section.visits": "Visits",
+  "packet.section.smoking": "Smoking",
+  "packet.section.familyHistory": "Cancer in close relatives",
+  "packet.section.basics": "Sex at birth, organs, height, weight and blood type",
+  "packet.section.notes": "Your notes on all of these",
+  "packet.noAllergies":
+    "Without your allergies, a doctor could give you something you're allergic to. The PDF tells them to ask you.",
+  "packet.unchecked":
+    "Some of your records were read from a document, and nobody has checked them. They're left out, and the PDF says that it may not be complete.",
+  "packet.nameByHand":
+    "Your name has letters that the PDF can't show. It has a line where you can write your name by hand.",
+  "packet.sensitive": "Sensitive items",
+  "packet.sensitive.none": "You have no sensitive items.",
+  "packet.sensitive.about":
+    "These are left out unless you choose them, one by one. The PDF doesn't say what is missing, only that it may not be complete.",
+  "packet.sensitive.show": "Show them and choose",
+  "packet.sensitive.hide": "Hide them",
+  "packet.sensitive.sectionOff": "Not printed, because you left out this part above.",
+  "packet.sensitive.leftOut.one":
+    "1 sensitive item is left out. The PDF will say that it may not be complete.",
+  "packet.sensitive.leftOut.many":
+    "{count} sensitive items are left out. The PDF will say that it may not be complete.",
+  "packet.sensitive.allergyLeftOut":
+    "An allergy is among them. A doctor may need to know about it before giving you anything.",
+  "packet.item.allergy": "Allergy",
+  "packet.item.medication": "Medication",
+  "packet.item.condition": "Condition",
+  "packet.item.immunization": "Vaccine",
+  "packet.item.encounter": "Visit",
+  "packet.item.answer": "Health question",
+  "packet.loadFailed": "We couldn't load what you can choose. Try again in a moment.",
   "packet.failed": "We couldn't make the packet. Try again.",
+  "packet.make": "Generate PDF",
+  "packet.making": "Generating…",
   "packet.made": "Your PDF is made. Look in your downloads.",
+  "packet.madeIncomplete":
+    "Your PDF is made. Look in your downloads. It says that it may not be complete.",
   "packet.logged": "Each one you make is listed in your activity log.",
   "packet.fileName": "health-summary-{date}.pdf",
-  // What a section says instead of a list
-  "packet.nothingOnFile": "None on file.",
-  "packet.nothingCurrent": "No current entries.",
-  "packet.notIncluded": "Not included in this packet.",
-  // Its lists, which also hold what is paused, in remission or not stated
-  "packet.medications": "Current medications",
-  "packet.conditions": "Current conditions",
-  "packet.doseWithoutUnit": "{value} (unit not stated)",
-  // For a name in letters that the file can't show
-  "packet.nameByHand":
-    "Name: ______________________________ (Please write it here. This file can't show its letters.)",
-  // At the foot of every page, so that a loose one still says whose it is
-  "packet.dateOfBirth": "Date of birth: {date}",
-  "packet.nameByHandShort": "Name: ______________________________",
-  "packet.page": "Page {page} of {pages}",
-  // Instead of a packet, when a record has letters that the file can't show
+  "packet.choiceChanged":
+    "Something changed after you opened this page, so no PDF was made. Look again at what is left out and at what you chose. Then make the PDF once more.",
+  "packet.tooMany":
+    "You've made many PDFs in a short time. Try again in {minutes} minutes. The last ones are in your downloads.",
+  "packet.oneAtATime": "One PDF is being made already. Try again in a moment.",
+  "packet.tooLarge":
+    "This is more than one PDF can hold. Leave out a part, such as your visits, and make another PDF for it.",
+  // Instead of a packet, when something has letters that the file can't show. It never says
+  // what is written there, and of a sensitive record only its kind.
   "packet.unprintable":
-    "The packet can't show these characters: {characters}. They are in {field}.",
-  "packet.unprintableReason":
-    "The packet can't show these characters: {characters}. They are in {field}. Write it in Latin, Greek or Cyrillic letters, or leave it empty.",
-  "packet.unprintableMedication":
-    'The packet can\'t show these characters: {characters}. They are in {field}: "{entry}". Change them in that record, or leave out your medications.',
-  "packet.unprintableCondition":
-    'The packet can\'t show these characters: {characters}. They are in {field}: "{entry}". Change them in that record, or leave out your conditions.',
-  "packet.field.reason": "the reason for this packet",
-  "packet.field.user.bloodType": "your blood type",
-  "packet.field.medication.name": "the name of a medication",
-  "packet.field.medication.doseText": "the dose of a medication",
-  "packet.field.medication.doseUnit": "the unit of a dose",
-  "packet.field.medication.route": "how you take a medication",
-  "packet.field.medication.frequencyText": "how often you take a medication",
-  "packet.field.medication.reason": "what a medication is for",
-  "packet.field.condition.name": "the name of a condition",
+    "No PDF was made, because it can't show some of the letters. It can show Latin, Greek and Cyrillic letters. Change these, and make it again:",
+  "packet.unprintable.reason":
+    "The PDF can't show some of these letters. Write it in Latin, Greek or Cyrillic letters, or leave it empty.",
+  "packet.unprintable.place": "{kind}: {field}",
+  "packet.unprintable.sensitive": "Of the sensitive ones, you can also leave out what you chose.",
+  "packet.unprintable.answer": "What you wrote in your health questions",
+
+  // Doctor packet: the file. A doctor may decide by it, so nothing may read as "no" that the
+  // patient did not say.
+  "packet.documentTitle": `${APP_NAME}: health summary`,
+  "pdf.title": "Patient health summary",
+  "pdf.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
+  "pdf.holds":
+    "It has only what the patient keeps in the app and chose to print. It never has uploaded documents. Please ask about anything that matters.",
+  "pdf.madeOn": "Made on {time}",
+  "pdf.incomplete": "This summary may not be complete.",
+  "pdf.name": "Name: {name}",
+  // For a name in letters that the file can't show
+  "pdf.nameByHand":
+    "Name: ______________________________ (Please write it here. This file can't show its letters.)",
+  "pdf.nameByHandShort": "Name: ______________________________",
+  "pdf.dateOfBirth": "Date of birth: {date}",
+  "pdf.reason": "For: {reason}",
+  "pdf.page": "Page {page} of {pages}",
+  "pdf.continued": "{title}, continued",
+  "pdf.emoji": "[emoji]",
+  // For something from elsewhere that the person can't write differently
+  "pdf.cannotShow": "[text that this file can't show]",
+
+  "pdf.allergies": "Allergies",
+  "pdf.medications": "Medications",
+  "pdf.conditions": "Conditions",
+  "pdf.vaccines": "Vaccines",
+  "pdf.visits": "Visits",
+  "pdf.smoking": "Smoking",
+  "pdf.familyHistory": "Cancer in close relatives",
+  "pdf.basics": "About the patient",
+  "pdf.hadCancer": "Cancer",
+  "pdf.riskGene": "Genes that raise the risk of cancer",
+  "pdf.past.allergies": "Past allergies",
+  "pdf.past.medications": "Past medications",
+  "pdf.past.conditions": "Past conditions",
+  "pdf.past.vaccines": "Vaccines not given",
+  "pdf.past.visits": "Past visits",
+  "pdf.coming.visits": "Visits now or coming up",
+  "pdf.unsure.vaccines": "Vaccines: not known if given",
+  "pdf.unsure.visits": "Visits: not known if or when",
+
+  // What takes the place of a list or an answer. All of these are different things.
+  "pdf.leftOut": "{what}: left out of this summary",
+  "pdf.leftOut.about": "Please ask the patient.",
+  "pdf.leftOut.notes": "The notes on these records are left out of this summary.",
+  "pdf.notRecorded": "{what}: not recorded",
+  "pdf.nothingNow": "{what}: nothing recorded as current",
+  "pdf.nothingNow.vaccines": "Vaccines: none recorded as given",
+  "pdf.notRecorded.about": "This doesn't mean that there are none. Please ask the patient.",
+  "pdf.unknown": "{what}: the patient doesn't know",
+  "pdf.declined": "{what}: the patient prefers not to say",
+  "pdf.answeredOn": "{what} (answered on {date})",
+  "pdf.saidOn": "{what}, said by the patient on {date}",
+  "pdf.said": "{what}, said by the patient",
+  "pdf.none.noAllergies": "No known allergies",
+  "pdf.none.noMedications": "Takes no medications",
+  "pdf.none.noConditions": "No known conditions",
+  "pdf.pastBelow.allergies": "Past allergies are listed below.",
+  "pdf.pastBelow.medications": "Past medications are listed below.",
+  "pdf.pastBelow.conditions": "Past conditions are listed below.",
+  "pdf.none.familyHistoryNone": "None of them had one of these, as far as the patient knows",
+
+  "pdf.familyHistory.about":
+    "The patient was asked about breast, ovarian and colorectal cancer in a parent, sibling or child.",
+  "pdf.familyHistory.others": "Relatives who are not listed",
+  "pdf.relative.mother": "Mother",
+  "pdf.relative.father": "Father",
+  "pdf.relative.sister": "Sister",
+  "pdf.relative.brother": "Brother",
+  "pdf.relative.daughter": "Daughter",
+  "pdf.relative.son": "Son",
+  "pdf.relative.parent": "Parent",
+  "pdf.relative.sibling": "Sibling",
+  "pdf.relative.child": "Child",
+  "pdf.cancer.breast": "breast cancer",
+  "pdf.cancer.ovarian": "ovarian cancer",
+  "pdf.cancer.colorectal": "colorectal cancer",
+  "pdf.ageAtDiagnosis": "Age when it was found",
+
+  "pdf.smoking.never": "Never smoked",
+  "pdf.smoking.former": "Used to smoke",
+  "pdf.smoking.current": "Smokes now",
+  "pdf.smoking.perDay": "Cigarettes a day",
+  "pdf.smoking.years": "Years of smoking",
+  "pdf.smoking.stopped": "Stopped",
+
+  "pdf.hadCancer.no": "Has not had cancer",
+  "pdf.hadCancer.yes": "Has or had cancer",
+  "pdf.riskGene.no": "No such gene that the patient knows of",
+  "pdf.riskGene.yes": "Has such a gene",
+  "pdf.which": "Which",
+
+  "pdf.sexAtBirth": "Sex at birth",
+  "pdf.sexAtBirth.female": "female",
+  "pdf.sexAtBirth.male": "male",
+  "pdf.sexAtBirth.intersex": "intersex",
+  "pdf.organs": "Organs",
+  "pdf.organs.has": "has {organs}",
+  "pdf.organs.none": "has none of those asked about",
+  "pdf.organs.about":
+    "The patient was asked about cervix, uterus, ovaries, breasts and prostate only.",
+  "pdf.organ.cervix": "cervix",
+  "pdf.organ.uterus": "uterus",
+  "pdf.organ.ovaries": "ovaries",
+  "pdf.organ.breasts": "breasts",
+  "pdf.organ.prostate": "prostate",
+  "pdf.heightCm": "Height",
+  "pdf.weightKg": "Weight",
+  "pdf.feet": "{feet} ft {inches} in",
+  "pdf.bloodType": "Blood type",
+
+  // One record: what is known of it
+  "pdf.labelled": "{label}: {value}",
+  "pdf.field.type": "Type",
+  "pdf.type.drug": "medicine",
+  "pdf.type.food": "food",
+  "pdf.type.environment": "environment",
+  "pdf.type.other": "other",
+  "pdf.field.severity": "Severity",
+  "pdf.severity.mild": "mild",
+  "pdf.severity.moderate": "moderate",
+  "pdf.severity.severe": "severe",
+  "pdf.severity.anaphylaxis": "life-threatening (anaphylaxis)",
+  "pdf.field.reaction": "Reaction",
+  "pdf.field.firstObserved": "First noticed",
+  "pdf.field.genericName": "Generic name",
+  "pdf.field.dose": "Dose",
+  "pdf.field.route": "Taken",
+  "pdf.field.frequency": "How often",
+  "pdf.field.reason": "For",
+  "pdf.field.startDate": "Started",
+  "pdf.field.stopDate": "End date",
+  "pdf.field.prescriber": "Prescribed by",
+  "pdf.field.pharmacy": "Pharmacy",
+  "pdf.field.onset": "Began",
+  "pdf.field.resolved": "Ended",
+  "pdf.field.date": "Date",
+  "pdf.field.lotNumber": "Lot number",
+  "pdf.field.providerName": "Clinician",
+  "pdf.field.facilityName": "Clinic or hospital",
+  "pdf.field.location": "Where",
+  "pdf.field.setting": "Kind of place",
+  "pdf.setting.clinic": "clinic or practice",
+  "pdf.setting.emergency": "emergency department",
+  "pdf.setting.hospital": "hospital",
+  "pdf.setting.virtual": "not in person",
+  "pdf.field.visitReason": "Reason",
+  "pdf.field.code": "Code",
+  "pdf.code.systemNotKnown": "of a system that isn't known",
+  "pdf.field.notes": "Notes",
+  "pdf.visit.primary_care": "Primary care",
+  "pdf.visit.specialist": "Specialist",
+  "pdf.visit.urgent_care": "Urgent care",
+  "pdf.visit.emergency": "Emergency room",
+  "pdf.visit.telehealth": "Video or phone visit",
+  "pdf.visit.hospital_admission": "Hospital stay",
+  "pdf.visit.dental": "Dentist",
+  "pdf.visit.vision": "Eye care",
+  "pdf.visit.psychiatric": "Psychiatrist",
+  "pdf.visit.therapy": "Therapy",
+  "pdf.visit.other": "Other visit",
+  "pdf.value.notRecorded": "not recorded",
+  "pdf.value.unknown": "the patient doesn't know",
+  "pdf.value.declined": "the patient prefers not to say",
+  // Also of a record from elsewhere, where nobody asked the patient
+  "pdf.value.notKnown": "not known",
+
+  // Where it comes from, and what to know before relying on it
+  "pdf.source.manual": "said by the patient",
+  "pdf.source.ocr_extracted_reviewed": "read from a document, checked by the patient",
+  "pdf.source.wearable": "from a device",
+  "pdf.source.fhir_import": "from another health system",
+  "pdf.source.other": "from another source",
+  "pdf.changed": "changed by the patient",
+  "pdf.confirmed": "confirmed by a clinician",
+  "pdf.notKnown.allergies": "not known if the patient has it now",
+  "pdf.notKnown.medications": "not known if the patient takes it now",
+  "pdf.notKnown.conditions": "not known if the patient has it now",
+  "pdf.notKnown.vaccines": "not known if the patient had it",
+  "pdf.notKnown.visits": "not known if it took place",
+
+  // The dose of a medicine, here and on its own page
+  "packet.doseWithoutUnit": "{value} (unit not stated)",
 
   // One kind of record: its lists, and the titles of its pages
   "conditions.title": "Conditions",
@@ -965,6 +1182,7 @@ export const en = {
   "vaccines.past": "Vaccines you didn't have",
   "vaccines.none": "No vaccines yet.",
   "vaccines.noCurrent": "None that you had.",
+  "vaccines.unsure": "Not sure",
   "vaccines.sensitive": "Sensitive vaccine",
   "vaccines.all": "All vaccines",
   "visits.title": "Visits",
@@ -975,6 +1193,7 @@ export const en = {
   "visits.past": "Past",
   "visits.none": "No visits yet.",
   "visits.noCurrent": "None coming up.",
+  "visits.unsure": "Not sure",
   "visits.sensitive": "Sensitive visit",
   "visits.all": "All visits",
 
@@ -1011,15 +1230,32 @@ export const en = {
   "record.removeYes": "Remove it for good",
   "record.removeNo": "Keep it",
   "record.removeFailed": "We couldn't remove it. It's still here. Try again.",
-  "record.removeUnsure": "We don't know if it was removed. Go to the list to see, or try again.",
+  "record.removeUnsure":
+    "We don't know if it was removed. That can take a moment. Look again to see.",
+  "record.removeNotYet":
+    "It was still here when we looked just now, but it may still be removed. Look again in a moment, or remove it again.",
+  "record.lookAgain": "Look again",
   "record.offline":
     "You're offline, and this needs a connection. Nothing is changed. Try again when you're back online.",
   "record.complete": "Mark as completed",
   "record.completed": "It's marked as completed.",
   "record.completeFailed": "We couldn't mark it as completed. Try again.",
   "record.completeUnsure":
-    "We don't know if it was marked as completed. Load this page again to see.",
+    "We don't know if it was marked as completed. That can take a moment. Look again to see.",
+  "record.completeNotYet":
+    "It wasn't marked as completed when we looked just now, but it may still be. Look again in a moment, or save it again.",
+  "record.completeChanged":
+    "This record was changed somewhere else, so it isn't marked as completed yet. The page now shows what it says there.",
+  "record.completeTitle": "When did you stop taking it?",
+  "record.stopped": "When you stopped",
+  "record.completeAbout.today": "We filled in today. Change it if it was another day.",
+  "record.completeAbout.saved":
+    "We filled in the date that you have here already. Change it if it was another day.",
+  "record.completeThere":
+    "This record was already marked as completed somewhere else. The page now shows what it says there.",
   "record.gone": "This record isn't here any more. It was removed.",
+  "record.notFound": "We can't find this record.",
+  "record.visitReason": "Reason: {reason}",
 
   // The health questions, after signing up and in Me
   "health.title": "Your health questions",
@@ -1234,8 +1470,27 @@ export const en = {
   "form.saving": "Saving…",
   "form.changedElsewhere":
     "This record was changed somewhere else while you had it open. Nothing is saved yet. Your changes are still here, and the rest now shows what it says there. Look at it again, then save.",
-  "form.addedAndChanged":
-    "This record is saved already, and it was changed since. What you typed is still here, but we didn't save it over the change. Look at the list, and make further changes there.",
+  "form.clash":
+    "This record was changed somewhere else while you had it open. Nothing is saved yet. Where the same thing was changed in both places, choose which one to keep.",
+  "form.clash.there": "Saved somewhere else: {value}",
+  "form.clash.nothing": "Saved somewhere else: nothing",
+  "form.clash.mine": "Keep what's in the form",
+  "form.clash.theirs": "Use what was saved",
+  "form.clash.choose": "Choose which one to keep.",
+  "form.savedAlready.title": "The first one is saved already",
+  "form.savedAlready":
+    "We saved a record from this form before, and it says something else than the form does now. Is this a change of that one, or another one? What you typed is kept.",
+  "form.savedAlready.change": "Change that one",
+  "form.savedAlready.another": "Add as another",
+  // If that one has changes of its own that aren't saved
+  "form.twoDrafts.title": "You have earlier changes to that one",
+  "form.twoDrafts":
+    "They aren't saved yet. If you use what you typed here, it takes their place. If you go to them, what you typed here stays in this form.",
+  "form.twoDrafts.here": "Use what I typed here",
+  "form.twoDrafts.earlier": "Go to the earlier changes",
+  "form.savedAlready.failed": "We couldn't load the saved one. Try again in a moment.",
+  "form.savedAlready.gone":
+    "The first one was removed. What you typed is still here. Save it to add it.",
   "form.gone":
     "This record was removed somewhere else, so your changes weren't saved. What you typed is still here. You can add it as a new record, or let it go.",
   "form.addAsNew": "Add it as a new record",
@@ -1330,7 +1585,11 @@ export const en = {
   "date.year": "Year",
   "date.month": "Month",
   "date.day": "Day",
-  "date.time": "Time",
+  "date.hour": "Hour",
+  "date.minute": "Minute",
+  "date.half": "AM or PM",
+  "date.am": "AM",
+  "date.pm": "PM",
   "date.dontKnow": "I don't know",
   "date.yearNeeded": "Add the year, or leave the date empty.",
   "date.yearWrong": "Write the year with four digits, such as 2019.",
@@ -1344,7 +1603,10 @@ export const en = {
   "date.notOverYet":
     "You said that it's over, and this date is still to come. Change one of the two.",
   "date.at": "{date} at {time}",
-  "date.withOffset": "{date} (UTC{offset})",
+  // Where the clock shows another time than here
+  "date.localThere": "{date} (local time there)",
+  "date.timeWrong": "That isn't a time. Check the hour and the minutes.",
+  "date.notWhole": "This isn't filled in completely. Fill in all of it, or empty it.",
 
   // The switch in every form for a record or a document. Say only what it does today.
   "sensitive.label": "Sensitive",
@@ -1364,6 +1626,8 @@ export const en = {
   "record.provisional": "provisional diagnosis",
   "record.differential": "one of several possible diagnoses",
   "record.confirmationNotStated": "confirmation not stated",
+  // The same, on the page of a record only
+  "record.confirmationNotKnown": "we don't know if a doctor confirmed this",
   "record.unconfirmed": "unconfirmed",
   "record.statusNotStated": "status not stated",
   // The same mark on the person's own screens. They may have said "not sure", or nothing.

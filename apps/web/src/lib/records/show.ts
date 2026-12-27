@@ -1,6 +1,7 @@
 // What is known about a record, in words. What nobody said is left out.
 
 import { t } from "@familia/copy";
+import { codeSystemName } from "@familia/domain";
 
 import { dateInWords, visitInWords } from "@/lib/records/dates";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
@@ -60,7 +61,9 @@ export function summaryOf(kind: RecordKind, record: SavedRecord, locale: string)
     const field = fields.find((one) => one.name === name);
     // "Not sure" about how severe it is says nothing without its question.
     if (!field || textOf(record, name) === "unknown") return [];
-    return inWords(field, record, locale) ?? [];
+    const words = inWords(field, record, locale);
+    if (words === null) return [];
+    return name === "reason" ? t("en", "record.visitReason", { reason: words }) : words;
   });
 }
 
@@ -107,8 +110,9 @@ export function rowsOf(kind: RecordKind, record: SavedRecord, locale: string): R
   return [...rows, ...more];
 }
 
+/** Without a system that we have no name for: its address would tell nobody anything. */
 function codeOrText(record: object, name: "genericName" | "code"): string | null {
   const text = textOf(record, name) || null;
-  const system = name === "code" && text ? textOf(record, "codeSystem") : "";
+  const system = name === "code" && text ? codeSystemName(textOf(record, "codeSystem")) : null;
   return system ? `${text} (${system})` : text;
 }

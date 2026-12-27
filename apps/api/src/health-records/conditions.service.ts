@@ -8,17 +8,25 @@ import { auditedRead } from "./audited-read";
 import { NewConditionDto, UpdateConditionDto } from "./dto";
 import { endWhenBack, endWhenOver, NO_CODE, sensitivityToSave, stripUndef } from "./partial-change";
 import {
+  assertSameVersion,
   changedFields,
   deleteRecord,
   keepOriginals,
   lockRecord,
+  nextVersion,
   type ReqMeta,
   saveNew,
   withEndedAnswers,
   writeRecordEntry,
 } from "./record-changes";
 import { checkConditionDates } from "./record-dates";
-import { CONDITION_SELECT, ORIGINALS, toCondition, withOriginals } from "./record-rows";
+import {
+  CONDITION_SELECT,
+  ORIGINALS,
+  toCondition,
+  sensitiveLast,
+  withOriginals,
+} from "./record-rows";
 import { toStoredDate } from "./stored-date";
 
 @Injectable()
@@ -36,7 +44,7 @@ export class ConditionsService {
         orderBy: [{ status: "asc" }, { name: "asc" }],
         select: CONDITION_SELECT,
       });
-      return rows.map(toCondition);
+      return sensitiveLast(rows.map(toCondition));
     });
   }
 
@@ -83,12 +91,6 @@ export class ConditionsService {
           add: (row) =>
             tx.condition.createMany({ data: { ...row, ...fields }, skipDuplicates: true }),
           find: (where) => tx.condition.findFirst({ where, select: CONDITION_SELECT }),
-          correct: (id, times) =>
-            tx.condition.update({
-              where: { id },
-              select: CONDITION_SELECT,
-              data: { ...fields, ...times },
-            }),
         },
         meta,
       );
@@ -107,6 +109,8 @@ export class ConditionsService {
       if (existing.userId !== meta.actorUserId) {
         throw new ForbiddenException("you can only edit your own records");
       }
+      const before = toCondition(existing);
+      assertSameVersion(dto.ifUpdatedAt, existing, before);
       const onset = toStoredDate(dto.onset);
       const resolved = toStoredDate(dto.resolved);
       const newStatus = dto.status !== existing.status && dto.status;
@@ -134,13 +138,17 @@ export class ConditionsService {
           ...sensitivityToSave(dto.sensitivity, existing),
         }),
       };
-      const [before, after] = [toCondition(existing), toCondition({ ...existing, ...data })];
+      const after = toCondition({ ...existing, ...data });
       const changed = changedFields(before, after);
       checkConditionDates(after, changed);
       const updated = await tx.condition.update({
         where: { id },
         select: CONDITION_SELECT,
-        data: { ...data, ...keepOriginals(existing, before, changed) },
+        data: {
+          ...data,
+          ...keepOriginals(existing, before, changed),
+          updatedAt: nextVersion(existing),
+        },
       });
 
       const changedKeys = changed.map(toAuditKey);

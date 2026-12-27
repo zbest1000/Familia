@@ -7,7 +7,14 @@ import { type FormEvent, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
-import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
+import {
+  Field,
+  type FieldProblem,
+  findHalfFilled,
+  findProblem,
+  goToProblem,
+  Labelled,
+} from "@/lib/field";
 import { Settled } from "@/lib/settled";
 
 /** As the person typed them. `country` is empty until they choose one. */
@@ -78,7 +85,7 @@ export function DetailsForm({
   };
   const possible = isBirthDate(dateOfBirth, today());
 
-  function check(): FieldProblem | null {
+  function check(area: HTMLFormElement): FieldProblem | null {
     const limit = TEXT_LIMITS.personName;
     const names = findProblem([
       {
@@ -91,15 +98,17 @@ export function DetailsForm({
       { id: "lastName", label: t("en", "signup.lastName"), value: lastName, limit },
     ]);
     if (names) return names;
+    const half = findHalfFilled(area);
+    if (half) return half;
     if (!dateOfBirth) return { id: "dob", message: t("en", "signup.noBirthDate") };
     if (!possible) return { id: "dob", message: t("en", "signup.birthDateWrong") };
     if (!country) return { id: "country", message: t("en", "details.noCountry") };
     return null;
   }
 
-  function onSubmit(e: FormEvent) {
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const found = check();
+    const found = check(e.currentTarget);
     flushSync(() => setProblem(found));
     if (found) return goToProblem(found);
     if (!country) return;

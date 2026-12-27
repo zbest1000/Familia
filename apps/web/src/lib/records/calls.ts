@@ -4,13 +4,14 @@ import { api } from "@/lib/api";
 
 import type { RecordKind, SavedRecord } from "@/lib/records/kinds";
 import type { EndsAnswers } from "@familia/domain";
-import type { Listed, NewRecord, Opened } from "@familia/sdk";
+import type { Listed, NewRecord, Opened, RecordChange } from "@familia/sdk";
 
 type Calls = {
   list: () => Promise<SavedRecord[]>;
   get: (id: string) => Promise<SavedRecord>;
   add: (fields: NewRecord<object>) => Promise<SavedRecord & EndsAnswers>;
-  update: (id: string, fields: object) => Promise<SavedRecord & EndsAnswers>;
+  /** Give the `updatedAt` of the record that they looked at as `ifUpdatedAt`, always. */
+  update: (id: string, fields: RecordChange<object>) => Promise<SavedRecord & EndsAnswers>;
   /** For good. */
   remove: (id: string) => Promise<unknown>;
 };
@@ -19,7 +20,7 @@ const calls = <T extends Omit<SavedRecord, "changedByUser">>(some: {
   list: () => Promise<Listed<T>[]>;
   get: (id: string) => Promise<Opened<T>>;
   add: (fields: NewRecord<T>) => Promise<Listed<T> & EndsAnswers>;
-  update: (id: string, fields: Partial<T>) => Promise<Listed<T> & EndsAnswers>;
+  update: (id: string, fields: RecordChange<T>) => Promise<Listed<T> & EndsAnswers>;
   remove: (id: string) => Promise<unknown>;
 }): Calls => some;
 

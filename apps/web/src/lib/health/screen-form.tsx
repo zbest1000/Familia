@@ -15,7 +15,7 @@ import { RelativeForm } from "@/lib/health/relatives";
 import { answersKey, useUnsaved, withoutSettled } from "@/lib/health/unsaved";
 import { useHealth } from "@/lib/health/use-health";
 import { screenOf, STATEMENT_TEXTS } from "@/lib/health-screens";
-import { AddRecord } from "@/lib/records/record-form";
+import { RecordInside } from "@/lib/records/record-form";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
@@ -203,9 +203,13 @@ export function ScreenForm({
     flushSync(() => setOpened("closing"));
     close(addedText((await reload()).ended, "health.records.added"));
   }
-  /** What they tried to save may be there although no answer came, and may have ended an answer. */
+  /**
+   * What they tried to save may be there although no answer came, and may have ended an answer.
+   * A record that they came to change is there too, maybe since the form before.
+   */
   async function onBack(tried: boolean) {
-    if (!tried) return close(null);
+    const isChange = opened !== "closing" && opened?.form === "record" && opened.changes;
+    if (!tried && !isChange) return close(null);
     flushSync(() => setOpened("closing"));
     const { ended } = await reload();
     close(ended.length > 0 ? addedText(ended, "health.records.added") : null);
@@ -225,15 +229,18 @@ export function ScreenForm({
   }
   if (opened) {
     return (
-      <Settled key="opened" onlyFirst className="mt-6">
+      <Settled key="opened" onlyFirst step={JSON.stringify(opened)} className="mt-6">
         {opened.form === "record" ? (
-          <AddRecord
+          <RecordInside
+            key={opened.changes ?? opened.slot ?? "new"}
             kind={opened.kind}
             {...(opened.slot && { slot: opened.slot })}
+            {...(opened.changes && { changes: opened.changes })}
             {...(opened.name && { start: { name: opened.name.trim(), sensitive: true } })}
             page={page}
             onSaved={() => void onRecordSaved()}
             onBack={(tried) => void onBack(tried)}
+            onOpen={(changes) => setOpened({ form: "record", kind: opened.kind, changes })}
           />
         ) : (
           <RelativeForm

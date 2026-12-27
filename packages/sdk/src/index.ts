@@ -21,7 +21,10 @@ import type {
   Medication,
   NoneStatement,
   NoticeKind,
+  PacketChoices,
+  PacketInput,
   RelationshipAnswer,
+  UnprintablePlace,
   User,
 } from "@familia/domain";
 
@@ -120,10 +123,16 @@ export type Opened<T> = Listed<T> & { originalValues: Partial<T> | null };
 
 /**
  * What was said in a new record. `draftId` is a random UUID: sending the same one again gets
- * the record that is saved, with what is said now, instead of a second one. If that record was
- * changed elsewhere in between: 409.
+ * the record that is saved, instead of a second one. If that says something else, nothing is
+ * changed: see `savedAlready`.
  */
 export type NewRecord<T> = Partial<T> & { draftId?: string };
+
+/**
+ * What to change in a record. `ifUpdatedAt` is the `updatedAt` of the record that the person
+ * looked at: if it was changed since, nothing is saved. See `changedSince`.
+ */
+export type RecordChange<T> = Partial<T> & { ifUpdatedAt?: string };
 
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
@@ -293,6 +302,8 @@ export type FamiliaClientOptions = {
 };
 
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+/** It may have to wait for the PDFs of others. */
+const PACKET_TIMEOUT_MS = 90_000;
 
 /** For a DELETE that ends a session or a sign-up. A second one does no harm. */
 const REPEATABLE = { retry: { methods: ["delete"] } };
@@ -343,7 +354,10 @@ export class FamiliaClient {
               const sessionEnded = (await errorCode(response)) === "session_ended";
               opts.onUnauthorized({ sessionEnded });
             }
-            if (response.status === 429) opts.onTooMany?.(secondsToWait(response));
+            // Too many PDFs doesn't mean too many requests: the rest of the app works.
+            if (response.status === 429 && (await errorCode(response)) !== TOO_MANY_PACKETS) {
+              opts.onTooMany?.(secondsToWait(response));
+            }
             if (response.status === 403 && opts.onNotReady) {
               if ((await errorCode(response)) === "account_not_ready") opts.onNotReady();
             }
@@ -548,7 +562,7 @@ export class FamiliaClient {
 
   async updateMedication(
     id: string,
-    input: Partial<Medication>,
+    input: RecordChange<Medication>,
   ): Promise<Listed<Medication> & EndsAnswers> {
     return this.http.patch(`health/medications/${id}`, { json: input }).json();
   }
@@ -576,7 +590,7 @@ export class FamiliaClient {
 
   async updateCondition(
     id: string,
-    input: Partial<Condition>,
+    input: RecordChange<Condition>,
   ): Promise<Listed<Condition> & EndsAnswers> {
     return this.http.patch(`health/conditions/${id}`, { json: input }).json();
   }
@@ -636,7 +650,10 @@ export class FamiliaClient {
     return this.http.post("health/allergies", { json: input }).json();
   }
 
-  async updateAllergy(id: string, input: Partial<Allergy>): Promise<Listed<Allergy> & EndsAnswers> {
+  async updateAllergy(
+    id: string,
+    input: RecordChange<Allergy>,
+  ): Promise<Listed<Allergy> & EndsAnswers> {
     return this.http.patch(`health/allergies/${id}`, { json: input }).json();
   }
 
@@ -663,7 +680,7 @@ export class FamiliaClient {
 
   async updateImmunization(
     id: string,
-    input: Partial<Immunization>,
+    input: RecordChange<Immunization>,
   ): Promise<Listed<Immunization>> {
     return this.http.patch(`health/immunizations/${id}`, { json: input }).json();
   }
@@ -687,7 +704,7 @@ export class FamiliaClient {
     return this.http.post("health/visits", { json: input }).json();
   }
 
-  async updateVisit(id: string, input: Partial<Encounter>): Promise<Listed<Encounter>> {
+  async updateVisit(id: string, input: RecordChange<Encounter>): Promise<Listed<Encounter>> {
     return this.http.patch(`health/visits/${id}`, { json: input }).json();
   }
 
@@ -946,13 +963,18 @@ export class FamiliaClient {
     return this.http.post(`family/alerts/${id}/ack`, { json: {} }).json();
   }
 
-  /** POST /exports/doctor-packet — returns a Blob (PDF). */
-  async generateDoctorPacket(input?: {
-    reason?: string;
-    includeMedications?: boolean;
-    includeConditions?: boolean;
-  }): Promise<Blob> {
-    return this.http.post("exports/doctor-packet", { json: input ?? {} }).blob();
+  /** For a doctor packet: the sensitive items to choose from, and what is left out anyway. */
+  async getPacketChoices(): Promise<PacketChoices> {
+    return this.http.get("exports/doctor-packet/sensitive").json();
+  }
+
+  /**
+   * A PDF. It has no sensitive item that isn't in `includeSensitive`. `leftOut` is exactly
+   * what the person was told is missing. See `packetProblem`.
+   */
+  async generateDoctorPacket(input: PacketInput = {}): Promise<Blob> {
+    const timeout = PACKET_TIMEOUT_MS;
+    return this.http.post("exports/doctor-packet", { json: input, timeout }).blob();
   }
 
   // ---- Vault ----
@@ -993,8 +1015,18 @@ export class FamiliaClient {
    * Where the file can be fetched, for a few minutes. `url` is null if the server keeps files
    * on its own disk, as in development, where nothing serves them.
    */
-  async documentLink(id: string): Promise<{ url: string | null; contentType: string }> {
+  async documentLink(
+    id: string,
+  ): Promise<{ url: string | null; expiresAt: string | null; contentType: string }> {
     return this.http.get(`vault/documents/${id}/download`).json();
+  }
+
+  /** Whether lists hide its title. Refused with 409 for one that is always sensitive. */
+  async setDocumentSensitivity(
+    id: string,
+    sensitivity: "standard" | "sensitive",
+  ): Promise<StoredDocument> {
+    return this.http.patch(`vault/documents/${id}`, { json: { sensitivity } }).json();
   }
 
   async acceptDocumentExtraction(id: string): Promise<{ ok: true; extractionState: string }> {
@@ -1150,12 +1182,37 @@ export async function healthProfileProblem(err: unknown): Promise<HealthProfileP
   return HEALTH_PROBLEMS.find((problem) => problem === code) ?? null;
 }
 
-/** What the doctor packet can't show, in words for the person. Null for other failures. */
-export async function packetProblem(err: unknown): Promise<string | null> {
-  if (!hasStatus(err, 422)) return null;
+const TOO_MANY_PACKETS = "too_many_packets";
+
+/** Why there is no doctor packet, if the API said so. */
+export type PacketProblem =
+  /** It can't show some letters, and these are the places. Never what is written there. */
+  | { is: "unprintable"; places: UnprintablePlace[] }
+  /**
+   * A chosen item has changed or is gone, or the PDF would lack something else than
+   * the `leftOut` of the request. Load the choices again, and let the person decide again.
+   */
+  | { is: "choiceChanged" }
+  | { is: "tooLarge" }
+  | { is: "tooMany"; seconds: number };
+
+export async function packetProblem(err: unknown): Promise<PacketProblem | null> {
+  if (!(err instanceof HTTPError)) return null;
+  // From the API, or from a server in front of it, which has its own words for it.
+  if (err.response.status === 413) return { is: "tooLarge" };
   const body = await errorBody(err.response);
-  const known = body?.error === "packet_unprintable_text" && typeof body.message === "string";
-  return known ? (body.message as string) : null;
+  switch (body?.error) {
+    case "packet_unprintable_text":
+      return { is: "unprintable", places: (body.places ?? []) as UnprintablePlace[] };
+    case "packet_choice_changed":
+      return { is: "choiceChanged" };
+    case "packet_too_large":
+      return { is: "tooLarge" };
+    case TOO_MANY_PACKETS:
+      return { is: "tooMany", seconds: secondsToWait(err.response) };
+    default:
+      return null;
+  }
 }
 
 /** Why a code from the authenticator app was refused. */
@@ -1194,6 +1251,26 @@ export function isConflict(err: unknown): boolean {
 }
 
 /**
+ * The ID of the record that a draft was saved as already, if a new record was refused because
+ * that one says something else. Null for any other failure.
+ */
+export async function savedAlready(err: unknown): Promise<string | null> {
+  if (!hasStatus(err, 409)) return null;
+  const body = await errorBody(err.response);
+  return body?.error === "already_saved" && typeof body.id === "string" ? body.id : null;
+}
+
+/**
+ * The record as it is now, if a change was refused because it was made from an older version.
+ * Null for any other failure.
+ */
+export async function changedSince(err: unknown): Promise<unknown> {
+  if (!hasStatus(err, 409)) return null;
+  const body = await errorBody(err.response);
+  return body?.error === "changed_since" ? (body.current ?? null) : null;
+}
+
+/**
  * True if a request that failed may have done its work all the same: no answer came, or one that
  * says nothing about that, such as from a load balancer. Only a refusal by the API is a clear no.
  */
@@ -1227,7 +1304,14 @@ async function errorCode(response: Response): Promise<unknown> {
   return (await errorBody(response))?.error;
 }
 
-type ErrorBody = { error?: unknown; methods?: unknown; message?: unknown };
+type ErrorBody = {
+  error?: unknown;
+  methods?: unknown;
+  message?: unknown;
+  id?: unknown;
+  current?: unknown;
+  places?: unknown;
+};
 
 async function errorBody(response: Response): Promise<ErrorBody | null> {
   try {

@@ -229,7 +229,7 @@ export function RelativeForm({
   page: Route;
   /** Which statements it ended. */
   onSaved: (ended: NoneStatement[]) => void;
-  /** `tried`: as in `AddRecord`. */
+  /** `tried`: as in `RecordInside`. */
   onBack: (tried: boolean) => void;
 }) {
   const { profile, reload } = useHealth();

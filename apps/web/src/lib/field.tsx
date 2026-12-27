@@ -113,3 +113,12 @@ export function findProblem(fields: Checked[]): FieldProblem | null {
 
 /** Takes the person to the field that `problem` is about. */
 export const goToProblem = (problem: FieldProblem) => document.getElementById(problem.id)?.focus();
+
+/**
+ * The first date below `area` that is only half filled in. The browser gives it as empty, so it
+ * would be lost without a word.
+ */
+export function findHalfFilled(area: ParentNode): FieldProblem | null {
+  const found = [...area.querySelectorAll("input")].find((input) => input.validity.badInput);
+  return found ? { id: found.id, message: t("en", "date.notWhole") } : null;
+}

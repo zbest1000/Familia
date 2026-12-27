@@ -60,7 +60,9 @@ function entryOf(key: string): { screen: number; entry: Opened } | null {
   if (!kind) return null;
   if (slot === "new") return { screen: at + 2, entry: { form: "record", kind } };
   const [, from] = /^from:(.*)$/s.exec(slot) ?? [];
-  return from ? { screen: 6, entry: { form: "record", kind, slot, name: from } } : null;
+  if (from) return { screen: 6, entry: { form: "record", kind, slot, name: from } };
+  // The form of a saved one, which is the same as on the record's own page.
+  return { screen: at + 2, entry: { form: "record", kind, changes: slot } };
 }
 
 /** In the order of the screens. */

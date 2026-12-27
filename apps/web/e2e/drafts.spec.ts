@@ -1,6 +1,7 @@
 // What someone types stays while they look at other pages. It is only in the memory of the
 // tab: never in browser storage, and never there for anyone else.
 
+import { en } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
@@ -44,7 +45,7 @@ async function typeBoth(page: Page): Promise<void> {
   await note(page).fill(NOTE);
   await packet(page);
   await reason(page).fill(REASON);
-  await page.getByLabel("Current medications").uncheck();
+  await page.getByLabel("Medications", { exact: true }).uncheck();
 }
 
 /** Everything that the browser keeps for this site, as text. */
@@ -103,7 +104,7 @@ test("typed text is still there after Home and back, and stored nowhere", async 
   await expect(button(page, "headache")).toHaveAttribute("aria-pressed", "true");
   await packet(page);
   await expect(reason(page)).toHaveValue(REASON);
-  await expect(page.getByLabel("Current medications")).not.toBeChecked();
+  await expect(page.getByLabel("Medications", { exact: true })).not.toBeChecked();
   expect(await stored(page)).not.toContain("Zebra");
 
   // The same with the browser's own Back button.
@@ -119,7 +120,8 @@ test("what was saved is not there again", async ({ page }) => {
   await button(page, "Generate PDF").click();
   await download;
   await expect(reason(page)).toHaveValue("");
-  await expect(page.getByRole("status")).toHaveText("Your PDF is made. Look in your downloads.");
+  // They left a part out.
+  await expect(page.getByRole("status")).toHaveText(en["packet.madeIncomplete"]);
   await expect(page.getByRole("status")).toBeFocused();
 
   await checkIn(page);
@@ -202,7 +204,7 @@ test("after signing out, nothing is there for the next person", async ({ page, b
   await expect(note(page)).toHaveValue("");
   await packet(page);
   await expect(reason(page)).toHaveValue("");
-  await expect(page.getByLabel("Current medications")).toBeChecked();
+  await expect(page.getByLabel("Medications", { exact: true })).toBeChecked();
   // Nor with the Back button, through everything that this tab has shown.
   for (let i = 0; i < 12; i++) {
     await page.evaluate(() => history.back()).catch(() => {});
@@ -222,6 +224,8 @@ test("a session that ended takes the text along, wherever the person is", async 
   await typeBoth(page);
   await place(page, "Me").click();
   await expect(button(page, "Sign out")).toBeVisible();
+  // Or a request of this page finds out first, and it leaves before the press below.
+  await page.waitForLoadState("networkidle");
   await page.context().clearCookies();
   await place(page, "Home").click();
   await expect(page).toHaveURL(/\/signin\?/);

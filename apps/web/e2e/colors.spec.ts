@@ -31,8 +31,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       await addRecords(page);
       for (const path of PAGES) await visit(path);
       expect(bad).toEqual({});
-      // On the packet page. The forms for records say it above the field instead.
-      expect(examples).toBeGreaterThanOrEqual(1);
+      // Forms say it above the field instead, where it can be read while typing.
+      expect(examples).toBe(0);
     });
 
     test("the page is light, with light form fields", async ({ page }) => {

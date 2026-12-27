@@ -1,6 +1,7 @@
 // Settings and rules for forwarding /api/* to the API. Server only: nothing here
 // may be imported by a page. The forwarding itself is in app/api/[...path].
 
+import { MOST_PACKET_REQUEST_BYTES } from "@familia/domain";
 import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
 
 import { familyOn } from "@/lib/family";
@@ -97,9 +98,12 @@ export function apiPath(pathname: string): string | null {
 export const isUpload = (method: string, path: string) =>
   method === "POST" && path === "/vault/documents";
 
-/** The largest body to accept: a file and the form around it, or the API's limit for JSON. */
-export const maxBodyBytes = (upload: boolean) =>
-  upload ? MAX_DOCUMENT_BYTES + 1024 * 1024 : 100 * 1024;
+/** The largest body to accept: a file and the form around it, or the API's limits for JSON. */
+export function maxBodyBytes(method: string, path: string): number {
+  if (isUpload(method, path)) return MAX_DOCUMENT_BYTES + 1024 * 1024;
+  if (method === "POST" && path === "/exports/doctor-packet") return MOST_PACKET_REQUEST_BYTES;
+  return 100 * 1024;
+}
 
 /**
  * The visitor's address: the one that the furthest trusted proxy saw. Each proxy

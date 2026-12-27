@@ -14,6 +14,9 @@ const FAMILY_WORDS =
   /\b(famil(y|ies)|relatives?|invit\w*|inbox|alerts?|consents?|shar(e|es|ed|ing))\b/i;
 const PROMISE = "We will never sell your data, or share it without your consent.";
 
+/** A question about health on the packet page, which has nothing to do with families here. */
+const HEALTH_QUESTION = en["packet.section.familyHistory"];
+
 /**
  * What people agree to is one text for all sites, and its version stands for all of it. So
  * the two texts that name families and relatives say it here too, on their own pages.
@@ -58,7 +61,7 @@ test.describe("off", () => {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
       const all = withoutLegal(path, await page.locator("body").innerText());
-      const words = all.replaceAll(PROMISE, "");
+      const words = all.replaceAll(PROMISE, "").replaceAll(HEALTH_QUESTION, "");
       expect(words, path).not.toMatch(FAMILY_WORDS);
       const links = await page
         .locator("a")

@@ -229,8 +229,8 @@ describe("changing an account", () => {
     const pdf = await send(me, "post", "/exports/doctor-packet", {}).responseType("blob");
     const text = await textOfPdf(pdf.body as Buffer);
     expect(text).toContain("Grace");
-    expect(text).toContain("Date of birth: 1975-12-31");
-    expect(text).not.toMatch(/Test|1980-02-03/);
+    expect(text).toContain("Date of birth: December 31, 1975");
+    expect(text).not.toMatch(/Test|1980/);
   });
 
   it("logs the names of the fields that changed, and nothing else", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CountryCode, usualUnits } from "../src/index.js";
+import { CountryCode, localeOf, usualUnits } from "../src/index.js";
 
 describe("CountryCode", () => {
   it("has every assigned code once", () => {
@@ -23,5 +23,13 @@ describe("usualUnits", () => {
     const imperial = CountryCode.options.filter((code) => usualUnits(code) === "imperial");
     expect(imperial.sort()).toEqual(["LR", "MM", "US"]);
     expect(usualUnits("DE")).toBe("metric");
+  });
+});
+
+describe("localeOf", () => {
+  it("is the English of the country, or else a neutral one", () => {
+    expect(["US", "CA", "DE", "MX", null].map(localeOf)).toEqual([
+      ...["en-US", "en-CA", "en-DE", "en-GB", "en-GB"],
+    ]);
   });
 });

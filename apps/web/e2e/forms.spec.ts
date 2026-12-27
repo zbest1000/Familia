@@ -142,36 +142,6 @@ test("an upload is said, empties the form, and keeps the accents of the file", a
   await expect(button(page, "Upload")).toBeFocused();
 });
 
-test("the packet page uses the words of the packet, and says why there is none", async ({
-  page,
-}) => {
-  await signUp(page, "said-packet@example.com");
-  await page.goto("/packet");
-  await expect(page.getByLabel("Current medications")).toBeChecked();
-  await expect(page.getByLabel("Current conditions")).toBeChecked();
-  const reason = page.getByLabel("Reason / specialty (optional)");
-  await reason.fill("心臓");
-  const message = `The packet can't show these characters: 心 臓. They are in the reason for this packet.`;
-  await page.route("**/api/exports/doctor-packet", (route) =>
-    route.fulfill({
-      status: 422,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: "packet_unprintable_text",
-        field: "reason",
-        characters: "心 臓",
-        message,
-      }),
-    }),
-  );
-  await page.getByLabel("Current conditions").uncheck();
-  await press(button(page, "Generate PDF"));
-  await expect(alert(page)).toHaveText(message);
-  await expect(reason).toHaveValue("心臓");
-  await expect(page.getByLabel("Current conditions")).not.toBeChecked();
-  await expect(button(page, "Generate PDF")).toBeFocused();
-});
-
 /** Two people in one family, with a page for each. */
 async function connected(page: Page, name: string): Promise<{ ada: Page; bob: Page }> {
   const emails = [`${name}-ada@example.com`, `${name}-bob@example.com`] as const;

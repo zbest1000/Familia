@@ -6,6 +6,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 import { at, button, group, heading, inDatabase, open, press, rows } from "./health";
 import { control, settled, signUp, test } from "./people";
+import { loseAnswer } from "./record-kinds";
 
 const main = (page: Page) => page.getByRole("main");
 const alert = (page: Page) => main(page).getByRole("alert");
@@ -561,5 +562,145 @@ test.describe("'Yes, I'll add them'", () => {
     await button(part, "Save").click();
     await expect(part.getByRole("alert")).toHaveText(en["health.allergies.addOne"]);
     expect(await answersOf(email)).toEqual({});
+  });
+});
+
+test.describe("a record that was saved already, with something else in the form now", () => {
+  /** The question has a pause of its own, beside the one of the form. */
+  const calm = async (page: Page) => {
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await expect(page.locator('[data-settled="false"]')).toHaveCount(0);
+  };
+  const title = (on: Page | Locator, name: string) => on.getByRole("heading", { name });
+
+  test("is changed in the health screen, which then goes on", async ({ page }) => {
+    const email = "change-that-one@example.com";
+    await signUp(page, email);
+    await open(page, 3);
+    await page.getByLabel("I take none").check();
+    await press(page, "Continue");
+    await at(page, 4);
+    await back(page);
+    await at(page, 3);
+    await press(page, "Add a medication");
+    await page.getByLabel("Name", { exact: true }).fill("Metformin");
+    await loseAnswer(page, "POST", "health/medications");
+    await press(page, "Save");
+    await expect(alert(page)).toHaveText(en["form.unsure"]);
+    await page.unrouteAll();
+    const [first] = await rows(email, "medication");
+    await page.getByLabel("Dose").fill("500 mg");
+    await press(page, "Save");
+    await expect(title(page, en["form.savedAlready.title"])).toBeFocused();
+    await calm(page);
+    await button(page, "Change that one").click();
+
+    // In its place, and the way through the questions stays.
+    await expect(title(page, "Change a medication")).toBeFocused();
+    await expect(page).toHaveURL(/\/setup\/health\/3$/);
+    await expect(page.getByLabel("Dose")).toHaveValue("500 mg");
+    expect(await rows(email, "medication")).toMatchObject([{ id: first?.id, doseText: null }]);
+    await calm(page);
+
+    // Left like this, it isn't saved, and they are asked.
+    await button(page, "Back").click();
+    await expect(page.getByRole("listitem").getByText("Metformin")).toBeVisible();
+    await press(page, "Continue");
+    await expect(main(page).getByText(en["health.unsaved"])).toBeVisible();
+    await press(page, "Finish what I began");
+    await expect(page.getByLabel("Dose")).toHaveValue("500 mg");
+    await calm(page);
+    await button(page, "Save").click();
+    await expect(page.getByRole("status").filter({ hasText: "in your records now" })).toBeVisible();
+    expect(await rows(email, "medication")).toMatchObject([
+      { id: first?.id, name: "Metformin", doseText: "500 mg" },
+    ]);
+    expect(await answersOf(email)).toEqual({});
+    await press(page, "Continue");
+    await at(page, 4);
+  });
+
+  test("can be another one, which is added beside it", async ({ page }) => {
+    const email = "add-another-health@example.com";
+    await signUp(page, email);
+    await open(page, 4);
+    await press(page, "Add a condition");
+    await page.getByLabel("Name", { exact: true }).fill("Asthma");
+    await loseAnswer(page, "POST", "health/conditions");
+    await press(page, "Save");
+    await expect(alert(page)).toHaveText(en["form.unsure"]);
+    await page.unrouteAll();
+    await page.getByLabel("Name", { exact: true }).fill("Eczema");
+    await press(page, "Save");
+    await expect(title(page, en["form.savedAlready.title"])).toBeFocused();
+    await calm(page);
+    await button(page, "Add as another").click();
+    await expect(page.getByRole("listitem").getByText("Eczema")).toBeVisible();
+    await expect(page.getByRole("listitem").getByText("Asthma")).toBeVisible();
+    expect(await rows(email, "condition")).toHaveLength(2);
+  });
+
+  test("doesn't lose earlier changes to it, also in Me", async ({ page }) => {
+    const email = "two-drafts-health@example.com";
+    await signUp(page, email);
+    await page.goto("/me/health");
+    const part = page.getByRole("region", { name: "Medications" });
+    const notes = page.getByLabel("Notes");
+    await button(part, "Answer: Medications").click();
+    await settled(page);
+    await button(part, "Add a medication").click();
+    await settled(page);
+    await page.getByLabel("Name", { exact: true }).fill("Metformin");
+    await loseAnswer(page, "POST", "health/medications");
+    await button(part, "Save").click();
+    await expect(alert(page)).toHaveText(en["form.unsure"]);
+    await page.unrouteAll();
+
+    // They find it in the list and begin to change it there.
+    const nav = page.getByRole("navigation");
+    await nav.getByRole("link", { name: "Records", exact: true }).click();
+    await main(page).locator('a[href="/records/medications"]').click();
+    await main(page).getByRole("link", { name: "Metformin" }).click();
+    await main(page).getByRole("link", { name: "Change" }).click();
+    await notes.fill("Earlier changes");
+
+    await nav.getByRole("link", { name: "Me", exact: true }).click();
+    await main(page).locator('a[href="/me/health"]').click();
+    await button(part, "Change: Medications").click();
+    await settled(page);
+    await expect(title(part, "Add a medication")).toBeVisible();
+    await notes.fill("Typed here");
+    const ask = async () => {
+      await calm(page);
+      await button(part, "Save").click();
+      await expect(title(part, en["form.savedAlready.title"])).toBeFocused();
+      await calm(page);
+      await button(part, "Change that one").click();
+      await expect(title(part, en["form.twoDrafts.title"])).toBeFocused();
+      await calm(page);
+    };
+    await ask();
+    await button(part, "Go to the earlier changes").click();
+    await expect(title(part, "Change a medication")).toBeFocused();
+    await expect(notes).toHaveValue("Earlier changes");
+    await calm(page);
+    await button(part, "Back").click();
+    await settled(page);
+    await button(part, "Add a medication").click();
+    await expect(notes).toHaveValue("Typed here");
+
+    await ask();
+    await button(part, "Use what I typed here").click();
+    await expect(title(part, "Change a medication")).toBeFocused();
+    await expect(page).toHaveURL(/\/me\/health$/);
+    await expect(notes).toHaveValue("Typed here");
+    await calm(page);
+    await button(part, "Save").click();
+    await expect(part.getByText("It's in your records now.")).toBeVisible();
+    expect(await rows(email, "medication")).toMatchObject([
+      { name: "Metformin", notes: "Typed here" },
+    ]);
   });
 });

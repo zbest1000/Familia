@@ -6,6 +6,7 @@ import {
   useContext,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -16,6 +17,8 @@ type Store = {
   typed: Typed;
   put: (key: string, value: unknown) => void;
   drop: (key: string) => void;
+  /** What there is now, also for code that began before the last change. */
+  latest: (key: string) => unknown;
 };
 
 const DraftsContext = createContext<Store | null>(null);
@@ -30,21 +33,26 @@ const DraftsContext = createContext<Store | null>(null);
  */
 export function Drafts({ children }: { children: ReactNode }) {
   const [typed, setTyped] = useState<Typed>(new Map());
+  const now = useRef(typed);
 
+  const change = useCallback((next: Typed) => {
+    now.current = next;
+    setTyped(next);
+  }, []);
   const put = useCallback(
-    (key: string, value: unknown) => setTyped((all) => new Map(all).set(key, value)),
-    [],
+    (key: string, value: unknown) => change(new Map(now.current).set(key, value)),
+    [change],
   );
   const drop = useCallback(
-    (key: string) =>
-      setTyped((all) => {
-        if (!all.has(key)) return all;
-        const rest = new Map(all);
-        rest.delete(key);
-        return rest;
-      }),
-    [],
+    (key: string) => {
+      if (!now.current.has(key)) return;
+      const rest = new Map(now.current);
+      rest.delete(key);
+      change(rest);
+    },
+    [change],
   );
+  const latest = useCallback((key: string) => now.current.get(key), []);
 
   const unsaved = typed.size > 0;
   // A layout effect, because it must be over before RequireSession leaves for the sign-in
@@ -68,7 +76,7 @@ export function Drafts({ children }: { children: ReactNode }) {
     };
   }, [unsaved]);
 
-  const store = useMemo(() => ({ typed, put, drop }), [typed, put, drop]);
+  const store = useMemo(() => ({ typed, put, drop, latest }), [typed, put, drop, latest]);
   return <DraftsContext value={store}>{children}</DraftsContext>;
 }
 
@@ -86,16 +94,19 @@ export function useAllDrafts(): Store {
  * The third one forgets the draft: call it once it is saved. It works after the page is
  * gone too. Disable the form meanwhile, with `busy` of useSaving (lib/saving).
  *
+ * The fourth one gives the draft as it is now. If another page can write the same draft, ask it
+ * again after every `await`, before you replace or forget what is there.
+ *
  * While a draft differs from `empty`, closing or reloading the tab asks first.
  */
-export function useDraft<T>(key: string, empty: T): [T, (next: T) => void, () => void] {
+export function useDraft<T>(key: string, empty: T): [T, (next: T) => void, () => void, () => T] {
   const store = useContext(DraftsContext);
   if (!store) throw new Error("useDraft needs Drafts around it");
-  const { typed, put, drop } = store;
+  const { typed, put, drop, latest } = store;
   const set = (next: T) => {
     if (JSON.stringify(next) === JSON.stringify(empty)) drop(key);
     else put(key, next);
   };
-  const draft = typed.get(key);
-  return [draft === undefined ? empty : (draft as T), set, () => drop(key)];
+  const orEmpty = (draft: unknown) => (draft === undefined ? empty : (draft as T));
+  return [orEmpty(typed.get(key)), set, () => drop(key), () => orEmpty(latest(key))];
 }

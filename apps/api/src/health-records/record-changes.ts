@@ -7,6 +7,8 @@ import { POLICY_VERSION } from "@familia/consent-engine";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
+import { withOriginals } from "./record-rows";
+
 import type { AuditService } from "../audit/audit.service";
 import type { UserDbService } from "../common/user-db.service";
 import type { EndsAnswers, NoneStatement } from "@familia/domain";
@@ -109,71 +111,62 @@ type NewRow = {
   profileId: string;
   draftId: string | null;
   source: string;
-  createdAt: Date;
-  updatedAt: Date;
 };
 
-type Saved = { id: string; createdAt: Date; updatedAt: Date };
-
 /** How `saveNew` reads and writes the table of one kind. `fields` are what the form says. */
-type NewRecord<Row extends Saved> = {
+type NewRecord<Row extends { id: string }> = {
   kind: RecordKind;
   draftId: string | undefined;
   fields: object;
   add: (row: NewRow) => Promise<{ count: number }>;
   find: (where: { userId: string } & ({ id: string } | { draftId: string })) => Promise<Row | null>;
-  correct: (id: string, times: { createdAt: Date; updatedAt: Date }) => Promise<Row>;
 };
 
 /**
  * Saves a new record of the person, once for each draft. The form may send the same draft
- * again because it never heard the answer. Then it gets the record that is there, with what
- * the form says now. Only if that was changed somewhere else since, nothing is saved, so that
- * an old form can't undo it: 409 `changed_since`.
+ * again because it never heard the answer. Then it gets the record that is there. If that
+ * says something else, nothing is changed: it can be a correction, or another record that was
+ * typed over the first one, and only the person knows. 409 `already_saved` has the ID of the
+ * saved one.
  */
-export async function saveNew<Row extends Saved>(
+export async function saveNew<Row extends { id: string }>(
   audit: AuditService,
   tx: Tx,
-  { kind, draftId, fields, add, find, correct }: NewRecord<Row>,
+  { kind, draftId, fields, add, find }: NewRecord<Row>,
   meta: ReqMeta,
 ): Promise<Row> {
   const userId = meta.actorUserId;
   const profileId = await ownProfileId(tx, userId);
-  const id = randomUUID();
-  // The same twice says that nobody has changed it since.
-  const now = new Date();
-  const times = { createdAt: now, updatedAt: now };
-  // If the same draft arrives twice at once, the second waits here for the first.
-  const { count } = await add({
-    id,
-    userId,
-    profileId,
-    draftId: draftId ?? null,
-    source: "manual",
-    ...times,
-  });
-  if (count === 1 || draftId === undefined) {
-    await writeRecordEntry(audit, tx, "created", { kind, id }, meta);
-    return found(await find({ userId, id }));
+  // Again if the saved one is removed on another page at this moment.
+  for (let tries = 0; tries < 3; tries += 1) {
+    const id = randomUUID();
+    // If the same draft arrives twice at once, the second waits here for the first.
+    const row = { id, userId, profileId, draftId: draftId ?? null, source: "manual" };
+    const { count } = await add(row);
+    if (count === 1) await writeRecordEntry(audit, tx, "created", { kind, id }, meta);
+    const saved = await find(count === 0 && draftId ? { userId, draftId } : { userId, id });
+    if (!saved) continue;
+    if (count === 1 || changedFields(saved, { ...saved, ...fields }).length === 0) return saved;
+    throw new ConflictException({ error: "already_saved", id: saved.id });
   }
-
-  await tx.$queryRaw`
-    SELECT 1 FROM ${tableOf(kind)}
-    WHERE "userId" = ${userId} AND "draftId" = ${draftId}::uuid FOR UPDATE`;
-  const before = found(await find({ userId, draftId }));
-  if (changedFields(before, { ...before, ...fields }).length === 0) return before;
-  if (before.updatedAt.getTime() !== before.createdAt.getTime()) {
-    throw new ConflictException({ error: "changed_since" });
-  }
-  await writeRecordEntry(audit, tx, "updated", { kind, id: before.id }, meta);
-  return correct(before.id, times);
+  throw new Error("could not save a new record");
 }
 
-function found<Row>(row: Row | null): Row {
-  // Removed on another page in the meantime.
-  if (!row) throw new ConflictException({ error: "changed_since" });
-  return row;
+type Version = { updatedAt: Date; originalValues: Prisma.JsonValue };
+
+/**
+ * Refuses a change that was made from an older version of the record than the one that is
+ * saved, and answers with that one. `sent` is the `updatedAt` that the form began with. Older
+ * clients send none, and change whatever is there. Call it while the record is locked.
+ */
+export function assertSameVersion(sent: string | undefined, row: Version, record: object): void {
+  if (sent === undefined || Date.parse(sent) === row.updatedAt.getTime()) return;
+  throw new ConflictException({ error: "changed_since", current: withOriginals(record, row) });
 }
+
+/** The `updatedAt` of a change: always a later one, also within a millisecond. */
+export const nextVersion = ({ updatedAt }: Pick<Version, "updatedAt">): Date =>
+  new Date(Math.max(Date.now(), updatedAt.getTime() + 1));
 
 /**
  * What the API answers after a record or an entry was saved: with `endedAnswers`, if that ended

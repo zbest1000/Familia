@@ -51,7 +51,8 @@ export type QuestionsProps = {
 
 /** A form that stands in place of the questions. */
 export type Opened =
-  | { form: "record"; kind: AnsweringKind; slot?: string; name?: string }
+  /** `changes`: the ID of a saved one. Without it, it is a new one. */
+  | { form: "record"; kind: AnsweringKind; slot?: string; name?: string; changes?: string }
   /** Null for a new one. */
   | { form: "relative"; id: string | null };
 

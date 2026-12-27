@@ -16,15 +16,23 @@ const STATUSES: Record<RecordKind, string[]> = {
 };
 
 /** What to know about a record before relying on it: its status, and where it is from. */
-export function marksOf(kind: RecordKind, record: SavedRecord): string[] {
+export function marksOf(
+  kind: RecordKind,
+  record: SavedRecord,
+  { onItsPage = false } = {},
+): string[] {
   const { status, verificationStatus = "", changedByUser } = record;
   const denied = isDenied({ verificationStatus }) ? verificationStatus : status;
   if (denied === "refuted" || denied === "entered_in_error") {
     return [t("en", denied === "refuted" ? "record.refuted" : "record.enteredInError")];
   }
-  const marks = recordMarks(record).map((mark): CopyKey => {
-    if (mark === "reportedByPatient") return "record.reportedByYou";
-    return mark === "statusNotStated" ? `record.notKnown.${kind}` : `record.${mark}`;
+  const marks = recordMarks(record).flatMap((mark): CopyKey[] => {
+    if (mark === "reportedByPatient") return ["record.reportedByYou"];
+    // Most sources don't say, so in a list it would only stand in the way.
+    if (mark === "confirmationNotStated") {
+      return onItsPage ? ["record.confirmationNotKnown"] : [];
+    }
+    return [mark === "statusNotStated" ? `record.notKnown.${kind}` : `record.${mark}`];
   });
   // eslint-disable-next-line security/detect-object-injection -- one of five names
   const isUnderstood = STATUSES[kind].includes(status);

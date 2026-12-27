@@ -1,6 +1,6 @@
 // Signing up, screen by screen, and an account that is not finished, or closed.
 
-import { APP_NAME, LEGAL } from "@familia/copy";
+import { APP_NAME, en, LEGAL } from "@familia/copy";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
@@ -266,6 +266,14 @@ test("says the date in words and the age, in the same way for every age", async 
   }
   await page.getByLabel("Date of birth").fill("");
   await expect(said).toHaveCount(0);
+  // Half a date is not the same as none.
+  await page.getByLabel("First name").fill("Ada");
+  await page.getByLabel("Country").selectOption("United States");
+  await page.getByLabel("Date of birth").focus();
+  await page.keyboard.type("0504");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(en["date.notWhole"]);
+  await expect(page.getByLabel("Date of birth")).toBeFocused();
   expect(await page.locator("main").innerText()).not.toMatch(/18|adult|old enough/i);
 });
 

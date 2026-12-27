@@ -10,8 +10,8 @@ import { SetUpCard } from "@/lib/health/set-up-card";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import {
-  isAmongCurrent,
   listPage,
+  partOf,
   RECORD_KINDS,
   type RecordKind,
   type SavedRecord,
@@ -26,10 +26,15 @@ async function listsOf(): Promise<Lists> {
   return Object.fromEntries(await Promise.all(listed)) as Lists;
 }
 
-/** How many are current. Of visits, all: most of them are over. */
-const countOf = (kind: RecordKind, lists: Lists) =>
+/**
+ * As many as the link says that there are: the current ones, or for vaccines and visits all that
+ * are in the list, also those of which nobody knows.
+ */
+function countOf(kind: RecordKind, lists: Lists): number {
+  const isWhole = kind === "vaccines" || kind === "visits";
   // eslint-disable-next-line security/detect-object-injection -- one of five names
-  lists[kind].filter((record) => kind === "visits" || isAmongCurrent(kind, record)).length;
+  return lists[kind].filter((record) => isWhole || partOf(kind, record) === "current").length;
+}
 
 export default function HomePage() {
   const { user: me, familyEnabled, signOut } = useSession();

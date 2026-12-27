@@ -78,6 +78,7 @@ const BY_TYPE = {
   "record.hard_deleted": "recordDeleted",
 
   "document.uploaded": "documentUploaded",
+  "document.updated": "documentChanged",
   "document.ocr_completed": "documentScanned",
   "document.extracted": "documentScanned",
   "document.reviewed": "documentReviewed",
@@ -114,6 +115,7 @@ const BY_KIND = {
   "consent.access_evaluated conditions": "conditionsViewed",
   "record.read check_in": "checkInsViewed",
   "record.read health_profile": "healthAnswersViewed",
+  "record.read packet_choices": "packetChoicesViewed",
   "record.read wearable_samples": "measurementsViewed",
   "record.read document_list": "documentsViewed",
   "record.read document": "documentViewed",
