@@ -297,9 +297,9 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - Every optional field can be cleared: `null` in a change empties it, a missing key leaves it.
 - A visit's time keeps the offset it was given: `Encounter` gains `startOffsetMinutes Int?` and `endOffsetMinutes Int?`, because the time column drops it and a late visit could move to another day.
 
-- [ ] **Step 1: Failing tests:** each new type through create, list, change, delete and FHIR and back; a removed record gives 404 on change (Review Focus 5); year-only dates stay year-only; a change of an imported record keeps its first original through a second change; `looksSensitive("Sertraline 50 mg")`, `("HIV")`, `("Dépression")` are true and `("archive")`, `("shiver")` false; person B cannot reach any of it.
-- [ ] **Step 2: Migration:** delete conditions and medications whose last `record.soft_deleted` audit entry is not followed by a `record.updated` one; mark existing records with `looksSensitive` as `sensitive`, through a one-off script that the release notes name, because the word list is code; `User.sensitiveNoticeAt` lets the website tell the person once. Tests for a removed, a removed and edited, and an untouched record.
-- [ ] **Step 3: Run, implement, run. Commit** `feat: allergies, vaccines and visits, and records that can be corrected`.
+- [x] **Step 1: Failing tests:** each new type through create, list, change, delete and FHIR and back; a removed record gives 404 on change (Review Focus 5); year-only dates stay year-only; a change of an imported record keeps its first original through a second change; `looksSensitive("Sertraline 50 mg")`, `("HIV")`, `("Dépression")` are true and `("archive")`, `("shiver")` false; person B cannot reach any of it.
+- [x] **Step 2: Migration:** delete conditions and medications whose last `record.soft_deleted` audit entry is not followed by a `record.updated` one; mark existing records with `looksSensitive` as `sensitive`, through a one-off script that the release notes name, because the word list is code; `User.sensitiveNoticeAt` lets the website tell the person once. Tests for a removed, a removed and edited, and an untouched record.
+- [x] **Step 3: Run, implement, run. Commit** `feat: allergies, vaccines and visits, and records that can be corrected`.
 
 ### Task 13: Record pages
 
@@ -307,8 +307,8 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 
 **Interfaces:** `RECORD_FIELDS: Record<RecordKind, FieldSpec[]>` with `RecordKind = "conditions" | "medications" | "allergies" | "vaccines" | "visits"` drives one form for add and edit. `<PartialDate>` gives year, month, day or "I don't know". Forms use `useDraft("record:" + kind + ":" + (id ?? "new"))`.
 
-- [ ] **Step 1: Failing browser tests,** for every kind at 375px: add with only the name (and the type for an allergy), correct, remove with confirmation; nothing unsaid is shown or stored; current and past are apart, and "Not sure" is among the current ones, marked; going back to the list and into the form keeps the text; typing "HIV" turns the switch on visibly, turning it off stays off while typing on; a sensitive record is "Sensitive condition" in the list until tapped, and only counted on Home; saving a record that was removed in another tab says so.
-- [ ] **Step 2: Run, implement, run. Commit** `feat: pages for every health record`.
+- [x] **Step 1: Failing browser tests,** for every kind at 375px: add with only the name (and the type for an allergy), correct, remove with confirmation; nothing unsaid is shown or stored; current and past are apart, and "Not sure" is among the current ones, marked; going back to the list and into the form keeps the text; typing "HIV" turns the switch on visibly, turning it off stays off while typing on; a sensitive record is "Sensitive condition" in the list until tapped, and only counted on Home; saving a record that was removed in another tab says so.
+- [x] **Step 2: Run, implement, run. Commit** `feat: pages for every health record`.
 
 ### Task 14: Health profile and FHIR
 
@@ -328,8 +328,8 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 
 - A record read from a document that nobody has checked yet is left out of every FHIR export.
 
-- [ ] **Step 1: Failing tests:** every state of every answer through API, FHIR and back; the bundle passes the validator; a statement and an allergy created at the same moment never both remain; an answer of cancer creates no condition; no answer reaches a log or audit row.
-- [ ] **Step 2: Run, implement, run. Commit** `feat: health profile`.
+- [x] **Step 1: Failing tests:** every state of every answer through API, FHIR and back; the bundle passes the validator; a statement and an allergy created at the same moment never both remain; an answer of cancer creates no condition; no answer reaches a log or audit row.
+- [x] **Step 2: Run, implement, run. Commit** `feat: health profile`.
 
 ### Task 15: Sign-up stage "Your health"
 
@@ -337,9 +337,9 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 
 **Interfaces:** `HEALTH_SCREENS` lists the seven screens of section 5.2 in order, each with `answered(profile, records): boolean`. `nextScreen(profile): number | "done"`: the first not seen, then the first skipped, else done.
 
-- [ ] **Step 1: Failing browser tests:** all seven answered; all skipped, then the database holds no answer and Home says "0 of 7"; Finish later on screen 3, continue on another browser at screen 4, then the skipped ones; Back keeps typed text; organs are filled in from sex at birth, editable, and saved only on Continue; each screen shows why it asks; "Add this to your conditions too" opens the filled form and saves nothing by itself; the last screen offers the second sign-in step; dismissing the Home card leaves the questions in Me.
-- [ ] **Step 2: Run, implement, run.** The full flow with a few answers takes under five minutes at 375px by the test's count of screens and fields, and by one manual run that is timed in the report.
-- [ ] **Step 3: Commit** `feat: guided sign-up, stage two`.
+- [x] **Step 1: Failing browser tests:** all seven answered; all skipped, then the database holds no answer and Home says "0 of 7"; Finish later on screen 3, continue on another browser at screen 4, then the skipped ones; Back keeps typed text; organs are filled in from sex at birth, editable, and saved only on Continue; each screen shows why it asks; "Add this to your conditions too" opens the filled form and saves nothing by itself; the last screen offers the second sign-in step; dismissing the Home card leaves the questions in Me.
+- [x] **Step 2: Run, implement, run.** The full flow with a few answers takes under five minutes at 375px by the test's count of screens and fields, and by one manual run that is timed in the report.
+- [x] **Step 3: Commit** `feat: guided sign-up, stage two`.
 
 ### Task 16: Doctor PDF
 
@@ -347,8 +347,8 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 
 **Interfaces:** `POST exports/doctor-packet { reason?, sections, includeSensitive: { kind, id }[] }`; `GET exports/doctor-packet/sensitive` → the sensitive items a person may add, cancer and gene answers among them.
 
-- [ ] **Step 1: Failing tests** that read the PDF's text: allergies, vaccines, visits, smoking and family history are there; "No known allergies, said by the patient on <date>"; with nothing said about allergies, "Allergies: not recorded"; sensitive items only when chosen one by one; if any are left out, the page tells the person, and the PDF says "This summary may not be complete." That sentence is also there when a whole section was left out, so it does not hint at sensitive items; nothing about families.
-- [ ] **Step 2: Run, implement, run.** The note at the top of `packet.service.ts` about missing sections goes. Commit `feat: a doctor summary that is complete, or says that it is not`.
+- [x] **Step 1: Failing tests** that read the PDF's text: allergies, vaccines, visits, smoking and family history are there; "No known allergies, said by the patient on <date>"; with nothing said about allergies, "Allergies: not recorded"; sensitive items only when chosen one by one; if any are left out, the page tells the person, and the PDF says "This summary may not be complete." That sentence is also there when a whole section was left out, so it does not hint at sensitive items; nothing about families.
+- [x] **Step 2: Run, implement, run.** The note at the top of `packet.service.ts` about missing sections goes. Commit `feat: a doctor summary that is complete, or says that it is not`.
 
 **Part 2c gate:** merge, all checks, browser tests, FHIR validator, then the final review of the whole step against sections 2 and 13 of the design.
 
