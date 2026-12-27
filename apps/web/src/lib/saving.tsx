@@ -41,8 +41,26 @@ type Store = {
   begin: (key: string) => boolean;
   end: (key: string, saved: boolean) => void;
   tell: (key: string, news: News | null) => void;
-  idOf: (key: string) => string;
+  idOf: (key: string, answers: unknown) => string;
+  endDraft: (key: string) => void;
 };
+
+/** What was tried to be saved under one ID, and since when. */
+type Tried = { id: string; since: number; answers: string[] };
+
+const HOUR = 60 * 60 * 1000;
+
+/**
+ * Whether these answers belong to what was tried before. If they are the same, always: they may
+ * be saved already. Other ones replace the saved ones, so only while they are surely a
+ * correction. Someone who writes days later means another check-in, and the first must stay.
+ */
+function isSameDraft({ since, answers }: Tried, now: number, next: string): boolean {
+  if (answers.includes(next)) return true;
+  const isToday = new Date(since).toDateString() === new Date(now).toDateString();
+  // Less than nothing if the clock was set back. Then nobody knows how long it was.
+  return isToday && now >= since && now - since <= HOUR;
+}
 
 const SavingContext = createContext<Store | null>(null);
 
@@ -69,7 +87,7 @@ export function Saving({ children }: { children: ReactNode }) {
   const running = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [news, setNews] = useState<ReadonlyMap<string, News>>(new Map());
-  const ids = useRef(new Map<string, string>());
+  const tried = useRef(new Map<string, Tried>());
 
   const tell = useCallback(
     (key: string, one: News | null) =>
@@ -89,17 +107,24 @@ export function Saving({ children }: { children: ReactNode }) {
   const end = useCallback((key: string, saved: boolean) => {
     running.current.delete(key);
     setBusy(new Set(running.current));
-    if (saved) ids.current.delete(key);
+    if (saved) tried.current.delete(key);
   }, []);
-  const idOf = useCallback((key: string) => {
-    const id = ids.current.get(key) ?? crypto.randomUUID();
-    ids.current.set(key, id);
-    return id;
+  const endDraft = useCallback((key: string) => void tried.current.delete(key), []);
+  const idOf = useCallback((key: string, answers: unknown) => {
+    const now = Date.now();
+    const next = JSON.stringify(answers);
+    const before = tried.current.get(key);
+    const draft =
+      before && isSameDraft(before, now, next)
+        ? { ...before, answers: [...before.answers, next] }
+        : { id: crypto.randomUUID(), since: now, answers: [next] };
+    tried.current.set(key, draft);
+    return draft.id;
   }, []);
 
   const store = useMemo(
-    () => ({ busy, news, begin, end, tell, idOf }),
-    [busy, news, begin, end, tell, idOf],
+    () => ({ busy, news, begin, end, tell, idOf, endDraft }),
+    [busy, news, begin, end, tell, idOf, endDraft],
   );
   return <SavingContext value={store}>{children}</SavingContext>;
 }
@@ -110,13 +135,15 @@ export function Saving({ children }: { children: ReactNode }) {
  * - `busy`: it is being saved, also if that began before the person left and came back. The
  *   form is disabled then, or they could save the same thing again.
  * - `begin` and `end` go around the saving. Stop if `begin` gives false: it runs already.
- * - `draftId` stays the same until something is saved, also when nobody knows whether it was.
- *   So the API can tell a repeat from another one.
+ * - `draftId` gives the ID to send with these answers, by which the API knows a repeat when the
+ *   first answer was lost. The API puts other answers with the same ID in place of the saved
+ *   ones, so they only get it as a correction: within an hour of the first try, on the same day.
+ * - `endDraft`: the form is empty again, so what is written next is something else.
  * - `isHere`: whether the page that began it is still there. If not, `tell` says what became
  *   of it wherever they are.
  */
 export function useSaving(key: string) {
-  const { busy, begin, end, tell, idOf } = useStore();
+  const { busy, begin, end, tell, idOf, endDraft } = useStore();
   const here = useRef(false);
   useEffect(() => {
     here.current = true;
@@ -129,7 +156,8 @@ export function useSaving(key: string) {
     begin: () => begin(key),
     end: (saved: boolean) => end(key, saved),
     tell: (news: News) => tell(key, news),
-    draftId: () => idOf(key),
+    draftId: (answers: unknown) => idOf(key, answers),
+    endDraft: () => endDraft(key),
     isHere: () => here.current,
   };
 }
