@@ -528,7 +528,7 @@ test("what nobody knows of a vaccine or a visit is in a part of its own", async 
 });
 
 test("a source's words are plain, and only where they help", async ({ page }) => {
-  const email = "plain-words@example.com";
+  const email = "source-words@example.com";
   await signUp(page, email);
   const add = (name: string, codeSystem: string) =>
     imported(email, CONDITIONS, {
