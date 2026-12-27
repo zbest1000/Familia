@@ -158,19 +158,19 @@ At the end of step 1, `pnpm audit --prod --audit-level high` is clean, but `pnpm
 - `useDraft<T>(key: string, empty: T): [T, (next: T) => void, () => void]`, kept in a provider in the signed-in layout. Never in browser storage. Cleared on save, sign-out and session end. While any draft differs from empty, closing or reloading the tab asks first.
 - `/health` and `/vault` redirect to `/records/conditions` and `/records/documents`; until Task 13 `/records` links to today's pages.
 
-- [ ] **Step 1: Write the failing browser tests.** The bar at 375px and the sidebar at 1280px show the same names, and with family off no Family. At 200% text size on 375px nothing overlaps or runs out. By keyboard, focus goes to the new page's heading. Text typed in the check-in and the doctor PDF is still there after going to Home and back, and `localStorage`, `sessionStorage` and IndexedDB hold none of it. After sign-out and sign-in as someone else it is gone. With the network off, Save says that it needs a connection and the text stays.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Replace every own link with `next/link`** and add a lint rule that refuses a plain `<a href="/...">`. `RequireSession` still empties a page kept by the Back button; today's `back-button.spec.ts` passes unchanged.
-- [ ] **Step 4: Home:** check-in, "My health" with counts of current records that link to the lists, Family. The five-item lists go.
-- [ ] **Step 5: Me:** Profile (names, birth date, country, units, sex at birth, gender), Privacy choices (each text with version and date, withdraw with one confirmation), Sign-in security, Devices, Activity log, Support, Sign out.
-- [ ] **Step 6: Run all browser tests** and update only those that name the old layout. Commit `feat: one layout with five places, and typed text that survives`.
+- [x] **Step 1: Write the failing browser tests.** The bar at 375px and the sidebar at 1280px show the same names, and with family off no Family. At 200% text size on 375px nothing overlaps or runs out. By keyboard, focus goes to the new page's heading. Text typed in the check-in and the doctor PDF is still there after going to Home and back, and `localStorage`, `sessionStorage` and IndexedDB hold none of it. After sign-out and sign-in as someone else it is gone. With the network off, Save says that it needs a connection and the text stays.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Replace every own link with `next/link`** and add a lint rule that refuses a plain `<a href="/...">`. `RequireSession` still empties a page kept by the Back button; today's `back-button.spec.ts` passes unchanged.
+- [x] **Step 4: Home:** check-in, "My health" with counts of current records that link to the lists, Family. The five-item lists go.
+- [x] **Step 5: Me:** Profile (names, birth date, country, units, sex at birth, gender), Privacy choices (each text with version and date, withdraw with one confirmation), Sign-in security, Devices, Activity log, Support, Sign out.
+- [x] **Step 6: Run all browser tests** and update only those that name the old layout. Commit `feat: one layout with five places, and typed text that survives`.
 
 ### Task 6: Phone app follows
 
 **Files:** `apps/mobile/src/{navigation,screens,lib}`, `apps/mobile/tests/screens.test.tsx`, `apps/mobile/README.md`
 
-- [ ] **Step 1: Failing tests:** the sign-up button opens the website's sign-up in the browser; any `account_not_ready` shows "Finish setting up on the website" with a button and Sign out, not an error; a `ready` account sees its records as before.
-- [ ] **Step 2: Implement, remove `SignUpScreen`, run mobile tests, typecheck and lint.** Commit `feat(mobile): sign-up and setup happen on the website`.
+- [x] **Step 1: Failing tests:** the sign-up button opens the website's sign-up in the browser; any `account_not_ready` shows "Finish setting up on the website" with a button and Sign out, not an error; a `ready` account sees its records as before.
+- [x] **Step 2: Implement, remove `SignUpScreen`, run mobile tests, typecheck and lint.** Commit `feat(mobile): sign-up and setup happen on the website`.
 
 **Part 2a gate:** merge, all checks, browser tests, pull request updated. The owner can try the layout and the sign-up.
 
