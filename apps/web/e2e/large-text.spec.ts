@@ -410,6 +410,15 @@ for (const width of [375, 320]) {
     await button("Open the link", other).click();
     await expect(other.getByRole("main").getByRole("alert")).toBeVisible();
     await check("joining a family, with a mistake", other);
+    await other.goto("/setup/family");
+    await button("Create a family", other).click();
+    await other.getByLabel("Name of the family").fill("Wolfeschlegelsteinhausenbergerdorff");
+    await settled(other);
+    await other.getByLabel(/^I agree that this family sees/).check();
+    await settled(other);
+    await button("Create the family", other).click();
+    await expect(other.getByRole("heading", { name: "Your family is created" })).toBeVisible();
+    await check("a new family, at sign-up", other);
 
     // The second step, and the dialog that asks whether it is them.
     await page.goto("/me/security");
