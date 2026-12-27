@@ -21,6 +21,7 @@ import {
   unknownValue,
 } from "./elements.js";
 import { REBUILD_REF, findLosses, reportLoss, reviewWords, textsIn } from "./losses.js";
+import { deniesAllergy } from "./no-known.js";
 
 import type { PatientRef } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
@@ -234,6 +235,10 @@ export function fromFhirAllergy(resource: AllergyIntolerance): Imported<AllergyI
       reportLoss(losses, `${path}.description`, "needs_review");
     }
   });
+  if (deniesAllergy(resource.code)) {
+    // "No known allergy" is not an allergy: see isNoKnownAllergy.
+    reportLoss(losses, "AllergyIntolerance.code", "needs_review");
+  }
   if (!allergen) losses.push({ path: "AllergyIntolerance.code", kind: "missing" });
   if (!resource.category?.length) {
     losses.push({ path: "AllergyIntolerance.category", kind: "missing" });

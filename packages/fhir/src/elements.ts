@@ -12,7 +12,7 @@ export type Region = "us" | "international";
 
 const ORIGINAL_TEXT = "http://hl7.org/fhir/StructureDefinition/originalText";
 export const SNOMED = "http://snomed.info/sct";
-const DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
+export const DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
 export const DATA_ABSENT_REASON_CODES = "http://terminology.hl7.org/CodeSystem/data-absent-reason";
 const CONFIDENTIALITY = "http://terminology.hl7.org/CodeSystem/v3-Confidentiality";
 const US_CORE = "http://hl7.org/fhir/us/core/StructureDefinition/";
