@@ -271,13 +271,6 @@ pg_restore --no-owner --dbname="$NEW_DATABASE_URL" familia-before-step-1.dump
 
 **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
 
-If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
-
-```sql
-UPDATE _prisma_migrations SET finished_at = NULL
-WHERE migration_name = '20261228500000_connections_to_families' AND rolled_back_at IS NULL;
-```
-
 **3. The settings.** In the secret backend, set `familia/prod/jwt-secret` back to its old value, and `familia/prod/database-url` to its old value or, after step 2, to the URL of the new database's owner. Then:
 
 ```bash
@@ -304,22 +297,33 @@ kubectl apply -f ../familia-before/deploy/k8s/20-api-deployment.yaml \
 
 ## Later releases
 
-Read the release notes first: some migrations need the API stopped, as in step 4 above. Back up the database, then:
+Read the release notes first: some migrations need the API stopped, as in step 4 above. Put your own addresses and [the tag of the new images](#build--push-images) in the files, and back up the database. Then run the three blocks **one at a time**. Go on only when the last line is what is written below the block.
+
+**1. Settings.** Without this a running cluster keeps its old ones, such as `FAMILY_ENABLED` "0". The pods read them when they are replaced in block 3.
 
 ```bash
-# Settings first. Without this a running cluster keeps its old ones, such as
-# FAMILY_ENABLED "0". The pods read them when they are rolled below.
 kubectl apply -f deploy/k8s/00-namespace.yaml
 kubectl apply -f deploy/k8s/01-configmap.yaml \
               -f deploy/k8s/02-external-secrets.yaml \
               -f deploy/k8s/70-network-policy.yaml
 kubectl -n familia wait --for=condition=Ready externalsecret --all --timeout=120s
+```
 
-# The old Job may still be there: it is removed a day after it ended.
+It must say `condition met` for all six. If one is missing, `kubectl -n familia describe externalsecret` says why.
+
+**2. Migrate.** The old Job may still be there: it is removed a day after it ended.
+
+```bash
 kubectl -n familia delete job familia-migrate --ignore-not-found
 kubectl apply -f deploy/k8s/10-migrate-job.yaml
 kubectl -n familia wait --for=condition=complete job/familia-migrate --timeout=300s
+```
 
+It must say `job.batch/familia-migrate condition met`. **If it says `timed out` or anything else, stop here:** the new servers must not start on a database that is not migrated. See [When a migration fails](#when-a-migration-fails).
+
+**3. Start the servers.**
+
+```bash
 kubectl apply -f deploy/k8s/20-api-deployment.yaml \
               -f deploy/k8s/21-api-service.yaml \
               -f deploy/k8s/22-api-hpa.yaml \
@@ -337,7 +341,13 @@ Then [check it](#check-a-release). A change of `01-configmap.yaml` or of a secre
 
 ## Upgrade to step 2
 
-From step 1 to the release with families and records that can be corrected, whose last migration is `20261228600010_sensitive_notice_access`. The app is down from step 1 to step 4.
+From step 1 to the release with families and records that can be corrected, whose last migration is `20261228600010_sensitive_notice_access`. The app is down from step 1 to step 4. Read all of it first, with [going back](#going-back-from-step-2).
+
+**Before you stop anything**, prepare the files, because the new servers refuse to start without these:
+
+- In `01-configmap.yaml`: `SUPPORT_EMAIL`, `WEB_ORIGINS`, and `OPEN_COUNTRIES`, the countries where people can sign up. In `60-ingress.yaml`: your own addresses.
+- [The tag of the new images](#build--push-images) in all files.
+- The legal texts in `packages/copy/src/legal.ts` must be the final ones when you build the images. While one says `draft: true`, the API and the web server stop at once.
 
 **1. Stop the old release.** The old API cannot work with the new database: the migration drops functions that it calls, such as `app.relatives()`, and takes away its access to `FamilyInvite`. So the rollout above, where old servers run until the new ones are ready, would give errors to everyone who opens the family page or an invite. The autoscaler leaves a deployment with 0 replicas alone. The workers write to the database too, so they stop as well. KEDA might start them again, so its two objects go; step 4 makes them again. The document worker may take 390 seconds to finish what it reads.
 
@@ -346,7 +356,10 @@ kubectl -n familia delete scaledobject familia-ocr-worker familia-notifier --ign
 kubectl -n familia scale deploy/familia-api deploy/familia-web \
   deploy/familia-ocr-worker deploy/familia-notifier --replicas=0
 kubectl -n familia wait --for=delete pod -l 'app.kubernetes.io/component in (api,web,worker)' --timeout=450s
+kubectl -n familia get pods -l 'app.kubernetes.io/component in (api,web,worker)'
 ```
+
+Repeat the last command until it says `No resources found`. Until then, something can still write to the database.
 
 **2. Back up**, after stopping, so that the copy has everything. The migration joins rows, ends open invites and moves what people said about each other, so [going back](#going-back-from-step-2) needs it. Make a copy of the database, for example a Neon branch, or as its owner:
 
@@ -355,11 +368,11 @@ pg_dump --format=custom --file=familia-before-step-2.dump "$OWNER_DATABASE_URL"
 kubectl -n familia get deploy -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image'
 ```
 
-Restore it once into an empty database, to be sure that it works. Keep the list of images.
+Restore it once into an empty database, to be sure that it works, with the `pg_restore` command in [Going back from step 2](#going-back-from-step-2). Keep the list of images: going back needs it.
 
-**3. Change the settings and migrate**, with the first two blocks of [Later releases](#later-releases). If the migration does not end well, see [When a migration fails](#when-a-migration-fails). It waits at most 5 seconds for a lock, and then fails without a change.
+**3. Change the settings and migrate**, with blocks 1 and 2 of [Later releases](#later-releases), one at a time. Go on only when the second says `job.batch/familia-migrate condition met`. If it does not, leave the servers stopped and see [When a migration fails](#when-a-migration-fails). The migration waits at most 5 seconds for a lock, and then fails without a change.
 
-**4. Start this release**, with the last block there. Then [check it](#check-a-release).
+**4. Start this release**, with block 3 there. Then [check it](#check-a-release).
 
 **5. Mark the older records that look sensitive,** with the migration Job and another command. People can use the app meanwhile. The log says how many it marked, and nothing about them. Those people see a notice on the website. The script leaves alone every record for which the person has made the choice, so running it again is safe, also after it stopped halfway.
 
@@ -372,13 +385,109 @@ kubectl -n familia wait --for=condition=complete job/familia-mark-sensitive --ti
 kubectl -n familia logs job/familia-mark-sensitive
 ```
 
+The log must end with a line that starts with `Marked as sensitive:`. If it does not, the log says why. Run the block again after correcting that; the app works meanwhile.
+
 Keep the backup until the owner says otherwise: it holds health data, so store it like the database.
 
 ### Going back from step 2
 
-Stop the servers as in [Going back](#going-back) for step 1. Restore `familia-before-step-2.dump` into a **new, empty** database, set the database URLs in the secret backend to it, and start the images from step 2 above. **Everything that people saved since the backup is lost**, so ask the owner first. Leave the migrated database as it is until that is settled.
+To the release of step 1, commit `c7f4800`. If you released step 1 from another commit, use that one below. The tags in the list of images from step 2 of the upgrade say which images ran.
 
-If someone undoes the migration by hand in the migrated database instead, a later release skips it unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
+If the migration has not run, so if you stopped before block 2, the database is as it was: do only 1, 3 and 4, and leave the database URLs as they are.
+
+**1. Ask the owner, and stop whatever runs.** After the migration, going back means restoring the backup. **Everything that people saved since then is lost, and what they deleted or withdrew since then is back**, such as an account or a consent. Then:
+
+```bash
+kubectl -n familia delete job familia-migrate familia-mark-sensitive --ignore-not-found
+kubectl -n familia delete scaledobject familia-ocr-worker familia-notifier --ignore-not-found
+kubectl -n familia scale deploy --all --replicas=0
+kubectl -n familia wait --for=delete pod -l 'app.kubernetes.io/component in (api,web,worker)' --timeout=450s
+kubectl -n familia get pods
+```
+
+Repeat the last command until it says `No resources found`.
+
+**2. The database.** Make a **new, empty** database on the same Postgres server, where the logins and roles of step 1 are, with the same owner. `NEW_DATABASE_URL` is its URL as that owner:
+
+```bash
+pg_restore --no-owner --exit-on-error --dbname="$NEW_DATABASE_URL" familia-before-step-2.dump && echo restored
+psql "$NEW_DATABASE_URL" -c 'SELECT max(migration_name) FROM _prisma_migrations' -c 'SELECT count(*) FROM "User"'
+```
+
+It must say `restored`, then `20261227080000_document_sweep`, the last migration of step 1, and the number of accounts that you expect. If it stops with an error, make another empty database before you try again. Leave the migrated database as it is until the owner says otherwise.
+
+**3. The settings.** In the secret backend, change the name of the database in all four URLs, and nothing else in them: `familia/prod/database-url`, `familia/prod/system-database-url`, `familia/prod/worker-database-url` and `familia/prod/migration-database-url`. Then take the files of the old release:
+
+```bash
+git worktree add ../familia-step-1 c7f4800
+```
+
+In `../familia-step-1/deploy/k8s`, put your own `WEB_ORIGINS` in `01-configmap.yaml`, and the images from the list in 20, 30, 40 and 50. Then:
+
+```bash
+kubectl apply -f ../familia-step-1/deploy/k8s/01-configmap.yaml \
+              -f ../familia-step-1/deploy/k8s/02-external-secrets.yaml
+# Read the backend now, not within the hour.
+kubectl -n familia annotate externalsecret --all force-sync=$(date +%s) --overwrite
+kubectl -n familia get externalsecret \
+  -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,READ:.status.refreshTime'
+```
+
+Repeat the last command until all six say `True` with a time after your change. The times are in UTC. Then see which database the servers will get. This leaves out the names and passwords:
+
+```bash
+kubectl -n familia get secret familia-secrets -o jsonpath='{.data.DATABASE_URL}' | base64 -d | sed 's#://.*@#://#'; echo
+kubectl -n familia get secret familia-secrets -o jsonpath='{.data.SYSTEM_DATABASE_URL}' | base64 -d | sed 's#://.*@#://#'; echo
+kubectl -n familia get secret familia-ocr-worker-secrets -o jsonpath='{.data.WORKER_DATABASE_URL}' | base64 -d | sed 's#://.*@#://#'; echo
+kubectl -n familia get secret familia-migration-secrets -o jsonpath='{.data.MIGRATION_DATABASE_URL}' | base64 -d | sed 's#://.*@#://#'; echo
+```
+
+All four must name the new database (the old one, if the migration has not run). **Do not go on before that:** the old API would start on the migrated database, and what people save there would disappear at the next switch.
+
+**4. Start the old servers.**
+
+```bash
+kubectl apply -f ../familia-step-1/deploy/k8s/20-api-deployment.yaml \
+              -f ../familia-step-1/deploy/k8s/30-web-deployment.yaml \
+              -f ../familia-step-1/deploy/k8s/40-ocr-worker-deployment.yaml \
+              -f ../familia-step-1/deploy/k8s/41-ocr-worker-keda.yaml \
+              -f ../familia-step-1/deploy/k8s/50-notifier-deployment.yaml
+kubectl -n familia get deploy -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image'
+```
+
+The images must be those from the list. Then [check it](#check-a-release).
+
+#### Undoing the migrations by hand
+
+Only if the owner does not want to lose what people saved since the backup. It needs someone who knows the database, and a rehearsal on a copy. This is not a full list of steps, only what is easy to get wrong.
+
+**Copying the private notes back.** The migration moved them from `FamilyRelationship` to `PrivateNote`. If the author has given the same answer about the same person again, a plain copy fails. List those first, as the owner of the database:
+
+```sql
+SELECT n.id AS note, r.id AS answer_now,
+  n."biologicalLink" IS DISTINCT FROM r."biologicalLink" AS other_blood,
+  n."doNotAlert" IS DISTINCT FROM r."doNotAlert" AS other_alerts,
+  n.notes IS DISTINCT FROM r.notes AS other_words
+FROM "PrivateNote" n JOIN "FamilyRelationship" r
+  ON r."userId" = n."userId" AND r."relatedUserId" = n."relatedUserId" AND r.type = n.type;
+```
+
+It shows only IDs, and in what the two rows differ. The copy below keeps the newer answer and leaves out the note. If `other_alerts` or `other_words` says `t`, the owner decides which one counts, before anyone drops `PrivateNote`. The backup also has the old rows.
+
+```sql
+INSERT INTO "FamilyRelationship" (id, "userId", "relatedUserId", "relatedProfileGhostId", type,
+  "biologicalLink", "biologicalConfidence", "doNotAlert", deceased, "deceasedAt", notes,
+  "createdAt", "updatedAt")
+SELECT id, "userId", "relatedUserId", "relatedProfileGhostId", type,
+  "biologicalLink", coalesce("biologicalLink"::int, 0), "doNotAlert", deceased, "deceasedAt", notes,
+  "createdAt", "createdAt"
+FROM "PrivateNote"
+ON CONFLICT DO NOTHING;
+```
+
+It says `INSERT 0` and a number: the notes in `PrivateNote`, less those in the list.
+
+**Marking a migration as not done.** A later release skips a migration that was undone by hand, unless it is marked as not done. `migrate resolve` refuses that for a migration that ended well (`P3012`), so run this as the owner first, then the command in [When a migration fails](#when-a-migration-fails):
 
 ```sql
 UPDATE _prisma_migrations SET finished_at = NULL
