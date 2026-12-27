@@ -330,16 +330,22 @@ export function RequireSession({
   return <NoPerson view={view} onRetry={hideAndCheck} />;
 }
 
+/** Signs out, here and in the other tabs. False if it failed. The page must be left then. */
+export async function signOutHere(): Promise<boolean> {
+  try {
+    await api.webSignout();
+  } catch {
+    return false;
+  }
+  forgetJoinToken();
+  tellOtherTabs("signedOut");
+  return true;
+}
+
 /** Signs out and leaves. False if it failed. */
 const useSignOut = (become: (next: View) => void) =>
   useCallback(async () => {
-    try {
-      await api.webSignout();
-    } catch {
-      return false;
-    }
-    forgetJoinToken();
-    tellOtherTabs("signedOut");
+    if (!(await signOutHere())) return false;
     become({ is: "leaving", to: "/signin" });
     return true;
   }, [become]);

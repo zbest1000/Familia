@@ -371,13 +371,14 @@ test.describe("another tab", () => {
     await expect(heading(other, "Hello, Ada")).toBeVisible();
   });
 
-  test("someone signs up there: this one is emptied, and over", async ({ page, context }) => {
+  test("someone signs up there: this one is emptied, and says who is signed in", async ({ page, context }) => {
     await page.goto("/signup");
     await confirmEmail(page, "tab-half@example.com");
     await page.getByLabel("First name").fill("Zebulon");
     const other = await context.newPage();
     await signUpOnPages(other, "tab-whole@example.com", "Bob");
-    await expect(heading(page, "This sign-up is over")).toBeVisible();
+    await expect(heading(page, "You're signed in")).toBeVisible();
+    await expect(page.getByText("You're signed in with tab-whole@example.com.")).toBeVisible();
     expect(await leftovers(page)).not.toContain("Zebulon");
   });
 });
@@ -427,6 +428,46 @@ test.describe("making the account", () => {
     });
     await agree(page);
     await expect(heading(page, "Your family")).toBeVisible(SLOW);
+  });
+
+  test("loaded again while it is saved: says who is signed in, and goes on", async ({ page }) => {
+    for (const choice of ["Go on", "Sign out"]) {
+      const email = `reload-${choice.replace(" ", "-").toLowerCase()}@example.com`;
+      await page.goto("/signup?next=%2Frecords");
+      await confirmEmail(page, email);
+      await fillDetails(page);
+      const made = new Promise<void>((resolve) => {
+        void page.route(COMPLETE, async (route) => {
+          // The account is there, and the page is gone before it hears of it.
+          await route.fetch();
+          resolve();
+        });
+      });
+      await agree(page);
+      await made;
+      // Who is signed in can't be asked for at first. That says nothing yet.
+      await page.route("**/api/users/me", (route) => route.abort());
+      await page.reload();
+      await expect(page.getByText("We couldn't load your sign-up.")).toBeVisible(SLOW);
+      await expect(heading(page, "This sign-up is over")).toHaveCount(0);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await button(page, "Try again").click();
+      await expect(heading(page, "You're signed in")).toBeFocused();
+      await expect(page.getByText(`You're signed in with ${email}.`)).toBeVisible();
+      expect(await hardToRead(page)).toEqual([]);
+
+      if (choice === "Go on") {
+        await page.getByRole("link", { name: choice }).click();
+        await expect(heading(page, "Your family")).toBeVisible(SLOW);
+        await expect(page).toHaveURL(/\/setup\/family\?next=%2Frecords$/);
+        await page.context().clearCookies();
+      } else {
+        await button(page, choice).click();
+        await expect(heading(page, "Welcome back")).toBeVisible();
+        await page.goto("/home");
+        await expect(page).toHaveURL(/\/signin/);
+      }
+    }
   });
 
   test("goes on at the second try when nothing at all was heard", async ({ page }) => {

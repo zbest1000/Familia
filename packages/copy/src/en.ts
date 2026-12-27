@@ -280,6 +280,10 @@ export const en = {
   "signup.over.title": "This sign-up is over",
   "signup.over":
     "After you enter the code, you have 30 minutes to finish. If you've made your account already, sign in. If not, start over with a new code.",
+  "signup.signedIn.title": "You're signed in",
+  "signup.signedIn":
+    "You're signed in with {email}. You can go on from here. If that isn't you, sign out.",
+  "signup.signedIn.goOn": "Go on",
   "signup.replaced.title": "This sign-up was replaced",
   "signup.replaced":
     "Another email address was confirmed in another tab, so we can't go on with {email}. We haven't saved what you entered here.",
