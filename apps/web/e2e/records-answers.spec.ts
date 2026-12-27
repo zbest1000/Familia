@@ -769,8 +769,12 @@ test("what they type in the first one while it is looked up stays", async ({ pag
   await expect(notes).toHaveValue("Typed later still");
 });
 
-test("what takes the place of a change that is being saved stays", async ({ page }) => {
-  const id = await askAboutFirst(page, "late-save@example.com");
+/**
+ * Saves changes of the first one, which the API doesn't get yet. Meanwhile, "Typed here" takes
+ * their place in its form.
+ */
+async function replaceWhileSaving(page: Page, email: string) {
+  const id = await askAboutFirst(page, email);
   const notes = page.getByLabel("Notes");
   await openSaved(page);
   await notes.fill("Earlier changes");
@@ -787,10 +791,62 @@ test("what takes the place of a change that is being saved stays", async ({ page
   await button(page, "Use what I typed here").click();
   await expect(page).toHaveURL(new RegExp(`${id}/edit$`));
   await expect(notes).toHaveValue("Typed here");
-  late.release();
+  return { id, notes, release: late.release };
+}
+
+test("what takes the place of a change that is being saved stays", async ({ page }) => {
+  const { notes, release } = await replaceWhileSaving(page, "late-save@example.com");
+  release();
   await expect(news(page)).toContainText(en["left.record.saved"]);
   await expect(notes).toBeEnabled();
   await expect(notes).toHaveValue("Typed here");
+});
+
+test("it stays too if the change is refused, because the record was changed elsewhere", async ({
+  page,
+  context,
+}) => {
+  const email = "late-conflict@example.com";
+  const { id, notes, release } = await replaceWhileSaving(page, email);
+  const other = await context.newPage();
+  await other.goto(`/records/conditions/${id}/edit`);
+  await other.getByLabel("Name", { exact: true }).fill("Otheritis");
+  await save(other);
+  await expect(heading(other, "Otheritis")).toBeVisible();
+
+  release();
+  await expect(news(page)).toContainText(en["left.record.changed"]);
+  await expect(notes).toBeEnabled();
+  await expect(notes).toHaveValue("Typed here");
+  expect(await rows(email, CONDITIONS)).toMatchObject([{ name: "Otheritis", notes: null }]);
+  // Nor is what came from elsewhere overwritten by it, unseen.
+  await save(page);
+  await expect(alert(page)).toHaveText(en["form.changedElsewhere"]);
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Otheritis");
+  await expect(notes).toHaveValue("Typed here");
+  await save(page);
+  await expect(heading(page, "Otheritis")).toBeVisible();
+  expect(await rows(email, CONDITIONS)).toMatchObject([{ name: "Otheritis", notes: "Typed here" }]);
+});
+
+test("it stays too if the record is gone by then", async ({ page, context }) => {
+  const email = "late-gone@example.com";
+  const { id, notes, release } = await replaceWhileSaving(page, email);
+  const other = await context.newPage();
+  await other.goto(`/records/conditions/${id}`);
+  await button(other, "Remove").click();
+  await settled(other);
+  await button(other, "Remove it for good").click();
+  await expect(heading(other, "Conditions")).toBeVisible();
+
+  release();
+  await expect(news(page)).toContainText(en["left.record.changed"]);
+  await expect(notes).toBeEnabled();
+  await expect(notes).toHaveValue("Typed here");
+  await save(page);
+  await expect(alert(page)).toHaveText(en["form.gone"]);
+  await expect(notes).toHaveValue("Typed here");
+  expect(await rows(email, CONDITIONS)).toEqual([]);
 });
 
 test("what they type while the record is being removed stays", async ({ page }) => {
