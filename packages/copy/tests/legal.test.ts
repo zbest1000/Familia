@@ -139,7 +139,7 @@ describe("the texts", () => {
   it("say who learns the name and where the birth date is printed", () => {
     expect(text("health_data")).toMatch(/in your families see your first and last name/);
     expect(text("health_data")).toMatch(/invite connected you with, until one of you declines/);
-    expect(text("health_data")).toMatch(/an alert that you send with your name/);
+    expect(text("health_data")).toMatch(/an alert that you send, as it always has your name/);
     expect(text("health_data")).toMatch(/printed on the summary.*birth date/);
   });
 
@@ -185,7 +185,8 @@ describe("the texts", () => {
     expect(health).toMatch(/email you when someone asks to join/);
     expect(health).toMatch(/Withdrawing.*leave all your families.*requests to join end/);
     expect(health).toMatch(/passes to the member.*Agreeing again doesn't bring/);
-    expect(text("family_name_age")).toMatch(/withdraw.*others still see your name for 30 days/);
+    expect(text("family_name_age")).toMatch(/withdraw.*others see your current name for 30 days/);
+    expect(text("family_name_age")).toMatch(/name you had when you left, and not a later one/);
   });
 
   it("say what becomes of someone whom an invite connected them with", () => {

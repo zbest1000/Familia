@@ -135,7 +135,7 @@ export type FamilyPerson = {
   lastName: string | null;
   /** In years. Null for someone who left, or if there is a block. */
   age: number | null;
-  /** `ended` for 30 days after someone left or was removed. */
+  /** `ended` for 30 days after someone left or was removed, with the name that they had then. */
   state: "member" | "ended";
 };
 
