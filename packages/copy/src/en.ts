@@ -6,6 +6,7 @@ import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
 import { cycle } from "./features/cycle.js";
 import { measurements } from "./features/measurements.js";
 import { journal } from "./features/journal.js";
+import { medicationDay } from "./features/medication-day.js";
 
 export const en = {
   // Generic
@@ -2023,4 +2024,5 @@ export const en = {
 
   ...measurements,
   ...journal,
+  ...medicationDay,
 } as const;

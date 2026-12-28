@@ -132,6 +132,7 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Documents/, "/records/documents"],
     [/^Measurements/, "/records/measurements"],
     [/^Past check-ins/, "/records/check-ins"],
+    [/^Today's medications/, "/records/doses"],
     [/^Doctor packet/, "/packet"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);

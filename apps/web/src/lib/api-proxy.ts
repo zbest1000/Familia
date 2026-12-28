@@ -81,6 +81,7 @@ const ALLOWED = [
   "wearables",
   "web/auth",
   "cycle",
+  "medication-day",
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */

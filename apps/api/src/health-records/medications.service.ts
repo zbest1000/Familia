@@ -1,8 +1,10 @@
+import { isTakenNow } from "@familia/domain";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
 import { type ReadTx, UserDbService } from "../common/user-db.service";
 import { ConsentService } from "../consent/consent.service";
+import { endSchedule, knownZone } from "../medication-day/schedules";
 
 import { auditedRead } from "./audited-read";
 import { doseToSave } from "./dose";
@@ -147,6 +149,11 @@ export class MedicationsService {
       const after = toMedication({ ...existing, ...data });
       const changed = changedFields(before, after);
       checkMedicationDates(after, changed);
+      if (!isTakenNow(after.status)) {
+        const { actorUserId: userId } = meta;
+        const endedTimeZone = await knownZone(tx, { userId, timeZone: dto.timeZone });
+        await endSchedule(tx, id, { endedAt: new Date(), endedTimeZone });
+      }
       const updated = await tx.medication.update({
         where: { id },
         select: MEDICATION_SELECT,

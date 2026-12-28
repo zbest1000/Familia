@@ -371,7 +371,9 @@ test("marking as completed asks for the day, and changes only that", async ({ pa
   await expect(button(page, "Mark as completed")).toHaveCount(0);
   const stopDate = { value: "2020", precision: "year" };
   const ifUpdatedAt = before?.updatedAt;
-  expect(sent).toEqual([["PATCH", { status: "completed", stopDate, ifUpdatedAt }]]);
+  // Where they are, because its dose times end by the clock there.
+  const timeZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(sent).toEqual([["PATCH", { status: "completed", stopDate, ifUpdatedAt, timeZone }]]);
   const [after] = await rows(email, MEDICATIONS);
   expect(after).toEqual({
     ...{ ...before, status: "completed", updatedAt: after?.updatedAt },

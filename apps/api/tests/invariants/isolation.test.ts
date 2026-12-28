@@ -117,6 +117,25 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     return (await owner.encounter.create({ data })).id;
   },
   Family: createFamily,
+  MedicationSchedule: async (u) => {
+    const medicationId = await F.Medication(u);
+    const data = {
+      ...{ userId: u.userId, medicationId, startedAt: new Date(), wholeFirstDay: true },
+      ...{ schedule: { kind: "as_needed" }, timeZone: "UTC" },
+    };
+    return (await owner.medicationSchedule.create({ data })).id;
+  },
+  MedicationRefill: async (u) => {
+    const medicationId = await F.Medication(u);
+    const refill = { kind: "date", on: "2030-01-01" };
+    const data = { userId: u.userId, medicationId, refill, countedAt: new Date(), timeZone: "UTC" };
+    return (await owner.medicationRefill.create({ data })).medicationId;
+  },
+  DoseMark: async (u) => {
+    const [at, markedAt] = ["2026-03-01T08:00", new Date()];
+    const data = { userId: u.userId, medicationId: await F.Medication(u), state: "taken" };
+    return (await owner.doseMark.create({ data: { ...data, at, dueAt: at, markedAt } })).id;
+  },
   FamilyHandover: async (u) => {
     const data = { familyId: await createFamily(u), toUserId: u.userId, state: "offered" };
     return (await owner.familyHandover.create({ data })).id;
@@ -365,6 +384,9 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   AuditEntry: "targetUserId",
   AuthChallenge: "email",
   CheckIn: "userId",
+  DoseMark: "userId",
+  MedicationRefill: "userId",
+  MedicationSchedule: "userId",
   Condition: "userId",
   ConsentGrant: "grantorUserId",
   ConsentRecord: "userId",
@@ -666,6 +688,15 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     updates: BY_GRANT,
     deletes: BY_GRANT,
   },
+  // Nor can these three move, and of a schedule only its end can change.
+  DoseMark: { takesAll: BY_GRANT, givesAway: BY_GRANT, updates: BY_GRANT },
+  MedicationRefill: { takesAll: BY_GRANT, givesAway: BY_GRANT, updates: BY_GRANT },
+  MedicationSchedule: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
   FamilyInvite: NOTHING, // no longer read
   FamilyJoinRequest: NOTHING,
   FamilyLink: NOTHING,
@@ -839,6 +870,7 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     body: { relative: "father" },
   }),
   "DELETE /family-history/:id": F.FamilyHistoryEntry,
+  "DELETE /medication-day/marks/:id": F.DoseMark,
   "DELETE /family/notes/:id": F.PrivateNote,
   "POST /families/proposed/:id/agree": async (u) => ({
     params: { id: await proposeFamily(owner, (await newUser()).userId, u.userId) },
@@ -1059,6 +1091,29 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /health/measurements": NO_ID,
   "DELETE /health/measurements/:id": NO_ID, // the path is tested above
   "PATCH /health/measurements/:id": NO_ID, // likewise
+  "GET /medication-day": NO_ID,
+  "GET /medication-day/history": NO_ID,
+  "POST /medication-day/marks": async (a, b) => {
+    const medicationId = await F.Medication(b);
+    const mark = { medicationId, draftId: randomUUID() };
+    const res = await as(a, "post", "/medication-day/marks").send(mark).expect(404);
+    expect(await owner.doseMark.count({ where: { medicationId } })).toBe(0);
+    return res;
+  },
+  "POST /medication-day/dose-times": async (a, b) => {
+    const medicationId = await F.Medication(b);
+    const times = { medicationId, schedule: { kind: "as_needed" } };
+    const res = await as(a, "post", "/medication-day/dose-times").send(times).expect(404);
+    expect(await owner.medicationSchedule.count({ where: { medicationId } })).toBe(0);
+    return res;
+  },
+  "POST /medication-day/refill": async (a, b) => {
+    const medicationId = await F.MedicationRefill(b);
+    const none = { medicationId, refill: null };
+    const res = await as(a, "post", "/medication-day/refill").send(none).expect(404);
+    expect(await owner.medicationRefill.count({ where: { medicationId } })).toBe(1);
+    return res;
+  },
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */

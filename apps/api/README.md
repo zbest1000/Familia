@@ -13,6 +13,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/health/measurements`                                                                        | weight, blood pressure and resting heart rate over time                     |
 | `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/cycle`, `/cycle/settings`, `/cycle/days`                                                    | the period calendar, off until the person turns it on                       |
+| `/medication-day`                                                                             | dose times, marks, the history of them, and refills                         |
 | `/vault/documents`                                                                            | uploaded documents                                                          |
 | `/exports/doctor-packet`                                                                      | PDF summary for a doctor, and `GET …/sensitive`: what to choose for it      |
 | `/audit`                                                                                      | the person's activity log                                                   |
@@ -161,6 +162,20 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - **The activity log never says that someone has a period calendar.** Reading `/cycle` is `record.read`. Saving a day, deleting one or all, and changing the settings are all `record.updated`, with empty metadata. So the log, which is permanent, names neither the calendar, nor the day, nor a deletion. Keep it so.
 - `HealthProfileService.importAnswers` keeps the dates that answers have elsewhere, and never replaces a newer one. A day stays a day (`at: "2020-05-04"`), and what the person typed on that day, anywhere on earth, wins over it. What was not saved is in `skipped`, with the reason `older`, `unclear` (a day that can be the same one or the next), `future`, `no_date`, `impossible` or `has_records`. Heights and weights keep all their decimals; two is the limit for typing only. It is for an importer. Never offer a date in a public route.
 - The FHIR form is in `packages/fhir/README.md`.
+
+## Doses
+
+`src/medication-day`, with the rules in `medication-day.ts` of `@familia/domain`.
+
+- A dose has the day and the time that the clock shows, such as `2026-03-08T08:00`, without a time zone. So 8 o'clock stays 8 o'clock on a trip and when the clocks change. `timeZone` in a request is where the browser is, and says what day it is. If it is missing or unknown, that of the account counts.
+- Doses are not saved, only marks. The doses of a day are worked out from the `MedicationSchedule` rows. New dose times end the old row and begin another, so past days stay as they were. If the old one began today and nothing was marked, it was a slip, and it is deleted.
+- A schedule begins by the clock where the person is then (`timeZone`), and ends by the clock where they are at the end (`endedTimeZone`), which can be somewhere else. Without an `endedTimeZone`, that of the beginning counts.
+- When a medication is not `active` or `unknown` any more, its schedule ends. `PATCH /health/medications/:id` does it with the `timeZone` in the request, or else that of the account. For any other change, a trigger does it with that of the account. The schedule does not come back by itself: the page offers the last one to save again.
+- A dose without a mark is `open` on its day and `not_recorded` after it. Never call it missed: nobody knows. Nothing counts how many were taken.
+- A mark is for a dose that there is, today or before, or for one taken as needed at the moment of the request. Its `draftId` makes a repeat harmless.
+- The refill date is what the person entered, or an estimate from how many there were when they counted. In the estimate each dose counts as taken unless it is marked as skipped.
+- Marks are of the daily journal, like check-ins: only the person sees them, and they are not in the doctor packet or in FHIR.
+- Nothing here sends a notification, and nothing checks medications against each other.
 
 ## Doctor packet
 

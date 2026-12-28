@@ -123,6 +123,10 @@ const alert = (from: string, to: string, topic: string) =>
 function fill(me: Person, ben: Person, cem: Person) {
   const { userId, profileId } = me;
   const mine = { userId, profileId, source: "manual" };
+  const medication = async () => {
+    const data = { ...mine, name: SECRET, status: "active" };
+    return (await owner.medication.create({ data })).id;
+  };
   const fixtures: Record<Prisma.ModelName, () => Promise<unknown>> = {
     User: () => owner.user.update({ where: { id: userId }, data: { lastName: SECRET } }),
     Profile: () =>
@@ -180,6 +184,27 @@ function fill(me: Person, ben: Person, cem: Person) {
       owner.familyHistoryEntry.create({
         data: { profileId, relative: "mother", condition: "breast" },
       }),
+    MedicationSchedule: async () =>
+      owner.medicationSchedule.create({
+        data: {
+          ...{ userId, medicationId: await medication(), startedAt: new Date() },
+          ...{ schedule: { kind: "as_needed" }, wholeFirstDay: true, timeZone: SECRET },
+        },
+      }),
+    MedicationRefill: async () =>
+      owner.medicationRefill.create({
+        data: {
+          ...{ userId, medicationId: await medication(), countedAt: new Date() },
+          ...{ refill: { kind: "date", on: "2030-01-01" }, timeZone: SECRET },
+        },
+      }),
+    DoseMark: async () => {
+      const at = "2026-03-01T08:00";
+      const mark = { at, dueAt: at, state: "taken", markedAt: new Date() };
+      return owner.doseMark.create({
+        data: { ...mark, userId, medicationId: await medication() },
+      });
+    },
     VaultDocument: () => document(me, "read"),
     StagedExtraction: async () =>
       owner.stagedExtraction.create({

@@ -62,6 +62,7 @@ export class AuditService {
         | "health_profile"
         | "packet_choices"
         | "measurement";
+        | "medication_day";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

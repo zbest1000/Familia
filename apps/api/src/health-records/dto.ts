@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 
 import { visibleText } from "../common/visible-text";
+import { BrowserZone } from "../medication-day/dto";
 
 import { firstMoment, KNOWN_LENGTH, offsetOf } from "./stored-date";
 
@@ -72,7 +73,11 @@ const MedicationFields = z.object({
 export const NewMedicationDto = MedicationFields.extend(draft);
 export type NewMedicationDto = z.infer<typeof NewMedicationDto>;
 
-export const UpdateMedicationDto = MedicationFields.partial().extend(version);
+export const UpdateMedicationDto = MedicationFields.partial().extend({
+  ...version,
+  // Not saved with the record. A pause or a stop ends the dose times by the clock there.
+  timeZone: BrowserZone,
+});
 export type UpdateMedicationDto = z.infer<typeof UpdateMedicationDto>;
 
 const ConditionFields = z.object({

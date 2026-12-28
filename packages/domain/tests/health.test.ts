@@ -90,9 +90,9 @@ describe("record defaults", () => {
 });
 
 describe("RECORD_LAYER", () => {
-  it("puts only check-ins and wearable samples in the daily journal", () => {
+  it("puts only check-ins, wearable samples and dose marks in the daily journal", () => {
     const journal = Object.entries(RECORD_LAYER).filter(([, layer]) => layer === "daily_journal");
-    expect(journal.map(([model]) => model)).toEqual(["CheckIn", "WearableSample"]);
+    expect(journal.map(([model]) => model)).toEqual(["CheckIn", "WearableSample", "DoseMark"]);
   });
 });
 

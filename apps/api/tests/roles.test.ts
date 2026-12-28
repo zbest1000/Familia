@@ -10,6 +10,10 @@ import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/d
 // A migration that adds a table must grant access explicitly and add it here.
 // See the convention in prisma/migrations/20261227000000_roles/migration.sql.
 const ACCESS: Record<string, { app: string; system: string; worker: string }> = {
+  // Also UPDATE of some columns, see medication-day.test.ts.
+  DoseMark: { app: "SID", system: "", worker: "" },
+  MedicationRefill: { app: "SID", system: "", worker: "" },
+  MedicationSchedule: { app: "SID", system: "", worker: "" },
   Alert: { app: "SIUD", system: "", worker: "" },
   AlertRecipient: { app: "SIUD", system: "", worker: "" },
   Allergy: { app: "SIUD", system: "", worker: "" },

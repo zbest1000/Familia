@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { LIGHT_LINK, SECOND_LINK } from "@/lib/buttons";
 import { CycleCard } from "@/lib/cycle/home-card";
 import { useDates } from "@/lib/dates";
+import { DosesCard } from "@/lib/doses/links";
 import { FamilyNews } from "@/lib/family-news";
 import { SetUpCard } from "@/lib/health/set-up-card";
 import { STATEMENT_OF } from "@/lib/health/use-health";
@@ -116,6 +117,7 @@ export default function HomePage() {
         ) : null}
         {visit ? <NextVisit visit={visit} /> : null}
         <CycleCard />
+        <DosesCard />
       </div>
 
       <section aria-labelledby="my-health" className="mt-8">
