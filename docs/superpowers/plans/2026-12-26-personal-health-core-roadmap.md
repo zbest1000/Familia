@@ -45,6 +45,13 @@ Phone app, then hospital import (part 2, see the [notes from step 1](../research
 3. Read whole reports (`DiagnosticReport`), so a panel keeps its name, day and laboratory. Today only single results with a value come in, at most 500.
 4. Import with `fromFhirLabResult`, `fromFhirLabReport` and `withReport`, and show what needs a second look. The unique key on `userId`, `sourceSystem` and `sourceRecordId` keeps the same result from coming in twice.
 
+**Asking questions about your own health data** (owner, 2026-12-28; a later addition, not built): a chat on the phone where a person asks about their health and their records in their own words, answered by a small language model that runs on the phone itself. What is decided so far:
+
+- The model runs on the device (Apple's and Google's built-in models, through a small native piece for each phone under one shared screen). The questions and the records it reads do not leave the phone.
+- It answers from the person's own records and says which record each statement comes from. When the records don't say, it says so.
+- It follows the app's rule: it never diagnoses, never says someone is healthy and never calls a value good or bad. It can explain what a word means, find and add up what the person wrote down, and help prepare questions for a doctor.
+- Open before building: what it may say about medicines and symptoms (for a doctor and a lawyer), what to do on phones without a built-in model, and how to test that it does not make things up.
+
 ## Before launch
 
 Found while building step 1. On 2026-12-28 the owner accepted that people use the test version with their own data before these are done. The [follow-up list](../research/2026-12-28-follow-ups.md) says which come first. All of them come before the app stops calling itself a test version.
