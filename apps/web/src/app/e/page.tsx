@@ -37,7 +37,7 @@ export default function OpenedCardPage() {
       next = { is: isNotFound(err) ? "gone" : "failed" };
     }
     // Another code was opened in this tab meanwhile.
-    if (window.location.hash.slice(1) === token) setState(next);
+    if (window.location.hash === `#${token}`) setState(next);
   }, []);
 
   useEffect(() => {

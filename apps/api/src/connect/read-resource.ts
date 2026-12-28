@@ -280,7 +280,9 @@ function textsIn(value: unknown): string[] {
   const collect = (item: unknown, key: string): void => {
     if (typeof item === "string") {
       // Addresses and IDs tell nobody anything.
-      const isAddress = /^(https?:|urn:|#)/.test(item) || ["reference", "id", "div"].includes(key);
+      const isAddress =
+        ["http:", "https:", "urn:", "#"].some((start) => item.startsWith(start)) ||
+        ["reference", "id", "div"].includes(key);
       if (item.trim() && !isAddress) found.add(item.trim());
     } else if (typeof item === "number") {
       found.add(String(item));

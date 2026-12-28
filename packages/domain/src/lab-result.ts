@@ -86,7 +86,7 @@ export function quantityOf(
   source: RecordSource = "manual",
 ): LabQuantity | null {
   const text = (value ?? "").trim();
-  const sign = /^(<=|>=|[<>≤≥])?/.exec(text)?.[0] ?? "";
+  const sign = ["<=", ">=", "<", ">", "≤", "≥"].find((mark) => text.startsWith(mark)) ?? "";
   const written = text.slice(sign.length).trim();
   // Fifteen digits are what a number can hold exactly.
   if (written.length > 16 || !/^[-−]?\d+([.,]\d+)?$/.test(written)) return null;
