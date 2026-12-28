@@ -130,6 +130,14 @@ const POLICIES = [
     "-",
   ],
   ["Immunization", "immunization_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
+  [
+    "Measurement",
+    "measurement_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   ["Medication", "medication_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
     "Notice",

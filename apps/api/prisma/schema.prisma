@@ -160,6 +160,7 @@ model User {
   vaultDocuments      VaultDocument[]
   auditEntriesByActor AuditEntry[]         @relation("AuditActor")
   auditEntriesByTarget AuditEntry[]        @relation("AuditTarget")
+  measurements        Measurement[]
 
   @@index([email])
   @@index([phone])
@@ -205,6 +206,7 @@ model Profile {
   vaultDocuments VaultDocument[]
   healthProfile  HealthProfile?
   familyHistory  FamilyHistoryEntry[]
+  measurements   Measurement[]
 
   @@index([ownerUserId])
 }
@@ -925,4 +927,33 @@ model AuditEntry {
   @@index([targetUserId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
+}
+
+// ─── Measurements ──────────────────────────────────────────────────────────
+
+/// A weight, a blood pressure or a resting heart rate of one day. The weight in HealthProfile is
+/// another thing: one answer without a history.
+model Measurement {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId   String
+  profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind        String // weight | blood_pressure | heart_rate
+  /// The weight, the upper blood pressure, or the beats a minute.
+  value       Float
+  /// The lower blood pressure. Only for that kind.
+  secondValue Float?
+  unit        String // as it was typed: kg | lb | mmHg | /min
+  measuredOn  DateTime @db.Date
+  notes       String?
+  source      String
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId     String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, draftId])
+  @@index([userId, measuredOn])
+  @@index([profileId])
 }

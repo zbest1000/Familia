@@ -62,7 +62,7 @@ export type TypedWeight = z.infer<typeof TypedWeight>;
 
 /** Typed or measured elsewhere, with all decimals that it came with: 111.506 cm. */
 const AnyHeight = z.discriminatedUnion("unit", [measureIn("cm"), measureIn("in")]);
-const AnyWeight = z.discriminatedUnion("unit", [measureIn("kg"), measureIn("lb")]);
+export const AnyWeight = z.discriminatedUnion("unit", [measureIn("kg"), measureIn("lb")]);
 
 /** Centimetres for lengths and kilograms for weights. Both factors are exact by definition. */
 const METRIC: Record<MeasureUnit, number> = { cm: 1, in: 2.54, kg: 1, lb: 0.45359237 };

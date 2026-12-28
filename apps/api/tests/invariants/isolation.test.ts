@@ -168,6 +168,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   },
   Immunization: async (u) =>
     (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
+  Measurement: async (u) => {
+    const data = { ...ownedBy(u), kind: "weight", value: 70, unit: "kg", notes: secretOf(u) };
+    return (await owner.measurement.create({ data: { ...data, measuredOn: new Date() } })).id;
+  },
   Medication: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.medication.create({ data })).id;
@@ -369,6 +373,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   FirstBlock: "firstId",
   HealthProfile: "profileId",
   Immunization: "userId",
+  Measurement: "userId",
   Medication: "userId",
   Notice: "userId",
   PendingUpload: "userId",
@@ -796,6 +801,9 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/visits/:id": F.Encounter,
   "PATCH /health/visits/:id": F.Encounter,
   "DELETE /health/visits/:id": F.Encounter,
+  "GET /health/measurements/:id": F.Measurement,
+  "PATCH /health/measurements/:id": F.Measurement,
+  "DELETE /health/measurements/:id": F.Measurement,
   "PATCH /family-history/:id": async (u) => ({
     params: { id: await F.FamilyHistoryEntry(u) },
     body: { relative: "father" },
@@ -1011,6 +1019,9 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "POST /health/measurements": NO_ID,
+  "DELETE /health/measurements/:id": NO_ID, // the path is tested above
+  "PATCH /health/measurements/:id": NO_ID, // likewise
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */
