@@ -334,6 +334,17 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, tokenHash: secretOf(u) };
     return (await owner.emergencyLink.create({ data })).id;
   },
+  SharingChoice: async (u) => (await aSharingChoice(u)).id,
+  SharingIncluded: async (u) => {
+    const [choice, readerId] = [await aSharingChoice(u), (await newUser()).userId];
+    await owner.sharingIncluded.create({ data: { choiceId: choice.id, readerId } });
+    return readerId;
+  },
+  SharingItem: async (u) => {
+    const [choice, recordId] = [await aSharingChoice(u), randomUUID()];
+    await owner.sharingItem.create({ data: { choiceId: choice.id, kind: "visits", recordId } });
+    return recordId;
+  },
 };
 
 const MODELS = Object.values(Prisma.ModelName);
@@ -412,6 +423,11 @@ async function createPregnancy({ userId }: TestUser): Promise<string> {
   const data = { userId, basis: "due_date", basisDate: new Date() };
   return (await owner.pregnancy.create({ data })).id;
 }
+
+const aSharingChoice = async ({ userId }: TestUser) =>
+  owner.sharingChoice.create({
+    data: { userId, readerId: (await newUser()).userId, kinds: ["visits"] },
+  });
 
 /** The two IDs in the address of a check-in. */
 const aPregnancyCheckIn = async (u: TestUser) => {
@@ -520,6 +536,9 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   PregnancyCheckIn: "userId",
   EmergencyCard: "userId",
   EmergencyLink: "userId",
+  SharingChoice: "userId",
+  SharingIncluded: "choiceId",
+  SharingItem: "choiceId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -884,6 +903,10 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     givesAway: BY_GRANT,
     updates: BY_GRANT,
   },
+  // What people share with each other goes through functions only.
+  SharingChoice: NOTHING,
+  SharingIncluded: NOTHING,
+  SharingItem: NOTHING,
 };
 
 // People cannot change their own rows here either, except through a function.
@@ -1383,6 +1406,31 @@ const QUERY_AND_BODY_ROUTES: Record<
     return res;
   },
   "POST /connections/to-check/:kind/:id": NO_ID, // in the body; the path is tested above
+  // More about these four in family-sharing.test.ts.
+  "PUT /sharing/family": async (a, b) => {
+    const familyId = await openFamily(b);
+    const body = { familyId, kinds: ["visits"], notes: true, people: [b.userId] };
+    const res = await as(a, "put", "/sharing/family").send(body).expect(404);
+    expect(await owner.sharingChoice.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "PUT /sharing/person": async (a, b) => {
+    const setting = { kinds: ["visits"], notes: true, items: [] };
+    const body = { userId: b.userId, setting };
+    const res = await as(a, "put", "/sharing/person").send(body).expect(404);
+    expect(await owner.sharingChoice.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "POST /sharing/preview": async (a, b) => {
+    await F.Condition(b);
+    const body = { userId: b.userId, kind: "conditions" };
+    return as(a, "post", "/sharing/preview").send(body).expect(404);
+  },
+  "POST /sharing/read": async (a, b) => {
+    await F.Condition(b);
+    const body = { userId: b.userId, kind: "conditions" };
+    return as(a, "post", "/sharing/read").send(body).expect(404);
+  },
 };
 
 const emergencyChoice = (allergyId: string) => ({

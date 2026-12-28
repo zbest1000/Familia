@@ -130,6 +130,8 @@ describe("functions that run as the owner", () => {
       ["delete_old_codes", "familia_system"],
       ["emergency_card_changed"], // a trigger: nobody calls it
       ["end_family_link", "familia_app"],
+      ["end_family_sharing"], // likewise, when someone is no longer in a family
+      ["end_item_sharing"], // likewise
       ["end_medication_schedule"], // a trigger: nobody calls it
       ["end_none_statement"], // a trigger: nobody calls it
       ["family_link", "familia_app"],
@@ -149,19 +151,29 @@ describe("functions that run as the owner", () => {
       ["my_offers", "familia_app"],
       ["my_proposed_families", "familia_app"],
       ["my_relationships", "familia_app"],
+      ["my_sharing", "familia_app"],
       ["offer_family", "familia_app"],
       // For whoever has the code of a card, signed out. See emergency.test.ts.
       ["open_emergency_card", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
+      ["preview_shared", "familia_app"],
+      ["read_shared", "familia_app"],
       ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],
       ["refuse_none_statement"], // likewise
       ["remove_member", "familia_app"],
       ["requeue_document", "familia_system"],
       ["restrict_my_account", "familia_app"],
+      ["sensitive_to_share", "familia_app"],
       ["set_family_link", "familia_app"],
       ["set_muted", "familia_app"],
       ["set_relationship", "familia_app"],
+      ["share_as_family", "familia_app"],
+      ["share_with_family", "familia_app"],
+      ["share_with_person", "familia_app"],
+      ["shared_with_me", "familia_app"],
+      ["sharing_views", "familia_app"],
+      ["stop_sharing", "familia_app"],
       ["take_back_offer", "familia_app"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],

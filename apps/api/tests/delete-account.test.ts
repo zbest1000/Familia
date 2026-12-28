@@ -370,6 +370,30 @@ function fill(me: Person, ben: Person, cem: Person) {
         data: { userId, choice: { contacts: [{ name: SECRET, relation: "", phone: "555 0100" }] } },
       }),
     EmergencyLink: () => owner.emergencyLink.create({ data: { userId, tokenHash: randomUUID() } }),
+    SharingChoice: async () => {
+      const mine = { userId, readerId: ben.userId, kinds: ["visits"] };
+      await owner.sharingChoice.create({ data: mine });
+      // And what others chose for her.
+      const familyId = await shareFamily(owner, ben.userId, cem.userId, userId);
+      await owner.sharingChoice.create({
+        data: {
+          ...{ userId: ben.userId, familyId, kinds: ["visits"] },
+          included: { create: [{ readerId: userId }, { readerId: cem.userId }] },
+        },
+      });
+      await owner.sharingChoice.create({
+        data: { userId: cem.userId, readerId: userId, kinds: [] },
+      });
+    },
+    SharingIncluded: async () => undefined, // above
+    SharingItem: async () => {
+      // A row has no ID of hers, only that of her choice and of her record.
+      const choice = await owner.sharingChoice.create({
+        data: { userId, readerId: cem.userId, kinds: [] },
+      });
+      const item = { choiceId: choice.id, kind: "visits", recordId: SECRET };
+      await owner.sharingItem.create({ data: item });
+    },
   };
   return fixtures;
 }

@@ -1,5 +1,5 @@
-// Until people can choose what to share, connecting two people shares nothing, and
-// no text may say otherwise. See docs/superpowers/specs, "Family: requirements".
+// People choose what to share on a page of its own (features/family-sharing.ts). Being connected
+// shares nothing, and no text may say otherwise. See docs/superpowers/specs, "Family: requirements".
 
 import { expect, it } from "vitest";
 
@@ -10,7 +10,9 @@ const all = Object.entries(en);
 it("no text offers or describes access to someone's records", () => {
   const offers =
     /who sees what|(they|someone|others|\}) (can|will|will be able to) see your (?!name)|access to|what you share|care bundle|full record|revoke/i;
-  expect(all.filter(([, text]) => offers.test(text))).toEqual([]);
+  // But the pages where they choose it, and the log about them.
+  const others = all.filter(([key]) => !/^(sharing|shared|activity\.shar\w+)(\.|$)/.test(key));
+  expect(others.filter(([, text]) => offers.test(text))).toEqual([]);
 });
 
 it("nothing about families, links or blocks says that people see each other's records", () => {
@@ -77,4 +79,13 @@ it("the activity log's introduction says that family matters are in it", () => {
 it("no text offers the invites that connected two people", () => {
   const offers = /make an invite|invite a relative|accept (an|the) invite|new invite/i;
   expect(all.filter(([, text]) => offers.test(text))).toEqual([]);
+});
+
+it("the page for choosing what to share says that it is nothing by default, and what can't be undone", () => {
+  expect(t("en", "sharing.intro")).toMatch(/^Nobody .* until you choose it here/);
+  expect(t("en", "sharing.takeBack")).toMatch(/can't take back what someone has already read/);
+  expect(t("en", "sharing.never")).toMatch(/period calendar, a pregnancy, .* can't be shared/);
+  // Whoever reads what was shared must not take it for everything.
+  expect(t("en", "shared.from.about")).toMatch(/may not be everything/);
+  expect(t("en", "shared.empty")).not.toMatch(/\b(no|none)\b/i);
 });

@@ -178,6 +178,9 @@ model User {
   healthConnections   HealthConnection[]
   connectionAttempts  ConnectionAttempt[]
   importedItems       ImportedItem[]
+  sharingChoices      SharingChoice[]      @relation("SharingOwner")
+  sharedWithMe        SharingChoice[]      @relation("SharingReader")
+  includedInSharing   SharingIncluded[]
 
   @@index([email])
   @@index([phone])
@@ -344,6 +347,7 @@ model Family {
   requests  FamilyJoinRequest[]
   handovers FamilyHandover[]
   notices   Notice[]
+  sharing   SharingChoice[]
 
   @@index([creatorUserId])
 }
@@ -1396,4 +1400,54 @@ model ImportedItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, itemHash])
+}
+
+/// What someone lets a family, or one member, see of their records. Without a row: nothing.
+/// Nobody may read or write the rows of these three: see the migration "family_sharing".
+model SharingChoice {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation("SharingOwner", fields: [userId], references: [id], onDelete: Cascade)
+  /// Either a family or a reader. What is chosen for a reader counts instead of a family's.
+  familyId  String?
+  family    Family?  @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  readerId  String?
+  reader    User?    @relation("SharingReader", fields: [readerId], references: [id], onDelete: Cascade)
+  kinds     String[] // SharedKind in @familia/domain
+  /// Also the notes, and the reasons that the person wrote.
+  notes     Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  included SharingIncluded[]
+  items    SharingItem[]
+
+  @@unique([userId, familyId])
+  @@unique([userId, readerId])
+  @@index([familyId])
+  @@index([readerId])
+}
+
+/// The members that a choice for a family is for. Someone who joins later is not.
+model SharingIncluded {
+  choiceId  String
+  choice    SharingChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+  readerId  String
+  reader    User          @relation(fields: [readerId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@id([choiceId, readerId])
+  @@index([readerId])
+}
+
+/// A sensitive record that was chosen by itself, for one member.
+model SharingItem {
+  choiceId  String
+  choice    SharingChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+  kind      String
+  recordId  String
+  createdAt DateTime      @default(now())
+
+  @@id([choiceId, kind, recordId])
+  @@index([recordId])
 }

@@ -14,6 +14,8 @@ import { FamilyController } from "./family.controller";
 import { FamilyService } from "./family.service";
 import { FamilyTreeController, PeopleController } from "./people.controller";
 import { PeopleService } from "./people.service";
+import { SharingController } from "./sharing.controller";
+import { SharingService } from "./sharing.service";
 
 @Module({
   imports: [AuthModule, AuditModule, NotifierModule],
@@ -25,8 +27,16 @@ import { PeopleService } from "./people.service";
     BlocksController,
     NoticesController,
     FamilyTreeController,
+    SharingController,
   ],
-  providers: [FamilyService, AlertsService, FamiliesService, FamilyLinksService, PeopleService],
+  providers: [
+    FamilyService,
+    AlertsService,
+    FamiliesService,
+    FamilyLinksService,
+    PeopleService,
+    SharingService,
+  ],
   exports: [FamilyService, AlertsService],
 })
 export class FamilyModule {}
