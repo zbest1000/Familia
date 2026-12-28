@@ -222,6 +222,29 @@ describe("other answers", () => {
     expect(one("diabetes", aged(50, measured(200, 100))).status).toBe("due");
     expect(one("diabetes", aged(50, measured(200, 99))).status).toBe("not_applicable");
     expect(one("diabetes", aged(50)).status).toBe("needs_info");
+    // Exactly 25 too, though 64 / 1.6 ** 2 is a bit less for a computer.
+    expect(one("diabetes", aged(50, measured(160, 64))).status).toBe("due");
+  });
+
+  it("doesn't round a body mass index up to 25, nor say that it is 25", () => {
+    // 24.98 and 25.02.
+    const below = one("diabetes", aged(50, measured(170, 72.2)));
+    expect(below).toMatchObject({
+      status: "not_applicable",
+      reasons: [{ fact: "bmi", outcome: "no", value: 24.98 }],
+    });
+    const above = one("diabetes", aged(50, measured(170, 72.3)));
+    expect(above.status).toBe("due");
+    expect(above.reasons).toContainEqual({ fact: "bmi", outcome: "yes", value: 25 });
+  });
+
+  it("gives an age as a reason only where the rule has a limit", () => {
+    const facts = (id: CheckupRuleId, age: number) =>
+      one(id, FITS[id](age)).reasons.map(({ fact }) => fact);
+    expect(facts("syphilis", 30)).toEqual(["higher_chance"]);
+    expect(facts("hiv_regular", 30)).toEqual(["higher_chance"]);
+    expect(facts("chlamydia_gonorrhea", 20)).toContain("age");
+    expect(facts("dental", 30)).toEqual(["age"]);
   });
 
   it("needs breasts and female at birth for a mammogram, and a cervix for its screening", () => {

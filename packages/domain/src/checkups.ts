@@ -135,6 +135,8 @@ export type Checkup = {
   /** The tests to choose from, where it matters. */
   tests: CheckupTest[];
   sources: CheckupSource[];
+  /** Whether a doctor has reviewed the rule. If not, say so. Without a rule, it is false. */
+  isReviewed: boolean;
 };
 
 export type SexualHealthCheckups = {
@@ -150,7 +152,7 @@ export type Checkups = {
    * because no doctor has reviewed the rules yet, or because they are for the US only.
    */
   suggestions: "shown" | "not_reviewed" | "other_country";
-  /** Rules that no doctor has reviewed are among them. Say so. */
+  /** Rules that no doctor has reviewed are among them. Say so at the top too. */
   hasUnreviewed: boolean;
   sexualHealth: SexualHealthCheckups;
   checkups: Checkup[];

@@ -146,6 +146,8 @@ describe("the body mass index", () => {
     expect(bmiOf({ value: 170, unit: "cm" }, { value: 70, unit: "kg" })).toBe(24.2);
     expect(bmiOf({ value: 70, unit: "in" }, { value: 150, unit: "lb" })).toBe(21.5);
     expect(bmiOf({ value: 70, unit: "in" }, { value: 70, unit: "kg" })).toBe(22.1);
+    expect(bmiOf({ value: 170, unit: "cm" }, { value: 72.2, unit: "kg" })).toBe(25);
+    expect(bmiOf({ value: 170, unit: "cm" }, { value: 72.2, unit: "kg" }, 2)).toBe(24.98);
   });
 });
 

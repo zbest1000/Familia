@@ -21,7 +21,10 @@ export type Saved = {
   name: string | null;
   done: Checkup["done"];
   intervalMonths: number | null;
-  /** The next date that they planned or were given, and the day on which they said so. */
+  /**
+   * The next date that they planned or were given, and the day on which they said so. If they
+   * said it with a date on which it was done, the last day which that can be, if it is later.
+   */
   nextOn: string | null;
   nextSetOn: string | null;
   isHidden: boolean;
@@ -96,11 +99,16 @@ function nextAfter(
 /** By what the person's doctor told them. Null if they told them nothing, or it is over. */
 function ownWhen({ done, intervalMonths, nextOn, nextSetOn }: Saved, today: string): When | null {
   // One that was done on that day, or since they set it, was the one that it was for.
-  const isOver = done.some(
-    ({ on: { value } }) =>
-      (nextOn !== null && firstDayOf(value) >= nextOn) ||
-      (nextSetOn !== null && firstDayOf(value) > nextSetOn),
-  );
+  const isFor = (day: string) =>
+    (nextOn !== null && day >= nextOn) || (nextSetOn !== null && day > nextSetOn);
+  // Of a date that is only partly known, the first day counts until then: it may be the visit
+  // at which they were given the date. Afterwards the last one, so nobody is called late who may
+  // not be. But one that ends on the day they set it on is the one they set it with.
+  const hasPassed = nextOn !== null && nextOn < today;
+  const isOver = done.some(({ on: { value } }) => {
+    const last = lastDayOf(value);
+    return isFor(firstDayOf(value)) || (hasPassed && last !== nextSetOn && isFor(last));
+  });
   if (nextOn && !isOver) {
     return { status: statusOn(today, nextOn, nextOn), next: nextOn, nextFrom: "own_date" };
   }
@@ -162,6 +170,7 @@ function ofRule(rule: Rule, saved: Saved, person: Person, today: string): Checku
     missing: fit.missing,
     tests: tests as CheckupTest[],
     sources: [...rule.sources],
+    isReviewed: rule.review !== null,
   };
 }
 
@@ -182,7 +191,7 @@ function ofPerson(saved: Saved, today: string): Checkup {
     ...common(saved, known?.section ?? "own"),
     rule: known?.id ?? null,
     ...(ownWhen(saved, today) ?? none),
-    ...{ every: null, reasons: [], missing: [], tests: [], sources: [] },
+    ...{ every: null, reasons: [], missing: [], tests: [], sources: [], isReviewed: false },
   };
 }
 

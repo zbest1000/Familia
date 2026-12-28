@@ -102,6 +102,32 @@ describe("what their doctor told them", () => {
     expect(withSaved(sameDay)).toMatchObject({ next: "2028-06-15", nextFrom: "rule" });
   });
 
+  it("is over once its day has passed, if a partly known date may be the one it was for", () => {
+    const from = (nextOn: string, nextSetOn: string, done: string) =>
+      withSaved({ nextOn, nextSetOn, done: [doneOn(done)] });
+    for (const own of [
+      from("2026-06-10", "2026-02-01", "2026"),
+      from("2026-06-12", "2026-06-02", "2026-06"),
+      from("2026-06-10", "2026-02-01", "2026-05"),
+    ]) {
+      expect(own).toMatchObject({ status: "up_to_date", nextFrom: "rule" });
+    }
+    // It can't be the one: it was over before they were given the date.
+    for (const done of ["2025", "2026-01", "2026-02-01"]) {
+      expect(from("2026-06-10", "2026-02-01", done)).toMatchObject({
+        status: "overdue",
+        nextFrom: "own_date",
+      });
+    }
+    // They set it with the date "2026", so only another one can be the one it was for.
+    const own = { nextOn: "2026-06-10", nextSetOn: "2026-12-31" };
+    expect(withSaved({ ...own, done: [doneOn("2026")] })?.status).toBe("overdue");
+    const both = [doneOn("2026"), doneOn("2026-06")];
+    expect(withSaved({ ...own, done: both })?.nextFrom).toBe("rule");
+    // On the day itself, it still stands.
+    expect(from(TODAY, "2026-02-01", "2026")).toMatchObject({ status: "due", next: TODAY });
+  });
+
   it("also counts for one that the rule doesn't suggest", () => {
     const [checkup] = all(aged(30, female), [
       saved("mammogram", { nextOn: TODAY, nextSetOn: TODAY }),
@@ -129,6 +155,34 @@ describe("a history of cancer", () => {
       }
       expect(found.blood_pressure?.status).toBe("due");
     }
+  });
+
+  it("asks for what is missing first, as the rule may not be for them at all", () => {
+    const find = (id: string, answers: object) =>
+      all(aged(30, { ...answered({ hadCancer: { had: true } }), ...answers })).find(
+        (checkup) => checkup.id === id,
+      );
+    const cancer = { fact: "cancer_history", outcome: "ask" };
+    expect(find("prostate", answered({ sexAtBirth: "female" }))).toMatchObject({
+      status: "needs_info",
+      reasons: [cancer],
+      missing: [{ fact: "prostate", answer: "not_answered" }],
+    });
+    expect(find("lung", {})).toMatchObject({
+      status: "needs_info",
+      missing: [
+        { fact: "pack_years", answer: "not_answered" },
+        { fact: "smokes_or_stopped", answer: "not_answered" },
+      ],
+    });
+    const declined = { organs: { state: "declined", at: "2026-01-01T00:00:00.000Z" } };
+    expect(find("prostate", declined)).toMatchObject({
+      status: "needs_info",
+      missing: [{ fact: "prostate", answer: "declined" }],
+    });
+    // With the answers, it is a question for their doctor, or not for them.
+    expect(find("prostate", answered({ organs: ["prostate"] }))?.status).toBe("discuss");
+    expect(find("prostate", answered({ organs: ["cervix"] }))?.status).toBe("not_applicable");
   });
 
   it("goes by the kind of cancer for a relative", () => {
@@ -202,6 +256,13 @@ describe("which rules may be shown", () => {
     expect(us(false)).toEqual({ suggestions: "not_reviewed", rules: null });
     expect(us(true)).toEqual({ suggestions: "shown", rules: RULES });
     expect(us(false, mixed)).toEqual({ suggestions: "shown", rules: reviewed });
+  });
+
+  it("says of each one whether a doctor has reviewed it", () => {
+    const list = all(aged(50), [], { rules: mixed });
+    expect(list.filter(({ isReviewed }) => isReviewed).map(({ id }) => id)).toEqual(
+      reviewed.map(({ id }) => id),
+    );
   });
 
   it.each(["FR", "MX", null])("shows none in %s", (country) => {

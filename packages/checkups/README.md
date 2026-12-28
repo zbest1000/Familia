@@ -7,7 +7,7 @@ Which checkups a person may need, when, and why. `rules.ts` has the rules as dat
 - Comments with "Not in the abstract" mark what was not compared with the source yet.
 - Without a date, a checkup is due and never overdue. A date that is only partly known counts in the person's favor.
 - What the person's doctor told them, a date or an interval, goes before the rule.
-- Own cancer, a gene that raises the risk, or a relative's cancer turns the rules for people with an average risk into a question for their doctor. Nothing is read from free text.
+- Own cancer, a gene that raises the risk, or a relative's cancer turns the rules for people with an average risk into a question for their doctor, once no answer that the rule needs is missing. Nothing is read from free text.
 - A rule of ours never says that a result is good or bad, because it knows none.
 
 `tests/rules.test.ts` has a check on both sides of every age, interval, pack-year, body mass index and quit date. A new rule doesn't compile there without its own.

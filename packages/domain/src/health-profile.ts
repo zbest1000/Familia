@@ -80,10 +80,13 @@ export function inUnit(typed: TypedHeight | TypedWeight, unit: "cm" | "in" | "kg
   return Number(((typed.value * METRIC[typed.unit]) / METRIC[unit]).toFixed(2));
 }
 
-/** The body mass index, to one decimal: kilograms divided by the square of the metres. */
-export function bmiOf(height: TypedHeight, weight: TypedWeight): number {
+/**
+ * The body mass index: kilograms divided by the square of the metres. To one decimal, as it is
+ * shown. Ask for more before you compare it with a limit.
+ */
+export function bmiOf(height: TypedHeight, weight: TypedWeight, decimals = 1): number {
   const metres = (height.value * METRIC[height.unit]) / 100;
-  return Number(((weight.value * METRIC[weight.unit]) / metres ** 2).toFixed(1));
+  return Number(((weight.value * METRIC[weight.unit]) / metres ** 2).toFixed(decimals));
 }
 
 // ─── The other answers ────────────────────────────────────────────────────

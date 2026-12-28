@@ -78,8 +78,13 @@ function smokesOrStopped({ answers }: Person, today: string): Found {
 const bmi = ({ answers }: Person) =>
   read(answers.heightCm, ({ typed: height }) =>
     read(answers.weightKg, ({ typed: weight }) => {
-      const value = bmiOf(height, weight);
-      return { ...yesOrNo(value >= DIABETES_BMI), value } as Found;
+      // Not rounded, but for the last digits, where a computer may write 25 as 24.999999999999996.
+      const exact = bmiOf(height, weight, 6);
+      const isEnough = exact >= DIABETES_BMI;
+      const shown = bmiOf(height, weight);
+      // 24.98 is not 25, so it isn't shown as 25 either.
+      const value = !isEnough && shown >= DIABETES_BMI ? Math.floor(exact * 100) / 100 : shown;
+      return { ...yesOrNo(isEnough), value } as Found;
     }),
   );
 
@@ -141,16 +146,19 @@ export function fitOf(rule: Rule, person: Person, today: string): Fit {
   const against = reasons.filter(({ outcome }) => outcome === "no");
   if (against.length > 0) return { outcome: "no", reasons: against, missing: [] };
 
-  // Such people may need it earlier, later or more often. So their age doesn't rule it out.
+  // Such people may need it earlier, later or more often. So their age doesn't rule it out. But
+  // what is missing may, so that comes first.
   if (mayHaveOtherRisk(rule, person)) {
     return {
-      outcome: "ask",
+      outcome: missing.length > 0 ? "needs_info" : "ask",
       reasons: [{ fact: "cancer_history", outcome: "ask" }],
-      missing: [],
+      missing,
     };
   }
   if (ofAge.outcome === "no") return { outcome: "no", reasons: [ofAge], missing: [] };
-  const all = [ofAge, ...reasons];
+  // A rule for all ages has none to give as a reason.
+  const hasAges = rule.ages.from > 0 || rule.ages.to !== undefined;
+  const all = hasAges ? [ofAge, ...reasons] : reasons;
   if (missing.length > 0) return { outcome: "needs_info", reasons: all, missing };
   const isAsk = all.some(({ outcome }) => outcome === "ask");
   return { outcome: isAsk ? "ask" : "yes", reasons: all, missing: [] };
