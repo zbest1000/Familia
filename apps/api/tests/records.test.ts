@@ -165,7 +165,11 @@ describe("a check-in with the ID of its draft", () => {
     const draftId = randomUUID();
     const first = await post(me, { draftId, pain: 3, mental: 5, freeText: "Before" });
     const second = await post(me, { draftId, pain: 4, freeText: "After" });
-    expect(second.saved).toEqual({ ...first.saved, pain: 4, mental: null, freeText: "After" });
+    // Another version, so that a correction made from the first one is refused.
+    const { updatedAt } = second.saved;
+    expect(Date.parse(updatedAt)).toBeGreaterThan(Date.parse(first.saved.updatedAt));
+    const now = { pain: 4, mental: null, freeText: "After", updatedAt };
+    expect(second.saved).toEqual({ ...first.saved, ...now });
     const all = await owner.checkIn.findMany({ where: { userId: me.userId } });
     expect(all).toMatchObject([{ pain: 4, mental: null, freeText: "After" }]);
     expect((await changes(me)).map((c) => c.eventType)).toEqual([

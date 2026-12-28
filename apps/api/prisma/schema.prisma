@@ -782,6 +782,7 @@ model CheckIn {
   /// Which try to save it these answers are from, counted by the form.
   draftTry  Int?
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
   @@unique([userId, draftId])
   @@index([userId, scoredAt])

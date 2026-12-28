@@ -134,6 +134,11 @@ export type NewRecord<T> = Partial<T> & { draftId?: string };
  */
 export type RecordChange<T> = Partial<T> & { ifUpdatedAt?: string };
 
+/** What to correct in a check-in. */
+export type CheckInChange = RecordChange<
+  Pick<CheckIn, "physical" | "mental" | "energy" | "pain" | "symptoms" | "freeText">
+>;
+
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
 
@@ -739,9 +744,27 @@ export class FamiliaClient {
     return this.http.post("health/check-ins", { json: input }).json();
   }
 
-  async listCheckIns(limit?: number): Promise<CheckIn[]> {
-    const path = limit ? `health/check-ins?limit=${limit}` : "health/check-ins";
-    return this.http.get(path).json();
+  /** The newest ones first, at most 200. `from` and `until` are moments, and both count. */
+  async listCheckIns(
+    limit?: number,
+    period: { from?: string; until?: string } = {},
+  ): Promise<CheckIn[]> {
+    const searchParams = { ...(limit && { limit }), ...period };
+    return this.http.get("health/check-ins", { searchParams }).json();
+  }
+
+  async getCheckIn(id: string): Promise<CheckIn> {
+    return this.http.get(`health/check-ins/${id}`).json();
+  }
+
+  /** Null takes an answer back, and a missing one stays. When it was done never changes. */
+  async updateCheckIn(id: string, input: CheckInChange): Promise<CheckIn> {
+    return this.http.patch(`health/check-ins/${id}`, { json: input }).json();
+  }
+
+  /** For good. */
+  async deleteCheckIn(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/check-ins/${id}`, FOR_GOOD).json();
   }
 
   async latestCheckIn(): Promise<CheckIn | null> {

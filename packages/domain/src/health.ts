@@ -255,5 +255,6 @@ export const CheckIn = z.object({
   symptoms: z.array(z.string()),
   freeText: z.string().nullable(),
   createdAt: Iso8601,
+  updatedAt: Iso8601,
 });
 export type CheckIn = z.infer<typeof CheckIn>;
