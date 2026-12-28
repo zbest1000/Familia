@@ -12,7 +12,14 @@ import { ConfigService } from "@nestjs/config";
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 
-import { ALERT_QUEUE, NOTIFIER_QUEUE_TOKEN, OCR_QUEUE, OCR_QUEUE_TOKEN } from "./notifier.tokens";
+import {
+  ALERT_QUEUE,
+  NOTIFIER_QUEUE_TOKEN,
+  OCR_QUEUE,
+  OCR_QUEUE_TOKEN,
+  REMINDER_QUEUE_TOKEN,
+  reminderQueueName,
+} from "./notifier.tokens";
 
 const CONNECTION = "QUEUE_REDIS_CONNECTION";
 
@@ -28,7 +35,7 @@ function logErrors(queue: Queue, name: string): Queue {
 @Module({
   providers: [
     {
-      // Both queues share one Redis connection (BullMQ best-practice).
+      // All queues share one Redis connection (BullMQ best-practice).
       provide: CONNECTION,
       useFactory: () => {
         // Takes all of the URL: the database number too, and TLS from rediss://.
@@ -77,19 +84,34 @@ function logErrors(queue: Queue, name: string): Queue {
           "OcrQueue",
         ),
     },
+    {
+      provide: REMINDER_QUEUE_TOKEN,
+      inject: [CONNECTION],
+      useFactory: (connection: IORedis) =>
+        logErrors(
+          new Queue(reminderQueueName(), {
+            connection,
+            // The database says what is due. If a job fails, the next look adds another one.
+            defaultJobOptions: { attempts: 1, removeOnComplete: true, removeOnFail: true },
+          }),
+          "ReminderQueue",
+        ),
+    },
   ],
-  exports: [NOTIFIER_QUEUE_TOKEN, OCR_QUEUE_TOKEN],
+  exports: [NOTIFIER_QUEUE_TOKEN, OCR_QUEUE_TOKEN, REMINDER_QUEUE_TOKEN],
 })
 export class NotifierModule implements OnModuleDestroy {
   constructor(
     @Inject(CONNECTION) private readonly connection: IORedis,
     @Inject(NOTIFIER_QUEUE_TOKEN) private readonly notifierQueue: Queue,
     @Inject(OCR_QUEUE_TOKEN) private readonly ocrQueue: Queue,
+    @Inject(REMINDER_QUEUE_TOKEN) private readonly reminderQueue: Queue,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
     await this.notifierQueue.close();
     await this.ocrQueue.close();
+    await this.reminderQueue.close();
     await this.connection.quit();
   }
 }

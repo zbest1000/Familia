@@ -1,6 +1,7 @@
 import { lastDayOf, type Rule, rulesFor, type Saved, schedule } from "@familia/checkups";
 import { POLICY_VERSION } from "@familia/consent-engine";
 import {
+  addDays,
   CheckupRuleId,
   type CheckupChanges,
   type Checkups,
@@ -220,7 +221,47 @@ export class CheckupsService {
     return rulesFor({ country, isTestVersion: this.#isTestVersion });
   }
 
+  /**
+   * Tells of a day whether a checkup becomes due on it, by what is known now. One that the
+   * person hides doesn't count. For reminders, which don't say which one it is.
+   */
+  async becomesDueOn(tx: ReadTx, userId: string): Promise<(day: string) => boolean> {
+    const { checkupsOn } = await this.#scheduleOf(tx, userId);
+    const seen = new Map<string, string[]>();
+    const dueOn = (day: string) => {
+      const known = seen.get(day);
+      if (known) return known;
+      const due = checkupsOn(day)
+        .filter(({ status, isHidden }) => !isHidden && ["due", "overdue"].includes(status))
+        .map(({ id }) => id);
+      seen.set(day, due);
+      return due;
+    };
+    return (day) => {
+      const before = dueOn(addDays(day, -1));
+      return dueOn(day).some((id) => !before.includes(id));
+    };
+  }
+
   async #listOf(tx: ReadTx, userId: string): Promise<Checkups> {
+    const { timezone, suggestions, rules, choices, checkupsOn } = await this.#scheduleOf(
+      tx,
+      userId,
+    );
+    return {
+      suggestions,
+      hasUnreviewed: rules?.some(({ review }) => review === null) ?? false,
+      sexualHealth: {
+        isOn: choices?.sexualHealth ?? false,
+        isSexuallyActive: choices?.isSexuallyActive ?? null,
+        hasHigherChance: choices?.hasHigherChance ?? null,
+      },
+      checkups: checkupsOn(todayIn(timezone)),
+    };
+  }
+
+  /** All that the schedule goes by, and the schedule as it is on a day. */
+  async #scheduleOf(tx: ReadTx, userId: string) {
     const user = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: { dateOfBirth: true, timezone: true },
@@ -236,8 +277,7 @@ export class CheckupsService {
     // Nobody has a ready account without a birth date (see account-state.ts).
     const dateOfBirth = dayOf(user.dateOfBirth);
     if (dateOfBirth === null) throw new ConflictException({ error: "no_birth_date" });
-    const checkups = schedule({
-      today: todayIn(user.timezone),
+    const known = {
       person: {
         dateOfBirth,
         answers: answers as HealthAnswers,
@@ -248,17 +288,9 @@ export class CheckupsService {
       saved: saved.map(toSaved),
       rules,
       showsSexualHealth: choices?.sexualHealth ?? false,
-    });
-    return {
-      suggestions,
-      hasUnreviewed: rules?.some(({ review }) => review === null) ?? false,
-      sexualHealth: {
-        isOn: choices?.sexualHealth ?? false,
-        isSexuallyActive: choices?.isSexuallyActive ?? null,
-        hasHigherChance: choices?.hasHigherChance ?? null,
-      },
-      checkups,
     };
+    const checkupsOn = (today: string) => schedule({ today, ...known });
+    return { timezone: user.timezone, suggestions, rules, choices, checkupsOn };
   }
 }
 

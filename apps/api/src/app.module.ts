@@ -25,6 +25,7 @@ import { InsuranceModule } from "./insurance/insurance.module";
 import { MeasurementsModule } from "./measurements/measurements.module";
 import { MedicationDayModule } from "./medication-day/medication-day.module";
 import { PregnancyModule } from "./pregnancy/pregnancy.module";
+import { RemindersModule } from "./reminders/reminders.module";
 import { StorageModule } from "./storage/storage.module";
 import { SweepModule } from "./sweep/sweep.module";
 import { UsersModule } from "./users/users.module";
@@ -59,6 +60,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     PregnancyModule,
     EmergencyModule,
     ConnectModule,
+    RemindersModule,
   ],
   providers: [
     {

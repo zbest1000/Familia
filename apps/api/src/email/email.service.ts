@@ -29,6 +29,8 @@ const SECOND_STEP_COPY = {
 
 import { fromHeader } from "./from-header";
 
+import type { ReminderKind } from "@familia/domain";
+
 type SendInput = {
   to: string;
   subject: string;
@@ -189,6 +191,23 @@ export class EmailService implements OnModuleInit {
     await this.notify(to, "email.emergencyOpened.subject", "email.emergencyOpened.body", {
       page: `${this.website}/me/emergency/code`,
     });
+  }
+
+  /**
+   * What someone asked to be reminded of. It names only the kinds, and never a medication, a
+   * checkup, a visit or what the person wrote. Never throws. True if it was handed over.
+   */
+  async sendReminder({ to, kinds }: { to: string; kinds: ReminderKind[] }): Promise<boolean> {
+    if (this.printCodes) return false;
+    const lines = kinds.map((kind) => t("en", `email.reminder.${kind}`)).join("\n");
+    const page = `${this.website}/me/reminders`;
+    const subject = t("en", "email.reminder.subject");
+    const text = t("en", "email.reminder.body", { lines, page });
+    // `send` has logged why, without the address.
+    return this.send({ to, subject, text }).then(
+      () => true,
+      () => false,
+    );
   }
 
   private async notify(
