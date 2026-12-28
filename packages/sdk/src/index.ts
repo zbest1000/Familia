@@ -26,6 +26,10 @@ import type {
   RelationshipAnswer,
   UnprintablePlace,
   User,
+  CycleAnswers,
+  CycleCalendar,
+  CycleDay,
+  CycleSettings,
 } from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
@@ -1125,6 +1129,40 @@ export class FamiliaClient {
     if (opts?.scope) qs.set("scope", opts.scope);
     const path = qs.toString() ? `audit?${qs}` : "audit";
     return this.http.get(path).json();
+  }
+
+  // ---- Period calendar ----
+  /** With every day, or with none while it is off. */
+  async getCycle(): Promise<CycleCalendar> {
+    return this.http.get("cycle").json();
+  }
+
+  /** Whether it is on, and nothing that was entered. */
+  async getCycleSettings(): Promise<CycleSettings> {
+    return this.http.get("cycle/settings").json();
+  }
+
+  /** Turning it off keeps the days, and takes it from Home. */
+  async changeCycleSettings(change: Partial<CycleSettings>): Promise<CycleSettings> {
+    return this.http.patch("cycle/settings", { json: change }).json();
+  }
+
+  /**
+   * Replaces all that was saved for this day. `ifUpdatedAt` is the `updatedAt` that the person
+   * saw, or null if there was nothing. See `changedSince`. 404 if it was deleted since.
+   */
+  async saveCycleDay(
+    day: CycleAnswers & { date: string; ifUpdatedAt: string | null },
+  ): Promise<CycleDay> {
+    return this.http.post("cycle/days", { json: day }).json();
+  }
+
+  async deleteCycleDay(id: string): Promise<void> {
+    await this.http.delete(`cycle/days/${id}`, FOR_GOOD);
+  }
+
+  async deleteAllCycleDays(): Promise<void> {
+    await this.http.delete("cycle/days", FOR_GOOD);
   }
 }
 

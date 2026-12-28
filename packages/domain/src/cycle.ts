@@ -213,9 +213,9 @@ export const isWithinDays = (day: string, days: Days | null): boolean =>
 
 /**
  * The days of a month such as "2026-12" in weeks of seven, with null before the first and after
- * the last. `weekStart` is 0 for Sunday and 1 for Monday.
+ * the last. `weekStart` is 0 for Sunday, 1 for Monday, up to 6.
  */
-export function weeksOfMonth(month: string, weekStart: 0 | 1): (string | null)[][] {
+export function weeksOfMonth(month: string, weekStart: number): (string | null)[][] {
   const first = `${month}-01`;
   const before = (new Date(`${first}T00:00:00.000Z`).getUTCDay() - weekStart + 7) % 7;
   const count = daysFrom(first, `${shiftMonth(month, 1)}-01`);
