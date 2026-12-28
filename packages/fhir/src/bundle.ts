@@ -9,6 +9,7 @@ import { toFhirEncounter } from "./encounter.js";
 import { toFhirFamilyHistory } from "./family-history.js";
 import { toFhirHealthAnswers } from "./health-answers.js";
 import { toFhirImmunization } from "./immunization.js";
+import { toFhirLabReports, toFhirLabResult } from "./lab-result.js";
 import { toFhirMedication } from "./medication.js";
 import { toFhirPatient } from "./patient.js";
 
@@ -22,6 +23,7 @@ import type {
   HealthAnswers,
   HealthProfile,
   Immunization,
+  LabResult,
   Medication,
 } from "@familia/domain";
 import type { Bundle, FhirResource } from "fhir/r4";
@@ -38,6 +40,7 @@ export type BundleInput = {
   immunizations?: Immunization[];
   encounters?: Encounter[];
   checkIns?: CheckIn[];
+  labResults?: LabResult[];
   /** As the API returns it. An answer that a record contradicts is left out. */
   healthProfile?: Pick<HealthProfile, "profileId" | "answers" | "familyHistory">;
   /** When the export was made. */
@@ -78,6 +81,7 @@ export function toBundle(input: BundleInput): Bundle {
   const ref = { patientId: input.patientId, region: input.region };
   const { conditions = [], medications = [], allergies = [] } = input;
   const { immunizations = [], encounters = [], checkIns = [], healthProfile } = input;
+  const labResults = (input.labResults ?? []).filter(isChecked);
   const familyHistory = healthProfile?.familyHistory ?? [];
   for (const record of [
     ...conditions,
@@ -86,6 +90,7 @@ export function toBundle(input: BundleInput): Bundle {
     ...immunizations,
     ...encounters,
     ...checkIns,
+    ...(input.labResults ?? []),
     ...(healthProfile ? [healthProfile] : []),
     ...familyHistory,
   ]) {
@@ -105,6 +110,13 @@ export function toBundle(input: BundleInput): Bundle {
     ...checkIns.map((r) => toFhirCheckIn(r, ref)),
     ...toFhirHealthAnswers(withoutContradictions(input), ref),
     ...familyHistory.map((r) => toFhirFamilyHistory(r, ref)),
+    ...labResults.map((r) => toFhirLabResult(r, ref)),
+    ...toFhirLabReports(labResults, ref).map((report) => ({
+      ...report,
+      result: (report.result ?? []).map(({ reference }) => ({
+        reference: toFullUrl(reference?.replace("Observation/", "")),
+      })),
+    })),
   ];
 
   // "Patient/123" resolves only against a server address. In a file, entries

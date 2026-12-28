@@ -7,6 +7,8 @@ import {
   fromFhirCondition,
   fromFhirEncounter,
   fromFhirImmunization,
+  fromFhirLabReport,
+  fromFhirLabResult,
   fromFhirMedication,
   fromFhirPatient,
   toFhirAllergy,
@@ -14,8 +16,11 @@ import {
   toFhirCondition,
   toFhirEncounter,
   toFhirImmunization,
+  toFhirLabReports,
+  toFhirLabResult,
   toFhirMedication,
   toFhirPatient,
+  withReport,
 } from "../src/index.js";
 
 import * as fx from "./fixtures.js";
@@ -28,6 +33,7 @@ import type {
   Condition,
   Encounter,
   Immunization,
+  LabResult,
   Medication,
   PartialDate,
 } from "@familia/domain";
@@ -154,6 +160,31 @@ const immunizations: fc.Arbitrary<Immunization> = fc
     notes: maybeText,
   })
   .chain((i) => maybeCode.map((code) => ({ ...fx.immunization, ...i, ...code })));
+
+const labResults: fc.Arbitrary<LabResult> = fc
+  .record({
+    name: text,
+    status: fc.constantFrom(
+      ...(["registered", "preliminary", "final", "amended", "corrected", "cancelled"] as const),
+      ...(["entered_in_error", "unknown"] as const),
+    ),
+    value: fc.option(
+      fc.oneof(
+        fc.constantFrom("6.70", "6,7", "<0.5", "≤ 3", "1,234", "-0", "007", "1:80", "0.0000001"),
+        fc.double({ noNaN: true, noDefaultInfinity: true }).map(String),
+        text,
+      ),
+    ),
+    referenceRange: maybeText,
+    flag: maybeText,
+    takenOn: partialDate,
+    performedBy: maybeText,
+    sensitivity,
+    notes: maybeText,
+  })
+  .chain((r) => maybeCode.map((code) => ({ ...fx.labResult, ...r, ...code })))
+  // A unit without a value says nothing.
+  .map((r) => (r.value === null ? { ...r, unit: null, unitCode: null } : r));
 
 const encounters: fc.Arbitrary<Encounter> = fc
   .record({
@@ -287,6 +318,23 @@ describe("everything the user entered survives export and import", () => {
         const resource = toFhirImmunization(record, target);
         expectValidR4(resource);
         expect(recordOf(fromFhirImmunization(resource))).toEqual(entered(record));
+      }
+    });
+  });
+
+  it("lab result, with its report", () => {
+    check(labResults, (record) => {
+      for (const target of [ref, fx.abroad]) {
+        const resource = toFhirLabResult(record, target);
+        const [report, ...others] = toFhirLabReports([record], target);
+        if (!report) throw new Error("no report");
+        expect(others).toEqual([]);
+        expectValidR4(resource);
+        expectValidR4(report);
+        const { losses, subjectReference: _, ...said } = fromFhirLabReport(report);
+        expect(losses.filter(({ kind }) => kind !== "entered_in_error")).toEqual([]);
+        const back = withReport(recordOf(fromFhirLabResult(resource)), said);
+        expect(back).toEqual(entered(record));
       }
     });
   });

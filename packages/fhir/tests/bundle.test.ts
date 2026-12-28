@@ -9,8 +9,11 @@ import {
   fromFhirFamilyHistory,
   fromFhirHealthAnswer,
   fromFhirImmunization,
+  fromFhirLabReport,
+  fromFhirLabResult,
   fromFhirMedication,
   fromFhirPatient,
+  isLabObservation,
   isNoKnownAllergy,
   toBundle,
 } from "../src/index.js";
@@ -20,7 +23,7 @@ import { sampleBundle } from "./sample-bundles.js";
 import { expectValidR4 } from "./schema.js";
 
 import type { BundleInput, MappingLoss } from "../src/index.js";
-import type { AllergyIntolerance, QuestionnaireResponse } from "fhir/r4";
+import type { AllergyIntolerance, Observation, QuestionnaireResponse } from "fhir/r4";
 
 const input: BundleInput = {
   patientId: fx.PATIENT_ID,
@@ -37,6 +40,7 @@ const input: BundleInput = {
     answers: { smoking: { state: "answered", value: { status: "never" }, at: fx.ANSWERED_AT } },
     familyHistory: [fx.relativeIllness],
   },
+  labResults: [fx.labResult],
   timestamp: "2026-02-03T04:05:06.789Z",
 };
 
@@ -63,12 +67,14 @@ describe("toBundle", () => {
       "QuestionnaireResponse",
       "Observation",
       "FamilyMemberHistory",
+      "Observation",
+      "DiagnosticReport",
     ]);
   });
 
   it("has unique fullUrls, and references that resolve inside the bundle", () => {
     const urls = bundle.entry?.map((e) => e.fullUrl) ?? [];
-    expect(new Set(urls).size).toBe(9);
+    expect(new Set(urls).size).toBe(11);
     for (const entry of bundle.entry ?? []) {
       const contained = (entry.resource as { contained?: Array<{ id: string }> }).contained ?? [];
       const known = [...urls, ...contained.map((r) => `#${r.id}`)];
@@ -116,6 +122,7 @@ describe("the bundles for the HL7 validator", () => {
         "QuestionnaireResponse",
         "Observation",
         "FamilyMemberHistory",
+        "DiagnosticReport",
       ]),
     );
     expect(JSON.stringify(bundle).includes("/us/core/")).toBe(region === "us");
@@ -127,7 +134,9 @@ describe("the bundles for the HL7 validator", () => {
       MedicationStatement: fromFhirMedication,
       AllergyIntolerance: (r: AllergyIntolerance) =>
         isNoKnownAllergy(r) ? fromFhirHealthAnswer(r) : fromFhirAllergy(r),
-      Observation: fromFhirHealthAnswer,
+      Observation: (r: Observation) =>
+        isLabObservation(r) ? fromFhirLabResult(r) : fromFhirHealthAnswer(r),
+      DiagnosticReport: fromFhirLabReport,
       QuestionnaireResponse: (r: QuestionnaireResponse) =>
         AnswerKey.safeParse(r.item?.[0]?.linkId).success
           ? fromFhirHealthAnswer(r)

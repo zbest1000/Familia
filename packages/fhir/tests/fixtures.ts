@@ -9,6 +9,7 @@ import type {
   FamilyHistoryEntry,
   HealthAnswers,
   Immunization,
+  LabResult,
   Medication,
 } from "@familia/domain";
 
@@ -221,3 +222,23 @@ export function recordOf<T extends { losses: unknown; subjectReference: unknown 
   const { losses: _losses, subjectReference: _subject, ...input } = imported;
   return input;
 }
+
+export const labResult: LabResult = {
+  ...owner,
+  id: "10000000-0000-4000-8000-000000000008",
+  name: "Cholesterol",
+  codeSystem: "http://loinc.org",
+  code: "2093-3",
+  status: "final",
+  value: "180.50",
+  unit: "mg/dl",
+  unitCode: "mg/dL",
+  referenceRange: "125 to 200",
+  flag: "*",
+  takenOn: { value: "2025-03-04", precision: "day" },
+  performedBy: "Example Lab",
+  panel: "Lipid panel",
+  panelCodeSystem: "http://loinc.org",
+  panelCode: "57698-3",
+  notes: "Fasting",
+};
