@@ -1,41 +1,43 @@
 // The site has one look, a light one. Someone whose device prefers a dark one gets
 // the same, and can read every word of it.
 
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { hardToRead } from "./contrast";
-import { PAGES } from "./pages";
+import { inGroups, PAGES } from "./pages";
 import { signUp, test } from "./people";
 import { addRecords } from "./records";
+
+async function canBeRead(page: Page, paths: string[]): Promise<void> {
+  const bad: Record<string, string[]> = {};
+  let examples = 0;
+  for (const path of paths) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
+    examples += await page.locator(":placeholder-shown[placeholder]").count();
+    const found = await hardToRead(page);
+    if (found.length > 0) bad[path] = found;
+  }
+  expect(bad).toEqual({});
+  // Forms say it above the field instead, where it can be read while typing.
+  expect(examples).toBe(0);
+}
 
 for (const colorScheme of ["dark", "light"] as const) {
   test.describe(`on a device that prefers ${colorScheme}`, () => {
     test.use({ colorScheme });
 
-    test("every page can be read", async ({ page }) => {
-      test.setTimeout(60_000);
-      const bad: Record<string, string[]> = {};
-      let examples = 0;
-      const visit = async (path: string) => {
-        await page.goto(path);
-        await page.waitForLoadState("networkidle");
-        await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
-        // The two forms on the health page
-        const add = page.getByRole("button", { name: "Add", exact: true });
-        while ((await add.count()) > 0) await add.first().click();
-        examples += await page.locator(":placeholder-shown[placeholder]").count();
-        const found = await hardToRead(page);
-        if (found.length > 0) bad[path] = found;
-      };
-      for (const path of ["/", "/signin", "/signup", "/accept/x", "/no-such-page"]) {
-        await visit(path);
-      }
-      await signUp(page, `prefers-${colorScheme}@example.com`);
-      await addRecords(page);
-      for (const path of PAGES) await visit(path);
-      expect(bad).toEqual({});
-      // Four on the health page, where one more field is already filled in, and one on the packet page.
-      expect(examples).toBeGreaterThanOrEqual(5);
+    for (const [i, group] of inGroups(PAGES).entries()) {
+      test(`${group[0]} to ${group.at(-1)} can be read`, async ({ page }) => {
+        await signUp(page, `prefers-${colorScheme}-${i}@example.com`);
+        await addRecords(page);
+        await canBeRead(page, group);
+      });
+    }
+
+    test("the pages before signing in can be read", async ({ page }) => {
+      await canBeRead(page, ["/", "/signin", "/signup", "/accept", "/no-such-page"]);
     });
 
     test("the page is light, with light form fields", async ({ page }) => {

@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-import { color, fontSize, radius, space } from "@familia/tokens";
+import { color, fontSize, ink, kind, radius, space } from "@familia/tokens";
 
 const config: Config = {
   // The site is light only for now. Nothing has this class, so `dark:` never applies.
@@ -19,9 +19,14 @@ const config: Config = {
         statusSuccess: color.light.statusSuccess,
         statusWarning: color.light.statusWarning,
         statusCritical: color.light.statusCritical,
+        ink,
+        kind,
       },
       spacing: Object.fromEntries(Object.entries(space).map(([k, v]) => [k, `${v}px`])),
       borderRadius: Object.fromEntries(Object.entries(radius).map(([k, v]) => [k, `${v}px`])),
+      fontFamily: {
+        sans: ["Mona Sans Variable", "system-ui", "sans-serif"],
+      },
       fontSize: Object.fromEntries(Object.entries(fontSize).map(([k, v]) => [k, `${v}px`])),
     },
   },

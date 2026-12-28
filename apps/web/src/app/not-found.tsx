@@ -1,5 +1,6 @@
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 
 import type { Metadata } from "next";
 
@@ -12,9 +13,9 @@ export default function NotFound() {
       <Heading level={1}>{t("en", "page.notFoundTitle")}</Heading>
       <Card className="mt-6">
         <Text emphasis="secondary">{t("en", "page.notFound")}</Text>
-        <a href="/home" className="mt-4 inline-block text-sm underline">
+        <Link href="/home" className="mt-4 inline-block text-sm underline">
           {t("en", "page.goHome")}
-        </a>
+        </Link>
       </Card>
     </main>
   );

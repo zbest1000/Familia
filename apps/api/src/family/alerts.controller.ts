@@ -30,6 +30,11 @@ export class AlertsController {
     return this.alerts.inbox({ actorUserId: me.userId, clientIp: requestMeta(req).ipAddress });
   }
 
+  @Get("unread")
+  async unread(@CurrentUser() me: RequestUser, @Req() req: Request) {
+    return this.alerts.unread({ actorUserId: me.userId, clientIp: requestMeta(req).ipAddress });
+  }
+
   @Post(":id/ack")
   async ack(
     @CurrentUser() me: RequestUser,

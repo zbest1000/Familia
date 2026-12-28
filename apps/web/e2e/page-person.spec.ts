@@ -3,9 +3,9 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import { WEB } from "../playwright.config";
-
-import { control, signIn, signUp, test } from "./people";
+import { answer, tap } from "./check-in";
+import { withoutBanner } from "./pages";
+import { control, signIn, signUp, signUpOnPages, test } from "./people";
 
 const notice = (page: Page) =>
   page.getByRole("heading", { name: "Someone else is signed in on this browser now" });
@@ -15,6 +15,8 @@ const notes = async (email: string) =>
   (JSON.parse(await control("records", email)) as { checkIns: string[] }).checkIns;
 const look = (page: Page) =>
   page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+const allText = async (page: Page) => withoutBanner(await page.locator("body").innerText());
 
 /** The API answers who is signed in right away, but the page hears it when we say so. */
 async function holdAnswers(page: Page): Promise<(() => Promise<void>)[]> {
@@ -41,6 +43,14 @@ test("no order of late answers gives Ada's page to Bob", async ({ page, context,
   const [ada, bob] = ["ada-orders@example.com", "bob-orders@example.com"];
   // No tab hears of another one, so only the answers tell.
   await page.addInitScript(() => Reflect.deleteProperty(window, "BroadcastChannel"));
+  // Nor may what is new in families, which the page also asks for in someone's name.
+  await page.route("**/api/notices", (route) =>
+    route.fulfill({ json: { unseen: 0, notices: [] } }),
+  );
+  await page.route("**/api/families", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/family/alerts/unread", (route) =>
+    route.fulfill({ json: { unread: 0, urgent: false } }),
+  );
   await signUp(page, ada);
   const elsewhere = await browser.newPage();
   await signUp(elsewhere, bob, "Bob");
@@ -97,7 +107,7 @@ test.describe("when someone signs in in another tab", () => {
     await page.setViewportSize({ width: 800, height: 300 });
     await signUp(page, ada);
     await page.goto("/checkin");
-    await page.getByLabel("Pain").selectOption("7");
+    await tap(page, "Pain", 7);
     await note(page).fill("Ada's private note");
     await note(page).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 3));
     const scrolled = await page.evaluate(() => window.scrollY);
@@ -111,7 +121,7 @@ test.describe("when someone signs in in another tab", () => {
     await isHeld(held, 1);
     await page.bringToFront();
 
-    expect((await page.locator("body").innerText()).trim()).toBe("Loading…");
+    expect(await allText(page)).toBe("Loading…");
     await expect(note(page)).toBeHidden();
     await expect(save(page)).toHaveCount(0); // for a screen reader
     expect(await page.locator("body").ariaSnapshot()).not.toMatch(/Save|note|Pain/);
@@ -130,7 +140,7 @@ test.describe("when someone signs in in another tab", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
     await page.keyboard.type("!");
     await expect(note(page)).toHaveValue("Ada!'s private note");
-    await expect(page.getByLabel("Pain")).toHaveValue("7");
+    await expect(answer(page, "Pain", 7)).toBeChecked();
     await save(page).click();
     await expect.poll(() => notes(ada)).toEqual(["Ada!'s private note"]);
   });
@@ -150,7 +160,7 @@ test.describe("when someone signs in in another tab", () => {
     await signIn(other, ada);
     await isHeld(held, 1);
     await page.bringToFront();
-    expect((await page.locator("body").innerText()).trim()).toBe("Loading…");
+    expect(await allText(page)).toBe("Loading…");
     // Not for a moment either: the next Escape would reach the dialog of the page.
     await page.evaluate(() => {
       const count = () => (document.body.dataset.closed = "yes");
@@ -160,7 +170,7 @@ test.describe("when someone signs in in another tab", () => {
       await page.keyboard.press(key);
     }
     await expect(page.locator("body")).not.toHaveAttribute("data-closed");
-    expect((await page.locator("body").innerText()).trim()).toBe("Loading…");
+    expect(await allText(page)).toBe("Loading…");
 
     await Promise.all(held.map((answer) => answer()));
     await expect(code).toBeFocused();
@@ -219,7 +229,7 @@ test.describe("when someone signs in in another tab", () => {
     await page.goto("/checkin");
     await note(page).fill("Ada's private note");
     const other = await context.newPage();
-    await signUp(other, "bob-gone@example.com", "Bob");
+    await signUpOnPages(other, "bob-gone@example.com", "Bob");
     await expect(notice(page)).toBeVisible();
     await expect(page.getByText("If something was typed here and not saved yet")).toBeVisible();
     await expect(note(page)).toHaveCount(0);
@@ -232,7 +242,7 @@ test.describe("when someone signs in in another tab", () => {
       const other = await context.newPage();
       const email = `other-form${path.replace("/", "-")}@example.com`;
       await page.getByLabel("Email").fill("half@example.com");
-      await signUp(other, email, "Bob");
+      await signUpOnPages(other, email, "Bob");
       await expect(page.getByLabel("Email")).toHaveValue("");
       await expect(emptied).toBeVisible();
       // Nothing was typed since, so nothing is lost now.
@@ -260,31 +270,4 @@ test("signed out in another tab: the sign-in page says that what was typed is go
   await expect(page.getByText("You've been signed out.")).toContainText(
     "If you typed something and didn't save it, it's gone.",
   );
-});
-
-test("signed out in another tab: an open invite says so, and starts afresh", async ({
-  page,
-  context,
-  browser,
-}) => {
-  const sender = await browser.newPage({ baseURL: WEB });
-  await signUp(sender, "carol-open@example.com", "Carol");
-  await sender.goto("/family");
-  await sender.getByRole("button", { name: "Make an invite" }).click();
-  await sender.getByLabel("They are my…").selectOption({ index: 1 });
-  await sender.getByRole("button", { name: "Make a link" }).click();
-  const link = (await sender.getByText(/\/accept\//).textContent()) ?? "";
-  await sender.close();
-
-  await page.goto(link);
-  await expect(page.getByRole("button", { name: "Accept and connect" })).toBeVisible();
-  await expect(page.getByText("You've been signed out.")).toHaveCount(0);
-  await signUp(page, "ada-open@example.com");
-  await page.goto(link);
-  await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
-  const other = await context.newPage();
-  await other.goto("/home");
-  await other.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText("You've been signed out.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Decline" })).toHaveCount(0);
 });

@@ -9,7 +9,8 @@ import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, PORTS, WEB } from "../playwright.config";
 
-import { PAGES } from "./pages";
+import { tap } from "./check-in";
+import { inGroups, PAGES } from "./pages";
 import { signUp, test } from "./people";
 import { strangers, watch } from "./watch";
 
@@ -22,44 +23,65 @@ const namedOrigins = async (page: Page) =>
     .map(([match]) => match)
     .filter((match) => !match.includes(new URL(page.url()).host));
 
+const EVERY_PATH = [...PAGES, "/no-such-page"];
+const GROUPS = inGroups(EVERY_PATH);
+const called = (group: string[]) => `${group[0]} to ${group.at(-1)}`;
+
+test("the groups of pages have every page, and each once", () => {
+  expect(GROUPS.flat()).toEqual(EVERY_PATH);
+  expect(new Set(GROUPS.flat()).size).toBe(EVERY_PATH.length);
+  expect(EVERY_PATH).toEqual(expect.arrayContaining(["/", "/home", "/signin", "/accept"]));
+  for (const group of GROUPS) expect(group.length).toBeLessThanOrEqual(10);
+});
+
 for (const [name, site] of [
   ["family features on", WEB],
   ["family features off", NO_FAMILY_WEB],
 ] as const) {
   test.describe(`with ${name}`, () => {
+    test.describe.configure({ mode: "parallel" });
     test.use({ baseURL: site });
 
-    test("no page asks another site for anything, signed out or in", async ({ page, context }) => {
-      test.setTimeout(60_000);
-      expect(PAGES).toEqual(expect.arrayContaining(["/", "/home", "/signin", "/accept/x"]));
-      const { urls, refused } = await watch(context);
-      const visitAll = async () => {
-        for (const path of [...PAGES, "/no-such-page"]) {
-          await page.goto(path);
-          await page.waitForLoadState("networkidle");
-          // It ran its scripts: a page that they are missing from shows "Loading…".
-          await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
-          await expect(page.getByText("Loading…"), path).toHaveCount(0);
-          expect(await namedOrigins(page), path).toEqual([]);
-        }
-      };
-      await visitAll();
-      await signUp(page, "visitor@example.com");
-      await visitAll();
-      expect(urls.length).toBeGreaterThan(100);
-      expect(strangers(urls, site)).toEqual([]);
-      expect(refused).toEqual([]);
-    });
+    for (const [i, group] of GROUPS.entries()) {
+      test(`no page asks another site for anything, signed out or in: ${called(group)}`, async ({
+        page,
+        context,
+      }) => {
+        test.setTimeout(60_000);
+        const { urls, refused } = await watch(context);
+        const visitAll = async () => {
+          for (const path of group) {
+            await page.goto(path);
+            await page.waitForLoadState("networkidle");
+            // It ran its scripts: a page that they are missing from shows "Loading…".
+            await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
+            await expect(page.getByText("Loading…"), path).toHaveCount(0);
+            expect(await namedOrigins(page), path).toEqual([]);
+          }
+        };
+        await visitAll();
+        await signUp(page, `visitor-${i}@example.com`);
+        await visitAll();
+        expect(urls.length).toBeGreaterThan(100);
+        expect(strangers(urls, site)).toEqual([]);
+        expect(refused).toEqual([]);
+      });
+    }
   });
 }
 
-test("no page is wider than a small phone", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 667 });
-  await signUp(page, "phone-sized@example.com");
-  for (const path of PAGES) {
-    await page.goto(path);
-    await page.waitForLoadState("networkidle");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(375);
+test.describe("on a small phone", () => {
+  test.describe.configure({ mode: "parallel" });
+  for (const [i, group] of GROUPS.entries()) {
+    test(`no page is wider: ${called(group)}`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 667 });
+      await signUp(page, `phone-sized-${i}@example.com`);
+      for (const path of group) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(375);
+      }
+    });
   }
 });
 
@@ -240,18 +262,17 @@ test.describe("the policy", () => {
     const { urls, refused } = await watch(context);
     await signUp(page, "worker@example.com");
 
-    await page.goto("/health");
-    await page.getByRole("button", { name: "Add" }).first().click();
-    await page.getByLabel("Name").fill("Levothyroxine");
+    await page.goto("/records/medications/new");
+    await page.getByLabel("Name", { exact: true }).fill("Levothyroxine");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Levothyroxine" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Levothyroxine" })).toBeVisible();
 
     await page.goto("/checkin");
-    await page.getByLabel("Pain").selectOption("0");
+    await tap(page, "Pain", 0);
     await page.getByRole("button", { name: "Save check-in" }).click();
     await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 
-    await page.goto("/vault");
+    await page.goto("/records/documents");
     await page
       .locator("input[type=file]")
       .setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("x") });

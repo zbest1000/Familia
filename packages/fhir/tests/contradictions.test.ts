@@ -49,6 +49,8 @@ describe("a status that its own words question or deny", () => {
     const coding = { system: `${TERMINOLOGY}${system}`, code };
     expect(review(type, field, { coding: [{ ...coding, display: word }], text: word })).toEqual([]);
     for (const words of [
+      // No sign of doubt, and not its word.
+      ...["Pending", "To be checked", "Ceased", "Aktiv", "See notes"],
       `${word}?`,
       `${word} ?`,
       `${word}？`,
@@ -105,7 +107,14 @@ describe("sex at birth", () => {
   });
 
   it("asks for a review when the words question or deny the code", () => {
-    for (const text of ["Female?", "Not female", "No longer female"]) {
+    for (const text of [
+      "Female?",
+      "Not female",
+      "No longer female",
+      "Changed",
+      "Boy",
+      "See notes",
+    ]) {
       expect(reviewsOf(importAll(international({ coding: [female], text })))).not.toEqual([]);
     }
     expect(reviewsOf(importAll(international({ coding: [female], text: "Female" })))).toEqual([]);

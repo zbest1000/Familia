@@ -49,6 +49,8 @@ const LIVE = {
   S3_BUCKET: "documents",
   AWS_ACCESS_KEY_ID: "id",
   AWS_SECRET_ACCESS_KEY: "key",
+  SUPPORT_EMAIL: "support@example.com",
+  TESTERS_ONLY: "1",
 };
 
 it("starts in production when everything is set", async () => {

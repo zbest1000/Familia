@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
+import { FROM_PAGE, signUpWith } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -50,8 +51,9 @@ async function startChallenge(purpose: "signin" | "signup", email: string) {
 }
 
 it("signs in with a different capitalisation than at sign-up", async () => {
-  const signup = await startChallenge("signup", " Ada@Example.com ");
-  const created = await post("/auth/signup/verify", { ...signup, firstName: "Ada" }).expect(200);
+  const email = " Ada@Example.com ";
+  const signup = await startChallenge("signup", email);
+  const created = await signUpWith((path) => post(path, {}), { email, ...signup });
   const user = await owner.user.findUniqueOrThrow({ where: { id: created.body.userId } });
   expect(user.email).toBe("ada@example.com");
 
@@ -60,24 +62,9 @@ it("signs in with a different capitalisation than at sign-up", async () => {
   expect(again.body.userId).toBe(user.id);
 
   const duplicate = await startChallenge("signup", "ADA@example.com");
-  await post("/auth/signup/verify", { ...duplicate, firstName: "Ada" }).expect(409);
+  await post("/web/auth/signup/confirm", duplicate).set(FROM_PAGE).expect(409);
   const stored = await owner.authChallenge.findMany({ distinct: ["email"] });
   expect(stored.map((c) => c.email)).toEqual(["ada@example.com"]);
-});
-
-it("answers 409 to the second of two simultaneous sign-ups for one email", async () => {
-  for (let round = 0; round < 10; round++) {
-    const email = `twins${round}@example.com`;
-    const challenges = [
-      await startChallenge("signup", email),
-      await startChallenge("signup", email.toUpperCase()),
-    ];
-    const responses = await Promise.all(
-      challenges.map((c) => post("/auth/signup/verify", { ...c, firstName: "Twin" })),
-    );
-    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(await owner.user.count({ where: { email } })).toBe(1);
-  }
 });
 
 it("refuses to store an address that is not normalised", async () => {

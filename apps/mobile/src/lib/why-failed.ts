@@ -16,15 +16,14 @@ export async function whyNotSent(
   { again, otherwise }: { again: boolean; otherwise: string },
 ): Promise<string> {
   if (await isEmailUnavailable(err)) return t("en", "auth.codeNotSent");
-  if (codeProblem(err) === "refused") return t("en", "auth.checkEmail");
+  if ((await codeProblem(err)) === "refused") return t("en", "auth.checkEmail");
   return whyFailed(err, again ? t("en", "fresh.email.unknown") : otherwise);
 }
 
-/** When signing in or up failed. Only a code that the API refused is called wrong. */
-export function whyRefused(err: unknown, email: string): string {
-  const problem = codeProblem(err);
+/** When signing in failed. Only a code that the API refused is called wrong. */
+export async function whyRefused(err: unknown): Promise<string> {
+  const problem = await codeProblem(err);
   if (problem === "wrong_code") return t("en", "auth.wrongCode");
-  if (problem === "account_exists") return t("en", "signup.accountExists", { email });
   if (problem === "refused") return t("en", "auth.refused");
   return whyFailed(err, t("en", "secondStep.problem.unknown"));
 }

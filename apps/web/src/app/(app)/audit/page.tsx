@@ -6,6 +6,7 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useDates } from "@/lib/dates";
 import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
 
@@ -13,6 +14,7 @@ type AuditItem = Awaited<ReturnType<typeof api.listAudit>>["items"][number];
 
 export default function AuditPage() {
   const { familyEnabled } = useSession();
+  const { moment } = useDates();
   const [scope, setScope] = useState<"mine" | "by_me">("mine");
   const [items, setItems] = useState<AuditItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -48,12 +50,7 @@ export default function AuditPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "audit.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          {t("en", "nav.home")}
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "audit.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", familyEnabled ? "audit.introFamily" : "audit.intro")}
       </Text>
@@ -62,10 +59,8 @@ export default function AuditPage() {
         <button
           aria-pressed={scope === "mine"}
           onClick={() => setScope("mine")}
-          className={`rounded-md px-3 py-1.5 ${
-            scope === "mine"
-              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-              : "border border-zinc-300 dark:border-zinc-700"
+          className={`min-h-11 rounded-md px-4 py-2 ${
+            scope === "mine" ? "bg-ink-900 text-white" : "border border-ink-300"
           }`}
         >
           {t("en", "audit.aboutMe")}
@@ -73,10 +68,8 @@ export default function AuditPage() {
         <button
           aria-pressed={scope === "by_me"}
           onClick={() => setScope("by_me")}
-          className={`rounded-md px-3 py-1.5 ${
-            scope === "by_me"
-              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-              : "border border-zinc-300 dark:border-zinc-700"
+          className={`min-h-11 rounded-md px-4 py-2 ${
+            scope === "by_me" ? "bg-ink-900 text-white" : "border border-ink-300"
           }`}
         >
           {t("en", familyEnabled ? "audit.byMeFamily" : "audit.byMe")}
@@ -105,7 +98,7 @@ export default function AuditPage() {
       ) : (
         <Card className="mt-6">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800">
+            <thead className="border-b border-ink-200 text-xs uppercase tracking-wide text-ink-500">
               <tr>
                 <th className="py-2 pr-3">{t("en", "audit.when")}</th>
                 <th className="py-2 [overflow-wrap:anywhere]">{t("en", "audit.what")}</th>
@@ -113,9 +106,9 @@ export default function AuditPage() {
             </thead>
             <tbody>
               {oneForEach(items).map((it) => (
-                <tr key={it.eventId} className="border-b border-zinc-100 dark:border-zinc-800">
-                  <td className="py-2 pr-3 align-top text-xs text-zinc-500">
-                    {new Date(it.createdAt).toLocaleString()}
+                <tr key={it.eventId} className="border-b border-ink-100">
+                  <td className="py-2 pr-3 align-top text-xs text-ink-500">
+                    {moment(it.createdAt)}
                   </td>
                   <td className="py-2 align-top [overflow-wrap:anywhere]">
                     {t("en", `activity.${activityOf(it, { familyEnabled })}`)}
@@ -134,7 +127,7 @@ export default function AuditPage() {
             <button
               disabled={busy}
               onClick={() => void load(cursor ?? undefined, scope)}
-              className="mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs disabled:opacity-50 dark:border-zinc-700"
+              className="mt-3 min-h-11 w-full rounded-md border border-ink-300 px-3 py-2 text-xs disabled:opacity-50"
             >
               {t("en", busy ? "state.loading" : "audit.loadMore")}
             </button>

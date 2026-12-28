@@ -1,0 +1,336 @@
+// What someone gets on the phone in each state of their account, with the real session
+// code on a pretend phone and API.
+
+import { AccessibilityInfo, Alert, AppState, Linking } from "react-native";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { RootNavigator } from "../src/navigation/RootNavigator";
+
+import type { ComponentType, ReactNode } from "react";
+
+const { kept } = vi.hoisted(() => ({ kept: new Map<string, string>() }));
+vi.mock("expo-secure-store", () => ({
+  getItemAsync: async (key: string) => kept.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => void kept.set(key, value),
+  deleteItemAsync: async (key: string) => void kept.delete(key),
+}));
+vi.mock("expo-constants", () => ({
+  default: {
+    expoConfig: {
+      extra: {
+        apiBaseUrl: "http://api.example.com",
+        webBaseUrl: "https://www.example.com/",
+        supportEmail: "help@example.com",
+      },
+    },
+  },
+}));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-1111-4111-8111-111111111111" }));
+vi.mock("@react-navigation/bottom-tabs", () => ({
+  createBottomTabNavigator: () => ({
+    Navigator: ({ children }: { children: ReactNode }) => children,
+    Screen: ({ component: Component }: { component: ComponentType }) => <Component />,
+  }),
+}));
+vi.mock("../src/navigation/AuthStack", () => ({ AuthStack: "AuthStack" }));
+
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  // Without the warning, for each test, that this renderer is deprecated.
+  IS_REACT_NATIVE_TEST_ENVIRONMENT: true,
+});
+/** As it is without the second setting above, and as in the app. */
+const CONCURRENT = { createNodeMock: () => null, unstable_isConcurrent: true };
+
+type State = "ready" | "needs_details" | "needs_consent" | "consent_withdrawn" | "restricted";
+
+let state: State;
+let offline: boolean;
+/** Takes the place of the next answer about the account. */
+let nextMe: (() => Response | Promise<Response>) | undefined;
+let got: string[];
+let shown: ReactTestRenderer;
+/** Who hears that the app goes away or comes back. */
+const hearing = new Set<(state: string) => void>();
+const hear = (now: string) => hearing.forEach((heard) => heard(now));
+const stopHearing = vi.fn();
+const said = vi.spyOn(Alert, "alert");
+const open = vi.spyOn(Linking, "openURL");
+const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+
+const json = (status: number, body: object) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const me = (accountState: State = state) =>
+  json(200, { id: "ada", email: "ada@example.com", firstName: "Ada", accountState });
+
+beforeEach(() => {
+  state = "ready";
+  offline = false;
+  nextMe = undefined;
+  got = [];
+  kept.clear();
+  kept.set("familia.accessToken", "secret-token");
+  kept.set("familia.refreshToken", "secret-refresh");
+  hearing.clear();
+  vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, heard: typeof hear) => {
+    hearing.add(heard);
+    return { remove: () => (hearing.delete(heard), stopHearing()) };
+  }) as never);
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    got.push(`${request.method} ${path}`);
+    if (offline) throw new TypeError("Network request failed");
+    if (path === "/users/me") {
+      const instead = nextMe;
+      nextMe = undefined;
+      return instead ? instead() : me();
+    }
+    if (path === "/auth/signout") return new Response(null, { status: 204 });
+    if (state !== "ready") return json(403, { error: "account_not_ready", state });
+    const about = { status: "active", source: "manual", sensitivity: "standard" };
+    return json(200, [{ id: "1", name: "Levothyroxine", ...about }]);
+  });
+});
+afterEach(async () => {
+  await act(async () => shown.unmount());
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+/** Without a connection, a request is tried twice more, for about a second. */
+const settle = () => wait(offline ? 1500 : 20);
+async function start(): Promise<void> {
+  await act(async () => {
+    shown = create(<RootNavigator />, CONCURRENT);
+  });
+  await settle();
+}
+const words = () => JSON.stringify(shown.toJSON());
+async function comeBack(): Promise<void> {
+  await act(async () => {
+    hear("background");
+    hear("active");
+  });
+  await settle();
+}
+const button = (label: string) => {
+  const [found] = shown.root.findAll(
+    (node) =>
+      String(node.type) === "Pressable" &&
+      node.findAll((inner) => inner.props.children === label).length > 0,
+  );
+  if (!found) throw new Error(`no button "${label}" in:\n${words()}`);
+  return found;
+};
+async function press(label: string): Promise<void> {
+  await act(async () => button(label).props.onPress());
+  await settle();
+}
+
+const FINISH = "Finish setting up on the website";
+const NOT_READY: [State, string][] = [
+  ["needs_details", FINISH],
+  ["needs_consent", FINISH],
+  ["consent_withdrawn", "You withdrew your agreement"],
+  ["restricted", "You can't use this account right now"],
+];
+
+it("a finished account sees its records", async () => {
+  await start();
+  expect(words()).toContain("Levothyroxine");
+  expect(words()).not.toContain(FINISH);
+});
+
+describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
+  beforeEach(() => {
+    state = notReady;
+  });
+
+  it("says so, which is not an error, and asks for no health data", async () => {
+    await start();
+    expect(words()).toContain(title);
+    expect(words()).not.toMatch(/couldn't|Levothyroxine/);
+    expect(got).toEqual(["GET /users/me"]);
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it("can sign out", async () => {
+    await start();
+    await press("Sign out");
+    expect(got).toContain("DELETE /auth/signout");
+    expect(words()).toContain("AuthStack");
+    expect(kept.has("familia.accessToken")).toBe(false);
+    expect(stopHearing).toHaveBeenCalledOnce();
+  });
+
+  it("can check again, and says when nothing has changed", async () => {
+    await start();
+    await press("Check again");
+    expect(words()).toContain(title);
+    expect(words()).toContain("This account isn't ready yet.");
+    offline = true;
+    await press("Check again");
+    expect(words()).toContain(title);
+    expect(words()).toContain("We couldn't check your account.");
+    offline = false;
+    state = "ready";
+    await press("Check again");
+    expect(words()).toContain("Levothyroxine");
+  });
+
+  it("is noticed when the app comes back to the front, and so is a finished one", async () => {
+    await start();
+    state = "ready";
+    await comeBack();
+    expect(words()).toContain("Levothyroxine");
+    state = notReady;
+    await comeBack();
+    expect(words()).toContain(title);
+    expect(words()).not.toContain("Levothyroxine");
+  });
+});
+
+it.each([
+  ["needs_details", "/setup/account"],
+  ["needs_consent", "/setup/account"],
+  ["consent_withdrawn", "/home"],
+] as const)("opens the website for %s, with nothing about the account", async (notReady, path) => {
+  state = notReady;
+  await start();
+  await press("Open the website");
+  expect(open.mock.calls).toEqual([[`https://www.example.com${path}`]]);
+});
+
+it("says that someone who withdrew can agree again on the website", async () => {
+  state = "consent_withdrawn";
+  await start();
+  expect(words()).toContain("You can agree again on our website");
+  expect(words()).toContain("help@example.com");
+});
+
+it("a restricted account gets the support address, and nothing to do on the website", async () => {
+  state = "restricted";
+  await start();
+  expect(words()).not.toContain("Open the website");
+  await press("help@example.com");
+  expect(open.mock.calls).toEqual([["mailto:help@example.com"]]);
+});
+
+describe("when a request is refused because the account is not ready any more", () => {
+  /** The state changes between the answer about the account and the one about records. */
+  const changeMeanwhile = () => {
+    nextMe = () => {
+      state = "needs_consent";
+      return me("ready");
+    };
+  };
+
+  it("shows what to do in place of the tabs", async () => {
+    changeMeanwhile();
+    await start();
+    expect(got).toContain("GET /health/medications");
+    expect(words()).toContain(FINISH);
+    expect(words()).not.toMatch(/couldn't|Hello/);
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing of the tabs either if the new state can't be asked for", async () => {
+    const { api } = await import("../src/lib/api");
+    await start();
+    state = "consent_withdrawn";
+    nextMe = () => json(429, {});
+    await act(async () => void (await api.listMedications().catch(() => undefined)));
+    await settle();
+    expect(words()).not.toContain("Levothyroxine");
+    expect(words()).toContain("Try again in 60 seconds.");
+    await press("Try again");
+    expect(words()).toContain("You withdrew your agreement");
+  });
+});
+
+it("an older answer doesn't replace a newer one", async () => {
+  state = "needs_details";
+  await start();
+  let answerLate = (_: Response) => {};
+  nextMe = () => new Promise<Response>((resolve) => (answerLate = resolve));
+  await comeBack();
+  state = "ready";
+  await press("Check again");
+  expect(words()).toContain("Levothyroxine");
+  await act(async () => answerLate(me("needs_details")));
+  await settle();
+  expect(words()).toContain("Levothyroxine");
+});
+
+it("coming back asks again for a finished account, and changes nothing without a connection", async () => {
+  await start();
+  const before = got.length;
+  await comeBack();
+  offline = true;
+  await comeBack();
+  expect(words()).toContain("Levothyroxine");
+  // The medicines may have been changed on the website.
+  expect(new Set(got.slice(before))).toEqual(new Set(["GET /users/me", "GET /health/medications"]));
+});
+
+it("says so when the account can't be asked for at the start, and each time after", async () => {
+  offline = true;
+  await start();
+  expect(words()).toContain("We couldn't check your account.");
+  expect(button("Sign out")).toBeTruthy();
+  for (const _ of [1, 2]) {
+    announced.mockClear();
+    await press("Try again");
+    expect(words()).toContain("We tried again, and it didn't work.");
+    expect(announced.mock.calls).toEqual([["We tried again, and it didn't work."]]);
+  }
+  offline = false;
+  await press("Try again");
+  expect(words()).toContain("Levothyroxine");
+});
+
+it("a screen reader hears what took the place of the tabs, and finds its title", async () => {
+  await start();
+  expect(announced).not.toHaveBeenCalled();
+  const titleOf = () =>
+    shown.root.findByProps({ accessibilityRole: "header" }).findByType("Text" as never).props
+      .children as string;
+  state = "needs_consent";
+  await comeBack();
+  expect(titleOf()).toBe(FINISH);
+  state = "restricted";
+  await comeBack();
+  expect(titleOf()).toBe("You can't use this account right now");
+  expect(announced.mock.calls).toEqual([[FINISH], ["You can't use this account right now"]]);
+});
+
+it("coming back to the front shares a check that is running, unless the app was away", async () => {
+  state = "needs_details";
+  await start();
+  const asked = () => got.filter((request) => request === "GET /users/me").length;
+  const never = () => new Promise<Response>(() => {});
+  const before = asked();
+  nextMe = never;
+  await act(async () => {
+    hear("inactive");
+    hear("active");
+    hear("inactive");
+    hear("active");
+  });
+  await settle();
+  expect(asked()).toBe(before + 1);
+  // They may have finished on the website since that question.
+  state = "ready";
+  await comeBack();
+  expect(asked()).toBeGreaterThan(before + 1);
+  expect(words()).toContain("Levothyroxine");
+});
+
+it("the spinner has a name", async () => {
+  nextMe = () => new Promise<Response>(() => {});
+  await start();
+  const spinner = shown.root.findByType("ActivityIndicator" as never);
+  expect(spinner.props.accessibilityLabel).toBe("Loading…");
+});

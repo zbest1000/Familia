@@ -10,7 +10,9 @@
 html,
 body {
   background: theme(colors.surface0);
-  color: theme(colors.textPrimary);
+  color: theme(colors.ink.900);
+  /* This font joins t and i, which is harder to read. */
+  font-variant-ligatures: no-common-ligatures;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -18,8 +20,32 @@ body {
 /* The default grey is too light to read. */
 input::placeholder,
 textarea::placeholder {
-  color: theme(colors.zinc.500);
+  color: theme(colors.ink.500);
   opacity: 1;
+}
+
+/* A heading has the focus after going to a new page. It can't be pressed, so no ring. */
+h1[tabindex="-1"] {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 3px solid theme(colors.ink.900);
+  outline-offset: 2px;
+}
+
+/* What gets the focus must not be behind the bar at the bottom (lib/navigation.tsx). */
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: 8rem;
+  }
+}
+
+/* Nor behind the messages at the top (lib/saving.tsx), while there are any. */
+@media (min-height: 26.01rem) {
+  html:has([data-testid="news"] > *) {
+    scroll-padding-top: 40vh;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -29,6 +55,107 @@ textarea::placeholder {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * The sky on Home (lib/sky.tsx). It is only a picture: the text stands below it, on the
+ * nearest hill, which is dark at every time of day.
+ */
+.sky {
+  background: var(--near);
+  color: theme(colors.white);
+}
+.sky :focus-visible {
+  outline-color: theme(colors.white);
+}
+.sky-scene {
+  position: relative;
+  height: 190px;
+  overflow: hidden;
+  background: linear-gradient(var(--high), var(--low));
+}
+.sky-scene svg {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 120px;
+}
+.sky-far {
+  fill: var(--far);
+}
+.sky-middle {
+  fill: var(--middle);
+}
+.sky-near {
+  fill: var(--near);
+}
+.sky-sun {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--sun);
+  box-shadow: 0 0 70px 24px var(--glow);
+}
+.sky-morning {
+  --high: #a9cbd8;
+  --low: #fbdcbd;
+  --sun: #fff6e3;
+  --glow: rgb(255 240 214 / 0.75);
+  --far: #d9a99b;
+  --middle: #7d7488;
+  --near: #24394b;
+}
+.sky-morning .sky-sun {
+  left: 16%;
+  top: 62px;
+}
+.sky-day {
+  --high: #8fc3df;
+  --low: #e6f3f1;
+  --sun: #fffbea;
+  --glow: rgb(255 250 226 / 0.8);
+  --far: #9cc6c4;
+  --middle: #4d8a8d;
+  --near: #17474f;
+}
+.sky-day .sky-sun {
+  left: 58%;
+  top: 28px;
+}
+.sky-evening {
+  --high: #56498a;
+  --low: #f4a988;
+  --sun: #ffe0b0;
+  --glow: rgb(255 196 140 / 0.6);
+  --far: #b4657f;
+  --middle: #633f70;
+  --near: #2a2148;
+}
+.sky-evening .sky-sun {
+  left: 70%;
+  top: 74px;
+}
+.sky-night {
+  --high: #0c1735;
+  --low: #46578c;
+  --sun: #f1f3f8;
+  --glow: rgb(190 204 240 / 0.3);
+  --far: #35467a;
+  --middle: #202f5c;
+  --near: #121c3c;
+}
+.sky-night .sky-sun {
+  left: 74%;
+  top: 30px;
+  width: 48px;
+  height: 48px;
+}
+
+/* A card inside another one is tinted, so that it stands out. */
+.card .card {
+  border-color: transparent;
+  background: theme(colors.ink.50);
 }
 
 /* A long word, or one in large text, goes on in the next line instead of off the page. */

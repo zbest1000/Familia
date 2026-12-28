@@ -280,7 +280,12 @@ describe("a NUL character", () => {
 
   it.each<[string, object, Record<string, string>?]>([
     ["/auth/signup/start", { email: NUL }],
-    ["/auth/signup/verify", { challengeId: ID, code: "12345678", firstName: NUL }],
+    ["/web/auth/signup/confirm", { challengeId: ID, code: NUL }, web],
+    ["/web/auth/signup/complete", { firstName: NUL }, web],
+    ["/web/auth/signup/complete", { email: NUL }, web],
+    ["/account/setup", { lastName: NUL }],
+    ["PATCH /account", { firstName: NUL }],
+    ["/account/consents", { kind: "terms", version: NUL }],
     ["/auth/signin/start", { email: NUL }],
     ["/auth/signin/verify", { challengeId: NUL, code: "12345678" }],
     ["/auth/signin/second-step", { challengeId: ID, code: NUL }],
@@ -298,7 +303,7 @@ describe("a NUL character", () => {
     ["/health/check-ins", { more: [{ deep: { [NUL]: 1 } }] }],
     ["/wearables/samples", { samples: [{ rid: NUL }] }],
     ["/exports/doctor-packet", { reason: NUL }],
-    ["/family/invites", { proposedRelationship: NUL }],
+    [`/families/proposed/${ID}/agree`, { accept: { family_name_age: NUL } }],
     ["/family/alerts", { type: "emergency", topic: NUL, recipientUserIds: [ID] }],
   ])("is refused in JSON: %s %j", async (route, body, headers = {}) => {
     await refusedText(route, { "Content-Type": JSON_TYPE, ...headers }, JSON.stringify(body));
@@ -330,8 +335,8 @@ describe("a NUL character", () => {
     "GET /audit?cursor=Zebra%00",
     "GET /audit?eventType=Zebra%00",
     "GET /audit?Zebra%00=1",
-    "GET /family/invites/by-token/Zebra%00",
-    "POST /family/invites/by-token/Zebra%00/decline",
+    "DELETE /family/notes/Zebra%00",
+    "DELETE /families/proposed/Zebra%00",
     "DELETE /auth/sessions/Zebra%00",
     `GET /vault/documents/Zebra%00`,
   ])("is refused in the address: %s", async (route) => {
@@ -354,7 +359,7 @@ describe("a NUL character", () => {
 
   it("leaves other text alone", async () => {
     const name = "Größe \\u0000 \n 家族 💊";
-    const body = JSON.stringify({ name });
+    const body = JSON.stringify({ name, status: "active" });
     const res = await send("/health/conditions", { "Content-Type": JSON_TYPE }, body);
     expect([res.status, res.body]).toMatchObject([201, { name }]);
   });

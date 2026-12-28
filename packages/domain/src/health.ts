@@ -1,4 +1,11 @@
-import { Iso8601, PartialDate, RecordSource, SensitivityTier, Uuid } from "./common.js";
+import {
+  Iso8601,
+  isUncheckedSource,
+  PartialDate,
+  RecordSource,
+  SensitivityTier,
+  Uuid,
+} from "./common.js";
 import { z } from "./zod.js";
 
 // Slim shapes for the most-used health record categories.
@@ -24,13 +31,21 @@ export function isDenied({ verificationStatus }: { verificationStatus: string })
   return verificationStatus === "refuted" || verificationStatus === "entered_in_error";
 }
 
-/** What to list as current. A status nobody stated counts, and is marked. */
+/**
+ * What counts as something that the person has or takes now, wherever that matters: in the
+ * lists of the app and the doctor's summary, and for "I have none", which can't stand beside
+ * it. A paused medicine and a condition in remission count: a doctor has to know of them. So
+ * does a status that nobody stated. Whoever shows one of these says so beside it.
+ *
+ * The database decides by the same rule, in app.is_against_none().
+ */
 export function isCurrent(record: {
   status: string;
   verificationStatus?: string | undefined;
 }): boolean {
   const { status, verificationStatus = "" } = record;
-  return ["active", "unknown"].includes(status) && !isDenied({ verificationStatus });
+  const counts = ["active", "unknown", "paused", "in_remission"].includes(status);
+  return counts && !isDenied({ verificationStatus });
 }
 
 export type RecordMark =
@@ -57,7 +72,7 @@ function confirmationMarks({
   source,
   verificationStatus,
 }: Parameters<typeof recordMarks>[0]): RecordMark[] {
-  if (source === "ocr_extracted_pending") return ["notChecked"];
+  if (isUncheckedSource(source)) return ["notChecked"];
   if (verificationStatus === "confirmed") return [];
   if (source === "manual") return ["reportedByPatient"];
   switch (verificationStatus) {
@@ -144,7 +159,8 @@ export const Allergy = z.object({
     .default("unconfirmed"),
   allergyType: z.enum(["drug", "food", "environment", "other"]),
   reaction: z.string().nullable(),
-  severity: z.enum(["mild", "moderate", "severe", "anaphylaxis", "unknown"]),
+  // "unknown" is "not sure". Null is "not said".
+  severity: z.enum(["mild", "moderate", "severe", "anaphylaxis", "unknown"]).nullable(),
   firstObserved: PartialDate,
   source: RecordSource,
   sensitivity: SensitivityTier.default("standard"),
@@ -246,5 +262,6 @@ export const CheckIn = z.object({
   symptoms: z.array(z.string()),
   freeText: z.string().nullable(),
   createdAt: Iso8601,
+  updatedAt: Iso8601,
 });
 export type CheckIn = z.infer<typeof CheckIn>;

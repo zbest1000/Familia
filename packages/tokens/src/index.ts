@@ -50,6 +50,35 @@ export const color = {
   },
 } as const;
 
+/** The website's own colors. Every text on them has a contrast of at least 4.5 to 1. */
+export const ink = {
+  50: "#F5F8F8",
+  100: "#ECF1F2",
+  200: "#DAE2E4",
+  300: "#B9C6CA",
+  400: "#7F949B",
+  500: "#566D75",
+  600: "#4B646D",
+  700: "#34505A",
+  800: "#1D414D",
+  900: "#0F2A33",
+} as const;
+
+/**
+ * One soft color for each kind of record, with a deep one for the icon on it. The same on every
+ * page, and never alone: the name is always there too.
+ */
+export const kind = {
+  conditions: { soft: "#FBE6E4", deep: "#A03A4A" },
+  medications: { soft: "#E1ECFA", deep: "#2A5A9C" },
+  allergies: { soft: "#FCEBD6", deep: "#8F4E0B" },
+  /** Yellow, as the vaccination booklet that people travel with. */
+  vaccines: { soft: "#F6F0CF", deep: "#6B5A0A" },
+  visits: { soft: "#DFF2E8", deep: "#1F6B4B" },
+  documents: { soft: "#ECE7F7", deep: "#5C478F" },
+  results: { soft: "#D8EFF3", deep: "#0E5F70" },
+} as const;
+
 export const space = {
   s1: 4,
   s2: 8,

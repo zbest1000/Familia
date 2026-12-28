@@ -2,17 +2,24 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { DOCUMENT_TEXT_LIMIT } from "@familia/domain";
-import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { UserDbService } from "../common/user-db.service";
+import { type ReadTx, UserDbService } from "../common/user-db.service";
 import { enqueueSaved } from "../notifier/enqueue";
 import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 import { StorageService } from "../storage/storage.service";
 
 import { extractionJob } from "./extraction-job";
 
-import type { Prisma, VaultDocument } from "@prisma/client";
+import type { VaultDocument } from "@prisma/client";
 import type { Queue } from "bullmq";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
@@ -48,7 +55,7 @@ const DOCUMENT_SELECT = {
  * database, because the text of all documents together can be large.
  */
 async function withHowMuchWasRead<T extends { id: string; pageCount: number | null }>(
-  tx: Prisma.TransactionClient,
+  tx: ReadTx,
   documents: T[],
 ) {
   const ids = documents.map(({ id }) => id);
@@ -74,6 +81,20 @@ async function withHowMuchWasRead<T extends { id: string; pageCount: number | nu
   });
 }
 
+const EXTENSIONS = new Map([
+  ["application/pdf", ".pdf"],
+  ["image/jpeg", ".jpg"],
+  ["image/png", ".png"],
+  ["image/heic", ".heic"],
+  ["image/webp", ".webp"],
+]);
+
+/** What a downloaded file is called. It is part of the address, which others can read. */
+const nameOfFile = (doc: VaultDocument): string =>
+  doc.sensitivity === "standard"
+    ? doc.title || `document-${doc.id}`
+    : `document${EXTENSIONS.get(doc.contentType) ?? ""}`;
+
 /** The upload library reads the bytes of a name as Latin-1, but browsers send UTF-8. */
 function fileName(asRead: string): string {
   const name = Buffer.from(asRead, "latin1").toString("utf8");
@@ -94,7 +115,13 @@ export class VaultService {
   async upload(
     userId: string,
     file: { buffer: Buffer; mimetype: string; originalname: string; size: number },
-    args: { kind: (typeof ALLOWED_KINDS)[number]; title?: string },
+    args: {
+      kind: (typeof ALLOWED_KINDS)[number];
+      title?: string;
+      sensitivity: "standard" | "sensitive";
+      /** "no": nothing in it is ever read. */
+      read: "yes" | "no";
+    },
     meta: ReqMeta,
   ) {
     const documentId = randomUUID();
@@ -133,8 +160,9 @@ export class VaultService {
             sizeBytes: file.size,
             contentHash,
             source: "manual",
-            sensitivity: args.kind === "mental_health" ? "highly_sensitive" : "standard",
-            extractionState: "ocr_pending",
+            sensitivity: args.kind === "mental_health" ? "highly_sensitive" : args.sensitivity,
+            // The sweep and the reader only take those that are pending.
+            extractionState: args.read === "no" ? "uploaded" : "ocr_pending",
           },
         });
         await this.audit.write(
@@ -162,7 +190,7 @@ export class VaultService {
 
     // If this fails the document is kept, unscanned, in 'ocr_pending', until the sweep
     // adds the job. Resilience contract: docs/16 §6.
-    await enqueueSaved(this.ocrQueue, extractionJob(doc), this.log);
+    if (args.read === "yes") await enqueueSaved(this.ocrQueue, extractionJob(doc), this.log);
 
     return {
       id: doc.id,
@@ -193,14 +221,17 @@ export class VaultService {
     }
     try {
       await this.storage.delete(storageKey);
-      await this.db.run(userId, (tx) => tx.pendingUpload.deleteMany({ where: { storageKey } }));
+      // Also if the account is no longer ready, which may be why it was not saved.
+      await this.db.runForAnyAccount(userId, (tx) =>
+        tx.pendingUpload.deleteMany({ where: { storageKey } }),
+      );
     } catch {
       this.log.error("could not clean up after a document that was not saved");
     }
   }
 
   async list(userId: string, meta: Pick<ReqMeta, "clientIp">) {
-    return this.db.run(userId, async (tx) => {
+    return this.db.read(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "document_list" }, meta.clientIp, tx);
       const documents = await tx.vaultDocument.findMany({
         where: { userId },
@@ -212,7 +243,7 @@ export class VaultService {
   }
 
   async getDetail(userId: string, id: string, meta: Pick<ReqMeta, "clientIp">) {
-    return this.db.run(userId, async (tx) => {
+    return this.db.read(userId, async (tx) => {
       const found = await tx.vaultDocument.findUnique({
         where: { id },
         select: { ...DOCUMENT_SELECT, userId: true },
@@ -227,18 +258,58 @@ export class VaultService {
     });
   }
 
+  /** The switch of a document that is there. One about mental health is always sensitive. */
+  async setSensitivity(
+    userId: string,
+    id: string,
+    sensitivity: "standard" | "sensitive",
+    meta: ReqMeta,
+  ) {
+    return this.db.run(userId, async (tx) => {
+      const doc = await tx.vaultDocument.findUnique({ where: { id } });
+      if (!doc) throw new NotFoundException();
+      if (doc.userId !== userId) throw new ForbiddenException();
+      const isHighly = doc.sensitivity === "highly_sensitive";
+      if (isHighly && sensitivity === "standard") {
+        throw new ConflictException({ error: "always_sensitive" });
+      }
+      const saved = await tx.vaultDocument.update({
+        where: { id },
+        data: isHighly ? {} : { sensitivity },
+        select: DOCUMENT_SELECT,
+      });
+      await this.audit.write(
+        {
+          eventType: "document.updated",
+          subjectId: id,
+          actorUserId: userId,
+          targetUserId: userId,
+          fromState: "saved",
+          toState: "saved",
+          metadata: { changedKeys: ["sensitivity"] },
+          policyVersion: POLICY_VERSION,
+          requestSource: "api",
+          clientIp: meta.clientIp ?? null,
+        },
+        tx,
+      );
+      const [document] = await withHowMuchWasRead(tx, [saved]);
+      return document;
+    });
+  }
+
   async getSignedDownload(userId: string, id: string, meta: ReqMeta) {
-    const doc = await this.db.run(userId, (tx) => tx.vaultDocument.findUnique({ where: { id } }));
+    const doc = await this.db.read(userId, (tx) => tx.vaultDocument.findUnique({ where: { id } }));
     if (!doc) throw new NotFoundException();
     if (doc.userId !== userId) throw new ForbiddenException();
 
     const signed = await this.storage.signedDownloadUrl(doc.storageKey, {
       ttlSeconds: 300,
-      downloadFilename: doc.title || `document-${doc.id}`,
+      downloadFilename: nameOfFile(doc),
     });
 
     // Recorded before the link is handed out: no entry, no link.
-    await this.db.run(userId, (tx) =>
+    await this.db.read(userId, (tx) =>
       this.audit.write(
         {
           eventType: "document.downloaded",

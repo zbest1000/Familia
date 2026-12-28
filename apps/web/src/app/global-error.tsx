@@ -1,8 +1,11 @@
 "use client";
 
-import { APP_NAME } from "@familia/copy";
+import { APP_NAME, hasDrafts } from "@familia/copy";
 
 import { PageFailed } from "@/lib/page-failed";
+import { ForTesters } from "@/lib/testers";
+
+import "@fontsource-variable/mona-sans/wght.css";
 
 import "./globals.css";
 
@@ -12,7 +15,10 @@ export default function GlobalError() {
     <html lang="en">
       <body>
         <title>{APP_NAME}</title>
-        <PageFailed />
+        {/* The server's TESTERS_ONLY did not get here. But a live site with drafts has it. */}
+        <ForTesters only={hasDrafts()}>
+          <PageFailed />
+        </ForTesters>
       </body>
     </html>
   );

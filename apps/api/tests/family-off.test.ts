@@ -1,19 +1,17 @@
 // Family features are there unless FAMILY_ENABLED turns them off. Off, nothing shows that family
 // features exist, and nothing in the background runs for them.
 
-import { RequestMethod } from "@nestjs/common";
-import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
+import { LEGAL } from "@familia/copy";
 import { ModulesContainer } from "@nestjs/core";
 import { PrismaClient } from "@prisma/client";
 import request, { type Response } from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { AlertsController } from "../src/family/alerts.controller";
-import { FamilyController } from "../src/family/family.controller";
 import { FamilyModule } from "../src/family/family.module";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { familyRoutes, shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -53,18 +51,10 @@ async function withSetting<T>(
 const hasFamily = (app: INestApplication) =>
   [...app.get(ModulesContainer).values()].some((module) => module.metatype === FamilyModule);
 
-/** Every route of the family controllers, so that a new one is tested too. */
-const ROUTES = [FamilyController, AlertsController].flatMap((controller) => {
-  const base: string = Reflect.getMetadata(PATH_METADATA, controller);
-  return Object.getOwnPropertyNames(controller.prototype).flatMap((name) => {
-    const handler = Reflect.get(controller.prototype, name) as object;
-    const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
-    if (method === undefined) return [];
-    const path: string = Reflect.getMetadata(PATH_METADATA, handler);
-    const id = "0b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11";
-    const full = `/${base}/${path === "/" ? "" : path}`.replace(/\/$/, "").replace(/:\w+/g, id);
-    return [[RequestMethod[method] ?? "", full] as const];
-  });
+/** Every route of the family module, so that a new one is tested too. */
+const ROUTES = familyRoutes().map((route) => {
+  const [method = "", path = ""] = route.split(" ");
+  return [method, path.replace(/:\w+/g, "0b9f3f0e-6d0c-4b52-9a39-0f6f3c6a2f11")] as const;
 });
 
 /** All that a client can see of an answer, apart from the time and the path it asked for. */
@@ -75,7 +65,7 @@ function seen(res: Response, path: string) {
 
 function send(app: INestApplication, method: string, path: string, bearer?: string) {
   const req = request(app.getHttpServer())[
-    method.toLowerCase() as "get" | "post" | "delete" | "patch"
+    method.toLowerCase() as "get" | "post" | "put" | "patch" | "delete"
   ](path);
   return bearer ? req.set("Authorization", `Bearer ${bearer}`) : req;
 }
@@ -95,11 +85,11 @@ describe("the setting", () => {
 });
 
 it("answers every family route as it answers a route that does not exist", async () => {
-  expect(ROUTES.length).toBeGreaterThanOrEqual(13);
+  expect(ROUTES.length).toBeGreaterThanOrEqual(37);
   await withSetting("0", async (app) => {
     for (const bearer of [undefined, sender.bearer]) {
       for (const [method, path] of ROUTES) {
-        const unknown = path.replace("/family", "/nothing");
+        const unknown = `/nothing${path}`;
         const expected = seen(await send(app, method, unknown, bearer), unknown);
         expect(expected.status).toBe(404);
         expect(seen(await send(app, method, path, bearer), path), `${method} ${path}`).toEqual(
@@ -108,6 +98,30 @@ it("answers every family route as it answers a route that does not exist", async
       }
     }
   });
+});
+
+it("still lets people withdraw the agreement to show their name and age", async () => {
+  const { userId, bearer } = await createUser(db, "withdraws@example.com");
+  const family = { name: "Synthetic", creatorUserId: relative.userId, state: "open" };
+  const { id: familyId } = await owner.family.create({ data: family });
+  await owner.familyMember.createMany({
+    data: [userId, relative.userId].map((id) => ({
+      familyId,
+      userId: id,
+      state: "member",
+      joinedAt: new Date(),
+    })),
+  });
+  const consent = { userId, kind: "family_name_age", version: LEGAL.family_name_age.version };
+  await owner.consentRecord.create({ data: consent });
+
+  const path = "/account/consents/family_name_age";
+  const res = await withSetting("0", async (app) => send(app, "DELETE", path, bearer));
+  expect(res.status).toBe(204);
+  const { withdrawnAt } = await owner.consentRecord.findFirstOrThrow({ where: consent });
+  expect(withdrawnAt).not.toBeNull();
+  const member = { familyId_userId: { familyId, userId } };
+  expect((await owner.familyMember.findUniqueOrThrow({ where: member })).state).toBe("ended");
 });
 
 it("tells the phone app whether to show family features", async () => {
@@ -148,6 +162,7 @@ it("says in the activity log whether it was the person, and never who else", asy
 });
 
 it("keeps what is there, and shows it again when the setting is back on", async () => {
+  await shareFamily(owner, sender.userId, relative.userId);
   await owner.familyRelationship.create({
     data: { userId: sender.userId, relatedUserId: relative.userId, type: "cousin" },
   });

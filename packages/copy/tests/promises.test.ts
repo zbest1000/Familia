@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 
-import { en, t } from "../src/index.js";
+import { en, LEGAL, t } from "../src/index.js";
 
 it("no text promises more of the second step than it does in its first week", () => {
   const promises = Object.entries(en).filter(
@@ -19,4 +19,13 @@ it("no text promises more of the second step than it does in its first week", ()
   );
   for (const [key, text] of promises) expect(text, key).toMatch(/\bweek\b/);
   expect(t("en", "email.secondStepGuessed.body")).not.toMatch(/protects your account/);
+});
+
+it("the first page promises no more than the text that people agree to", () => {
+  const agreed = LEGAL.health_data.body.join(" ");
+  expect(agreed).toContain(t("en", "promise.line2"));
+  // Other companies store it, and a court can ask for it: "never" would not be true.
+  for (const [key, text] of Object.entries(en).filter(([key]) => key.startsWith("promise."))) {
+    expect(text, key).not.toMatch(/\b(never|without your consent)\b/i);
+  }
 });

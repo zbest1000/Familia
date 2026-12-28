@@ -25,10 +25,13 @@ const isByUnknown = ({ eventType, metadata }: AuditTrailEntry) =>
   (eventType === "security.mfa_changed" && metadata.via === "undo_link");
 
 /**
+ * What an entry says only for us. `emailTried`: that we wrote to someone else about it.
+ *
  * Entries from before said how two people are related in a way that shows what one of
  * them said about being related by blood. Entries never change, so it goes here.
  */
-const withoutBlood = ({
+const forThePerson = ({
+  emailTried: _emailTried,
   relationshipClass: _class,
   variantKey: _variant,
   ...metadata
@@ -78,7 +81,7 @@ export class AuditController {
   async list(@CurrentUser() me: RequestUser, @Query() rawQuery: unknown) {
     const q = QueryDto.parse(rawQuery);
 
-    const rows = await this.db.run(
+    const rows = await this.db.read(
       me.userId,
       (tx) => tx.$queryRaw<AuditTrailEntry[]>`
         SELECT * FROM app.audit_trail(
@@ -95,7 +98,7 @@ export class AuditController {
       const byMe = !isByUnknown(entry) && actorUserId === me.userId;
       return {
         ...item,
-        metadata: withoutBlood(item.metadata),
+        metadata: forThePerson(item.metadata),
         clientIp: byMe ? item.clientIp : null,
         byMe,
       };

@@ -1,7 +1,10 @@
 // What must never reach the logs or the audit trail.
 
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
+import { LEGAL } from "@familia/copy";
+import { sha256 } from "@familia/crypto";
 import { ConsoleLogger, Logger } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -9,12 +12,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { TotpService } from "../src/auth/totp.service";
 import { SystemDbService } from "../src/common/system-db.service";
+import { FamilyLinksService } from "../src/family/family-links.service";
 import { ConditionsService } from "../src/health-records/conditions.service";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, runPrismaCli, type TestDb } from "./support/db";
+import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/db";
+import { sampleLabResults, startFakeHealthSystem, SYSTEM_ID } from "./support/fake-health-system";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
-import { appCode } from "./support/sign-in";
+import { appCode, FROM_PAGE, sessionCookie, signUpWith } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -81,6 +86,74 @@ async function captureLogs(
   return lines.join("\n");
 }
 
+it("keeps the secret of a family link, names and ages out of logs, audit entries and answers", async () => {
+  const [ada, ben] = [
+    await createUser(db, "zebra-ada@example.com"),
+    await createUser(db, "zebra-ben@example.com"),
+  ];
+  for (const [who, firstName] of [
+    [ada, "Zebra-ada"],
+    [ben, "Zebra-ben"],
+  ] as const) {
+    await owner.user.update({ where: { id: who.userId }, data: { firstName } });
+  }
+  const accept = { family_name_age: LEGAL.family_name_age.version };
+  const secrets = ["Zebra", "zebra-", "/join"];
+  const answers: string[] = [];
+
+  const logs = await captureLogs({}, async (app) => {
+    const send = async (
+      who: { bearer: string },
+      method: "get" | "post",
+      path: string,
+      body?: object,
+    ) => {
+      const http = request(app.getHttpServer());
+      // eslint-disable-next-line security/detect-object-injection -- one of two names
+      const res = await http[method](path).set("Authorization", `Bearer ${who.bearer}`).send(body);
+      answers.push(JSON.stringify(res.headers));
+      if (res.status >= 400) answers.push(res.text);
+      return res;
+    };
+    const { body: family } = await send(ada, "post", "/families", { name: "Zebra-family", accept });
+    const link = await send(ada, "post", `/families/${family.id}/link`);
+    const token = (link.body.url as string).split("#")[1] ?? "";
+    expect(token).toHaveLength(43);
+    secrets.push(token, sha256(token));
+
+    expect((await send(ben, "post", "/families/preview", { token })).status).toBe(200);
+    // The rest fail, and an unexpected error is the likeliest to quote what was sent.
+    await send(ben, "post", "/families/preview", { token: { token } });
+    await send(ben, "post", "/families/requests", { token, accept: token });
+    await send(ben, "post", "/families/requests", { token, accept: { family_name_age: token } });
+    await send(ben, "get", `/families/${token}/people`);
+    await send(ada, "post", "/families", { name: { token }, accept });
+    const broken = vi
+      .spyOn(app.get(FamilyLinksService), "current")
+      .mockRejectedValue(new Error(`can't open ${token}`));
+    expect((await send(ada, "get", `/families/${family.id}/link`)).status).toBe(500);
+    broken.mockRestore();
+
+    const asked = await send(ben, "post", "/families/requests", { token, accept });
+    expect(asked.status).toBe(200);
+    const path = `/families/${family.id}/requests/${asked.body.requestId}`;
+    expect((await send(ada, "post", path, { approve: true })).status).toBe(204);
+    // Dead now, and refused.
+    await send(ada, "post", `/families/${family.id}/link`);
+    expect((await send(ben, "post", "/families/preview", { token })).status).toBe(404);
+  });
+
+  const where = { actorUserId: { in: [ada.userId, ben.userId] } };
+  const audit = await owner.auditEntry.findMany({ where });
+  expect(audit.length).toBeGreaterThan(5);
+  expect(logs).toContain("request failed");
+  for (const secret of secrets) {
+    expect(logs).not.toContain(secret);
+    expect(JSON.stringify(audit)).not.toContain(secret);
+    expect(answers.join("\n")).not.toContain(secret);
+  }
+});
+
 it("never logs the code, email body or a condition name", async () => {
   const secrets: string[] = [];
   const logs = await captureLogs({}, async (app) => {
@@ -92,26 +165,77 @@ it("never logs the code, email body or a condition name", async () => {
     // Emails show it in two groups.
     const code = ses.lastCode().replace("-", "");
     const wrong = code === "00000000" ? "00000001" : "00000000";
-    await post("/auth/signup/verify", { challengeId, code: wrong, firstName: "Zed" }).expect(401);
-    const { body: session } = await post("/auth/signup/verify", {
-      challengeId,
-      code,
-      firstName: "Zed",
+    const http = request(app.getHttpServer());
+    await http
+      .post("/web/auth/signup/confirm")
+      .set(FROM_PAGE)
+      .send({ challengeId, code: wrong })
+      .expect(401);
+    const details = { firstName: "Zed", lastName: "Zebra-last", dateOfBirth: "1981-04-05" };
+    const mine = { email: EMAIL, challengeId, code };
+    const signedUp = await signUpWith((path) => http.post(path), mine, details);
+    secrets.push(code, ses.lastCode(), sessionCookie(signedUp), details.dateOfBirth);
+    const again = await post("/auth/signin/start", { email: EMAIL }).expect(200);
+    const { body: session } = await post("/auth/signin/verify", {
+      challengeId: again.body.challengeId,
+      code: ses.lastCode(),
     }).expect(200);
-    secrets.push(code, ses.lastCode(), session.accessToken, session.refreshToken);
+    secrets.push(ses.lastCode(), session.accessToken, session.refreshToken);
 
     const bearer = session.accessToken;
     const created = await post(
       "/health/conditions",
-      { name: "Zebra-condition", notes: "Zebra-notes" },
+      { name: "Zebra-condition", notes: "Zebra-notes", status: "active" },
       bearer,
     ).expect(201);
-    await post("/health/medications", { name: "Zebra-medication" }, bearer).expect(201);
+    await post(
+      "/health/medications",
+      { name: "Zebra-medication", status: "active" },
+      bearer,
+    ).expect(201);
+    const plan = { type: "medical", insurer: "Zebra-insurer", memberId: "ZEBRA-314159265" };
+    const { body: saved } = await post("/health/insurance-plans", plan, bearer).expect(201);
+    expect(saved.memberId).toBe(plan.memberId);
+    // Refused, with the number in it.
+    await post("/health/insurance-plans", { ...plan, type: plan.memberId }, bearer).expect(400);
+    secrets.push(plan.memberId, "314159265");
+    const result = { name: "Zebra-test", value: "Zebra-value", status: "final" };
+    await post("/health/lab-results", result, bearer).expect(201);
+    // Refused, with the value in it.
+    await post("/health/lab-results", { ...result, status: result.value }, bearer).expect(400);
     await request(app.getHttpServer())
       .patch(`/health/conditions/${created.body.id}`)
       .set("Authorization", `Bearer ${bearer}`)
       .send({ name: "Zebra-condition-2" })
       .expect(200);
+
+    // Dose times and marks, one of which is refused.
+    const today = await request(app.getHttpServer())
+      .get("/medication-day")
+      .set("Authorization", `Bearer ${bearer}`)
+      .expect(200);
+    const medicationId = today.body.medications[0].id;
+    const schedule = { kind: "times", times: ["03:17"], weekdays: [1, 2, 3, 4, 5, 6, 7] };
+    await post("/medication-day/dose-times", { medicationId, schedule }, bearer).expect(200);
+    const never = { medicationId, dueAt: "2001-02-03T04:17", state: "skipped" };
+    await post("/medication-day/marks", never, bearer).expect(422);
+    const mark = { medicationId, dueAt: `${today.body.now.slice(0, 10)}T03:17`, state: "skipped" };
+    await post("/medication-day/marks", mark, bearer).expect(200);
+    secrets.push("03:17", "04:17", "skipped");
+    // Someone on the care team, and one that is refused.
+    const doctor = { name: "Zebra-doctor", phone: "zebra 555", notes: "Zebra-notes" };
+    await post("/health/care-team", { ...doctor, isPrimary: true }, bearer).expect(201);
+    await post("/health/care-team", { ...doctor, portalUrl: "javascript:zebra" }, bearer).expect(
+      400,
+    );
+    // A checkup of their own, and an ID that is refused.
+    const checkup = { name: "Zebra-checkup", draftId: randomUUID() };
+    await post("/checkups", checkup, bearer).expect(201);
+    await post(
+      "/checkups/done",
+      { checkup: "zebra-rule", on: { value: "2020", precision: "year" }, draftId: randomUUID() },
+      bearer,
+    ).expect(400);
 
     // The second step: its secret, its codes and the new-device email.
     const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);
@@ -238,15 +362,11 @@ describe("an unexpected error", () => {
     const logs = await captureLogs({}, async (app) => {
       const http = request(app.getHttpServer());
       const email = "zebra-pattern@example.com";
-      const { body: start } = await http.post("/auth/signup/start").send({ email }).expect(200);
-      const { body: session } = await http
-        .post("/auth/signup/verify")
-        .send({ challengeId: start.challengeId, code: ses.lastCode(), firstName: "Zed" })
-        .expect(200);
+      const { bearer } = await createUser(db, email);
       vi.spyOn(app.get(ConditionsService), "update").mockRejectedValue(plant(new Error(PLANTED)));
       await http
         .patch(`/health/conditions/${ID}?name=Zebra`)
-        .set("Authorization", `Bearer ${session.accessToken}`)
+        .set("Authorization", `Bearer ${bearer}`)
         .send({ name: "Zebra-condition" })
         .expect(500);
     });
@@ -478,5 +598,151 @@ it("leaves nothing about someone's health in existing audit entries", async () =
         { ...row, ...entries.at(i)?.[1] },
       );
     }
+  }
+});
+
+it("keeps health answers out of logs, audit entries, addresses and refusals", async () => {
+  const me = await createUser(db, "zebra-health@example.com");
+  // Words that a person can type, and choices with a meaning of their own.
+  const secrets = ["Zebraoma", "ZEBRA1", "hadCancer", "riskGene", "colorectal", "intersex"];
+  const paths: string[] = [];
+  const refusals: string[] = [];
+  const logs = await captureLogs({}, async (app) => {
+    const send = async (
+      method: "get" | "post" | "patch" | "delete",
+      path: string,
+      body?: object,
+    ) => {
+      paths.push(path);
+      const http = request(app.getHttpServer());
+      // eslint-disable-next-line security/detect-object-injection -- one of four names
+      const res = await http[method](path).set("Authorization", `Bearer ${me.bearer}`).send(body);
+      if (res.status >= 400) refusals.push(res.text);
+      return res;
+    };
+    const answers = {
+      sexAtBirth: { state: "answered", value: "intersex" },
+      hadCancer: { state: "answered", value: { had: true, which: ["Zebraoma"] } },
+      riskGene: { state: "answered", value: { has: true, which: { name: "ZEBRA1" } } },
+    };
+    expect((await send("patch", "/health-profile", { answers })).status).toBe(200);
+    const relative = { relative: "mother", condition: "colorectal", ageAtDiagnosis: 41 };
+    const { body: entry } = await send("post", "/family-history", relative);
+    const change = { ageAtDiagnosis: "declined" };
+    expect((await send("patch", `/family-history/${entry.id}`, change)).status).toBe(200);
+    expect((await send("get", "/health-profile")).status).toBe(200);
+    // Refused, for a value that is not allowed.
+    const wrong = { hadCancer: { state: "answered", value: { had: "Zebraoma" } } };
+    expect((await send("patch", "/health-profile", { answers: wrong })).status).toBe(400);
+    expect((await send("post", "/family-history", { relative: "Zebraoma" })).status).toBe(400);
+    // The database refuses. An unexpected error is the likeliest to quote what was sent.
+    await owner.$executeRaw`
+      ALTER TABLE "HealthProfile" ADD CONSTRAINT no_change CHECK (false) NOT VALID`;
+    try {
+      expect((await send("patch", "/health-profile", { answers })).status).toBe(500);
+    } finally {
+      await owner.$executeRaw`ALTER TABLE "HealthProfile" DROP CONSTRAINT no_change`;
+    }
+    expect((await send("delete", `/family-history/${entry.id}`)).status).toBe(200);
+  });
+
+  expect(logs).toContain("route=PATCH /health-profile");
+  const audit = await owner.auditEntry.findMany({ where: { targetUserId: me.userId } });
+  expect(audit.map((e) => e.eventType)).toHaveLength(5);
+  for (const secret of secrets) {
+    expect(logs).not.toContain(secret);
+    expect(JSON.stringify(audit)).not.toContain(secret);
+    expect(paths.join()).not.toContain(secret);
+  }
+  // A refusal names the question, to the person who sent it, and never what they answered.
+  for (const secret of ["Zebraoma", "ZEBRA1"]) expect(refusals.join()).not.toContain(secret);
+});
+
+it("keeps the period calendar out of logs, audit entries, addresses and refusals", async () => {
+  const me = await createUser(db, "zebra-cycle@example.com");
+  const secrets = ["2026-11-0", "heavy", "tender_breasts", "irritable", "bleeding", "showOnHome"];
+  const paths: string[] = [];
+  const logs = await captureLogs({}, async (app) => {
+    const send = async (
+      method: "get" | "post" | "patch" | "delete",
+      path: string,
+      body?: object,
+    ) => {
+      paths.push(path);
+      const http = request(app.getHttpServer());
+      // eslint-disable-next-line security/detect-object-injection -- one of four names
+      return http[method](path).set("Authorization", `Bearer ${me.bearer}`).send(body);
+    };
+    const day = {
+      ...{ date: "2026-11-03", ifUpdatedAt: null, bleeding: "heavy", pain: 9 },
+      ...{ body: ["tender_breasts"], mood: ["irritable"] },
+    };
+    expect((await send("patch", "/cycle/settings", { on: true, showOnHome: true })).status).toBe(
+      200,
+    );
+    const { body: saved } = await send("post", "/cycle/days", day);
+    expect((await send("get", "/cycle")).status).toBe(200);
+    expect((await send("post", "/cycle/days", { ...day, pain: 99 })).status).toBe(400);
+    // The database refuses. An unexpected error is the likeliest to quote what was sent.
+    await owner.$executeRaw`ALTER TABLE "CycleDay" ADD CONSTRAINT no_change CHECK (false) NOT VALID`;
+    try {
+      const other = { ...day, date: "2026-11-04" };
+      expect((await send("post", "/cycle/days", other)).status).toBe(500);
+    } finally {
+      await owner.$executeRaw`ALTER TABLE "CycleDay" DROP CONSTRAINT no_change`;
+    }
+    const removed = await send("delete", `/cycle/days/${saved.id}?permanent=true`);
+    expect(removed.status).toBe(200);
+  });
+
+  expect(logs).toContain("route=POST /cycle/days");
+  const audit = await owner.auditEntry.findMany({ where: { targetUserId: me.userId } });
+  expect(audit).toHaveLength(4);
+  for (const secret of secrets) {
+    expect(logs).not.toContain(secret);
+    expect(JSON.stringify(audit)).not.toContain(secret);
+    expect(paths.join()).not.toContain(secret);
+  }
+  // The trail is permanent, so it does not even say that this person has a period calendar.
+  expect(JSON.stringify(audit).toLowerCase()).not.toMatch(/cycle(?!@)|period/);
+});
+
+it("keeps the tokens, names and records of another health system out of logs and audit entries", async () => {
+  const lab = await startFakeHealthSystem();
+  lab.records.push(...sampleLabResults());
+  lab.tokenAnswer = { refresh_token: true };
+  const user = await createUser(db, "zebra-patient@example.com");
+  let state = "";
+  const logs = await captureLogs({ ...lab.env, LOG_LEVEL: "debug" }, async (app) => {
+    const post = (path: string, body: object = {}) =>
+      request(app.getHttpServer())
+        .post(path)
+        .set("Authorization", `Bearer ${user.bearer}`)
+        .send(body);
+    const signIn = async () => {
+      const start = await post("/connections/start", { system: SYSTEM_ID }).expect(200);
+      const res = await fetch((start.body as { url: string }).url, { redirect: "manual" });
+      const back = new URL(res.headers.get("location") ?? "").searchParams;
+      state = back.get("state") ?? "";
+      return { state, code: back.get("code") ?? "" };
+    };
+    const { id } = (await post("/connections/finish", await signIn()).expect(201)).body as {
+      id: string;
+    };
+    await post(`/connections/${id}/person`).expect(200);
+    await post(`/connections/${id}/import`).expect(200);
+    // And when it goes wrong.
+    lab.failing.set("/fhir/", 500);
+    await post(`/connections/${id}/import`).expect(502);
+    await post("/connections/finish", await signIn()).expect(502);
+    lab.failing.set("/token", 400);
+    await post("/connections/finish", await signIn()).expect(502);
+  });
+  await lab.close();
+  const entries = await owner.auditEntry.findMany({ where: { actorUserId: user.userId } });
+  expect(entries.map((one) => one.metadata)).toContainEqual({ kind: "connection" });
+  for (const text of [logs, JSON.stringify(entries)]) {
+    for (const secret of [...lab.secrets, state]) expect(text).not.toContain(secret);
+    expect(text).not.toMatch(/zebra|pat-1|test-lab/i);
   }
 });

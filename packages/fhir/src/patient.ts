@@ -1,5 +1,4 @@
 import { fromPartialDate, fromTimestamp, toPartialDate, toTimestamp } from "./dates.js";
-import { castsDoubt } from "./doubt.js";
 import {
   DATA_ABSENT_REASON_CODES,
   IS_US,
@@ -8,6 +7,7 @@ import {
   cleanText,
   codeIn,
   conceptText,
+  saysOnly,
   joinTexts,
   originalText,
   readOriginalText,
@@ -22,7 +22,7 @@ import { findLosses, reportLoss } from "./losses.js";
 import type { PatientRef, Region } from "./elements.js";
 import type { Imported, MappingLoss } from "./losses.js";
 import type { Profile, User } from "@familia/domain";
-import type { CodeableConcept, ContactPoint, Extension, HumanName, Patient } from "fhir/r4";
+import type { CodeableConcept, Coding, ContactPoint, Extension, HumanName, Patient } from "fhir/r4";
 
 /**
  * Who the records are about. For the user's own profile this comes from the
@@ -35,6 +35,8 @@ export type PatientInput = {
   dateOfBirth: User["dateOfBirth"];
   sexAtBirth: User["sexAtBirth"];
   genderIdentity: User["genderIdentity"];
+  /** They would rather not say. Then genderIdentity is null. */
+  genderDeclined: User["genderDeclined"];
   email: User["email"];
   phone: User["phone"];
   primaryLanguage: string | null;
@@ -65,12 +67,17 @@ const BIRTH_SEX_CODE: Record<SexAtBirth, { code: string; answer?: string }> = {
   prefer_not_to_say: { code: "UNK", answer: "Prefer not to say" },
 };
 
+/** Someone was asked, and would rather not say. */
+const DECLINED: CodeableConcept = {
+  coding: [{ system: DATA_ABSENT_REASON_CODES, code: "asked-declined" }],
+};
+
 const RECORDED_SEX_VALUE: Record<SexAtBirth, CodeableConcept> = {
   female: { coding: [{ system: ADMINISTRATIVE_GENDER, code: "female" }] },
   male: { coding: [{ system: ADMINISTRATIVE_GENDER, code: "male" }] },
   intersex: { text: "Intersex" },
   unknown: { coding: [{ system: ADMINISTRATIVE_GENDER, code: "unknown" }] },
-  prefer_not_to_say: { coding: [{ system: DATA_ABSENT_REASON_CODES, code: "asked-declined" }] },
+  prefer_not_to_say: DECLINED,
 };
 
 // Words that name an answer in a text or display beside a code.
@@ -131,7 +138,14 @@ function toTelecom(system: "email" | "phone", contact: string | null): ContactPo
   return value ? [{ system, value }] : [];
 }
 
-function toUsExtensions({ sexAtBirth, genderIdentity }: PatientInput): Extension[] {
+function toGender({
+  genderIdentity,
+  genderDeclined,
+}: Pick<PatientInput, "genderIdentity" | "genderDeclined">): CodeableConcept | undefined {
+  return genderDeclined ? DECLINED : textConcept(genderIdentity);
+}
+
+function toUsExtensions({ sexAtBirth, ...gender }: PatientInput): Extension[] {
   const extensions: Extension[] = [];
   if (sexAtBirth) {
     const { code, answer } = toCode(BIRTH_SEX_CODE, sexAtBirth, "User.sexAtBirth");
@@ -141,12 +155,12 @@ function toUsExtensions({ sexAtBirth, genderIdentity }: PatientInput): Extension
       _valueCode: answer ? { extension: [originalText(answer)] } : undefined,
     });
   }
-  const identity = textConcept(genderIdentity);
+  const identity = toGender(gender);
   if (identity) extensions.push({ url: GENDER_IDENTITY, valueCodeableConcept: identity });
   return extensions;
 }
 
-function toInternationalExtensions({ sexAtBirth, genderIdentity }: PatientInput): Extension[] {
+function toInternationalExtensions({ sexAtBirth, ...gender }: PatientInput): Extension[] {
   const extensions: Extension[] = [];
   if (sexAtBirth) {
     const value = toCode(RECORDED_SEX_VALUE, sexAtBirth, "User.sexAtBirth");
@@ -161,7 +175,7 @@ function toInternationalExtensions({ sexAtBirth, genderIdentity }: PatientInput)
       ],
     });
   }
-  const identity = textConcept(genderIdentity);
+  const identity = toGender(gender);
   if (identity) {
     extensions.push({
       url: INTERNATIONAL_GENDER_IDENTITY,
@@ -186,6 +200,9 @@ export function fromFhirPatient(resource: Patient): Imported<PatientInput> {
   const chosenSex =
     sexReadings.find((r) => r.sex && r.url === BIRTH_SEX) ?? sexReadings.find((r) => r.sex);
 
+  const genders = readGenders(resource);
+  const chosenGender = genders.find((g) => g.url === GENDER_IDENTITY) ?? genders[0];
+
   const input: PatientInput = {
     firstName: joinTexts(name?.given ?? [], " "),
     lastName: cleanText(name?.family) ?? null,
@@ -193,7 +210,8 @@ export function fromFhirPatient(resource: Patient): Imported<PatientInput> {
     // The account stores a full date only. A birth year alone is not turned into one.
     dateOfBirth: birthDate?.precision === "day" ? birthDate.value : null,
     sexAtBirth: chosenSex?.sex ?? null,
-    genderIdentity: readGenderIdentity(resource),
+    genderIdentity: chosenGender?.words ?? null,
+    genderDeclined: chosenGender?.isDeclined ?? false,
     email: contact("email"),
     phone: contact("phone"),
     primaryLanguage: language ?? null,
@@ -212,6 +230,11 @@ export function fromFhirPatient(resource: Patient): Imported<PatientInput> {
     const path = `Patient.extension[${index}]`;
     if (!sex) reportLoss(losses, path, "dropped");
     else if (isDoubtful || sex !== chosenSex?.sex) reportLoss(losses, path, "needs_review");
+  }
+  for (const { index, isDeclined, isDoubtful } of genders) {
+    if (isDoubtful || isDeclined !== input.genderDeclined) {
+      reportLoss(losses, `Patient.extension[${index}]`, "needs_review");
+    }
   }
   if (!input.firstName && !input.lastName && !input.displayName) {
     losses.push({ path: "Patient.name", kind: "missing" });
@@ -275,26 +298,49 @@ function readRecordedSex(extension: Extension): SexReading {
   const sex = answers[0];
   if (!sex) return UNREADABLE;
   const own = toCode(SEX_WORDS, sex, "User.sexAtBirth");
-  const known = Object.values(SEX_WORDS).flat();
   // Every coding must give this same answer; one we do not map might not.
   const isAgreed = answers.length === codings.length && answers.every((answer) => answer === sex);
-  const isContradicted = [value?.text, ...codings.map((c) => c.display)].some((words) =>
-    castsDoubt(words, own, known),
+  const isConfirmed = [value?.text, ...codings.map((c) => c.display)].every((words) =>
+    saysOnly(words, own),
   );
-  return { sex, isDoubtful: isContradicted || !isAgreed };
+  return { sex, isDoubtful: !isConfirmed || !isAgreed };
 }
 
 function readConcept(extension: Extension, url: string): CodeableConcept | undefined {
   return extension.extension?.find((e) => e.url === url)?.valueCodeableConcept;
 }
 
-function readGenderIdentity(resource: Patient): string | null {
-  const find = (url: string) => resource.extension?.find((e) => e.url === url);
-  return (
-    conceptText(find(GENDER_IDENTITY)?.valueCodeableConcept) ??
-    conceptText(
-      find(INTERNATIONAL_GENDER_IDENTITY)?.extension?.find((e) => e.url === "value")
-        ?.valueCodeableConcept,
-    )
-  );
+type GenderReading = {
+  /** In their own words. Null when they would rather not say. */
+  words: string | null;
+  isDeclined: boolean;
+  /** There is something else beside the code for "rather not say". */
+  isDoubtful: boolean;
+};
+
+/** Each extension that holds an answer. */
+function readGenders(resource: Patient): Array<GenderReading & { index: number; url: string }> {
+  return (resource.extension ?? []).flatMap((extension, index) => {
+    const { url } = extension;
+    if (url !== GENDER_IDENTITY && url !== INTERNATIONAL_GENDER_IDENTITY) return [];
+    const reading = readGender(
+      url === GENDER_IDENTITY ? extension.valueCodeableConcept : readConcept(extension, "value"),
+    );
+    return reading.isDeclined || reading.words ? { ...reading, index, url } : [];
+  });
+}
+
+function readGender(concept: CodeableConcept | undefined): GenderReading {
+  const codings = concept?.coding ?? [];
+  const declines = ({ system, code }: Coding) =>
+    system === DATA_ABSENT_REASON_CODES && code === "asked-declined";
+  if (!codings.some(declines)) {
+    return { words: conceptText(concept), isDeclined: false, isDoubtful: false };
+  }
+  // As with sex at birth, the code decides and words beside it can only confirm it.
+  const saysTheSame = (words: string | undefined) => saysOnly(words, SEX_WORDS.prefer_not_to_say);
+  const isConfirmed =
+    codings.every((coding) => declines(coding) && saysTheSame(coding.display)) &&
+    saysTheSame(concept?.text);
+  return { words: null, isDeclined: true, isDoubtful: !isConfirmed };
 }

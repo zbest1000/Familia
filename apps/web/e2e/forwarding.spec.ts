@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 
+import { hasDrafts } from "@familia/copy";
 import { expect, test } from "@playwright/test";
 
 import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
@@ -279,12 +280,17 @@ test("answers clearly when the API cannot be reached", async () => {
   expect(res.body.toString()).toBe('{"error":"api_unavailable"}');
 });
 
-for (const [name, value] of [
+for (const [name, value, why = name] of [
   ["API_INTERNAL_URL", ""],
   ["API_INTERNAL_URL", "familia-api"],
   ["WEB_PROXY_SECRET", "x".repeat(31)],
   ["TRUSTED_PROXY_HOPS", "all"],
   ["API_STALL_SECONDS", "0"],
+  ["SUPPORT_EMAIL", ""],
+  ["SUPPORT_EMAIL", "support"],
+  ["TESTERS_ONLY", "yes"],
+  // Once every text is approved, it starts.
+  ...(hasDrafts() ? ([["TESTERS_ONLY", "", "these legal texts are drafts"]] as const) : []),
 ] as const) {
   test(`does not start with ${name}="${value}"`, async () => {
     const [node = "", ...args] = webCommand();
@@ -297,7 +303,7 @@ for (const [name, value] of [
     const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
     const code = await new Promise((resolve) => child.once("exit", resolve));
     clearTimeout(timer);
-    expect(output).toContain(`Refusing to start: ${name}`);
+    expect(output).toContain(`Refusing to start: ${why}`);
     expect(code).toBeGreaterThan(0);
   });
 }

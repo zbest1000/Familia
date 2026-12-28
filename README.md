@@ -11,10 +11,13 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 | Sign up and sign in with a code sent by email              | yes     | yes         |
 | Second sign-in step: a code from an authenticator app      | yes     | asks for it |
 | See your current medications                               | yes     | yes         |
-| See your conditions                                        | yes     | no          |
-| Add conditions and medications                             | yes     | no          |
-| Mark a medication as completed                             | yes     | no          |
+| See your conditions, allergies, vaccines and visits        | yes     | no          |
+| Type in lab results, and see a test over time as a chart   | yes     | no          |
+| Add, change and delete health records                      | yes     | no          |
+| See and search all of it in one timeline                   | yes     | no          |
+| Mark a record as sensitive, so that lists hide its name    | yes     | no          |
 | Daily check-in                                             | yes     | no          |
+| See, correct and delete your check-ins, and count them     | yes     | no          |
 | Upload documents, and have their text read by a worker     | yes     | no          |
 | Print a summary for a doctor (PDF)                         | yes     | no          |
 | Activity log: every time someone reads or changes them     | yes     | no          |
@@ -22,24 +25,25 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 
 The second step is optional. It is turned on, turned off and given new recovery codes on the website only, but the phone app asks for it too once it is on. A summary for a doctor also needs a new code when the last one is more than five minutes old.
 
-Family features are on: you can invite a relative with a link, connect with them, and send each other family alerts, which arrive in an inbox. **Connecting shares no health records**: relatives see each other's name, what they are to each other, and the alerts they send. Each person can say whether they are related by blood; nobody else is shown the answer. Inviting and alerts are on the website only. `FAMILY_ENABLED=0` turns it all off, for the API, the web server and the notifier together. Then its API routes do not exist, `/family` and `/inbox` lead to the home page, invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again.
+Family features are on: people in one family can send each other alerts, which arrive in an inbox. **Being connected shares no health records**: they see each other's name and age, what they are to each other, and the alerts they send. Each person can say whether they are related by blood; nobody else is shown the answer. Two people whom an invite connected before there were families get a proposed family, which opens once both agree. On the website, anyone can start a family, also while they sign up, and let people in with a link or its QR code: whoever manages the family approves each one. Members can leave, block someone and mute their alerts. The phone app only links to the website. `FAMILY_ENABLED=0` turns it all off, for the API, the web server and the notifier together. Then its API routes do not exist, `/family` and `/inbox` lead to the home page, old invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again.
 
 ## What is not built
 
-- Exporting or deleting your account and all your data. Build both before anyone else uses the app.
+- Exporting all your data, and deleting your account in the app. Until then support deletes an account when its owner asks: see "Deleting an account" in `deploy/k8s/README.md`. Build both before many people use the app.
 - Turning the second sign-in step on or off in the phone app.
 - A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
-- Correcting or deleting a record on the website. The only change it can make is to mark a medication as completed.
-- Allergies and visits. The database has tables for them, but nothing adds or shows them. The summary for a doctor says that it has no information about allergies.
-- Seeing your check-ins after you save them.
+- Conditions, allergies, vaccines, visits, the health questions and the summary for a doctor in the phone app.
+- Changing or deleting a document.
+- Seeing, correcting and deleting your check-ins in the phone app.
+- Lab results in the phone app and in the summary for a doctor.
+- A connection to a real hospital or laboratory. The website can connect to one and bring in records, also lab results, but no company has registered this app yet, and it was tested only with a stand-in. See [Connecting hospitals and laboratories](docs/connecting-health-systems.md).
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
-- Staying signed in on the phone. The app does not renew its session, so people have to sign in again after about 15 minutes.
-- Opening an uploaded document again on the website. The API can give a link to it, but only with S3 storage.
+- Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.
 - Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.
-- Families as a group, a family tree, and creating or joining a family when you sign up.
 - Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.
-- Importing from hospitals, Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton. `packages/fhir` converts records to and from FHIR and has no screen.
-- Summaries, insights and reminders.
+- Importing from Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton.
+- Reminders that are sent, such as for a dose, a refill or a checkup. The website only shows what is due when someone opens it.
+- Insights. The website counts and draws what someone entered, and never says what it means.
 - Languages other than English.
 
 ## Repo layout
@@ -53,8 +57,9 @@ Familia/
 ├── packages/
 │   ├── tokens/        design tokens (single source for native + web)
 │   ├── domain/        shared types + zod schemas
+│   ├── checkups/        which checkups are due, with the source of each rule
 │   ├── consent-engine/  access decision function (single source of truth)
-│   ├── state-machines/  invite, consent, alert, co-manager lifecycles
+│   ├── state-machines/  consent, alert, co-manager lifecycles
 │   ├── sdk/           typed API client used by both apps
 │   ├── copy/          texts people see, and the app's name
 │   ├── audit/         audit log writer interface
@@ -134,7 +139,7 @@ docker compose exec postgres \
 
 `localhost` in the phone app's settings means the phone itself, so it only works in the iOS simulator. For an Android emulator, set `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000`. For a real phone on the same network, use your computer's address there.
 
-To try the second sign-in step, first set `FIELD_KEYS` in `apps/api/.env`. Without it the API makes a new key at each start, and then nobody who turned the step on can sign in.
+To try the second sign-in step, or to keep insurance member IDs, first set `FIELD_KEYS` in `apps/api/.env`. Without it the API makes a new key at each start. Then nobody who turned the step on can sign in, and the member IDs that were saved can't be read and must be typed again.
 
 With `DEV_PRINT_OTP=1`, as in the example file, the API prints its codes instead of emailing them, and sends no other email. So the email about a new device, and the ones about the second step with its undo link, never arrive. Do not use Safari with a local website: it refuses the secure cookie over plain HTTP.
 
@@ -154,17 +159,19 @@ CI runs all of them. Next.js, Turborepo, Expo and Prisma do not report to their 
 
 Each server reads its settings when it starts. Outside `NODE_ENV=development` and `test`, every server refuses to start if a needed one is missing or unsafe, and names it without its value. The example files explain each one.
 
+The legal texts in `packages/copy/src/legal.ts` are drafts until a privacy lawyer has approved them. Until then the API and the web server only start outside development with `TESTERS_ONLY=1`, as a test version, and every page of the website says so. People can sign up for it and use their own data.
+
 | Where                              | Settings                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [API](apps/api/README.md#settings) | see there                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| [Web server](apps/web/README.md)   | `API_INTERNAL_URL`, `WEB_PROXY_SECRET`, `TRUSTED_PROXY_HOPS`, `API_STALL_SECONDS`, `FAMILY_ENABLED`, `NODE_ENV`, and `PORT` and `HOSTNAME` from Next.js                                                                                                                                                                                                                                                                                            |
+| [Web server](apps/web/README.md)   | `API_INTERNAL_URL`, `WEB_PROXY_SECRET`, `TRUSTED_PROXY_HOPS`, `API_STALL_SECONDS`, `FAMILY_ENABLED`, `SUPPORT_EMAIL`, `TESTERS_ONLY`, `NODE_ENV`, and `PORT` and `HOSTNAME` from Next.js                                                                                                                                                                                                                                                           |
 | `services/notifier`                | `REDIS_URL`, `FAMILY_ENABLED`, `NODE_ENV`                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `services/ocr-pipeline`            | `NODE_ENV`, `WORKER_DATABASE_URL`, `REDIS_URL`, `OCR_QUEUE_NAME`, `S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `LOCAL_STORAGE_ROOT`                                                                                                                                                                                                                                                                      |
 | `services/ingest`                  | `REDIS_URL`, `NODE_ENV`                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | API, notifier and document worker  | optional tracing: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, `OTEL_LOG_LEVEL`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_NAMESPACE`, `POD_NAME`, `POD_NAMESPACE`, `NODE_NAME`. `OTEL_RESOURCE_ATTRIBUTES` is made from these, so a value of your own is replaced. Nothing is sent without an endpoint, and then only what `packages/observability/src/harmless.ts` lists: nothing about a person, and no log lines. |
-| `packages/crypto`                  | `FIELD_KEYS`, which the API reads: the keys that encrypt the secrets of authenticator apps. Needed in production. Losing them locks out everyone who uses the second step.                                                                                                                                                                                                                                                                         |
+| `packages/crypto`                  | `FIELD_KEYS`, which the API reads: the keys that encrypt the secrets of authenticator apps and insurance member IDs. Needed in production. Losing them locks out everyone who uses the second step, and the member IDs must be typed again.                                                                                                                                                                                                        |
 | `tools/seed`                       | `MIGRATION_DATABASE_URL`, `FAMILIA_SEED_OK`                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Phone app                          | `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `apps/mobile/app.json`                                                                                                                                                                                                                                                                                                                                                                   |
+| [Phone app](apps/mobile/README.md) | `EXPO_PUBLIC_ENV`, `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_WEB_BASE_URL`, `EXPO_PUBLIC_SUPPORT_EMAIL`. In development the addresses default to `extra` in `apps/mobile/app.json`. For preview and production they are in `apps/mobile/eas.json`, where `app-staging.familia.example.com` is only an example.                                                                                                                                      |
 
 ## Built with
 

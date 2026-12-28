@@ -9,7 +9,7 @@ import {
   secondStepProblem,
 } from "@familia/sdk";
 import { Heading, Text } from "@familia/ui-web";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { useRefocus } from "@/lib/refocus";
@@ -21,7 +21,7 @@ type Question = { method: FreshAuthMethod; answer: (confirmed: boolean) => void 
 /**
  * For actions that the API allows only shortly after the person proved who they
  * are. `withFreshAuth` runs one, and if the API refuses, asks for a code and runs
- * it again. It gives null if the person cancels, and throws other errors. Put
+ * it again. It gives null if the person cancels or leaves the page, and throws other errors. Put
  * `freshAuthDialog` anywhere in the page, and call `refocus` (lib/refocus) at the
  * end: the control that had the focus was disabled meanwhile.
  */
@@ -30,6 +30,17 @@ export function useFreshAuth(): {
   freshAuthDialog: ReactNode;
 } {
   const [question, setQuestion] = useState<Question | null>(null);
+  const here = useRef(false);
+  const cancel = useRef<(() => void) | null>(null);
+
+  // Nobody can answer once the page is gone, and the action must not wait for ever.
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      cancel.current?.();
+    };
+  }, []);
 
   const withFreshAuth = useCallback(async <T,>(action: () => Promise<T>) => {
     for (;;) {
@@ -38,7 +49,11 @@ export function useFreshAuth(): {
       } catch (err) {
         const method = await freshAuthMethod(err);
         if (!method) throw err;
-        const confirmed = await new Promise<boolean>((answer) => setQuestion({ method, answer }));
+        if (!here.current) return null;
+        const confirmed = await new Promise<boolean>((answer) => {
+          cancel.current = () => answer(false);
+          setQuestion({ method, answer });
+        });
         setQuestion(null);
         if (!confirmed) return null;
       }
@@ -117,7 +132,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
       ref={dialog}
       aria-labelledby="fresh-title"
       onClose={() => answer(false)}
-      className="w-[calc(100%-2rem)] max-w-md rounded-xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-lg backdrop:bg-black/50"
+      className="w-[calc(100%-2rem)] max-w-md rounded-xl border border-ink-200 bg-white p-5 text-ink-900 shadow-lg backdrop:bg-black/50"
     >
       <Heading level={2} id="fresh-title">
         {t("en", "fresh.title")}
@@ -137,7 +152,7 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
           data-focus
           disabled={busy}
           onClick={() => void sendCode()}
-          className="mt-4 w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="mt-4 w-full rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {t("en", busy ? "fresh.sending" : "fresh.email.send")}
         </button>
@@ -158,12 +173,12 @@ function FreshAuthDialog({ method: firstMethod, answer }: Question) {
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide"
+            className="rounded-md border border-ink-300 bg-white px-3 py-2 text-center text-lg tracking-wide"
           />
           <button
             type="submit"
             disabled={busy || !complete}
-            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             {t("en", busy ? "fresh.checking" : "action.confirm")}
           </button>

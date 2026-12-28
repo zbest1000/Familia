@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
+import { LEGAL } from "@familia/copy";
 import { ConfigService } from "@nestjs/config";
 import { PrismaClient } from "@prisma/client";
 
@@ -85,8 +86,20 @@ export async function createTestDb(schemaPath?: string): Promise<TestDb> {
   }
 }
 
+/** What a finished account has: see src/account/account-state.ts. */
+const finished = () => ({
+  dateOfBirth: new Date("1980-02-03"),
+  country: "US",
+  consentRecords: {
+    create: (["terms", "health_data"] as const).map((kind) => ({
+      kind,
+      version: LEGAL[kind].version,
+    })),
+  },
+});
+
 /**
- * Adds a signed-in user with their own profile. `bearer` is the access token
+ * Adds a signed-in user with a finished account and their own profile. `bearer` is the access token
  * itself: send it as `Authorization: Bearer ${bearer}`.
  *
  * Inserts as the owner, so it does not depend on row-level security policies.
@@ -104,6 +117,7 @@ export async function createUser(
       data: {
         email,
         firstName: "Test",
+        ...finished(),
         ownedProfiles: { create: { kind: "self", displayName: "Test" } },
         sessions: {
           create: {

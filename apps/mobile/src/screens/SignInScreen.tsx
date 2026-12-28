@@ -17,15 +17,12 @@ import {
 } from "react-native";
 
 import { api, setSession } from "../lib/api";
+import { openWebsite } from "../lib/website";
 import { whyFailed, whyNotSent, whyRefused } from "../lib/why-failed";
 
 type Mode = "email" | "code" | "secondStep";
 
-type Props = {
-  onSwitchToSignUp: () => void;
-};
-
-export function SignInScreen({ onSwitchToSignUp }: Props) {
+export function SignInScreen() {
   const [mode, setMode] = useState<Mode>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -85,7 +82,7 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
       }
       await finish(res);
     } catch (err) {
-      Alert.alert(t("en", "auth.signin.title"), whyRefused(err, email));
+      Alert.alert(t("en", "auth.signin.title"), await whyRefused(err));
     } finally {
       setBusy(false);
     }
@@ -199,11 +196,18 @@ export function SignInScreen({ onSwitchToSignUp }: Props) {
         </Card>
 
         <View style={{ marginTop: space.s6, alignItems: "center" }}>
-          <Pressable onPress={onSwitchToSignUp}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => void openWebsite("/signup")}
+            style={styles.signUp}
+          >
             <Text emphasis="secondary" style={styles.linkText}>
               New here? Create an account
             </Text>
           </Pressable>
+          <Text variant="bodySmall" emphasis="secondary" style={styles.centered}>
+            {t("en", "signup.onWebsite")}
+          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -236,5 +240,7 @@ const styles = StyleSheet.create({
   },
   primaryDisabled: { opacity: 0.5 },
   primaryText: { color: "white" },
+  centered: { textAlign: "center" },
+  signUp: { minHeight: 44, justifyContent: "center" },
   linkText: { textDecorationLine: "underline" },
 });

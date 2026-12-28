@@ -1,90 +1,86 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { isBirthDate, SignInCode, TEXT_LIMITS } from "@familia/domain";
+import { SignInCode } from "@familia/domain";
 import { codeProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
-import { whyNotSent, whyRefused, workedAnyway } from "@/lib/emailed-code";
-import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
+import { MAIN_BUTTON } from "@/lib/buttons";
+import { whyNotSent, whyRefused } from "@/lib/emailed-code";
+import { Field } from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
-import { safeNext } from "@/lib/safe-next";
-import { EmptiedForm, goOnSignedIn } from "@/lib/session";
+import { withNext } from "@/lib/safe-next";
 
-type Mode = "details" | "code";
+import { SignUpProgress, useNext, useSignUp } from "./sign-up";
 
-const MAIN_BUTTON =
-  "mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
+/**
+ * Which code this page waits for, so that it still can after it was loaded again, as phones
+ * do while someone reads their email. A random ID that says nothing about them and is worth
+ * nothing without the code. It belongs to this one entry of the tab's history, so a new
+ * visit starts from the beginning. The address is not kept.
+ */
+const waiting = {
+  get(): string | null {
+    const id = (window.history.state as { signupCode?: unknown } | null)?.signupCode;
+    return typeof id === "string" ? id : null;
+  },
+  set(challengeId: string | null) {
+    // With the rest, which is the router's.
+    const state = window.history.state as object | null;
+    window.history.replaceState({ ...state, signupCode: challengeId }, "");
+  },
+};
+
+/** The code is asked for with `email`, which is not known after the page was loaded again. */
+type Challenge = { id: string; email: string | null };
 
 export default function SignUpPage() {
   return (
     <Suspense fallback={null}>
-      <EmptiedForm>
-        <SignUpForm />
-      </EmptiedForm>
+      <SignUpForm />
     </Suspense>
   );
 }
 
-/** Today where this person is, as YYYY-MM-DD. */
-function today(): string {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
-
 function SignUpForm() {
-  const searchParams = useSearchParams();
-  const next = safeNext(searchParams.get("next"));
+  const router = useRouter();
+  const next = useNext();
   const signIn = `/signin?next=${encodeURIComponent(next)}`;
-  const [mode, setMode] = useState<Mode>("details");
+  const { startAfresh } = useSignUp();
   const [email, setEmail] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("");
   const [code, setCode] = useState("");
-  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accountExists, setAccountExists] = useState(false);
   const [sentAgain, setSentAgain] = useState(false);
   const { area, refocus } = useRefocus<HTMLElement>();
 
+  // What was typed for an earlier code stays until there is a new one: this may be the Back
+  // button, and Forward goes on.
+  useEffect(() => {
+    const id = waiting.get();
+    if (id) setChallenge({ id, email: null });
+  }, []);
+
   function clearMessages() {
-    setProblem(null);
     setError(null);
     setAccountExists(false);
     setSentAgain(false);
-  }
-
-  /** Before a code is sent, because the API would refuse these only together with it. */
-  function check(): FieldProblem | null {
-    const limit = TEXT_LIMITS.personName;
-    const names = findProblem([
-      {
-        id: "firstName",
-        label: t("en", "signup.firstName"),
-        value: firstName,
-        limit,
-        needed: t("en", "signup.noName"),
-      },
-      { id: "lastName", label: t("en", "signup.lastName"), value: lastName, limit },
-    ]);
-    if (names || !dateOfBirth || isBirthDate(dateOfBirth, today())) return names;
-    return { id: "dob", message: t("en", "signup.birthDateWrong") };
   }
 
   async function sendCode(again: boolean) {
     clearMessages();
     setBusy(true);
     try {
-      const res = await api.startSignup(email);
-      setChallengeId(res.challengeId);
+      const { challengeId } = await api.startSignup(email);
+      startAfresh();
+      waiting.set(challengeId);
+      setChallenge({ id: challengeId, email });
       setCode("");
-      setMode("code");
       setSentAgain(again);
     } catch (err) {
       setError(await whyNotSent(err, { again, otherwise: t("en", "signup.startFailed") }));
@@ -94,111 +90,55 @@ function SignUpForm() {
     }
   }
 
-  async function onStart(e: FormEvent) {
-    e.preventDefault();
-    const found = check();
-    if (!found) return sendCode(false);
-    clearMessages();
-    setProblem(found);
-    goToProblem(found);
+  function goOn() {
+    startAfresh();
+    waiting.set(null);
+    router.push(withNext("/signup/details", next));
   }
 
   async function onVerify(e: FormEvent) {
     e.preventDefault();
-    if (!challengeId) return;
+    if (!challenge) return;
     clearMessages();
     setBusy(true);
     try {
-      await api.webVerifySignup({
-        challengeId,
-        code,
-        firstName: firstName.trim(),
-        lastName: lastName.trim() || undefined,
-        dateOfBirth: dateOfBirth || undefined,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      });
-      goOnSignedIn(next);
+      await api.confirmSignup({ challengeId: challenge.id, code });
+      return goOn();
     } catch (err) {
-      if (await workedAnyway(err, email)) return goOnSignedIn(next);
-      if (codeProblem(err) === "account_exists") setAccountExists(true);
-      else setError(whyRefused(err));
-    } finally {
-      setBusy(false);
-      refocus();
+      const problem = await codeProblem(err);
+      if (problem === "unknown" && (await wasConfirmed(challenge))) return goOn();
+      if (problem === "account_exists") {
+        waiting.set(null);
+        setAccountExists(true);
+      } else setError(await whyRefused(err));
     }
-  }
-
-  /** Everything that was typed stays. */
-  function onChangeDetails() {
-    clearMessages();
-    setMode("details");
-    setCode("");
-    setChallengeId(null);
+    setBusy(false);
     refocus();
   }
 
-  const optional = (label: string) => (
-    <>
-      {label} <span className="font-normal text-zinc-500">{t("en", "signup.optional")}</span>
-    </>
-  );
+  function onOtherEmail() {
+    clearMessages();
+    waiting.set(null);
+    setChallenge(null);
+    setCode("");
+    refocus();
+  }
 
   return (
     <main ref={area} className="mx-auto max-w-md px-4 py-16">
+      <SignUpProgress step={1} />
       <Heading level={1}>{t("en", "signup.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "promise.line1")} {t("en", "promise.line2")}
       </Text>
 
       <Card className="mt-8">
-        {mode === "details" ? (
-          <form onSubmit={(e) => void onStart(e)} className="flex flex-col gap-3">
-            <Field
-              id="firstName"
-              data-focus
-              label={t("en", "signup.firstName")}
-              required
-              autoComplete="given-name"
-              value={firstName}
-              onChange={setFirstName}
-              problem={problem}
-            />
-            <Field
-              id="lastName"
-              label={optional(t("en", "signup.lastName"))}
-              autoComplete="family-name"
-              value={lastName}
-              onChange={setLastName}
-              problem={problem}
-            />
-            <Field
-              id="dob"
-              label={optional(t("en", "signup.birthDate"))}
-              type="date"
-              autoComplete="bday"
-              value={dateOfBirth}
-              onChange={setDateOfBirth}
-              problem={problem}
-            />
-            <Field
-              id="email"
-              label="Email"
-              type="email"
-              required
-              inputMode="email"
-              autoComplete="email"
-              value={email}
-              onChange={setEmail}
-              problem={problem}
-            />
-            <button type="submit" disabled={busy} className={MAIN_BUTTON}>
-              {busy ? "Sending…" : "Send code"}
-            </button>
-          </form>
-        ) : (
+        {challenge ? (
           <form onSubmit={(e) => void onVerify(e)} className="flex flex-col gap-3">
             <label className="break-words text-sm font-medium" htmlFor="code">
-              {t("en", "auth.codeSentTo", { email })}
+              {challenge.email
+                ? t("en", "auth.codeSentTo", { email: challenge.email })
+                : t("en", "signup.codeFromEmail")}
             </label>
             <input
               id="code"
@@ -210,36 +150,68 @@ function SignUpForm() {
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-widest dark:border-zinc-700 dark:bg-zinc-900"
+              aria-describedby={challenge.email ? undefined : "code-hint"}
+              className="w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-center text-lg tracking-widest"
             />
+            {challenge.email ? null : (
+              <Text id="code-hint" emphasis="secondary" className="text-sm">
+                {t("en", "signup.codeWaiting")}
+              </Text>
+            )}
             <button
               type="submit"
               disabled={busy || !SignInCode.safeParse(code).success}
               className={MAIN_BUTTON}
             >
-              {busy ? "Verifying…" : "Verify and create account"}
+              {t("en", busy ? "action.checking" : "action.continue")}
             </button>
             <div className="flex flex-wrap justify-between gap-x-4 text-sm">
               <button
                 type="button"
                 disabled={busy}
-                onClick={onChangeDetails}
+                onClick={onOtherEmail}
                 className="py-1 underline disabled:opacity-50"
               >
-                {t("en", "signup.change")}
+                {t("en", challenge.email ? "auth.useAnotherEmail" : "signup.startOver")}
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void sendCode(true)}
-                className="py-1 underline disabled:opacity-50"
-              >
-                {t("en", "auth.sendNewCode")}
-              </button>
+              {challenge.email ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void sendCode(true)}
+                  className="py-1 underline disabled:opacity-50"
+                >
+                  {t("en", "auth.sendNewCode")}
+                </button>
+              ) : null}
             </div>
             <Text role="status" className="break-words text-sm">
               {sentAgain ? t("en", "auth.newCodeSent", { email }) : null}
             </Text>
+          </form>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendCode(false);
+            }}
+            className="flex flex-col gap-3"
+          >
+            <Field
+              id="email"
+              data-focus
+              label="Email"
+              type="email"
+              required
+              inputMode="email"
+              autoComplete="email"
+              value={email}
+              onChange={setEmail}
+              problem={null}
+            />
+            <button type="submit" disabled={busy} className={MAIN_BUTTON}>
+              {busy ? "Sending…" : "Send code"}
+            </button>
           </form>
         )}
 
@@ -247,7 +219,9 @@ function SignUpForm() {
           <Text role="alert" emphasis="error" className="mt-3 break-words text-sm">
             {accountExists ? (
               <>
-                {t("en", "signup.accountExists", { email })}{" "}
+                {challenge?.email
+                  ? t("en", "signup.accountExists", { email: challenge.email })
+                  : t("en", "signup.exists")}{" "}
                 <a href={signIn} className="underline">
                   {t("en", "signup.signInInstead")}
                 </a>
@@ -268,4 +242,13 @@ function SignUpForm() {
       </Card>
     </main>
   );
+}
+
+/**
+ * When there was no answer: whether it worked. Without the address any sign-up in this
+ * browser will do, because the next page says whose it is.
+ */
+async function wasConfirmed({ email }: Challenge): Promise<boolean> {
+  const pending = await api.pendingSignup().catch(() => null);
+  return pending !== null && (email === null || pending.email === email.trim().toLowerCase());
 }

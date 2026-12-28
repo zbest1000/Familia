@@ -17,6 +17,7 @@ const SYSTEM_DB = {
   group: ["**/system-db.service", "**/system-db.module", "**/system-db.*.*"],
   message: SIGN_IN_ONLY,
 };
+const SCRIPTS = { group: ["**/scripts/*"], message: "Scripts connect as the database owner." };
 
 // no-restricted-imports sees only `import` and `export ... from`.
 const OTHER_WAYS_IN = [
@@ -73,7 +74,7 @@ module.exports = {
     "no-console": "off", // we use pino, but keep loose
     "no-restricted-imports": [
       "error",
-      { paths: [PRISMA_CLIENT], patterns: [PRISMA_SUBPATHS, SYSTEM_DB] },
+      { paths: [PRISMA_CLIENT], patterns: [PRISMA_SUBPATHS, SYSTEM_DB, SCRIPTS] },
     ],
     "no-restricted-syntax": ["error", ...OTHER_WAYS_IN],
   },
@@ -81,7 +82,10 @@ module.exports = {
     {
       files: ["src/auth/**/*.ts", "src/health/**/*.ts", "src/sweep/**/*.ts"],
       rules: {
-        "no-restricted-imports": ["error", { paths: [PRISMA_CLIENT], patterns: [PRISMA_SUBPATHS] }],
+        "no-restricted-imports": [
+          "error",
+          { paths: [PRISMA_CLIENT], patterns: [PRISMA_SUBPATHS, SCRIPTS] },
+        ],
         "no-restricted-syntax": [
           "error",
           ...OTHER_WAYS_IN,
@@ -114,6 +118,13 @@ module.exports = {
               "ClassDeclaration[id.name='SystemDbService']",
           ),
         ],
+      },
+    },
+    {
+      // Run by hand as the database owner, for all people at once. The API doesn't use them.
+      files: ["src/scripts/**/*.ts"],
+      rules: {
+        "no-restricted-imports": ["error", { patterns: [PRISMA_SUBPATHS, SYSTEM_DB] }],
       },
     },
     {

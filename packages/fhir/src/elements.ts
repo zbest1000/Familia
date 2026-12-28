@@ -12,7 +12,7 @@ export type Region = "us" | "international";
 
 const ORIGINAL_TEXT = "http://hl7.org/fhir/StructureDefinition/originalText";
 export const SNOMED = "http://snomed.info/sct";
-const DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
+export const DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
 export const DATA_ABSENT_REASON_CODES = "http://terminology.hl7.org/CodeSystem/data-absent-reason";
 const CONFIDENTIALITY = "http://terminology.hl7.org/CodeSystem/v3-Confidentiality";
 const US_CORE = "http://hl7.org/fhir/us/core/StructureDefinition/";
@@ -115,6 +115,21 @@ export function toPlainWords(text: string | null | undefined): string[] {
     .split(/[\s,;:/()–—-]+/)
     .filter(Boolean);
 }
+
+/**
+ * Whether the whole text is one of the names, apart from case and punctuation. "Never asked"
+ * and "Never?" are not "Never". To trust words beside a code, list what they may be, and never
+ * what they may not: nobody can think of all of that.
+ */
+export function isOneOf(text: string, names: readonly string[]): boolean {
+  const plain = (words: string) =>
+    toPlainWords(words.replace(/ \((disorder|finding|situation|person)\)$/i, "")).join(" ");
+  return names.some((name) => plain(name) === plain(text));
+}
+
+/** For words beside a code: there may be none. */
+export const saysOnly = (text: string | undefined, names: readonly string[]): boolean =>
+  cleanText(text) === undefined || isOneOf(text ?? "", names);
 
 export function textConcept(value: string | null | undefined): CodeableConcept | undefined {
   const text = cleanText(value);

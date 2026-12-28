@@ -21,7 +21,7 @@ datasource db {
 // The database refuses others, so @unique holds regardless of case.
 //
 // One attempt to prove who someone is. Has exactly one of two things: the hash of
-// an emailed code, or the person whose authenticator app must give one.
+// an emailed code or of a cookie, or the person whose authenticator app must give one.
 model AuthChallenge {
   id          String    @id @default(uuid())
   email       String?
@@ -30,6 +30,7 @@ model AuthChallenge {
   userId      String?
   user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   // Emailed: 'signup' | 'signin' | 'fresh'.
+  // In a cookie, once the emailed code was right: 'signup_confirmed'. Deleted after use.
   // Authenticator app: 'second_step' | 'fresh_totp' | 'totp_setup'.
   purpose     String
   attempts    Int       @default(0)
@@ -42,6 +43,7 @@ model AuthChallenge {
   @@index([email, purpose, expiresAt])
   @@index([phone, purpose, expiresAt])
   @@index([email, createdAt])
+  @@index([codeHash])
   @@index([userId, createdAt])
 }
 
@@ -104,11 +106,18 @@ model User {
   dateOfBirth     DateTime?  @db.Date
   sexAtBirth      String?
   genderIdentity  String?
+  /// They would rather not say. Never together with genderIdentity.
+  genderDeclined  Boolean    @default(false)
   bloodType       String?
   preferredUnits  String     @default("imperial")
   primaryLanguage String     @default("en")
   timezone        String?
   privacyLevel    String     @default("standard")
+  country         String? // ISO 3166-1, such as "US"
+  /// under_18 | country_closed. If set, the person can only sign in and out.
+  restrictedReason String?
+  /// Some records were marked as sensitive for them, and they have not been told yet.
+  sensitiveNoticeAt DateTime?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -118,14 +127,26 @@ model User {
   authChallenges      AuthChallenge[]
   totpCredential      TotpCredential?
   recoveryCodes       RecoveryCode[]
+  consentRecords      ConsentRecord[]
   wearableSamples     WearableSample[]
   // Profiles owned by this user.
   ownedProfiles       Profile[]            @relation("ProfileOwner")
   comanagerships      ProfileCoManager[]
   outgoingRelations   FamilyRelationship[] @relation("RelationOwner")
   incomingRelations   FamilyRelationship[] @relation("RelatedUser")
+  privateNotes         PrivateNote[]        @relation("NoteAuthor")
+  notesAbout           PrivateNote[]        @relation("NoteSubject")
   sentInvites         FamilyInvite[]       @relation("InviteSender")
   receivedInvites     FamilyInvite[]       @relation("InviteRecipient")
+  createdFamilies     Family[]
+  familyMemberships   FamilyMember[]
+  familyJoinRequests  FamilyJoinRequest[]
+  familyHandovers     FamilyHandover[]
+  blocksMade          PersonBlock[]        @relation("Blocker")
+  blocksReceived      PersonBlock[]        @relation("Blocked")
+  firstBlocks         FirstBlock[]         @relation("First")
+  firstBlocksReceived FirstBlock[]         @relation("Other")
+  notices             Notice[]
   outgoingGrants      ConsentGrant[]       @relation("Grantor")
   incomingGrants      ConsentGrant[]       @relation("Recipient")
   sentAlerts          Alert[]              @relation("AlertSender")
@@ -139,9 +160,41 @@ model User {
   vaultDocuments      VaultDocument[]
   auditEntriesByActor AuditEntry[]         @relation("AuditActor")
   auditEntriesByTarget AuditEntry[]        @relation("AuditTarget")
+  cycleSettings       CycleSettings?
+  cycleDays           CycleDay[]
+  measurements        Measurement[]
+  medicationSchedules MedicationSchedule[]
+  medicationRefills   MedicationRefill[]
+  doseMarks           DoseMark[]
+  careTeam            CareTeamMember[]
+  insurancePlans      InsurancePlan[]
+  labResults          LabResult[]
+  checkups            Checkup[]
+  checkupsDone        CheckupDone[]
+  checkupChoices      CheckupChoices?
+  pregnancies         Pregnancy[]
+  emergencyCard       EmergencyCard?
+  emergencyLink       EmergencyLink?
+  healthConnections   HealthConnection[]
+  connectionAttempts  ConnectionAttempt[]
+  importedItems       ImportedItem[]
 
   @@index([email])
   @@index([phone])
+}
+
+// Each time that someone agreed to a text of ours (LEGAL in @familia/copy), and when they
+// took that back. Only app.accept_consent() and app.withdraw_consent() write it.
+model ConsentRecord {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind        String // terms | health_data | family_name_age
+  version     String
+  acceptedAt  DateTime  @default(now())
+  withdrawnAt DateTime?
+
+  @@index([userId])
 }
 
 // ─── Profiles ──────────────────────────────────────────────────────────────
@@ -150,6 +203,7 @@ model Profile {
   id          String    @id @default(uuid())
   kind        String // self | minor | managed_adult | ghost
   ownerUserId String?
+  // A person's own goes with them, by a trigger on "User".
   owner       User?     @relation("ProfileOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   displayName String
   dateOfBirth DateTime? @db.Date
@@ -167,6 +221,12 @@ model Profile {
   encounters     Encounter[]
   checkIns       CheckIn[]
   vaultDocuments VaultDocument[]
+  healthProfile  HealthProfile?
+  familyHistory  FamilyHistoryEntry[]
+  measurements   Measurement[]
+  careTeam       CareTeamMember[]
+  insurancePlans InsurancePlan[]
+  labResults     LabResult[]
 
   @@index([ownerUserId])
 }
@@ -196,11 +256,13 @@ model FamilyRelationship {
   relatedUserId          String?
   relatedUser            User?     @relation("RelatedUser", fields: [relatedUserId], references: [id], onDelete: SetNull)
   relatedProfileGhostId  String?
-  type                   String
+  /// Null if they only muted them.
+  type                   String?
   /// What `user` said. Null if they did not. Not for the related user.
   biologicalLink         Boolean?
   biologicalConfidence   Float     @default(0)
   visibility             String    @default("private")
+  /// `user` gets no alerts from the related user, who is never told.
   doNotAlert             Boolean   @default(false)
   deceased               Boolean   @default(false)
   deceasedAt             DateTime?
@@ -209,6 +271,28 @@ model FamilyRelationship {
   updatedAt              DateTime  @updatedAt
 
   @@unique([userId, relatedUserId, type])
+  @@index([userId])
+  @@index([relatedUserId])
+}
+
+/// What someone said, before there were families, about a person they are not connected with.
+/// For its author only: nothing about answers, alerts or leaving may read it.
+model PrivateNote {
+  id                    String    @id
+  userId                String
+  user                  User      @relation("NoteAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  /// Only for going back to the release before. Never shown, not to the author either.
+  relatedUserId         String?
+  relatedUser           User?     @relation("NoteSubject", fields: [relatedUserId], references: [id], onDelete: SetNull)
+  relatedProfileGhostId String?
+  type                  String
+  biologicalLink        Boolean?
+  doNotAlert            Boolean   @default(false)
+  deceased              Boolean   @default(false)
+  deceasedAt            DateTime?
+  notes                 String?
+  createdAt             DateTime
+
   @@index([userId])
   @@index([relatedUserId])
 }
@@ -238,6 +322,146 @@ model FamilyInvite {
 
   @@index([senderUserId])
   @@index([state, expiresAt])
+}
+
+// Families that people create and join. The app reaches these tables only through the
+// functions of the migration "families", which say who may do and see what. The states
+// are in packages/domain/src/family-group.ts, and the database refuses others.
+
+model Family {
+  id            String    @id @default(uuid())
+  name          String
+  /// Null only if it is closed, and its creator's account was deleted.
+  creatorUserId String?
+  // Restrict: another member must take over before an account can go. See app.delete_account().
+  creator       User?     @relation(fields: [creatorUserId], references: [id], onDelete: Restrict)
+  state         String // proposed | open | closed
+  createdAt     DateTime  @default(now())
+  closedAt      DateTime?
+
+  members   FamilyMember[]
+  links     FamilyLink[]
+  requests  FamilyJoinRequest[]
+  handovers FamilyHandover[]
+  notices   Notice[]
+
+  @@index([creatorUserId])
+}
+
+/// Kept after someone leaves, so that they can still block people and be blocked.
+model FamilyMember {
+  id          String    @id @default(uuid())
+  familyId    String
+  family      Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state       String // proposed | member | ended
+  /// The last time that they joined.
+  joinedAt    DateTime?
+  endedAt     DateTime?
+  /// When they agreed to a proposed family. Null once it opens.
+  agreedAt    DateTime?
+  /// What the others see of someone who left: the name from then, for 30 days.
+  leftFirstName String?
+  leftLastName  String?
+  /// From the form that they made this family with, so that sending it again makes no other.
+  draftId     String?   @db.Uuid
+  /// From before that, if they left and came back.
+  pastPeriods Unsupported("tsmultirange") @default(dbgenerated("'{}'::tsmultirange"))
+
+  @@unique([familyId, userId])
+  @@unique([userId, draftId])
+  @@index([userId, state])
+}
+
+model FamilyLink {
+  id             String    @id @default(uuid())
+  familyId       String
+  family         Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  tokenHash      String    @unique
+  /// For the creator, who can show the link again. The context is "familyLink:" + tokenHash.
+  tokenEncrypted String
+  expiresAt      DateTime
+  endedAt        DateTime?
+
+  requests FamilyJoinRequest[]
+
+  @@index([familyId])
+}
+
+/// The last one of each person for each family.
+model FamilyJoinRequest {
+  id        String     @id @default(uuid())
+  familyId  String
+  family    Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  linkId    String
+  link      FamilyLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state     String // waiting | approved | declined | cancelled | ended
+  createdAt DateTime   @default(now())
+  /// From then on it counts as ended, whatever its state.
+  expiresAt DateTime
+  decidedAt DateTime?
+
+  @@unique([familyId, userId])
+  @@index([linkId])
+  @@index([userId, state])
+}
+
+/// The creator's last offer to each member to take over the family.
+model FamilyHandover {
+  id        String   @id @default(uuid())
+  familyId  String
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  toUserId  String
+  to        User     @relation(fields: [toUserId], references: [id], onDelete: Cascade)
+  state     String // offered | accepted | declined | ended
+  createdAt DateTime @default(now())
+
+  @@unique([familyId, toUserId])
+  @@index([toUserId, state])
+}
+
+model PersonBlock {
+  blockerId String
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  /// Is never told.
+  blockedId String
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  /// Their name as the blocker could see it then, if at all. Never brought up to date.
+  firstName String?
+  lastName  String?
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+/// Who of two people ever blocked the other first, also after that was undone. One row for two
+/// people. For the database only: see app.may_warn.
+model FirstBlock {
+  firstId String
+  first   User   @relation("First", fields: [firstId], references: [id], onDelete: Cascade)
+  otherId String
+  other   User   @relation("Other", fields: [otherId], references: [id], onDelete: Cascade)
+
+  @@id([firstId, otherId])
+  @@index([otherId])
+}
+
+/// Something about a family that a person should know. It names nobody.
+model Notice {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // see NoticeKind in @familia/domain
+  familyId  String?
+  family    Family?   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  seenAt    DateTime?
+
+  @@index([userId, seenAt])
 }
 
 // ─── Consent ───────────────────────────────────────────────────────────────
@@ -281,10 +505,13 @@ model Alert {
   approvedAt      DateTime?
   sentAt          DateTime?
   recalledAt      DateTime?
+  /// From the form, so that sending the same alert again does not send another.
+  draftId         String?  @db.Uuid
 
   recipients AlertRecipient[]
 
-  @@index([senderUserId])
+  @@unique([senderUserId, draftId])
+  @@index([senderUserId, createdAt])
   @@index([state])
 }
 
@@ -302,6 +529,10 @@ model AlertRecipient {
   deliveredAt           DateTime?
   openedAt              DateTime?
   acknowledgedAt        DateTime?
+  /// When they read it, if there was a block by then. For them only, never for the sender.
+  readUnseenAt          DateTime?
+  /// They had muted the sender, and never see this.
+  muted                 Boolean  @default(false)
 
   @@index([alertId])
   @@index([recipientUserId, state])
@@ -331,6 +562,8 @@ model Condition {
   severity              String?
   source                String
   sensitivity           String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen     Boolean   @default(false)
   notes                 String?
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem          String?
@@ -338,11 +571,22 @@ model Condition {
   sourceUpdatedAt       DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal          Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
+  originalValues        Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt       DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts       Boolean?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId               String?   @db.Uuid
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -373,6 +617,8 @@ model Medication {
   reason             String?
   source             String
   sensitivity        String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen  Boolean   @default(false)
   notes              String?
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem       String?
@@ -380,13 +626,28 @@ model Medication {
   sourceUpdatedAt    DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal       Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
+  originalValues     Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt    DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts    Boolean?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
+  schedules          MedicationSchedule[]
+  refill             MedicationRefill?
+  doseMarks          DoseMark[]
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
+  @@unique([id, userId]) // for the foreign keys of the three above
 }
 
 model Allergy {
@@ -403,11 +664,13 @@ model Allergy {
   status                 String    @default("active") // active | inactive | resolved | unknown
   verificationStatus     String    @default("unconfirmed") // see Allergy in @familia/domain
   reaction               String?
-  severity               String
+  severity               String? // null is not said, unknown is not sure
   firstObserved          DateTime?
   firstObservedPrecision String    @default("day") // day | month | year
   source                 String
   sensitivity            String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen      Boolean   @default(false)
   notes                  String?
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem           String?
@@ -415,11 +678,22 @@ model Allergy {
   sourceUpdatedAt        DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal           Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
+  originalValues         Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt        DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts        Boolean?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId                String?   @db.Uuid
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -441,17 +715,30 @@ model Immunization {
   notes                   String?
   source                  String
   sensitivity             String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen       Boolean   @default(false)
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem            String?
   sourceRecordId          String?
   sourceUpdatedAt         DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal            Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
+  originalValues          Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt         DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts         Boolean?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId                 String?   @db.Uuid
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -473,18 +760,32 @@ model Encounter {
   location           String?
   startTime          DateTime?
   startTimePrecision String    @default("time") // time | day | month | year
+  startOffsetMinutes Int? // the offset that the time was given with, from -840 to 840
   endTime            DateTime?
   endTimePrecision   String    @default("time") // time | day | month | year
+  endOffsetMinutes   Int? // the offset that the time was given with, from -840 to 840
   reason             String?
   notes              String?
   source             String
   sensitivity        String    @default("standard")
+  // Whether the person chose it, that is, whether a client sent it. For mark-sensitive.ts.
+  sensitivityChosen  Boolean   @default(false)
   // Where an imported record came from. Empty for records typed in the app.
   sourceSystem       String?
   sourceRecordId     String?
   sourceUpdatedAt    DateTime?
   // The FHIR resource exactly as received. Never log it or return it in a list.
   fhirOriginal       Json?
+  // What the changed fields said before the person's first change, by their names in the
+  // API. Only if `source` is not "manual". Never log it or return it in a list. A
+  // `sensitivity` in it is "highly_sensitive", for when the person switches it on again.
+  originalValues     Json?
+  // The person's last change of such a record. Whether it is sensitive does not count.
+  changedByUserAt    DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts    Boolean?
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -492,6 +793,7 @@ model Encounter {
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
 }
@@ -511,9 +813,56 @@ model CheckIn {
   pain      Int?
   symptoms  String[]
   freeText  String?
+  /// From the form, so that sending it again with the same one does not add another.
+  draftId   String?  @db.Uuid
+  /// Which try to save it these answers are from, counted by the form.
+  draftTry  Int?
+  /// By its ID. Then the form that made it no longer replaces its answers.
+  corrected Boolean  @default(false)
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
+  @@unique([userId, draftId])
   @@index([userId, scoredAt])
+}
+
+// ─── The health questions that are not records ─────────────────────────────
+
+/// Triggers keep "I have none" and a current record apart: see the health_profile migration.
+model HealthProfile {
+  id                String    @id @default(uuid())
+  profileId         String    @unique
+  profile           Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// HealthAnswers in @familia/domain, without sexAtBirth, which is on User.
+  answers           Json      @default("{}")
+  seenScreens       Int[]     @default([])
+  promptDismissedAt DateTime?
+  /// Answers ended by a record that the person didn't save, until they have seen it.
+  endedAnswers      String[]  @default([])
+  /// Random numbers of forms that were saved. See FamilyHistoryService.
+  usedDrafts        String[]  @default([]) @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+/// A cancer that a parent, sibling or child had. Never who they are.
+model FamilyHistoryEntry {
+  id             String   @id @default(uuid())
+  profileId      String
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// See Relative in @familia/domain.
+  relative       String
+  /// breast | ovarian | colorectal
+  condition      String
+  ageAtDiagnosis Int?
+  /// unknown | declined, instead of an age. Null with no age is "not answered".
+  ageNotGiven    String?
+  /// From the form, so that sending it again with the same one does not add another.
+  draftId        String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([profileId, draftId])
 }
 
 // ─── Wearable signals ─────────────────────────────────────────────────────
@@ -565,6 +914,8 @@ model VaultDocument {
   updatedAt          DateTime   @updatedAt
 
   stagedExtraction   StagedExtraction?
+  frontOfPlans       InsurancePlan[]   @relation("InsuranceFront")
+  backOfPlans        InsurancePlan[]   @relation("InsuranceBack")
 
   @@index([userId])
   @@index([profileId])
@@ -615,4 +966,434 @@ model AuditEntry {
   @@index([targetUserId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
+}
+
+// ─── Period calendar ───────────────────────────────────────────────────────
+
+/// Only for someone who turned it on once.
+model CycleSettings {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  on         Boolean  @default(false)
+  showOnHome Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// What a person entered for one day. The values are in cycle.ts of @familia/domain.
+model CycleDay {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Where the person is. It never changes.
+  date      DateTime @db.Date
+  bleeding  String?
+  body      String[] @default([])
+  mood      String[] @default([])
+  /// From 0 to 10.
+  pain      Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+}
+
+// ─── Measurements ──────────────────────────────────────────────────────────
+
+/// A weight, a blood pressure or a resting heart rate of one day. The weight in HealthProfile is
+/// another thing: one answer without a history.
+model Measurement {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId   String
+  profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind        String // weight | blood_pressure | heart_rate
+  /// The weight, the upper blood pressure, or the beats a minute.
+  value       Float
+  /// The lower blood pressure. Only for that kind.
+  secondValue Float?
+  unit        String // as it was typed: kg | lb | mmHg | /min
+  measuredOn  DateTime @db.Date
+  notes       String?
+  source      String
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId     String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, draftId])
+  @@index([userId, measuredOn])
+  @@index([profileId])
+}
+
+// ─── When medications are taken ───────────────────────────────────────────
+// See "Doses" in the README, and medication-day.ts in @familia/domain.
+
+/// A schedule and while it held. A change ends one and adds another, so the past stays.
+/// At most one of a medication has no end.
+model MedicationSchedule {
+  id            String     @id @default(uuid())
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medicationId  String
+  medication    Medication @relation(fields: [medicationId, userId], references: [id, userId], onDelete: Cascade)
+  /// DoseSchedule in @familia/domain
+  schedule      Json
+  startedAt     DateTime
+  /// Also set by the database once the medication is paused, completed or stopped.
+  endedAt       DateTime?
+  wholeFirstDay Boolean
+  /// Where the person was when it began, such as "America/New_York".
+  timeZone      String
+  /// The same for when it ended. Null if nobody knows.
+  endedTimeZone String?
+
+  @@index([userId])
+  @@index([medicationId])
+}
+
+model MedicationRefill {
+  medicationId String     @id
+  medication   Medication @relation(fields: [medicationId, userId], references: [id, userId], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// RefillInput in @familia/domain
+  refill       Json
+  /// When they said how many they have.
+  countedAt    DateTime
+  timeZone     String
+
+  // One for each medication. Prisma asks for this one beside the key.
+  @@unique([medicationId, userId])
+  @@index([userId])
+}
+
+/// Part of the daily journal, which never goes to a doctor by itself.
+model DoseMark {
+  id           String     @id @default(uuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medicationId String
+  medication   Medication @relation(fields: [medicationId, userId], references: [id, userId], onDelete: Cascade)
+  /// What the clock showed there, such as "2026-03-08T08:00": when it was due, or taken.
+  at           String
+  /// The same, if it was on a schedule. Null for one that was taken as needed.
+  dueAt        String?
+  state        String // taken | skipped
+  markedAt     DateTime
+  /// For one taken as needed: from the page, so that sending it again does not add another.
+  draftId      String?    @db.Uuid
+
+  @@unique([medicationId, dueAt])
+  @@unique([userId, draftId])
+  @@index([userId, at])
+}
+
+// ─── Care team ─────────────────────────────────────────────────────────────
+
+/// A person or a place that cares for them. Visits and medicines say a name as text, and are
+/// not linked: the website finds those that say the same name.
+model CareTeamMember {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name      String
+  role      String? // or specialty
+  practice  String?
+  phone     String? // as it was typed
+  address   String?
+  portalUrl String? // http or https only: see webAddress in @familia/domain
+  notes     String?
+  /// At most one of each person, by an index that Prisma has no words for.
+  isPrimary Boolean  @default(false)
+  source    String
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId   String?  @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, draftId])
+  @@index([profileId])
+}
+
+// ─── Insurance ─────────────────────────────────────────────────────────────
+
+/// An insurance plan, as the person copied it from their card. Nothing is looked up.
+model InsurancePlan {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId      String
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  type           String // medical | dental | vision | pharmacy | other
+  /// At most one of each type: a partial unique index in the migration.
+  isPrimary      Boolean  @default(false)
+  insurer        String
+  planName       String?
+  relationToHolder String? // self | spouse | child | other: what the user is to the holder
+  holderName     String?
+  /// Encrypted with FIELD_KEYS (@familia/crypto). The database refuses plain text.
+  memberIdEnc    String?
+  groupNumber    String?
+  rxBin          String?
+  rxPcn          String?
+  memberPhone    String?
+  providerPhone  String?
+  pharmacyPhone  String?
+  startsOn       DateTime? @db.Date
+  endsOn         DateTime? @db.Date
+  deductible     String?
+  outOfPocketMax String?
+  copays         String?
+  frontPhotoId   String?
+  frontPhoto     VaultDocument? @relation("InsuranceFront", fields: [frontPhotoId], references: [id], onDelete: SetNull)
+  backPhotoId    String?
+  backPhoto      VaultDocument? @relation("InsuranceBack", fields: [backPhotoId], references: [id], onDelete: SetNull)
+  source         String
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId        String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, draftId])
+  @@index([profileId])
+  @@index([frontPhotoId])
+  @@index([backPhotoId])
+}
+
+// ─── Lab results ───────────────────────────────────────────────────────────
+
+/// One result of a laboratory test, as the report says it. See @familia/domain.
+model LabResult {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId         String
+  profile           Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name              String
+  // LOINC, if the source gave one: "http://loinc.org".
+  codeSystem        String?
+  code              String?
+  status            String // registered | preliminary | final | amended | corrected | cancelled | entered_in_error | unknown
+  // As the report has it, also in words. Never rewritten.
+  value             String?
+  unit              String?
+  // The same unit in UCUM. The API sets it together with `unit`.
+  unitCode          String?
+  // The lab's own words. We never judge a value.
+  referenceRange    String?
+  flag              String?
+  takenOn           DateTime?
+  takenOnPrecision  String    @default("day") // day | month | year
+  performedBy       String?
+  // What the report calls the tests that belong together, and its code.
+  panel             String?
+  panelCodeSystem   String?
+  panelCode         String?
+  notes             String?
+  // From here on as in Immunization.
+  source            String
+  sensitivity       String    @default("standard")
+  sensitivityChosen Boolean   @default(false)
+  sourceSystem      String?
+  sourceRecordId    String?
+  sourceUpdatedAt   DateTime?
+  fhirOriginal      Json?
+  originalValues    Json?
+  changedByUserAt   DateTime?
+  /// As in Allergy.
+  hasImportDoubts   Boolean?
+  draftId           String?   @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
+  @@index([userId])
+  @@index([profileId])
+}
+
+// ─── Checkups ─────────────────────────────────────────────────────────────
+// Which ones are due is never saved: @familia/checkups works it out each time.
+
+/// What a person said about one checkup: one that we have a rule for, or one that they added.
+model Checkup {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// See CheckupRuleId in @familia/domain. Null for one that they added, which has a name.
+  rule           String?
+  name           String?
+  /// What their doctor told them.
+  intervalMonths Int?
+  nextOn         DateTime? @db.Date
+  /// The day on which they said when the next one is.
+  nextSetOn      DateTime? @db.Date
+  isHidden       Boolean   @default(false)
+  /// From the form, so that sending it again with the same one does not add another.
+  draftId        String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  done CheckupDone[]
+
+  @@unique([userId, rule])
+  @@unique([userId, draftId])
+  /// For the key below, so that nobody's date can be on another person's checkup.
+  @@unique([id, userId])
+}
+
+/// One time that it was done.
+model CheckupDone {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkupId String
+  checkup   Checkup  @relation(fields: [checkupId, userId], references: [id, userId], onDelete: Cascade)
+  /// As far as it is known: "2019", "2019-03" or "2019-03-04".
+  doneOn    String
+  /// See CheckupTest in @familia/domain. Null if it doesn't matter, or they don't know.
+  test      String?
+  draftId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@unique([userId, draftId])
+  @@index([checkupId])
+}
+
+/// Whether they want to see checkups about sexual health, and their answers for them.
+model CheckupChoices {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sexualHealth     Boolean  @default(false)
+  isSexuallyActive Boolean?
+  hasHigherChance  Boolean?
+  updatedAt        DateTime @updatedAt
+}
+
+// ─── Pregnancy ─────────────────────────────────────────────────────────────
+
+/// One that the person tracks. The database allows one that has not ended.
+model Pregnancy {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  basis      String // PregnancyBasis in @familia/domain
+  basisDate  DateTime  @db.Date
+  showOnHome Boolean   @default(false)
+  endedAt    DateTime?
+  endReason  String? // PregnancyEndReason
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  checkIns PregnancyCheckIn[]
+
+  @@unique([id, userId])
+  @@index([userId])
+}
+
+/// Its values are in @familia/domain.
+model PregnancyCheckIn {
+  id          String    @id @default(uuid())
+  pregnancyId String
+  userId      String
+  pregnancy   Pregnancy @relation(fields: [pregnancyId, userId], references: [id, userId], onDelete: Cascade)
+  day         DateTime  @db.Date
+  feeling     String?
+  pains       String[]  @default([])
+  pain        Int?
+  movement    String?
+  note        String?
+  tellDoctor  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([pregnancyId, day])
+}
+
+// ─── Emergency card ────────────────────────────────────────────────────────
+
+/// What a person chose to put on their emergency card. The records on it are looked up each
+/// time: app.emergency_card_view() decides what is shown.
+model EmergencyCard {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  choice    Json // EmergencyChoice in @familia/domain. Never log it.
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  /// When a record on it, or the name, birth date or country, last changed. Set by triggers.
+  contentChangedAt DateTime?
+}
+
+/// The code that opens the card without signing in. A row is there only while it is on. We keep
+/// a hash, so nobody can read the link in the database, and the person gets a new one instead.
+model EmergencyLink {
+  id        String    @id @default(uuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  /// When we last emailed the person that it was opened.
+  toldAt    DateTime?
+}
+
+// ─── Connections to hospital and laboratory systems ────────────────────────
+
+/// That the person let us read their records in one system. Which systems there are is a
+/// setting of the API: see apps/api/src/connect/systems.ts.
+model HealthConnection {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The ID of the system in the settings.
+  system            String
+  /// Encrypted with FIELD_KEYS (@familia/crypto), as is all that ends in "Enc". Never log these.
+  accessTokenEnc    String
+  refreshTokenEnc   String?
+  tokenEndsAt       DateTime?
+  /// Whose records they are there: {id, name, birthDate}.
+  patientEnc        String
+  /// When the person said that this is them. Nothing is brought in before.
+  personConfirmedAt DateTime?
+  /// While records are being brought in.
+  importStartedAt   DateTime?
+  lastImportAt      DateTime?
+  /// What the last import could not bring in: kinds and numbers, and nothing that a record says.
+  missing           Json?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, system])
+}
+
+/// A sign-in at such a system that was started here and has not come back yet.
+model ConnectionAttempt {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  system      String
+  stateHash   String   @unique
+  verifierEnc String
+  redirectUri String
+  expiresAt   DateTime
+
+  @@index([userId])
+}
+
+/// What was brought in before. If its record is gone, the person removed it, and it must not
+/// come back. It stays when the connection ends, for when the person connects again.
+model ImportedItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the system's address and the ID there.
+  itemHash  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, itemHash])
 }

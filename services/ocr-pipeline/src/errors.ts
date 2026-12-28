@@ -15,6 +15,14 @@ export class ReadError extends Error {
   }
 }
 
+/** The document's owner has withdrawn, is restricted, or has an account that is not finished. */
+export class AccountNotReady extends Error {
+  constructor() {
+    super("AccountNotReady");
+    this.name = "AccountNotReady";
+  }
+}
+
 /**
  * For the log: the lines of the stack that say where the error was thrown. The stack
  * starts with the message, whose own lines can look the same.

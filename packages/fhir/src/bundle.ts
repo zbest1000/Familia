@@ -1,10 +1,16 @@
+import { isCurrent, isUncheckedSource } from "@familia/domain";
+
 import { toFhirAllergy } from "./allergy.js";
 import { toFhirCheckIn } from "./check-in.js";
 import { toFhirCondition } from "./condition.js";
 import { fromTimestamp } from "./dates.js";
 import { patientReference } from "./elements.js";
 import { toFhirEncounter } from "./encounter.js";
+import { toFhirFamilyHistory } from "./family-history.js";
+import { toFhirHealthAnswers } from "./health-answers.js";
 import { toFhirImmunization } from "./immunization.js";
+import { toFhirLabReports, toFhirLabResult } from "./lab-result.js";
+import { toFhirMeasurement } from "./measurement.js";
 import { toFhirMedication } from "./medication.js";
 import { toFhirPatient } from "./patient.js";
 
@@ -15,7 +21,11 @@ import type {
   CheckIn,
   Condition,
   Encounter,
+  HealthAnswers,
+  HealthProfile,
   Immunization,
+  Measurement,
+  LabResult,
   Medication,
 } from "@familia/domain";
 import type { Bundle, FhirResource } from "fhir/r4";
@@ -32,16 +42,51 @@ export type BundleInput = {
   immunizations?: Immunization[];
   encounters?: Encounter[];
   checkIns?: CheckIn[];
+  measurements?: Measurement[];
+  labResults?: LabResult[];
+  /** As the API returns it. An answer that a record contradicts is left out. */
+  healthProfile?: Pick<HealthProfile, "profileId" | "answers" | "familyHistory">;
   /** When the export was made. */
   timestamp?: string;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** Not one from a document or another system that nobody has said yet to be right. */
+const isChecked = ({ source }: { source: string }) => !isUncheckedSource(source);
+
+/**
+ * The answers that can stand beside the records. "I have none" can't beside one, nor can no
+ * answer to that question. Nor can "I have no conditions" beside "I have or had cancer", which
+ * a doctor would count as one. A record that nobody has checked counts too, although it is not
+ * exported: "no known allergies" is the more dangerous mistake.
+ */
+function withoutContradictions(input: BundleInput): HealthAnswers {
+  const { noAllergies, noMedications, noConditions, familyHistoryNone, ...others } =
+    input.healthProfile?.answers ?? {};
+  const has = (records: Parameters<typeof isCurrent>[0][] = []) => records.some(isCurrent);
+  const { hadCancer } = others;
+  const isCancerKnown = hadCancer?.state === "answered" && hadCancer.value.had;
+  // "I don't know" stands beside those that they know of: it is about the others.
+  const isFamilyAnswerWrong =
+    familyHistoryNone?.state === "answered" &&
+    (input.healthProfile?.familyHistory ?? []).length > 0;
+  return {
+    ...others,
+    ...(noAllergies && !has(input.allergies) && { noAllergies }),
+    ...(noMedications && !has(input.medications) && { noMedications }),
+    ...(noConditions && !has(input.conditions) && !isCancerKnown && { noConditions }),
+    ...(familyHistoryNone && !isFamilyAnswerWrong && { familyHistoryNone }),
+  };
+}
+
 export function toBundle(input: BundleInput): Bundle {
   const ref = { patientId: input.patientId, region: input.region };
   const { conditions = [], medications = [], allergies = [] } = input;
-  const { immunizations = [], encounters = [], checkIns = [] } = input;
+  const { immunizations = [], encounters = [], checkIns = [], healthProfile } = input;
+  const { measurements = [] } = input;
+  const labResults = (input.labResults ?? []).filter(isChecked);
+  const familyHistory = healthProfile?.familyHistory ?? [];
   for (const record of [
     ...conditions,
     ...medications,
@@ -49,6 +94,10 @@ export function toBundle(input: BundleInput): Bundle {
     ...immunizations,
     ...encounters,
     ...checkIns,
+    ...measurements,
+    ...(input.labResults ?? []),
+    ...(healthProfile ? [healthProfile] : []),
+    ...familyHistory,
   ]) {
     if (record.profileId !== input.patientId) {
       throw new Error("a record in the bundle belongs to another profile");
@@ -58,12 +107,22 @@ export function toBundle(input: BundleInput): Bundle {
   const patientUrl = toFullUrl(input.patientId);
   const resources: FhirResource[] = [
     toFhirPatient(input.patient, ref),
-    ...conditions.map((r) => toFhirCondition(r, ref)),
-    ...medications.map((r) => toFhirMedication(r, ref)),
-    ...allergies.map((r) => toFhirAllergy(r, ref)),
-    ...immunizations.map((r) => toFhirImmunization(r, ref)),
-    ...encounters.map((r) => toFhirEncounter(r, ref)),
+    ...conditions.filter(isChecked).map((r) => toFhirCondition(r, ref)),
+    ...medications.filter(isChecked).map((r) => toFhirMedication(r, ref)),
+    ...allergies.filter(isChecked).map((r) => toFhirAllergy(r, ref)),
+    ...immunizations.filter(isChecked).map((r) => toFhirImmunization(r, ref)),
+    ...encounters.filter(isChecked).map((r) => toFhirEncounter(r, ref)),
     ...checkIns.map((r) => toFhirCheckIn(r, ref)),
+    ...measurements.filter(isChecked).map((r) => toFhirMeasurement(r, ref)),
+    ...toFhirHealthAnswers(withoutContradictions(input), ref),
+    ...familyHistory.map((r) => toFhirFamilyHistory(r, ref)),
+    ...labResults.map((r) => toFhirLabResult(r, ref)),
+    ...toFhirLabReports(labResults, ref).map((report) => ({
+      ...report,
+      result: (report.result ?? []).map(({ reference }) => ({
+        reference: toFullUrl(reference?.replace("Observation/", "")),
+      })),
+    })),
   ];
 
   // "Patient/123" resolves only against a server address. In a file, entries

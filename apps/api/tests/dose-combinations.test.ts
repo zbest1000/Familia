@@ -8,7 +8,7 @@ import PDFDocument from "pdfkit";
 import request from "supertest";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { FHIR_REGION } from "../src/health-records/fhir-region";
+import { fhirRegion } from "../src/health-records/fhir-region";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
@@ -74,7 +74,7 @@ function mustBeSaved(sent: Sent): boolean {
 }
 
 function mistakesIn(hadDose: boolean, row: Dose, printed: string, exported: Exported): string[] {
-  const ref = { patientId: "synthetic", region: FHIR_REGION };
+  const ref = { patientId: "synthetic", region: fhirRegion("US") };
   const dosage = toFhirMedication(exported, ref).dosage?.[0];
   const quantity = dosage?.doseAndRate?.[0]?.doseQuantity;
   const coded = quantity && `${quantity.value} ${quantity.unit}`;
@@ -133,7 +133,7 @@ it.each<[string, Sent | undefined]>([
       const before = await find();
       const { status } = before
         ? await send("patch", `${MEDICATIONS}/${before.id}`, sent)
-        : await send("post", MEDICATIONS, { name, ...sent });
+        : await send("post", MEDICATIONS, { name, status: "active", ...sent });
       if (status === 200 || status === 201) {
         saved.set(name, sent);
         continue;
@@ -145,16 +145,18 @@ it.each<[string, Sent | undefined]>([
 
     const text = vi.spyOn(PDFDocument.prototype as PDFKit.PDFDocument, "text");
     await send("post", "/exports/doctor-packet", {}).expect(201);
-    const lines = text.mock.calls.map(([line]) => line.split("  ·  "));
+    const lines = text.mock.calls.map(([line]) => line);
     text.mockRestore();
     const exported = (await send("get", MEDICATIONS).expect(200)).body as Exported[];
     for (const [name, sent] of saved) {
       const row = await owner.medication.findFirstOrThrow({ where: { userId, name } });
-      // The last part says who reported it.
-      const [, printed = "", ...rest] = lines.find(([first]) => first === `• ${name}`) ?? [];
+      // The dose is the first detail below the name.
+      const [first = ""] = (lines[lines.indexOf(name) + 1] ?? "").split("  ·  ");
+      expect(first).toMatch(/^Dose: ./);
+      const printed = first.replace(/^Dose: (not recorded$)?/, "");
       const own = exported.find((medication) => medication.name === name);
       if (!own) throw new Error(`${name} is not in the list`);
-      const mistakes = mistakesIn(hadDose, row, rest.length > 0 ? printed : "", own);
+      const mistakes = mistakesIn(hadDose, row, printed, own);
       // Half a dose from another system stays until somebody changes the dose.
       const isAsItCame = stored && isHalf(stored) && plain(row) === plain(stored);
       if (mistakes.length > 0 && !isAsItCame) wrong.push({ sent, now: doseOf(row), mistakes });

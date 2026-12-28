@@ -4,9 +4,14 @@ import { randomUUID } from "node:crypto";
 import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
 
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { createTestDb, createUser, type TestDb } from "../../../apps/api/tests/support/db";
+import {
+  createTestDb,
+  createUser,
+  type TestDb,
+  waitUntilBlocked,
+} from "../../../apps/api/tests/support/db";
 import { DocumentStore } from "../src/documents";
 import { createProcessor } from "../src/process-job";
 
@@ -124,6 +129,119 @@ it("saves a text after another worker had given the document up", async () => {
   expect(await saved(doc)).toEqual({ state: "review_pending", text: "read after all" });
 });
 
+describe("a document of someone whose account is not ready", () => {
+  const HELD = { ok: false, reason: "account_not_ready" };
+  const withdraw = () =>
+    owner.consentRecord.updateMany({
+      where: { userId: user.userId, kind: "health_data" },
+      data: { withdrawnAt: new Date() },
+    });
+  const restrict = (restrictedReason: string | null) =>
+    owner.user.update({ where: { id: user.userId }, data: { restrictedReason } });
+  const makeReady = async () => {
+    await restrict(null);
+    await owner.user.update({ where: { id: user.userId }, data: { country: "US" } });
+    await owner.consentRecord.updateMany({
+      where: { userId: user.userId },
+      data: { withdrawnAt: null },
+    });
+  };
+  afterEach(makeReady);
+
+  const text = async () => resultWith("read");
+  const requeueCount = async ({ documentId: id }: { documentId: string }) =>
+    (await owner.vaultDocument.findUniqueOrThrow({ where: { id } })).requeueCount;
+
+  it.each([
+    ["withdrew", withdraw],
+    ["is restricted", () => restrict("under_18")],
+    [
+      "has no country",
+      () => owner.user.update({ where: { id: user.userId }, data: { country: null } }),
+    ],
+  ])("is not downloaded or read when they %s, until they are ready", async (_, change) => {
+    const doc = await waiting();
+    await change();
+    const readDocument = vi.fn(async () => ({ buffer: Buffer.from("x"), contentType: null }));
+    const read = vi.fn(text);
+    const log = { info: () => {}, warn: () => {}, error: () => {} };
+    const process = createProcessor({ documents, readDocument, read, log });
+    // Also when its last try is over, as after workers that died.
+    for (const attempt of [1, 3, 4]) expect(await process(jobFor(doc, attempt))).toEqual(HELD);
+    expect(readDocument).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(await saved(doc)).toEqual({ state: "ocr_pending", text: undefined });
+
+    await makeReady();
+    expect(await process(jobFor(doc))).toMatchObject({ ok: true });
+    expect(await saved(doc)).toEqual({ state: "review_pending", text: "read" });
+  });
+
+  it.each([
+    ["it was read", text],
+    ["it has no text", async () => resultWith(" ")],
+    ["it can't be read", async () => Promise.reject(new Error("x"))],
+  ])("keeps waiting when they withdraw while %s", async (_, outcome) => {
+    const doc = await waiting();
+    const processed = processor(async () => {
+      await withdraw();
+      return outcome();
+    })(jobFor(doc, 3));
+    expect(await processed).toEqual(HELD);
+    expect(await saved(doc)).toEqual({ state: "ocr_pending", text: undefined });
+  });
+
+  it("is not saved when they withdraw at the moment of saving", async () => {
+    const doc = await waiting();
+    let saving: Promise<unknown> = Promise.resolve();
+    await owner.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_user_id', ${user.userId}, true)`;
+      await tx.$executeRaw`SELECT app.withdraw_consent('health_data')`;
+      // It began before the withdrawal is saved, and must wait to see it.
+      saving = documents.stageForReview(doc, {
+        kind: "lab_report",
+        modelVersion: "test",
+        overallConfidence: 0.7,
+        pageCount: 1,
+        data: { rawText: "too late" },
+      });
+      saving.catch(() => {});
+      await waitUntilBlocked(owner, 1);
+    });
+    await expect(saving).rejects.toThrow("AccountNotReady");
+    expect(await saved(doc)).toEqual({ state: "ocr_pending", text: undefined });
+  });
+
+  it("gets back the turn that the sweep gave it", async () => {
+    const doc = await waiting();
+    await owner.vaultDocument.update({ where: { id: doc.documentId }, data: { requeueCount: 5 } });
+    await withdraw();
+    expect(await processor(text)(jobFor(doc))).toEqual(HELD);
+    expect(await requeueCount(doc)).toBe(4);
+    // It had none from the sweep.
+    const first = await waiting();
+    expect(await processor(text)(jobFor(first))).toEqual(HELD);
+    expect(await requeueCount(first)).toBe(0);
+  });
+
+  it("waits again if the sweep had given it up before its job began", async () => {
+    const doc = await waiting();
+    await setState(doc, "extraction_unavailable");
+    await withdraw();
+    expect(await processor(text)(jobFor(doc))).toEqual(HELD);
+    expect((await saved(doc)).state).toBe("ocr_pending");
+  });
+
+  it("stays as it is if it was read before", async () => {
+    const doc = await waiting();
+    await processor(text)(jobFor(doc));
+    await setState(doc, "review_accepted");
+    await withdraw();
+    await processor(text)(jobFor(doc));
+    expect(await saved(doc)).toEqual({ state: "review_accepted", text: "read" });
+  });
+});
+
 /** A store whose connection can go silent without closing. */
 async function silentStore() {
   const url = new URL(db.workerUrl);
@@ -143,6 +261,8 @@ async function silentStore() {
   await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
   url.hostname = "127.0.0.1";
   url.port = String((proxy.address() as AddressInfo).port);
+  // The proxy looks for words in the messages, which it could not in encrypted ones.
+  url.searchParams.set("sslmode", "disable");
   const store = new DocumentStore(url.href);
   const close = async () => {
     sockets.forEach((socket) => socket.destroy());

@@ -19,7 +19,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "lint": "eslint 'src/**/*.{ts,tsx}'",
     "clean": "rm -rf dist"
   },
@@ -33,6 +33,6 @@
     "@familia/tsconfig": "workspace:*",
     "eslint": "^8.57.0",
     "typescript": "^5.5.4",
-    "vitest": "^2.1.1"
+    "vitest": "^4.1.12"
   }
 }

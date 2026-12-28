@@ -3,6 +3,7 @@
 
 import { createServer, type Server } from "node:http";
 
+import { hasDrafts, t } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, PORTS } from "../playwright.config";
@@ -39,17 +40,20 @@ test.describe("a page that the server can't make", () => {
   for (const where of ["page", "layout"]) {
     test(`"Try again" asks for it again, when its ${where} fails`, async ({ page }) => {
       await page.setExtraHTTPHeaders({ "x-break": where });
-      const res = await page.goto(`${SITE}/accept/x`);
+      const res = await page.goto(`${SITE}/accept`);
       expect(res?.status()).toBe(500);
       expect(res?.headers()["content-security-policy"]).toMatch(
         /^default-src 'self'; script-src 'self' 'nonce-/,
       );
       await expect(failed(page)).toBeVisible();
+      // Without its layout, the page knows only from the drafts that it is for testers.
+      const banner = where === "page" || hasDrafts() ? 1 : 0;
+      await expect(page.getByText(t("en", "testers.banner"))).toHaveCount(banner);
       const home = page.getByRole("link", { name: "Go to the home page" });
       await expect(home).toHaveAttribute("href", "/home");
 
       // Still broken: it says so again.
-      const again = page.waitForResponse(`${SITE}/accept/x`);
+      const again = page.waitForResponse(`${SITE}/accept`);
       await tryAgain(page).click();
       expect((await again).status()).toBe(500);
       await expect(failed(page)).toBeVisible();
@@ -65,12 +69,17 @@ test.describe("a page that the server can't make", () => {
 const EMPTY = /none yet|\bno \w+ yet|no alerts|\(0\b|nothing/i;
 
 const PAGES = [
-  ["/home", "medications", "We couldn't load your data.", "Levothyroxine"],
-  ["/health", "conditions", "We couldn't load your records.", "Asthma"],
-  ["/vault", "vault/documents", "We couldn't load your documents.", "Letter"],
+  ["/home", "medications", "We couldn't load your data.", "1 now"],
+  ["/records/conditions", "conditions", "We couldn't load your records.", "Asthma"],
+  [
+    "/records/documents",
+    "vault/documents",
+    "We couldn't load your documents.",
+    "Sensitive document",
+  ],
   ["/audit", "audit", "We couldn't load your activity.", "A medication was added."],
   ["/me/sessions", "auth/sessions", "We couldn't load your devices.", "This device"],
-  ["/home", "users/me", "We couldn't load your account", "Levothyroxine"],
+  ["/home", "users/me", "We couldn't load your account", "1 now"],
 ] as const;
 
 test.describe("a page whose data can't be loaded", () => {
@@ -100,16 +109,15 @@ test.describe("a page whose data can't be loaded", () => {
   test("what is on the page stays there when a change can't be saved", async ({ page }) => {
     await signUp(page, "change-fails@example.com");
     await addRecords(page);
-    await page.goto("/health");
+    await page.goto("/records/medications/new");
     await page.route(/\/api\/health\/medications/, (r) =>
       r.request().method() === "GET" ? r.continue() : r.fulfill({ status: 500, body: "{}" }),
     );
-    await page.getByRole("button", { name: "Add" }).first().click();
     await page.getByLabel("Name").fill("Metformin");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "medication" })).toBeVisible();
-    await expect(page.getByText("Levothyroxine")).toBeVisible();
-    // And so does what was typed.
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("still here", {
+      timeout: 15_000,
+    });
     await expect(page.getByLabel("Name")).toHaveValue("Metformin");
   });
 
@@ -138,7 +146,7 @@ test.describe("a page whose data can't be loaded", () => {
 
 test.describe("with family features on", () => {
   for (const [path, route, message, content] of [
-    ["/family", "family/relationships", "We couldn't load your family.", "No one here yet"],
+    ["/family", "families", "We couldn't load your family.", "You're not in a family yet"],
     ["/inbox", "family/alerts/inbox", "We couldn't load your inbox.", "No alerts yet"],
   ] as const) {
     test(`${path} says that it couldn't load, and can try again`, async ({ page }) => {
@@ -155,7 +163,9 @@ test.describe("with family features on", () => {
   }
 });
 
-test("an invite link leads on to the home page while family features are off", async ({ page }) => {
+test("an old invite link leads on to the home page while family features are off", async ({
+  page,
+}) => {
   await page.goto(`${NO_FAMILY_WEB}/accept/x`);
   await page.getByRole("link", { name: "Go to the home page" }).click();
   await expect(page).toHaveURL(/\/signin\?next=%2Fhome$/);

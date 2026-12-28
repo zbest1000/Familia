@@ -10,29 +10,67 @@ import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/d
 // A migration that adds a table must grant access explicitly and add it here.
 // See the convention in prisma/migrations/20261227000000_roles/migration.sql.
 const ACCESS: Record<string, { app: string; system: string; worker: string }> = {
+  // Also UPDATE of some columns, see medication-day.test.ts.
+  DoseMark: { app: "SID", system: "", worker: "" },
+  MedicationRefill: { app: "SID", system: "", worker: "" },
+  MedicationSchedule: { app: "SID", system: "", worker: "" },
   Alert: { app: "SIUD", system: "", worker: "" },
   AlertRecipient: { app: "SIUD", system: "", worker: "" },
   Allergy: { app: "SIUD", system: "", worker: "" },
   AuditEntry: { app: "SI", system: "SI", worker: "" },
-  AuthChallenge: { app: "", system: "SIU", worker: "" },
+  AuthChallenge: { app: "", system: "SIUD", worker: "" },
   CheckIn: { app: "SIUD", system: "", worker: "" },
+  // Also UPDATE of what the person's doctor told them, and of the choices. See checkups.test.ts.
+  Checkup: { app: "SID", system: "", worker: "" },
+  CheckupChoices: { app: "SI", system: "", worker: "" },
+  CheckupDone: { app: "SID", system: "", worker: "" },
   Condition: { app: "SIUD", system: "", worker: "" },
+  ConnectionAttempt: { app: "SID", system: "", worker: "" },
   ConsentGrant: { app: "SIUD", system: "", worker: "" },
+  ConsentRecord: { app: "S", system: "S", worker: "" },
+  EmergencyCard: { app: "SIUD", system: "", worker: "" },
+  EmergencyLink: { app: "SIUD", system: "", worker: "" },
   Encounter: { app: "SIUD", system: "", worker: "" },
-  FamilyInvite: { app: "SIUD", system: "", worker: "" },
+  Family: { app: "", system: "", worker: "" },
+  FamilyHandover: { app: "", system: "", worker: "" },
+  // Also UPDATE of what an entry says. See health-profile.test.ts.
+  FamilyHistoryEntry: { app: "SID", system: "", worker: "" },
+  FamilyInvite: { app: "", system: "", worker: "" },
+  FamilyJoinRequest: { app: "", system: "", worker: "" },
+  FamilyLink: { app: "", system: "", worker: "" },
+  FamilyMember: { app: "", system: "", worker: "" },
   FamilyRelationship: { app: "SIUD", system: "", worker: "" },
+  FirstBlock: { app: "", system: "", worker: "" },
+  HealthConnection: { app: "SIUD", system: "", worker: "" },
+  // Likewise, of the answers.
+  HealthProfile: { app: "SI", system: "", worker: "" },
+  CareTeamMember: { app: "SIUD", system: "", worker: "" },
   Immunization: { app: "SIUD", system: "", worker: "" },
+  Measurement: { app: "SIUD", system: "", worker: "" },
+  InsurancePlan: { app: "SIUD", system: "", worker: "" },
+  LabResult: { app: "SIUD", system: "", worker: "" },
+  // It says what must not come back, so it goes only with the account.
+  ImportedItem: { app: "SI", system: "", worker: "" },
   Medication: { app: "SIUD", system: "", worker: "" },
+  // The app can also update one column, "seenAt". See families.test.ts.
+  Notice: { app: "S", system: "", worker: "" },
   PendingUpload: { app: "SID", system: "", worker: "" },
+  PersonBlock: { app: "S", system: "", worker: "" },
+  PrivateNote: { app: "SD", system: "", worker: "" },
   Profile: { app: "SIUD", system: "SIU", worker: "" },
   ProfileCoManager: { app: "SIUD", system: "", worker: "" },
   RecoveryCode: { app: "", system: "SIUD", worker: "" },
   Session: { app: "", system: "SIU", worker: "" },
   StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
   TotpCredential: { app: "", system: "SIUD", worker: "" },
-  User: { app: "SIU", system: "SIU", worker: "" },
+  User: { app: "SI", system: "SIU", worker: "" }, // and UPDATE, but not of every column
   VaultDocument: { app: "SIUD", system: "", worker: "SU" },
   WearableSample: { app: "SIUD", system: "", worker: "" },
+  // Both also UPDATE of what they say. See cycle.test.ts.
+  CycleDay: { app: "SID", system: "", worker: "" },
+  CycleSettings: { app: "SI", system: "", worker: "" },
+  Pregnancy: { app: "SIUD", system: "", worker: "" },
+  PregnancyCheckIn: { app: "SIUD", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 
@@ -40,7 +78,8 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
 // rows. Nothing belongs here: a new table's migration must add its policies.
 const WITHOUT_ROW_SECURITY: string[] = [];
 
-const ROLES_MIGRATION = join(__dirname, "../prisma/migrations/20261227000000_roles/migration.sql");
+const migration = (name: string) => join(__dirname, "../prisma/migrations", name, "migration.sql");
+const ROLES_MIGRATION = migration("20261227000000_roles");
 
 let db: TestDb;
 let owner: PrismaClient;
@@ -74,6 +113,12 @@ async function readAccess(): Promise<typeof ACCESS> {
   }
   return result;
 }
+
+/** The columns of a user that the app can't change. */
+const notChangeable = () => owner.$queryRaw<{ name: string }[]>`
+  SELECT attname AS name FROM pg_attribute
+  WHERE attrelid = '"User"'::regclass AND attnum > 0 AND NOT attisdropped
+    AND NOT has_column_privilege('familia_app', attrelid, attnum, 'UPDATE')`;
 
 it("gives the group roles no login, no special powers and nothing to own", async () => {
   const rows = await owner.$queryRaw<{ name: string; special: boolean; owned: bigint }[]>`
@@ -126,11 +171,24 @@ it("closes a table added by a later migration until access is granted", async ()
 });
 
 it("leaves access unchanged when the roles migration runs again", async () => {
-  await runPrismaCli(
-    ["db", "execute", "--schema", "prisma/schema.prisma", "--file", ROLES_MIGRATION],
-    db.ownerUrl,
-  );
+  for (const file of [
+    ROLES_MIGRATION,
+    migration("20261228100030_restricted_reason"),
+    migration("20261228120010_gender_declined_access"),
+    migration("20261228500000_connections_to_families"),
+    migration("20261228600010_sensitive_notice_access"),
+  ]) {
+    await runPrismaCli(
+      ["db", "execute", "--schema", "prisma/schema.prisma", "--file", file],
+      db.ownerUrl,
+    );
+  }
   expect(await readAccess()).toEqual(ACCESS);
+  expect(await notChangeable()).toEqual([{ name: "restrictedReason" }]);
+});
+
+it("lets the app change every column of a user except why they are restricted", async () => {
+  expect(await notChangeable()).toEqual([{ name: "restrictedReason" }]);
 });
 
 it("has row-level security on every table", async () => {
@@ -197,9 +255,11 @@ it("gives the sign-in role policies only for the actions it uses", async () => {
     WHERE roles = ARRAY['familia_system']::name[] ORDER BY tablename, cmd`;
   expect(rows.map((r) => `${r.table} ${r.action}`)).toEqual([
     "AuditEntry INSERT",
+    "AuthChallenge DELETE",
     "AuthChallenge INSERT",
     "AuthChallenge SELECT",
     "AuthChallenge UPDATE",
+    "ConsentRecord SELECT",
     "Profile INSERT",
     "RecoveryCode ALL",
     "Session INSERT",

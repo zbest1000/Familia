@@ -12,8 +12,11 @@ const schema = JSON.parse(
 delete schema.id;
 delete schema.$schema;
 
-const ajv = new Ajv({ strict: false, allErrors: true });
+const ajv = new Ajv({ strict: false });
 ajv.addSchema(schema, "fhir");
+// Compiling takes seconds and does every resource at once. Done here, it does
+// not count as the time of whichever test comes first.
+ajv.getSchema("fhir#/definitions/ResourceList");
 
 /** Checks what a receiver would read: the resource after a trip through JSON. */
 export function schemaErrors(resource: { resourceType: string }): string[] {

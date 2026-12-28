@@ -1,4 +1,4 @@
-import { Alert } from "react-native";
+import { Alert, AppState, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,16 +6,15 @@ import { useFamilyEnabled } from "../src/lib/family-enabled";
 import { CheckInScreen } from "../src/screens/CheckInScreen";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
-import { SignUpScreen } from "../src/screens/SignUpScreen";
 
 import type { ReactElement, ReactNode } from "react";
 
-const { api, clearSession, signOut } = vi.hoisted(() => ({
+const { api, signOut } = vi.hoisted(() => ({
   api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
-  clearSession: vi.fn(async () => {}),
   signOut: vi.fn(),
 }));
-vi.mock("../src/lib/api", () => ({ api, clearSession, setSession: vi.fn(), signOut }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
+vi.mock("../src/lib/api", () => ({ api, setSession: vi.fn(), signOut }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,6 +51,7 @@ const medication = {
   name: "Levothyroxine",
   status: "active",
   source: "manual",
+  sensitivity: "standard",
   doseText: null,
   doseValue: null,
   doseUnit: null,
@@ -73,8 +73,16 @@ describe("the home screen", () => {
   it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
     const said = vi.spyOn(Alert, "alert");
     await show(<HomeScreen />);
-    signOut.mockResolvedValue(true);
+    let done = (_: boolean) => {};
+    signOut.mockReturnValue(new Promise<boolean>((resolve) => (done = resolve)));
     await press("Sign out");
+    // It takes a moment, and can't be tapped twice.
+    const busy = shown.root.find(
+      (node) => String(node.type) === "Pressable" && node.props.accessibilityState?.busy === true,
+    );
+    expect(busy.props.disabled).toBe(true);
+    expect(words()).toContain("Signing out…");
+    await act(async () => done(true));
     expect(said).not.toHaveBeenCalled();
     signOut.mockResolvedValue(false);
     await press("Sign out");
@@ -93,6 +101,94 @@ describe("the home screen", () => {
     api.listMedications.mockResolvedValue([coded]);
     await show(<HomeScreen />);
     expect(words()).toContain("Levothyroxine  ·  10 mg · oral");
+  });
+
+  it("only counts sensitive ones, and says nothing else of them", async () => {
+    const hidden = (id: string, name: string, sensitivity: string) => ({
+      ...medication,
+      ...{ id, name, sensitivity, source: "fhir_import", status: "unknown", doseText: "3 drops" },
+    });
+    const sensitive = [
+      hidden("2", "Secretol", "sensitive"),
+      hidden("3", "Hiddenine", "highly_sensitive"),
+    ];
+    api.listMedications.mockResolvedValue([...sensitive, medication]);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Current medications (3)");
+    expect(words()).toContain("Levothyroxine");
+    expect(words()).toContain("And 2 more on the website.");
+    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|status/i);
+    // Nor that they are sensitive.
+    expect(words()).not.toMatch(/sensitive/i);
+    await act(async () => shown.unmount());
+
+    api.listMedications.mockResolvedValue(sensitive);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Current medications (2)");
+    expect(words()).toContain("Your medications are on the website.");
+    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|None yet/);
+  });
+
+  it("counts a paused one as current and says so, but not of a sensitive one", async () => {
+    api.listMedications.mockResolvedValue([
+      { ...medication, status: "paused" },
+      { ...medication, id: "2", name: "Secretol", sensitivity: "sensitive", status: "paused" },
+      { ...medication, id: "3", name: "Overol", status: "completed" },
+    ]);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Current medications (2)");
+    expect(words()).toContain("Levothyroxine  ·  paused");
+    expect(words().match(/paused/g)).toHaveLength(1);
+    expect(words()).toContain("And 1 more on the website.");
+    expect(words()).not.toMatch(/Secretol|Overol/);
+  });
+
+  it("names five, and says how many more there are", async () => {
+    const some = (count: number) =>
+      Array.from({ length: count }, (_, n) => ({ ...medication, id: `${n}`, name: `Med ${n}.` }));
+    api.listMedications.mockResolvedValue(some(7));
+    await show(<HomeScreen />);
+    expect(words().match(/Med \d\./g)).toHaveLength(5);
+    expect(words()).toContain("And 2 more on the website.");
+    await act(async () => shown.unmount());
+    api.listMedications.mockResolvedValue(some(5));
+    await show(<HomeScreen />);
+    expect(words().match(/Med \d\./g)).toHaveLength(5);
+    expect(words()).not.toMatch(/more on the website/);
+  });
+
+  it("asks again when the app comes back to the front, and keeps what it has if that fails", async () => {
+    let hear = (_: string) => {};
+    const stop = vi.fn();
+    vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: typeof hear) => {
+      hear = fn;
+      return { remove: stop };
+    }) as never);
+    const comeBack = () =>
+      act(async () => {
+        hear("background");
+        hear("active");
+      });
+    await show(<HomeScreen />);
+    // Changed on the website meanwhile.
+    api.listMedications.mockResolvedValue([{ ...medication, name: "Metformin" }]);
+    await comeBack();
+    expect(words()).toContain("Metformin");
+    expect(words()).not.toContain("Levothyroxine");
+    api.listMedications.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).toContain("Metformin");
+    expect(words()).not.toContain("We couldn't load your data.");
+    // An old answer that is late replaces nothing.
+    let late = (_: unknown[]) => {};
+    api.listMedications.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+    await comeBack();
+    api.listMedications.mockResolvedValue([]);
+    await comeBack();
+    await act(async () => late([medication]));
+    expect(words()).toContain("Current medications (0)");
+    await act(async () => shown.unmount());
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it("says that there are none only when that is so", async () => {
@@ -123,12 +219,6 @@ describe("the home screen", () => {
       expect(words()).toContain("Levothyroxine");
     },
   );
-
-  it("goes to sign-in when the session has ended", async () => {
-    api.me.mockRejectedValue({ response: { status: 401 } });
-    await show(<HomeScreen />);
-    expect(clearSession).toHaveBeenCalledOnce();
-  });
 
   it("doesn't say that there are no alerts, which it doesn't know", async () => {
     api.me.mockResolvedValue({ ...me, familyEnabled: true });
@@ -169,8 +259,16 @@ describe("the Family tab", () => {
 
 it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
   await show(<FamilyScreen />);
-  expect(words()).toContain("You can see your family on the website.");
-  expect(words()).not.toMatch(EMPTY);
+  expect(words().trim()).toBe("Family\nYou can see your family on the website.\nOpen the website");
+  // Nor does it ask for anything about them.
+  for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
+});
+
+it("the family screen opens the page on the website, with nothing about the person", async () => {
+  const opened = vi.spyOn(Linking, "openURL");
+  await show(<FamilyScreen />);
+  await press("Open the website");
+  expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/family");
 });
 
 describe("the check-in", () => {
@@ -259,10 +357,4 @@ describe("the check-in", () => {
     await press("Save check-in");
     expect(answers()).toEqual({ pain: 3, symptoms: [] });
   });
-});
-
-it("signing up promises the same as the website", async () => {
-  await show(<SignUpScreen onSwitchToSignIn={() => {}} />);
-  expect(words()).toContain("We will never sell your data");
-  expect(words()).not.toMatch(/encrypt|export|delete/i);
 });

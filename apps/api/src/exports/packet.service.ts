@@ -1,404 +1,281 @@
-// Doctor packet PDF generator. Pure server-side render via pdfkit so we
-// don't ship any chrome/puppeteer deps. Per docs/03 Flow 11 — outputs a
-// scannable summary the user can hand to a doctor.
-//
-// It has no allergies and no visits: the app can't record either yet, and a doctor
-// could read an empty list as "no allergies". It says so instead.
-
-import { Readable } from "node:stream";
+// The summary that a person makes for their doctor. What is in it: packet-content.ts. How it
+// looks: packet-pdf.ts.
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { APP_NAME, t } from "@familia/copy";
-import { recordMarks } from "@familia/domain";
-import { Injectable, NotFoundException } from "@nestjs/common";
-import PDFDocument from "pdfkit";
+import { MOST_PACKET_RECORDS, PACKET_SECTION_OF, UNCHECKED_SOURCES } from "@familia/domain";
+import {
+  ConflictException,
+  HttpException,
+  Injectable,
+  UnprocessableEntityException,
+} from "@nestjs/common";
 
 import { AuditService } from "../audit/audit.service";
-import { UserDbService } from "../common/user-db.service";
-import { knownPart } from "../health-records/stored-date";
+import { type ReadTx, UserDbService } from "../common/user-db.service";
+import { profileOf } from "../health-profile/health-profile.service";
+import {
+  ALLERGY_SELECT,
+  CONDITION_SELECT,
+  ENCOUNTER_SELECT,
+  IMMUNIZATION_SELECT,
+  MEDICATION_SELECT,
+  toAllergy,
+  toCondition,
+  toEncounter,
+  toImmunization,
+  toMedication,
+} from "../health-records/record-rows";
 
-import { BOLD, printable, REGULAR, toPrintable } from "./printable";
+import {
+  type Content,
+  contentOf,
+  idOf,
+  isAsTold,
+  missingChoices,
+  printableName,
+  RECORD_KINDS,
+  type RecordLists,
+  sensitiveItems,
+  type Stored,
+  uncheckedItems,
+} from "./packet-content";
+import { datesFor } from "./packet-dates";
+import { drawPacket } from "./packet-pdf";
+import { Printer } from "./printable";
 
-// A doctor must not read something ruled out or withdrawn as something the patient has.
-const NOT_DENIED = { notIn: ["refuted", "entered_in_error"] };
-
-// "Unknown" is listed and marked, because the record may well be current. So is what is
-// paused or in remission: a doctor who doesn't read it would not know to ask.
-const LISTED_MEDICATIONS = { in: ["active", "paused", "unknown"] };
-const LISTED_CONDITIONS = { in: ["active", "in_remission", "unknown"] };
-
-const MARGIN = 56;
-/** For the page number, beside the name at the foot of a page. */
-const PAGE_NUMBER_WIDTH = 90;
+import type { RecordKind } from "./describe";
+import type { FamilyHistoryEntry, PacketChoices, PacketInput } from "@familia/domain";
+import type { z } from "zod";
 
 type ReqMeta = { actorUserId: string; clientIp?: string | null };
 
-export type PacketOptions = {
-  reason?: string;
-  includeMedications?: boolean;
-  includeConditions?: boolean;
-};
+/** Own cancer, genes, and that the person would rather not say about relatives. */
+const MOST_ANSWERS = 3;
+const HOUR_MS = 3_600_000;
+const MOST_IN_AN_HOUR = 30;
+/** Drawing one takes most of a processor, so a few at a time are as fast as many. */
+const MOST_AT_ONCE = 2;
+const MOST_WAITING = 20;
+
+/** 429, with the seconds until another try makes sense. */
+export class TooManyPackets extends HttpException {
+  constructor(readonly seconds: number) {
+    super({ error: "too_many_packets" }, 429);
+  }
+}
 
 @Injectable()
 export class PacketService {
+  /** On this server. Two servers could make one each, which does no harm. */
+  readonly #making = new Set<string>();
+  readonly #turns = new Turns(MOST_AT_ONCE, MOST_WAITING);
+
   constructor(
     private readonly db: UserDbService,
     private readonly audit: AuditService,
   ) {}
 
-  async generate(opts: PacketOptions, meta: ReqMeta): Promise<NodeJS.ReadableStream> {
-    // The audit entry is written before the packet leaves: no entry, no packet.
-    const records = await this.db.run(meta.actorUserId, async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: meta.actorUserId } });
-      if (!user) throw new NotFoundException("user");
-
-      const userId = meta.actorUserId;
-      const [meds, conditions] = await Promise.all([
-        opts.includeMedications !== false
-          ? tx.medication.findMany({
-              where: { userId, status: LISTED_MEDICATIONS },
-              orderBy: [{ status: "asc" }, { name: "asc" }],
-              select: {
-                name: true,
-                source: true,
-                status: true,
-                doseText: true,
-                doseValue: true,
-                doseUnit: true,
-                route: true,
-                frequencyText: true,
-                reason: true,
-              },
-            })
-          : Promise.resolve([]),
-        opts.includeConditions !== false
-          ? tx.condition.findMany({
-              where: {
-                userId: meta.actorUserId,
-                status: LISTED_CONDITIONS,
-                verificationStatus: NOT_DENIED,
-              },
-              orderBy: [{ status: "asc" }, { name: "asc" }],
-              select: {
-                name: true,
-                status: true,
-                source: true,
-                verificationStatus: true,
-                severity: true,
-                onsetDate: true,
-                onsetDatePrecision: true,
-              },
-            })
-          : Promise.resolve([]),
-      ]);
-
-      const emptyLines = {
-        meds: await emptyLine(opts.includeMedications, meds, () =>
-          tx.medication.count({ where: { userId } }),
-        ),
-        conditions: await emptyLine(opts.includeConditions, conditions, () =>
-          tx.condition.count({ where: { userId } }),
-        ),
+  /** What the person can choose one by one, and what they should know before they start. */
+  async choices({ actorUserId: userId, clientIp }: ReqMeta): Promise<PacketChoices> {
+    return this.db.snapshot(userId, async (tx) => {
+      await this.audit.writeOwnRead(userId, { kind: "packet_choices" }, clientIp, tx);
+      const { stored, dates } = await this.load(tx, userId, {
+        kinds: RECORD_KINDS,
+        // Nothing else is needed here.
+        where: {
+          OR: [{ sensitivity: { not: "standard" } }, { source: { in: [...UNCHECKED_SOURCES] } }],
+        },
+      });
+      return {
+        items: sensitiveItems(stored, dates),
+        unchecked: uncheckedItems(stored),
+        nameByHand: printableName(stored.person) === null,
       };
+    });
+  }
 
-      // Before the entry: a packet that can't be printed is not made.
-      const content = printed({ user, meds, conditions, reason: opts.reason });
+  async generate(input: z.output<typeof PacketInput>, meta: ReqMeta): Promise<Buffer> {
+    const { actorUserId: userId } = meta;
+    if (this.#making.has(userId)) throw new TooManyPackets(5);
+    this.#making.add(userId);
+    try {
+      return await this.#turns.take(async () => drawPacket(await this.contentFor(input, meta)));
+    } finally {
+      this.#making.delete(userId);
+    }
+  }
+
+  private async contentFor(
+    {
+      reason,
+      sections,
+      includeSensitive: chosen,
+      leftOut,
+      nameByHand,
+    }: z.output<typeof PacketInput>,
+    { actorUserId: userId, clientIp }: ReqMeta,
+  ): Promise<Content> {
+    // All of it as it was at one moment: otherwise "no known allergies" could be read just
+    // before the person adds one, and the allergy just after. The audit entry is written
+    // before the packet leaves: no entry, no packet.
+    return this.db.snapshot(userId, async (tx) => {
+      await refuseTooMany(tx, userId);
+      const wanted = new Set(sections);
+      // eslint-disable-next-line security/detect-object-injection -- one of five names
+      const kinds = RECORD_KINDS.filter((kind) => wanted.has(PACKET_SECTION_OF[kind]));
+      const { stored, dates } = await this.load(tx, userId, { kinds });
+      const isTooMuch =
+        Object.values(stored.records).flat().length > MOST_PACKET_RECORDS ||
+        // Of which there can't be more than of records and answers.
+        Math.max(chosen.length, leftOut.length) > MOST_PACKET_RECORDS + MOST_ANSWERS;
+      if (isTooMuch) {
+        throw new UnprocessableEntityException({ error: "packet_too_large" });
+      }
+
+      // Of a part that is left out, look only at what was chosen, to say if it is gone.
+      const others = RECORD_KINDS.filter((kind) => !kinds.includes(kind));
+      const ids = chosen.map(({ id }) => idOf(id));
+      const rest =
+        others.length > 0 && ids.length > 0
+          ? await this.records(tx, userId, others, { id: { in: ids } })
+          : {};
+      const all = { ...stored, records: { ...stored.records, ...rest } };
+      const isGone = missingChoices(all, chosen, dates).length > 0;
+      // One answer for all of it: it doesn't say what has changed, only to look again.
+      if (isGone || !isAsTold(stored, { sections, chosen, dates }, { leftOut, nameByHand })) {
+        throw new ConflictException({ error: "packet_choice_changed" });
+      }
+
+      const printer = new Printer();
+      const now = new Date();
+      const content = contentOf(stored, { reason, sections, chosen, dates, printer, now });
+      if (printer.places.length > 0) {
+        const { places } = printer;
+        throw new UnprocessableEntityException({ error: "packet_unprintable_text", places });
+      }
 
       await this.audit.write(
         {
           eventType: "export.generated",
-          subjectId: meta.actorUserId,
-          actorUserId: meta.actorUserId,
-          targetUserId: meta.actorUserId,
+          subjectId: userId,
+          actorUserId: userId,
+          targetUserId: userId,
           fromState: null,
           toState: "generated",
+          // Not what was left out, or that something was.
           metadata: { format: "pdf" },
           policyVersion: POLICY_VERSION,
           requestSource: "api",
-          clientIp: meta.clientIp ?? null,
+          clientIp: clientIp ?? null,
         },
         tx,
       );
-      return { ...content, emptyLines };
+      return content;
     });
+  }
 
-    const doc = new PDFDocument({
-      size: "LETTER",
-      margins: { top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN },
-      // The foot of a page says how many there are.
-      bufferPages: true,
-      font: REGULAR,
-      info: {
-        Title: t("en", "packet.documentTitle"),
-        Author: APP_NAME,
-        Subject: records.reason || "Health summary",
+  private async load(
+    tx: ReadTx,
+    userId: string,
+    { kinds, where = {} }: { kinds: RecordKind[]; where?: Where },
+  ) {
+    const { country, timezone, ...person } = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        ...{ firstName: true, lastName: true, dateOfBirth: true, bloodType: true },
+        ...{ country: true, timezone: true },
       },
     });
-    const stream = Readable.from(toAsyncIterable(doc));
-    // Render then end. doc.end() must come after content is queued.
-    render(doc, records);
+    const { answers, familyHistory } = await profileOf(tx, userId);
+    const stored: Stored = {
+      person,
+      answers,
+      familyHistory: familyHistory as unknown as FamilyHistoryEntry[],
+      records: await this.records(tx, userId, kinds, where),
+    };
+    return { stored, dates: datesFor(country, timezone) };
+  }
 
-    return stream;
+  /** One more than fits is enough to know that it is too much. */
+  private async records(
+    tx: ReadTx,
+    userId: string,
+    kinds: RecordKind[],
+    more: Where,
+  ): Promise<RecordLists> {
+    const query = { where: { userId, ...more }, take: MOST_PACKET_RECORDS + 1 };
+    const lists: RecordLists = {};
+    if (kinds.includes("allergy")) {
+      const rows = await tx.allergy.findMany({ ...query, select: ALLERGY_SELECT });
+      lists.allergy = rows.map(toAllergy);
+    }
+    if (kinds.includes("medication")) {
+      const rows = await tx.medication.findMany({ ...query, select: MEDICATION_SELECT });
+      lists.medication = rows.map(toMedication);
+    }
+    if (kinds.includes("condition")) {
+      const rows = await tx.condition.findMany({ ...query, select: CONDITION_SELECT });
+      lists.condition = rows.map(toCondition);
+    }
+    if (kinds.includes("immunization")) {
+      const rows = await tx.immunization.findMany({ ...query, select: IMMUNIZATION_SELECT });
+      lists.immunization = rows.map(toImmunization);
+    }
+    if (kinds.includes("encounter")) {
+      const rows = await tx.encounter.findMany({ ...query, select: ENCOUNTER_SELECT });
+      lists.encounter = rows.map(toEncounter);
+    }
+    return lists;
   }
 }
 
-type StoredContent = {
-  user: {
-    firstName: string;
-    lastName: string | null;
-    dateOfBirth: Date | null;
-    bloodType: string | null;
-  };
-  meds: Array<{
-    name: string;
-    source: string;
-    status: string;
-    doseText: string | null;
-    doseValue: number | null;
-    doseUnit: string | null;
-    route: string | null;
-    frequencyText: string | null;
-    reason: string | null;
-  }>;
-  conditions: Array<{
-    name: string;
-    source: string;
-    status: string;
-    verificationStatus: string;
-    severity: string | null;
-    onsetDate: Date | null;
-    onsetDatePrecision: string;
-  }>;
-  reason: string | undefined;
+type Where = {
+  id?: { in: string[] };
+  OR?: ({ sensitivity: { not: string } } | { source: { in: string[] } })[];
 };
 
-type Content = {
-  /** Null if it has letters that the file can't show. */
-  name: string | null;
-  dateOfBirth: string | undefined;
-  bloodType: string;
-  reason: string;
-  meds: Array<{ line: string; reason: string }>;
-  conditions: string[];
-};
-
-/**
- * The words of the packet. Everything that a person or another system wrote goes
- * through `printable`, which refuses what the font can't show.
- */
-function printed({ user, meds, conditions, reason }: StoredContent): Content {
-  return {
-    name: nameOf(user),
-    dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10),
-    bloodType: printable("user.bloodType", user.bloodType),
-    reason: printable("reason", reason),
-    meds: meds.map((m) => ({
-      line: joined([
-        `• ${printable("medication.name", m.name, m.name)}`,
-        m.status === "paused" && t("en", "record.status.paused"),
-        doseOf(m),
-        printable("medication.route", m.route, m.name),
-        printable("medication.frequencyText", m.frequencyText, m.name),
-        ...marksOf(m),
-      ]),
-      reason: printable("medication.reason", m.reason, m.name),
-    })),
-    conditions: conditions.map((c) =>
-      joined([
-        `• ${printable("condition.name", c.name, c.name)}`,
-        c.status === "in_remission" && t("en", "record.status.in_remission"),
-        // Left out if it is not known, as on the website.
-        c.severity !== "unknown" && c.severity,
-        c.onsetDate && `onset ${knownPart(c.onsetDate, c.onsetDatePrecision)}`,
-        ...marksOf(c),
-      ]),
-    ),
-  };
-}
-
-const joined = (parts: Array<string | false | null>) => parts.filter(Boolean).join("  ·  ");
-
-/** Refusing would leave the person without any packet: the app can't change a name. */
-function nameOf(user: StoredContent["user"]): string | null {
-  const names = [user.firstName, user.lastName].map(toPrintable);
-  if (names.some(({ missing }) => missing.length > 0)) return null;
-  return names.flatMap(({ text }) => text || []).join(" ") || "—";
-}
-
-/** What the person wrote, or else the number and unit that came from another system. */
-function doseOf(m: StoredContent["meds"][number]): string {
-  const text = printable("medication.doseText", m.doseText, m.name);
-  if (text || m.doseValue === null) return text;
-  // All digits, and never "1e-7".
-  const value = new Intl.NumberFormat("en-US", {
-    useGrouping: false,
-    maximumSignificantDigits: 15,
-  }).format(m.doseValue);
-  const unit = printable("medication.doseUnit", m.doseUnit, m.name);
-  return unit ? `${value} ${unit}` : t("en", "packet.doseWithoutUnit", { value });
-}
-
-function render(
-  doc: PDFKit.PDFDocument,
-  args: Content & { emptyLines: Record<"meds" | "conditions", string | undefined> },
-): void {
-  // Room for the foot, however long the name is. Before any text, which stops above it.
-  const foot = [
-    args.name ?? t("en", "packet.nameByHandShort"),
-    args.dateOfBirth && t("en", "packet.dateOfBirth", { date: args.dateOfBirth }),
-  ];
-  const footText = foot.filter(Boolean).join("  ·  ");
-  const width = doc.page.width - 2 * MARGIN;
-  const footHeight = doc.fontSize(8).heightOfString(footText, { width: width - PAGE_NUMBER_WIDTH });
-  const roomForFoot = () => (doc.page.margins.bottom = MARGIN + footHeight);
-  roomForFoot();
-  doc.on("pageAdded", roomForFoot);
-
-  // Header.
-  doc.fontSize(20).text("Patient health summary", { align: "left" });
-  doc.moveDown(0.2);
-  doc.fontSize(10).fillColor("#666").text(t("en", "packet.madeWith"));
-  doc.fillColor("#000");
-  doc.moveDown(1);
-
-  // Patient block.
-  doc.fontSize(12).text(args.name === null ? t("en", "packet.nameByHand") : `Name: ${args.name}`);
-  if (args.dateOfBirth) doc.text(t("en", "packet.dateOfBirth", { date: args.dateOfBirth }));
-  if (args.bloodType) doc.text(`Blood type: ${args.bloodType}`);
-  if (args.reason) {
-    doc.moveDown(0.5);
-    doc.fontSize(10).fillColor("#444").text(`For: ${args.reason}`);
-    doc.fillColor("#000");
-  }
-  doc.moveDown(1);
-
-  // Before any list, where a doctor who only looks at the top sees it.
-  doc.fontSize(12).font(BOLD).text(t("en", "packet.noAllergyInformation"));
-  doc.font(REGULAR);
-  doc.moveDown(0.5);
-
-  const meds = args.meds.map(({ line, reason }) => ({
-    line,
-    reason: reason && `     for ${reason}`,
-  }));
-  section(doc, t("en", "packet.medications"), args.emptyLines.meds, meds);
-  doc.moveDown(0.5);
-
-  const conditions = args.conditions.map((line) => ({ line, reason: "" }));
-  section(doc, t("en", "packet.conditions"), args.emptyLines.conditions, conditions);
-
-  doc.moveDown(2);
-  doc
-    .fontSize(8)
-    .fillColor("#666")
-    .text(
-      t("en", "packet.madeOn", { time: new Date().toISOString().slice(0, 16).replace("T", " ") }),
-      { align: "center" },
-    )
-    .fillColor("#000");
-
-  const { count } = doc.bufferedPageRange();
-  for (let i = 0; i < count; i++) {
-    doc.switchToPage(i);
-    // Below the margin, where any text would otherwise start another page.
-    doc.page.margins.bottom = 0;
-    const y = doc.page.height - MARGIN - footHeight + 14;
-    doc.fontSize(8).fillColor("#444");
-    doc.text(footText, MARGIN, y, { width: width - PAGE_NUMBER_WIDTH });
-    doc.text(
-      t("en", "packet.page", { page: String(i + 1), pages: String(count) }),
-      MARGIN + width - PAGE_NUMBER_WIDTH,
-      y,
-      { width: PAGE_NUMBER_WIDTH, align: "right" },
-    );
-  }
-  doc.end();
-}
-
-/**
- * What a section without entries says. "None on file" can be read as "takes
- * no medicines", so it is used only when the person has no such record at all.
- */
-async function emptyLine(
-  isIncluded: boolean | undefined,
-  shown: unknown[],
-  countAll: () => Promise<number>,
-): Promise<string | undefined> {
-  if (isIncluded === false) return t("en", "packet.notIncluded");
-  if (shown.length > 0) return undefined;
-  return t("en", (await countAll()) > 0 ? "packet.nothingCurrent" : "packet.nothingOnFile");
-}
-
-function marksOf(record: Parameters<typeof recordMarks>[0]): string[] {
-  return recordMarks(record).map((mark) => t("en", `record.${mark}`));
-}
-
-type Entry = { line: string; reason: string };
-
-function section(
-  doc: PDFKit.PDFDocument,
-  title: string,
-  empty: string | undefined,
-  entries: Entry[],
-) {
-  doc.moveDown(0.5);
-  // The title goes to the next page with the first entry.
-  const titleHeight = 1.5 * doc.fontSize(13).heightOfString(title);
-  startPageUnlessFits(doc, titleHeight + (entries[0] ? heightOf(doc, entries[0]) : titleHeight));
-  doc.fontSize(13).fillColor("#000").text(title);
-  doc
-    .moveTo(doc.x, doc.y)
-    .lineTo(doc.page.width - doc.page.margins.right, doc.y)
-    .strokeColor("#ccc")
-    .stroke();
-  doc.moveDown(0.3);
-  if (empty) doc.fontSize(11).fillColor("#666").text(empty).fillColor("#000");
-  for (const entry of entries) {
-    startPageUnlessFits(doc, heightOf(doc, entry));
-    doc.fontSize(11).text(entry.line);
-    if (entry.reason) doc.fontSize(10).fillColor("#444").text(entry.reason).fillColor("#000");
-  }
-}
-
-function heightOf(doc: PDFKit.PDFDocument, { line, reason }: Entry): number {
-  const height = doc.fontSize(11).heightOfString(line);
-  return reason ? height + doc.fontSize(10).heightOfString(reason) : height;
-}
-
-/** Nobody should read half an entry. One that is longer than a page starts where it is. */
-function startPageUnlessFits(doc: PDFKit.PDFDocument, height: number): void {
-  const { top, bottom } = doc.page.margins;
-  const end = doc.page.height - bottom;
-  if (doc.y + height > end && height <= end - top) doc.addPage();
-}
-
-// pdfkit emits Node 'data' events synchronously after .end(). Wrap as async iterable.
-async function* toAsyncIterable(doc: PDFKit.PDFDocument): AsyncGenerator<Buffer> {
-  const chunks: Buffer[] = [];
-  let resolveData: (() => void) | null = null;
-  let ended = false;
-  doc.on("data", (chunk: Buffer) => {
-    chunks.push(chunk);
-    if (resolveData) {
-      resolveData();
-      resolveData = null;
-    }
+/** Counted in the audit trail, so for all servers together. */
+async function refuseTooMany(tx: ReadTx, userId: string): Promise<void> {
+  const now = Date.now();
+  const made = await tx.auditEntry.findMany({
+    where: {
+      ...{ eventType: "export.generated", actorUserId: userId, targetUserId: userId },
+      createdAt: { gt: new Date(now - HOUR_MS) },
+    },
+    orderBy: { createdAt: "desc" },
+    take: MOST_IN_AN_HOUR,
+    select: { createdAt: true },
   });
-  doc.on("end", () => {
-    ended = true;
-    if (resolveData) {
-      resolveData();
-      resolveData = null;
-    }
-  });
+  const oldest = made[MOST_IN_AN_HOUR - 1];
+  if (oldest) {
+    throw new TooManyPackets(Math.ceil((oldest.createdAt.getTime() + HOUR_MS - now) / 1000));
+  }
+}
 
-  while (true) {
-    if (chunks.length === 0 && !ended) {
-      await new Promise<void>((r) => (resolveData = r));
+/** A few at a time. The others wait for their turn, and too many of them are refused. */
+class Turns {
+  #running = 0;
+  readonly #waiting: (() => void)[] = [];
+
+  constructor(
+    private readonly most: number,
+    private readonly mostWaiting: number,
+  ) {}
+
+  async take<T>(work: () => Promise<T>): Promise<T> {
+    if (this.#running >= this.most) {
+      if (this.#waiting.length >= this.mostWaiting) throw new TooManyPackets(30);
+      // Whoever wakes this one leaves it their place.
+      await new Promise<void>((resolve) => this.#waiting.push(resolve));
+    } else {
+      this.#running++;
     }
-    while (chunks.length > 0) {
-      yield chunks.shift()!;
+    try {
+      return await work();
+    } finally {
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#running--;
     }
-    if (ended) return;
   }
 }

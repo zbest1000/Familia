@@ -8,8 +8,11 @@ import { addRecords } from "./records";
 test("says in plain words what happened", async ({ page }) => {
   await signUp(page, "reader@example.com");
   await addRecords(page);
-  await page.goto("/vault");
-  await expect(page.getByText("Letter")).toBeVisible();
+  await page.goto("/home");
+  await expect(page.getByRole("link", { name: "Conditions 2 now" })).toBeVisible();
+  await page.goto("/records/documents");
+  // Of the kind "mental health".
+  await expect(page.getByText("Sensitive document")).toBeVisible();
   await page.goto("/audit");
   for (const sentence of [
     "Your account was created.",

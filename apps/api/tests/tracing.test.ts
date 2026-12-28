@@ -13,7 +13,9 @@ import IORedis from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { createTestDb, createUser, type TestDb } from "./support/db";
+import { shareFamily } from "./support/families";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
+import { DETAILS, FROM_PAGE } from "./support/sign-in";
 import { collectOutput, startNotifier, startWorker, stop } from "./support/worker";
 
 import type { AddressInfo } from "node:net";
@@ -119,7 +121,22 @@ async function send(
   method: string,
   path: string,
   status: number,
-  { bearer, body }: { bearer?: string; body?: object | FormData } = {},
+  { bearer, body, headers }: SendOptions = {},
+) {
+  return (await sendAndRead(method, path, status, { bearer, body, headers })).body;
+}
+
+type SendOptions = {
+  bearer?: string | undefined;
+  body?: object | FormData | undefined;
+  headers?: Record<string, string> | undefined;
+};
+
+async function sendAndRead(
+  method: string,
+  path: string,
+  status: number,
+  { bearer, body, headers }: SendOptions,
 ) {
   const isForm = body instanceof FormData;
   const res = await fetch(`${API}${path}`, {
@@ -132,12 +149,16 @@ async function send(
       baggage: "x=marked-baggage",
       ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
       ...(body && !isForm ? { "Content-Type": "application/json" } : {}),
+      ...headers,
     },
     ...(body ? { body: isForm ? body : JSON.stringify(body) } : {}),
   });
   const text = await res.text();
   expect(`${method} ${path}: ${res.status} ${text}`).toContain(`: ${status} `);
-  return text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text;
+  return {
+    body: text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text,
+    cookies: res.headers.getSetCookie(),
+  };
 }
 
 const services = (body: string): string[] =>
@@ -154,25 +175,37 @@ function spans(): (Span & { scope: string })[] {
 }
 
 it("says nothing about anyone, whatever they do and whatever goes wrong", async () => {
-  // Signing up: an email address, a name and a code.
+  // Signing up: an email address, a code, a name and a birth date.
   const email = "marked-address@example.com";
+  const BORN = "1981-04-05";
   const start = await send("POST", "/auth/signup/start", 200, { body: { email } });
   const code = ses.lastCode();
-  const signedUp = await send("POST", "/auth/signup/verify", 200, {
+  const { cookies } = await sendAndRead("POST", "/web/auth/signup/confirm", 204, {
+    headers: FROM_PAGE,
+    body: { challengeId: start.challengeId, code },
+  });
+  const [signup = ""] = cookies[0]?.split(";") ?? [];
+  await send("POST", "/web/auth/signup/complete", 201, {
+    headers: { ...FROM_PAGE, Cookie: signup },
     body: {
-      challengeId: start.challengeId,
-      code,
+      ...DETAILS,
+      email,
       firstName: "Markedfirst",
       lastName: "Markedlast",
+      dateOfBirth: BORN,
     },
   });
-  const bearer: string = signedUp.accessToken;
+  const signin = await send("POST", "/auth/signin/start", 200, { body: { email } });
+  const signedIn = await send("POST", "/auth/signin/verify", 200, {
+    body: { challengeId: signin.challengeId, code: ses.lastCode() },
+  });
+  const bearer: string = signedIn.accessToken;
   const { id: userId } = await owner.user.findUniqueOrThrow({ where: { email } });
 
   // Health records: words, and an ID in a path.
   const medicine = await send("POST", "/health/medications", 201, {
     bearer,
-    body: { name: "Markedicine", doseText: "77 markedmg" },
+    body: { name: "Markedicine", doseText: "77 markedmg", status: "active" },
   });
   await send("PATCH", `/health/medications/${medicine.id}`, 200, {
     bearer,
@@ -196,17 +229,9 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
     { timeout: 30_000, interval: 200 },
   );
 
-  // An invite, whose link works for anyone who has it, and an alert in the sender's name.
-  const invite = await send("POST", "/family/invites", 201, {
-    bearer,
-    body: { proposedRelationship: "cousin" },
-  });
+  // A family alert, in the sender's name.
   const relative = await createUser(db, "marked-relative@example.com");
-  await send("GET", `/family/invites/by-token/${invite.token}`, 200);
-  await send("POST", `/family/invites/by-token/${invite.token}/accept`, 201, {
-    bearer: relative.bearer,
-    body: {},
-  });
+  await shareFamily(owner, userId, relative.userId);
   const alert = await send("POST", "/family/alerts", 201, {
     bearer,
     body: {
@@ -234,7 +259,10 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   await owner.$executeRawUnsafe(
     `CREATE TRIGGER refuse BEFORE INSERT ON "Condition" FOR EACH ROW EXECUTE FUNCTION refuse()`,
   );
-  await send("POST", "/health/conditions", 500, { bearer, body: { name: "Markeditis" } });
+  await send("POST", "/health/conditions", 500, {
+    bearer,
+    body: { name: "Markeditis", status: "active" },
+  });
 
   // All of it has arrived. Metrics come each minute, and when a server stops.
   await Promise.all(children.map(stop));
@@ -248,14 +276,14 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   const about = [
     /marked/i,
     code,
-    signedUp.accessToken,
-    signedUp.refreshToken,
+    BORN,
+    signup.split("=")[1] ?? "",
+    signedIn.accessToken,
+    signedIn.refreshToken,
     start.challengeId,
     userId,
     medicine.id,
     document.id,
-    invite.id,
-    invite.token,
     relative.userId,
     relative.bearer,
     alert.id,
@@ -276,9 +304,9 @@ it("says nothing about anyone, whatever they do and whatever goes wrong", async 
   const names = all.map((span) => span.name);
   expect(names).toEqual(
     expect.arrayContaining([
-      "POST /auth/signup/verify",
+      "POST /web/auth/signup/complete",
       "PATCH /health/medications/:id",
-      "GET /family/invites/by-token/:token",
+      "POST /family/alerts",
       "MedicationsController.update",
       "SESv2.SendEmail",
     ]),

@@ -1,12 +1,21 @@
+import { AnswerKey } from "@familia/domain";
 import { describe, expect, it } from "vitest";
 
 import {
   fromFhirAllergy,
+  fromFhirCheckIn,
   fromFhirCondition,
   fromFhirEncounter,
+  fromFhirFamilyHistory,
+  fromFhirHealthAnswer,
   fromFhirImmunization,
+  fromFhirMeasurement,
+  fromFhirLabReport,
+  fromFhirLabResult,
   fromFhirMedication,
   fromFhirPatient,
+  isLabObservation,
+  isNoKnownAllergy,
   toBundle,
 } from "../src/index.js";
 
@@ -15,6 +24,7 @@ import { sampleBundle } from "./sample-bundles.js";
 import { expectValidR4 } from "./schema.js";
 
 import type { BundleInput, MappingLoss } from "../src/index.js";
+import type { AllergyIntolerance, Observation, QuestionnaireResponse } from "fhir/r4";
 
 const input: BundleInput = {
   patientId: fx.PATIENT_ID,
@@ -26,6 +36,13 @@ const input: BundleInput = {
   immunizations: [fx.immunization],
   encounters: [fx.encounter],
   checkIns: [fx.checkIn],
+  measurements: [fx.weightOfDay],
+  healthProfile: {
+    profileId: fx.PATIENT_ID,
+    answers: { smoking: { state: "answered", value: { status: "never" }, at: fx.ANSWERED_AT } },
+    familyHistory: [fx.relativeIllness],
+  },
+  labResults: [fx.labResult],
   timestamp: "2026-02-03T04:05:06.789Z",
 };
 
@@ -50,12 +67,17 @@ describe("toBundle", () => {
       "Immunization",
       "Encounter",
       "QuestionnaireResponse",
+      "Observation",
+      "Observation",
+      "FamilyMemberHistory",
+      "Observation",
+      "DiagnosticReport",
     ]);
   });
 
   it("has unique fullUrls, and references that resolve inside the bundle", () => {
     const urls = bundle.entry?.map((e) => e.fullUrl) ?? [];
-    expect(new Set(urls).size).toBe(7);
+    expect(new Set(urls).size).toBe(12);
     for (const entry of bundle.entry ?? []) {
       const contained = (entry.resource as { contained?: Array<{ id: string }> }).contained ?? [];
       const known = [...urls, ...contained.map((r) => `#${r.id}`)];
@@ -89,32 +111,44 @@ describe("toBundle", () => {
 });
 
 describe("the bundles for the HL7 validator", () => {
-  it.each(["us", "international"] as const)(
-    "%s has every type of record",
-    (region) => {
-      const bundle = sampleBundle(region);
-      expectValidR4(bundle);
-      expect(new Set(bundle.entry?.map((e) => e.resource?.resourceType))).toEqual(
-        new Set([
-          "Patient",
-          "Condition",
-          "MedicationStatement",
-          "AllergyIntolerance",
-          "Immunization",
-          "Encounter",
-          "QuestionnaireResponse",
-        ]),
-      );
-      expect(JSON.stringify(bundle).includes("/us/core/")).toBe(region === "us");
-    },
-    60_000,
-  ); // The JSON schema is slow on a bundle this large.
+  it.each(["us", "international"] as const)("%s has every type of record", (region) => {
+    const bundle = sampleBundle(region);
+    expectValidR4(bundle);
+    expect(new Set(bundle.entry?.map((e) => e.resource?.resourceType))).toEqual(
+      new Set([
+        "Patient",
+        "Condition",
+        "MedicationStatement",
+        "AllergyIntolerance",
+        "Immunization",
+        "Encounter",
+        "QuestionnaireResponse",
+        "Observation",
+        "FamilyMemberHistory",
+        "DiagnosticReport",
+      ]),
+    );
+    expect(JSON.stringify(bundle).includes("/us/core/")).toBe(region === "us");
+  });
 
   it.each(["us", "international"] as const)("%s imports without a review", (region) => {
     const readers = {
       Condition: fromFhirCondition,
       MedicationStatement: fromFhirMedication,
-      AllergyIntolerance: fromFhirAllergy,
+      AllergyIntolerance: (r: AllergyIntolerance) =>
+        isNoKnownAllergy(r) ? fromFhirHealthAnswer(r) : fromFhirAllergy(r),
+      // A weight can be either. A height and smoking are only ever answers.
+      Observation: (r: Observation) => {
+        if (isLabObservation(r)) return fromFhirLabResult(r);
+        const measured = fromFhirMeasurement(r);
+        return measured.reading ? measured : fromFhirHealthAnswer(r);
+      },
+      DiagnosticReport: fromFhirLabReport,
+      QuestionnaireResponse: (r: QuestionnaireResponse) =>
+        AnswerKey.safeParse(r.item?.[0]?.linkId).success
+          ? fromFhirHealthAnswer(r)
+          : fromFhirCheckIn(r),
+      FamilyMemberHistory: fromFhirFamilyHistory,
       Immunization: fromFhirImmunization,
       Encounter: fromFhirEncounter,
       Patient: fromFhirPatient,

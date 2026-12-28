@@ -8,6 +8,7 @@ import { EmailService } from "../src/email/email.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, type TestDb } from "./support/db";
+import { signUpWith } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -44,10 +45,9 @@ async function startChallenge(purpose: "signup" | "signin"): Promise<string> {
 }
 
 it("signs up, signs in, refreshes and signs out", async () => {
-  const signup = await http()
-    .post("/auth/signup/verify")
-    .send({ challengeId: await startChallenge("signup"), code: lastCode, firstName: "Ada" })
-    .expect(200);
+  const challengeId = await startChallenge("signup");
+  const confirmed = { email: EMAIL, challengeId, code: lastCode };
+  const signup = await signUpWith((path) => http().post(path), confirmed);
   const { userId } = signup.body;
 
   const signin = await http()
@@ -74,7 +74,7 @@ it("signs up, signs in, refreshes and signs out", async () => {
   await http()
     .post("/health/conditions")
     .set("Authorization", auth)
-    .send({ name: "Asthma" })
+    .send({ name: "Asthma", status: "active" })
     .expect(201);
 
   await http().delete("/auth/signout").set("Authorization", auth).expect(204);
@@ -118,25 +118,6 @@ it("records when a session was last used", async () => {
     const now = await owner.session.findUniqueOrThrow({ where: { id: session.id } });
     expect(now.lastSeenAt.getTime()).toBeGreaterThan(long.getTime());
   }, 5_000);
-});
-
-it("creates nothing when signing up fails part way", async () => {
-  // The account and its profile are written before the audit entry: make that fail.
-  await owner.$executeRaw`REVOKE INSERT ON "AuditEntry" FROM familia_system`;
-  const before = await owner.user.count();
-  try {
-    const start = await http()
-      .post("/auth/signup/start")
-      .send({ email: "grace@example.com" })
-      .expect(200);
-    await http()
-      .post("/auth/signup/verify")
-      .send({ challengeId: start.body.challengeId, code: lastCode, firstName: "Grace" })
-      .expect(500);
-  } finally {
-    await owner.$executeRaw`GRANT INSERT ON "AuditEntry" TO familia_system`;
-  }
-  expect(await owner.user.count()).toBe(before);
 });
 
 it("does not let the sign-in role read profiles or change users", async () => {

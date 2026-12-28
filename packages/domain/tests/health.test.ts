@@ -4,11 +4,14 @@ import {
   Allergy,
   Condition,
   Immunization,
+  Medication,
   PartialDate,
   RECORD_LAYER,
+  SensitivityTier,
   isCurrent,
   isDenied,
   isPartialDateValue,
+  isSensitive,
   recordMarks,
 } from "../src/index.js";
 
@@ -87,10 +90,17 @@ describe("record defaults", () => {
 });
 
 describe("RECORD_LAYER", () => {
-  it("puts only check-ins and wearable samples in the daily journal", () => {
+  it("puts only check-ins, wearable samples and dose marks in the daily journal", () => {
     const journal = Object.entries(RECORD_LAYER).filter(([, layer]) => layer === "daily_journal");
-    expect(journal.map(([model]) => model)).toEqual(["CheckIn", "WearableSample"]);
+    expect(journal.map(([model]) => model)).toEqual(["CheckIn", "WearableSample", "DoseMark"]);
   });
+});
+
+it("counts everything as sensitive that is not marked as standard", () => {
+  expect(SensitivityTier.options.filter((sensitivity) => isSensitive({ sensitivity }))).toEqual([
+    "sensitive",
+    "highly_sensitive",
+  ]);
 });
 
 it("treats only a refuted or withdrawn record as denied", () => {
@@ -99,9 +109,12 @@ it("treats only a refuted or withdrawn record as denied", () => {
   expect(denied).toEqual(["refuted", "entered_in_error"]);
 });
 
-it("lists as current what is active or does not say, unless denied", () => {
-  const { options } = Condition.shape.status;
-  expect(options.filter((status) => isCurrent({ status }))).toEqual(["active", "unknown"]);
+it("counts as current what is not over, also if it is paused or does not say", () => {
+  const ofConditions = Condition.shape.status.options.filter((status) => isCurrent({ status }));
+  expect(ofConditions).toEqual(["active", "in_remission", "unknown"]);
+  const ofMedicines = Medication.shape.status.options.filter((status) => isCurrent({ status }));
+  expect(ofMedicines).toEqual(["active", "paused", "unknown"]);
+  expect(isCurrent({ status: "in_remission", verificationStatus: "entered_in_error" })).toBe(false);
   expect(isCurrent({ status: "active", verificationStatus: "refuted" })).toBe(false);
   expect(isCurrent({ status: "active", verificationStatus: "unconfirmed" })).toBe(true);
 });
@@ -118,6 +131,7 @@ it.each([
   ["fhir_import", "unknown", undefined, ["statusNotStated"]],
   ["ocr_extracted_pending", "active", "unconfirmed", ["notChecked"]],
   ["ocr_extracted_pending", "active", undefined, ["notChecked"]],
+  ["fhir_import_pending", "active", "confirmed", ["notChecked"]],
   ["ocr_extracted_reviewed", "active", undefined, []],
 ] as const)("marks a record from %s, %s and %s", (source, status, verificationStatus, marks) => {
   expect(recordMarks({ source, status, verificationStatus })).toEqual(marks);

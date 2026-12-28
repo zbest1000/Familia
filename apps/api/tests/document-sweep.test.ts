@@ -26,7 +26,15 @@ import type { INestApplication } from "@nestjs/common";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const NOTHING = { requeued: 0, gaveUp: 0, failed: 0, filesDeleted: 0, filesLeft: 0 };
+const NOTHING = {
+  codesDeleted: 0,
+  namesDeleted: 0,
+  requeued: 0,
+  gaveUp: 0,
+  failed: 0,
+  filesDeleted: 0,
+  filesLeft: 0,
+};
 
 let db: TestDb;
 let app: INestApplication;
@@ -72,11 +80,11 @@ afterAll(async () => {
 const ago = (ms: number) => new Date(Date.now() - ms);
 let requests = 0;
 
-const upload = () =>
+const upload = (me = user) =>
   request(app.getHttpServer())
     .post("/vault/documents")
     .set("X-Forwarded-For", `10.2.0.${++requests}`)
-    .set("Authorization", `Bearer ${user.bearer}`)
+    .set("Authorization", `Bearer ${me.bearer}`)
     .field("kind", "lab_report")
     .attach("file", Buffer.from("synthetic file"), {
       filename: "note.txt",
@@ -262,8 +270,68 @@ describe("a document that waits to be read", () => {
     for (const id of others) expect(await getJob(`ocr-${id}`)).toBeDefined();
     expect(warn).not.toHaveBeenCalled();
     expect(log.mock.calls).toEqual([
-      ["requeued=2 gave_up=0 failed=2 files_deleted=0 files_left=0"],
+      [
+        "codes_deleted=0 names_deleted=0 requeued=2 gave_up=0 failed=2 files_deleted=0 files_left=0",
+      ],
     ]);
+  });
+
+  describe("of someone whose account is not ready", () => {
+    const withdraw = () =>
+      owner.consentRecord.updateMany({
+        where: { userId: user.userId, kind: "health_data" },
+        data: { withdrawnAt: new Date() },
+      });
+    const agreeAgain = () =>
+      owner.consentRecord.updateMany({
+        where: { userId: user.userId },
+        data: { withdrawnAt: null },
+      });
+    afterEach(agreeAgain);
+
+    it("is left alone however long it takes, and has its turn once it is ready", async () => {
+      const [lost, lastTurn, oldJob] = [
+        await withoutJob(HOUR),
+        await withoutJob(48 * HOUR, { requeueCount: 4, requeuedAt: ago(47 * HOUR) }),
+        await withoutJob(48 * HOUR, { requeueCount: 5, requeuedAt: ago(47 * HOUR) }),
+      ];
+      await addJob(oldJob, 47 * HOUR);
+      const before = await owner.vaultDocument.findMany({ orderBy: { id: "asc" } });
+      await withdraw();
+      expect(await sweep.run()).toEqual(NOTHING);
+      expect(await sweep.run()).toEqual(NOTHING);
+      expect(await owner.vaultDocument.findMany({ orderBy: { id: "asc" } })).toEqual(before);
+      expect(await queue.getJob(`ocr-${lost}`)).toBeUndefined();
+
+      await (await queue.getJob(`ocr-${oldJob}`))?.remove();
+      await owner.vaultDocument.delete({ where: { id: oldJob } });
+      await agreeAgain();
+      expect(await sweep.run()).toEqual({ ...NOTHING, requeued: 2 });
+      expect(await queue.getJob(`ocr-${lastTurn}`)).toBeDefined();
+    });
+
+    it("is not given up if they withdraw while the sweep looks at it", async () => {
+      const id = await withoutJob(48 * HOUR);
+      await addJob(id, 25 * HOUR);
+      const getJob = queue.getJob.bind(queue);
+      vi.spyOn(queue, "getJob").mockImplementationOnce(async (jobId) => {
+        await withdraw();
+        return getJob(jobId);
+      });
+      expect(await sweep.run()).toEqual(NOTHING);
+      expect((await documentOf(id)).extractionState).toBe("ocr_pending");
+    });
+
+    it("does not take the turns of others", async () => {
+      const other = await createUser(db, `${randomUUID()}@example.com`);
+      const { id: _id, ...document } = await documentOf(await withoutJob(HOUR));
+      await owner.vaultDocument.createMany({ data: Array.from({ length: 150 }, () => document) });
+      const { userId, profileId } = other;
+      const id = await withoutJob(HOUR, { userId, profileId });
+      await withdraw();
+      expect(await sweep.run()).toEqual({ ...NOTHING, requeued: 1 });
+      expect(await queue.getJob(`ocr-${id}`)).toBeDefined();
+    });
   });
 
   it("loses no turn while Redis is down, and is not given up for that", async () => {
@@ -323,7 +391,9 @@ describe("a stored file", () => {
     expect(await owner.pendingUpload.count()).toBe(0);
     // Counts only
     expect(log.mock.calls).toEqual([
-      ["requeued=0 gave_up=0 failed=0 files_deleted=1 files_left=0"],
+      [
+        "codes_deleted=0 names_deleted=0 requeued=0 gave_up=0 failed=0 files_deleted=1 files_left=0",
+      ],
     ]);
   });
 
@@ -348,6 +418,17 @@ describe("a stored file", () => {
     await app.get(StorageService).put("users/x/documents/y", Buffer.from("x"), "text/plain");
     expect(await sweep.run()).toEqual(NOTHING);
     expect((await files()).sort()).toEqual([id, "y"].sort());
+  });
+
+  it("is deleted soon after its owner's account", async () => {
+    const email = "deleted@example.com";
+    const other = await createUser(db, email);
+    await upload(other).expect(201);
+    const { id } = (await upload().expect(201)).body;
+    await owner.$queryRaw`SELECT app.delete_account(${other.userId}, ${email})`;
+    expect(await sweep.run()).toEqual({ ...NOTHING, filesDeleted: 1 });
+    expect(await files()).toEqual([id]);
+    expect(await owner.pendingUpload.count()).toBe(0);
   });
 
   it("never gets a document once it is about to be deleted", async () => {

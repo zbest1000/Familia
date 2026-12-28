@@ -10,7 +10,7 @@ import { defineConfig } from "@playwright/test";
 // They need Postgres and Redis (MIGRATION_DATABASE_URL and REDIS_URL, as the API
 // tests do). They make their own database and remove it.
 
-// Ten in a row. Set E2E_FIRST_PORT if another copy of these tests is running.
+// Nine in a row, and then one for each worker. Set E2E_FIRST_PORT if another copy of these tests is running.
 const FIRST_PORT = Number(process.env.E2E_FIRST_PORT ?? 3111);
 
 /** Fixed, because the web app's address is part of the API's settings. */
@@ -20,13 +20,13 @@ export const PORTS = {
   api: FIRST_PORT + 2,
   control: FIRST_PORT + 3,
   otherApi: FIRST_PORT + 4,
-  /** For tests that start a web server themselves. */
-  ownWeb: FIRST_PORT + 5,
-  noFamilyWeb: FIRST_PORT + 6,
-  noFamilyApi: FIRST_PORT + 7,
-  noFamilyControl: FIRST_PORT + 8,
+  noFamilyWeb: FIRST_PORT + 5,
+  noFamilyApi: FIRST_PORT + 6,
+  noFamilyControl: FIRST_PORT + 7,
   /** Another site, for the tests that must not reach one. */
-  elsewhere: FIRST_PORT + 9,
+  elsewhere: FIRST_PORT + 8,
+  /** For tests that start a web server themselves. Workers run them at the same time. */
+  ownWeb: FIRST_PORT + 9 + Number(process.env.TEST_PARALLEL_INDEX ?? 0),
 };
 export const WEB = `http://localhost:${PORTS.web}`;
 /** The same build, with no proxy in front and another API behind it. */
@@ -54,6 +54,8 @@ const apiServer = (port: number, controlPort: number, origin: string, env = {}) 
     WEB_ORIGINS: origin,
     WEB_PROXY_SECRET: proxySecret,
     LOG_LEVEL: "warn",
+    // As the website, for what only a test version shows.
+    TESTERS_ONLY: "1",
     ...env,
   },
 });
@@ -61,7 +63,14 @@ const apiServer = (port: number, controlPort: number, origin: string, env = {}) 
 const webServer = (port: number, api: string, env: Record<string, string>) => ({
   command: START_WEB,
   url: `http://localhost:${port}`,
-  env: { PORT: String(port), API_INTERNAL_URL: api, WEB_PROXY_SECRET: proxySecret, ...env },
+  env: {
+    PORT: String(port),
+    API_INTERNAL_URL: api,
+    WEB_PROXY_SECRET: proxySecret,
+    SUPPORT_EMAIL: "support@example.com",
+    TESTERS_ONLY: "1",
+    ...env,
+  },
 });
 
 export default defineConfig({
@@ -74,7 +83,10 @@ export default defineConfig({
   // TRUSTED_PROXY_HOPS is 1 as behind an Ingress. See `test` in e2e/people.ts.
   webServer: [
     apiServer(PORTS.api, PORTS.control, WEB),
-    apiServer(PORTS.noFamilyApi, PORTS.noFamilyControl, NO_FAMILY_WEB, { FAMILY_ENABLED: "0" }),
+    apiServer(PORTS.noFamilyApi, PORTS.noFamilyControl, NO_FAMILY_WEB, {
+      FAMILY_ENABLED: "0",
+      CONNECT_SYSTEMS: "",
+    }),
     webServer(PORTS.web, `http://localhost:${PORTS.api}`, { TRUSTED_PROXY_HOPS: "1" }),
     webServer(PORTS.otherWeb, `http://localhost:${PORTS.otherApi}/base/`, {
       TRUSTED_PROXY_HOPS: "0",

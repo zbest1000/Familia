@@ -2,7 +2,8 @@ import { expect, type Page } from "@playwright/test";
 
 import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
 
-import { askForCode, control, enterCode, fromPage, signIn, signUp, test } from "./people";
+import { tap } from "./check-in";
+import { askForCode, control, enterCode, fromPage, signIn, signUpOnPages, test } from "./people";
 
 const EMAIL = "ada@example.com";
 
@@ -36,7 +37,7 @@ test("stays signed in after the page is closed, with nothing in browser storage"
     bodies.push(await response.text());
     await route.fulfill({ response });
   });
-  await signUp(page, EMAIL);
+  await signUpOnPages(page, EMAIL);
 
   // The second one only names the browser, to notice a new one.
   const cookies = await context.cookies();
@@ -45,8 +46,9 @@ test("stays signed in after the page is closed, with nothing in browser storage"
     expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
   }
   expect(await page.evaluate(() => document.cookie)).toBe("");
-  expect(bodies).toHaveLength(1);
-  expect(Object.keys(JSON.parse(bodies[0] ?? ""))).toEqual(["userId"]);
+  // What the pages get to know: that the code was right, whose sign-up it is, and who they are.
+  const fields = bodies.map((body) => (body ? Object.keys(JSON.parse(body) as object).join() : ""));
+  expect([...new Set(fields)]).toEqual(["", "email", "userId"]);
   expect(await stored(page)).toEqual([]);
 
   await page.close();
@@ -72,7 +74,7 @@ test("stays signed in after the whole browser is closed", async ({ page, context
 });
 
 test("tells other sites nothing about the page someone came from", async ({ page }) => {
-  const res = await page.goto("/signin?next=/health");
+  const res = await page.goto("/signin?next=/records/medications");
   // "no-referrer" would hide our own address from ourselves too: with it, some
   // browsers send "Origin: null", which the API refuses.
   expect(res?.headers()["referrer-policy"]).toBe("same-origin");
@@ -108,7 +110,7 @@ test("the browser talks only to this site, and never sees the API's address", as
   });
   await signIn(page, EMAIL);
   await expect(page.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
-  await page.goto("/health");
+  await page.goto("/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   expect([...hosts]).toEqual([WEB]);
   const code = (await Promise.all(scripts)).join("\n");
@@ -128,7 +130,8 @@ test("returns to sign-in once when the session is ended from another browser", a
   const other = await browser.newPage();
   await signIn(other, EMAIL);
   await expect(other.getByRole("heading", { name: "Hello, Ada" })).toBeVisible();
-  await other.getByRole("link", { name: "Signed-in devices" }).click();
+  await other.getByRole("link", { name: "Me", exact: true }).click();
+  await other.getByRole("link", { name: /^Devices/ }).click();
   await expect(other.getByText("This device")).toHaveCount(1);
   // Every other session, so whichever one the first browser has.
   const others = other.getByRole("listitem").filter({ hasNotText: "This device" });
@@ -139,16 +142,16 @@ test("returns to sign-in once when the session is ended from another browser", a
   await expect(other.getByRole("status")).toHaveText(/ is signed out\.$/);
 
   const addresses = watchAddresses(page);
-  await page.getByRole("link", { name: "Health" }).click();
+  await page.getByRole("link", { name: /^Medications/ }).click();
   await expect(page.getByText("You've been signed out.")).toBeVisible();
   // Time for a loop to show itself.
   await page.waitForTimeout(1_000);
-  expect(addresses).toEqual(["/health", "/signin"]);
+  expect(addresses).toEqual(["/records/medications", "/signin"]);
   expect(await cookieNames(page)).toEqual(["__Host-device"]);
 
   // And afterwards to the page they wanted.
   await enterCode(page, await askForCode(page, EMAIL));
-  await expect(page).toHaveURL(`${WEB}/health`);
+  await expect(page).toHaveURL(`${WEB}/records/medications`);
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   await other.close();
 });
@@ -184,7 +187,7 @@ test("an open page returns to sign-in at the next action, without a reload", asy
   await other.close();
 
   const addresses = watchAddresses(page);
-  await page.getByLabel("Pain").selectOption("0");
+  await tap(page, "Pain", 0);
   await page.getByRole("button", { name: "Save check-in" }).click();
   await expect(page.getByText("You've been signed out.")).toBeVisible();
   await page.waitForTimeout(500);
@@ -193,8 +196,8 @@ test("an open page returns to sign-in at the next action, without a reload", asy
 });
 
 test("a visitor who was not signed in is not told that they were", async ({ page }) => {
-  await page.goto("/health");
-  await expect(page).toHaveURL(`${WEB}/signin?next=%2Fhealth`);
+  await page.goto("/records/medications");
+  await expect(page).toHaveURL(`${WEB}/signin?next=%2Frecords%2Fmedications`);
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByText("You've been signed out.")).toHaveCount(0);
 });

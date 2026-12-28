@@ -5,8 +5,8 @@ import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, WEB } from "../playwright.config";
 
-import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
-import { signUp, startSetup, test, turnOn } from "./people";
+import { SIGNED_IN, SIGNED_IN_FAMILY, withoutBanner } from "./pages";
+import { confirmEmail, signUp, startSetup, test, turnOn } from "./people";
 
 // Playwright turns this cache off, and the smaller browser that it uses by default
 // does not have it.
@@ -55,7 +55,9 @@ async function goBack(page: Page, path: string): Promise<Seen> {
 }
 
 async function signOutAtHome(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Home" }).click();
+  // Not with the link: that stays in the same page, and signing out then leaves nothing of it
+  // for the browser to keep.
+  await page.goto("/home");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/signin/);
 }
@@ -86,6 +88,38 @@ test("new recovery codes do not come back either", async ({ page }) => {
   for (const code of codes) expect(text).not.toContain(code);
 });
 
+test("nor after going Home with the link, which stays in the same page", async ({ page }) => {
+  const email = "back-link@example.com";
+  await keepPages(page);
+  await signUp(page, email);
+  const { secret, recoveryCodes } = await startSetup(page, email);
+  await watch(page);
+  // The browser may load the page again instead, so that one says what it shows too.
+  await page.addInitScript((prefix) => {
+    window.addEventListener("pageshow", (e) => {
+      const seen = { fromCache: e.persisted, text: document.body.innerText };
+      console.info(prefix + JSON.stringify(seen));
+    });
+  }, SEEN);
+  const nextSeen = () => page.waitForEvent("console", (message) => message.text().startsWith(SEEN));
+  await page.getByRole("link", { name: "Home" }).click();
+  // The sign-in page is a new one and speaks too. Going back before that would take its words
+  // for those of the page behind it.
+  const signedOut = nextSeen();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  expect((await signedOut).text()).toContain("Welcome back");
+  const said = nextSeen();
+  await page.evaluate(() => setTimeout(() => history.back()));
+  const { text } = JSON.parse((await said).text().slice(SEEN.length)) as Seen;
+  expect(withoutBanner(text)).toBe("Loading…");
+  await expect(page).toHaveURL(/\/signin\?next=/);
+  const after = await page.locator("body").innerText();
+  for (const hidden of [secret.slice(0, 4), ...recoveryCodes]) {
+    expect(text + after).not.toContain(hidden);
+  }
+});
+
 for (const [name, site, pages] of [
   ["off", NO_FAMILY_WEB, SIGNED_IN],
   ["on", WEB, [...SIGNED_IN, ...SIGNED_IN_FAMILY]],
@@ -111,7 +145,7 @@ for (const [name, site, pages] of [
         // As if it was signed out from another device.
         await page.context().clearCookies();
         const { text } = await goBack(page, path);
-        expect(text.trim(), path).toBe("Loading…");
+        expect(withoutBanner(text), path).toBe("Loading…");
         await expect(page).toHaveURL(/\/signin/);
       }
     });
@@ -121,24 +155,24 @@ for (const [name, site, pages] of [
 test("someone who is still signed in finds the page again", async ({ page }) => {
   await keepPages(page);
   await signUp(page, "back-in@example.com");
-  await page.goto("/health");
+  await page.goto("/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   await watch(page);
   await page.goto("/signin");
-  await goBack(page, "/health");
+  await goBack(page, "/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
-  await expect(page).toHaveURL(/\/health/);
+  await expect(page).toHaveURL(/\/records\/medications/);
 });
 
 test("going back without a connection offers to try again", async ({ page }) => {
   await keepPages(page);
   await signUp(page, "back-offline@example.com");
-  await page.goto("/health");
+  await page.goto("/records/medications");
   await expect(page.getByRole("heading", { name: /^Medications/ })).toBeVisible();
   await watch(page);
   await page.goto("/signin");
   await page.context().setOffline(true);
-  await goBack(page, "/health");
+  await goBack(page, "/records/medications");
   const again = page.getByRole("button", { name: "Try again" });
   await expect(again).toBeVisible({ timeout: 15_000 });
   await again.focus();
@@ -153,9 +187,16 @@ test("going back without a connection offers to try again", async ({ page }) => 
 test("what someone typed to sign up does not come back", async ({ page }) => {
   await keepPages(page);
   await page.goto("/signup");
-  await page.getByLabel("First name").fill("Ada");
+  await page.getByLabel("Email").fill("half-typed@example.com");
   await watch(page);
   await page.goto("/signin");
   await goBack(page, "/signup");
+  await expect(page.getByLabel("Email")).toHaveValue("");
+
+  await confirmEmail(page, "back-details@example.com");
+  await page.getByLabel("First name").fill("Ada");
+  await watch(page);
+  await page.goto("/signin");
+  await goBack(page, "/signup/details");
   await expect(page.getByLabel("First name")).toHaveValue("");
 });

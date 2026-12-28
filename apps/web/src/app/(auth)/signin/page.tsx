@@ -9,6 +9,7 @@ import { Suspense, useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
 import { whyNotSent, whyRefused, workedAnyway } from "@/lib/emailed-code";
+import { NewPageLink } from "@/lib/new-page-link";
 import { useRefocus } from "@/lib/refocus";
 import { safeNext } from "@/lib/safe-next";
 import { EmptiedForm, goOnSignedIn } from "@/lib/session";
@@ -78,7 +79,7 @@ function SignInForm() {
       goOnSignedIn(next);
     } catch (err) {
       if (await workedAnyway(err, email)) return goOnSignedIn(next);
-      setError(whyRefused(err));
+      setError(await whyRefused(err));
     } finally {
       setBusy(false);
       refocus();
@@ -148,12 +149,12 @@ function SignInForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-sm"
             />
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              className="mt-2 rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-ink-800"
             >
               {busy ? "Sending…" : "Send code"}
             </button>
@@ -180,12 +181,12 @@ function SignInForm() {
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-center text-lg tracking-wide"
             />
             <button
               type="submit"
               disabled={busy || !codeComplete}
-              className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              className="mt-2 rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-ink-800"
             >
               {busy ? "Verifying…" : "Verify and sign in"}
             </button>
@@ -219,9 +220,9 @@ function SignInForm() {
 
       <Text emphasis="tertiary" className="mt-6 text-center text-xs">
         New here?{" "}
-        <a className="underline" href={`/signup?next=${encodeURIComponent(next)}`}>
+        <NewPageLink className="underline" href={`/signup?next=${encodeURIComponent(next)}`}>
           Create an account
-        </a>
+        </NewPageLink>
         .
       </Text>
     </main>

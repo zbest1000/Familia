@@ -7,12 +7,16 @@ import {
   CheckIn,
   Condition,
   Encounter,
+  FamilyCondition,
   Immunization,
+  LabResult,
   Medication,
+  NoValue,
+  Relative,
   VisitTimePrecision,
 } from "@familia/domain";
 
-import { toBundle } from "../src/index.js";
+import { toBundle, toFhirHealthAnswers } from "../src/index.js";
 
 import * as fx from "./fixtures.js";
 
@@ -41,7 +45,7 @@ export function sampleBundle(region: Region): Bundle {
     ),
   ];
 
-  return toBundle({
+  const bundle = toBundle({
     patientId: fx.PATIENT_ID,
     region,
     patient: fx.patient,
@@ -67,13 +71,26 @@ export function sampleBundle(region: Region): Bundle {
       status: Allergy.shape.status.removeDefault().options.filter((s) => s !== "unknown"),
       verificationStatus: Allergy.shape.verificationStatus.removeDefault().options,
       allergyType: Allergy.shape.allergyType.options,
-      severity: Allergy.shape.severity.options,
+      severity: [...Allergy.shape.severity.unwrap().options, null],
       firstObserved: PARTIAL_DATES,
     }),
     immunizations: vary(fx.immunization, {
       status: Immunization.shape.status.removeDefault().options.filter((s) => s !== "unknown"),
       administeredAt: PARTIAL_DATES,
     }),
+    labResults: [
+      ...vary(fx.labResult, {
+        status: LabResult.shape.status.options,
+        takenOn: PARTIAL_DATES,
+        source: ["fhir_import"],
+        sensitivity: ["sensitive", "highly_sensitive"],
+      }),
+      // A number, less than a number, words with and without a unit, and nothing.
+      ...["6.7", "<0.5", "1:80", "Negative", null].flatMap((value) => [
+        withId({ ...fx.labResult, value }),
+        withId({ ...fx.labResult, value, unit: null, unitCode: null, panel: null }),
+      ]),
+    ],
     encounters: [
       ...vary(fx.encounter, {
         type: Encounter.shape.type.options,
@@ -90,6 +107,24 @@ export function sampleBundle(region: Region): Bundle {
         }),
       ),
     ],
+    measurements: fx.MEASUREMENTS.map(withId),
     checkIns: vary(fx.checkIn, { cadence: [...CheckIn.shape.cadence.unwrap().options, null] }),
+    healthProfile: {
+      profileId: fx.PATIENT_ID,
+      answers: {},
+      familyHistory: vary(fx.relativeIllness, {
+        relative: Relative.options,
+        condition: FamilyCondition.options,
+        ageAtDiagnosis: [...NoValue.options, null],
+      }),
+    },
   });
+  // A person has one answer to a question. Here each has all of them, with an ID for each.
+  const answers = fx.EVERY_ANSWER.flatMap((a) =>
+    toFhirHealthAnswers(a, { patientId: fx.PATIENT_ID, region }),
+  ).map(withId);
+  bundle.entry?.push(
+    ...answers.map((resource) => ({ fullUrl: `urn:uuid:${resource.id}`, resource })),
+  );
+  return bundle;
 }

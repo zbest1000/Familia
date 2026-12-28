@@ -10,16 +10,34 @@ export const endWhenBack = (end: Date | null) =>
   end && !isInFuture(end) ? toStoredDate(null) : undefined;
 
 /** The end date of a record that ends now, if the one it has can't be right. */
-export const endWhenOver = (end: Date | null) =>
-  end && isInFuture(end) ? toStoredDate(today()) : undefined;
+export const endWhenOver = (end: Date | null, start: Date | null) => {
+  if (!end || !isInFuture(end)) return undefined;
+  // It ends before it began, so there is no date that fits.
+  return toStoredDate(start && isInFuture(start) ? null : today());
+};
 
-/** The same for a record that someone removes, which also needs an end date. */
-export const endWhenRemoved = (end: Date | null) =>
-  end && !isInFuture(end) ? toStoredDate(undefined) : toStoredDate(today());
+const HIGHLY = "highly_sensitive";
+
+/**
+ * How sensitive a record is after a change, and that the person chose it. A form knows only
+ * whether it is sensitive. So sending that keeps the "highly sensitive" of a source, and
+ * brings it back if the person had switched it off. See `keepOriginals`.
+ */
+export function sensitivityToSave(
+  sent: "standard" | "sensitive" | undefined,
+  stored: { sensitivity: string; originalValues: Prisma.JsonValue },
+) {
+  if (sent === undefined) return {};
+  const original = (stored.originalValues as Prisma.JsonObject | null)?.sensitivity;
+  const isHighly = stored.sensitivity === HIGHLY || original === HIGHLY;
+  return {
+    sensitivity: sent === "sensitive" && isHighly ? HIGHLY : sent,
+    sensitivityChosen: true,
+  };
+}
 
 /** Leaves out what was not sent, so that it stays as it is. */
-export function stripUndef<T extends Record<string, unknown>>(obj: T): Prisma.JsonObject {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[k] = v;
-  return out as Prisma.JsonObject;
+export function stripUndef<T extends object>(obj: T) {
+  const sent = Object.entries(obj).filter(([, value]) => value !== undefined);
+  return Object.fromEntries(sent) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }

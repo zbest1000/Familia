@@ -97,7 +97,7 @@ test.describe("no page is served, whatever the visitor sends,", () => {
           { [HEADER]: policy, "x-familia-policy": "" },
           { [HEADER]: policy, "x-familia-policy": proof, "x-familia-connection": proof },
         ]) {
-          for (const path of ["/signin", "/", "/accept/x"]) {
+          for (const path of ["/signin", "/", "/accept"]) {
             const answer = await get(path, headers);
             expect(answer?.res.statusCode, path).toBe(500);
             // Next.js' own page for errors, which shows "Something went wrong".

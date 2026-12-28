@@ -1,7 +1,7 @@
-// Singleton FAMILIA SDK client for the mobile app, with secure session
-// storage backed by expo-secure-store (hardware-backed where available).
+// The API client of the phone app, and the session that it uses. The session is kept with
+// expo-secure-store (hardware-backed where available).
 
-import { FamiliaClient, isUnauthorized } from "@familia/sdk";
+import { FamiliaClient, isUnauthorized, type Me } from "@familia/sdk";
 import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -14,11 +14,30 @@ const ACCESS_KEY = "familia.accessToken";
 const REFRESH_KEY = "familia.refreshToken";
 const USER_KEY = "familia.userId";
 const DEVICE_KEY = "familia.deviceId";
+/** There while the tokens of a session that is over may still be kept. */
+const OVER_KEY = "familia.sessionOver";
 
-let cachedAccess: string | null = null;
-let cachedRefresh: string | null = null;
-let cachedUserId: string | null = null;
+/** One sign-in. Renewing changes its tokens, and signing in again makes another one. */
+type Session = {
+  userId: string | null;
+  access: string;
+  refresh: string | null;
+  /** A refresh token works once, so everyone who needs a renewal waits for the same one. */
+  renewing: Promise<Renewal> | null;
+  /** The answer to a renewal was lost, so the API may have a session that we can't end. */
+  renewalLost: boolean;
+  /** Set once signing out has begun. Then only signing out renews, and nothing is stored. */
+  signingOut: Promise<boolean> | null;
+};
+type Renewal = "renewed" | "refused";
+
+let current: Session | null = null;
 let cachedDeviceId: string | null = null;
+
+function startSession(userId: string | null, access: string, refresh: string | null): Session {
+  current = { userId, access, refresh, renewing: null, renewalLost: false, signingOut: null };
+  return current;
+}
 
 let listeners: Array<(token: string | null) => void> = [];
 
@@ -29,25 +48,78 @@ export function onAuthChange(fn: (token: string | null) => void): () => void {
   };
 }
 
+let notReadyListeners: Array<() => void> = [];
+
+/** When the API refused a request because the account is not ready, or not any more. */
+export function onNotReady(fn: () => void): () => void {
+  notReadyListeners.push(fn);
+  return () => {
+    notReadyListeners = notReadyListeners.filter((l) => l !== fn);
+  };
+}
+
 function notify(token: string | null): void {
   for (const l of listeners) l(token);
+}
+
+// ---- What the phone keeps ----
+
+let lastWrite: Promise<void> = Promise.resolve();
+
+/** One after the other, so that a slow write never lands after a newer one. */
+function inTurn(write: () => Promise<void>): Promise<void> {
+  const done = lastWrite.then(write);
+  lastWrite = done.catch(() => undefined);
+  return done;
+}
+
+function store(session: Session): Promise<void> {
+  return inTurn(async () => {
+    if (session !== current || session.signingOut) return;
+    const { access, refresh, userId } = session;
+    await SecureStore.setItemAsync(ACCESS_KEY, access);
+    if (refresh) await SecureStore.setItemAsync(REFRESH_KEY, refresh);
+    if (userId) await SecureStore.setItemAsync(USER_KEY, userId);
+    // Last: until then, the tokens of the session before could still be there.
+    await SecureStore.deleteItemAsync(OVER_KEY);
+  });
+}
+
+/**
+ * Removes each of them, also if another one can't be removed. The next start then tries
+ * again. It knows from `OVER_KEY`, which goes only when nothing is left.
+ */
+function removeStored(): Promise<void> {
+  return inTurn(async () => {
+    await SecureStore.setItemAsync(OVER_KEY, "1").catch(() => undefined);
+    const keys = [ACCESS_KEY, REFRESH_KEY, USER_KEY];
+    const removed = await Promise.allSettled(keys.map((key) => SecureStore.deleteItemAsync(key)));
+    if (removed.some(({ status }) => status === "rejected")) {
+      throw new Error("could not remove all of the session");
+    }
+    await SecureStore.deleteItemAsync(OVER_KEY);
+  });
 }
 
 export async function bootstrapSession(): Promise<{
   accessToken: string | null;
   userId: string | null;
 }> {
+  current = null;
   try {
-    cachedAccess = await SecureStore.getItemAsync(ACCESS_KEY);
-    cachedRefresh = await SecureStore.getItemAsync(REFRESH_KEY);
-    cachedUserId = await SecureStore.getItemAsync(USER_KEY);
+    const access = await SecureStore.getItemAsync(ACCESS_KEY);
+    const refresh = await SecureStore.getItemAsync(REFRESH_KEY);
+    const userId = await SecureStore.getItemAsync(USER_KEY);
+    const isOver = (await SecureStore.getItemAsync(OVER_KEY)) !== null;
+    if (access && !isOver) startSession(userId, access, refresh);
+    // They signed out, and something could not be removed then. Nothing is shown before this.
+    else if (access || refresh || userId || isOver) await removeStored();
   } catch {
-    // It can't be read, for example after the phone was restored from a backup. Signing
-    // in again replaces it.
-    cachedAccess = cachedRefresh = cachedUserId = null;
+    // It can't be read, for example after the phone was restored from a backup, or still not
+    // removed. Signing in again replaces it.
   }
   cachedDeviceId = await deviceId();
-  return { accessToken: cachedAccess, userId: cachedUserId };
+  return { accessToken: getAccessToken(), userId: getUserId() };
 }
 
 /**
@@ -67,68 +139,151 @@ async function deviceId(): Promise<string | null> {
 }
 
 export async function setSession(args: {
-  userId?: string;
+  userId: string;
   accessToken: string;
   refreshToken: string;
 }): Promise<void> {
-  cachedAccess = args.accessToken;
-  cachedRefresh = args.refreshToken;
-  if (args.userId) cachedUserId = args.userId;
-  await SecureStore.setItemAsync(ACCESS_KEY, args.accessToken);
-  await SecureStore.setItemAsync(REFRESH_KEY, args.refreshToken);
-  if (args.userId) await SecureStore.setItemAsync(USER_KEY, args.userId);
+  const session = startSession(args.userId, args.accessToken, args.refreshToken);
+  // If it can't be stored, they are signed in until the app is closed.
+  await store(session).catch(() => undefined);
   notify(args.accessToken);
 }
 
-export async function clearSession(): Promise<void> {
-  cachedAccess = null;
-  cachedRefresh = null;
-  cachedUserId = null;
+/** Only if it is still the one that is used here. Someone else may have signed in. */
+async function endHere(session: Session): Promise<void> {
+  if (session !== current) return;
+  current = null;
+  const removed = removeStored();
+  notify(null);
+  // What can't be removed now is not used at the next start, which removes it. Only if the
+  // phone can't note that either is it used again, unless the API ended the session.
+  await removed.catch(() => undefined);
+}
+
+// ---- Renewing ----
+
+/** For requests about a session itself. They are never renewed or sent again. */
+const clientFor = (session: Session | null) =>
+  new FamiliaClient({
+    baseUrl,
+    getAuthToken: () => session?.access ?? null,
+    getDeviceId: () => cachedDeviceId,
+  });
+
+/** The only way to renew. It fails if the API could not be asked. */
+function renew(session: Session): Promise<Renewal> {
+  session.renewing ??= askToRenew(session).finally(() => {
+    session.renewing = null;
+  });
+  return session.renewing;
+}
+
+async function askToRenew(session: Session): Promise<Renewal> {
+  if (!session.refresh) return "refused";
   try {
-    await SecureStore.deleteItemAsync(ACCESS_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_KEY);
-    await SecureStore.deleteItemAsync(USER_KEY);
-  } finally {
-    notify(null);
+    const tokens = await clientFor(null).refresh(session.refresh);
+    session.access = tokens.accessToken;
+    session.refresh = tokens.refreshToken;
+    session.renewalLost = false;
+  } catch (err) {
+    if (isUnauthorized(err)) return "refused";
+    // Unless the API said no, it may have renewed the session.
+    const status = (err as { response?: { status?: number } }).response?.status ?? 0;
+    if (status < 400 || status >= 500) session.renewalLost = true;
+    throw err;
   }
+  // Not awaited: requests don't have to wait for it. If it fails, only a restart is affected.
+  void store(session).catch(() => undefined);
+  return "renewed";
 }
 
 /**
- * Ends the session at the API too, so that the list of signed-in devices no longer has
- * this phone. An access token works for 15 minutes, so an older one is renewed first.
- * Signs out here in any case. False if the API could not be told, so that the list still
- * has this phone.
+ * Sends a request for the person who is signed in. An access token works for 15 minutes, so
+ * if it is refused, the session is renewed once and the request sent again. If the API
+ * refuses to renew it, the session has ended, and ends here too.
  */
-export async function signOut(): Promise<boolean> {
-  let told = true;
-  try {
-    await api.signout().catch(async (err: unknown) => {
-      if (!isUnauthorized(err) || !cachedRefresh) throw err;
-      cachedAccess = (await api.refresh(cachedRefresh)).accessToken;
-      await api.signout();
-    });
-  } catch (err) {
-    // Refused although it could be renewed: it had ended already.
-    told = isUnauthorized(err) && cachedRefresh !== null;
+async function fetchSignedIn(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const request = new Request(input instanceof URL ? input.href : input, init);
+  const session = current;
+  if (!session) return fetch(request);
+
+  const isOver = () => session !== current || session.signingOut !== null;
+  const used = session.access;
+  request.headers.set("Authorization", `Bearer ${used}`);
+  // A copy, because a body can be sent only once.
+  const response = await fetch(request.clone());
+  if (response.status !== 401 || isOver()) return response;
+
+  if (session.access === used && (await renew(session)) === "refused") {
+    void endHere(session);
+    return response;
   }
-  await clearSession();
+  if (isOver()) return response;
+  request.headers.set("Authorization", `Bearer ${session.access}`);
+  return fetch(request);
+}
+
+/** The person who is signed in, or null if nobody is any more. */
+export async function whoIsSignedIn(): Promise<Me | null> {
+  try {
+    return await api.me();
+  } catch (err) {
+    if (isUnauthorized(err) && (!current || current.signingOut)) return null;
+    throw err;
+  }
+}
+
+// ---- Signing out ----
+
+/**
+ * Ends the session at the API too, so that the list of signed-in devices no longer has
+ * this phone. Signs out here in any case. False if we don't know that the API ended it, so
+ * that the list may still have this phone.
+ */
+export function signOut(): Promise<boolean> {
+  const session = current;
+  if (!session) return Promise.resolve(true);
+  session.signingOut ??= endEverywhere(session);
+  return session.signingOut;
+}
+
+async function endEverywhere(session: Session): Promise<boolean> {
+  const told = await endAtApi(session).catch(() => false);
+  await endHere(session);
   return told;
 }
 
-export function getAccessToken(): string | null {
-  return cachedAccess;
+async function endAtApi(session: Session): Promise<boolean> {
+  const client = clientFor(session);
+  const end = async (): Promise<"ended" | "refused"> => {
+    try {
+      await client.signout();
+      return "ended";
+    } catch (err) {
+      if (isUnauthorized(err)) return "refused";
+      throw err;
+    }
+  };
+  if ((await end()) === "ended") return true;
+  // Too old, or renewed meanwhile. If it can't be renewed either, it had ended already.
+  if ((await renew(session)) === "refused") return session.refresh !== null && !session.renewalLost;
+  await end();
+  return true;
 }
 
-export function getRefreshToken(): string | null {
-  return cachedRefresh;
+export function getAccessToken(): string | null {
+  return current?.access ?? null;
 }
 
 export function getUserId(): string | null {
-  return cachedUserId;
+  return current?.userId ?? null;
 }
 
 export const api = new FamiliaClient({
   baseUrl,
-  getAuthToken: () => cachedAccess,
   getDeviceId: () => cachedDeviceId,
+  fetch: fetchSignedIn,
+  onNotReady: () => {
+    for (const l of notReadyListeners) l();
+  },
 });

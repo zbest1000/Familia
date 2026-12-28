@@ -6,6 +6,8 @@ import { Card, Heading, Text } from "@familia/ui-web";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useDates } from "@/lib/dates";
+import { hasCopyToLeave, LeaveCopy } from "@/lib/emergency/leave-copy";
 import { LoadFailed } from "@/lib/load-failed";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
@@ -17,17 +19,20 @@ function deviceLabel({ kind, browser, system }: SessionSummary): string {
   return system ? t("en", "sessions.deviceOn", { what, system }) : what;
 }
 
-const timesOf = (s: SessionSummary) =>
-  t("en", "sessions.times", {
-    lastUsed: new Date(s.lastSeenAt).toLocaleString(),
-    signedIn: new Date(s.signedInAt).toLocaleString(),
-  });
-
 export default function SessionsPage() {
   const { signOut } = useSession();
+  // Two devices of the same kind can have signed in within a minute.
+  const { second } = useDates();
+  const timesOf = (s: SessionSummary) =>
+    t("en", "sessions.times", {
+      lastUsed: second(s.lastSeenAt),
+      signedIn: second(s.signedInAt),
+    });
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Whether to leave the copy of the emergency card, before this device is signed out. */
+  const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const { area, refocus } = useRefocus<HTMLElement>();
@@ -42,6 +47,13 @@ export default function SessionsPage() {
   }, []);
 
   useEffect(() => void load(), [load]);
+
+  function onPress(session: SessionSummary) {
+    if (!session.current || !hasCopyToLeave()) return void onSignOut(session);
+    setMessage(null);
+    setAsking(true);
+    refocus();
+  }
 
   async function onSignOut(session: SessionSummary) {
     setBusy(true);
@@ -63,17 +75,13 @@ export default function SessionsPage() {
       }
     }
     setBusy(false);
+    setAsking(false);
     refocus();
   }
 
   return (
     <main ref={area} className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "sessions.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "sessions.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "sessions.intro")}
       </Text>
@@ -95,7 +103,7 @@ export default function SessionsPage() {
                   <Text>
                     <strong>{deviceLabel(s)}</strong>
                     {s.current ? (
-                      <span className="ml-2 inline-block whitespace-nowrap rounded-full border border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-700">
+                      <span className="ml-2 inline-block whitespace-nowrap rounded-full border border-ink-300 px-2 py-0.5 text-xs">
                         {t("en", "sessions.current")}
                       </span>
                     ) : null}
@@ -104,21 +112,25 @@ export default function SessionsPage() {
                     {timesOf(s)}
                   </Text>
                 </div>
-                <button
-                  disabled={busy}
-                  onClick={() => void onSignOut(s)}
-                  aria-label={t(
-                    "en",
-                    s.current ? "sessions.signOutThis" : "sessions.signOutDevice",
-                    {
-                      device: deviceLabel(s),
-                      times: timesOf(s),
-                    },
-                  )}
-                  className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
-                >
-                  {t("en", "action.signOut")}
-                </button>
+                {s.current && asking ? (
+                  <LeaveCopy busy={busy} onSignOut={() => void onSignOut(s)} />
+                ) : (
+                  <button
+                    disabled={busy}
+                    onClick={() => onPress(s)}
+                    aria-label={t(
+                      "en",
+                      s.current ? "sessions.signOutThis" : "sessions.signOutDevice",
+                      {
+                        device: deviceLabel(s),
+                        times: timesOf(s),
+                      },
+                    )}
+                    className="min-h-11 shrink-0 rounded-md border border-ink-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                  >
+                    {t("en", "action.signOut")}
+                  </button>
+                )}
               </Card>
             </li>
           ))}

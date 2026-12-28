@@ -11,7 +11,9 @@ export async function watch(
   const urls: string[] = [];
   const refused: Refusal[] = [];
   context.on("request", (req) => urls.push(req.url()));
-  context.on("weberror", (err) => refused.push({ directive: "error", blocked: String(err) }));
+  context.on("weberror", (err) =>
+    refused.push({ directive: "error", blocked: String(err.error()) }),
+  );
   await context.exposeFunction("reportRefusal", (r: Refusal) => void refused.push(r));
   await context.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (e) => {

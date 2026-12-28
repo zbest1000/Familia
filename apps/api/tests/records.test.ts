@@ -1,12 +1,13 @@
 // Signed-in requests over HTTP, with the restricted database users.
 
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AuditService } from "../src/audit/audit.service";
 import { NOTIFIER_QUEUE_TOKEN, OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
@@ -73,39 +74,41 @@ async function storedFiles(): Promise<string[]> {
 
 it("creates, reads, changes and removes a user's own records", async () => {
   for (const path of ["/health/conditions", "/health/medications"]) {
-    const created = await as(a, "post", path).send({ name: "First name" }).expect(201);
+    const created = await as(a, "post", path)
+      .send({ name: "First name", status: "active" })
+      .expect(201);
     const one = `${path}/${created.body.id}`;
     await as(a, "patch", one).send({ name: "Second name" }).expect(200);
     expect((await as(a, "get", one).expect(200)).body.name).toBe("Second name");
-    await as(a, "delete", one).expect(200);
-    const list = await as(a, "get", path).expect(200);
-    expect(list.body.map((r: { id: string }) => r.id)).toEqual([created.body.id]);
+    const ids = async () =>
+      (await as(a, "get", path).expect(200)).body.map((r: { id: string }) => r.id);
+    expect(await ids()).toEqual([created.body.id]);
 
     // Another user cannot see the record, so it does not exist for them.
     await as(b, "get", one).expect(404);
     await as(b, "patch", one).send({ name: "Mine now" }).expect(404);
-    await as(b, "delete", one).expect(404);
+    await as(b, "delete", `${one}?permanent=true`).expect(404);
+
+    await as(a, "delete", `${one}?permanent=true`).expect(200);
+    expect(await ids()).toEqual([]);
   }
 });
 
-it("refuses to list another user's records and tells that user about the attempt", async () => {
-  for (const scope of ["conditions", "medications"]) {
-    await as(b, "get", `/health/${scope}?userId=${a.userId}`).expect(403);
-    const audit = await as(a, "get", "/audit?eventType=consent.access_evaluated").expect(200);
-    expect(audit.body.items).toContainEqual(
-      expect.objectContaining({
-        subjectId: `${scope}:${a.userId}`,
-        byMe: false,
-        toState: "deny",
-      }),
-    );
-    expect(audit.text).not.toContain(b.userId);
-    // The entry itself still says who it was.
-    const stored = { subjectId: `${scope}:${a.userId}`, actorUserId: b.userId, toState: "deny" };
-    expect(await owner.auditEntry.count({ where: stored })).toBe(1);
-    await as(b, "get", `/health/${scope}?userId=00000000-0000-4000-8000-000000000000`).expect(404);
-    await as(b, "get", `/health/${scope}?userId=nobody`).expect(404);
+it("answers for another user's records as for a user that does not exist, and notes nothing", async () => {
+  const before = await owner.auditEntry.count();
+  for (const route of ["conditions", "medications", "allergies", "immunizations", "visits"]) {
+    const list = (id: string) => as(b, "get", `/health/${route}?userId=${id}`).expect(404);
+    const theirs = await list(a.userId);
+    for (const id of ["00000000-0000-4000-8000-000000000000", "nobody", ""]) {
+      expect((await list(id)).body).toEqual(theirs.body);
+    }
   }
+  expect(await owner.auditEntry.count()).toBe(before);
+
+  // Their own is read, and noted, with the ID or without.
+  await as(b, "get", `/health/conditions?userId=${b.userId}`).expect(200);
+  await as(b, "get", "/health/conditions").expect(200);
+  expect(await owner.auditEntry.count()).toBe(before + 2);
 });
 
 it.each([
@@ -118,6 +121,137 @@ it.each([
   }
   await as(a, "get", `${path}${most}`).expect(200);
   await as(a, "get", path.replace(/\?.*/, "")).expect(200);
+});
+
+describe("a check-in with the ID of its draft", () => {
+  const post = (user: TestUser, body: object) =>
+    as(user, "post", "/health/check-ins")
+      .send(body)
+      .then(({ status, body: saved }) => ({ status, saved }));
+  const changes = (user: TestUser) =>
+    owner.auditEntry.findMany({
+      where: { actorUserId: user.userId, eventType: { startsWith: "record." } },
+      select: { eventType: true, subjectId: true },
+      orderBy: { createdAt: "asc" },
+    });
+
+  it("is saved once, however often it is sent", async () => {
+    const me = await createUser(db, "repeats@example.com");
+    const draft = { draftId: randomUUID(), pain: 3, symptoms: ["headache"], freeText: "Zebra" };
+    const first = await post(me, draft);
+    expect(first.status).toBe(201);
+    // The first answer was lost. Upper case is the same ID.
+    for (const draftId of [draft.draftId, draft.draftId.toUpperCase()]) {
+      expect(await post(me, { ...draft, draftId })).toEqual(first);
+    }
+    expect(await owner.checkIn.count({ where: { userId: me.userId } })).toBe(1);
+    expect(await changes(me)).toEqual([{ eventType: "record.created", subjectId: first.saved.id }]);
+  });
+
+  it("is saved once when both arrive at the same moment", async () => {
+    const me = await createUser(db, "repeats-at-once@example.com");
+    for (let round = 1; round <= 5; round++) {
+      const draft = { draftId: randomUUID(), pain: 3 };
+      const answers = await Promise.all([1, 2, 3, 4].map(() => post(me, draft)));
+      expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201]);
+      expect(new Set(answers.map(({ saved }) => saved.id)).size).toBe(1);
+      expect(await owner.checkIn.count({ where: { userId: me.userId } })).toBe(round);
+      expect(await changes(me)).toHaveLength(round);
+    }
+  });
+
+  it("has the newest answers when they were changed before it was sent again", async () => {
+    const me = await createUser(db, "repeats-changed@example.com");
+    const draftId = randomUUID();
+    const first = await post(me, { draftId, pain: 3, mental: 5, freeText: "Before" });
+    const second = await post(me, { draftId, pain: 4, freeText: "After" });
+    // Another version, so that a correction made from the first one is refused.
+    const { updatedAt } = second.saved;
+    expect(Date.parse(updatedAt)).toBeGreaterThan(Date.parse(first.saved.updatedAt));
+    const now = { pain: 4, mental: null, freeText: "After", updatedAt };
+    expect(second.saved).toEqual({ ...first.saved, ...now });
+    const all = await owner.checkIn.findMany({ where: { userId: me.userId } });
+    expect(all).toMatchObject([{ pain: 4, mental: null, freeText: "After" }]);
+    expect((await changes(me)).map((c) => c.eventType)).toEqual([
+      "record.created",
+      "record.updated",
+    ]);
+  });
+
+  it("keeps a correction when an earlier try arrives after it", async () => {
+    const me = await createUser(db, "repeats-late@example.com");
+    const saved = async (draftId: string) => {
+      const { freeText } = await owner.checkIn.findFirstOrThrow({ where: { draftId } });
+      return freeText;
+    };
+    for (const [arriving, expected] of [
+      [[2, 1], "Try 2"],
+      [[1, 3, 2], "Try 3"],
+      [[1, 2, 3], "Try 3"],
+    ] as const) {
+      const draftId = randomUUID();
+      for (const draftTry of arriving) {
+        const { status } = await post(me, { draftId, draftTry, freeText: `Try ${draftTry}` });
+        expect(status).toBe(201);
+      }
+      expect(await saved(draftId)).toBe(expected);
+    }
+    // They went back to what they had written first, and that was saved already.
+    const draftId = randomUUID();
+    await post(me, { draftId, draftTry: 1, freeText: "One" });
+    await post(me, { draftId, draftTry: 3, freeText: "One" });
+    await post(me, { draftId, draftTry: 2, freeText: "Two" });
+    expect(await saved(draftId)).toBe("One");
+    // A form that doesn't count is taken as it comes.
+    await post(me, { draftId, freeText: "Not counted" });
+    expect(await saved(draftId)).toBe("Not counted");
+    for (const draftTry of [0, 1.5, -1, "2", 2 ** 31]) {
+      expect((await post(me, { draftId, draftTry, pain: 1 })).status).toBe(400);
+    }
+  });
+
+  it("keeps the latest try when two arrive at the same moment", async () => {
+    const me = await createUser(db, "repeats-race@example.com");
+    const kept: (string | null)[] = [];
+    for (let round = 0; round < 40; round++) {
+      const draftId = randomUUID();
+      const send = (draftTry: number) =>
+        post(me, { draftId, draftTry, freeText: `Try ${draftTry}` });
+      await send(1);
+      const answers = await Promise.all([send(3), send(2)]);
+      expect(answers.map(({ status }) => status)).toEqual([201, 201]);
+      const { freeText } = await owner.checkIn.findFirstOrThrow({ where: { draftId } });
+      kept.push(freeText);
+    }
+    expect(kept.filter((text) => text !== "Try 3")).toEqual([]);
+  });
+
+  it("neither blocks nor shows anything with the ID of someone else", async () => {
+    const [me, other] = [
+      await createUser(db, "repeats-mine@example.com"),
+      await createUser(db, "repeats-other@example.com"),
+    ];
+    const draftId = randomUUID();
+    const theirs = await post(other, { draftId, freeText: "Private" });
+    const mine = await post(me, { draftId, freeText: "Mine" });
+    expect(mine.status).toBe(201);
+    expect(mine.saved.id).not.toBe(theirs.saved.id);
+    expect(JSON.stringify(mine)).not.toContain("Private");
+    const kept = await owner.checkIn.findMany({ where: { draftId }, orderBy: { scoredAt: "asc" } });
+    expect(kept.map((c) => [c.userId, c.freeText])).toEqual([
+      [other.userId, "Private"],
+      [me.userId, "Mine"],
+    ]);
+  });
+
+  it("can be left out, and must be a real ID", async () => {
+    const me = await createUser(db, "repeats-without@example.com");
+    for (let i = 0; i < 2; i++) expect((await post(me, { pain: 3 })).status).toBe(201);
+    expect(await owner.checkIn.count({ where: { userId: me.userId } })).toBe(2);
+    for (const draftId of ["", "1", "x".repeat(36)]) {
+      expect((await post(me, { pain: 3, draftId })).status).toBe(400);
+    }
+  });
 });
 
 it("saves check-ins, wearable samples and a doctor packet", async () => {
@@ -280,7 +414,7 @@ it("puts no health content anywhere in the audit trail", async () => {
     await as(a, "patch", `${path}/${id}`)
       .send({ notes: secret, status: after, ...dates })
       .expect(200);
-    await as(a, "delete", `${path}/${id}`).expect(200);
+    await as(a, "delete", `${path}/${id}?permanent=true`).expect(200);
     const entries = await owner.auditEntry.findMany({
       where: { subjectId: id },
       orderBy: { createdAt: "asc" },
@@ -288,7 +422,7 @@ it("puts no health content anywhere in the audit trail", async () => {
     expect(entries.map((e) => [e.eventType, e.fromState, e.toState])).toEqual([
       ["record.created", null, "saved"],
       ["record.updated", "saved", "saved"],
-      ["record.soft_deleted", "saved", "removed"],
+      ["record.deleted", "saved", "removed"],
     ]);
   }
   await as(a, "post", "/health/check-ins").send({ freeText: secret, symptoms: [secret] });

@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   UploadedFile,
@@ -26,7 +27,13 @@ import type { Request } from "express";
 const UploadDto = z.object({
   kind: z.enum(ALLOWED_KINDS).default("generic_medical"),
   title: z.string().max(TEXT_LIMITS.documentTitle).optional(),
+  sensitivity: z.enum(["standard", "sensitive"]).default("standard"),
+  // For a photo of a card: its numbers must not be read into the database as plain text.
+  read: z.enum(["yes", "no"]).default("yes"),
 });
+
+// All that can be changed about a document that is there.
+const UpdateDocumentDto = z.strictObject({ sensitivity: z.enum(["standard", "sensitive"]) });
 
 // 25 MB; tight enough for sane OCR. The same as MAX_DOCUMENT_BYTES in the SDK,
 // which the web app checks. Both Ingresses and the web server allow 1 MB more, for
@@ -71,6 +78,20 @@ export class VaultController {
     @Req() req: Request,
   ) {
     return this.vault.getDetail(me.userId, id, { clientIp: requestMeta(req).ipAddress });
+  }
+
+  @Patch(":id")
+  async update(
+    @CurrentUser() me: RequestUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    const { sensitivity } = UpdateDocumentDto.parse(body);
+    return this.vault.setSensitivity(me.userId, id, sensitivity, {
+      actorUserId: me.userId,
+      clientIp: requestMeta(req).ipAddress,
+    });
   }
 
   @Post(":id/extraction/accept")

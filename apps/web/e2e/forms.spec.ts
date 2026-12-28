@@ -1,10 +1,11 @@
 // The forms behind sign-in: what is too long, what a screen reader hears, and where the
 // keyboard goes on afterwards.
 
+import { en } from "@familia/copy";
 import { TEXT_LIMITS } from "@familia/domain";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { control, signUp, test } from "./people";
+import { connect, control, settled, signUp, test } from "./people";
 import { addRecords } from "./records";
 
 const button = (page: Page | Locator, name: string) =>
@@ -28,7 +29,7 @@ async function limit(
   page: Page,
   { label, most, send, path }: { label: string; most: number; send: string; path: string },
 ): Promise<void> {
-  const field = page.getByLabel(label);
+  const field = page.getByLabel(label, { exact: true });
   let sent = 0;
   const count = (req: { method(): string }) => (sent += req.method() === "POST" ? 1 : 0);
   page.on("request", count);
@@ -55,14 +56,13 @@ async function limit(
 test.describe("text that is too long is named, and nothing is lost", () => {
   for (const [label, most] of [
     ["Name", TEXT_LIMITS.medicationName],
-    ["Dose (optional)", TEXT_LIMITS.dose],
-    ["How often (optional)", TEXT_LIMITS.frequency],
-    ["Why you take it (optional)", TEXT_LIMITS.medicationReason],
+    ["Dose", TEXT_LIMITS.dose],
+    ["How often", TEXT_LIMITS.frequency],
+    ["Why you take it", TEXT_LIMITS.medicationReason],
   ] as const) {
     test(`a medication: ${label}`, async ({ page }) => {
-      await signUp(page, `limit-${most}-${label.length}@example.com`);
-      await page.goto("/health");
-      await button(page, "Add").first().click();
+      await signUp(page, `limit-${label.replaceAll(" ", "-").toLowerCase()}@example.com`);
+      await page.goto("/records/medications/new");
       if (label !== "Name") await page.getByLabel("Name").fill("Levothyroxine");
       await limit(page, { label, most, send: "Save", path: "/health/medications" });
     });
@@ -70,8 +70,7 @@ test.describe("text that is too long is named, and nothing is lost", () => {
 
   test("a condition", async ({ page }) => {
     await signUp(page, "limit-condition@example.com");
-    await page.goto("/health");
-    await button(page, "Add").last().click();
+    await page.goto("/records/conditions/new");
     const most = TEXT_LIMITS.conditionName;
     await limit(page, { label: "Name", most, send: "Save", path: "/health/conditions" });
   });
@@ -85,7 +84,7 @@ test.describe("text that is too long is named, and nothing is lost", () => {
       send: "Save check-in",
       path: "/health/check-ins",
     });
-    await page.goto("/vault");
+    await page.goto("/records/documents");
     await page.getByLabel("File (a PDF or a photo)").setInputFiles(pdf());
     await limit(page, {
       label: "Title (optional)",
@@ -101,25 +100,6 @@ test.describe("text that is too long is named, and nothing is lost", () => {
       path: "/exports/doctor-packet",
     });
   });
-});
-
-test("each change on the health page is said, and the keyboard goes on from there", async ({
-  page,
-}) => {
-  await signUp(page, "said-health@example.com");
-  await page.goto("/health");
-  await press(button(page, "Add").first());
-  await page.getByLabel("Name").fill("Levothyroxine");
-  await press(button(page, "Save"));
-  await expect(focused(page)).toHaveText("Levothyroxine is added.");
-  await expect(focused(page)).toHaveRole("status");
-  await press(button(page, "Add").last());
-  await page.getByLabel("Name").fill("Asthma");
-  await press(button(page, "Save"));
-  await expect(focused(page)).toHaveText("Asthma is added.");
-  page.on("dialog", (dialog) => void dialog.accept());
-  await press(button(page, "Mark as completed"));
-  await expect(focused(page)).toHaveText("Levothyroxine is marked as completed.");
 });
 
 test("a check-in says that it is saved, and its note has a name", async ({ page }) => {
@@ -138,18 +118,18 @@ test("a check-in says that it is saved, and its note has a name", async ({ page 
 
 test("an upload is said, empties the form, and keeps the accents of the file", async ({ page }) => {
   await signUp(page, "said-upload@example.com");
-  await page.goto("/vault");
+  await page.goto("/records/documents");
   const file = page.getByLabel("File (a PDF or a photo)");
   // The second is as macOS writes it: "e" and an accent.
   for (const name of ["Röntgen – Befund.pdf", "Re\u0301sultat.pdf", "検査.pdf"]) {
     await file.setInputFiles(pdf(name));
     await press(button(page, "Upload"));
-    await expect(focused(page)).toHaveText(`Uploaded: ${name.normalize("NFC")}`);
+    // Without its name, which may be one to hide.
+    await expect(focused(page)).toHaveText("Your document is uploaded.");
     await expect(focused(page)).toHaveRole("status");
     expect(await file.evaluate((el) => (el as HTMLInputElement).files?.length)).toBe(0);
-    await expect(button(page, "Upload")).toBeDisabled();
   }
-  await expect(page.locator("strong")).toHaveText([
+  await expect(page.getByRole("main").getByRole("listitem").getByRole("link")).toContainText([
     "検査.pdf",
     "Résultat.pdf",
     "Röntgen – Befund.pdf",
@@ -158,125 +138,27 @@ test("an upload is said, empties the form, and keeps the accents of the file", a
   await file.setInputFiles(pdf());
   await page.route("**/api/vault/documents", (route) => route.fulfill({ status: 500 }));
   await press(button(page, "Upload"));
-  await expect(alert(page)).toHaveText("We couldn't upload that file. Try again.");
+  await expect(alert(page)).toHaveText(en["vault.uploadUnsure"]);
   await expect(button(page, "Upload")).toBeFocused();
 });
 
-test("the packet page uses the words of the packet, and says why there is none", async ({
-  page,
-}) => {
-  await signUp(page, "said-packet@example.com");
-  await page.goto("/packet");
-  await expect(page.getByLabel("Current medications")).toBeChecked();
-  await expect(page.getByLabel("Current conditions")).toBeChecked();
-  const reason = page.getByLabel("Reason / specialty (optional)");
-  await reason.fill("心臓");
-  const message = `The packet can't show these characters: 心 臓. They are in the reason for this packet.`;
-  await page.route("**/api/exports/doctor-packet", (route) =>
-    route.fulfill({
-      status: 422,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: "packet_unprintable_text",
-        field: "reason",
-        characters: "心 臓",
-        message,
-      }),
-    }),
-  );
-  await page.getByLabel("Current conditions").uncheck();
-  await press(button(page, "Generate PDF"));
-  await expect(alert(page)).toHaveText(message);
-  await expect(reason).toHaveValue("心臓");
-  await expect(page.getByLabel("Current conditions")).not.toBeChecked();
-  await expect(button(page, "Generate PDF")).toBeFocused();
-});
-
-/** Two people who are connected, with a page for each. */
+/** Two people in one family, with a page for each. */
 async function connected(page: Page, name: string): Promise<{ ada: Page; bob: Page }> {
-  const link = await makeLink(page, `${name}-ada@example.com`);
+  const emails = [`${name}-ada@example.com`, `${name}-bob@example.com`] as const;
+  await signUp(page, emails[0]);
   const context = await page.context().browser()?.newContext();
   if (!context) throw new Error("no browser");
   const bob = await context.newPage();
-  await signUp(bob, `${name}-bob@example.com`, "Bob");
-  await bob.goto(link);
-  await press(button(bob, "Accept and connect"));
-  await expect(focused(bob)).toHaveText("Connected");
-  await expect(bob.getByRole("status")).toContainText("You can now see each other's name");
+  await signUp(bob, emails[1], "Bob");
+  await connect(...emails);
   await page.goto("/family");
   return { ada: page, bob };
 }
 
-async function makeLink(page: Page, email: string): Promise<string> {
-  await signUp(page, email);
-  await page.goto("/family");
-  await press(button(page, "Make an invite"));
-  await page.getByLabel("They are my…").selectOption({ index: 1 });
-  await press(button(page, "Make a link"));
-  await expect(focused(page)).toContainText("Send this link to one person.");
-  return (await page.getByText(/\/accept\//).textContent()) ?? "";
-}
-
-test.describe("cancelling an invite", () => {
-  const stateOf = async (page: Page, link: string) => {
-    const tab = await page.context().newPage();
-    await tab.goto(link);
-    const main = tab.getByRole("main");
-    await expect(main.getByRole("link", { name: "Go to the home page" })).toBeVisible();
-    const text = await main.innerText();
-    await tab.close();
-    return text;
-  };
-
-  test("ends the link", async ({ page }) => {
-    const link = await makeLink(page, "cancel-1@example.com");
-    expect(await stateOf(page, link)).toContain("This is your own invite.");
-    await expect(button(page, "Cancel")).toHaveCount(0);
-    await press(button(page, "Cancel this invite"));
-    await expect(focused(page)).toHaveText(
-      "The invite is cancelled. The link doesn't work any more.",
-    );
-    await expect(page.getByText(/\/accept\//)).toHaveCount(0);
-    expect(await stateOf(page, link)).not.toContain("This is your own invite.");
-    await expect(button(page, "Make an invite")).toBeVisible();
-  });
-
-  test("says so when that fails, and closing keeps the link", async ({ page }) => {
-    const link = await makeLink(page, "cancel-2@example.com");
-    await page.route("**/api/family/invites/*", (route) => route.abort());
-    await press(button(page, "Cancel this invite"));
-    await expect(alert(page)).toHaveText(
-      "We couldn't cancel the invite, so the link may still work. Try again.",
-      { timeout: 15_000 },
-    );
-    await expect(button(page, "Cancel this invite")).toBeFocused();
-    await expect(page.getByText(link)).toBeVisible();
-    await page.unrouteAll();
-    await press(button(page, "Done"));
-    await expect(page.getByText(link)).toHaveCount(0);
-    expect(await stateOf(page, link)).toContain("This is your own invite.");
-  });
-
-  test("says so when someone was faster", async ({ page, browser }) => {
-    const link = await makeLink(page, "cancel-3@example.com");
-    const bob = await browser.newPage();
-    await signUp(bob, "cancel-3-bob@example.com", "Bob");
-    await bob.goto(link);
-    await button(bob, "Accept and connect").click();
-    await expect(bob.getByRole("heading", { name: "Connected" })).toBeVisible();
-    await press(button(page, "Cancel this invite"));
-    await expect(focused(page)).toContainText("This invite was already answered, or it has ended.");
-    await expect(page.getByText("Bob", { exact: true })).toBeVisible();
-    await bob.close();
-  });
-});
-
-test("alerts and relatives: each change is said, and the keyboard goes on", async ({ page }) => {
+test("alerts: each change is said, and the keyboard goes on", async ({ page }) => {
   const { ada, bob } = await connected(page, "said-family");
-  await press(button(bob, "Send alert").or(bob.getByRole("link", { name: "Open Family" })));
-  await expect(bob).toHaveURL(/\/family/);
-
-  await press(button(ada, "Send alert"));
+  await press(button(ada, "Send an alert"));
+  await ada.getByLabel("Bob").check();
   await ada.getByLabel("What kind of alert?").selectOption("general_health_update");
   const topic = ada.getByLabel("What is it about?");
   await topic.fill("x".repeat(TEXT_LIMITS.alertTopic + 1));
@@ -288,17 +170,41 @@ test("alerts and relatives: each change is said, and the keyboard goes on", asyn
   await expect(focused(ada)).toHaveText("Sent. It's in their inbox.");
   // Nothing is left to cancel.
   await expect(button(ada, "Cancel")).toHaveCount(0);
-  await press(button(ada, "Close"));
-  await expect(button(ada, "Send alert")).toBeFocused();
+  await expect(button(ada, "Send an alert")).toBeVisible();
 
   await bob.goto("/inbox");
   await press(button(bob, "Mark as read"));
   await expect(focused(bob)).toHaveText("Marked as read.");
 
-  ada.on("dialog", (dialog) => void dialog.accept());
-  await press(button(ada, "Remove"));
-  await expect(focused(ada)).toHaveText("Bob is removed.");
   await bob.context().close();
+});
+
+test("old connections and notes: each answer is said, and the keyboard goes on", async ({
+  page,
+}) => {
+  const [ada, bob, cem, dia] = ["ada", "bob", "cem", "dia"].map(
+    (who) => `answers-${who}@example.com`,
+  ) as [string, string, string, string];
+  for (const email of [dia, cem, bob, ada]) await signUp(page, email, "Someone");
+  await connect(ada, bob, { proposed: "1" });
+  await connect(ada, cem, { proposed: "1" });
+  await control("note", ada, { other: dia, type: "sibling" });
+  await page.goto("/family");
+  await settled(page);
+  await press(page.getByRole("button", { name: /^Agree/ }).first());
+  await expect(focused(page)).toHaveText("You agreed. We're waiting for Someone's answer.");
+  await settled(page);
+  await press(page.getByRole("button", { name: /^Decline/ }).first());
+  await expect(focused(page)).toHaveText("Decline the family with Someone?");
+  await settled(page);
+  await press(button(page, "Decline"));
+  await expect(focused(page)).toHaveText("Declined.");
+  await settled(page);
+  await press(page.getByRole("button", { name: /^Delete: Sibling/ }));
+  await expect(focused(page)).toHaveText("Delete this note?");
+  await settled(page);
+  await press(button(page, "Delete"));
+  await expect(focused(page)).toHaveText("The note is deleted.");
 });
 
 test("two devices of the same kind have buttons with different names", async ({
@@ -368,12 +274,12 @@ test("after too many requests, pages say when to try again", async ({ page }) =>
   await signUp(page, "too-many@example.com");
   for (const [path, api] of [
     ["/home", "/health/medications"],
-    ["/health", "/health/conditions"],
-    ["/vault", "/vault/documents"],
+    ["/records/conditions", "/health/conditions"],
+    ["/records/documents", "/vault/documents"],
     ["/audit", "/audit"],
     ["/me/sessions", "/auth/sessions"],
     ["/me/security", "/auth/totp"],
-    ["/family", "/family/relationships"],
+    ["/family", "/families"],
     ["/inbox", "/family/alerts/inbox"],
     ["/home", "/users/me"],
   ] as const) {

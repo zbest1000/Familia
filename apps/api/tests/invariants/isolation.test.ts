@@ -2,7 +2,10 @@
 // own restricted database user, then route by route over HTTP.
 
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 
+import { LEGAL } from "@familia/copy";
+import { encryptField, generateToken, sha256 } from "@familia/crypto";
 import { ConsentScope } from "@familia/domain";
 import { RequestMethod } from "@nestjs/common";
 import { METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from "@nestjs/common/constants";
@@ -10,11 +13,14 @@ import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
 import { ModulesContainer } from "@nestjs/core";
 import { Prisma, PrismaClient } from "@prisma/client";
 import request, { type Response } from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../../src/common/user-db.service";
+import { StorageService } from "../../src/storage/storage.service";
 import { createTestApp } from "../support/app";
 import { createTestDb, createUser, type TestDb } from "../support/db";
+import { connectEnv, PATIENT_ID, SYSTEM_ID } from "../support/fake-health-system";
+import { proposeFamily, shareFamily } from "../support/families";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -30,6 +36,8 @@ let signedOut: PrismaClient;
 
 beforeAll(async () => {
   db = await createTestDb();
+  // Offered, and never asked: the one route that would has its answer in `connectionToRead`.
+  Object.assign(process.env, connectEnv("https://lab.invalid"));
   app = await createTestApp(db);
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
   signedOut = new PrismaClient({ datasourceUrl: db.appUrl });
@@ -93,6 +101,13 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.condition.create({ data })).id;
   },
+  ConnectionAttempt: async (u) => {
+    const id = randomUUID();
+    const verifierEnc = encryptField("verifier", `ConnectionAttempt.verifier:${u.userId}:${id}`);
+    const attempt = { system: SYSTEM_ID, redirectUri: secretOf(u), expiresAt: inOneHour() };
+    const data = { id, userId: u.userId, stateHash: sha256(id), verifierEnc, ...attempt };
+    return (await owner.connectionAttempt.create({ data })).id;
+  },
   ConsentGrant: async (u) => {
     const grant = await owner.consentGrant.create({
       data: {
@@ -105,9 +120,55 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     });
     return grant.id;
   },
+  ConsentRecord: async (u) => {
+    const data = { id: secretOf(u), userId: u.userId, kind: "terms", version: "2026-12-26" };
+    return (await owner.consentRecord.create({ data })).id;
+  },
   Encounter: async (u) => {
     const data = { ...ownedBy(u), type: "visit", reason: secretOf(u) };
     return (await owner.encounter.create({ data })).id;
+  },
+  Family: createFamily,
+  MedicationSchedule: async (u) => {
+    const medicationId = await F.Medication(u);
+    const data = {
+      ...{ userId: u.userId, medicationId, startedAt: new Date(), wholeFirstDay: true },
+      ...{ schedule: { kind: "as_needed" }, timeZone: "UTC" },
+    };
+    return (await owner.medicationSchedule.create({ data })).id;
+  },
+  MedicationRefill: async (u) => {
+    const medicationId = await F.Medication(u);
+    const refill = { kind: "date", on: "2030-01-01" };
+    const data = { userId: u.userId, medicationId, refill, countedAt: new Date(), timeZone: "UTC" };
+    return (await owner.medicationRefill.create({ data })).medicationId;
+  },
+  DoseMark: async (u) => {
+    const [at, markedAt] = ["2026-03-01T08:00", new Date()];
+    const data = { userId: u.userId, medicationId: await F.Medication(u), state: "taken" };
+    return (await owner.doseMark.create({ data: { ...data, at, dueAt: at, markedAt } })).id;
+  },
+  Checkup: async (u) => {
+    const next = { nextOn: new Date("2030-01-01"), nextSetOn: new Date("2026-01-01") };
+    const data = { userId: u.userId, name: secretOf(u), ...next };
+    return (await owner.checkup.create({ data })).id;
+  },
+  CheckupDone: async (u) => {
+    const checkupId = await F.Checkup(u);
+    const data = { userId: u.userId, checkupId, doneOn: "2020", draftId: randomUUID() };
+    return (await owner.checkupDone.create({ data })).id;
+  },
+  CheckupChoices: async (u) => {
+    const data = { userId: u.userId, sexualHealth: true };
+    return (await owner.checkupChoices.create({ data })).userId;
+  },
+  FamilyHandover: async (u) => {
+    const data = { familyId: await createFamily(u), toUserId: u.userId, state: "offered" };
+    return (await owner.familyHandover.create({ data })).id;
+  },
+  FamilyHistoryEntry: async (u) => {
+    const data = { profileId: u.profileId, relative: "mother", condition: "breast" };
+    return (await owner.familyHistoryEntry.create({ data })).id;
   },
   FamilyInvite: async (u) => {
     const invite = await owner.familyInvite.create({
@@ -123,20 +184,89 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     });
     return invite.id;
   },
+  FamilyJoinRequest: async (u) => {
+    const familyId = await createFamily(await newUser());
+    const linkId = await createFamilyLink(familyId, randomUUID());
+    const data = { familyId, linkId, userId: u.userId, state: "waiting", expiresAt: inOneHour() };
+    return (await owner.familyJoinRequest.create({ data })).id;
+  },
+  FamilyLink: async (u) => createFamilyLink(await createFamily(u), secretOf(u)),
+  FamilyMember: async (u) => {
+    const familyId = await createFamily(await newUser());
+    const data = { familyId, userId: u.userId, state: "member", joinedAt: new Date() };
+    return (await owner.familyMember.create({ data })).id;
+  },
+  FirstBlock: async (u) => {
+    const data = { firstId: u.userId, otherId: (await newUser()).userId };
+    return (await owner.firstBlock.create({ data })).otherId;
+  },
   FamilyRelationship: async (u) => {
     const relatedUserId = (await newUser()).userId;
     const data = { userId: u.userId, relatedUserId, type: "cousin", notes: secretOf(u) };
     return (await owner.familyRelationship.create({ data })).id;
   },
+  HealthConnection: async (u) => {
+    const [id, { userId }] = [randomUUID(), u];
+    const enc = (text: string, column: string) =>
+      encryptField(text, `HealthConnection.${column}:${userId}:${id}`);
+    const patient = { id: PATIENT_ID, name: secretOf(u), birthDate: null };
+    const data = {
+      // A person has only one for each system, and some tests make several.
+      ...{ id, userId, system: randomUUID(), personConfirmedAt: new Date() },
+      accessTokenEnc: enc("token", "accessToken"),
+      patientEnc: enc(JSON.stringify(patient), "patient"),
+    };
+    return (await owner.healthConnection.create({ data })).id;
+  },
+  HealthProfile: async (u) => {
+    const at = new Date().toISOString();
+    const which = { state: "answered", value: { has: true, which: { name: secretOf(u) } }, at };
+    const data = { profileId: u.profileId, answers: { riskGene: which } };
+    return (await owner.healthProfile.create({ data })).id;
+  },
+  CareTeamMember: async (u) =>
+    (await owner.careTeamMember.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
   Immunization: async (u) =>
     (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
+  Measurement: async (u) => {
+    const data = { ...ownedBy(u), kind: "weight", value: 70, unit: "kg", notes: secretOf(u) };
+    return (await owner.measurement.create({ data: { ...data, measuredOn: new Date() } })).id;
+  },
+  InsurancePlan: async (u) => {
+    const photo = { id: await createDocument(u), contentType: "image/png" };
+    await owner.vaultDocument.update({ where: { id: photo.id }, data: photo });
+    // Not the main one: a person has only one of those, and some tests make several.
+    const data = { ...ownedBy(u), type: "medical", insurer: secretOf(u), frontPhotoId: photo.id };
+    return (await owner.insurancePlan.create({ data })).id;
+  },
+  LabResult: async (u) => {
+    const data = { ...ownedBy(u), name: secretOf(u), status: "final" };
+    return (await owner.labResult.create({ data })).id;
+  },
+  ImportedItem: async (u) =>
+    (
+      await owner.importedItem.create({
+        data: { userId: u.userId, itemHash: secretOf(u) + randomUUID() },
+      })
+    ).id,
   Medication: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.medication.create({ data })).id;
   },
+  Notice: async (u) =>
+    (await owner.notice.create({ data: { userId: u.userId, kind: "joined" } })).id,
   PendingUpload: async (u) => {
     const data = { storageKey: `users/${u.userId}/documents/${secretOf(u)}`, userId: u.userId };
     return (await owner.pendingUpload.create({ data })).storageKey;
+  },
+  PersonBlock: async (u) => {
+    const data = { blockerId: u.userId, blockedId: (await newUser()).userId };
+    return (await owner.personBlock.create({ data })).blockedId;
+  },
+  PrivateNote: async (u) => {
+    const about = { userId: u.userId, relatedUserId: (await newUser()).userId };
+    const note = { id: randomUUID(), type: "cousin", notes: secretOf(u), createdAt: new Date() };
+    return (await owner.privateNote.create({ data: { ...about, ...note } })).id;
   },
   Profile: async (u) => {
     const data = { ownerUserId: u.userId, kind: "minor", displayName: secretOf(u) };
@@ -179,6 +309,31 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, source: "manual", metric: secretOf(u), value: 1 };
     return (await owner.wearableSample.create({ data: { ...data, capturedAt: new Date() } })).id;
   },
+  CycleSettings: async (u) =>
+    (await owner.cycleSettings.create({ data: { userId: u.userId, on: true } })).id,
+  // Nobody can type into it, so it has no text of the person's own.
+  CycleDay: async (u) => {
+    const data = { userId: u.userId, date: new Date("2026-12-03"), bleeding: "medium", pain: 7 };
+    return (await owner.cycleDay.create({ data })).id;
+  },
+  Pregnancy: async ({ userId }) => {
+    // Only one can be current. This one leaves room for another.
+    const data = { userId, basis: "due_date", basisDate: new Date(), endedAt: new Date() };
+    return (await owner.pregnancy.create({ data })).id;
+  },
+  PregnancyCheckIn: async (u) => {
+    const pregnancyId = await createPregnancy(u);
+    const data = { pregnancyId, userId: u.userId, day: new Date(), note: secretOf(u) };
+    return (await owner.pregnancyCheckIn.create({ data })).id;
+  },
+  EmergencyCard: async (u) => {
+    const data = { userId: u.userId, choice: { bloodType: secretOf(u) } };
+    return (await owner.emergencyCard.create({ data })).id;
+  },
+  EmergencyLink: async (u) => {
+    const data = { userId: u.userId, tokenHash: secretOf(u) };
+    return (await owner.emergencyLink.create({ data })).id;
+  },
 };
 
 const MODELS = Object.values(Prisma.ModelName);
@@ -214,6 +369,56 @@ function addRecipient(alertId: string, recipient: TestUser, renderedMessage: str
     },
   });
 }
+
+async function createFamily(creator: TestUser): Promise<string> {
+  // A name has 40 characters at most, and the ID of its creator has 36.
+  const data = { name: creator.userId, creatorUserId: creator.userId, state: "open" };
+  return (await owner.family.create({ data })).id;
+}
+
+/** One that the API can open, with its creator as a member. */
+async function openFamily(creator: TestUser, other?: TestUser): Promise<string> {
+  const familyId = await createFamily(creator);
+  for (const { userId } of other ? [creator, other] : [creator]) {
+    const data = { familyId, userId, state: "member", joinedAt: new Date() };
+    await owner.familyMember.create({ data });
+  }
+  return familyId;
+}
+
+/** The token of a link that works. */
+async function openLink(familyId: string): Promise<string> {
+  const token = generateToken(32);
+  const tokenHash = sha256(token);
+  const tokenEncrypted = encryptField(token, `familyLink:${tokenHash}`);
+  await owner.familyLink.create({
+    data: { familyId, tokenHash, tokenEncrypted, expiresAt: inOneHour() },
+  });
+  return token;
+}
+
+async function openRequest(familyId: string, from: TestUser): Promise<string> {
+  const linkId = await createFamilyLink(familyId, randomUUID());
+  const data = { familyId, linkId, userId: from.userId, state: "waiting", expiresAt: inOneHour() };
+  return (await owner.familyJoinRequest.create({ data })).id;
+}
+
+async function createFamilyLink(familyId: string, tokenHash: string): Promise<string> {
+  const data = { familyId, tokenHash, tokenEncrypted: "test", expiresAt: inOneHour() };
+  return (await owner.familyLink.create({ data })).id;
+}
+
+async function createPregnancy({ userId }: TestUser): Promise<string> {
+  const data = { userId, basis: "due_date", basisDate: new Date() };
+  return (await owner.pregnancy.create({ data })).id;
+}
+
+/** The two IDs in the address of a check-in. */
+const aPregnancyCheckIn = async (u: TestUser) => {
+  const where = { id: await F.PregnancyCheckIn(u) };
+  const { id, pregnancyId } = await owner.pregnancyCheckIn.findUniqueOrThrow({ where });
+  return { id: pregnancyId, checkInId: id };
+};
 
 async function createDocument(u: TestUser): Promise<string> {
   const document = await owner.vaultDocument.create({
@@ -267,14 +472,39 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   AuditEntry: "targetUserId",
   AuthChallenge: "email",
   CheckIn: "userId",
+  DoseMark: "userId",
+  MedicationRefill: "userId",
+  MedicationSchedule: "userId",
+  Checkup: "userId",
+  CheckupDone: "userId",
+  CheckupChoices: "userId",
   Condition: "userId",
+  ConnectionAttempt: "userId",
   ConsentGrant: "grantorUserId",
+  ConsentRecord: "userId",
   Encounter: "userId",
+  Family: "creatorUserId",
+  FamilyHandover: "toUserId",
+  FamilyHistoryEntry: "profileId",
   FamilyInvite: "senderUserId",
+  FamilyJoinRequest: "userId",
+  FamilyLink: "familyId",
+  FamilyMember: "userId",
   FamilyRelationship: "userId",
+  FirstBlock: "firstId",
+  HealthConnection: "userId",
+  HealthProfile: "profileId",
+  CareTeamMember: "userId",
   Immunization: "userId",
+  Measurement: "userId",
+  InsurancePlan: "userId",
+  LabResult: "userId",
+  ImportedItem: "userId",
   Medication: "userId",
+  Notice: "userId",
   PendingUpload: "userId",
+  PersonBlock: "blockerId",
+  PrivateNote: "userId",
   Profile: "ownerUserId",
   ProfileCoManager: "userId",
   RecoveryCode: "userId",
@@ -284,6 +514,12 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   User: "id",
   VaultDocument: "userId",
   WearableSample: "userId",
+  CycleSettings: "userId",
+  CycleDay: "userId",
+  Pregnancy: "userId",
+  PregnancyCheckIn: "userId",
+  EmergencyCard: "userId",
+  EmergencyLink: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -296,6 +532,11 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
   const relate = async (from: TestUser, to: TestUser) => {
     const data = { userId: from.userId, relatedUserId: to.userId, type: "cousin" };
     return (await owner.familyRelationship.create({ data })).id;
+  };
+  const note = async (from: TestUser, to: TestUser) => {
+    const about = { id: randomUUID(), userId: from.userId, relatedUserId: to.userId };
+    const data = { ...about, type: "cousin", createdAt: new Date() };
+    return (await owner.privateNote.create({ data })).id;
   };
   const grant = async (from: TestUser, to: TestUser) => {
     const people = { grantorUserId: from.userId, recipientUserId: to.userId };
@@ -317,6 +558,10 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
     });
     return entry.eventId;
   };
+  const block = async (from: TestUser, to: TestUser) => {
+    const data = { blockerId: from.userId, blockedId: to.userId };
+    return (await owner.personBlock.create({ data })).blockedId;
+  };
   const alertFromA = await createAlert(a.userId, "Topic");
   const alertFromB = await createAlert(b.userId, "Topic");
   return {
@@ -328,15 +573,19 @@ async function connect(a: TestUser, b: TestUser): Promise<Shared> {
     AuditEntry: { "A did to B": await audit(a, b), "B did to A": await audit(b, a) },
     ConsentGrant: { "A gives B": await grant(a, b), "B gives A": await grant(b, a) },
     FamilyRelationship: { "A's side": await relate(a, b), "B's side": await relate(b, a) },
+    PersonBlock: { "A blocked B": await block(a, b), "B blocked A": await block(b, a) },
+    PrivateNote: { "A about B": await note(a, b), "B about A": await note(b, a) },
   };
 }
 
-// Of those rows, what A can read. "B gives A" is the only one that is B's.
+// Of those rows, what A can read. "B gives A" is the only one that is B's. What A said about B
+// is missing, because of the blocks.
 const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
   Alert: ["from A"],
   AlertRecipient: ["from A"],
   ConsentGrant: ["A gives B", "B gives A"],
-  FamilyRelationship: ["A's side"],
+  PersonBlock: ["A blocked B"],
+  PrivateNote: ["A about B"],
 };
 
 // And what A can change or remove. "A's side" is missing, because only a function
@@ -344,6 +593,7 @@ const READABLE: Partial<Record<Prisma.ModelName, string[]>> = {
 const WRITABLE: Partial<Record<Prisma.ModelName, string[]>> = {
   Alert: ["from A"],
   ConsentGrant: ["A gives B"],
+  PrivateNote: ["A about B"],
 };
 
 const MINE = "A's own";
@@ -388,18 +638,18 @@ function touches(
 }
 
 function idColumnOf(model: Prisma.ModelName): string {
-  const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
-  const column = fields?.find((field) => field.isId)?.name;
+  const { fields, primaryKey } = Prisma.dmmf.datamodel.models.find((m) => m.name === model) ?? {};
+  // A block has no ID of its own: here it goes by who is blocked.
+  const column = fields?.find((field) => field.isId)?.name ?? primaryKey?.fields.at(-1);
   if (!column) throw new Error(`${model} has no ID column`);
   return column;
 }
 
-/** A column that any date can go in, so that every row can be updated. */
-function dateColumnOf(model: Prisma.ModelName): string {
+/** A change that every row can take: any date, or the ID as it is where there is no date. */
+function harmlessChangeOf(model: Prisma.ModelName): string {
   const fields = Prisma.dmmf.datamodel.models.find((m) => m.name === model)?.fields;
-  const column = fields?.find((field) => field.type === "DateTime")?.name;
-  if (!column) throw new Error(`${model} has no date column`);
-  return column;
+  const date = fields?.find((field) => field.type === "DateTime")?.name;
+  return date ? `"${date}" = now()` : `"${idColumnOf(model)}" = "${idColumnOf(model)}"`;
 }
 
 /** What user A can do with a row of user B, and with A's own row. */
@@ -436,7 +686,7 @@ async function reachAsAnotherUser(model: Prisma.ModelName, options = { connected
     touches(a, model, key, whose, statement, ...values);
 
   return {
-    updatesAll: await asAOnAllRows(`UPDATE "${model}" SET "${dateColumnOf(model)}" = now()`),
+    updatesAll: await asAOnAllRows(`UPDATE "${model}" SET ${harmlessChangeOf(model)}`),
     takesAll: await asAOnAllRows(
       `UPDATE "${model}" SET "${ownerColumn}" = $1`,
       Reflect.get(rowOfA, ownerColumn),
@@ -503,6 +753,15 @@ const NOTHING = {
   deletes: BY_GRANT,
   creates: BY_GRANT,
 };
+const NOTHING_BUT_READ = {
+  updatesAll: BY_GRANT,
+  takesAll: BY_GRANT,
+  deletesAll: BY_GRANT,
+  givesAway: BY_GRANT,
+  updates: BY_GRANT,
+  deletes: BY_GRANT,
+  creates: BY_GRANT,
+};
 const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   AuditEntry: {
     updatesAll: BY_GRANT,
@@ -513,6 +772,68 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     deletes: BY_GRANT,
   },
   AuthChallenge: NOTHING,
+  // Only the functions reach these. See families.test.ts.
+  Family: NOTHING,
+  FamilyHandover: NOTHING,
+  // Neither can move to another person, and the answers go only with the account.
+  FamilyHistoryEntry: {
+    updatesAll: BY_GRANT, // its first date is when it was added, which stays
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  HealthProfile: {
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
+  // Nor can these three move, and of a schedule only its end can change.
+  DoseMark: { takesAll: BY_GRANT, givesAway: BY_GRANT, updates: BY_GRANT },
+  MedicationRefill: { takesAll: BY_GRANT, givesAway: BY_GRANT, updates: BY_GRANT },
+  MedicationSchedule: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  // Nor can a checkup or its dates move, and the choices also go only with the account.
+  Checkup: {
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  CheckupDone: {
+    updatesAll: BY_GRANT, // removed and added again, never changed
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  CheckupChoices: {
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
+  FamilyInvite: NOTHING, // no longer read
+  FamilyJoinRequest: NOTHING,
+  FamilyLink: NOTHING,
+  FamilyMember: NOTHING,
+  FirstBlock: NOTHING,
+  // People can mark a notice as seen, and change nothing else in it.
+  Notice: NOTHING_BUT_READ,
+  // Written by functions only, and never removed.
+  ConsentRecord: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+    creates: BY_GRANT,
+  },
   // An upload is never changed by the app: saved or not, its row goes away.
   PendingUpload: {
     updatesAll: BY_GRANT,
@@ -520,10 +841,49 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     givesAway: BY_GRANT,
     updates: BY_GRANT,
   },
+  PersonBlock: NOTHING_BUT_READ,
+  // Nobody writes a new one, or changes an old one.
+  PrivateNote: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    creates: BY_GRANT,
+  },
+  // One attempt is used once, and what was brought in once stays known.
+  ConnectionAttempt: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  ImportedItem: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
   RecoveryCode: NOTHING,
   Session: NOTHING,
   TotpCredential: NOTHING,
   User: { deletesAll: BY_GRANT, deletes: BY_GRANT },
+  // Neither can move to another person, or a day to another date. The settings stay.
+  CycleSettings: {
+    updatesAll: BY_GRANT, // its first date is when it was made
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
+  CycleDay: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
 };
 
 // People cannot change their own rows here either, except through a function.
@@ -604,8 +964,41 @@ describe("tables", () => {
 
 const F = ISOLATION_FIXTURES;
 
+/** The ID, or what goes in for each parameter of the route, and in the body. */
+type Target = string | { params: Record<string, string>; body?: object };
+
+const inMyFamily = async (u: TestUser) => {
+  const { userId } = await newUser();
+  await shareFamily(owner, u.userId, userId);
+  return { params: { userId } };
+};
+
+/** Its file would be in the storage. The answer to anyone else comes before that. */
+const insurancePhoto = async (u: TestUser) => {
+  const stored = { stream: Readable.from("a picture"), contentType: null };
+  vi.spyOn(app.get(StorageService, { strict: false }), "get").mockResolvedValueOnce(stored);
+  return { params: { id: await F.InsurancePlan(u), side: "front" } };
+};
+
+/** The system has nothing for the person. The answer to anyone else comes before that. */
+const connectionToRead = async (u: TestUser) => {
+  const id = await F.HealthConnection(u);
+  await owner.healthConnection.update({ where: { id }, data: { system: SYSTEM_ID } });
+  const empty = JSON.stringify({ resourceType: "Bundle", type: "searchset" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response(empty)));
+  return id;
+};
+
+/** Brought in, and not checked yet. */
+const recordToCheck = async (u: TestUser) => {
+  const id = await F.Allergy(u);
+  const data = { source: "fhir_import_pending", fhirOriginal: {} };
+  const { updatedAt } = await owner.allergy.update({ where: { id }, data });
+  return { params: { kind: "allergies", id }, body: { ifUpdatedAt: updatedAt.toISOString() } };
+};
+
 /** For every route that takes a record's ID: creates such a record for `owner`. */
-const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
+const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "DELETE /auth/sessions/:id": F.Session,
   "GET /health/conditions/:id": F.Condition,
   "PATCH /health/conditions/:id": F.Condition,
@@ -613,8 +1006,52 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
   "GET /health/medications/:id": F.Medication,
   "PATCH /health/medications/:id": F.Medication,
   "DELETE /health/medications/:id": F.Medication,
-  "DELETE /family/invites/:id": F.FamilyInvite,
-  "DELETE /family/relationships/:id": F.FamilyRelationship,
+  "GET /health/allergies/:id": F.Allergy,
+  "PATCH /health/allergies/:id": F.Allergy,
+  "DELETE /health/allergies/:id": F.Allergy,
+  "GET /health/immunizations/:id": F.Immunization,
+  "PATCH /health/immunizations/:id": F.Immunization,
+  "DELETE /health/immunizations/:id": F.Immunization,
+  "GET /health/care-team/:id": F.CareTeamMember,
+  "PATCH /health/care-team/:id": F.CareTeamMember,
+  "DELETE /health/care-team/:id": F.CareTeamMember,
+  "GET /health/lab-results/:id": F.LabResult,
+  "PATCH /health/lab-results/:id": F.LabResult,
+  "DELETE /health/lab-results/:id": F.LabResult,
+  "GET /health/visits/:id": F.Encounter,
+  "PATCH /health/visits/:id": F.Encounter,
+  "DELETE /health/visits/:id": F.Encounter,
+  "GET /health/measurements/:id": F.Measurement,
+  "PATCH /health/measurements/:id": F.Measurement,
+  "DELETE /health/measurements/:id": F.Measurement,
+  "GET /health/check-ins/:id": F.CheckIn,
+  "PATCH /health/check-ins/:id": async (u) => ({
+    params: { id: await F.CheckIn(u) },
+    body: { pain: 3 },
+  }),
+  "DELETE /health/check-ins/:id": F.CheckIn,
+  "GET /health/insurance-plans/:id": F.InsurancePlan,
+  "GET /health/insurance-plans/:id/photos/:side": insurancePhoto,
+  "PATCH /health/insurance-plans/:id": async (u) => ({
+    params: { id: await F.InsurancePlan(u) },
+    body: { planName: "changed" },
+  }),
+  "DELETE /health/insurance-plans/:id": F.InsurancePlan,
+  "PATCH /family-history/:id": async (u) => ({
+    params: { id: await F.FamilyHistoryEntry(u) },
+    body: { relative: "father" },
+  }),
+  "DELETE /family-history/:id": F.FamilyHistoryEntry,
+  "DELETE /medication-day/marks/:id": F.DoseMark,
+  "DELETE /checkups/:id": F.Checkup,
+  "DELETE /checkups/done/:id": F.CheckupDone,
+  "DELETE /family/notes/:id": F.PrivateNote,
+  "POST /families/proposed/:id/agree": async (u) => ({
+    params: { id: await proposeFamily(owner, (await newUser()).userId, u.userId) },
+    body: { accept: { family_name_age: LEGAL.family_name_age.version } },
+  }),
+  "DELETE /families/proposed/:id": async (u) =>
+    proposeFamily(owner, (await newUser()).userId, u.userId),
   "DELETE /family/grants/:id": F.ConsentGrant,
   "POST /family/alerts/:id/ack": async (u) => {
     const alertId = await createAlert((await newUser()).userId, "Topic");
@@ -622,19 +1059,110 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<string>> = {
     return alertId;
   },
   "GET /vault/documents/:id": F.VaultDocument,
+  "PATCH /vault/documents/:id": async (u) => ({
+    params: { id: await F.VaultDocument(u) },
+    body: { sensitivity: "sensitive" },
+  }),
   "GET /vault/documents/:id/download": F.VaultDocument,
   "POST /vault/documents/:id/extraction/accept": async (u) => {
     const where = { id: await F.StagedExtraction(u) };
     return (await owner.stagedExtraction.findUniqueOrThrow({ where })).documentId;
   },
+  "GET /families/:id/people": async (u) => openFamily(await newUser(), u),
+  "GET /families/:id/tree": async (u) => openFamily(await newUser(), u),
+  "DELETE /families/:id/me": async (u) => openFamily(await newUser(), u),
+  "DELETE /families/:id": (u) => openFamily(u),
+  "POST /families/:id/link": (u) => openFamily(u),
+  "GET /families/:id/link": async (u) => {
+    const id = await openFamily(u);
+    await openLink(id);
+    return id;
+  },
+  "DELETE /families/:id/link": async (u) => {
+    const id = await openFamily(u);
+    await openLink(id);
+    return id;
+  },
+  "GET /families/:id/requests": async (u) => {
+    const id = await openFamily(u);
+    await openRequest(id, await newUser());
+    return id;
+  },
+  "POST /families/:id/requests/:requestId": async (u) => {
+    const id = await openFamily(u);
+    const requestId = await openRequest(id, await newUser());
+    return { params: { id, requestId }, body: { approve: true } };
+  },
+  "DELETE /families/requests/:id": async (u) => openRequest(await openFamily(await newUser()), u),
+  "DELETE /families/:id/people/:userId": async (u) => {
+    const member = await newUser();
+    return { params: { id: await openFamily(u, member), userId: member.userId } };
+  },
+  "POST /families/:id/handover": async (u) => {
+    const member = await newUser();
+    return { params: { id: await openFamily(u, member) }, body: { userId: member.userId } };
+  },
+  "DELETE /families/:id/handover": async (u) => {
+    const member = await newUser();
+    const id = await openFamily(u, member);
+    await owner.familyHandover.create({
+      data: { familyId: id, toUserId: member.userId, state: "offered" },
+    });
+    return id;
+  },
+  "POST /families/handovers/:id": async (u) => {
+    const data = {
+      familyId: await openFamily(await newUser(), u),
+      toUserId: u.userId,
+      state: "offered",
+    };
+    const { id } = await owner.familyHandover.create({ data });
+    return { params: { id }, body: { accept: true } };
+  },
+  "POST /notices/:id/seen": F.Notice,
+  "GET /families/people/:userId": inMyFamily,
+  "PUT /families/people/:userId/relationship": async (u) => ({
+    ...(await inMyFamily(u)),
+    body: { type: "cousin", biologicalLink: true },
+  }),
+  "PUT /families/people/:userId/mute": async (u) => ({
+    ...(await inMyFamily(u)),
+    body: { muted: true },
+  }),
+  "DELETE /blocks/:userId": async (u) => {
+    const them = await newUser();
+    await owner.personBlock.create({ data: { blockerId: u.userId, blockedId: them.userId } });
+    return { params: { userId: them.userId } };
+  },
+  "DELETE /cycle/days/:id": F.CycleDay,
+  "PATCH /weeks/:id": async (u) => ({
+    params: { id: await createPregnancy(u) },
+    body: { showOnHome: true },
+  }),
+  "DELETE /weeks/:id": F.Pregnancy,
+  "GET /weeks/:id/check-ins": async (u) => ({
+    params: { id: (await aPregnancyCheckIn(u)).id },
+  }),
+  "POST /weeks/:id/check-ins": async (u) => ({
+    params: { id: await createPregnancy(u) },
+    body: {
+      ...{ day: new Date().toISOString().slice(0, 10), feeling: "okay", pains: [], pain: 0 },
+      ...{ movement: null, note: null, tellDoctor: false, ifUpdatedAt: null },
+    },
+  }),
+  "PATCH /weeks/:id/check-ins/:checkInId": async (u) => ({
+    params: await aPregnancyCheckIn(u),
+    body: { tellDoctor: true },
+  }),
+  "DELETE /weeks/:id/check-ins/:checkInId": async (u) => ({
+    params: await aPregnancyCheckIn(u),
+  }),
+  "DELETE /connections/:id": F.HealthConnection,
+  "POST /connections/:id/person": F.HealthConnection,
+  "POST /connections/:id/import": connectionToRead,
+  "GET /connections/to-check/:kind/:id": recordToCheck,
+  "POST /connections/to-check/:kind/:id": recordToCheck,
 };
-
-// Open to whoever holds the secret link. See family.test.ts.
-const TOKEN_ROUTES = [
-  "GET /family/invites/by-token/:token",
-  "POST /family/invites/by-token/:token/accept",
-  "POST /family/invites/by-token/:token/decline",
-];
 
 const NO_ID = "takes no ID of a record or a person";
 
@@ -655,9 +1183,12 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /auth/totp/recovery-codes/use": NO_ID,
   "POST /auth/totp/undo": NO_ID,
   "POST /auth/fresh": NO_ID,
-  "POST /auth/signup/verify": NO_ID,
   "POST /auth/signin/verify": NO_ID,
-  "POST /web/auth/signup/verify": NO_ID,
+  "POST /web/auth/signup/confirm": NO_ID,
+  "POST /web/auth/signup/complete": NO_ID,
+  "POST /account/setup": NO_ID,
+  "POST /account/consents": NO_ID,
+  "PATCH /account": NO_ID,
   "POST /web/auth/signin/verify": NO_ID,
   "POST /auth/signup/start": NO_ID,
   "POST /auth/signin/start": NO_ID,
@@ -672,11 +1203,30 @@ const QUERY_AND_BODY_ROUTES: Record<
   },
   "GET /health/conditions": async (a, b) => {
     await F.Condition(b);
-    return as(a, "get", `/health/conditions?userId=${b.userId}`).expect(403);
+    return as(a, "get", `/health/conditions?userId=${b.userId}`).expect(404);
   },
   "GET /health/medications": async (a, b) => {
     await F.Medication(b);
-    return as(a, "get", `/health/medications?userId=${b.userId}`).expect(403);
+    return as(a, "get", `/health/medications?userId=${b.userId}`).expect(404);
+  },
+  "GET /health/allergies": async (a, b) => {
+    await F.Allergy(b);
+    return as(a, "get", `/health/allergies?userId=${b.userId}`).expect(404);
+  },
+  "GET /health/lab-results": async (a, b) => {
+    await F.LabResult(b);
+    return as(a, "get", `/health/lab-results?userId=${b.userId}`).expect(404);
+  },
+  "POST /health/lab-results": NO_ID,
+  "DELETE /health/lab-results/:id": NO_ID, // the path is tested above
+  "PATCH /health/lab-results/:id": NO_ID, // likewise
+  "GET /health/immunizations": async (a, b) => {
+    await F.Immunization(b);
+    return as(a, "get", `/health/immunizations?userId=${b.userId}`).expect(404);
+  },
+  "GET /health/visits": async (a, b) => {
+    await F.Encounter(b);
+    return as(a, "get", `/health/visits?userId=${b.userId}`).expect(404);
   },
   "POST /family/alerts": async (a, b) => {
     const alert = { type: "emergency", topic: "Topic", recipientUserIds: [b.userId] };
@@ -684,19 +1234,161 @@ const QUERY_AND_BODY_ROUTES: Record<
     expect(await owner.alertRecipient.count({ where: { recipientUserId: b.userId } })).toBe(0);
     return res;
   },
+  // The token is the secret of a link. See families.test.ts.
+  "POST /families/preview": NO_ID,
+  "POST /families/requests": NO_ID,
+  "POST /families": NO_ID,
+  "POST /families/:id/requests/:requestId": NO_ID, // in the body; the path is tested above
+  "POST /families/handovers/:id": NO_ID, // likewise
+  "POST /families/:id/handover": async (a, b) => {
+    const id = await openFamily(a);
+    const offer = { userId: b.userId };
+    const res = await as(a, "post", `/families/${id}/handover`).send(offer).expect(404);
+    expect(await owner.familyHandover.count({ where: { toUserId: b.userId } })).toBe(0);
+    return res;
+  },
+  "POST /families/proposed/:id/agree": NO_ID, // likewise
+  "PUT /families/people/:userId/relationship": NO_ID, // likewise
+  "PUT /families/people/:userId/mute": NO_ID, // likewise
+  "POST /blocks": async (a, b) => {
+    const res = await as(a, "post", "/blocks").send({ userId: b.userId }).expect(404);
+    expect(await owner.personBlock.count({ where: { blockedId: b.userId } })).toBe(0);
+    return res;
+  },
+  "PATCH /health-profile": NO_ID,
+  "POST /family-history": NO_ID,
+  "PATCH /family-history/:id": NO_ID, // in the body; the path is tested above
   "GET /health/check-ins": NO_ID,
   "POST /health/check-ins": NO_ID,
+  "PATCH /health/check-ins/:id": NO_ID, // in the body; the path is tested above
+  "DELETE /health/check-ins/:id": NO_ID, // likewise
   "POST /health/conditions": NO_ID,
+  "DELETE /health/conditions/:id": NO_ID, // likewise
   "PATCH /health/conditions/:id": NO_ID, // in the body; the path is tested above
   "POST /health/medications": NO_ID,
+  "DELETE /health/medications/:id": NO_ID, // likewise
   "PATCH /health/medications/:id": NO_ID, // likewise
-  "POST /family/invites": NO_ID,
-  "POST /family/invites/by-token/:token/accept": NO_ID,
-  "POST /exports/doctor-packet": NO_ID,
+  "POST /health/allergies": NO_ID,
+  "DELETE /health/allergies/:id": NO_ID, // likewise
+  "PATCH /health/allergies/:id": NO_ID, // likewise
+  "POST /health/immunizations": NO_ID,
+  "DELETE /health/immunizations/:id": NO_ID, // likewise
+  "PATCH /health/immunizations/:id": NO_ID, // likewise
+  "POST /health/visits": NO_ID,
+  "DELETE /health/visits/:id": NO_ID, // likewise
+  "PATCH /health/visits/:id": NO_ID, // likewise
+  "PATCH /vault/documents/:id": NO_ID, // likewise
+  "POST /exports/doctor-packet": async (a, b) => {
+    const { userId, profileId } = b;
+    const { id } = await owner.condition.create({
+      data: {
+        ...{ userId, profileId, name: "Theirs", status: "active", source: "manual" },
+        sensitivity: "sensitive",
+      },
+    });
+    const chosen = { includeSensitive: [{ kind: "condition", id }] };
+    // As for an ID that never existed.
+    return as(a, "post", "/exports/doctor-packet").send(chosen).expect(409);
+  },
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "PATCH /cycle/settings": NO_ID,
+  "POST /cycle/days": NO_ID,
+  "DELETE /cycle/days": NO_ID,
+  "DELETE /cycle/days/:id": NO_ID, // in the query
+  "POST /health/measurements": NO_ID,
+  "DELETE /health/measurements/:id": NO_ID, // the path is tested above
+  "PATCH /health/measurements/:id": NO_ID, // likewise
+  "GET /medication-day": NO_ID,
+  "GET /medication-day/history": NO_ID,
+  "POST /medication-day/marks": async (a, b) => {
+    const medicationId = await F.Medication(b);
+    const mark = { medicationId, draftId: randomUUID() };
+    const res = await as(a, "post", "/medication-day/marks").send(mark).expect(404);
+    expect(await owner.doseMark.count({ where: { medicationId } })).toBe(0);
+    return res;
+  },
+  "POST /medication-day/dose-times": async (a, b) => {
+    const medicationId = await F.Medication(b);
+    const times = { medicationId, schedule: { kind: "as_needed" } };
+    const res = await as(a, "post", "/medication-day/dose-times").send(times).expect(404);
+    expect(await owner.medicationSchedule.count({ where: { medicationId } })).toBe(0);
+    return res;
+  },
+  "POST /medication-day/refill": async (a, b) => {
+    const medicationId = await F.MedicationRefill(b);
+    const none = { medicationId, refill: null };
+    const res = await as(a, "post", "/medication-day/refill").send(none).expect(404);
+    expect(await owner.medicationRefill.count({ where: { medicationId } })).toBe(1);
+    return res;
+  },
+  "POST /health/care-team": NO_ID,
+  "PATCH /health/care-team/:id": NO_ID, // the path is tested above
+  "DELETE /health/care-team/:id": NO_ID, // likewise
+  "POST /health/insurance-plans": async (a, b) => {
+    // The photo is the only ID in it. One in a change is tested in insurance.test.ts.
+    const plan = await owner.insurancePlan.findUniqueOrThrow({
+      where: { id: await F.InsurancePlan(b) },
+    });
+    const { frontPhotoId } = plan;
+    const sent = { type: "medical", insurer: "Mine", frontPhotoId };
+    const res = await as(a, "post", "/health/insurance-plans").send(sent).expect(400);
+    expect(await owner.insurancePlan.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "DELETE /health/insurance-plans/:id": NO_ID, // the path is tested above
+  "PATCH /health/insurance-plans/:id": NO_ID, // likewise
+  "POST /checkups": NO_ID,
+  "PATCH /checkups/choices": NO_ID,
+  "PATCH /checkups": async (a, b) => {
+    const checkup = await F.Checkup(b);
+    const res = await as(a, "patch", "/checkups").send({ checkup, isHidden: true }).expect(404);
+    const { isHidden } = await owner.checkup.findUniqueOrThrow({ where: { id: checkup } });
+    expect(isHidden).toBe(false);
+    return res;
+  },
+  "POST /checkups/done": async (a, b) => {
+    const checkup = await F.Checkup(b);
+    const done = { checkup, on: { value: "2020", precision: "year" }, draftId: randomUUID() };
+    const res = await as(a, "post", "/checkups/done").send(done).expect(404);
+    expect(await owner.checkupDone.count({ where: { checkupId: checkup } })).toBe(0);
+    return res;
+  },
+  "POST /weeks": NO_ID,
+  "PATCH /weeks/:id": NO_ID, // in the body; the path is tested above
+  "DELETE /weeks/:id": NO_ID, // likewise
+  "POST /weeks/:id/check-ins": NO_ID, // likewise
+  "PATCH /weeks/:id/check-ins/:checkInId": NO_ID, // likewise
+  "DELETE /weeks/:id/check-ins/:checkInId": NO_ID, // likewise
+  "PATCH /emergency/card": async (a, b) => {
+    const choice = emergencyChoice(await F.Allergy(b));
+    // As for an ID that never existed.
+    const res = await as(a, "patch", "/emergency/card").send({ choice, since: null }).expect(409);
+    expect(await owner.emergencyCard.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "POST /emergency/card/preview": async (a, b) => {
+    const choice = emergencyChoice(await F.Allergy(b));
+    return as(a, "post", "/emergency/card/preview").send({ choice }).expect(409);
+  },
+  // The token is the secret of a code. See emergency.test.ts.
+  "POST /emergency/open": NO_ID,
+  "POST /connections/start": NO_ID, // the system, which is the same for everyone
+  "POST /connections/finish": async (a, b) => {
+    // The fixture's state is its own ID.
+    const sent = { state: await F.ConnectionAttempt(b), code: "code" };
+    const res = await as(a, "post", "/connections/finish").send(sent).expect(400);
+    expect(await owner.connectionAttempt.count({ where: { userId: b.userId } })).toBe(1);
+    return res;
+  },
+  "POST /connections/to-check/:kind/:id": NO_ID, // in the body; the path is tested above
 };
+
+const emergencyChoice = (allergyId: string) => ({
+  ...{ showName: true, showBirthDate: true, bloodType: null, contacts: [] },
+  items: [{ kind: "allergy", id: allergyId, sensitive: true }],
+});
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */
 function routesWithQueryOrBody(): string[] {
@@ -721,7 +1413,7 @@ function routesWithQueryOrBody(): string[] {
   return routes;
 }
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 function as(user: TestUser, method: Method, path: string) {
   const http = request(app.getHttpServer());
@@ -754,18 +1446,21 @@ describe("routes", () => {
   it("has a check for every route with a parameter", () => {
     const served = servedRoutes();
     expect(served).toContain("GET /users/me");
-    expect(served.filter((r) => /[:*]/.test(r)).sort()).toEqual(
-      [...Object.keys(RECORD_ROUTES), ...TOKEN_ROUTES].sort(),
-    );
+    expect(served.filter((r) => /[:*]/.test(r)).sort()).toEqual(Object.keys(RECORD_ROUTES).sort());
   });
 
   it.each(Object.entries(RECORD_ROUTES))("%s refuses another user's ID", async (route, create) => {
     const [a, b] = [await newUser(), await newUser()];
-    const id = await create(b);
+    const target = await create(b);
+    const { params, body } =
+      typeof target === "string" ? { params: { id: target }, body: undefined } : target;
     const [method = "", path = ""] = route.split(" ");
+    // Deleting a record cannot be undone, so the request has to say that it is meant.
+    const query = /^DELETE \/(health|cycle|weeks)\//.test(route) ? "?permanent=true" : "";
+    const filled = Object.entries(params).reduce((p, [k, id]) => p.replace(`:${k}`, id), path);
     const send = (user: TestUser) =>
-      as(user, method.toLowerCase() as Method, path.replace(":id", id)).send(
-        method === "PATCH" ? { notes: "changed" } : undefined,
+      as(user, method.toLowerCase() as Method, filled + query).send(
+        body ?? (method === "PATCH" ? { notes: "changed" } : undefined),
       );
 
     const before = await wholeDatabase();

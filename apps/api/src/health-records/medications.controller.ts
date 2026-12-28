@@ -17,6 +17,7 @@ import { requestMeta } from "../common/request-meta";
 
 import { NewMedicationDto, UpdateMedicationDto } from "./dto";
 import { MedicationsService } from "./medications.service";
+import { assertPermanent } from "./record-changes";
 
 import type { RequestUser } from "../auth/auth.types";
 import type { Request } from "express";
@@ -75,9 +76,11 @@ export class MedicationsController {
   async remove(
     @CurrentUser() me: RequestUser,
     @Param("id", new ParseUUIDPipe()) id: string,
+    @Query("permanent") permanent: unknown,
     @Req() req: Request,
   ) {
-    return this.meds.softDelete(id, {
+    assertPermanent(permanent);
+    return this.meds.remove(id, {
       actorUserId: me.userId,
       clientIp: requestMeta(req).ipAddress,
     });

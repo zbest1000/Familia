@@ -49,6 +49,7 @@ async function main() {
           dateOfBirth: base.dateOfBirth ? new Date(base.dateOfBirth) : null,
           sexAtBirth: base.sexAtBirth ?? null,
           genderIdentity: base.genderIdentity ?? null,
+          genderDeclined: base.genderDeclined ?? false,
           timezone: base.timezone ?? "UTC",
           primaryLanguage: base.primaryLanguage ?? "en",
         },

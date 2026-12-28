@@ -1,91 +1,47 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { TEXT_LIMITS } from "@familia/domain";
+import { type CheckIn, TEXT_LIMITS } from "@familia/domain";
+import { changedSince, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
-import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field";
+import { MAIN_BUTTON, MAIN_LINK } from "@/lib/buttons";
+import {
+  type Answers,
+  answersOf,
+  EMPTY,
+  isNothing,
+  LIST,
+  saysTheSame,
+  toSend,
+} from "@/lib/check-ins/answers";
+import { CheckInFields } from "@/lib/check-ins/fields";
+import { WhichOne } from "@/lib/check-ins/which-one";
+import { useDraft } from "@/lib/drafts";
+import { type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
-import { whyFailed } from "@/lib/why-failed";
+import { useSaving } from "@/lib/saving";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 
-const SYMPTOM_CHIPS = [
-  "headache",
-  "nausea",
-  "fatigue",
-  "anxious",
-  "low mood",
-  "joint pain",
-  "back pain",
-  "insomnia",
-  "dizziness",
-  "shortness of breath",
-];
-
-const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: n, label: `${n}/10` }));
-
-const PAIN_SCORES = [
-  { value: 0, label: t("en", "checkin.pain.none") },
-  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ value: n, label: String(n) })),
-  { value: 10, label: t("en", "checkin.pain.worst") },
-];
-
-/** Undefined until the person answers. A slider would always stand somewhere. */
-type Answer = number | undefined;
-
-function Question({
-  id,
-  label,
-  hint,
-  scores = SCORES,
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  scores?: typeof SCORES;
-  value: Answer;
-  onChange: (answer: Answer) => void;
-}) {
-  return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-        <label htmlFor={id}>{label}</label>
-        <select
-          id={id}
-          value={value ?? ""}
-          // 0 is an answer.
-          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-          aria-describedby={hint ? `${id}-hint` : undefined}
-          className="w-56 max-w-full rounded-md border border-zinc-300 bg-white px-2 py-2 text-sm"
-        >
-          <option value="">{t("en", "checkin.notAnswered")}</option>
-          {scores.map((score) => (
-            <option key={score.value} value={score.value}>
-              {score.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {hint ? (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-zinc-600">
-          {hint}
-        </p>
-      ) : null}
-    </div>
-  );
-}
+import type { CopyKey } from "@familia/copy";
 
 export default function CheckInPage() {
-  const [physical, setPhysical] = useState<Answer>();
-  const [mental, setMental] = useState<Answer>();
-  const [energy, setEnergy] = useState<Answer>();
-  const [pain, setPain] = useState<Answer>();
-  const [symptoms, setSymptoms] = useState<string[]>([]);
-  const [freeText, setFreeText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [draft, setDraft, forget] = useDraft("check-in", EMPTY);
+  const { physical, mental, energy, pain, symptoms, freeText } = draft;
+  const { busy, begin, end, draftId, tried: tries, endDraft, isHere, tell } = useSaving("check-in");
+  /** The one that this form saved before, if they corrected it on its own page after that. */
+  const [corrected, setCorrected] = useState<CheckIn | null>(null);
+  const set = (some: Partial<Answers>) => {
+    const next = { ...draft, ...some };
+    setDraft(next);
+    if (isNothing(next)) {
+      endDraft();
+      setCorrected(null);
+    }
+  };
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
@@ -93,13 +49,15 @@ export default function CheckInPage() {
   /** They tried to save it with nothing in it. */
   const [tried, setTried] = useState(false);
 
-  const nothing =
-    [physical, mental, energy, pain].every((answer) => answer === undefined) &&
-    symptoms.length === 0 &&
-    !freeText.trim();
+  const nothing = isNothing(draft);
 
-  async function onSubmit(e: FormEvent) {
+  function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!corrected) void save();
+  }
+
+  /** `over` is the saved one that they want to replace with what they entered. */
+  async function save(over?: CheckIn) {
     setTried(nothing);
     setError(null);
     const found = findProblem([
@@ -113,28 +71,69 @@ export default function CheckInPage() {
     setProblem(found);
     if (found) goToProblem(found);
     if (nothing || found) return;
-    const opener = document.activeElement;
-    setBusy(true);
+    let opener = document.activeElement;
+    if (!begin()) return;
+    let saved = false;
+    const wasOnline = navigator.onLine;
+    const answers = {
+      physical,
+      mental,
+      energy,
+      pain,
+      // In one order, so that the same ones are the same answers.
+      symptoms: [...symptoms].sort(),
+      freeText: freeText.trim() || undefined,
+    };
+    const onSaved = () => {
+      saved = true;
+      forget();
+      if (isHere()) setDone(true);
+      else tell({ text: t("en", "checkin.saved") });
+    };
+    const page = { href: "/checkin", name: t("en", "left.checkIn.page") } as const;
     try {
-      await api.submitCheckIn({
-        physical,
-        mental,
-        energy,
-        pain,
-        symptoms,
-        freeText: freeText.trim() || undefined,
-      });
-      setDone(true);
+      if (over) {
+        await api.updateCheckIn(over.id, { ...toSend(draft), ifUpdatedAt: over.updatedAt });
+      } else {
+        const id = draftId(answers);
+        await api.submitCheckIn({ ...answers, draftId: id, draftTry: tries().length });
+      }
+      onSaved();
     } catch (err) {
-      setError(whyFailed(err, t("en", "checkin.failed")));
+      const now = (await changedSince(err)) as CheckIn | null;
+      // Then it was their own choice, of which the answer was lost.
+      if (now && saysTheSame(draft, answersOf(now))) return onSaved();
+      const isGone = over !== undefined && isNotFound(err);
+      if (now || isGone) {
+        // To the question, or to what became of the saved one.
+        opener = null;
+        if (isHere()) {
+          setCorrected(now);
+          if (isGone) setError(t("en", "journal.again.gone"));
+        } else tell({ failed: true, text: t("en", "journal.left.changed"), page });
+        return;
+      }
+      const why = (failed: CopyKey, unsure: CopyKey) =>
+        whyNotSurelySaved(err, { wasOnline, failed: t("en", failed), unsure: t("en", unsure) });
+      if (isHere()) setError(why("checkin.failed", "checkin.unsure"));
+      else {
+        tell({
+          failed: true,
+          text: why("left.checkIn.failed", "left.checkIn.unsure"),
+          page,
+        });
+      }
     } finally {
-      setBusy(false);
+      end(saved);
       refocus(opener);
     }
   }
 
-  function toggleSymptom(s: string) {
-    setSymptoms((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
+  function onKeepSaved() {
+    forget();
+    endDraft();
+    setDone(true);
+    refocus();
   }
 
   if (done) {
@@ -145,12 +144,14 @@ export default function CheckInPage() {
         </Heading>
         <Card role="status" className="mt-6">
           <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
-          <a
-            href="/home"
-            className="mt-4 inline-block rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            Go home
-          </a>
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link href="/home" className={MAIN_LINK}>
+              {t("en", "journal.goHome")}
+            </Link>
+            <Link href={LIST} className="inline-flex min-h-11 items-center underline">
+              {t("en", "journal.seePast")}
+            </Link>
+          </div>
         </Card>
       </main>
     );
@@ -158,59 +159,17 @@ export default function CheckInPage() {
 
   return (
     <main ref={area} className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading level={1}>{t("en", "checkin.title")}</Heading>
-        <a href="/home" className="text-xs text-zinc-500 underline">
-          Home
-        </a>
-      </div>
+      <Heading level={1}>{t("en", "checkin.title")}</Heading>
       <Text emphasis="secondary" className="mt-2">
         {t("en", "checkin.intro")}
       </Text>
 
       <Card className="mt-6">
-        <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
-          <Question id="physical" label="Physical" value={physical} onChange={setPhysical} />
-          <Question id="mental" label="Mental" value={mental} onChange={setMental} />
-          <Question id="energy" label="Energy" value={energy} onChange={setEnergy} />
-          <Question
-            id="pain"
-            label="Pain"
-            hint={t("en", "checkin.pain.scale")}
-            scores={PAIN_SCORES}
-            value={pain}
-            onChange={setPain}
-          />
-
-          <div>
-            <Text className="text-sm">Anything in particular?</Text>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {SYMPTOM_CHIPS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={symptoms.includes(s)}
-                  onClick={() => toggleSymptom(s)}
-                  className={`rounded-full px-3 py-1 text-xs ${
-                    symptoms.includes(s)
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "border border-zinc-300 dark:border-zinc-700"
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Field
-            id="note"
-            label={t("en", "checkin.note")}
-            rows={3}
-            value={freeText}
-            onChange={setFreeText}
-            problem={problem}
-          />
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          {/* Not while it saves: what is saved is always what is on the page. */}
+          <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
+            <CheckInFields answers={draft} onChange={set} problem={problem} />
+          </fieldset>
 
           {tried && nothing ? (
             <Text role="alert" emphasis="error" className="text-sm">
@@ -218,20 +177,35 @@ export default function CheckInPage() {
             </Text>
           ) : null}
           {error ? (
-            <Text role="alert" emphasis="error" className="text-sm">
+            <Text
+              role="alert"
+              data-focus
+              tabIndex={-1}
+              emphasis="error"
+              className="text-sm outline-none"
+            >
               {error}
             </Text>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {busy ? "Saving…" : "Save check-in"}
-          </button>
+          {corrected ? (
+            <WhichOne
+              question={t("en", "journal.again")}
+              saved={corrected}
+              busy={busy}
+              onMine={() => void save(corrected)}
+              onSaved={onKeepSaved}
+            />
+          ) : (
+            <button type="submit" disabled={busy} className={MAIN_BUTTON}>
+              {t("en", busy ? "form.saving" : "journal.save")}
+            </button>
+          )}
         </form>
       </Card>
+      <Link href={LIST} className="mt-4 inline-flex min-h-11 items-center underline">
+        {t("en", "journal.seePast")}
+      </Link>
     </main>
   );
 }

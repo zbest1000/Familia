@@ -16,6 +16,9 @@ const BY_TYPE = {
   "user.updated": "profileChanged",
   "user.account_deleted": "accountDeleted",
 
+  "account.details_changed": "profileChanged",
+  "account.restricted": "accountRestricted",
+
   "invite.created": "inviteCreated",
   "invite.sent": "inviteSent",
   "invite.opened": "inviteOpened",
@@ -32,6 +35,30 @@ const BY_TYPE = {
   "consent.expired": "accessExpired",
   "consent.superseded": "accessChanged",
   "consent.access_evaluated": "recordsViewed",
+  "consent.accepted": "textAgreed",
+  "consent.withdrawn": "agreementWithdrawn",
+
+  "family.created": "familyCreated",
+  "family.proposal_agreed": "familyAgreed",
+  "family.proposal_declined": "familyNotAgreed",
+  "family.link_created": "familyLinkMade",
+  "family.link_ended": "familyLinkEnded",
+  "family.join_requested": "familyJoinAsked",
+  "family.join_cancelled": "familyJoinCancelled",
+  "family.request_approved": "familyApproved",
+  "family.request_declined": "familyDeclined",
+  "family.left": "familyLeft",
+  "family.member_removed": "familyMemberRemoved",
+  "family.closed": "familyClosed",
+  "family.handover_offered": "familyHandoverOffered",
+  "family.handover_taken_back": "familyHandoverTakenBack",
+  "family.handover_accepted": "familyHandoverAccepted",
+  "family.handover_declined": "familyHandoverDeclined",
+  "family.relationship_changed": "familyRelationshipChanged",
+  "family.alerts_setting_changed": "familyAlertsSettingChanged",
+  "family.person_blocked": "familyBlocked",
+  "family.person_unblocked": "familyUnblocked",
+  "family.note_deleted": "familyNoteDeleted",
 
   "alert.created": "alertWritten",
   "alert.previewed": "alertPreviewed",
@@ -47,10 +74,12 @@ const BY_TYPE = {
   "record.read": "recordsViewed",
   "record.created": "recordAdded",
   "record.updated": "recordChanged",
+  "record.deleted": "recordDeleted",
   "record.soft_deleted": "recordEnded",
   "record.hard_deleted": "recordDeleted",
 
   "document.uploaded": "documentUploaded",
+  "document.updated": "documentChanged",
   "document.ocr_completed": "documentScanned",
   "document.extracted": "documentScanned",
   "document.reviewed": "documentReviewed",
@@ -86,6 +115,9 @@ const BY_KIND = {
   "consent.access_evaluated medications": "medicationsViewed",
   "consent.access_evaluated conditions": "conditionsViewed",
   "record.read check_in": "checkInsViewed",
+  "record.read health_profile": "healthAnswersViewed",
+  "record.read packet_choices": "packetChoicesViewed",
+  "record.read checkups": "checkupsViewed",
   "record.read wearable_samples": "measurementsViewed",
   "record.read document_list": "documentsViewed",
   "record.read document": "documentViewed",
@@ -93,13 +125,40 @@ const BY_KIND = {
   "record.created condition": "conditionAdded",
   "record.created check_in": "checkInAdded",
   "record.created wearable_sample_batch": "measurementsAdded",
+  "record.read measurement": "measurementsViewed",
+  "record.created measurement": "measurementsAdded",
   "record.updated medication": "medicationChanged",
   "record.updated condition": "conditionChanged",
+  "record.updated health_profile": "healthAnswersChanged",
+  "record.updated checkups": "checkupsChanged",
   "record.soft_deleted medication": "medicationEnded",
   "record.soft_deleted condition": "conditionEnded",
+  "record.read medication_day": "dosesViewed",
+  "record.created dose_mark": "doseMarked",
+  "record.updated dose_mark": "doseMarked",
+  "record.deleted dose_mark": "doseMarkRemoved",
+  "record.updated dose_times": "doseTimesChanged",
+  "record.updated refill": "refillChanged",
+  "record.read care_team": "careTeamViewed",
+  "record.created care_team_member": "careTeamAdded",
+  "record.updated care_team_member": "careTeamChanged",
+  "record.deleted care_team_member": "careTeamDeleted",
+  "record.read insurance_plan": "insuranceViewed",
+  "record.read insurance_photo": "insurancePhotoViewed",
+  "record.created insurance_plan": "insuranceAdded",
+  "record.updated insurance_plan": "insuranceChanged",
+  "record.deleted insurance_plan": "insuranceDeleted",
+  "record.read to_check": "importedViewed",
+  "record.created connection": "connectionMade",
+  "record.updated connection": "connectionImported",
+  "record.deleted connection": "connectionEnded",
   "security.mfa_changed on": "secondStepOn",
   "security.mfa_changed off": "secondStepOff",
   "security.mfa_changed undo_link": "secondStepUndone",
+  "record.read emergency_card": "emergencyCardViewed",
+  "emergency.profile_updated link_on": "emergencyLinkOn",
+  "emergency.profile_updated link_off": "emergencyLinkOff",
+  "emergency.profile_updated device": "emergencyOnDevice",
 } as const;
 
 export type Activity =
@@ -116,8 +175,8 @@ const KINDS = new Map<string, Activity>(Object.entries(BY_KIND));
 
 const LOOK = "consent.access_evaluated";
 const SECOND_STEP = "security.mfa_changed";
-/** Only family features write these. */
-const FAMILY_ONLY = /^(invite|consent|alert|comanager)\./;
+/** Only family features write these. The two about our texts are not among them. */
+const FAMILY_ONLY = /^(invite|consent(?!\.(accepted|withdrawn)$)|family|alert|comanager)\./;
 
 /** `familyEnabled`: off, old entries of family features don't say what they were. */
 export function activityOf(

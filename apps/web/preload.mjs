@@ -9,6 +9,7 @@
 //   and contact. It keeps trackers out even if one gets into a page. Each response
 //   needs a nonce of its own, which Next.js reads from the policy in the REQUEST
 //   and puts on its scripts.
+// - tells the server which page is asked for, and with what query, which a layout can't see.
 // - tells the server who is connected. Next.js gives a page or a route handler only
 //   the headers, and a visitor can write any header, so what this file adds comes
 //   with a value that only this process knows.
@@ -23,6 +24,9 @@ const POLICY = "content-security-policy";
 // Read in src/lib/page-policy.ts and src/lib/connection-address.ts.
 const POLICY_PROOF = "x-familia-policy";
 const CONNECTION = "x-familia-connection";
+// Read in src/lib/family.ts.
+const PATH = "x-familia-path";
+const QUERY = "x-familia-query";
 
 /**
  * @param {string} nonce
@@ -53,6 +57,9 @@ subscribe("http.server.request.start", (message) => {
     /** @type {{ request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse }} */ (
       message
     );
+  const [path, ...query] = (request.url ?? "").split("?");
+  request.headers[PATH] = path;
+  request.headers[QUERY] = query.join("?");
   request.headers[CONNECTION] = `${proof} ${request.socket.remoteAddress ?? ""}`;
 
   const policy = pagePolicy(randomBytes(16).toString("base64"), development);

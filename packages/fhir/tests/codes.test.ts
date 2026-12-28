@@ -284,7 +284,7 @@ describe("allergy", () => {
     expectComplete(statusOut, shape.status.removeDefault().options);
     expectComplete(verificationOut, shape.verificationStatus.removeDefault().options);
     expectComplete(typeOut, shape.allergyType.options);
-    expectComplete(severityOut, shape.severity.options);
+    expectComplete(severityOut, shape.severity.unwrap().options);
   });
 });
 
@@ -616,6 +616,88 @@ describe("sex at birth, international form", () => {
     const imported = fromFhirPatient({ resourceType: "Patient", extension });
     expect(imported.sexAtBirth).toBeNull();
     expect(imported.losses).toContainEqual({ path: "Patient.extension[0]", kind: "dropped" });
+  });
+});
+
+describe("gender", () => {
+  const US = "http://hl7.org/fhir/us/core/StructureDefinition/us-core-genderIdentity";
+  const INTERNATIONAL = "http://hl7.org/fhir/StructureDefinition/individual-genderIdentity";
+  const inUs = (valueCodeableConcept: CodeableConcept) => ({ url: US, valueCodeableConcept });
+  const abroad = (valueCodeableConcept: CodeableConcept) => ({
+    url: INTERNATIONAL,
+    extension: [{ url: "value", valueCodeableConcept }],
+  });
+  const DECLINED = concept(ABSENT, "asked-declined");
+  const read = (...extension: Extension[]) => {
+    const name = [{ family: "Example" }];
+    const imported = fromFhirPatient({ resourceType: "Patient", name, extension });
+    const { genderIdentity, genderDeclined, losses } = imported;
+    const forReview = losses.filter((l) => l.kind === "needs_review").map((l) => l.path);
+    return { genderIdentity, genderDeclined, forReview, losses };
+  };
+
+  it.each([
+    ["the US", ref, inUs(DECLINED)],
+    ["elsewhere", fx.abroad, abroad(DECLINED)],
+  ])("says that someone would rather not say, for %s", (_where, target, extension) => {
+    const answer = { sexAtBirth: null, genderIdentity: null };
+    const declined = { ...fx.patient, ...answer, genderDeclined: true };
+    expect(toFhirPatient(declined, target).extension).toEqual([extension]);
+    const none = { ...declined, genderDeclined: false };
+    expect(toFhirPatient(none, target).extension).toBeUndefined();
+    expect(read(extension)).toEqual({
+      genderIdentity: null,
+      genderDeclined: true,
+      forReview: [],
+      losses: [],
+    });
+  });
+
+  it("takes words that say the same for the same", () => {
+    for (const words of ["Asked But Declined", "Prefer not to say"]) {
+      const [coding] = DECLINED.coding ?? [];
+      for (const value of [
+        { ...DECLINED, text: words },
+        { coding: [{ ...coding, display: words }] },
+      ]) {
+        const { genderIdentity, genderDeclined, forReview } = read(inUs(value));
+        expect([genderIdentity, genderDeclined, forReview]).toEqual([null, true, []]);
+      }
+    }
+  });
+
+  it("asks for a review when the code comes with other words, or another code", () => {
+    const snomed = { system: "http://snomed.info/sct", code: "446141000124107", display: "Female" };
+    for (const value of [
+      { ...DECLINED, text: "Woman" },
+      { coding: [...(DECLINED.coding ?? []), snomed] },
+    ]) {
+      for (const extension of [inUs(value), abroad(value)]) {
+        const { genderIdentity, genderDeclined, forReview } = read(extension);
+        expect([genderIdentity, genderDeclined]).toEqual([null, true]);
+        expect(forReview.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("asks for a review of two extensions that disagree", () => {
+    const words = { text: "Woman" };
+    for (const [path, ...extensions] of [
+      ["Patient.extension[1]", inUs(DECLINED), abroad(words)],
+      ["Patient.extension[0]", abroad(DECLINED), inUs(words)],
+    ] as const) {
+      const { forReview } = read(...extensions);
+      expect(forReview.length).toBeGreaterThan(0);
+      expect(forReview.every((where) => where.startsWith(path))).toBe(true);
+    }
+    expect(read(inUs(DECLINED), abroad(DECLINED)).forReview).toEqual([]);
+    expect(read(inUs(words), abroad(words)).losses).toEqual([]);
+  });
+
+  it("does not take another reason for no answer as declining", () => {
+    const { genderIdentity, genderDeclined, losses } = read(inUs(concept(ABSENT, "unknown")));
+    expect([genderIdentity, genderDeclined]).toEqual([null, false]);
+    expect(losses).toHaveLength(1);
   });
 });
 

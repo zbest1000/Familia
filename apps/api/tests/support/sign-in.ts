@@ -3,6 +3,7 @@
 
 import { randomBytes, randomInt } from "node:crypto";
 
+import { LEGAL } from "@familia/copy";
 import request from "supertest";
 import { expect, vi } from "vitest";
 
@@ -15,6 +16,14 @@ export { appCode, STEP_MS };
 
 export const FROM_PAGE = { "X-Requested-With": "familia", Origin: "http://localhost:3001" };
 
+/** What finishes a sign-up, for an adult who agrees to the texts as they are now. */
+export const DETAILS = {
+  firstName: "Ada",
+  dateOfBirth: "1980-02-03",
+  country: "US",
+  accept: { terms: LEGAL.terms.version, health_data: LEGAL.health_data.version },
+};
+
 /** The person that a browser's page was opened for, which it sends with each request. */
 export const PERSON_HEADER = "X-Familia-Person";
 const personOf = new Map<string, string>();
@@ -24,7 +33,7 @@ export const pageOf = (cookie: string): Record<string, string> => {
   return person ? { [PERSON_HEADER]: person } : {};
 };
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 /** A phone's access token, or a browser's session cookie. */
 export type Credential = { bearer: string } | { cookie: string };
 type Headers = Record<string, string>;
@@ -108,6 +117,36 @@ export function signInFlow(app: INestApplication, ses: FakeSes) {
     cookie: sessionCookie(await firstStep("web", email, headers)),
   });
 
+  /** A request from the pages of a sign-up. `token` is in the cookie from confirming the email. */
+  const signingUp = (method: Method, path: string, token: string, headers: Headers = {}) =>
+    send(method, path, undefined, {
+      ...FROM_PAGE,
+      Cookie: `__Host-signup=${token}`,
+      ...headers,
+    });
+
+  async function signupCode(email: string) {
+    const res = await send("post", "/auth/signup/start").send({ email }).expect(200);
+    return { challengeId: res.body.challengeId as string, code: ses.lastCode() };
+  }
+
+  const addresses = new Map<string, string>();
+  const confirmEmail = async (email: string): Promise<string> => {
+    const token = signupCookie(
+      await send("post", "/web/auth/signup/confirm", undefined, FROM_PAGE)
+        .send(await signupCode(email))
+        .expect(204),
+    );
+    addresses.set(token, email);
+    return token;
+  };
+  /** The address that `confirmEmail` gave this token for, as the page of that sign-up shows it. */
+  const addressOf = (token: string) => addresses.get(token) ?? "nobody@example.com";
+
+  /** All of it, in a browser. The session cookie is in the response. */
+  const signUp = async (email: string, details: object = {}): Promise<request.Response> =>
+    signUpWith((path) => send("post", path), { email, ...(await signupCode(email)) }, details);
+
   /** Turns the second step on for a session that was just signed in. */
   async function turnOn(as: Credential): Promise<{ secret: string; recoveryCodes: string[] }> {
     const setup = await send("post", "/auth/totp/setup", as).expect(200);
@@ -130,6 +169,11 @@ export function signInFlow(app: INestApplication, ses: FakeSes) {
     secondStep,
     signInOnPhone,
     signInOnWeb,
+    signingUp,
+    signupCode,
+    confirmEmail,
+    addressOf,
+    signUp,
     turnOn,
   };
 }
@@ -138,6 +182,30 @@ export type SignInFlow = ReturnType<typeof signInFlow>;
 
 export function cookiesOf(res: request.Response): string[] {
   return (res.headers["set-cookie"] as unknown as string[] | undefined) ?? [];
+}
+
+/** Signs up with an emailed code, as the pages do. `post` makes a request to a path. */
+export async function signUpWith(
+  post: (path: string) => request.Test,
+  { email, ...challenge }: { email: string; challengeId: string; code: string },
+  details: object = {},
+): Promise<request.Response> {
+  const confirmed = await post("/web/auth/signup/confirm")
+    .set(FROM_PAGE)
+    .send(challenge)
+    .expect(204);
+  return post("/web/auth/signup/complete")
+    .set({ ...FROM_PAGE, Cookie: `__Host-signup=${signupCookie(confirmed)}` })
+    .send({ ...DETAILS, email, ...details })
+    .expect(201);
+}
+
+/** The cookie of a sign-up whose email is confirmed. */
+export function signupCookie(res: request.Response): string {
+  const cookie = cookiesOf(res).find((c) => c.startsWith("__Host-signup="));
+  const value = cookie?.split(";")[0]?.slice("__Host-signup=".length);
+  if (!value) throw new Error(`no sign-up cookie: ${res.status} ${res.text}`);
+  return value;
 }
 
 export function sessionCookie(res: request.Response): string {

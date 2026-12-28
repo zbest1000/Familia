@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 
+import { refuseDrafts } from "@familia/copy";
 import { assertFieldKeys } from "@familia/crypto";
+import { openCountries, supportEmail, testersOnly } from "@familia/domain";
 import { mustBeSafe as envMustBeSafe } from "@familia/observability";
 
 import type { ConfigService } from "@nestjs/config";
@@ -54,6 +56,18 @@ export function logLevelSetting(value: string | undefined): string {
   if (!value) return "info";
   if (LOG_LEVELS.includes(value)) return value;
   throw new Error(`Refusing to start: LOG_LEVEL must be one of ${LOG_LEVELS.join(", ")}`);
+}
+
+/**
+ * Checks who may use the app, what they agree to, and where they can write for help.
+ * Development needs none of these settings, but a mistake in one stops it too.
+ */
+export function checkPublicSettings(config: ConfigService): void {
+  openCountries(config.get<string>("OPEN_COUNTRIES"));
+  const testers = testersOnly(config.get<string>("TESTERS_ONLY"));
+  const support = config.get<string>("SUPPORT_EMAIL");
+  if (support || mustBeSafe(config)) supportEmail(support);
+  if (mustBeSafe(config)) refuseDrafts({ testersOnly: testers });
 }
 
 /**

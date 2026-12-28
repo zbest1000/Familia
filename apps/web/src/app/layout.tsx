@@ -1,11 +1,18 @@
 import { APP_NAME, t } from "@familia/copy";
+import { testersOnly } from "@familia/domain";
 import { headers } from "next/headers";
 
+import { FocusNewPage } from "@/lib/navigation";
 import { requirePagePolicy } from "@/lib/page-policy";
-import { RemoveOldTokens } from "@/lib/session";
+import { ForgetsInvitation, RemoveOldTokens } from "@/lib/session";
+import { Support } from "@/lib/support";
+import { supportAddress } from "@/lib/support-address";
+import { ForTesters } from "@/lib/testers";
 
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+
+import "@fontsource-variable/mona-sans/wght.css";
 
 import "./globals.css";
 
@@ -24,7 +31,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body>
         <RemoveOldTokens />
-        {children}
+        <ForgetsInvitation />
+        <FocusNewPage />
+        <ForTesters only={testersOnly(process.env.TESTERS_ONLY)}>
+          <Support address={supportAddress()}>{children}</Support>
+        </ForTesters>
       </body>
     </html>
   );

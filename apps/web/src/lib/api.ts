@@ -8,15 +8,17 @@
 // something. Each request therefore names the person that the page was opened for, and
 // the API refuses it if the cookie is not theirs (its page-person.ts).
 
-import { FamiliaClient } from "@familia/sdk";
+import { FamiliaClient, type Me } from "@familia/sdk";
 
-import type { User } from "@familia/domain";
+import { fetchWithShownNames } from "@/lib/names";
 
 type Listener = {
   /** Nobody is signed in, or not any more. */
   onSignedOut: () => void;
   /** Someone else is signed in than the person that this page was opened for. */
   onOtherPerson: () => void;
+  /** Their account can't be used, or not until they have done something. */
+  onNotReady: () => void;
 };
 let listener: Listener | null = null;
 
@@ -35,7 +37,7 @@ export function isPageOf(id: string): boolean {
   return person === id;
 }
 
-/** Tells `it` when a request was refused because of who is signed in. One at a time. */
+/** Tells `it` when a request was refused because of the person or their account. One at a time. */
 export function onRefused(it: Listener): () => void {
   listener = it;
   return () => {
@@ -54,6 +56,7 @@ const settings = {
   // Shows the API that a request comes from our own pages (its CsrfGuard).
   headers: { "X-Requested-With": "familia" },
   getPerson: pagePerson,
+  fetch: fetchWithShownNames,
   onTooMany: (seconds: number) => {
     waitUntil = Date.now() + seconds * 1000;
   },
@@ -63,10 +66,19 @@ export const api = new FamiliaClient({
   ...settings,
   onUnauthorized: () => listener?.onSignedOut(),
   onOtherPerson: () => listener?.onOtherPerson(),
+  onNotReady: () => listener?.onNotReady(),
+});
+
+/** For what works without signing in: a session that has ended would be refused there. */
+export const apiSignedOut = new FamiliaClient({
+  baseUrl: settings.baseUrl,
+  headers: settings.headers,
+  onTooMany: settings.onTooMany,
+  fetch: (request, init) => fetchWithShownNames(request, { ...init, credentials: "omit" }),
 });
 
 export type SignedIn =
-  | { is: "person"; user: User }
+  | { is: "person"; user: Me }
   | { is: "nobody"; sessionEnded: boolean }
   /** Not the person that this page was opened for. */
   | { is: "other" }

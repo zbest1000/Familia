@@ -7,17 +7,23 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 
+import { accountNotReady, stateOf } from "../account/account-state";
+import { ALLOW_UNFINISHED } from "../account/allow-unfinished.decorator";
+
 import { CsrfGuard } from "./csrf.guard";
 import { JwtService } from "./jwt.service";
 import { checkPagePerson, PERSON_MAY_BE_UNKNOWN } from "./page-person";
 import { clearSessionCookie, sessionCookies, setSessionCookie } from "./session-cookie";
-import { SessionService } from "./session.service";
+import { type SessionOfAccount, SessionService } from "./session.service";
 
 import type { AuthedRequest, RequestUser } from "./auth.types";
-import type { Session } from "@prisma/client";
 import type { Response } from "express";
 
-/** Accepts a phone's bearer token or a browser's session cookie, never both. */
+/**
+ * Accepts a phone's bearer token or a browser's session cookie, never both. Then refuses
+ * with 403 `account_not_ready` if the account cannot be used, except where a route says
+ * `@AllowUnfinished()`.
+ */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -37,10 +43,20 @@ export class AuthGuard implements CanActivate {
     // Not awaited: the request must not wait for this, or fail because of it.
     void this.sessions.touch(session);
 
+    const state = stateOf(session.user);
+    const allowed = this.reflector.getAllAndOverride<boolean | undefined>(ALLOW_UNFINISHED, [
+      ctx.getHandler(),
+      ctx.getClass(),
+    ]);
+    if (state !== "ready" && !allowed) {
+      throw accountNotReady(state);
+    }
     return true;
   }
 
-  private async fromBearer(req: AuthedRequest): Promise<{ user: RequestUser; session: Session }> {
+  private async fromBearer(
+    req: AuthedRequest,
+  ): Promise<{ user: RequestUser; session: SessionOfAccount }> {
     const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? "");
     if (!m) throw new UnauthorizedException("missing bearer token");
     const payload = this.jwt.verifyAccessToken(m[1] ?? "");
@@ -59,7 +75,7 @@ export class AuthGuard implements CanActivate {
   private async fromCookie(
     ctx: ExecutionContext,
     cookies: string[],
-  ): Promise<{ user: RequestUser; session: Session }> {
+  ): Promise<{ user: RequestUser; session: SessionOfAccount }> {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const res = ctx.switchToHttp().getResponse<Response>();
     this.csrf.check(req);

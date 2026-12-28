@@ -85,3 +85,6 @@ test-results/
 tmp/
 *.traineddata
 apps/api/smoke-test-*.pdf
+
+# Written by a Redis started in this folder
+dump.rdb

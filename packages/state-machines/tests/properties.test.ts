@@ -9,7 +9,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { alert, comanager, consent, invite } from "../src/index.js";
+import { alert, comanager, consent } from "../src/index.js";
 
 // â”€â”€â”€ Generic helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -59,58 +59,6 @@ function assertTerminalSticky<S, E>(m: Machine<S, E>) {
     }
   }
 }
-
-// â”€â”€â”€ Invite â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-const INVITE_STATES: ReadonlyArray<string> = [
-  "created",
-  "pending",
-  "consumed_pending_acceptance",
-  "accepted",
-  "declined",
-  "expired",
-  "revoked",
-  "errored",
-];
-const INVITE_EVENTS = [
-  { type: "send" as const },
-  { type: "open" as const },
-  { type: "accept" as const },
-  { type: "decline" as const },
-  { type: "expire" as const },
-  { type: "revoke" as const },
-  { type: "error" as const },
-];
-const INVITE_TERMINAL: ReadonlySet<string> = new Set([
-  "accepted",
-  "declined",
-  "expired",
-  "revoked",
-  "errored",
-]);
-
-describe("invite state machine", () => {
-  const machine: Machine<string, (typeof INVITE_EVENTS)[number]> = {
-    initial: "created",
-    events: INVITE_EVENTS,
-    step: (s, e) => invite.nextInviteState(s as never, e),
-    terminal: INVITE_TERMINAL,
-    validStates: new Set(INVITE_STATES),
-  };
-
-  it("random event sequences end in a valid state", () => assertValidStates(machine));
-  it("terminal states are sticky", () => assertTerminalSticky(machine));
-
-  it("a successful happy path is created â†’ pending â†’ consumed â†’ accepted", () => {
-    let s: string = "created";
-    s = invite.nextInviteState(s as never, { type: "send" }) as string;
-    expect(s).toBe("pending");
-    s = invite.nextInviteState(s as never, { type: "open" }) as string;
-    expect(s).toBe("consumed_pending_acceptance");
-    s = invite.nextInviteState(s as never, { type: "accept" }) as string;
-    expect(s).toBe("accepted");
-  });
-});
 
 // â”€â”€â”€ Consent â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 

@@ -16,6 +16,9 @@ export const AuditEventType = z.enum([
   "user.updated",
   "user.account_deleted",
 
+  "account.details_changed",
+  "account.restricted",
+
   "invite.created",
   "invite.sent",
   "invite.opened",
@@ -32,6 +35,32 @@ export const AuditEventType = z.enum([
   "consent.expired",
   "consent.superseded",
   "consent.access_evaluated",
+  // To our texts, not to sharing with someone.
+  "consent.accepted",
+  "consent.withdrawn",
+
+  "family.created",
+  "family.proposal_agreed",
+  "family.proposal_declined",
+  "family.link_created",
+  "family.link_ended",
+  "family.join_requested",
+  "family.join_cancelled",
+  "family.request_approved",
+  "family.request_declined",
+  "family.left",
+  "family.member_removed",
+  "family.closed",
+  "family.handover_offered",
+  "family.handover_taken_back",
+  "family.handover_accepted",
+  "family.handover_declined",
+  // Only in the log of whoever did it. The other person must not find out.
+  "family.relationship_changed",
+  "family.alerts_setting_changed",
+  "family.person_blocked",
+  "family.person_unblocked",
+  "family.note_deleted",
 
   "alert.created",
   "alert.previewed",
@@ -47,10 +76,13 @@ export const AuditEventType = z.enum([
   "record.read",
   "record.created",
   "record.updated",
+  "record.deleted",
+  // Only in entries from before records were deleted.
   "record.soft_deleted",
   "record.hard_deleted",
 
   "document.uploaded",
+  "document.updated",
   "document.ocr_completed",
   "document.extracted",
   "document.reviewed",

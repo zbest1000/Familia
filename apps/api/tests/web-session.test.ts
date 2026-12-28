@@ -10,6 +10,7 @@ import { EmailService } from "../src/email/email.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, type TestDb } from "./support/db";
+import { signUpWith } from "./support/sign-in";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -34,8 +35,9 @@ beforeAll(async () => {
   vi.spyOn(app.get(EmailService), "sendOtp").mockImplementation(async ({ code }) => {
     lastCode = code;
   });
-  await signUp("ada@example.com");
-  await signUp("grace@example.com");
+  for (const email of ["ada@example.com", "grace@example.com"]) {
+    await signUp(email);
+  }
 });
 
 afterAll(async () => {
@@ -44,7 +46,7 @@ afterAll(async () => {
   await db?.drop();
 });
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 /** A request from a new address each time, so that no rate limit applies. */
 const send = (method: Method, path: string) =>
@@ -71,10 +73,7 @@ async function startChallenge(purpose: "signup" | "signin", email: string): Prom
 
 async function signUp(email: string): Promise<request.Response> {
   const challengeId = await startChallenge("signup", email);
-  return send("post", "/web/auth/signup/verify")
-    .set(FROM_PAGE)
-    .send({ challengeId, code: lastCode, firstName: "Test" })
-    .expect(200);
+  return signUpWith((path) => send("post", path), { email, challengeId, code: lastCode });
 }
 
 async function verifyOnWeb(email: string): Promise<request.Response> {
@@ -142,7 +141,9 @@ describe("signing in", () => {
     const token = tokenOf(res);
 
     // The second names the browser and is no way in: see new-device.test.ts.
-    expect(setCookies(res).map((c) => c.split("=")[0])).toEqual([COOKIE, "__Host-device"]);
+    const names = setCookies(res).map((c) => c.split("=")[0]);
+    const cleared = how === "signup" ? ["__Host-signup"] : [];
+    expect(names).toEqual([COOKIE, "__Host-device", ...cleared]);
     const [, ...attributes] = (setCookies(res)[0] ?? "").split("; ");
     expectAttributes(attributes, 30 * 24 * 60 * 60);
     expect(Buffer.from(token, "base64url")).toHaveLength(32);
@@ -235,18 +236,21 @@ describe("the person that a page was opened for", () => {
     "get /health/ready",
     "get /health/startup",
     "post /auth/signup/start",
-    "post /auth/signup/verify",
     "post /auth/signin/start",
     "post /auth/signin/verify",
     "post /auth/signin/second-step",
     "post /auth/refresh",
     "post /auth/totp/undo",
-    "get /family/invites/by-token/:token",
-    "post /web/auth/signup/verify",
+    "post /web/auth/signup/confirm",
+    "get /web/auth/signup",
+    "delete /web/auth/signup",
+    "post /web/auth/signup/complete",
     "post /web/auth/signin/verify",
     "post /web/auth/signin/second-step",
     "delete /web/auth/session",
     "get /users/me",
+    // For whoever scans the code of an emergency card. No session is looked at.
+    "post /emergency/open",
   ];
 
   const url = (path: string) => path.replace(/:\w+/g, "00000000-0000-4000-8000-000000000000");
@@ -321,7 +325,10 @@ describe("the person that a page was opened for", () => {
     for (const person of [{}, { [PERSON_HEADER]: "someone" }]) {
       const auth = { Authorization: `Bearer ${accessToken}`, ...person };
       await send("get", "/health/conditions").set(auth).expect(200);
-      await send("post", "/health/conditions").set(auth).send({ name: "Asthma" }).expect(201);
+      await send("post", "/health/conditions")
+        .set(auth)
+        .send({ name: "Asthma", status: "active" })
+        .expect(201);
     }
   });
 });
@@ -342,17 +349,17 @@ describe("requests from other sites", () => {
     const token = await signInOnWeb();
     const { body: condition } = await withCookie("post", "/health/conditions", token)
       .set(FROM_PAGE)
-      .send({ name: "Asthma" })
+      .send({ name: "Asthma", status: "active" })
       .expect(201);
     const path = `/health/conditions/${condition.id}`;
     const count = await owner.condition.count();
 
     await withCookie("post", "/health/conditions", token)
       .set(headers)
-      .send({ name: "Added" })
+      .send({ name: "Added", status: "active" })
       .expect(403);
     await withCookie("patch", path, token).set(headers).send({ name: "Changed" }).expect(403);
-    await withCookie("delete", path, token).set(headers).expect(403);
+    await withCookie("delete", `${path}?permanent=true`, token).set(headers).expect(403);
     await withCookie("delete", "/web/auth/session", token).set(headers).expect(403);
 
     expect(await owner.condition.count()).toBe(count);
@@ -364,22 +371,22 @@ describe("requests from other sites", () => {
     const token = await signInOnWeb();
     const { body } = await withCookie("post", "/health/conditions", token)
       .set(FROM_PAGE)
-      .send({ name: "Asthma" })
+      .send({ name: "Asthma", status: "active" })
       .expect(201);
     const path = `/health/conditions/${body.id}`;
     await withCookie("patch", path, token).set(FROM_PAGE).send({ name: "Changed" }).expect(200);
-    await withCookie("delete", path, token).set(FROM_PAGE).expect(200);
+    await withCookie("delete", `${path}?permanent=true`, token).set(FROM_PAGE).expect(200);
   });
 
   it("asks a bearer request for neither", async () => {
     const auth = `Bearer ${(await signInOnPhone()).accessToken}`;
     const { body } = await send("post", "/health/conditions")
       .set("Authorization", auth)
-      .send({ name: "Asthma" })
+      .send({ name: "Asthma", status: "active" })
       .expect(201);
     const path = `/health/conditions/${body.id}`;
     await send("patch", path).set("Authorization", auth).send({ name: "Changed" }).expect(200);
-    await send("delete", path).set("Authorization", auth).expect(200);
+    await send("delete", `${path}?permanent=true`).set("Authorization", auth).expect(200);
   });
 
   it("covers every route that changes something", async () => {
@@ -387,12 +394,12 @@ describe("requests from other sites", () => {
     // These use no session: the code or token in the body is the proof.
     const open = [
       "post /auth/signup/start",
-      "post /auth/signup/verify",
       "post /auth/signin/start",
       "post /auth/signin/verify",
       "post /auth/signin/second-step",
       "post /auth/totp/undo",
       "post /auth/refresh",
+      "post /emergency/open",
     ];
     expect(routes).toEqual(expect.arrayContaining(open));
     const guarded = routes.filter((r) => !open.includes(r));

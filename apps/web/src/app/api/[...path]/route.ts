@@ -7,7 +7,14 @@ import { Readable, Transform } from "node:stream";
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { apiPath, isUpload, maxBodyBytes, proxySettings, visitorAddress } from "@/lib/api-proxy";
+import {
+  apiPath,
+  isUpload,
+  maxBodyBytes,
+  proxySettings,
+  takesPut,
+  visitorAddress,
+} from "@/lib/api-proxy";
 import { connectionAddress } from "@/lib/connection-address";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +66,7 @@ const hasSessionCookie = (req: NextRequest) =>
 
 /** The reason to refuse a request, from its headers alone: its body is still unread. */
 function refusal(req: NextRequest, path: string): Response | null {
+  if (req.method === "PUT" && !takesPut(path)) return fail(405, "method_not_allowed");
   // Next.js would drop the body.
   const bodyless = req.method === "GET" || req.method === "HEAD";
   if (bodyless && (req.headers.has("transfer-encoding") || declaredBytes(req) > 0)) {
@@ -71,7 +79,7 @@ function refusal(req: NextRequest, path: string): Response | null {
   }
   // Browsers always say how long a body is.
   if (req.headers.has("transfer-encoding")) return fail(411, "length_required");
-  if (declaredBytes(req) > maxBodyBytes(upload)) return fail(413, "too_large");
+  if (declaredBytes(req) > maxBodyBytes(req.method, path)) return fail(413, "too_large");
   return null;
 }
 
@@ -231,4 +239,4 @@ async function forward(req: NextRequest): Promise<Response> {
   return new Response(body, { status, headers: responseHeaders });
 }
 
-export { forward as GET, forward as POST, forward as PATCH, forward as DELETE };
+export { forward as GET, forward as POST, forward as PUT, forward as PATCH, forward as DELETE };
