@@ -158,6 +158,7 @@ const POLICIES = [
     '("userId" = app.current_user_id())',
     "-",
   ],
+  ["LabResult", "lab_result_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
   ["Medication", "medication_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
     "MedicationRefill",

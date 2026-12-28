@@ -139,6 +139,7 @@ async function main(): Promise<void> {
           allergies: (await owner.allergy.findMany(where)).map((a) => a.allergen),
           vaccines: (await owner.immunization.findMany(where)).map((v) => v.name),
           visits: (await owner.encounter.findMany(where)).map((v) => v.reason),
+          results: (await owner.labResult.findMany(where)).map((r) => r.name),
           documents: (await owner.vaultDocument.findMany(where)).map((d) => d.title),
           alerts: await owner.alert.count(alerts),
           packets: await owner.auditEntry.count({

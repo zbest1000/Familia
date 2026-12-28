@@ -38,6 +38,7 @@ import {
 } from "@/lib/records/kinds";
 import { allOf, marksOf } from "@/lib/records/marks";
 import { PartialDate } from "@/lib/records/partial-date";
+import { ResultTrend } from "@/lib/records/result-trend";
 import { nameOf, type Row, rowsOf } from "@/lib/records/show";
 import { useRecord } from "@/lib/records/use-record";
 import { useRefocus } from "@/lib/refocus";
@@ -131,6 +132,7 @@ function Details({
       </Card>
       <OnCareTeam kind={kind} record={record} />
       <Actions kind={kind} record={record} reload={reload} />
+      {kind === "results" ? <ResultTrend key={record.updatedAt} id={record.id} /> : null}
     </>
   );
 }

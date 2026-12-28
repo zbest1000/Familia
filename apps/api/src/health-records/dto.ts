@@ -5,6 +5,7 @@ import {
   Immunization,
   isPartialDateValue,
   Iso8601,
+  LabResult,
   Medication,
   PartialDate,
   TEXT_LIMITS,
@@ -223,3 +224,25 @@ export type NewVisitDto = z.infer<typeof NewVisitDto>;
 
 export const UpdateVisitDto = VisitFields.partial().extend(version).transform(readVisitTimes);
 export type UpdateVisitDto = z.infer<typeof UpdateVisitDto>;
+
+const LabResultFields = z.object({
+  name: visibleText(TEXT_LIMITS.labTestName),
+  ...standardCode,
+  status: LabResult.shape.status.exclude(["entered_in_error"]),
+  // As the report says it, also in words. Its UCUM code follows from the unit.
+  value: text(TEXT_LIMITS.labValue),
+  unit: text(TEXT_LIMITS.labUnit),
+  referenceRange: text(TEXT_LIMITS.labRange),
+  flag: text(TEXT_LIMITS.labFlag),
+  takenOn: DateInput,
+  performedBy: text(TEXT_LIMITS.labPlace),
+  panel: text(TEXT_LIMITS.labPanel),
+  panelCodeSystem: standardCode.codeSystem,
+  panelCode: standardCode.code,
+  ...ownWords,
+});
+export const NewLabResultDto = LabResultFields.extend(draft);
+export type NewLabResultDto = z.infer<typeof NewLabResultDto>;
+
+export const UpdateLabResultDto = LabResultFields.partial().extend(version);
+export type UpdateLabResultDto = z.infer<typeof UpdateLabResultDto>;

@@ -168,6 +168,7 @@ model User {
   doseMarks           DoseMark[]
   careTeam            CareTeamMember[]
   insurancePlans      InsurancePlan[]
+  labResults          LabResult[]
 
   @@index([email])
   @@index([phone])
@@ -216,6 +217,7 @@ model Profile {
   measurements   Measurement[]
   careTeam       CareTeamMember[]
   insurancePlans InsurancePlan[]
+  labResults     LabResult[]
 
   @@index([ownerUserId])
 }
@@ -1141,4 +1143,53 @@ model InsurancePlan {
   @@index([profileId])
   @@index([frontPhotoId])
   @@index([backPhotoId])
+}
+// ─── Lab results ───────────────────────────────────────────────────────────
+
+/// One result of a laboratory test, as the report says it. See @familia/domain.
+model LabResult {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId         String
+  profile           Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name              String
+  // LOINC, if the source gave one: "http://loinc.org".
+  codeSystem        String?
+  code              String?
+  status            String // registered | preliminary | final | amended | corrected | cancelled | entered_in_error | unknown
+  // As the report has it, also in words. Never rewritten.
+  value             String?
+  unit              String?
+  // The same unit in UCUM. The API sets it together with `unit`.
+  unitCode          String?
+  // The lab's own words. We never judge a value.
+  referenceRange    String?
+  flag              String?
+  takenOn           DateTime?
+  takenOnPrecision  String    @default("day") // day | month | year
+  performedBy       String?
+  // What the report calls the tests that belong together, and its code.
+  panel             String?
+  panelCodeSystem   String?
+  panelCode         String?
+  notes             String?
+  // From here on as in Immunization.
+  source            String
+  sensitivity       String    @default("standard")
+  sensitivityChosen Boolean   @default(false)
+  sourceSystem      String?
+  sourceRecordId    String?
+  sourceUpdatedAt   DateTime?
+  fhirOriginal      Json?
+  originalValues    Json?
+  changedByUserAt   DateTime?
+  draftId           String?   @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, sourceSystem, sourceRecordId])
+  @@unique([userId, draftId])
+  @@index([userId])
+  @@index([profileId])
 }

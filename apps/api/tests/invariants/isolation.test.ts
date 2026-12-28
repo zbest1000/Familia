@@ -200,6 +200,9 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     // Not the main one: a person has only one of those, and some tests make several.
     const data = { ...ownedBy(u), type: "medical", insurer: secretOf(u), frontPhotoId: photo.id };
     return (await owner.insurancePlan.create({ data })).id;
+  LabResult: async (u) => {
+    const data = { ...ownedBy(u), name: secretOf(u), status: "final" };
+    return (await owner.labResult.create({ data })).id;
   },
   Medication: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
@@ -415,6 +418,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   Immunization: "userId",
   Measurement: "userId",
   InsurancePlan: "userId",
+  LabResult: "userId",
   Medication: "userId",
   Notice: "userId",
   PendingUpload: "userId",
@@ -875,6 +879,9 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/care-team/:id": F.CareTeamMember,
   "PATCH /health/care-team/:id": F.CareTeamMember,
   "DELETE /health/care-team/:id": F.CareTeamMember,
+  "GET /health/lab-results/:id": F.LabResult,
+  "PATCH /health/lab-results/:id": F.LabResult,
+  "DELETE /health/lab-results/:id": F.LabResult,
   "GET /health/visits/:id": F.Encounter,
   "PATCH /health/visits/:id": F.Encounter,
   "DELETE /health/visits/:id": F.Encounter,
@@ -1040,6 +1047,13 @@ const QUERY_AND_BODY_ROUTES: Record<
     await F.Allergy(b);
     return as(a, "get", `/health/allergies?userId=${b.userId}`).expect(404);
   },
+  "GET /health/lab-results": async (a, b) => {
+    await F.LabResult(b);
+    return as(a, "get", `/health/lab-results?userId=${b.userId}`).expect(404);
+  },
+  "POST /health/lab-results": NO_ID,
+  "DELETE /health/lab-results/:id": NO_ID, // the path is tested above
+  "PATCH /health/lab-results/:id": NO_ID, // likewise
   "GET /health/immunizations": async (a, b) => {
     await F.Immunization(b);
     return as(a, "get", `/health/immunizations?userId=${b.userId}`).expect(404);

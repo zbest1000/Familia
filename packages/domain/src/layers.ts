@@ -9,6 +9,7 @@ export type ClinicalModel =
   | "Allergy"
   | "Immunization"
   | "Encounter"
+  | "LabResult"
   | "VaultDocument"
   | "StagedExtraction";
 
@@ -20,6 +21,7 @@ export const RECORD_LAYER: Record<ClinicalModel | JournalModel, RecordLayer> = {
   Allergy: "health_record",
   Immunization: "health_record",
   Encounter: "health_record",
+  LabResult: "health_record",
   VaultDocument: "health_record",
   StagedExtraction: "health_record",
   CheckIn: "daily_journal",

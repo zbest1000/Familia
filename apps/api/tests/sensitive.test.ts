@@ -14,7 +14,7 @@ import { markSensitive } from "../src/scripts/mark-sensitive";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, waitUntilBlocked, type TestDb } from "./support/db";
-import { importRecord, KINDS, sender, type TestUser } from "./support/records";
+import { importRecord, KINDS as ALL_KINDS, sender, type TestUser } from "./support/records";
 
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
@@ -25,7 +25,9 @@ let owner: PrismaClient;
 let uploads: string;
 const send = sender(() => app);
 
-const [conditions, medications] = KINDS;
+// Lab results came after the script. The API has marked them from the start.
+const KINDS = ALL_KINDS.filter(({ kind }) => kind !== "labResult");
+const [conditions, medications] = ALL_KINDS;
 
 beforeAll(async () => {
   uploads = await mkdtemp(join(tmpdir(), "familia-sensitive-"));

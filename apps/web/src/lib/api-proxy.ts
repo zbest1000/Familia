@@ -75,6 +75,7 @@ const ALLOWED = [
   "health/immunizations",
   "health/measurements",
   "health/insurance-plans",
+  "health/lab-results",
   "health/medications",
   "health/visits",
   "users",

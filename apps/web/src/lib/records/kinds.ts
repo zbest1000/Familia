@@ -1,4 +1,4 @@
-// The five kinds of health record, and what differs between them outside of their forms.
+// The kinds of health record, and what differs between them outside of their forms.
 
 import { isCurrent, type VisitTimePrecision } from "@familia/domain";
 
@@ -14,6 +14,7 @@ export const RECORD_KINDS = [
   "allergies",
   "vaccines",
   "visits",
+  "results",
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
@@ -77,6 +78,8 @@ export function partOf(kind: RecordKind, record: SavedRecord): "current" | "unsu
       const isOn = ["arrived", "triaged", "in_progress", "on_leave"].includes(status);
       return isOn ? "current" : "past";
     }
+    case "results":
+      return ["cancelled", "entered_in_error"].includes(status) ? "past" : "current";
     default:
       return isCurrent(record) ? "current" : "past";
   }

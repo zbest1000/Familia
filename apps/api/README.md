@@ -13,6 +13,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/health/measurements`                                                                        | weight, blood pressure and resting heart rate over time                     |
 | `/health/care-team`                                                                           | the people and places that care for the person                              |
 | `/health/insurance-plans`                                                                     | insurance plans, and `GET …/:id/photos/:side`: a photo of the card          |
+| `/health/lab-results`                                                                         | results of laboratory tests, as the report says them                        |
 | `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/cycle`, `/cycle/settings`, `/cycle/days`                                                    | the period calendar, off until the person turns it on                       |
 | `/medication-day`                                                                             | dose times, marks, the history of them, and refills                         |

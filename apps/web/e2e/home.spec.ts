@@ -41,7 +41,14 @@ test("Home says in words what is in each list", async ({ page }) => {
   await signUp(page, "home-lists@example.com");
   await page.goto("/home");
   // Nobody told us that there are none, so it doesn't say so.
-  for (const name of ["Conditions", "Medications", "Allergies", "Vaccines", "Visits"]) {
+  for (const name of [
+    "Conditions",
+    "Medications",
+    "Allergies",
+    "Vaccines",
+    "Visits",
+    "Lab results",
+  ]) {
     await expect(row(page, name)).toContainText(en["home.nothingYet"]);
   }
   await expect(page.getByText(en["home.nextVisit"])).toHaveCount(0);

@@ -32,7 +32,7 @@ afterAll(async () => {
 });
 
 describe.each(KINDS)("a new $kind with the ID of its draft", ({ path, kind, name, least }) => {
-  const person = (label: string) => createUser(db, `${label}-${kind}@example.com`);
+  const person = (label: string) => createUser(db, `${label}-${kind.toLowerCase()}@example.com`);
   const draft = (fields: object = {}) => ({
     ...least,
     [name]: "Before",

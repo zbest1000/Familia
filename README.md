@@ -12,6 +12,7 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 | Second sign-in step: a code from an authenticator app      | yes     | asks for it |
 | See your current medications                               | yes     | yes         |
 | See your conditions, allergies, vaccines and visits        | yes     | no          |
+| Type in lab results, and see a test over time as a chart   | yes     | no          |
 | Add, change and delete health records                      | yes     | no          |
 | Mark a record as sensitive, so that lists hide its name    | yes     | no          |
 | Daily check-in                                             | yes     | no          |
@@ -33,6 +34,9 @@ Family features are on: people in one family can send each other alerts, which a
 - Conditions, allergies, vaccines, visits, the health questions and the summary for a doctor in the phone app.
 - Changing or deleting a document.
 - Seeing, correcting and deleting your check-ins in the phone app.
+- Lab results in the phone app and in the summary for a doctor, and getting them from a lab such as Labcorp or Quest. Nothing connects to a lab: people type each result in. See "Results from a lab" in the [roadmap](docs/superpowers/plans/2026-12-26-personal-health-core-roadmap.md).
+- Changing or deleting a check-in or a document.
+- Seeing your check-ins after you save them.
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
 - Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.
 - Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.

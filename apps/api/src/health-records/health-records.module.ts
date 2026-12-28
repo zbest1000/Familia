@@ -12,6 +12,8 @@ import { ConditionsController } from "./conditions.controller";
 import { ConditionsService } from "./conditions.service";
 import { ImmunizationsController } from "./immunizations.controller";
 import { ImmunizationsService } from "./immunizations.service";
+import { LabResultsController } from "./lab-results.controller";
+import { LabResultsService } from "./lab-results.service";
 import { MedicationsController } from "./medications.controller";
 import { MedicationsService } from "./medications.service";
 import { VisitsController } from "./visits.controller";
@@ -26,6 +28,7 @@ import { VisitsService } from "./visits.service";
     ImmunizationsController,
     VisitsController,
     CheckInsController,
+    LabResultsController,
   ],
   providers: [
     MedicationsService,
@@ -34,6 +37,7 @@ import { VisitsService } from "./visits.service";
     ImmunizationsService,
     VisitsService,
     CheckInsService,
+    LabResultsService,
   ],
   exports: [MedicationsService, ConditionsService, CheckInsService],
 })

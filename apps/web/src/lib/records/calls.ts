@@ -1,4 +1,4 @@
-// The requests about the five kinds of health record, under one set of names.
+// The requests about the kinds of health record, under one set of names.
 
 import { api } from "@/lib/api";
 import { zoneHere } from "@/lib/doses/words";
@@ -60,5 +60,12 @@ export const CALLS: Record<RecordKind, Calls> = {
     add: (fields) => api.addVisit(fields),
     update: (id, fields) => api.updateVisit(id, fields),
     remove: (id) => api.deleteVisit(id),
+  }),
+  results: calls({
+    list: () => api.listLabResults(),
+    get: (id) => api.getLabResult(id),
+    add: (fields) => api.addLabResult(fields),
+    update: (id, fields) => api.updateLabResult(id, fields),
+    remove: (id) => api.deleteLabResult(id),
   }),
 };

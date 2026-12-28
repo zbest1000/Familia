@@ -10,10 +10,19 @@ Converts health records to and from HL7 FHIR R4 (4.0.1), for the US (US Core 6.1
 | Allergy             | AllergyIntolerance    | `toFhirAllergy`, `fromFhirAllergy`             |
 | Vaccine             | Immunization          | `toFhirImmunization`, `fromFhirImmunization`   |
 | Visit               | Encounter             | `toFhirEncounter`, `fromFhirEncounter`         |
+| Lab result          | Observation           | `toFhirLabResult`, `fromFhirLabResult`         |
+| A lab's report      | DiagnosticReport      | `toFhirLabReports`, `fromFhirLabReport`        |
 | Check-in            | QuestionnaireResponse | `toFhirCheckIn`, `fromFhirCheckIn`             |
 | Health answers      | See "Health answers"  | `toFhirHealthAnswers`, `fromFhirHealthAnswer`  |
 | A relative's cancer | FamilyMemberHistory   | `toFhirFamilyHistory`, `fromFhirFamilyHistory` |
 | All of them         | Bundle (`collection`) | `toBundle`                                     |
+
+## Lab results
+
+- Each result is an Observation of the category `laboratory`. LOINC codes are kept when the source gives them; we never look one up. A number is a `valueQuantity`, with its UCUM code if the unit is one that we know. Anything else is a `valueString`. A number that was written in another way ("6.70") keeps that in the extension for original text.
+- The range and the flag are the lab's own words. We never make either from a value.
+- Results that have the same panel, day and lab are together in one DiagnosticReport. Its ID is made from those, so it is the same in every export. A result without a panel is in no report.
+- To import: read an Observation with `fromFhirLabResult` only if `isLabObservation` is true. Read its report with `fromFhirLabReport`, and give each result the panel, and the day and lab that it lacks, with `withReport`. Values that our record has no place for, such as components or a range for some people only, are losses that ask for a review.
 
 ## Region
 

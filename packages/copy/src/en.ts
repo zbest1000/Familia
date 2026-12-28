@@ -9,6 +9,7 @@ import { journal } from "./features/journal.js";
 import { medicationDay } from "./features/medication-day.js";
 import { careTeam } from "./features/care-team.js";
 import { insurance } from "./features/insurance.js";
+import { labResults } from "./features/lab-results.js";
 
 export const en = {
   // Generic
@@ -1234,7 +1235,7 @@ export const en = {
   "packet.intro":
     "A summary of your records and health answers, to print or send to a doctor. You choose what goes in.",
   "packet.neverIn":
-    "It never has your check-ins, your uploaded documents, or your gender. It has who prescribed something or saw you, if your records do.",
+    "It never has your check-ins, your lab results, your uploaded documents, or your gender. It has who prescribed something or saw you, if your records do.",
   "packet.reason": "Reason / specialty (optional)",
   "packet.reason.hint": "It's printed at the top. Such as: heart check, first visit",
   "packet.sections": "What goes in",
@@ -1305,7 +1306,7 @@ export const en = {
   "pdf.title": "Patient health summary",
   "pdf.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
   "pdf.holds":
-    "It has only what the patient keeps in the app and chose to print. It never has uploaded documents. Please ask about anything that matters.",
+    "It has only what the patient keeps in the app and chose to print. It never has uploaded documents or lab results. Please ask about anything that matters.",
   "pdf.madeOn": "Made on {time}",
   "pdf.incomplete": "This summary may not be complete.",
   "pdf.name": "Name: {name}",
@@ -2030,4 +2031,6 @@ export const en = {
   ...careTeam,
 
   ...insurance,
+
+  ...labResults,
 } as const;

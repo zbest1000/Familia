@@ -76,6 +76,7 @@ export const kind = {
   vaccines: { soft: "#F6F0CF", deep: "#6B5A0A" },
   visits: { soft: "#DFF2E8", deep: "#1F6B4B" },
   documents: { soft: "#ECE7F7", deep: "#5C478F" },
+  results: { soft: "#D8EFF3", deep: "#0E5F70" },
 } as const;
 
 export const space = {

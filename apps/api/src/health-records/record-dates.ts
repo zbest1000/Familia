@@ -35,6 +35,14 @@ export function checkImmunizationDate(
   if (status === "completed" && isYetToCome(administeredAt)) throw inFuture("administeredAt");
 }
 
+/** One that is still to be taken has no result yet, and no date. */
+export function checkLabResultDate(
+  { takenOn }: { takenOn?: PartialDate },
+  changed: string[],
+): void {
+  if (changed.includes("takenOn") && isYetToCome(takenOn)) throw inFuture("takenOn");
+}
+
 export function checkVisitTimes(
   visit: {
     startTime?: string | null;

@@ -13,6 +13,7 @@ const STATUSES: Record<RecordKind, string[]> = {
   allergies: UNDERSTOOD,
   vaccines: ["completed", "not_done", "unknown"],
   visits: ["finished", "unknown"],
+  results: ["final", "unknown"],
 };
 
 /** What to know about a record before relying on it: its status, and where it is from. */

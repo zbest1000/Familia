@@ -9,6 +9,7 @@ import {
   Encounter,
   FamilyCondition,
   Immunization,
+  LabResult,
   Medication,
   NoValue,
   Relative,
@@ -77,6 +78,19 @@ export function sampleBundle(region: Region): Bundle {
       status: Immunization.shape.status.removeDefault().options.filter((s) => s !== "unknown"),
       administeredAt: PARTIAL_DATES,
     }),
+    labResults: [
+      ...vary(fx.labResult, {
+        status: LabResult.shape.status.options,
+        takenOn: PARTIAL_DATES,
+        source: ["fhir_import"],
+        sensitivity: ["sensitive", "highly_sensitive"],
+      }),
+      // A number, less than a number, words with and without a unit, and nothing.
+      ...["6.7", "<0.5", "1:80", "Negative", null].flatMap((value) => [
+        withId({ ...fx.labResult, value }),
+        withId({ ...fx.labResult, value, unit: null, unitCode: null, panel: null }),
+      ]),
+    ],
     encounters: [
       ...vary(fx.encounter, {
         type: Encounter.shape.type.options,

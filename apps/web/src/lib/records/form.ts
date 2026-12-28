@@ -202,6 +202,9 @@ function problemOfDates(kind: RecordKind, form: Form, changed: Set<string>): Fie
   if (kind === "allergies" && changed.has("firstObserved") && isToCome("firstObserved")) {
     return at("firstObserved", "date.future");
   }
+  if (kind === "results" && changed.has("takenOn") && isToCome("takenOn")) {
+    return at("takenOn", "date.future");
+  }
   if (kind === "vaccines" && status === "completed" && isToCome("administeredAt")) {
     if (changed.has("administeredAt") || changed.has("status")) {
       return at("administeredAt", "date.notOverYet");

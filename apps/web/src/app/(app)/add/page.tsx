@@ -33,6 +33,7 @@ const FORMS: Form[] = [
     about: "add.vaccine.about",
   },
   { kind: "visits", href: "/records/visits/new", name: "add.visit", about: "add.visit.about" },
+  { kind: "results", href: "/records/results/new", name: "add.result", about: "add.result.about" },
   {
     kind: "documents",
     href: "/records/documents",

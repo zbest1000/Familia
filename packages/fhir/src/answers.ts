@@ -40,7 +40,10 @@ type AnswerResource = Observation | QuestionnaireResponse | AllergyIntolerance;
  * names. RFC 9562 has a version for that, 5, but it needs SHA-1. So this is version 8, whose
  * content is up to us: the first 128 bits of a SHA-256, but for version and variant.
  */
-export function answerId(patientId: string, key: ExportedKey): string {
+export const answerId = (patientId: string, key: ExportedKey): string => madeId(patientId, key);
+
+/** The ID of a resource that has no record of its own, from what tells it from the others. */
+export function madeId(patientId: string, key: string): string {
   const name = `${patientId.toLowerCase()}/${key}`;
   const hash = createHash("sha256").update(OUR_NAMES).update(name).digest().subarray(0, 16);
   hash.writeUInt8((hash.readUInt8(6) & 0x0f) | 0x80, 6);

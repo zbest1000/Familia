@@ -17,6 +17,12 @@ import {
 import type { CopyKey } from "@familia/copy";
 import type { PartialDate } from "@familia/domain";
 
+/** The result of a test with its unit, or null. */
+export function testValue(record: object): string | null {
+  const [value, unit] = [textOf(record, "value").trim(), textOf(record, "unit").trim()];
+  return value ? `${value} ${unit}`.trim() : null;
+}
+
 /** Null if nothing is known. */
 export function inWords(field: FieldSpec, record: object, locale: string): string | null {
   const { type, name } = field;
@@ -29,6 +35,7 @@ export function inWords(field: FieldSpec, record: object, locale: string): strin
     return visit && visitInWords(locale, visit);
   }
   if (type === "text") {
+    if (name === "value") return testValue(record);
     return (name === "doseText" ? doseIn(record) : textOf(record, name)).trim() || null;
   }
   const value = textOf(record, name);
@@ -52,6 +59,7 @@ const IN_LISTS: Record<RecordKind, string[]> = {
   allergies: ["severity", "reaction"],
   vaccines: ["administeredAt"],
   visits: ["startTime", "reason"],
+  results: ["value", "takenOn"],
 };
 
 export function summaryOf(kind: RecordKind, record: SavedRecord, locale: string): string[] {
@@ -81,7 +89,9 @@ const partsOf = ({ type, name }: FieldSpec): string[] =>
     ? [name, `${name}Precision`]
     : name === "doseText"
       ? ["doseText", "doseValue", "doseUnit"]
-      : [name];
+      : name === "value"
+        ? ["value", "unit"]
+        : [name];
 
 /** What names a record: see `nameOf`. */
 const NAMES = ["name", "allergen", "type"];
@@ -92,6 +102,8 @@ export function rowsOf(kind: RecordKind, record: SavedRecord, locale: string): R
   const before = { ...record, ...originals };
   // eslint-disable-next-line security/detect-object-injection -- one of five names
   const rows = RECORD_FIELDS[kind].flatMap((field): Row[] => {
+    // Beside the value.
+    if (field.name === "unit" && testValue(before) && testValue(record)) return [];
     const value = inWords(field, record, locale);
     const row = { label: field.label, value };
     const original = inWords(field, before, locale);

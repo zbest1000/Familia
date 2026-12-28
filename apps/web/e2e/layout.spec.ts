@@ -76,6 +76,7 @@ test("every place opens, and says which one it is", async ({ page }) => {
   for (const [path, name] of [
     ["/records/visits", "Records"],
     ["/records/visits/new", "Records"],
+    ["/records/results", "Records"],
     ["/records/documents", "Records"],
     ["/records/check-ins", "Records"],
     ["/packet", "Records"],
@@ -129,6 +130,7 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Allergies/, "/records/allergies"],
     [/^Vaccines/, "/records/vaccines"],
     [/^Visits/, "/records/visits"],
+    [/^Lab results/, "/records/results"],
     [/^Documents/, "/records/documents"],
     [/^Measurements/, "/records/measurements"],
     [/^Past check-ins/, "/records/check-ins"],
@@ -160,6 +162,7 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Visit/, "Add a visit"],
     [/^Measurement/, "Add a measurement"],
     [/^Insurance/, "Add an insurance plan"],
+    [/^Lab result/, "Add a lab result"],
   ] as const) {
     await main.getByRole("link", { name }).click();
     await expect(title(page, heading)).toBeFocused();
@@ -175,6 +178,7 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     ["Allergies Nothing yet", "/records/allergies"],
     ["Vaccines Nothing yet", "/records/vaccines"],
     ["Visits Nothing yet", "/records/visits"],
+    ["Lab results Nothing yet", "/records/results"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
