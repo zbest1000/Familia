@@ -12,7 +12,7 @@ import { FamiliesService } from "./families.service";
 import { FamilyLinksService } from "./family-links.service";
 import { FamilyController } from "./family.controller";
 import { FamilyService } from "./family.service";
-import { PeopleController } from "./people.controller";
+import { FamilyTreeController, PeopleController } from "./people.controller";
 import { PeopleService } from "./people.service";
 
 @Module({
@@ -24,6 +24,7 @@ import { PeopleService } from "./people.service";
     PeopleController,
     BlocksController,
     NoticesController,
+    FamilyTreeController,
   ],
   providers: [FamilyService, AlertsService, FamiliesService, FamilyLinksService, PeopleService],
   exports: [FamilyService, AlertsService],

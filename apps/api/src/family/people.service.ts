@@ -24,6 +24,12 @@ type Answers = {
   muted: boolean;
   theirType: RelationshipAnswer | null;
 };
+type TreePerson = Pick<Answers, "type" | "theirType"> & {
+  userId: string;
+  firstName: string;
+  lastName: string | null;
+  age: number;
+};
 type BlockedPerson = {
   userId: string;
   firstName: string | null;
@@ -54,6 +60,32 @@ export class PeopleService {
       suggested: suggestionFor(theirType),
       muted,
     };
+  }
+
+  /**
+   * The others in one of my families, with what they are to me. Only what each of them and I
+   * said about each other: never what two others said. Nobody who left, or with a block between
+   * us, is in it: `answers_with` has no row for them. What I said about blood, and whom I muted,
+   * stay out of it too.
+   */
+  async familyTree(familyId: string, userId: string) {
+    const people = await this.db.read(userId, async (tx) => {
+      const [mine] = await tx.$queryRaw<object[]>`
+        SELECT 1 FROM app.my_families() WHERE id = ${familyId}`;
+      if (!mine) throw notFound();
+      return tx.$queryRaw<TreePerson[]>`
+        SELECT p."userId", p."firstName", p."lastName", p.age, a.type, a."theirType"
+        FROM app.family_people(${familyId}) p
+          CROSS JOIN LATERAL app.answers_with(p."userId") a
+        WHERE p.state = 'member'
+        ORDER BY p."joinedAt", p."userId"`;
+    });
+    return people.map(({ type, theirType, ...person }) => ({
+      ...person,
+      mine: type,
+      theirs: theirType,
+      suggested: suggestionFor(theirType),
+    }));
   }
 
   setRelationship(

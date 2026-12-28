@@ -44,3 +44,15 @@ export class PeopleController {
     await this.people.setMuted(userId, SetMutedDto.parse(body).muted, metaOf(me, req));
   }
 }
+
+/** One of my families, as a tree seen from me. */
+@UseGuards(AuthGuard)
+@Controller("families")
+export class FamilyTreeController {
+  constructor(private readonly people: PeopleService) {}
+
+  @Get(":id/tree")
+  async familyTree(@Id() id: string, @CurrentUser() me: RequestUser) {
+    return this.people.familyTree(id, me.userId);
+  }
+}
