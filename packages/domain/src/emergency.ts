@@ -6,46 +6,106 @@ import type { CountryCode } from "./country.js";
 // The emergency card: what a person chose to put on it, and what everyone sees who opens it.
 // See section 7.6 of docs/superpowers/specs/2026-12-26-personal-health-core-design.md.
 
-/**
- * The number to call in an emergency. Only for countries where one number is known to reach
- * help for an illness. For any other country the page says that it does not know the number,
- * because a wrong one costs time. Nobody has checked this list against each country's own
- * pages yet. Where a country has one number for all emergencies, that is the one. Elsewhere it
- * is the one for an ambulance.
- */
-const NUMBERS: Record<string, readonly CountryCode[]> = {
-  "911": ["US", "CA", "MX", "PR", "GU", "VI", "AS", "MP", "UM", "PH"],
-  // The number of the European Union, and of those who took it over.
-  // prettier-ignore
-  "112": [
-    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT",
-    "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
-    "AX", "FO", "GF", "GI", "GL", "GP", "IS", "MF", "MQ", "RE", "SM", "VA", "YT", "TR", "GE",
-    "IN",
-  ],
-  "999": ["GB", "GG", "IM", "JE", "HK", "MY", "BD"],
-  "000": ["AU", "CC", "CX", "NF"],
-  "111": ["NZ"],
-  "119": ["JP", "KR", "TW"],
-  "995": ["SG"],
-  "120": ["CN"],
-  "192": ["BR"],
-  "131": ["CL"],
-  "101": ["IL"],
-  "1669": ["TH"],
-  "115": ["VN"],
-  // 112 reaches the police there, and an ambulance has its own number.
-  "113": ["NO", "SJ"],
-  "144": ["CH", "LI"],
-  "103": ["UA"],
+/** Who says so. Their names are in @familia/copy, as `emergency.source.…`. */
+export type EmergencySource = "eu" | "ukForeignOffice" | "londonAmbulance";
+
+export type EmergencyNumber = {
+  number: string;
+  source: EmergencySource;
+  /** The official page that has the number. */
+  url: string;
 };
 
-/** The emergency number of a country, or null if we don't know it. Never a guess. */
-export function emergencyNumber(country: string | null): string | null {
-  const found = Object.entries(NUMBERS).find(([, all]) =>
-    (all as readonly string[]).includes(country ?? ""),
+type Listed = EmergencyNumber & {
+  countries: readonly CountryCode[];
+  /** True only once a person has compared the number with the country's own page. */
+  isReviewed: boolean;
+};
+
+const byForeignOffice = (
+  number: string,
+  page: string,
+  countries: readonly CountryCode[],
+): Listed => ({
+  ...{ number, countries, source: "ukForeignOffice", isReviewed: false },
+  url: `https://www.gov.uk/foreign-travel-advice/${page}/getting-help`,
+});
+
+/**
+ * The number to call in an emergency. Only for countries where an official page gives one that
+ * reaches help for an illness. For any other country the page says that it does not know the
+ * number, because a wrong one costs time. Where a country has one number for all emergencies,
+ * that is the one. Elsewhere it is the one for an ambulance.
+ *
+ * The numbers were found on these pages with a search in December 2026. No person has reviewed
+ * them yet, so they are for the test version only.
+ */
+const NUMBERS: readonly Listed[] = [
+  {
+    number: "112",
+    source: "eu",
+    url: "https://digital-strategy.ec.europa.eu/en/policies/112",
+    // "Everywhere in the EU", so also in the parts of Finland and France that are far away.
+    // prettier-ignore
+    countries: [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT",
+      "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+      "AX", "GF", "GP", "MF", "MQ", "RE", "YT",
+    ],
+    isReviewed: false,
+  },
+  {
+    number: "999",
+    source: "londonAmbulance",
+    url: "https://www.londonambulance.nhs.uk/calling-us/calling-999/",
+    countries: ["GB"],
+    isReviewed: false,
+  },
+  // The page for the USA is also about these territories.
+  byForeignOffice("911", "usa", ["US", "PR", "GU", "VI", "AS", "MP"]),
+  byForeignOffice("911", "canada", ["CA"]),
+  byForeignOffice("911", "mexico", ["MX"]),
+  byForeignOffice("911", "philippines", ["PH"]),
+  byForeignOffice("112", "iceland", ["IS"]),
+  byForeignOffice("112", "turkey", ["TR"]),
+  byForeignOffice("112", "georgia", ["GE"]),
+  byForeignOffice("112", "india", ["IN"]),
+  byForeignOffice("999", "hong-kong", ["HK"]),
+  byForeignOffice("999", "malaysia", ["MY"]),
+  byForeignOffice("999", "bangladesh", ["BD"]),
+  byForeignOffice("000", "australia", ["AU"]),
+  byForeignOffice("111", "new-zealand", ["NZ"]),
+  byForeignOffice("119", "japan", ["JP"]),
+  byForeignOffice("119", "south-korea", ["KR"]),
+  byForeignOffice("119", "taiwan", ["TW"]),
+  byForeignOffice("995", "singapore", ["SG"]),
+  byForeignOffice("120", "china", ["CN"]),
+  byForeignOffice("192", "brazil", ["BR"]),
+  byForeignOffice("131", "chile", ["CL"]),
+  // The health page of the same office says 100, which is the police. To be settled in review.
+  byForeignOffice("101", "israel", ["IL"]),
+  byForeignOffice("1669", "thailand", ["TH"]),
+  byForeignOffice("115", "vietnam", ["VN"]),
+  // 112 reaches the police there, and an ambulance has its own number.
+  byForeignOffice("113", "norway", ["NO"]),
+  byForeignOffice("144", "switzerland", ["CH"]),
+  byForeignOffice("103", "ukraine", ["UA"]),
+];
+
+/**
+ * The emergency number of a country, or null if we don't know it. Never a guess. Outside the
+ * test version, one that nobody has reviewed counts as not known.
+ */
+export function emergencyNumber(
+  country: string | null,
+  { isTestVersion }: { isTestVersion: boolean },
+): (EmergencyNumber & { isReviewed: boolean }) | null {
+  const found = NUMBERS.find(({ countries }) =>
+    (countries as readonly string[]).includes(country ?? ""),
   );
-  return found?.[0] ?? null;
+  if (!found || (!found.isReviewed && !isTestVersion)) return null;
+  const { number, source, url, isReviewed } = found;
+  return { number, source, url, isReviewed };
 }
 
 export const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
@@ -58,16 +118,29 @@ export const MOST_EMERGENCY_ITEMS = 100;
 
 export const EMERGENCY_TEXT_LIMITS = { contactName: 100, relation: 40, phone: 30 } as const;
 
-/** Digits, with what people write between them. An extension can follow, as in "x 12". */
-const PHONE = /^\+?[0-9 ()./-]*(( ?(x|ext\.?) ?)[0-9]{1,6})?$/i;
+/**
+ * Digits, with what people write between them. It can begin with "+44" or "(+44)". An extension
+ * can follow, as in "x 12".
+ */
+const PHONE = /^\(?\+?[0-9 ()./-]*(( ?(x|ext\.?) ?)[0-9]{1,6})?$/i;
 
 /** Whether a phone can call it: at least three digits, and nothing but a number. */
 export const isPhoneNumber = (text: string): boolean =>
   PHONE.test(text.trim()) && text.replace(/(x|ext).*$/i, "").replace(/\D/g, "").length >= 3;
 
-/** What a link that calls the number has, without an extension: a person has to add that. */
-export const toDial = (phone: string): string =>
-  phone.replace(/(x|ext).*$/i, "").replace(/[^\d+]/g, "");
+const dialled = (text: string) => text.replace(/[^\d+]/g, "");
+
+/**
+ * What a link that calls the number has, without an extension: a person has to add that.
+ *
+ * The "(0)" in "+44 (0)20 7946 0958" is only for calls inside the country, so it goes after a
+ * country code. Italy keeps its zero in calls from abroad too.
+ */
+export function toDial(phone: string): string {
+  const number = phone.replace(/(x|ext).*$/i, "");
+  const dropsZero = /^(\+|00)(?!39)/.test(dialled(number));
+  return dialled(dropsZero ? number.replace(/\( *0 *\)/, "") : number);
+}
 
 const line = (max: number) =>
   z
@@ -162,12 +235,16 @@ const isMine = (item: EmergencyItem, { kind, id }: EmergencyCandidate) =>
 
 /**
  * What a first card starts with: name, birth date, severe allergies and the medicines taken
- * now. Conditions are chosen one by one, and so is everything sensitive.
+ * now, and the blood type that their profile has. Conditions are chosen one by one, and so is
+ * everything sensitive.
  */
-export const firstChoice = (candidates: EmergencyCandidate[]): EmergencyChoice => ({
+export const firstChoice = (
+  candidates: EmergencyCandidate[],
+  bloodType: string | null,
+): EmergencyChoice => ({
   showName: true,
   showBirthDate: true,
-  bloodType: null,
+  bloodType: BloodType.safeParse(bloodType).data ?? null,
   contacts: [],
   items: candidates
     .filter(

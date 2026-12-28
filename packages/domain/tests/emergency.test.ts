@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { CountryCode } from "../src/country.js";
 import {
   addedSince,
   type EmergencyCandidate,
@@ -31,6 +32,8 @@ const EMPTY: EmergencyChoice = {
   items: [],
 };
 
+const TEST = { isTestVersion: true };
+
 describe("the emergency number", () => {
   it.each([
     ["US", "911"],
@@ -40,25 +43,56 @@ describe("the emergency number", () => {
     ["NZ", "111"],
     ["JP", "119"],
   ])("follows the country: %s", (country, number) => {
-    expect(emergencyNumber(country)).toBe(number);
+    expect(emergencyNumber(country, TEST)?.number).toBe(number);
   });
 
   it("is never a guess", () => {
-    for (const country of [null, "", "AQ", "XX", "us"]) expect(emergencyNumber(country)).toBeNull();
+    for (const country of [null, "", "AQ", "XX", "us"]) {
+      expect(emergencyNumber(country, TEST)).toBeNull();
+    }
+  });
+
+  it("has an official page, and is only for testers until someone reviewed it", () => {
+    const known = CountryCode.options.flatMap((country) => {
+      const found = emergencyNumber(country, TEST);
+      return found ? [{ country, ...found }] : [];
+    });
+    expect(known.length).toBeGreaterThan(50);
+    for (const { country, number, url, isReviewed } of known) {
+      expect(number, country).toMatch(/^\d{3,4}$/);
+      expect(new URL(url).hostname, country).toMatch(
+        /^(www\.gov\.uk|www\.londonambulance\.nhs\.uk|digital-strategy\.ec\.europa\.eu)$/,
+      );
+      expect(emergencyNumber(country, { isTestVersion: false }) !== null, country).toBe(isReviewed);
+    }
   });
 });
 
+const ABROAD = ["+44 (0)20 7946 0958", "+49 (0)30 123456", "(+44) 20 7946 0958"];
+
 describe("a phone number", () => {
-  it.each(["+1 (555) 010-2030", "112", "555.010.2030", "030/1234567", "555 0100 x 12"])(
+  it.each(["+1 (555) 010-2030", "112", "555.010.2030", "030/1234567", "555 0100 x 12", ...ABROAD])(
     "can be %s",
     (text) => expect(isPhoneNumber(text)).toBe(true),
   );
-  it.each(["", "12", "call me", "+", "555-CALL", "tel:5550100", "555;0100"])(
+  it.each(["", "12", "call me", "+", "555-CALL", "tel:5550100", "555;0100", "(+)"])(
     "can't be %s",
     (text) => expect(isPhoneNumber(text)).toBe(false),
   );
   it("is dialled without what stands between, and without the extension", () => {
     expect(toDial("+1 (555) 010-2030 ext. 12")).toBe("+15550102030");
+  });
+  it.each([
+    ["+44 (0)20 7946 0958", "+442079460958"],
+    ["+49 (0)30 123456", "+4930123456"],
+    ["(+44) 20 7946 0958", "+442079460958"],
+    ["(+44) (0)20 7946 0958 x 12", "+442079460958"],
+    ["0049 (0)30 123456", "004930123456"],
+    // Without a country code the zero is needed, and Italy always needs it.
+    ["(0)30 123456", "030123456"],
+    ["+39 (0)6 1234567", "+39061234567"],
+  ])("is dialled without a zero that is only for calls inside the country: %s", (text, number) => {
+    expect(toDial(text)).toBe(number);
   });
 });
 
@@ -73,10 +107,17 @@ describe("the first card", () => {
       candidate(6, { kind: "condition" }),
       candidate(7, { kind: "allergy", severity: "severe", isSensitive: true }),
     ];
-    const choice = firstChoice(records);
+    const choice = firstChoice(records, null);
     expect(choice.items.map(({ id }) => id)).toEqual([ID(1), ID(3)]);
     expect(choice.items.every(({ sensitive }) => !sensitive)).toBe(true);
     expect(EmergencyChoice.safeParse(choice).success).toBe(true);
+  });
+
+  it("starts with the blood type of the profile, if it is one", () => {
+    expect(firstChoice([], "O-").bloodType).toBe("O-");
+    for (const other of [null, "", "C", "O negative"]) {
+      expect(firstChoice([], other).bloodType).toBeNull();
+    }
   });
 });
 
