@@ -129,11 +129,12 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Vaccines/, "/records/vaccines"],
     [/^Visits/, "/records/visits"],
     [/^Documents/, "/records/documents"],
+    [/^Care team/, "/records/care-team"],
     [/^Doctor packet/, "/packet"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
-  await expect(main.getByRole("link")).toHaveCount(7);
+  await expect(main.getByRole("link")).toHaveCount(8);
 
   await goTo(page, "Add");
   await expect(main.getByRole("link")).toHaveCount(7);

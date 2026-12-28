@@ -10,6 +10,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
+import { OnCareTeam } from "@/lib/care-team/on-care-team";
 import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
@@ -127,6 +128,7 @@ function Details({
           ) : null}
         </dl>
       </Card>
+      <OnCareTeam kind={kind} record={record} />
       <Actions kind={kind} record={record} reload={reload} />
     </>
   );

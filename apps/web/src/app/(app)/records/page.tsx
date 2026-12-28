@@ -4,6 +4,7 @@ import { type CopyKey, t } from "@familia/copy";
 import { Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 
+import { LIST } from "@/lib/care-team/pages";
 import { KindList } from "@/lib/record-looks";
 import { label, listPage, RECORD_KINDS } from "@/lib/records/kinds";
 
@@ -28,6 +29,12 @@ export default function RecordsPage() {
               name: "nav.documents",
               note: t("en", "records.documents.about"),
               href: "/records/documents",
+            },
+            {
+              kind: "careTeam",
+              name: "careTeam.title",
+              note: t("en", "careTeam.about"),
+              href: LIST,
             },
           ]}
         />

@@ -9,6 +9,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useS
 import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
+import { FromCareTeam } from "@/lib/care-team/from-care-team";
 import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, goToProblem, Labelled } from "@/lib/field";
@@ -501,6 +502,12 @@ function RecordForm({
                   problem={problem && { ...problem, id: ownId(problem.id) }}
                   onText={(value) => setText(field.name, value)}
                   onDate={(value) => set({ dates: { ...form.dates, [field.name]: value } })}
+                />
+                <FromCareTeam
+                  id={ownId(field.name)}
+                  field={field}
+                  texts={form.texts}
+                  onPick={(texts) => set({ texts })}
                 />
                 {record && clashes.includes(field.name) ? (
                   <Clash

@@ -94,6 +94,7 @@ const FORMS = {
   "lib/account-closed.tsx": 1,
   "lib/alert-form.tsx": 1,
   "lib/agree-form.tsx": 1,
+  "lib/care-team/form.tsx": 1,
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
@@ -247,6 +248,31 @@ for (const width of [375, 320]) {
       await expect(button("Keep it")).toBeVisible();
       await check(`${kind}: removing it`);
     }
+    // The care team, and choosing from it.
+    await page.goto("/records/care-team/new");
+    await page.getByLabel("Phone").fill("5".repeat(61));
+    await page
+      .getByLabel("Name of the person")
+      .fill("Wolfeschlegelsteinhausenbergerdorff".repeat(3));
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("someone of the care team, with a mistake");
+    await page.getByLabel("Phone").fill("+1 555 010 0199 extension 12345678");
+    await page.getByLabel("Website").fill(`portal.example.org/${"x".repeat(200)}`);
+    await button("Save").click();
+    await expect(button("Remove")).toBeVisible();
+    await check("someone of the care team");
+    await settled(page);
+    await button("Remove").click();
+    await expect(button("Keep it")).toBeVisible();
+    await check("removing someone from the care team");
+    await page.goto("/records/care-team");
+    await expect(page.getByRole("link", { name: /^Call/ })).toBeVisible();
+    await check("the care team");
+    await page.goto("/records/visits/new");
+    await button(/^Choose from your care team/).click();
+    await expect(button(/^Wolfe/)).toBeVisible();
+    await check("choosing from the care team");
     // The health questions, with what they open and what can go wrong.
     await page.goto("/setup/health/1");
     await settled(page);
