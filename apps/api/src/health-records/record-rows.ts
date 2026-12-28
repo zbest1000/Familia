@@ -14,6 +14,7 @@ import type {
   Condition,
   Encounter,
   Immunization,
+  LabResult,
   Medication,
   RecordSource,
   SensitivityTier,
@@ -66,12 +67,20 @@ const {
   draftId: _encounterDraft,
   ...encounterColumns
 } = Prisma.EncounterScalarFieldEnum;
+const {
+  fhirOriginal: _labResult,
+  originalValues: _labResultValues,
+  sensitivityChosen: _labResultChosen,
+  draftId: _labResultDraft,
+  ...labResultColumns
+} = Prisma.LabResultScalarFieldEnum;
 
 export const CONDITION_SELECT = selectAll(conditionColumns);
 export const MEDICATION_SELECT = selectAll(medicationColumns);
 export const ALLERGY_SELECT = selectAll(allergyColumns);
 export const IMMUNIZATION_SELECT = selectAll(immunizationColumns);
 export const ENCOUNTER_SELECT = selectAll(encounterColumns);
+export const LAB_RESULT_SELECT = selectAll(labResultColumns);
 
 /** To add to one of the above, for a record that is opened or changed. */
 export const ORIGINALS = { originalValues: true } as const;
@@ -81,6 +90,7 @@ type MedicationRow = Prisma.MedicationGetPayload<{ select: typeof MEDICATION_SEL
 type AllergyRow = Prisma.AllergyGetPayload<{ select: typeof ALLERGY_SELECT }>;
 type ImmunizationRow = Prisma.ImmunizationGetPayload<{ select: typeof IMMUNIZATION_SELECT }>;
 type EncounterRow = Prisma.EncounterGetPayload<{ select: typeof ENCOUNTER_SELECT }>;
+type LabResultRow = Prisma.LabResultGetPayload<{ select: typeof LAB_RESULT_SELECT }>;
 
 type SharedRow = Pick<
   ConditionRow,
@@ -179,5 +189,14 @@ export function toEncounter(row: EncounterRow): Listed<Encounter> {
     startTimePrecision: row.startTimePrecision as Encounter["startTimePrecision"],
     endTime: fromStoredTime(row.endTime, endOffsetMinutes),
     endTimePrecision: row.endTimePrecision as Encounter["endTimePrecision"],
+  };
+}
+
+export function toLabResult(row: LabResultRow): Listed<LabResult> {
+  const { takenOnPrecision, ...rest } = sharedFields(row);
+  return {
+    ...rest,
+    status: row.status as LabResult["status"],
+    takenOn: fromStoredDate(row.takenOn, takenOnPrecision),
   };
 }

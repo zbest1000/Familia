@@ -18,6 +18,7 @@ import type {
   HealthAnswersInput,
   HealthProfile,
   Immunization,
+  LabResult,
   Medication,
   NoneStatement,
   NoticeKind,
@@ -716,6 +717,31 @@ export class FamiliaClient {
   /** For good. */
   async deleteVisit(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/visits/${id}`, FOR_GOOD).json();
+  }
+
+  // ---- Lab results ----
+  async listLabResults(userId?: string): Promise<Listed<LabResult>[]> {
+    const path = userId
+      ? `health/lab-results?userId=${encodeURIComponent(userId)}`
+      : "health/lab-results";
+    return this.http.get(path).json();
+  }
+
+  async getLabResult(id: string): Promise<Opened<LabResult>> {
+    return this.http.get(`health/lab-results/${id}`).json();
+  }
+
+  async addLabResult(input: NewRecord<LabResult>): Promise<Listed<LabResult>> {
+    return this.http.post("health/lab-results", { json: input }).json();
+  }
+
+  async updateLabResult(id: string, input: RecordChange<LabResult>): Promise<Listed<LabResult>> {
+    return this.http.patch(`health/lab-results/${id}`, { json: input }).json();
+  }
+
+  /** For good. */
+  async deleteLabResult(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/lab-results/${id}`, FOR_GOOD).json();
   }
 
   // ---- Check-ins ----

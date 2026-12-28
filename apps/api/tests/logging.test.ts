@@ -191,6 +191,10 @@ it("never logs the code, email body or a condition name", async () => {
       { name: "Zebra-medication", status: "active" },
       bearer,
     ).expect(201);
+    const result = { name: "Zebra-test", value: "Zebra-value", status: "final" };
+    await post("/health/lab-results", result, bearer).expect(201);
+    // Refused, with the value in it.
+    await post("/health/lab-results", { ...result, status: result.value }, bearer).expect(400);
     await request(app.getHttpServer())
       .patch(`/health/conditions/${created.body.id}`)
       .set("Authorization", `Bearer ${bearer}`)

@@ -1,4 +1,4 @@
-// The five kinds of record, for tests that do the same with each.
+// The kinds of record, for tests that do the same with each.
 
 import request from "supertest";
 
@@ -44,6 +44,7 @@ export const KINDS = [
     name: "reason",
     least: { status: "finished", type: "specialist" },
   },
+  { path: "/health/lab-results", kind: "labResult", name: "name", least: { status: "final" } },
 ] as const;
 export type Kind = (typeof KINDS)[number];
 

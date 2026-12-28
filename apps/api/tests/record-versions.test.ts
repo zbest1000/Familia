@@ -32,7 +32,7 @@ afterAll(async () => {
 describe.each(KINDS)("a change of one $kind", (one) => {
   const { path, kind } = one;
   const start = async (label: string) => {
-    const me = await createUser(db, `${label}-${kind}@example.com`);
+    const me = await createUser(db, `${label}-${kind.toLowerCase()}@example.com`);
     const at = `${path}/${await importRecord(owner, me, one, { notes: "First" })}`;
     const read = async () => (await send(me, "get", at).expect(200)).body;
     return { me, at, read, change: (body: object) => send(me, "patch", at, body) };
@@ -111,7 +111,7 @@ describe.each(KINDS)("a change of one $kind", (one) => {
 it.each(KINDS)(
   "the list of $path has sensitive ones last, by when they were added",
   async (one) => {
-    const me = await createUser(db, `order-${one.kind}@example.com`);
+    const me = await createUser(db, `order-${one.kind.toLowerCase()}@example.com`);
     const add = (label: string, sensitivity: string, day: number) =>
       importRecord(owner, me, one, {
         [one.name]: label,

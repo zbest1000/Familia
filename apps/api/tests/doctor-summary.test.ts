@@ -717,7 +717,12 @@ describe("sensitive items", () => {
     expect(text).not.toMatch(/SECRET1|Genes/);
 
     text = await read(user, { includeSensitive: await chosen(user) });
-    for (const { kind } of KINDS) expect(text).toContain(`Secret ${kind}`);
+    // Lab results are not in it yet, and it says so.
+    for (const { kind } of KINDS) {
+      if (kind !== "labResult") expect(text).toContain(`Secret ${kind}`);
+    }
+    expect(text).not.toContain("Secret labResult");
+    expect(text).toContain("It never has uploaded documents or lab results.");
     for (const word of ["Secret high", "Secret melanoma", "SECRET1", "prefers not to say"]) {
       expect(text).toContain(word);
     }

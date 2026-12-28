@@ -71,6 +71,7 @@ const READS: [string, () => string, string][] = [
   ["medications", () => "/health/medications", "medicationsViewed"],
   ["conditions", () => "/health/conditions", "conditionsViewed"],
   ["allergies", () => "/health/allergies", "recordsViewed"],
+  ["lab results", () => "/health/lab-results", "recordsViewed"],
   ["vaccines", () => "/health/immunizations", "recordsViewed"],
   ["visits", () => "/health/visits", "recordsViewed"],
   ["past check-ins", () => "/health/check-ins", "checkInsViewed"],

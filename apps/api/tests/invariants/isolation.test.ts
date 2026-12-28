@@ -168,6 +168,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   },
   Immunization: async (u) =>
     (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
+  LabResult: async (u) => {
+    const data = { ...ownedBy(u), name: secretOf(u), status: "final" };
+    return (await owner.labResult.create({ data })).id;
+  },
   Medication: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.medication.create({ data })).id;
@@ -369,6 +373,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   FirstBlock: "firstId",
   HealthProfile: "profileId",
   Immunization: "userId",
+  LabResult: "userId",
   Medication: "userId",
   Notice: "userId",
   PendingUpload: "userId",
@@ -793,6 +798,9 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/immunizations/:id": F.Immunization,
   "PATCH /health/immunizations/:id": F.Immunization,
   "DELETE /health/immunizations/:id": F.Immunization,
+  "GET /health/lab-results/:id": F.LabResult,
+  "PATCH /health/lab-results/:id": F.LabResult,
+  "DELETE /health/lab-results/:id": F.LabResult,
   "GET /health/visits/:id": F.Encounter,
   "PATCH /health/visits/:id": F.Encounter,
   "DELETE /health/visits/:id": F.Encounter,
@@ -940,6 +948,13 @@ const QUERY_AND_BODY_ROUTES: Record<
     await F.Allergy(b);
     return as(a, "get", `/health/allergies?userId=${b.userId}`).expect(404);
   },
+  "GET /health/lab-results": async (a, b) => {
+    await F.LabResult(b);
+    return as(a, "get", `/health/lab-results?userId=${b.userId}`).expect(404);
+  },
+  "POST /health/lab-results": NO_ID,
+  "DELETE /health/lab-results/:id": NO_ID, // the path is tested above
+  "PATCH /health/lab-results/:id": NO_ID, // likewise
   "GET /health/immunizations": async (a, b) => {
     await F.Immunization(b);
     return as(a, "get", `/health/immunizations?userId=${b.userId}`).expect(404);

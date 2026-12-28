@@ -13,7 +13,7 @@ import type { ConsentService } from "../consent/consent.service";
 export async function auditedRead<T>(
   services: { db: UserDbService; consent: ConsentService; audit: AuditService },
   args: {
-    scope: "conditions" | "medications" | "allergies" | "immunizations" | "encounters";
+    scope: "conditions" | "medications" | "allergies" | "immunizations" | "encounters" | "labs";
     actor: string;
     target: string;
     ip: string | null | undefined;

@@ -3,6 +3,7 @@
 // only as ${APP_NAME}.
 
 import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
+import { labResults } from "./features/lab-results.js";
 
 export const en = {
   // Generic
@@ -1228,7 +1229,7 @@ export const en = {
   "packet.intro":
     "A summary of your records and health answers, to print or send to a doctor. You choose what goes in.",
   "packet.neverIn":
-    "It never has your check-ins, your uploaded documents, or your gender. It has who prescribed something or saw you, if your records do.",
+    "It never has your check-ins, your lab results, your uploaded documents, or your gender. It has who prescribed something or saw you, if your records do.",
   "packet.reason": "Reason / specialty (optional)",
   "packet.reason.hint": "It's printed at the top. Such as: heart check, first visit",
   "packet.sections": "What goes in",
@@ -1299,7 +1300,7 @@ export const en = {
   "pdf.title": "Patient health summary",
   "pdf.madeWith": `Made with ${APP_NAME}. This record is kept by the patient. It is not a clinical document.`,
   "pdf.holds":
-    "It has only what the patient keeps in the app and chose to print. It never has uploaded documents. Please ask about anything that matters.",
+    "It has only what the patient keeps in the app and chose to print. It never has uploaded documents or lab results. Please ask about anything that matters.",
   "pdf.madeOn": "Made on {time}",
   "pdf.incomplete": "This summary may not be complete.",
   "pdf.name": "Name: {name}",
@@ -2016,4 +2017,6 @@ export const en = {
   "promise.title": "What we promise",
   "promise.line1": "You decide who sees your records.",
   "promise.line2": "We don't sell your health data, and we don't use it for ads.",
+
+  ...labResults,
 } as const;
