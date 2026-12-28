@@ -11,6 +11,10 @@ import type {
   CheckIn,
   Condition,
   CountryCode,
+  EmergencyCandidate,
+  EmergencyCardInput,
+  EmergencyChoice,
+  EmergencyView,
   Encounter,
   EndsAnswers,
   FamilyHistoryEntry,
@@ -1126,6 +1130,70 @@ export class FamiliaClient {
     const path = qs.toString() ? `audit?${qs}` : "audit";
     return this.http.get(path).json();
   }
+
+  // ---- Emergency card ----
+  /** What is on it, and the records that could be, with the names of sensitive ones. */
+  async emergencyCard(): Promise<EmergencyCard> {
+    return this.http.get("emergency/card").json();
+  }
+
+  /** What a stranger would see. 409 `changed_since` if a chosen record is not there any more. */
+  async previewEmergencyCard(choice: EmergencyChoice): Promise<{ card: EmergencyView }> {
+    return this.http.post("emergency/card/preview", { json: { choice } }).json();
+  }
+
+  /** 409 `changed_since` too if the card itself was changed after `since`. */
+  async saveEmergencyCard(input: EmergencyCardInput): Promise<{ card: EmergencyView }> {
+    return this.http.patch("emergency/card", { json: input }).json();
+  }
+
+  /** The card as it is shown, or null. For a device that keeps a copy. */
+  async shownEmergencyCard(): Promise<{ card: EmergencyView | null }> {
+    return this.http.get("emergency/shown").json();
+  }
+
+  /** The first copy for this device. Needs a fresh check. */
+  async keepEmergencyCard(): Promise<{ card: EmergencyView }> {
+    return this.http.post("emergency/device", { json: {} }).json();
+  }
+
+  async emergencyLink(): Promise<EmergencyLink> {
+    return this.http.get("emergency/link").json();
+  }
+
+  /** Turns the code on, or replaces it. Needs a fresh check. The link can't be shown again. */
+  async turnOnEmergencyLink(): Promise<{ url: string; createdAt: string }> {
+    return this.http.post("emergency/link", { json: {} }).json();
+  }
+
+  async turnOffEmergencyLink(): Promise<void> {
+    await this.http.delete("emergency/link", REPEATABLE);
+  }
+
+  /** For whoever has the code. Works signed out. 404 if it opens nothing. */
+  async openEmergencyCard(token: string): Promise<{ card: EmergencyView }> {
+    return this.http.post("emergency/open", { json: { token } }).json();
+  }
+}
+
+export type EmergencyCard = {
+  /** Null until a card was saved. */
+  choice: EmergencyChoice | null;
+  savedAt: string | null;
+  candidates: EmergencyCandidate[];
+  card: EmergencyView | null;
+};
+
+export type EmergencyLink = {
+  /** Null while the code is off. */
+  link: { createdAt: string } | null;
+  /** When the card was opened with a code: the last ones, newest first. */
+  openings: string[];
+};
+
+/** True if the card, or a record on it, is not as the person saw it. */
+export async function isChangedSince(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorCode(err.response)) === "changed_since";
 }
 
 /** True if a sign-in or sign-up code could not be emailed, so none will arrive. */

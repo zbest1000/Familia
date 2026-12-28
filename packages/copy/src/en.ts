@@ -3,6 +3,7 @@
 // only as ${APP_NAME}.
 
 import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
+import { emergency } from "./features/emergency.js";
 
 export const en = {
   // Generic
@@ -1159,8 +1160,8 @@ export const en = {
   "activity.documentShared": "A document was shared.",
   "activity.packetMade": "A doctor packet was made.",
   "activity.packetDownloaded": "A doctor packet was downloaded.",
-  "activity.emergencyViewed": "Your emergency profile was viewed.",
-  "activity.emergencyChanged": "Your emergency profile was changed.",
+  "activity.emergencyViewed": "Your emergency card was opened with its code or link.",
+  "activity.emergencyChanged": "Your emergency card was changed.",
   "activity.inviteCreated": "An invite was made.",
   "activity.inviteSent": "An invite was sent.",
   "activity.inviteOpened": "An invite was opened.",
@@ -2016,4 +2017,5 @@ export const en = {
   "promise.title": "What we promise",
   "promise.line1": "You decide who sees your records.",
   "promise.line2": "We don't sell your health data, and we don't use it for ads.",
+  ...emergency,
 } as const;
