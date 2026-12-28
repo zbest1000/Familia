@@ -173,6 +173,15 @@ function fill(me: Person, ben: Person, cem: Person) {
       owner.familyHistoryEntry.create({
         data: { profileId, relative: "mother", condition: "breast" },
       }),
+    Checkup: () => owner.checkup.create({ data: { userId, name: SECRET } }),
+    CheckupDone: () =>
+      owner.checkupDone.create({
+        data: {
+          ...{ user: { connect: { id: userId } }, doneOn: "2020", draftId: randomUUID() },
+          checkup: { create: { userId, name: SECRET } },
+        },
+      }),
+    CheckupChoices: () => owner.checkupChoices.create({ data: { userId, sexualHealth: true } }),
     VaultDocument: () => document(me, "read"),
     StagedExtraction: async () =>
       owner.stagedExtraction.create({

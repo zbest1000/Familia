@@ -117,6 +117,20 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     return (await owner.encounter.create({ data })).id;
   },
   Family: createFamily,
+  Checkup: async (u) => {
+    const next = { nextOn: new Date("2030-01-01"), nextSetOn: new Date("2026-01-01") };
+    const data = { userId: u.userId, name: secretOf(u), ...next };
+    return (await owner.checkup.create({ data })).id;
+  },
+  CheckupDone: async (u) => {
+    const checkupId = await F.Checkup(u);
+    const data = { userId: u.userId, checkupId, doneOn: "2020", draftId: randomUUID() };
+    return (await owner.checkupDone.create({ data })).id;
+  },
+  CheckupChoices: async (u) => {
+    const data = { userId: u.userId, sexualHealth: true };
+    return (await owner.checkupChoices.create({ data })).userId;
+  },
   FamilyHandover: async (u) => {
     const data = { familyId: await createFamily(u), toUserId: u.userId, state: "offered" };
     return (await owner.familyHandover.create({ data })).id;
@@ -354,6 +368,9 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   AuditEntry: "targetUserId",
   AuthChallenge: "email",
   CheckIn: "userId",
+  Checkup: "userId",
+  CheckupDone: "userId",
+  CheckupChoices: "userId",
   Condition: "userId",
   ConsentGrant: "grantorUserId",
   ConsentRecord: "userId",
@@ -652,6 +669,25 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     updates: BY_GRANT,
     deletes: BY_GRANT,
   },
+  // Nor can a checkup or its dates move, and the choices also go only with the account.
+  Checkup: {
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  CheckupDone: {
+    updatesAll: BY_GRANT, // removed and added again, never changed
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  CheckupChoices: {
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
   FamilyInvite: NOTHING, // no longer read
   FamilyJoinRequest: NOTHING,
   FamilyLink: NOTHING,
@@ -801,6 +837,8 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     body: { relative: "father" },
   }),
   "DELETE /family-history/:id": F.FamilyHistoryEntry,
+  "DELETE /checkups/:id": F.Checkup,
+  "DELETE /checkups/done/:id": F.CheckupDone,
   "DELETE /family/notes/:id": F.PrivateNote,
   "POST /families/proposed/:id/agree": async (u) => ({
     params: { id: await proposeFamily(owner, (await newUser()).userId, u.userId) },
@@ -1011,6 +1049,22 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "POST /checkups": NO_ID,
+  "PATCH /checkups/choices": NO_ID,
+  "PATCH /checkups": async (a, b) => {
+    const checkup = await F.Checkup(b);
+    const res = await as(a, "patch", "/checkups").send({ checkup, isHidden: true }).expect(404);
+    const { isHidden } = await owner.checkup.findUniqueOrThrow({ where: { id: checkup } });
+    expect(isHidden).toBe(false);
+    return res;
+  },
+  "POST /checkups/done": async (a, b) => {
+    const checkup = await F.Checkup(b);
+    const done = { checkup, on: { value: "2020", precision: "year" }, draftId: randomUUID() };
+    const res = await as(a, "post", "/checkups/done").send(done).expect(404);
+    expect(await owner.checkupDone.count({ where: { checkupId: checkup } })).toBe(0);
+    return res;
+  },
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */

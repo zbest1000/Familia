@@ -16,6 +16,10 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   AuditEntry: { app: "SI", system: "SI", worker: "" },
   AuthChallenge: { app: "", system: "SIUD", worker: "" },
   CheckIn: { app: "SIUD", system: "", worker: "" },
+  // Also UPDATE of what the person's doctor told them, and of the choices. See checkups.test.ts.
+  Checkup: { app: "SID", system: "", worker: "" },
+  CheckupChoices: { app: "SI", system: "", worker: "" },
+  CheckupDone: { app: "SID", system: "", worker: "" },
   Condition: { app: "SIUD", system: "", worker: "" },
   ConsentGrant: { app: "SIUD", system: "", worker: "" },
   ConsentRecord: { app: "S", system: "S", worker: "" },

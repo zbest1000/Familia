@@ -14,6 +14,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/vault/documents`                                                                            | uploaded documents                                                          |
 | `/exports/doctor-packet`                                                                      | PDF summary for a doctor, and `GET …/sensitive`: what to choose for it      |
 | `/audit`                                                                                      | the person's activity log                                                   |
+| `/checkups`, `/checkups/choices`, `/checkups/done`                                            | which checkups are due, why, and when each was done                         |
 | `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
@@ -157,6 +158,15 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - The activity log says that health answers were viewed or changed, and not which. **Family history is written as a change of the answers**, also when an entry is added or deleted, because an entry exists only if there was a cancer. Nothing is written when a record ends an answer.
 - `HealthProfileService.importAnswers` keeps the dates that answers have elsewhere, and never replaces a newer one. A day stays a day (`at: "2020-05-04"`), and what the person typed on that day, anywhere on earth, wins over it. What was not saved is in `skipped`, with the reason `older`, `unclear` (a day that can be the same one or the next), `future`, `no_date`, `impossible` or `has_records`. Heights and weights keep all their decimals; two is the limit for typing only. It is for an importer. Never offer a date in a public route.
 - The FHIR form is in `packages/fhir/README.md`.
+
+## Checkups
+
+- The rules and the schedule are in `packages/checkups`. Nothing about what is due is saved: `GET /checkups` works it out each time from the health answers, the family history, the country and what the person said about each checkup.
+- **A rule that no doctor has reviewed is sent only with `TESTERS_ONLY=1`**, and `hasUnreviewed` tells the page to say so. `suggestions` says why there are none: `not_reviewed`, or `other_country` outside the US. What the person recorded is always there.
+- Every route returns the whole list. Which checkup it is about is in the body, and never in an address, unless it is the random ID of a row.
+- `POST /checkups` and `POST /checkups/done` take a `draftId`. Sent again with the same content, they add nothing. With other content the answer is 409 `already_saved`.
+- Sexual health checkups are only in the list after `PATCH /checkups/choices` with `isOn`. Turned off, their dates are kept.
+- The audit trail gets the same entry for every change, `record.updated` with the kind `checkups`. It never says which checkup it was, or that the choice about sexual health changed.
 
 ## Doctor packet
 

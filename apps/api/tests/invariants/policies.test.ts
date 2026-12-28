@@ -78,6 +78,23 @@ const POLICIES = [
   ["AuthChallenge", "auth_challenge_system_select", "SELECT", "familia_system", "true", "-"],
   ["AuthChallenge", "auth_challenge_system_update", "UPDATE", "familia_system", "true", "true"],
   ["CheckIn", "checkin_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
+  ["Checkup", "checkup_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
+  [
+    "CheckupChoices",
+    "checkup_choices_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
+    "CheckupDone",
+    "checkup_done_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   ["Condition", "condition_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
     "ConsentGrant",
