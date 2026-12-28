@@ -38,6 +38,12 @@ const FORMS: Form[] = [
     name: "add.document",
     about: "add.document.about",
   },
+  {
+    kind: "measurements",
+    href: "/records/measurements/new",
+    name: "measurements.add.short",
+    about: "measurements.add.about",
+  },
 ];
 
 export default function AddPage() {

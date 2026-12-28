@@ -119,7 +119,7 @@ const fieldsOf = (value: number, unit: MeasureUnit) => {
 };
 
 /** Null if it is no number. People write a comma too. */
-function numberIn(text: string): number | null {
+export function numberIn(text: string): number | null {
   const written = text.trim().replace(",", ".");
   const [whole = "", decimals = "0", ...more] = written.split(".");
   const isNumber = /^\d{1,5}$/.test(whole) && /^\d{1,2}$/.test(decimals) && more.length === 0;

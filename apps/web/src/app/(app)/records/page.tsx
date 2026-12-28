@@ -29,6 +29,12 @@ export default function RecordsPage() {
               note: t("en", "records.documents.about"),
               href: "/records/documents",
             },
+            {
+              kind: "measurements",
+              name: "measurements.title",
+              note: t("en", "measurements.about"),
+              href: "/records/measurements",
+            },
           ]}
         />
       </div>

@@ -3,6 +3,7 @@
 // only as ${APP_NAME}.
 
 import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
+import { measurements } from "./features/measurements.js";
 
 export const en = {
   // Generic
@@ -2016,4 +2017,6 @@ export const en = {
   "promise.title": "What we promise",
   "promise.line1": "You decide who sees your records.",
   "promise.line2": "We don't sell your health data, and we don't use it for ads.",
+
+  ...measurements,
 } as const;
