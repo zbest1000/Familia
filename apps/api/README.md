@@ -162,7 +162,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 ## Checkups
 
 - The rules and the schedule are in `packages/checkups`. Nothing about what is due is saved: `GET /checkups` works it out each time from the health answers, the family history, the country and what the person said about each checkup.
-- **A rule that no doctor has reviewed is sent only with `TESTERS_ONLY=1`**, and `hasUnreviewed` tells the page to say so. `suggestions` says why there are none: `not_reviewed`, or `other_country` outside the US. What the person recorded is always there.
+- **A rule that no doctor has reviewed is sent only with `TESTERS_ONLY=1`**, and `hasUnreviewed`, and `isReviewed` of each checkup, tell the page to say so. `suggestions` says why there are none: `not_reviewed`, or `other_country` outside the US. What the person recorded is always there.
 - Every route returns the whole list. Which checkup it is about is in the body, and never in an address, unless it is the random ID of a row.
 - `POST /checkups` and `POST /checkups/done` take a `draftId`. Sent again with the same content, they add nothing. With other content the answer is 409 `already_saved`.
 - Sexual health checkups are only in the list after `PATCH /checkups/choices` with `isOn`. Turned off, their dates are kept.

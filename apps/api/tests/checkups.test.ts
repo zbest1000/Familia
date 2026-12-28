@@ -146,9 +146,35 @@ describe("a date on which one was done", () => {
     await done({ ...body, checkup: "eye_exam" }).expect(409, { error: "already_saved" });
   });
 
+  it("doesn't drop a next date that is new when the form is sent again", async () => {
+    const body = { checkup: "dental", draftId: randomUUID() };
+    await done(body).expect(201);
+    const nextOn = inDays(400);
+    await done({ ...body, nextOn }).expect(409, { error: "already_saved" });
+    expect(find(await list(), "dental")).toMatchObject({ ownNextOn: null, done: [{}] });
+
+    const all = { checkup: "eye_exam", nextOn, draftId: randomUUID() };
+    await done(all).expect(201);
+    expect(find((await done(all).expect(201)).body, "eye_exam")).toMatchObject({
+      ownNextOn: nextOn,
+      done: [{}],
+    });
+    await done({ ...all, nextOn: inDays(500) }).expect(409, { error: "already_saved" });
+  });
+
   it("can have the next one from their doctor", async () => {
     const nextOn = inDays(400);
     const { body } = await done({ checkup: "dental", nextOn }).expect(201);
+    expect(find(body, "dental")).toMatchObject({ next: nextOn, nextFrom: "own_date" });
+  });
+
+  it("keeps the doctor's date where it is a day later than in the saved time zone", async () => {
+    // 12 hours behind and 14 ahead, so it is always another day there.
+    await setUser({ timezone: "Etc/GMT+12" });
+    const day = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+    const nextOn = inDays(400);
+    const on = { value: day, precision: "day" };
+    const { body } = await done({ checkup: "dental", on, nextOn }).expect(201);
     expect(find(body, "dental")).toMatchObject({ next: nextOn, nextFrom: "own_date" });
   });
 

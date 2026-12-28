@@ -1,4 +1,4 @@
-import { type Rule, rulesFor, type Saved, schedule } from "@familia/checkups";
+import { lastDayOf, type Rule, rulesFor, type Saved, schedule } from "@familia/checkups";
 import { POLICY_VERSION } from "@familia/consent-engine";
 import {
   CheckupRuleId,
@@ -107,7 +107,9 @@ export class CheckupsService {
         const isSame =
           [saved.checkup.id, saved.checkup.rule].includes(checkup) &&
           saved.doneOn === on.value &&
-          saved.test === test;
+          saved.test === test &&
+          // It is a part of the form too, and must not get lost without a word.
+          (nextOn === undefined || dayOf(saved.checkup.nextOn) === nextOn);
         if (!isSame) throw new ConflictException({ error: "already_saved" });
         return false;
       }
@@ -123,7 +125,7 @@ export class CheckupsService {
         data: { userId, checkupId, doneOn: on.value, test, draftId },
       });
       if (nextOn !== undefined) {
-        const data = await nextDate(tx, userId, nextOn);
+        const data = await nextDate(tx, userId, nextOn, lastDayOf(on.value));
         await tx.checkup.update({ where: { id: checkupId }, data });
       }
       return true;
@@ -268,12 +270,18 @@ function requireToCome(nextOn: string | null | undefined): void {
   if (nextOn && nextOn < dayAway(-12)) throw new UnprocessableEntityException({ error: "past" });
 }
 
-async function nextDate(tx: Tx, id: string, nextOn: string | null) {
+/**
+ * The next date, and since when it stands: today, or `doneOn` if that is later. It can be, with
+ * only a year, or where it is tomorrow already. A checkup doesn't use up the date it came with.
+ */
+async function nextDate(tx: Tx, id: string, nextOn: string | null, doneOn = "") {
   const { timezone } = await tx.user.findUniqueOrThrow({
     where: { id },
     select: { timezone: true },
   });
-  return { nextOn: toDate(nextOn), nextSetOn: nextOn ? toDate(todayIn(timezone)) : null };
+  const today = todayIn(timezone);
+  const setOn = doneOn > today ? doneOn : today;
+  return { nextOn: toDate(nextOn), nextSetOn: nextOn ? toDate(setOn) : null };
 }
 
 type Row = Prisma.CheckupGetPayload<{ include: { done: true } }>;
