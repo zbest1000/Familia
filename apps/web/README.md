@@ -61,6 +61,13 @@ Production does not start while a legal text (`packages/copy/src/legal.ts`) is a
 - Buttons are disabled while they work, which drops the keyboard focus. Call `refocus` (`src/lib/refocus.ts`) afterwards.
 - The cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but Safari does not: use another browser for local work.
 
+## Emergency card
+
+- `/e` shows a card to whoever scans its code. The token is behind the "#", which browsers send to nobody. `/sos` shows the copy on this device and works without a network. Neither page asks who is signed in.
+- The emergency numbers (`NUMBERS` in `@familia/domain`) each have an official page as their source. While `isReviewed` is false, only the test version shows a number, with its source and a line that no doctor has reviewed it. Elsewhere the page says that we don't know the number.
+- The copy (`src/lib/emergency/device.ts`) is the one exception to "nothing about health in browser storage". A person asks for it on that device and is told what it means. It goes when they remove it, or as soon as someone else is signed in there, also before their account is finished (`usePagePerson` in `src/lib/session.tsx`). Signing out asks, on every page that has a button for it: use `LeaveCopy`. The browser may remove the copy by itself, so never promise that it stays. On an iPhone or iPad a page on the home screen has storage of its own, so we don't advise that there. Nobody has tried any of this on a real iPhone yet.
+- `src/app/sos/worker` is our only service worker. Its scope is `/sos`. It keeps that page and its files, never a card. Don't widen it: a worker for other pages would keep what a person must not find after signing out.
+
 ## Browser tests
 
 ```bash

@@ -184,6 +184,13 @@ export class EmailService implements OnModuleInit {
     await this.sendReviewNotice({ to });
   }
 
+  /** Someone opened the emergency card with its code. Never throws. */
+  async notifyEmergencyCardOpened({ to }: { to: string }): Promise<void> {
+    await this.notify(to, "email.emergencyOpened.subject", "email.emergencyOpened.body", {
+      page: `${this.website}/me/emergency/code`,
+    });
+  }
+
   private async notify(
     to: string,
     subject: CopyKey,

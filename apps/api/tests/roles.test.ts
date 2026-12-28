@@ -27,6 +27,8 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Condition: { app: "SIUD", system: "", worker: "" },
   ConsentGrant: { app: "SIUD", system: "", worker: "" },
   ConsentRecord: { app: "S", system: "S", worker: "" },
+  EmergencyCard: { app: "SIUD", system: "", worker: "" },
+  EmergencyLink: { app: "SIUD", system: "", worker: "" },
   Encounter: { app: "SIUD", system: "", worker: "" },
   Family: { app: "", system: "", worker: "" },
   FamilyHandover: { app: "", system: "", worker: "" },

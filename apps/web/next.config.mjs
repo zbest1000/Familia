@@ -69,6 +69,15 @@ const nextConfig = {
         source: "/undo-second-step",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
+      {
+        // Someone's emergency card, by a secret after the "#". Nobody may keep or list it.
+        source: "/e",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
     ];
   },
 };

@@ -292,6 +292,13 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const pregnancyId = await createPregnancy(u);
     const data = { pregnancyId, userId: u.userId, day: new Date(), note: secretOf(u) };
     return (await owner.pregnancyCheckIn.create({ data })).id;
+  EmergencyCard: async (u) => {
+    const data = { userId: u.userId, choice: { bloodType: secretOf(u) } };
+    return (await owner.emergencyCard.create({ data })).id;
+  },
+  EmergencyLink: async (u) => {
+    const data = { userId: u.userId, tokenHash: secretOf(u) };
+    return (await owner.emergencyLink.create({ data })).id;
   },
 };
 
@@ -474,6 +481,8 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   CycleDay: "userId",
   Pregnancy: "userId",
   PregnancyCheckIn: "userId",
+  EmergencyCard: "userId",
+  EmergencyLink: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -1273,7 +1282,25 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /weeks/:id/check-ins": NO_ID, // likewise
   "PATCH /weeks/:id/check-ins/:checkInId": NO_ID, // likewise
   "DELETE /weeks/:id/check-ins/:checkInId": NO_ID, // likewise
+  "PATCH /emergency/card": async (a, b) => {
+    const choice = emergencyChoice(await F.Allergy(b));
+    // As for an ID that never existed.
+    const res = await as(a, "patch", "/emergency/card").send({ choice, since: null }).expect(409);
+    expect(await owner.emergencyCard.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "POST /emergency/card/preview": async (a, b) => {
+    const choice = emergencyChoice(await F.Allergy(b));
+    return as(a, "post", "/emergency/card/preview").send({ choice }).expect(409);
+  },
+  // The token is the secret of a code. See emergency.test.ts.
+  "POST /emergency/open": NO_ID,
 };
+
+const emergencyChoice = (allergyId: string) => ({
+  ...{ showName: true, showBirthDate: true, bloodType: null, contacts: [] },
+  items: [{ kind: "allergy", id: allergyId, sensitive: true }],
+});
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */
 function routesWithQueryOrBody(): string[] {

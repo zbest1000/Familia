@@ -222,6 +222,13 @@ A doctor may decide by it. So it must never look as if there were nothing where 
 - The file has tags for screen readers. Every page has the name, the birth date and "Page 1 of 3", and no entry runs over two pages unless it is longer than one.
 - Test it with the text of the finished file (`tests/support/pdf.ts`), not with what the code asked to print.
 
+## Emergency card
+
+- `emergency_cards` has what a person chose (`choice`), and only the IDs of their records. What the card shows is read anew each time, by `app.emergency_card_view` for its person and for a stranger alike. A record that became sensitive stays off until its person adds it again. The time "last updated" is the later of `updatedAt` (the person saved the card) and `contentChangedAt` (triggers set it when a chosen record, or the name, birth date or country on it, changes or goes). It never goes back.
+- `POST /emergency/open` is public and answers everyone alike. The token comes in the body, never in an address, and we keep only its hash. `app.open_emergency_card` is the only way in: it checks the token and the person's agreements, and writes the opening to their activity in the same step. A token that is wrong, off or replaced always gives the same 404.
+- `UserDbService.asNobody` runs a query without a person, so row-level security shows it nothing. It is for that function.
+- `GET /emergency/shown` is not in the activity log. A device that has a copy asks for it with each page, and that would bury everything else. `POST /emergency/device`, which begins it, is in the log.
+
 ## When something fails
 
 - Consent is decided in the API itself (`@familia/consent-engine`), with no other service.

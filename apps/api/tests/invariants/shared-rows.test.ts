@@ -128,6 +128,7 @@ describe("functions that run as the owner", () => {
       ["decide_join_request", "familia_app"],
       ["decline_proposed_family", "familia_app"],
       ["delete_old_codes", "familia_system"],
+      ["emergency_card_changed"], // a trigger: nobody calls it
       ["end_family_link", "familia_app"],
       ["end_medication_schedule"], // a trigger: nobody calls it
       ["end_none_statement"], // a trigger: nobody calls it
@@ -149,6 +150,8 @@ describe("functions that run as the owner", () => {
       ["my_proposed_families", "familia_app"],
       ["my_relationships", "familia_app"],
       ["offer_family", "familia_app"],
+      // For whoever has the code of a card, signed out. See emergency.test.ts.
+      ["open_emergency_card", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
       ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],

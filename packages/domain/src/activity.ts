@@ -151,6 +151,10 @@ const BY_KIND = {
   "security.mfa_changed on": "secondStepOn",
   "security.mfa_changed off": "secondStepOff",
   "security.mfa_changed undo_link": "secondStepUndone",
+  "record.read emergency_card": "emergencyCardViewed",
+  "emergency.profile_updated link_on": "emergencyLinkOn",
+  "emergency.profile_updated link_off": "emergencyLinkOff",
+  "emergency.profile_updated device": "emergencyOnDevice",
 } as const;
 
 export type Activity =

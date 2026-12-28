@@ -104,8 +104,18 @@ test("the server's setting decides, for each request", async ({ page }) => {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(banner(page)).toHaveCount(0);
+    // An emergency number that nobody has reviewed is not shown there, nor its source.
+    const sos = `http://localhost:${PORTS.ownWeb}/sos`;
+    await page.goto(sos);
+    await page.getByLabel("Country you are in").selectOption("United States");
+    await expect(page.getByText(en["emergency.call.unknown"])).toBeVisible();
+    await expect(page.getByRole("link", { name: /^(Call|Source)/ })).toHaveCount(0);
 
     await page.setExtraHTTPHeaders({ "x-testers": "1" });
+    await page.goto(sos);
+    await page.getByLabel("Country you are in").selectOption("United States");
+    await expect(page.getByRole("link", { name: "Call 911" })).toBeVisible();
+    await expect(page.getByText(en["emergency.call.notReviewed"])).toBeVisible();
     await page.goto(url);
     await expect(banner(page)).toBeVisible();
 

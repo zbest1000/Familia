@@ -249,6 +249,8 @@ describe("the person that a page was opened for", () => {
     "post /web/auth/signin/second-step",
     "delete /web/auth/session",
     "get /users/me",
+    // For whoever scans the code of an emergency card. No session is looked at.
+    "post /emergency/open",
   ];
 
   const url = (path: string) => path.replace(/:\w+/g, "00000000-0000-4000-8000-000000000000");
@@ -397,6 +399,7 @@ describe("requests from other sites", () => {
       "post /auth/signin/second-step",
       "post /auth/totp/undo",
       "post /auth/refresh",
+      "post /emergency/open",
     ];
     expect(routes).toEqual(expect.arrayContaining(open));
     const guarded = routes.filter((r) => !open.includes(r));

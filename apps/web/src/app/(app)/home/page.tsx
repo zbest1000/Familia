@@ -11,6 +11,7 @@ import { LIGHT_LINK, SECOND_LINK } from "@/lib/buttons";
 import { CycleCard } from "@/lib/cycle/home-card";
 import { useDates } from "@/lib/dates";
 import { DosesCard } from "@/lib/doses/links";
+import { EmergencyHomeLink } from "@/lib/emergency/home-link";
 import { FamilyNews } from "@/lib/family-news";
 import { SetUpCard } from "@/lib/health/set-up-card";
 import { STATEMENT_OF } from "@/lib/health/use-health";
@@ -149,6 +150,8 @@ export default function HomePage() {
           }))}
         />
       </section>
+
+      <EmergencyHomeLink />
 
       {familyEnabled ? (
         <section aria-labelledby="my-family" className="mt-8">

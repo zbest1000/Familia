@@ -351,6 +351,11 @@ function fill(me: Person, ben: Person, cem: Person) {
         },
       }),
     PregnancyCheckIn: async () => undefined, // above
+    EmergencyCard: () =>
+      owner.emergencyCard.create({
+        data: { userId, choice: { contacts: [{ name: SECRET, relation: "", phone: "555 0100" }] } },
+      }),
+    EmergencyLink: () => owner.emergencyLink.create({ data: { userId, tokenHash: randomUUID() } }),
   };
   return fixtures;
 }

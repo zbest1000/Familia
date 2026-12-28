@@ -173,6 +173,8 @@ model User {
   checkupsDone        CheckupDone[]
   checkupChoices      CheckupChoices?
   pregnancies         Pregnancy[]
+  emergencyCard       EmergencyCard?
+  emergencyLink       EmergencyLink?
 
   @@index([email])
   @@index([phone])
@@ -1294,4 +1296,31 @@ model PregnancyCheckIn {
   updatedAt   DateTime  @updatedAt
 
   @@unique([pregnancyId, day])
+}
+
+// ─── Emergency card ────────────────────────────────────────────────────────
+
+/// What a person chose to put on their emergency card. The records on it are looked up each
+/// time: app.emergency_card_view() decides what is shown.
+model EmergencyCard {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  choice    Json // EmergencyChoice in @familia/domain. Never log it.
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  /// When a record on it, or the name, birth date or country, last changed. Set by triggers.
+  contentChangedAt DateTime?
+}
+
+/// The code that opens the card without signing in. A row is there only while it is on. We keep
+/// a hash, so nobody can read the link in the database, and the person gets a new one instead.
+model EmergencyLink {
+  id        String    @id @default(uuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  /// When we last emailed the person that it was opened.
+  toldAt    DateTime?
 }

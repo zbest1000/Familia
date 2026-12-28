@@ -14,6 +14,7 @@ import { ClientAddressThrottlerGuard, GENERAL_RATE_LIMIT } from "./common/thrott
 import { ConsentModule } from "./consent/consent.module";
 import { CycleModule } from "./cycle/cycle.module";
 import { EmailModule } from "./email/email.module";
+import { EmergencyModule } from "./emergency/emergency.module";
 import { ExportsModule } from "./exports/exports.module";
 import { FamilyModule } from "./family/family.module";
 import { HealthModule } from "./health/health.module";
@@ -55,6 +56,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     InsuranceModule,
     CheckupsModule,
     PregnancyModule,
+    EmergencyModule,
   ],
   providers: [
     {

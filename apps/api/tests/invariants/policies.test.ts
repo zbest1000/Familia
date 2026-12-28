@@ -139,6 +139,22 @@ const POLICIES = [
     "-",
   ],
   ["DoseMark", "dose_mark_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
+  [
+    "EmergencyCard",
+    "emergency_card_owner",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    '("userId" = app.current_user_id())',
+  ],
+  [
+    "EmergencyLink",
+    "emergency_link_owner",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    '("userId" = app.current_user_id())',
+  ],
   ["Encounter", "encounter_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
     "FamilyHistoryEntry",

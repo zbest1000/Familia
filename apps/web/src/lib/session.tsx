@@ -20,6 +20,7 @@ import { flushSync } from "react-dom";
 import { AccountClosed } from "@/lib/account-closed";
 import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
+import { deviceCopyIsFor } from "@/lib/emergency/device";
 import { forgetJoinToken, isAboutJoining, joinTokenIsFor } from "@/lib/join-link";
 import { LoadFailed } from "@/lib/load-failed";
 import { NewPageLink } from "@/lib/new-page-link";
@@ -161,6 +162,8 @@ function usePagePerson(
       become({ is: "other" });
     } else {
       joinTokenIsFor(answer.user.id);
+      // Here, so that it also goes for someone whose account is not finished, or is closed.
+      deviceCopyIsFor(answer.user.id);
       const next = viewFor(answer.user);
       if (page.is !== "person" || next.is !== "person") become(next);
       else if (page.hidden || !isSame(page.user, next.user)) become(next);

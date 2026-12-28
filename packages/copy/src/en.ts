@@ -12,6 +12,7 @@ import { insurance } from "./features/insurance.js";
 import { labResults } from "./features/lab-results.js";
 import { checkups } from "./features/checkups.js";
 import { pregnancy } from "./features/pregnancy.js";
+import { emergency } from "./features/emergency.js";
 
 export const en = {
   // Generic
@@ -1168,8 +1169,8 @@ export const en = {
   "activity.documentShared": "A document was shared.",
   "activity.packetMade": "A doctor packet was made.",
   "activity.packetDownloaded": "A doctor packet was downloaded.",
-  "activity.emergencyViewed": "Your emergency profile was viewed.",
-  "activity.emergencyChanged": "Your emergency profile was changed.",
+  "activity.emergencyViewed": "Your emergency card was opened with its code or link.",
+  "activity.emergencyChanged": "Your emergency card was changed.",
   "activity.inviteCreated": "An invite was made.",
   "activity.inviteSent": "An invite was sent.",
   "activity.inviteOpened": "An invite was opened.",
@@ -2038,4 +2039,5 @@ export const en = {
   ...checkups,
 
   ...pregnancy,
+  ...emergency,
 } as const;
