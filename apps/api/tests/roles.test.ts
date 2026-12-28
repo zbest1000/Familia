@@ -48,6 +48,8 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   User: { app: "SI", system: "SIU", worker: "" }, // and UPDATE, but not of every column
   VaultDocument: { app: "SIUD", system: "", worker: "SU" },
   WearableSample: { app: "SIUD", system: "", worker: "" },
+  Pregnancy: { app: "SIUD", system: "", worker: "" },
+  PregnancyCheckIn: { app: "SIUD", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 

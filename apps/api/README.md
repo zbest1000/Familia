@@ -17,6 +17,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
+| `/weeks/*`                                                                                    | a pregnancy that a person follows, and its daily check-ins                  |
 | `/health/live`, `/health/ready`, `/health/startup`                                            | checks for the platform                                                     |
 
 Not built: export of all data, a way in the app to delete an account, push notifications, FHIR import and export.
@@ -157,6 +158,15 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - The activity log says that health answers were viewed or changed, and not which. **Family history is written as a change of the answers**, also when an entry is added or deleted, because an entry exists only if there was a cancer. Nothing is written when a record ends an answer.
 - `HealthProfileService.importAnswers` keeps the dates that answers have elsewhere, and never replaces a newer one. A day stays a day (`at: "2020-05-04"`), and what the person typed on that day, anywhere on earth, wins over it. What was not saved is in `skipped`, with the reason `older`, `unclear` (a day that can be the same one or the next), `future`, `no_date`, `impossible` or `has_records`. Heights and weights keep all their decimals; two is the limit for typing only. It is for an importer. Never offer a date in a public route.
 - The FHIR form is in `packages/fhir/README.md`.
+
+## Pregnancy
+
+`src/pregnancy` keeps the dates of a pregnancy and one check-in for each day. Only the person can
+read them, and nothing else uses them: not the doctor packet, not the family pages. The routes are
+called `/weeks`, and the activity log only says "a record", because addresses and log entries stay
+in places where a pregnancy must not be named. Home gets the due date only if the person turned it
+on. The weeks are worked out in `packages/domain/src/pregnancy.ts`. The lists of tests and warning
+signs there have not been reviewed by a doctor, so the site shows them only with `TESTERS_ONLY`.
 
 ## Doctor packet
 

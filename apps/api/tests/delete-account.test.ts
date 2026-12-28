@@ -290,6 +290,14 @@ function fill(me: Person, ben: Person, cem: Person) {
       await audit(userId, ben.userId, ADDRESS);
       await audit(ben.userId, userId, "203.0.113.88");
     },
+    Pregnancy: () =>
+      owner.pregnancy.create({
+        data: {
+          ...{ userId, basis: "due_date", basisDate: new Date() },
+          checkIns: { create: { day: new Date(), note: SECRET } },
+        },
+      }),
+    PregnancyCheckIn: async () => undefined, // above
   };
   return fixtures;
 }

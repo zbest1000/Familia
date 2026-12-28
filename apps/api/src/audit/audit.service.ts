@@ -60,7 +60,8 @@ export class AuditService {
         | "document"
         | "document_list"
         | "health_profile"
-        | "packet_choices";
+        | "packet_choices"
+        | "personal_log";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

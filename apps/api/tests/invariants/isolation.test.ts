@@ -228,6 +228,16 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, source: "manual", metric: secretOf(u), value: 1 };
     return (await owner.wearableSample.create({ data: { ...data, capturedAt: new Date() } })).id;
   },
+  Pregnancy: async ({ userId }) => {
+    // Only one can be current. This one leaves room for another.
+    const data = { userId, basis: "due_date", basisDate: new Date(), endedAt: new Date() };
+    return (await owner.pregnancy.create({ data })).id;
+  },
+  PregnancyCheckIn: async (u) => {
+    const pregnancyId = await createPregnancy(u);
+    const data = { pregnancyId, userId: u.userId, day: new Date(), note: secretOf(u) };
+    return (await owner.pregnancyCheckIn.create({ data })).id;
+  },
 };
 
 const MODELS = Object.values(Prisma.ModelName);
@@ -301,6 +311,18 @@ async function createFamilyLink(familyId: string, tokenHash: string): Promise<st
   const data = { familyId, tokenHash, tokenEncrypted: "test", expiresAt: inOneHour() };
   return (await owner.familyLink.create({ data })).id;
 }
+
+async function createPregnancy({ userId }: TestUser): Promise<string> {
+  const data = { userId, basis: "due_date", basisDate: new Date() };
+  return (await owner.pregnancy.create({ data })).id;
+}
+
+/** The two IDs in the address of a check-in. */
+const aPregnancyCheckIn = async (u: TestUser) => {
+  const where = { id: await F.PregnancyCheckIn(u) };
+  const { id, pregnancyId } = await owner.pregnancyCheckIn.findUniqueOrThrow({ where });
+  return { id: pregnancyId, checkInId: id };
+};
 
 async function createDocument(u: TestUser): Promise<string> {
   const document = await owner.vaultDocument.create({
@@ -383,6 +405,8 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   User: "id",
   VaultDocument: "userId",
   WearableSample: "userId",
+  Pregnancy: "userId",
+  PregnancyCheckIn: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -889,6 +913,28 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     await owner.personBlock.create({ data: { blockerId: u.userId, blockedId: them.userId } });
     return { params: { userId: them.userId } };
   },
+  "PATCH /weeks/:id": async (u) => ({
+    params: { id: await createPregnancy(u) },
+    body: { showOnHome: true },
+  }),
+  "DELETE /weeks/:id": F.Pregnancy,
+  "GET /weeks/:id/check-ins": async (u) => ({
+    params: { id: (await aPregnancyCheckIn(u)).id },
+  }),
+  "POST /weeks/:id/check-ins": async (u) => ({
+    params: { id: await createPregnancy(u) },
+    body: {
+      ...{ day: new Date().toISOString().slice(0, 10), feeling: "okay", pains: [], pain: 0 },
+      ...{ movement: null, note: null, tellDoctor: false, ifUpdatedAt: null },
+    },
+  }),
+  "PATCH /weeks/:id/check-ins/:checkInId": async (u) => ({
+    params: await aPregnancyCheckIn(u),
+    body: { tellDoctor: true },
+  }),
+  "DELETE /weeks/:id/check-ins/:checkInId": async (u) => ({
+    params: await aPregnancyCheckIn(u),
+  }),
 };
 
 const NO_ID = "takes no ID of a record or a person";
@@ -1011,6 +1057,12 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "POST /weeks": NO_ID,
+  "PATCH /weeks/:id": NO_ID, // in the body; the path is tested above
+  "DELETE /weeks/:id": NO_ID, // likewise
+  "POST /weeks/:id/check-ins": NO_ID, // likewise
+  "PATCH /weeks/:id/check-ins/:checkInId": NO_ID, // likewise
+  "DELETE /weeks/:id/check-ins/:checkInId": NO_ID, // likewise
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */
@@ -1079,7 +1131,7 @@ describe("routes", () => {
       typeof target === "string" ? { params: { id: target }, body: undefined } : target;
     const [method = "", path = ""] = route.split(" ");
     // Deleting a record cannot be undone, so the request has to say that it is meant.
-    const query = route.startsWith("DELETE /health/") ? "?permanent=true" : "";
+    const query = /^DELETE \/(health|weeks)\//.test(route) ? "?permanent=true" : "";
     const filled = Object.entries(params).reduce((p, [k, id]) => p.replace(`:${k}`, id), path);
     const send = (user: TestUser) =>
       as(user, method.toLowerCase() as Method, filled + query).send(

@@ -163,6 +163,15 @@ const POLICIES = [
     '("blockerId" = app.current_user_id())',
     "-",
   ],
+  ["Pregnancy", "pregnancy_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
+  [
+    "PregnancyCheckIn",
+    "pregnancy_check_in_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   [
     "PrivateNote",
     "private_note_author_delete",
