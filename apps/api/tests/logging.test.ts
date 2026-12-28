@@ -17,6 +17,7 @@ import { ConditionsService } from "../src/health-records/conditions.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/db";
+import { startFakeHealthSystem, SYSTEM_ID } from "./support/fake-health-system";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
 import { appCode, FROM_PAGE, sessionCookie, signUpWith } from "./support/sign-in";
 
@@ -704,4 +705,41 @@ it("keeps the period calendar out of logs, audit entries, addresses and refusals
   }
   // The trail is permanent, so it does not even say that this person has a period calendar.
   expect(JSON.stringify(audit).toLowerCase()).not.toMatch(/cycle(?!@)|period/);
+it("keeps the tokens, names and records of another health system out of logs and audit entries", async () => {
+  const lab = await startFakeHealthSystem();
+  lab.tokenAnswer = { refresh_token: true };
+  const user = await createUser(db, "zebra-patient@example.com");
+  let state = "";
+  const logs = await captureLogs({ ...lab.env, LOG_LEVEL: "debug" }, async (app) => {
+    const post = (path: string, body: object = {}) =>
+      request(app.getHttpServer())
+        .post(path)
+        .set("Authorization", `Bearer ${user.bearer}`)
+        .send(body);
+    const signIn = async () => {
+      const start = await post("/connections/start", { system: SYSTEM_ID }).expect(200);
+      const res = await fetch((start.body as { url: string }).url, { redirect: "manual" });
+      const back = new URL(res.headers.get("location") ?? "").searchParams;
+      state = back.get("state") ?? "";
+      return { state, code: back.get("code") ?? "" };
+    };
+    const { id } = (await post("/connections/finish", await signIn()).expect(201)).body as {
+      id: string;
+    };
+    await post(`/connections/${id}/person`).expect(200);
+    await post(`/connections/${id}/import`).expect(200);
+    // And when it goes wrong.
+    lab.failing.set("/fhir/", 500);
+    await post(`/connections/${id}/import`).expect(502);
+    await post("/connections/finish", await signIn()).expect(502);
+    lab.failing.set("/token", 400);
+    await post("/connections/finish", await signIn()).expect(502);
+  });
+  await lab.close();
+  const entries = await owner.auditEntry.findMany({ where: { actorUserId: user.userId } });
+  expect(entries.map((one) => one.metadata)).toContainEqual({ kind: "connection" });
+  for (const text of [logs, JSON.stringify(entries)]) {
+    for (const secret of [...lab.secrets, state]) expect(text).not.toContain(secret);
+    expect(text).not.toMatch(/zebra|pat-1|test-lab/i);
+  }
 });

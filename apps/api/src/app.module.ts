@@ -11,6 +11,7 @@ import { CareTeamModule } from "./care-team/care-team.module";
 import { CheckupsModule } from "./checkups/checkups.module";
 import { PrismaModule } from "./common/prisma.module";
 import { ClientAddressThrottlerGuard, GENERAL_RATE_LIMIT } from "./common/throttler.guard";
+import { ConnectModule } from "./connect/connect.module";
 import { ConsentModule } from "./consent/consent.module";
 import { CycleModule } from "./cycle/cycle.module";
 import { EmailModule } from "./email/email.module";
@@ -57,6 +58,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     CheckupsModule,
     PregnancyModule,
     EmergencyModule,
+    ConnectModule,
   ],
   providers: [
     {

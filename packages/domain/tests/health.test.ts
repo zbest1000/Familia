@@ -131,6 +131,7 @@ it.each([
   ["fhir_import", "unknown", undefined, ["statusNotStated"]],
   ["ocr_extracted_pending", "active", "unconfirmed", ["notChecked"]],
   ["ocr_extracted_pending", "active", undefined, ["notChecked"]],
+  ["fhir_import_pending", "active", "confirmed", ["notChecked"]],
   ["ocr_extracted_reviewed", "active", undefined, []],
 ] as const)("marks a record from %s, %s and %s", (source, status, verificationStatus, marks) => {
   expect(recordMarks({ source, status, verificationStatus })).toEqual(marks);

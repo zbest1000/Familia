@@ -21,6 +21,7 @@ import { AccountClosed } from "@/lib/account-closed";
 import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
 import { deviceCopyIsFor } from "@/lib/emergency/device";
+import { RETURN_PAGE } from "@/lib/connect/pages";
 import { forgetJoinToken, isAboutJoining, joinTokenIsFor } from "@/lib/join-link";
 import { LoadFailed } from "@/lib/load-failed";
 import { NewPageLink } from "@/lib/new-page-link";
@@ -236,9 +237,9 @@ function usePagePerson(
 const isSame = (one: Me, other: Me) => JSON.stringify(one) === JSON.stringify(other);
 
 function toSignIn({ signedIn }: { signedIn: boolean }): View {
-  const query = new URLSearchParams({
-    next: window.location.pathname + window.location.search,
-  });
+  const { pathname, search } = window.location;
+  // A code from another health system belongs in no other address, and works only once.
+  const query = new URLSearchParams({ next: pathname + (pathname === RETURN_PAGE ? "" : search) });
   if (signedIn) query.set("reason", "signed-out");
   return { is: "leaving", to: `/signin?${query}` };
 }

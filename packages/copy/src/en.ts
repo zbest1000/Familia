@@ -15,6 +15,7 @@ import { pregnancy } from "./features/pregnancy.js";
 import { emergency } from "./features/emergency.js";
 import { familyTreeTexts } from "./features/family-tree.js";
 import { timeline } from "./features/timeline.js";
+import { connect } from "./features/connect.js";
 
 export const en = {
   // Generic
@@ -1257,7 +1258,7 @@ export const en = {
   "packet.noAllergies":
     "Without your allergies, a doctor could give you something you're allergic to. The PDF tells them to ask you.",
   "packet.unchecked":
-    "Some of your records were read from a document, and nobody has checked them. They're left out, and the PDF says that it may not be complete.",
+    "Some of your records came from a document or another health system, and nobody has checked them. They're left out, and the PDF says that it may not be complete.",
   "packet.nameByHand":
     "Your name has letters that the PDF can't show. It has a line where you can write your name by hand.",
   "packet.sensitive": "Sensitive items",
@@ -2044,4 +2045,6 @@ export const en = {
   ...emergency,
   ...familyTreeTexts,
   ...timeline,
+
+  ...connect,
 } as const;

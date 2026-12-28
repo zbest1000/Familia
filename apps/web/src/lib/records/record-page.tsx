@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { OnCareTeam } from "@/lib/care-team/on-care-team";
+import { CheckLink } from "@/lib/connect/links";
 import { useDates } from "@/lib/dates";
 import { DoseTimesLink } from "@/lib/doses/links";
 import { useDraft } from "@/lib/drafts";
@@ -131,6 +132,7 @@ function Details({
         </dl>
       </Card>
       <OnCareTeam kind={kind} record={record} />
+      <CheckLink kind={kind} record={record} />
       <Actions kind={kind} record={record} reload={reload} />
       {kind === "results" ? <ResultTrend key={record.updatedAt} id={record.id} /> : null}
     </>

@@ -42,6 +42,7 @@ const KNOWN: Record<string, string[]> = {
   "/records/doses/x": [`/records/doses/${NO_ID}`],
   "/records/insurance/x": [`/records/insurance/${NO_ID}`],
   "/records/insurance/x/edit": [`/records/insurance/${NO_ID}/edit`],
+  "/records/connect/check/x/x": [`/records/connect/check/allergies/${NO_ID}`],
 };
 
 /** What can be read on a page, apart from the banner that every page has. */

@@ -2,7 +2,7 @@
 // looks: packet-pdf.ts.
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { MOST_PACKET_RECORDS, PACKET_SECTION_OF } from "@familia/domain";
+import { MOST_PACKET_RECORDS, PACKET_SECTION_OF, UNCHECKED_SOURCES } from "@familia/domain";
 import {
   ConflictException,
   HttpException,
@@ -82,7 +82,9 @@ export class PacketService {
       const { stored, dates } = await this.load(tx, userId, {
         kinds: RECORD_KINDS,
         // Nothing else is needed here.
-        where: { OR: [{ sensitivity: { not: "standard" } }, { source: "ocr_extracted_pending" }] },
+        where: {
+          OR: [{ sensitivity: { not: "standard" } }, { source: { in: [...UNCHECKED_SOURCES] } }],
+        },
       });
       return {
         items: sensitiveItems(stored, dates),
@@ -229,7 +231,7 @@ export class PacketService {
 
 type Where = {
   id?: { in: string[] };
-  OR?: ({ sensitivity: { not: string } } | { source: string })[];
+  OR?: ({ sensitivity: { not: string } } | { source: { in: string[] } })[];
 };
 
 /** Counted in the audit trail, so for all servers together. */

@@ -21,12 +21,16 @@ import IORedis from "ioredis";
 import { appCode } from "./app-code";
 import { createTestDb } from "./db";
 import { proposeFamily, shareFamily } from "./families";
+import { startFakeHealthSystem } from "./fake-health-system";
 import { emailedCode, startFakeSes } from "./fake-ses";
 import { importRecord, KINDS } from "./records";
 
 async function main(): Promise<void> {
   const db = await createTestDb();
   const ses = await startFakeSes();
+  const lab = await startFakeHealthSystem();
+  // As everyone in these tests: see `signUp` in apps/web/e2e/people.ts.
+  lab.patient.birthDate = "1985-05-01";
   const owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
 
   const uploads = await mkdtemp(join(tmpdir(), "familia-e2e-"));
@@ -36,6 +40,8 @@ async function main(): Promise<void> {
   const { MIGRATION_DATABASE_URL: _owner, ...inherited } = process.env;
   const api = spawn(process.execPath, [join(__dirname, "../../dist/main.js")], {
     env: {
+      // With CONNECT_SYSTEMS empty, no health system can be connected.
+      ...lab.env,
       ...inherited,
       ...ses.env,
       NODE_ENV: "test",
@@ -283,6 +289,7 @@ async function main(): Promise<void> {
     await rm(uploads, { recursive: true, force: true });
     await owner.$disconnect();
     await ses.close();
+    await lab.close();
     await db.drop();
     process.exit();
   };

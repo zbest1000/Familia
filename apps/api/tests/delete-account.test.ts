@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { encryptField } from "@familia/crypto";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -223,6 +224,19 @@ function fill(me: Person, ben: Person, cem: Person) {
         },
       }),
     CheckupChoices: () => owner.checkupChoices.create({ data: { userId, sexualHealth: true } }),
+    HealthConnection: () => {
+      const enc = encryptField(SECRET, "test");
+      const data = { userId, system: "test-lab", accessTokenEnc: enc, patientEnc: enc };
+      return owner.healthConnection.create({ data });
+    },
+    ConnectionAttempt: () =>
+      owner.connectionAttempt.create({
+        data: {
+          ...{ userId, system: "test-lab", stateHash: randomUUID(), redirectUri: "test" },
+          ...{ verifierEnc: encryptField(SECRET, "test"), expiresAt: inOneHour() },
+        },
+      }),
+    ImportedItem: () => owner.importedItem.create({ data: { userId, itemHash: randomUUID() } }),
     VaultDocument: () => document(me, "read"),
     StagedExtraction: async () =>
       owner.stagedExtraction.create({

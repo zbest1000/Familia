@@ -68,6 +68,7 @@ const ALLOWED = [
   "auth/totp", // with auth/totp/undo, which works signed out
   "checkups",
   "emergency", // with emergency/open, for whoever scans the code of a card
+  "connections",
   "exports",
   "family-history",
   "health-profile",

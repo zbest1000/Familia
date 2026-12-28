@@ -39,6 +39,13 @@ export async function lockRecord(tx: Tx, kind: RecordKind, id: string): Promise<
   await tx.$queryRaw`SELECT 1 FROM ${tableOf(kind)} WHERE id = ${id} FOR UPDATE`;
 }
 
+/** Several at once, and always in the same order, so that two that do this can't block each other. */
+export async function lockRecords(tx: Tx, kind: RecordKind, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await tx.$queryRaw`
+    SELECT 1 FROM ${tableOf(kind)} WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+}
+
 /** The person's own profile, which new records belong to. */
 export async function ownProfileId(tx: Tx, userId: string): Promise<string> {
   const profile = await tx.profile.findFirst({

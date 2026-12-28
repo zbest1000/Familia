@@ -105,6 +105,14 @@ const POLICIES = [
   ],
   ["Condition", "condition_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
+    "ConnectionAttempt",
+    "connection_attempt_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
     "ConsentGrant",
     "consent_grant_grantor",
     "ALL",
@@ -173,6 +181,14 @@ const POLICIES = [
     "-",
   ],
   [
+    "HealthConnection",
+    "health_connection_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
     "HealthProfile",
     "health_profile_self",
     "ALL",
@@ -186,6 +202,8 @@ const POLICIES = [
     "measurement_self",
     "InsurancePlan",
     "insurance_plan_self",
+    "ImportedItem",
+    "imported_item_self",
     "ALL",
     "familia_app",
     '("userId" = app.current_user_id())',

@@ -175,6 +175,9 @@ model User {
   pregnancies         Pregnancy[]
   emergencyCard       EmergencyCard?
   emergencyLink       EmergencyLink?
+  healthConnections   HealthConnection[]
+  connectionAttempts  ConnectionAttempt[]
+  importedItems       ImportedItem[]
 
   @@index([email])
   @@index([phone])
@@ -574,6 +577,8 @@ model Condition {
   originalValues        Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt       DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts       Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId               String?   @db.Uuid
   createdAt             DateTime  @default(now())
@@ -627,6 +632,8 @@ model Medication {
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts    Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
@@ -677,6 +684,8 @@ model Allergy {
   originalValues         Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt        DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts        Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId                String?   @db.Uuid
   createdAt              DateTime  @default(now())
@@ -720,6 +729,8 @@ model Immunization {
   originalValues          Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt         DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts         Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId                 String?   @db.Uuid
   createdAt               DateTime  @default(now())
@@ -771,6 +782,8 @@ model Encounter {
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts    Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
@@ -1323,4 +1336,60 @@ model EmergencyLink {
   createdAt DateTime  @default(now())
   /// When we last emailed the person that it was opened.
   toldAt    DateTime?
+}
+
+// ─── Connections to hospital and laboratory systems ────────────────────────
+
+/// That the person let us read their records in one system. Which systems there are is a
+/// setting of the API: see apps/api/src/connect/systems.ts.
+model HealthConnection {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The ID of the system in the settings.
+  system            String
+  /// Encrypted with FIELD_KEYS (@familia/crypto), as is all that ends in "Enc". Never log these.
+  accessTokenEnc    String
+  refreshTokenEnc   String?
+  tokenEndsAt       DateTime?
+  /// Whose records they are there: {id, name, birthDate}.
+  patientEnc        String
+  /// When the person said that this is them. Nothing is brought in before.
+  personConfirmedAt DateTime?
+  /// While records are being brought in.
+  importStartedAt   DateTime?
+  lastImportAt      DateTime?
+  /// What the last import could not bring in: kinds and numbers, and nothing that a record says.
+  missing           Json?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, system])
+}
+
+/// A sign-in at such a system that was started here and has not come back yet.
+model ConnectionAttempt {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  system      String
+  stateHash   String   @unique
+  verifierEnc String
+  redirectUri String
+  expiresAt   DateTime
+
+  @@index([userId])
+}
+
+/// What was brought in before. If its record is gone, the person removed it, and it must not
+/// come back. It stays when the connection ends, for when the person connects again.
+model ImportedItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the system's address and the ID there.
+  itemHash  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, itemHash])
 }

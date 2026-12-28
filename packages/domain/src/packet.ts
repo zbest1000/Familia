@@ -86,7 +86,7 @@ export type PacketItem = PacketItemRef & {
 
 export type PacketChoices = {
   items: PacketItem[];
-  /** Records that were read from a document and nobody has checked. They are never printed. */
+  /** Records that came from a document or another system and nobody has checked. They are never printed. */
   unchecked: PacketItemRef[];
   /** Their name has letters that the PDF can't show, so it has a line to write it on. */
   nameByHand: boolean;

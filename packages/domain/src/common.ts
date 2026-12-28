@@ -39,8 +39,17 @@ export const RecordSource = z.enum([
   "family_shared",
   "fhir_import",
   "system_generated",
+  // From a connected hospital or laboratory. Confirmed by the person, it is "fhir_import".
+  "fhir_import_pending",
 ]);
 export type RecordSource = z.infer<typeof RecordSource>;
+
+/** The sources of records that nobody has checked yet. No packet or file may hold those. */
+export const UNCHECKED_SOURCES = ["ocr_extracted_pending", "fhir_import_pending"] as const;
+
+/** Whether the person has yet to say that the record is right. */
+export const isUncheckedSource = (source: string): boolean =>
+  (UNCHECKED_SOURCES as readonly string[]).includes(source);
 
 export const SensitivityTier = z.enum(["standard", "sensitive", "highly_sensitive"]);
 export type SensitivityTier = z.infer<typeof SensitivityTier>;
