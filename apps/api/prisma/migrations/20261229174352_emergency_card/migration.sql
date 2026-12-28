@@ -7,6 +7,7 @@ CREATE TABLE "EmergencyCard" (
     "choice" JSONB NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
+    "contentChangedAt" TIMESTAMP(3),
 
     CONSTRAINT "EmergencyCard_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "EmergencyCard_choice_check" CHECK (jsonb_typeof("choice") = 'object')
@@ -40,9 +41,9 @@ CREATE POLICY emergency_link_owner ON "EmergencyLink" FOR ALL TO familia_app
 -- Exactly what a stranger sees of a card with this choice (EmergencyView in @familia/domain).
 -- The person's own preview and the public page both come from here, so they can't differ. A
 -- record is on it only while it is current, and a sensitive one only if the person said yes to
--- that one. No IDs, no notes. It runs as whoever calls it: the app sees only the records of
+-- that one. No IDs, no notes. `changed_at` is when it last changed. It runs as whoever calls it: the app sees only the records of
 -- whoever is signed in.
-CREATE FUNCTION app.emergency_card_view(person text, choice jsonb, saved_at timestamp)
+CREATE FUNCTION app.emergency_card_view(person text, choice jsonb, changed_at timestamp)
 RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
 AS $$
@@ -85,17 +86,54 @@ AS $$
     ) ORDER BY c.place) FROM condition c), '[]'),
     'contacts', choice->'contacts',
     'country', u.country,
-    'updatedAt', to_char(greatest(
-      saved_at,
-      (SELECT max("updatedAt") FROM allergy),
-      (SELECT max("updatedAt") FROM medication),
-      (SELECT max("updatedAt") FROM condition)
-    ), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    'updatedAt', to_char(changed_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
   )
   FROM public."User" u WHERE u.id = person;
 $$;
 REVOKE EXECUTE ON FUNCTION app.emergency_card_view(text, jsonb, timestamp) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.emergency_card_view(text, jsonb, timestamp) TO familia_app;
+
+-- When what a card shows was changed without saving the card: a chosen record was changed or
+-- deleted, or the person's name, birth date or country. Helpers and the printed picture rely
+-- on this time, so it never goes back. It can't come from the records themselves, because a
+-- deleted one has no time any more. "updatedAt" stays the time that the person saved the card.
+-- It runs as the owner, because the worker and the system can change records too.
+CREATE FUNCTION app.emergency_card_changed() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  moment timestamp := timezone('UTC', clock_timestamp());
+BEGIN
+  IF TG_TABLE_NAME = 'User' THEN
+    UPDATE public."EmergencyCard"
+    SET "contentChangedAt" = greatest("contentChangedAt", moment)
+    WHERE "userId" = NEW.id AND (
+      NEW.country IS DISTINCT FROM OLD.country
+      OR ((choice->>'showName')::boolean AND (NEW."firstName", NEW."lastName")
+        IS DISTINCT FROM (OLD."firstName", OLD."lastName"))
+      OR ((choice->>'showBirthDate')::boolean
+        AND NEW."dateOfBirth" IS DISTINCT FROM OLD."dateOfBirth")
+    );
+  ELSE
+    UPDATE public."EmergencyCard"
+    SET "contentChangedAt" = greatest("contentChangedAt", moment)
+    WHERE "userId" = OLD."userId"
+      AND choice->'items' @> jsonb_build_array(jsonb_build_object('id', OLD.id));
+  END IF;
+  RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.emergency_card_changed() FROM PUBLIC;
+
+CREATE TRIGGER emergency_card_changed AFTER UPDATE OR DELETE ON "Allergy"
+  FOR EACH ROW EXECUTE FUNCTION app.emergency_card_changed();
+CREATE TRIGGER emergency_card_changed AFTER UPDATE OR DELETE ON "Medication"
+  FOR EACH ROW EXECUTE FUNCTION app.emergency_card_changed();
+CREATE TRIGGER emergency_card_changed AFTER UPDATE OR DELETE ON "Condition"
+  FOR EACH ROW EXECUTE FUNCTION app.emergency_card_changed();
+CREATE TRIGGER emergency_card_changed
+  AFTER UPDATE OF "firstName", "lastName", "dateOfBirth", country ON "User"
+  FOR EACH ROW EXECUTE FUNCTION app.emergency_card_changed();
 
 -- Opens a card with its code, for someone who is not signed in. This is the only way to a
 -- person's data without being them, and it gives nothing but the view above. No row if the
@@ -122,7 +160,8 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT app.emergency_card_view(person, c.choice, c."updatedAt") INTO card
+  SELECT app.emergency_card_view(person, c.choice,
+    greatest(c."updatedAt", c."contentChangedAt")) INTO card
   FROM public."EmergencyCard" c WHERE c."userId" = person;
   IF card IS NULL THEN RETURN; END IF;
 

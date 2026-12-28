@@ -63,6 +63,7 @@ const EMPTY: EmergencyChoice = {
   ...{ showName: false, showBirthDate: false, bloodType: null },
   ...{ contacts: [], items: [] },
 };
+const SENSITIVE = { sensitivity: "sensitive" };
 const mine = (who = me) => ({ userId: who.userId, profileId: who.profileId, source: "manual" });
 const item = (kind: EmergencyItemKind, id: string, sensitive = false) => ({ kind, id, sensitive });
 
@@ -206,6 +207,55 @@ describe("the card", () => {
     expect(body.card.conditions).toEqual([{ name: "D", status: "active" }]);
   });
 
+  it("says when it last changed, and that time never goes back", async () => {
+    const [a, b, c, d] = [
+      await condition({ name: "A" }),
+      await condition({ name: "B" }),
+      await medication(),
+      await allergy(),
+    ];
+    await saved({
+      ...{ showName: true, showBirthDate: false },
+      items: [
+        ...[a, b].map((id) => item("condition", id)),
+        ...[item("medication", c), item("allergy", d)],
+      ],
+    });
+    const { savedAt } = await read();
+    const time = async () => Date.parse((await read()).card.updatedAt);
+    const user = (data: object) => owner.user.update({ where: { id: me.userId }, data });
+    let before = await time();
+    expect(before).toBe(Date.parse(savedAt));
+    const changes: [string, () => Promise<unknown>][] = [
+      ["changed", () => owner.condition.update({ where: { id: a }, data: { name: "AA" } })],
+      ["sensitive", () => owner.condition.update({ where: { id: a }, data: SENSITIVE })],
+      ["over", () => owner.medication.update({ where: { id: c }, data: { status: "stopped" } })],
+      ["deleted", () => owner.condition.delete({ where: { id: b } })],
+      ["the last one deleted", () => owner.allergy.delete({ where: { id: d } })],
+      ["another name", () => user({ firstName: "Other" })],
+      ["another country", () => user({ country: "DE" })],
+    ];
+    for (const [what, change] of changes) {
+      await new Promise((done) => setTimeout(done, 5));
+      await change();
+      const after = await time();
+      expect(after, what).toBeGreaterThan(before);
+      before = after;
+    }
+    // Nothing that the card shows.
+    await user({ dateOfBirth: new Date("1980-02-03") });
+    await condition({ name: "Not on it" });
+    expect(await time()).toBe(before);
+    // The page that the person has open can still save.
+    expect((await read()).savedAt).toBe(savedAt);
+  });
+
+  it("offers the blood type of the profile for the first card", async () => {
+    expect((await read()).bloodType).toBeNull();
+    await owner.user.update({ where: { id: me.userId }, data: { bloodType: "AB+" } });
+    expect((await read()).bloodType).toBe("AB+");
+  });
+
   it("is not overwritten by a page that is older than the card", async () => {
     await saved({ showName: true });
     const { savedAt } = await read();
@@ -253,7 +303,13 @@ describe("someone else", () => {
       await send(other, "post", "/emergency/device").expect(409),
       await send(other, "delete", LINK).expect(204),
     ];
-    expect(answers[0]?.body).toEqual({ choice: null, savedAt: null, candidates: [], card: null });
+    expect(answers[0]?.body).toEqual({
+      choice: null,
+      savedAt: null,
+      candidates: [],
+      bloodType: null,
+      card: null,
+    });
     expect(answers[1]?.body).toEqual({ card: null });
     expect(answers[2]?.body).toEqual({ link: null, openings: [] });
     for (const { text } of answers) expect(text).not.toContain("Zebra");
@@ -389,15 +445,24 @@ describe("the code", () => {
     const sent = () => ses.requests.filter(({ to }) => to === email);
     await open(token).expect(200);
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    const told = async () =>
+      (await owner.emergencyLink.findUniqueOrThrow({ where: { userId: me.userId } })).toldAt;
+    const first = await told();
+    expect(first).not.toBeNull();
     await open(token).expect(200);
-    expect(await owner.emergencyLink.count({ where: { userId: me.userId } })).toBe(1);
+    expect(await told()).toEqual(first);
+    // An email would be on its way by then: the one before took no longer.
+    await new Promise((done) => setTimeout(done, 500));
+    expect(sent()).toHaveLength(1);
     const toldAt = new Date(Date.now() - 61 * 60_000);
     await owner.emergencyLink.updateMany({ where: { userId: me.userId }, data: { toldAt } });
     await open(token).expect(200);
     await vi.waitFor(() => expect(sent()).toHaveLength(2));
-    const [first] = sent();
-    expect(first?.subject).toBe("Your emergency card was opened");
-    expect(first?.text).toContain("/me/emergency/code");
+    await new Promise((done) => setTimeout(done, 500));
+    expect(sent()).toHaveLength(2);
+    const [email1] = sent();
+    expect(email1?.subject).toBe("Your emergency card was opened");
+    expect(email1?.text).toContain("/me/emergency/code");
     for (const secret of [token, "Zebra", me.userId]) {
       expect(JSON.stringify(sent())).not.toContain(secret);
     }

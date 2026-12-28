@@ -31,12 +31,17 @@ export class EmergencyService {
     return this.userDb.snapshot(userId, async (tx) => {
       const saved = await tx.emergencyCard.findUnique({ where: { userId } });
       const candidates = await candidatesOf(tx, userId);
+      const person = await tx.user.findUnique({
+        where: { id: userId },
+        select: { bloodType: true },
+      });
       const what = { kind: "emergency_card" } as const;
       await this.audit.writeOwnRead(userId, what, clientIp, tx);
       return {
         choice: saved ? EmergencyChoice.parse(saved.choice) : null,
         savedAt: saved?.updatedAt.toISOString() ?? null,
         candidates,
+        bloodType: person?.bloodType ?? null,
         card: await shownOf(tx, userId),
       };
     });
@@ -121,7 +126,8 @@ async function shownOf(
   userId: string,
 ): Promise<EmergencyView | null> {
   const [row] = await tx.$queryRaw<{ card: EmergencyView }[]>`
-    SELECT app.emergency_card_view("userId", choice, "updatedAt") AS card
+    SELECT app.emergency_card_view("userId", choice, greatest("updatedAt", "contentChangedAt"))
+      AS card
     FROM "EmergencyCard" WHERE "userId" = ${userId}`;
   return row?.card ?? null;
 }

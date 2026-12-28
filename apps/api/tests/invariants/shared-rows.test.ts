@@ -128,6 +128,7 @@ describe("functions that run as the owner", () => {
       ["decide_join_request", "familia_app"],
       ["decline_proposed_family", "familia_app"],
       ["delete_old_codes", "familia_system"],
+      ["emergency_card_changed"], // a trigger: nobody calls it
       ["end_family_link", "familia_app"],
       ["end_none_statement"], // a trigger: nobody calls it
       ["family_link", "familia_app"],

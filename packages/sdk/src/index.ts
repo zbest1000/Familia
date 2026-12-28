@@ -1181,6 +1181,8 @@ export type EmergencyCard = {
   choice: EmergencyChoice | null;
   savedAt: string | null;
   candidates: EmergencyCandidate[];
+  /** The one in their profile, for a first card. The card then has its own. */
+  bloodType: string | null;
   card: EmergencyView | null;
 };
 
