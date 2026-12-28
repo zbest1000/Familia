@@ -104,6 +104,7 @@ const POLICIES = [
     "-",
   ],
   ["ConsentRecord", "consent_record_system_select", "SELECT", "familia_system", "true", "-"],
+  ["DoseMark", "dose_mark_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
   ["Encounter", "encounter_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
     "FamilyHistoryEntry",
@@ -131,6 +132,22 @@ const POLICIES = [
   ],
   ["Immunization", "immunization_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   ["Medication", "medication_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
+  [
+    "MedicationRefill",
+    "medication_refill_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
+    "MedicationSchedule",
+    "medication_schedule_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   [
     "Notice",
     "notice_self_select",

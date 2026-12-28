@@ -197,6 +197,20 @@ it("never logs the code, email body or a condition name", async () => {
       .send({ name: "Zebra-condition-2" })
       .expect(200);
 
+    // Dose times and marks, one of which is refused.
+    const today = await request(app.getHttpServer())
+      .get("/medication-day")
+      .set("Authorization", `Bearer ${bearer}`)
+      .expect(200);
+    const medicationId = today.body.medications[0].id;
+    const schedule = { kind: "times", times: ["03:17"], weekdays: [1, 2, 3, 4, 5, 6, 7] };
+    await post("/medication-day/dose-times", { medicationId, schedule }, bearer).expect(200);
+    const never = { medicationId, dueAt: "2001-02-03T04:17", state: "skipped" };
+    await post("/medication-day/marks", never, bearer).expect(422);
+    const mark = { medicationId, dueAt: `${today.body.now.slice(0, 10)}T03:17`, state: "skipped" };
+    await post("/medication-day/marks", mark, bearer).expect(200);
+    secrets.push("03:17", "04:17", "skipped");
+
     // The second step: its secret, its codes and the new-device email.
     const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);
     await post(

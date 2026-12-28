@@ -160,6 +160,9 @@ model User {
   vaultDocuments      VaultDocument[]
   auditEntriesByActor AuditEntry[]         @relation("AuditActor")
   auditEntriesByTarget AuditEntry[]        @relation("AuditTarget")
+  medicationSchedules MedicationSchedule[]
+  medicationRefills   MedicationRefill[]
+  doseMarks           DoseMark[]
 
   @@index([email])
   @@index([phone])
@@ -612,12 +615,16 @@ model Medication {
   draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
+  schedules          MedicationSchedule[]
+  refill             MedicationRefill?
+  doseMarks          DoseMark[]
 
   // Records typed in the app have no source ID, and empty ones never clash.
   @@unique([userId, sourceSystem, sourceRecordId])
   @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
+  @@unique([id, userId]) // for the foreign keys of the three above
 }
 
 model Allergy {
@@ -925,4 +932,65 @@ model AuditEntry {
   @@index([targetUserId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
+}
+
+// ─── When medications are taken ───────────────────────────────────────────
+// See "Doses" in the README, and medication-day.ts in @familia/domain.
+
+/// A schedule and while it held. A change ends one and adds another, so the past stays.
+/// At most one of a medication has no end.
+model MedicationSchedule {
+  id            String     @id @default(uuid())
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medicationId  String
+  medication    Medication @relation(fields: [medicationId, userId], references: [id, userId], onDelete: Cascade)
+  /// DoseSchedule in @familia/domain
+  schedule      Json
+  startedAt     DateTime
+  /// Also set by the database once the medication is paused, completed or stopped.
+  endedAt       DateTime?
+  wholeFirstDay Boolean
+  /// Where the person was when it began, such as "America/New_York".
+  timeZone      String
+
+  @@index([userId])
+  @@index([medicationId])
+}
+
+model MedicationRefill {
+  medicationId String     @id
+  medication   Medication @relation(fields: [medicationId, userId], references: [id, userId], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// RefillInput in @familia/domain
+  refill       Json
+  /// When they said how many they have.
+  countedAt    DateTime
+  timeZone     String
+
+  // One for each medication. Prisma asks for this one beside the key.
+  @@unique([medicationId, userId])
+  @@index([userId])
+}
+
+/// Part of the daily journal, which never goes to a doctor by itself.
+model DoseMark {
+  id           String     @id @default(uuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medicationId String
+  medication   Medication @relation(fields: [medicationId, userId], references: [id, userId], onDelete: Cascade)
+  /// What the clock showed there, such as "2026-03-08T08:00": when it was due, or taken.
+  at           String
+  /// The same, if it was on a schedule. Null for one that was taken as needed.
+  dueAt        String?
+  state        String // taken | skipped
+  markedAt     DateTime
+  /// For one taken as needed: from the page, so that sending it again does not add another.
+  draftId      String?    @db.Uuid
+
+  @@unique([medicationId, dueAt])
+  @@unique([userId, draftId])
+  @@index([userId, at])
 }
