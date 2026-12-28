@@ -183,25 +183,94 @@ test("the chart, its table and the BMI", async ({ page }) => {
   expect(words).not.toMatch(/\b(good|bad|high|low|normal|healthy|target|goal|risk|too)\b/i);
 });
 
-test("a change somewhere else is shown before it is replaced", async ({ page, context }) => {
-  await signUp(page, "twice@example.com");
-  await add(page, [weight(70, "2026-05-14")]);
+const weightBox = (page: Page) => page.getByRole("textbox", { name: "Weight" });
+
+/** Opens the only weight in two tabs. Both begin with what is saved now. */
+async function openTwice(page: Page, email: string): Promise<Page> {
+  await signUp(page, email);
+  await add(page, [{ ...weight(70, "2026-05-14"), notes: "At home" }]);
   await page.goto(LIST);
   await page.getByRole("link", { name: /^Change 70 kg/ }).click();
-  await page.getByRole("textbox", { name: "Weight" }).fill("71");
-
-  const other = await context.newPage();
+  await expect(weightBox(page)).toHaveValue("70");
+  const other = await page.context().newPage();
   await other.goto(page.url());
-  await other.getByRole("textbox", { name: "Weight" }).fill("72");
-  await button(other, "Save").click();
-  await expect(other).toHaveURL(LIST);
+  await expect(weightBox(other)).toHaveValue("70");
+  return other;
+}
 
-  await button(page, "Save").click();
-  await expect(page.getByText("It now says: 72 kg, May 14, 2026.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Weight" })).toHaveValue("71");
+async function save(page: Page): Promise<void> {
   await button(page, "Save").click();
   await expect(page).toHaveURL(LIST);
-  await expect(main(page).getByRole("listitem")).toHaveText([/^71 kg/]);
+}
+
+test("a change somewhere else is shown before it is replaced", async ({ page }) => {
+  const other = await openTwice(page, "twice@example.com");
+  await weightBox(page).fill("71");
+  await page.getByLabel("Note").fill("At work");
+  await weightBox(other).fill("72");
+  await other.getByLabel("Note").fill("After lunch");
+  await save(other);
+
+  await button(page, "Save").click();
+  const notice = main(page).getByRole("alert");
+  await expect(notice).toContainText("If you save, you replace this:");
+  await expect(notice).toContainText("72 kg");
+  await expect(notice).toContainText("After lunch");
+  // The date is the same in both.
+  await expect(notice).not.toContainText("May 14, 2026");
+  await expect(weightBox(page)).toHaveValue("71");
+  await expect(page.getByLabel("Note")).toHaveValue("At work");
+
+  // It goes on being there while they type, for what still differs.
+  await weightBox(page).fill("72");
+  await expect(notice).not.toContainText("72 kg");
+  await expect(notice).toContainText("After lunch");
+  await weightBox(page).fill("71.5");
+  await expect(notice).toContainText("72 kg");
+  await save(page);
+  await expect(main(page).getByRole("listitem")).toHaveText([/^71\.5 kg.*At work/]);
+});
+
+test("a change somewhere else stays where nothing was changed here", async ({ page }) => {
+  const other = await openTwice(page, "merges@example.com");
+  await weightBox(page).fill("71");
+  await other.getByLabel("Date").fill("2026-05-13");
+  await other.getByLabel("Note").fill("After lunch");
+  await save(other);
+
+  await button(page, "Save").click();
+  const notice = main(page).getByRole("alert");
+  await expect(notice).toContainText("the rest shows what it says there now");
+  await expect(weightBox(page)).toHaveValue("71");
+  await expect(page.getByLabel("Date")).toHaveValue("2026-05-13");
+  await expect(page.getByLabel("Note")).toHaveValue("After lunch");
+
+  // It changes once more, after they have seen the first change.
+  await other.getByRole("link", { name: /^Change 70 kg/ }).click();
+  await other.getByLabel("Note").fill("After dinner");
+  await save(other);
+  await button(page, "Save").click();
+  await expect(page.getByLabel("Note")).toHaveValue("After dinner");
+  await expect(notice).not.toContainText("you replace this");
+  await save(page);
+  const entry = main(page).getByRole("listitem");
+  await expect(entry).toHaveText([/^71 kg.*May 13, 2026.*After dinner/]);
+});
+
+test("an older draft keeps what was changed somewhere else since", async ({ page }) => {
+  const other = await openTwice(page, "older@example.com");
+  await weightBox(page).fill("71");
+  await page.getByRole("link", { name: "All measurements" }).click();
+  await expect(page).toHaveURL(LIST);
+  await other.getByLabel("Note").fill("After lunch");
+  await save(other);
+
+  await page.getByRole("link", { name: /^Change 70 kg/ }).click();
+  await expect(main(page).getByRole("alert")).toContainText("changed somewhere else");
+  await expect(weightBox(page)).toHaveValue("71");
+  await expect(page.getByLabel("Note")).toHaveValue("After lunch");
+  await save(page);
+  await expect(main(page).getByRole("listitem")).toHaveText([/^71 kg.*After lunch/]);
 });
 
 test("fits a small phone and large text, and can be read", async ({ page }) => {

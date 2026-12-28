@@ -118,3 +118,49 @@ export function changesIn(form: Form, saved: Form): Partial<MeasurementInput> {
     ...(all.notes !== before.notes && { notes: all.notes }),
   };
 }
+
+/** What can be changed on its own. The two numbers of a blood pressure go together. */
+export type Part = "reading" | "measuredOn" | "notes";
+const PARTS: Part[] = ["reading", "measuredOn", "notes"];
+
+const partsIn = (form: Form, before: Form): Part[] => {
+  const changed = changesIn(form, before);
+  return PARTS.filter((part) => part in changed);
+};
+
+/** What was typed, and into what. */
+export type Draft = {
+  form: Form;
+  /** The form as it was before, so that it is known what they changed. */
+  base: Form;
+  /** `updatedAt` of the saved one that it began with. Null for a new one. */
+  since: string | null;
+  /** What was changed here and also somewhere else. `form` has theirs. */
+  both?: Part[];
+};
+
+/**
+ * A draft together with what is saved now: what they changed stays, and the rest is as it is
+ * there. `updatedAt` and `saved` are of the saved one. `clashes` is what of `both` is not the
+ * same now. It can be again with the next letter they type, so a draft keeps `both`.
+ */
+export function catchUp(draft: Draft, updatedAt: string, saved: Form) {
+  const { form, base, since, both: before = [] } = draft;
+  const withClashes = (now: Form, both: Part[]) => {
+    const differs = partsIn(now, saved);
+    return { form: now, both, clashes: both.filter((part) => differs.includes(part)) };
+  };
+  if (since === updatedAt) return withClashes(form, before);
+  const [here, there] = [partsIn(form, base), partsIn(saved, base)];
+  const { date, notes, ...reading } = form;
+  const merged: Form = {
+    ...saved,
+    ...(here.includes("reading") && reading),
+    ...(here.includes("measuredOn") && { date }),
+    ...(here.includes("notes") && { notes }),
+  };
+  const both = PARTS.filter(
+    (part) => before.includes(part) || (here.includes(part) && there.includes(part)),
+  );
+  return withClashes(merged, both);
+}

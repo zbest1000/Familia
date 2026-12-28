@@ -23,10 +23,13 @@ import { Field, type FieldProblem, findHalfFilled, goToProblem } from "@/lib/fie
 import { useUnits } from "@/lib/health/unsaved";
 import { LoadFailed } from "@/lib/load-failed";
 import {
+  catchUp,
   changesIn,
+  type Draft,
   emptyForm,
   type Form,
   formOf,
+  type Part,
   problemOf,
   saysTheSame,
   toSend,
@@ -40,8 +43,6 @@ import { whyNotSurelySaved } from "@/lib/why-failed";
 
 import type { Measurement } from "@familia/domain";
 
-/** What was typed, and `updatedAt` of the saved one that it began with. */
-type Draft = { form: Form; since: string | null };
 const draftKey = (id: string) => `measurement:${id}`;
 
 export function NewMeasurement() {
@@ -105,20 +106,22 @@ function Frame({ title, children }: { title: CopyKey; children: ReactNode }) {
  * For a new one, and to change a saved one. `saved` is null for a new one, and for one that was
  * removed while they typed: that can only be added again.
  *
- * If it was changed somewhere else meanwhile, they see what it says there and keep what they
- * typed. Saving then replaces what they have seen.
+ * If it was changed somewhere else meanwhile, they keep what they changed, and the rest is as it
+ * is there now. Where both changed the same, they see what it says there before they replace it.
  */
 function MeasurementForm({ id, saved: loaded }: { id: string; saved: Measurement | null }) {
   const key = draftKey(id);
   const isNew = id === "new";
   const units = useUnits();
   const router = useRouter();
-  const { locale } = useDates();
   const [saved, setSaved] = useState(loaded);
   const isGone = !isNew && saved === null;
   const start = saved ? formOf(saved) : emptyForm(units === "metric" ? "kg" : "lb");
   const [draft, setDraft, forget, draftNow] = useDraft<Draft | null>(key, null);
-  const form = draft?.form ?? start;
+  const { form, both, clashes } =
+    draft && saved
+      ? catchUp(draft, saved.updatedAt, start)
+      : { form: draft?.form ?? start, both: [], clashes: [] };
   const { busy, begin, end, draftId, endDraft, isHere, tell } = useSaving(key);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,21 +129,22 @@ function MeasurementForm({ id, saved: loaded }: { id: string; saved: Measurement
   const { refocus } = useRefocus<HTMLDivElement>();
 
   const isOlder = saved !== null && draft !== null && draft.since !== saved.updatedAt;
-  const notice = isGone
-    ? t("en", "measurements.gone")
-    : isOlder && !saysTheSame(form, start)
-      ? t("en", "measurements.changedElsewhere", {
-          value: valueInWords(saved.reading),
-          date: dayInWords(locale, saved.measuredOn),
-        })
-      : null;
+  // Then it was their own change, of which the answer was lost.
+  const isSavedAlready = isOlder && saysTheSame(form, start);
+  useEffect(() => {
+    if (isSavedAlready) forget();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `forget` is new each time
+  }, [isSavedAlready]);
 
   function set(some: Partial<Form>) {
     const next = { ...form, ...some };
     setProblem(null);
     setError(null);
     if (!isGone && JSON.stringify(next) === JSON.stringify(start)) setDraft(null);
-    else setDraft({ form: next, since: draft?.since ?? saved?.updatedAt ?? null });
+    else {
+      const since = saved?.updatedAt ?? null;
+      setDraft({ form: next, base: start, since, ...(both.length > 0 && { both }) });
+    }
   }
 
   /** Gives why it was not saved, if there is something to say that is not in the form. */
@@ -168,9 +172,13 @@ function MeasurementForm({ id, saved: loaded }: { id: string; saved: Measurement
       const now = (await changedSince(err)) as Measurement | null;
       const isRemoved = isNotFound(err);
       if (!now && !isRemoved) throw err;
-      // It says so already: their own change, of which the answer was lost.
-      if (now && saysTheSame(formOf(now), form)) return null;
-      if (draftNow() === draft) setDraft({ form, since: saved.updatedAt });
+      const mine: Draft = { form, base: start, since: saved.updatedAt, both };
+      if (now) {
+        const nowSaved = formOf(now);
+        // It says so already: their own change, of which the answer was lost.
+        if (saysTheSame(catchUp(mine, now.updatedAt, nowSaved).form, nowSaved)) return null;
+      }
+      if (draftNow() === draft) setDraft(mine);
       setSaved(now);
       return "";
     }
@@ -236,10 +244,13 @@ function MeasurementForm({ id, saved: loaded }: { id: string; saved: Measurement
   return (
     <>
       <form ref={area} noValidate onSubmit={(e) => void onSubmit(e)} className="mt-6">
-        {notice ? (
-          <Text role="alert" className="mb-4 rounded-2xl border border-ink-300 p-4">
-            {notice}
-          </Text>
+        {isGone || (isOlder && !isSavedAlready) || clashes.length > 0 ? (
+          <div role="alert" className="mb-4 rounded-2xl border border-ink-300 p-4">
+            {isGone || clashes.length === 0 ? (
+              <Text>{t("en", isGone ? "measurements.gone" : "measurements.changedElsewhere")}</Text>
+            ) : null}
+            {saved && clashes.length > 0 ? <Clashes saved={saved} parts={clashes} /> : null}
+          </div>
         ) : null}
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5">
           <KindField form={form} set={set} isFixed={saved !== null} />
@@ -293,12 +304,34 @@ function MeasurementForm({ id, saved: loaded }: { id: string; saved: Measurement
   );
 }
 
-type Part = { form: Form; set: (some: Partial<Form>) => void };
+/** What is saved where they changed the same thing. It is here until they save or take it over. */
+function Clashes({ saved, parts }: { saved: Measurement; parts: Part[] }) {
+  const { locale } = useDates();
+  const { reading, measuredOn, notes } = saved;
+  const words: Record<Part, string> = {
+    reading: valueInWords(reading),
+    measuredOn: dayInWords(locale, measuredOn),
+    notes: notes ?? t("en", "measurements.clash.noNote"),
+  };
+  return (
+    <>
+      <Text>{t("en", "measurements.clash")}</Text>
+      {parts.map((part) => (
+        <Text key={part} className="mt-2 whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">
+          {/* eslint-disable-next-line security/detect-object-injection -- one of three names */}
+          {words[part]}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+type Fields = { form: Form; set: (some: Partial<Form>) => void };
 
 const ROW = "flex min-h-11 items-center gap-3 py-1";
 
 /** The kind of a saved one stays: a weight can't become a blood pressure. */
-function KindField({ form, set, isFixed }: Part & { isFixed: boolean }) {
+function KindField({ form, set, isFixed }: Fields & { isFixed: boolean }) {
   if (isFixed) {
     return <p className="text-lg font-medium">{t("en", `measurements.kind.${form.kind}`)}</p>;
   }
@@ -321,7 +354,7 @@ function KindField({ form, set, isFixed }: Part & { isFixed: boolean }) {
   );
 }
 
-function ReadingFields({ form, set, problem }: Part & { problem: FieldProblem | null }) {
+function ReadingFields({ form, set, problem }: Fields & { problem: FieldProblem | null }) {
   const whole = (id: "systolic" | "diastolic" | "perMinute") => (
     <Field
       key={id}

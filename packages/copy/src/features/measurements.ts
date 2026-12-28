@@ -85,7 +85,10 @@ export const measurements = {
   "measurements.tooMany":
     "You have as many measurements as we can keep. Remove one to add another.",
   "measurements.changedElsewhere":
-    "This was changed somewhere else. It now says: {value}, {date}. What you typed is still here. Save it to replace that.",
+    "This was changed somewhere else. Nothing is saved yet. Your changes are still here, and the rest shows what it says there now. Look at it again, then save.",
+  "measurements.clash":
+    "This was changed somewhere else. Nothing is saved yet. What you changed is still here, and the rest shows what it says there now. If you save, you replace this:",
+  "measurements.clash.noNote": "No note",
   "measurements.gone":
     "This one was removed somewhere else. What you typed is still here. You can add it as a new one.",
   "measurements.removeTitle": "Remove this measurement?",
