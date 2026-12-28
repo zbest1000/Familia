@@ -38,6 +38,12 @@ Phone app, then hospital import (part 2, see the [notes from step 1](../research
 
 **Weight over time** (owner, 2026-12-28): weights with their dates and a chart, on the step 4 journal, next to pain and mood. Until then the app keeps the latest height and weight, and works out the BMI from them, on the health page in Me and in the doctor PDF. The FHIR export has height and weight, and not yet the BMI.
 
+**Results from a lab** (asked for by the owner, not built): connect to a lab such as Labcorp or Quest and fetch the results. Today people type each result in. The record and its FHIR mapping are ready for it, but there is no sign-in to a lab, no fetching, and no import screen or API route. It is its own piece of work, in this order:
+
+1. Choose the way in, with the owner: straight from the lab, through a hospital's patient access as in the [import notes](../research/2026-12-26-hospital-import-notes.md), or through a service in between. Find out for each what contract, cost and review it needs.
+2. Ask the person for their agreement before anything is fetched, and let them disconnect.
+3. Import with `fromFhirLabResult`, `fromFhirLabReport` and `withReport`, and show what needs a second look. The unique key on `userId`, `sourceSystem` and `sourceRecordId` keeps the same result from coming in twice.
+
 ## Before launch
 
 Found while building step 1. On 2026-12-28 the owner accepted that people use the test version with their own data before these are done. The [follow-up list](../research/2026-12-28-follow-ups.md) says which come first. All of them come before the app stops calling itself a test version.

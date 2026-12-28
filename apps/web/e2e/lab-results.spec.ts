@@ -4,6 +4,7 @@
 import { en } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
+import { hardToRead } from "./contrast";
 import { signUp, test } from "./people";
 import { group, heading, imported, main, RESULTS, rows, save } from "./record-kinds";
 
@@ -59,6 +60,7 @@ test("a result is added from Add, and shown as the report says it", async ({ pag
 
   await page.goto("/records/results");
   await expect(main(page)).toContainText(en["results.about"]);
+  await expect(main(page)).toContainText(en["results.typedIn"]);
   await expect(group(page, "Your results")).toContainText("180.50 mg/dl · 2024");
 });
 
@@ -123,3 +125,39 @@ test("a sensitive result is not in the chart of another one", async ({ page }) =
   await expect(chart(page)).toHaveAccessibleName(/^Line chart with 3 results/);
   await expect(main(page)).not.toContainText(en["trend.hidden"]);
 });
+
+for (const size of ["100%", "200%"]) {
+  test(`the chart and the table fit on a small phone with text at ${size}`, async ({ page }) => {
+    const email = `lab-small-${size.slice(0, 3)}@example.com`;
+    await page.setViewportSize({ width: 320, height: 800 });
+    await signUp(page, email);
+    const unit = "milliliters/minute/1.73 square-meters-of-body-surface";
+    const referenceRange = "More than 59 for adults of all ages, as measured by this laboratory";
+    for (const [value, date] of [
+      ["1012.25", "2023-09-30"],
+      ["1104.75", "2025-09-30"],
+      ["<1000", "2025-10-30"],
+    ] as const) {
+      const fields = { name: "Filtration", value, unit, referenceRange, flag: "LOW*" };
+      await imported(email, RESULTS, { ...fields, unitCode: null, ...day(date) });
+    }
+    await openNamed(page, /1104\.75/);
+    await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+
+    const check = async (name: string) => {
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(scrollWidth, name).toBeLessThanOrEqual(clientWidth);
+      expect(await hardToRead(page), name).toEqual([]);
+    };
+    await expect(chart(page)).toBeVisible();
+    // It is still wide enough to see how the line goes.
+    expect((await chart(page).boundingBox())?.width).toBeGreaterThan(80);
+    await check("the chart");
+    await page.getByRole("button", { name: "Show as a table" }).click();
+    await expect(page.getByRole("table")).toContainText(referenceRange);
+    await check("the table");
+  });
+}

@@ -24,7 +24,7 @@ type Trend = LabTrend<Result>;
 export function ResultsAbout() {
   return (
     <Text emphasis="secondary" className="mt-4">
-      {t("en", "results.about")} {t("en", "results.notInPacket")}
+      {t("en", "results.about")} {t("en", "results.typedIn")} {t("en", "results.notInPacket")}
     </Text>
   );
 }

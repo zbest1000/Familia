@@ -14,6 +14,8 @@ export const labResults = {
   "results.all": "All lab results",
   "results.about":
     "We show each result as the report says it. We don't say what it means. Your doctor can tell you that.",
+  "results.typedIn":
+    "You add each result yourself. We can't get them from a lab, such as Labcorp or Quest, yet.",
   "results.notInPacket": "The doctor packet doesn't have your lab results yet.",
 
   "records.results.about": "Tests of your blood, urine and more",
