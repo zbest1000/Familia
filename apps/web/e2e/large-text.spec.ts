@@ -103,6 +103,7 @@ const FORMS = {
   "lib/health/relatives.tsx": 1,
   "lib/health/screen-form.tsx": 1,
   "lib/join-family.tsx": 1,
+  "lib/measurements/measurement-form.tsx": 1,
   "lib/records/record-form.tsx": 1,
   "lib/records/record-page.tsx": 1,
   "lib/scan-code.tsx": 1,
@@ -247,6 +248,24 @@ for (const width of [375, 320]) {
       await expect(button("Keep it")).toBeVisible();
       await check(`${kind}: removing it`);
     }
+    for (const kind of ["Resting heart rate", "Weight", "Blood pressure"]) {
+      await page.goto("/records/measurements/new");
+      await page.getByRole("radio", { name: kind }).check();
+      await button("Save").click();
+      await expect(alert).toBeVisible();
+      await check(`${kind}, with something missing`);
+    }
+    await page.getByLabel("Upper number").fill("121");
+    await page.getByLabel("Lower number").fill("79");
+    await page.getByLabel("Note").fill("Levothyroxinesodiummonohydrate".repeat(4));
+    await button("Save").click();
+    await expect(page.getByText("121 over 79 mmHg")).toBeVisible();
+    await check("the measurements");
+    await page.getByRole("link", { name: /^Change 121/ }).click();
+    await settled(page);
+    await button("Remove").click();
+    await expect(button("Keep it")).toBeVisible();
+    await check("a measurement: removing it");
     // The health questions, with what they open and what can go wrong.
     await page.goto("/setup/health/1");
     await settled(page);

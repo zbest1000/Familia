@@ -129,11 +129,12 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Vaccines/, "/records/vaccines"],
     [/^Visits/, "/records/visits"],
     [/^Documents/, "/records/documents"],
+    [/^Measurements/, "/records/measurements"],
     [/^Doctor packet/, "/packet"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
-  await expect(main.getByRole("link")).toHaveCount(7);
+  await expect(main.getByRole("link")).toHaveCount(8);
 
   await goTo(page, "Add");
   await expect(main.getByRole("link")).toHaveCount(8);
@@ -152,6 +153,7 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Allergy/, "Add an allergy"],
     [/^Vaccine/, "Add a vaccine"],
     [/^Visit/, "Add a visit"],
+    [/^Measurement/, "Add a measurement"],
   ] as const) {
     await main.getByRole("link", { name }).click();
     await expect(title(page, heading)).toBeFocused();
@@ -271,7 +273,10 @@ test("everything to press is large enough for a finger", async ({ page }) => {
       [...document.querySelectorAll("a, button, select, input, textarea")]
         // A link inside a sentence is as high as its line.
         .filter((el) => !el.matches("p a"))
-        .map((el) => (el.matches("[type=checkbox]") ? (el.closest("label") ?? el) : el))
+        // Pressing the words beside one of these works as well.
+        .map((el) =>
+          el.matches("[type=checkbox], [type=radio]") ? (el.closest("label") ?? el) : el,
+        )
         .filter((el) => el.getBoundingClientRect().height < 44)
         .map((el) => el.textContent || el.id),
     );

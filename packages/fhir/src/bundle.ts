@@ -9,6 +9,7 @@ import { toFhirEncounter } from "./encounter.js";
 import { toFhirFamilyHistory } from "./family-history.js";
 import { toFhirHealthAnswers } from "./health-answers.js";
 import { toFhirImmunization } from "./immunization.js";
+import { toFhirMeasurement } from "./measurement.js";
 import { toFhirMedication } from "./medication.js";
 import { toFhirPatient } from "./patient.js";
 
@@ -22,6 +23,7 @@ import type {
   HealthAnswers,
   HealthProfile,
   Immunization,
+  Measurement,
   Medication,
 } from "@familia/domain";
 import type { Bundle, FhirResource } from "fhir/r4";
@@ -38,6 +40,7 @@ export type BundleInput = {
   immunizations?: Immunization[];
   encounters?: Encounter[];
   checkIns?: CheckIn[];
+  measurements?: Measurement[];
   /** As the API returns it. An answer that a record contradicts is left out. */
   healthProfile?: Pick<HealthProfile, "profileId" | "answers" | "familyHistory">;
   /** When the export was made. */
@@ -78,6 +81,7 @@ export function toBundle(input: BundleInput): Bundle {
   const ref = { patientId: input.patientId, region: input.region };
   const { conditions = [], medications = [], allergies = [] } = input;
   const { immunizations = [], encounters = [], checkIns = [], healthProfile } = input;
+  const { measurements = [] } = input;
   const familyHistory = healthProfile?.familyHistory ?? [];
   for (const record of [
     ...conditions,
@@ -86,6 +90,7 @@ export function toBundle(input: BundleInput): Bundle {
     ...immunizations,
     ...encounters,
     ...checkIns,
+    ...measurements,
     ...(healthProfile ? [healthProfile] : []),
     ...familyHistory,
   ]) {
@@ -103,6 +108,7 @@ export function toBundle(input: BundleInput): Bundle {
     ...immunizations.filter(isChecked).map((r) => toFhirImmunization(r, ref)),
     ...encounters.filter(isChecked).map((r) => toFhirEncounter(r, ref)),
     ...checkIns.map((r) => toFhirCheckIn(r, ref)),
+    ...measurements.filter(isChecked).map((r) => toFhirMeasurement(r, ref)),
     ...toFhirHealthAnswers(withoutContradictions(input), ref),
     ...familyHistory.map((r) => toFhirFamilyHistory(r, ref)),
   ];

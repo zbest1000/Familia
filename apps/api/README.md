@@ -10,6 +10,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/account`, `/account/setup`, `/account/consents`                                             | finishing and changing an account, and agreeing to our texts                |
 | `/account/sensitive-notice`                                                                   | `DELETE`: the person has seen that records were marked as sensitive         |
 | `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |
+| `/health/measurements`                                                                        | weight, blood pressure and resting heart rate over time                     |
 | `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/cycle`, `/cycle/settings`, `/cycle/days`                                                    | the period calendar, off until the person turns it on                       |
 | `/vault/documents`                                                                            | uploaded documents                                                          |

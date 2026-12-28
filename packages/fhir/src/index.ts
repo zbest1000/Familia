@@ -6,6 +6,7 @@ export * from "./encounter.js";
 export * from "./family-history.js";
 export * from "./health-answers.js";
 export * from "./immunization.js";
+export * from "./measurement.js";
 export * from "./medication.js";
 export * from "./patient.js";
 export { isNoKnownAllergy } from "./no-known.js";

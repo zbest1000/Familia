@@ -152,6 +152,13 @@ function fill(me: Person, ben: Person, cem: Person) {
     Condition: () => owner.condition.create({ data: { ...mine, name: SECRET, status: "active" } }),
     Medication: () =>
       owner.medication.create({ data: { ...mine, name: SECRET, status: "active" } }),
+    Measurement: () =>
+      owner.measurement.create({
+        data: {
+          ...{ ...mine, kind: "weight", value: 70, unit: "kg" },
+          ...{ measuredOn: new Date(), notes: SECRET },
+        },
+      }),
     Allergy: () =>
       owner.allergy.create({ data: { ...mine, allergen: SECRET, allergyType: "food" } }),
     Immunization: () => owner.immunization.create({ data: { ...mine, name: SECRET } }),

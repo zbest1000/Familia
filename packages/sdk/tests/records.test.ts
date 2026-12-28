@@ -17,12 +17,14 @@ it("says that a record is to be deleted for good", async () => {
   await client.deleteAllergy("c");
   await client.deleteImmunization("d");
   await client.deleteVisit("e");
+  await client.deleteMeasurement("f");
   expect(sent).toEqual([
     "DELETE /v1/health/conditions/a?permanent=true",
     "DELETE /v1/health/medications/b?permanent=true",
     "DELETE /v1/health/allergies/c?permanent=true",
     "DELETE /v1/health/immunizations/d?permanent=true",
     "DELETE /v1/health/visits/e?permanent=true",
+    "DELETE /v1/health/measurements/f?permanent=true",
   ]);
 });
 

@@ -31,6 +31,22 @@ Someone who would rather not say gets the code `asked-declined` for either answe
 
 In the API, the region depends on the country: `fhirRegion(country)` in `apps/api/src/health-records/fhir-region.ts`. Only tests use it so far, because no route exports FHIR yet.
 
+## Measurements
+
+`toFhirMeasurement` and `fromFhirMeasurement` (`src/measurement.ts`) turn one weight, blood pressure or resting heart rate into an Observation with the category `vital-signs`, and back. `toBundle` takes them as `measurements`. The weight in the health questions is another resource.
+
+| Kind               | Code                                                                        | Unit              | US Core profile          |
+| ------------------ | --------------------------------------------------------------------------- | ----------------- | ------------------------ |
+| Weight             | LOINC 29463-7                                                               | `kg` or `[lb_av]` | `us-core-body-weight`    |
+| Blood pressure     | LOINC 85354-9, with the components 8480-6 (systolic) and 8462-4 (diastolic) | `mm[Hg]`          | `us-core-blood-pressure` |
+| Resting heart rate | LOINC 8867-4, which US Core asks for, and 40443-4, which says "resting"     | `/min`            | `us-core-heart-rate`     |
+
+- The date is a day. A time of day is dropped on import, and listed as changed. A month or year is not enough: the day is missing then.
+- "Less than", another unit or a number that nobody could type gives no reading, and asks.
+- A heart rate that doesn't say "at rest" is read, and asks. So do an interpretation ("high"), a reference range, a body site and a privacy label: we keep none of them.
+- The person is the performer only if they typed it.
+- `fromFhirHealthAnswer` reads a weight too. Nothing in FHIR says which of the two it was, so an importer has to choose one, and not save it twice.
+
 ## Health answers
 
 Each answer is a resource of its own, because each has its own date and privacy label. Its ID is made from the profile's ID and the question, so it is the same in every export.

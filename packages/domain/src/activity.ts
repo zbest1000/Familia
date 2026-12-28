@@ -124,6 +124,8 @@ const BY_KIND = {
   "record.created condition": "conditionAdded",
   "record.created check_in": "checkInAdded",
   "record.created wearable_sample_batch": "measurementsAdded",
+  "record.read measurement": "measurementsViewed",
+  "record.created measurement": "measurementsAdded",
   "record.updated medication": "medicationChanged",
   "record.updated condition": "conditionChanged",
   "record.updated health_profile": "healthAnswersChanged",
