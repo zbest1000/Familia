@@ -290,6 +290,9 @@ function fill(me: Person, ben: Person, cem: Person) {
       await audit(userId, ben.userId, ADDRESS);
       await audit(ben.userId, userId, "203.0.113.88");
     },
+    CycleSettings: () => owner.cycleSettings.create({ data: { userId, on: true } }),
+    CycleDay: () =>
+      owner.cycleDay.create({ data: { userId, date: new Date("2026-12-03"), bleeding: "light" } }),
   };
   return fixtures;
 }

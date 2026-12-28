@@ -54,7 +54,7 @@ const PLACES: Place[] = [
   {
     href: "/me",
     name: "nav.me",
-    has: ["/me", "/audit"],
+    has: ["/me", "/audit", "/cycle"],
     icon: "M12 11a4 4 0 100-8 4 4 0 000 8zM5 21v-2a5 5 0 015-5h4a5 5 0 015 5v2",
   },
 ];

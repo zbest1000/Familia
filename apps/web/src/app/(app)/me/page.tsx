@@ -15,6 +15,7 @@ const ABOUT_ME: LinkListItem[] = [
   { href: "/me/security", name: "me.security", about: "secondStep.title" },
   { href: "/me/sessions", name: "me.devices", about: "me.devices.about" },
   { href: "/audit", name: "nav.activity", about: "me.activity.about" },
+  { href: "/cycle", name: "cycle.title", about: "cycle.about" },
 ];
 
 export default function MePage() {

@@ -617,3 +617,52 @@ it("keeps health answers out of logs, audit entries, addresses and refusals", as
   // A refusal names the question, to the person who sent it, and never what they answered.
   for (const secret of ["Zebraoma", "ZEBRA1"]) expect(refusals.join()).not.toContain(secret);
 });
+
+it("keeps the period calendar out of logs, audit entries, addresses and refusals", async () => {
+  const me = await createUser(db, "zebra-cycle@example.com");
+  const secrets = ["2026-11-0", "heavy", "tender_breasts", "irritable", "bleeding", "showOnHome"];
+  const paths: string[] = [];
+  const logs = await captureLogs({}, async (app) => {
+    const send = async (
+      method: "get" | "post" | "patch" | "delete",
+      path: string,
+      body?: object,
+    ) => {
+      paths.push(path);
+      const http = request(app.getHttpServer());
+      // eslint-disable-next-line security/detect-object-injection -- one of four names
+      return http[method](path).set("Authorization", `Bearer ${me.bearer}`).send(body);
+    };
+    const day = {
+      ...{ date: "2026-11-03", ifUpdatedAt: null, bleeding: "heavy", pain: 9 },
+      ...{ body: ["tender_breasts"], mood: ["irritable"] },
+    };
+    expect((await send("patch", "/cycle/settings", { on: true, showOnHome: true })).status).toBe(
+      200,
+    );
+    const { body: saved } = await send("post", "/cycle/days", day);
+    expect((await send("get", "/cycle")).status).toBe(200);
+    expect((await send("post", "/cycle/days", { ...day, pain: 99 })).status).toBe(400);
+    // The database refuses. An unexpected error is the likeliest to quote what was sent.
+    await owner.$executeRaw`ALTER TABLE "CycleDay" ADD CONSTRAINT no_change CHECK (false) NOT VALID`;
+    try {
+      const other = { ...day, date: "2026-11-04" };
+      expect((await send("post", "/cycle/days", other)).status).toBe(500);
+    } finally {
+      await owner.$executeRaw`ALTER TABLE "CycleDay" DROP CONSTRAINT no_change`;
+    }
+    const removed = await send("delete", `/cycle/days/${saved.id}?permanent=true`);
+    expect(removed.status).toBe(200);
+  });
+
+  expect(logs).toContain("route=POST /cycle/days");
+  const audit = await owner.auditEntry.findMany({ where: { targetUserId: me.userId } });
+  expect(audit).toHaveLength(4);
+  for (const secret of secrets) {
+    expect(logs).not.toContain(secret);
+    expect(JSON.stringify(audit)).not.toContain(secret);
+    expect(paths.join()).not.toContain(secret);
+  }
+  // The trail is permanent, so it does not even say that this person has a period calendar.
+  expect(JSON.stringify(audit).toLowerCase()).not.toMatch(/cycle(?!@)|period/);
+});

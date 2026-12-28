@@ -228,6 +228,13 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, source: "manual", metric: secretOf(u), value: 1 };
     return (await owner.wearableSample.create({ data: { ...data, capturedAt: new Date() } })).id;
   },
+  CycleSettings: async (u) =>
+    (await owner.cycleSettings.create({ data: { userId: u.userId, on: true } })).id,
+  // Nobody can type into it, so it has no text of the person's own.
+  CycleDay: async (u) => {
+    const data = { userId: u.userId, date: new Date("2026-12-03"), bleeding: "medium", pain: 7 };
+    return (await owner.cycleDay.create({ data })).id;
+  },
 };
 
 const MODELS = Object.values(Prisma.ModelName);
@@ -383,6 +390,8 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   User: "id",
   VaultDocument: "userId",
   WearableSample: "userId",
+  CycleSettings: "userId",
+  CycleDay: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -689,6 +698,21 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   Session: NOTHING,
   TotpCredential: NOTHING,
   User: { deletesAll: BY_GRANT, deletes: BY_GRANT },
+  // Neither can move to another person, or a day to another date. The settings stay.
+  CycleSettings: {
+    updatesAll: BY_GRANT, // its first date is when it was made
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
+  CycleDay: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
 };
 
 // People cannot change their own rows here either, except through a function.
@@ -889,6 +913,7 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     await owner.personBlock.create({ data: { blockerId: u.userId, blockedId: them.userId } });
     return { params: { userId: them.userId } };
   },
+  "DELETE /cycle/days/:id": F.CycleDay,
 };
 
 const NO_ID = "takes no ID of a record or a person";
@@ -1011,6 +1036,10 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "PATCH /cycle/settings": NO_ID,
+  "POST /cycle/days": NO_ID,
+  "DELETE /cycle/days": NO_ID,
+  "DELETE /cycle/days/:id": NO_ID, // in the query
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */
@@ -1079,7 +1108,7 @@ describe("routes", () => {
       typeof target === "string" ? { params: { id: target }, body: undefined } : target;
     const [method = "", path = ""] = route.split(" ");
     // Deleting a record cannot be undone, so the request has to say that it is meant.
-    const query = route.startsWith("DELETE /health/") ? "?permanent=true" : "";
+    const query = /^DELETE \/(health|cycle)\//.test(route) ? "?permanent=true" : "";
     const filled = Object.entries(params).reduce((p, [k, id]) => p.replace(`:${k}`, id), path);
     const send = (user: TestUser) =>
       as(user, method.toLowerCase() as Method, filled + query).send(

@@ -48,6 +48,9 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   User: { app: "SI", system: "SIU", worker: "" }, // and UPDATE, but not of every column
   VaultDocument: { app: "SIUD", system: "", worker: "SU" },
   WearableSample: { app: "SIUD", system: "", worker: "" },
+  // Both also UPDATE of what they say. See cycle.test.ts.
+  CycleDay: { app: "SID", system: "", worker: "" },
+  CycleSettings: { app: "SI", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 
