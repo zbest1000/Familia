@@ -19,16 +19,18 @@ Steps run in order, except that 3 and 5 can run side by side after 2.
 
 ## Needed from the owner
 
-| What                                                                                             | Needed before                          |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| Fix GitHub billing, so automated checks run                                                      | Step 1 is merged                       |
-| Confirm no one else has a real account                                                           | Step 1 is deployed                     |
-| Clinician to approve checkup rules                                                               | Step 3 is released (start looking now) |
-| Privacy lawyer: policies, consent wording, state laws, legal-demand policy                       | Any real user                          |
-| Apple developer account and Google Wallet issuer account, with Google's approval for health data | Step 5 wallet cards (apply early)      |
-| Privacy review for each country outside the US                                                   | Opening the app in that country        |
-| Verified sending domain for email                                                                | Step 4 is released                     |
-| Independent security test                                                                        | Any real user                          |
+| What                                                                                                 | Needed before                     |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Fix GitHub billing, so automated checks run                                                          | Step 1 is merged                  |
+| Confirm no one else has a real account                                                               | Step 1 is deployed                |
+| A doctor's answers to the [questions for a doctor](../research/2026-12-27-questions-for-a-doctor.md) | Nothing waits for it: a follow-up |
+| Privacy lawyer: policies, consent wording, state laws, legal-demand policy                           | Any real user                     |
+| Apple developer account and Google Wallet issuer account, with Google's approval for health data     | Step 5 wallet cards (apply early) |
+| Privacy review for each country outside the US                                                       | Opening the app in that country   |
+| Verified sending domain for email                                                                    | Step 4 is released                |
+| Independent security test                                                                            | Any real user                     |
+
+**Questions for a doctor are a follow-up** (owner, 2026-12-28). They stop nobody from signing up or using the app, and no step waits for them. Whoever builds something medical adds their questions to the list. The [part 1 design](../specs/2026-12-26-personal-health-core-design.md) (7.2) hides checkup rules in production until a clinician has reviewed them. The step 3 design settles with the owner how to show them before that.
 
 ## After part 1
 

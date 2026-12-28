@@ -4,6 +4,8 @@ Familia is an app where people keep their own health information. They answer qu
 
 The people who build it made the choices below. None has been checked by a health professional. For each one, please write **Yes**, **No** or **Change to ...**. You need no technical knowledge. The small grey lines ("Place") are only for the builders.
 
+This list is a follow-up. The app does not wait for the answers, and new questions are added as they come up.
+
 Questions marked **(first)** matter most, because a wrong choice could mislead a doctor.
 
 ## A. What the summary for a doctor says
