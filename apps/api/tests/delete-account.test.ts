@@ -290,6 +290,11 @@ function fill(me: Person, ben: Person, cem: Person) {
       await audit(userId, ben.userId, ADDRESS);
       await audit(ben.userId, userId, "203.0.113.88");
     },
+    EmergencyCard: () =>
+      owner.emergencyCard.create({
+        data: { userId, choice: { contacts: [{ name: SECRET, relation: "", phone: "555 0100" }] } },
+      }),
+    EmergencyLink: () => owner.emergencyLink.create({ data: { userId, tokenHash: randomUUID() } }),
   };
   return fixtures;
 }

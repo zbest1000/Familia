@@ -148,6 +148,8 @@ describe("functions that run as the owner", () => {
       ["my_proposed_families", "familia_app"],
       ["my_relationships", "familia_app"],
       ["offer_family", "familia_app"],
+      // For whoever has the code of a card, signed out. See emergency.test.ts.
+      ["open_emergency_card", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
       ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],

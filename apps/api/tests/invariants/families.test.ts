@@ -293,6 +293,7 @@ describe("the tables", () => {
     // None is about families. They run as whoever calls them.
     expect(functions.map((f) => f.name)).toEqual([
       "current_user_id",
+      "emergency_card_view",
       "is_against_none",
       "keep_grant_recipient",
       "lock_two_people",

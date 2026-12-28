@@ -45,6 +45,8 @@ const FOR_ANYONE = [
   "POST /web/auth/signin/verify",
   "POST /web/auth/signin/second-step",
   "POST /families/preview",
+  // For whoever scans the code of an emergency card. No session is looked at.
+  "POST /emergency/open",
 ];
 
 /**

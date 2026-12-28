@@ -36,6 +36,8 @@ export type ReadTx = {
  * - `snapshot` is `read` with everything as it was at one moment, for answers that must fit
  *   together. In the others, each query sees what was saved until then.
  * - `runForAnyAccount` checks nothing. account-state.test.ts lists its uses.
+ * - `asNobody` is for the public emergency card alone. Nobody is signed in, so row-level
+ *   security shows no rows at all, and only a function made for that can answer.
  *
  * Keep `fn` short: it holds a connection. Call file storage, queues and email
  * before or after it, never inside. Do not call these methods inside `fn`: pass `tx` on.
@@ -87,6 +89,10 @@ export class UserDbService implements OnModuleInit, OnModuleDestroy {
 
   async runForAnyAccount<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
     return this.#transaction(userId, fn, {});
+  }
+
+  asNobody<T>(fn: (tx: Pick<Tx, "$queryRaw">) => Promise<T>): Promise<T> {
+    return this.#client.$transaction(fn, { maxWait: 10_000 });
   }
 
   async #transaction<T>(
