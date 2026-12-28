@@ -17,6 +17,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   AuthChallenge: { app: "", system: "SIUD", worker: "" },
   CheckIn: { app: "SIUD", system: "", worker: "" },
   Condition: { app: "SIUD", system: "", worker: "" },
+  ConnectionAttempt: { app: "SID", system: "", worker: "" },
   ConsentGrant: { app: "SIUD", system: "", worker: "" },
   ConsentRecord: { app: "S", system: "S", worker: "" },
   Encounter: { app: "SIUD", system: "", worker: "" },
@@ -30,9 +31,12 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   FamilyMember: { app: "", system: "", worker: "" },
   FamilyRelationship: { app: "SIUD", system: "", worker: "" },
   FirstBlock: { app: "", system: "", worker: "" },
+  HealthConnection: { app: "SIUD", system: "", worker: "" },
   // Likewise, of the answers.
   HealthProfile: { app: "SI", system: "", worker: "" },
   Immunization: { app: "SIUD", system: "", worker: "" },
+  // It says what must not come back, so it goes only with the account.
+  ImportedItem: { app: "SI", system: "", worker: "" },
   Medication: { app: "SIUD", system: "", worker: "" },
   // The app can also update one column, "seenAt". See families.test.ts.
   Notice: { app: "S", system: "", worker: "" },

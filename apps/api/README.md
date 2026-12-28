@@ -13,6 +13,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/vault/documents`                                                                            | uploaded documents                                                          |
 | `/exports/doctor-packet`                                                                      | PDF summary for a doctor, and `GET …/sensitive`: what to choose for it      |
+| `/connections/*`                                                                              | connecting other health systems, bringing in records and checking them      |
 | `/audit`                                                                                      | the person's activity log                                                   |
 | `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
@@ -49,6 +50,7 @@ Not built: export of all data, a way in the app to delete an account, push notif
 | `FAMILY_ENABLED`                                     | on                                                                             |
 | **`SUPPORT_EMAIL`**                                  | The address that people write to for help.                                     |
 | `OPEN_COUNTRIES`                                     | `US`. The countries where people can sign up, such as `US,DE`.                 |
+| `CONNECT_SYSTEMS`, `CONNECT_<ID>_*`                  | none. See `docs/connecting-health-systems.md`.                                 |
 | `TESTERS_ONLY`                                       | off. On, this is a test version, and production starts with draft legal texts. |
 | `LOG_LEVEL`                                          | `info`                                                                         |
 | `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                     |

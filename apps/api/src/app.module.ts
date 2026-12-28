@@ -9,6 +9,7 @@ import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { PrismaModule } from "./common/prisma.module";
 import { ClientAddressThrottlerGuard, GENERAL_RATE_LIMIT } from "./common/throttler.guard";
+import { ConnectModule } from "./connect/connect.module";
 import { ConsentModule } from "./consent/consent.module";
 import { EmailModule } from "./email/email.module";
 import { ExportsModule } from "./exports/exports.module";
@@ -41,6 +42,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     VaultModule,
     SweepModule,
     WearablesModule,
+    ConnectModule,
   ],
   providers: [
     {

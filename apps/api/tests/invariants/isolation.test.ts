@@ -12,11 +12,12 @@ import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
 import { ModulesContainer } from "@nestjs/core";
 import { Prisma, PrismaClient } from "@prisma/client";
 import request, { type Response } from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../../src/common/user-db.service";
 import { createTestApp } from "../support/app";
 import { createTestDb, createUser, type TestDb } from "../support/db";
+import { connectEnv, PATIENT_ID, SYSTEM_ID } from "../support/fake-health-system";
 import { proposeFamily, shareFamily } from "../support/families";
 
 import type { INestApplication } from "@nestjs/common";
@@ -33,6 +34,8 @@ let signedOut: PrismaClient;
 
 beforeAll(async () => {
   db = await createTestDb();
+  // Offered, and never asked: the one route that would has its answer in `connectionToRead`.
+  Object.assign(process.env, connectEnv("https://lab.invalid"));
   app = await createTestApp(db);
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
   signedOut = new PrismaClient({ datasourceUrl: db.appUrl });
@@ -95,6 +98,13 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   Condition: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.condition.create({ data })).id;
+  },
+  ConnectionAttempt: async (u) => {
+    const id = randomUUID();
+    const verifierEnc = encryptField("verifier", `ConnectionAttempt.verifier:${u.userId}:${id}`);
+    const attempt = { system: SYSTEM_ID, redirectUri: secretOf(u), expiresAt: inOneHour() };
+    const data = { id, userId: u.userId, stateHash: sha256(id), verifierEnc, ...attempt };
+    return (await owner.connectionAttempt.create({ data })).id;
   },
   ConsentGrant: async (u) => {
     const grant = await owner.consentGrant.create({
@@ -160,6 +170,19 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, relatedUserId, type: "cousin", notes: secretOf(u) };
     return (await owner.familyRelationship.create({ data })).id;
   },
+  HealthConnection: async (u) => {
+    const [id, { userId }] = [randomUUID(), u];
+    const enc = (text: string, column: string) =>
+      encryptField(text, `HealthConnection.${column}:${userId}:${id}`);
+    const patient = { id: PATIENT_ID, name: secretOf(u), birthDate: null };
+    const data = {
+      // A person has only one for each system, and some tests make several.
+      ...{ id, userId, system: randomUUID(), personConfirmedAt: new Date() },
+      accessTokenEnc: enc("token", "accessToken"),
+      patientEnc: enc(JSON.stringify(patient), "patient"),
+    };
+    return (await owner.healthConnection.create({ data })).id;
+  },
   HealthProfile: async (u) => {
     const at = new Date().toISOString();
     const which = { state: "answered", value: { has: true, which: { name: secretOf(u) } }, at };
@@ -168,6 +191,12 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   },
   Immunization: async (u) =>
     (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
+  ImportedItem: async (u) =>
+    (
+      await owner.importedItem.create({
+        data: { userId: u.userId, itemHash: secretOf(u) + randomUUID() },
+      })
+    ).id,
   Medication: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.medication.create({ data })).id;
@@ -355,6 +384,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   AuthChallenge: "email",
   CheckIn: "userId",
   Condition: "userId",
+  ConnectionAttempt: "userId",
   ConsentGrant: "grantorUserId",
   ConsentRecord: "userId",
   Encounter: "userId",
@@ -367,8 +397,10 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   FamilyMember: "userId",
   FamilyRelationship: "userId",
   FirstBlock: "firstId",
+  HealthConnection: "userId",
   HealthProfile: "profileId",
   Immunization: "userId",
+  ImportedItem: "userId",
   Medication: "userId",
   Notice: "userId",
   PendingUpload: "userId",
@@ -685,6 +717,21 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     updates: BY_GRANT,
     creates: BY_GRANT,
   },
+  // One attempt is used once, and what was brought in once stays known.
+  ConnectionAttempt: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  ImportedItem: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    deletesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    deletes: BY_GRANT,
+  },
   RecoveryCode: NOTHING,
   Session: NOTHING,
   TotpCredential: NOTHING,
@@ -776,6 +823,23 @@ const inMyFamily = async (u: TestUser) => {
   const { userId } = await newUser();
   await shareFamily(owner, u.userId, userId);
   return { params: { userId } };
+};
+
+/** The system has nothing for the person. The answer to anyone else comes before that. */
+const connectionToRead = async (u: TestUser) => {
+  const id = await F.HealthConnection(u);
+  await owner.healthConnection.update({ where: { id }, data: { system: SYSTEM_ID } });
+  const empty = JSON.stringify({ resourceType: "Bundle", type: "searchset" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response(empty)));
+  return id;
+};
+
+/** Brought in, and not checked yet. */
+const recordToCheck = async (u: TestUser) => {
+  const id = await F.Allergy(u);
+  const data = { source: "fhir_import_pending", fhirOriginal: {} };
+  const { updatedAt } = await owner.allergy.update({ where: { id }, data });
+  return { params: { kind: "allergies", id }, body: { ifUpdatedAt: updatedAt.toISOString() } };
 };
 
 /** For every route that takes a record's ID: creates such a record for `owner`. */
@@ -889,6 +953,11 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     await owner.personBlock.create({ data: { blockerId: u.userId, blockedId: them.userId } });
     return { params: { userId: them.userId } };
   },
+  "DELETE /connections/:id": F.HealthConnection,
+  "POST /connections/:id/person": F.HealthConnection,
+  "POST /connections/:id/import": connectionToRead,
+  "GET /connections/to-check/:kind/:id": recordToCheck,
+  "POST /connections/to-check/:kind/:id": recordToCheck,
 };
 
 const NO_ID = "takes no ID of a record or a person";
@@ -1011,6 +1080,15 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "POST /connections/start": NO_ID, // the system, which is the same for everyone
+  "POST /connections/finish": async (a, b) => {
+    // The fixture's state is its own ID.
+    const sent = { state: await F.ConnectionAttempt(b), code: "code" };
+    const res = await as(a, "post", "/connections/finish").send(sent).expect(400);
+    expect(await owner.connectionAttempt.count({ where: { userId: b.userId } })).toBe(1);
+    return res;
+  },
+  "POST /connections/to-check/:kind/:id": NO_ID, // in the body; the path is tested above
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */

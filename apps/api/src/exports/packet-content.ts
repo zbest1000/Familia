@@ -9,6 +9,7 @@
 import { type CopyKey, t } from "@familia/copy";
 import {
   isCurrent,
+  isUncheckedSource,
   PACKET_SECTION_OF as SECTION_OF,
   PacketSection,
   SENSITIVE_ANSWERS,
@@ -80,7 +81,7 @@ export const RECORD_KINDS = Object.keys(SECTION_OF) as RecordKind[];
 const words = (key: CopyKey, vars?: Record<string, string | number>) => t("en", key, vars);
 
 /** Nobody checked what was read from the document, so it may be wrong. */
-export const isUnchecked = ({ source }: { source: string }) => source === "ocr_extracted_pending";
+export const isUnchecked = ({ source }: { source: string }) => isUncheckedSource(source);
 const isMistake = (record: { status: string; verificationStatus?: string }) =>
   record.status === "entered_in_error" || record.verificationStatus === "entered_in_error";
 /** Whether it can be in the packet at all. */

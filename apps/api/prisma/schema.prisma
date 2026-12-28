@@ -160,6 +160,9 @@ model User {
   vaultDocuments      VaultDocument[]
   auditEntriesByActor AuditEntry[]         @relation("AuditActor")
   auditEntriesByTarget AuditEntry[]        @relation("AuditTarget")
+  healthConnections   HealthConnection[]
+  connectionAttempts  ConnectionAttempt[]
+  importedItems       ImportedItem[]
 
   @@index([email])
   @@index([phone])
@@ -925,4 +928,58 @@ model AuditEntry {
   @@index([targetUserId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
+}
+
+// ─── Connections to hospital and laboratory systems ────────────────────────
+
+/// That the person let us read their records in one system. Which systems there are is a
+/// setting of the API: see apps/api/src/connect/systems.ts.
+model HealthConnection {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The ID of the system in the settings.
+  system            String
+  /// Encrypted with FIELD_KEYS (@familia/crypto), as is all that ends in "Enc". Never log these.
+  accessTokenEnc    String
+  refreshTokenEnc   String?
+  tokenEndsAt       DateTime?
+  /// Whose records they are there: {id, name, birthDate}.
+  patientEnc        String
+  /// When the person said that this is them. Nothing is brought in before.
+  personConfirmedAt DateTime?
+  /// While records are being brought in.
+  importStartedAt   DateTime?
+  lastImportAt      DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, system])
+}
+
+/// A sign-in at such a system that was started here and has not come back yet.
+model ConnectionAttempt {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  system      String
+  stateHash   String   @unique
+  verifierEnc String
+  redirectUri String
+  expiresAt   DateTime
+
+  @@index([userId])
+}
+
+/// What was brought in before. If its record is gone, the person removed it, and it must not
+/// come back. It stays when the connection ends, for when the person connects again.
+model ImportedItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the system's address and the ID there.
+  itemHash  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, itemHash])
 }

@@ -1,0 +1,218 @@
+// What is brought in from a connected system, one entry for each kind of record.
+//
+// LABORATORY RESULTS GO HERE. Labcorp, Quest and most hospitals give them as `Observation`
+// resources with the category "laboratory". Once there is a table for lab results, add an
+// entry to IMPORT_KINDS: which resources to ask for (`searches`), the mapper from
+// @familia/fhir, and how to save it. Also add "patient/Observation.read" to DEFAULT_SCOPES in
+// systems.ts, and the page of that kind to the check page of the website. The search needs
+// `category=laboratory` too: see `FhirReader.search`. Nothing else has to change.
+
+import {
+  Allergy,
+  Condition,
+  Encounter,
+  Immunization,
+  looksSensitive,
+  Medication,
+} from "@familia/domain";
+import {
+  type Fhir,
+  fromFhirAllergy,
+  fromFhirCondition,
+  fromFhirEncounter,
+  fromFhirImmunization,
+  fromFhirMedication,
+  fromFhirPrescription,
+  type Imported,
+  isNoKnownAllergy,
+} from "@familia/fhir";
+
+import {
+  ALLERGY_SELECT,
+  CONDITION_SELECT,
+  ENCOUNTER_SELECT,
+  IMMUNIZATION_SELECT,
+  MEDICATION_SELECT,
+  toAllergy,
+  toCondition,
+  toEncounter,
+  toImmunization,
+  toMedication,
+} from "../health-records/record-rows";
+import { offsetOf, toStoredDate } from "../health-records/stored-date";
+
+import type { RecordKind } from "../health-records/record-changes";
+import type { Prisma } from "@prisma/client";
+
+/** What the website calls the kinds, in the order in which people are asked to check them. */
+export const KIND_NAMES = ["allergies", "medications", "conditions", "vaccines", "visits"] as const;
+export type KindName = (typeof KIND_NAMES)[number];
+
+type Row = Record<string, unknown> & { id: string };
+type Args = { select?: object; where?: object; data?: unknown; orderBy?: object; take?: number };
+
+/** What the tables of all kinds have in common, so that one importer can fill them. */
+export type RecordTable = {
+  findMany(args: Args): Promise<Row[]>;
+  findFirst(args: Args): Promise<Row | null>;
+  count(args: Args): Promise<number>;
+  createMany(args: Args & { skipDuplicates?: boolean }): Promise<{ count: number }>;
+  updateMany(args: Args): Promise<{ count: number }>;
+};
+
+type Mapped = Imported<object>;
+
+export type ImportKind = {
+  /** In the database and the activity log. */
+  kind: RecordKind;
+  /** The types to ask for. The second is asked for only if the first gives nothing. */
+  searches: readonly [Fhir.FhirResource["resourceType"], ...Fhir.FhirResource["resourceType"][]];
+  read: (resource: Fhir.FhirResource, medication?: Fhir.Medication) => Mapped;
+  /** The columns to save. Throws for a value that a record can't have. */
+  toColumns: (mapped: Mapped) => Record<string, unknown> & { sensitivity: string };
+  /** What names it. Without that, nobody could check it. */
+  nameOf: (row: Record<string, unknown>) => string;
+  select: object;
+  /** A row as the API returns it. */
+  toRecord: (row: never) => object;
+};
+
+// Only what a record holds, and only of the right type: the answer of another system can hold
+// anything in any place. The server sets what is left out here.
+const SET_HERE = {
+  id: true,
+  userId: true,
+  profileId: true,
+  source: true,
+  sourceSystem: true,
+  sourceRecordId: true,
+  sourceUpdatedAt: true,
+  fhirOriginal: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+const ConditionFields = Condition.omit(SET_HERE);
+const MedicationFields = Medication.omit(SET_HERE);
+const AllergyFields = Allergy.omit(SET_HERE);
+const VaccineFields = Immunization.omit(SET_HERE);
+const VisitFields = Encounter.omit(SET_HERE);
+
+/** Kept from others' eyes if its words suggest it. The person can switch it off. */
+const tier = (given: string, texts: (string | null | undefined)[]) =>
+  given === "standard" && looksSensitive(...texts) ? "sensitive" : given;
+
+const timeColumns = (time: string | null, precision: string) => {
+  const offset = time && precision === "time" ? offsetOf(time) : null;
+  const isReal = offset !== null && Math.abs(offset) <= 840;
+  return { at: time ? new Date(time) : null, offset: isReal ? offset : null };
+};
+
+export const IMPORT_KINDS: Record<KindName, ImportKind> = {
+  allergies: {
+    kind: "allergy",
+    searches: ["AllergyIntolerance"],
+    read: (resource) => fromFhirAllergy(resource as Fhir.AllergyIntolerance),
+    toColumns: (mapped) => {
+      const { firstObserved, ...fields } = AllergyFields.parse(mapped);
+      const { date, precision } = toStoredDate(firstObserved);
+      return {
+        ...fields,
+        firstObserved: date,
+        firstObservedPrecision: precision,
+        sensitivity: tier(fields.sensitivity, [fields.allergen, fields.reaction, fields.notes]),
+      };
+    },
+    nameOf: (row) => String(row.allergen),
+    select: ALLERGY_SELECT,
+    toRecord: toAllergy,
+  },
+  medications: {
+    kind: "medication",
+    searches: ["MedicationRequest", "MedicationStatement"],
+    read: (resource, medication) =>
+      resource.resourceType === "MedicationRequest"
+        ? fromFhirPrescription(resource, medication)
+        : fromFhirMedication(resource as Fhir.MedicationStatement),
+    toColumns: (mapped) => {
+      const { startDate, stopDate, ...fields } = MedicationFields.parse(mapped);
+      const [start, stop] = [toStoredDate(startDate), toStoredDate(stopDate)];
+      const { name, genericName, prescriber, reason, notes } = fields;
+      return {
+        ...fields,
+        ...{ startDate: start.date, startDatePrecision: start.precision },
+        ...{ stopDate: stop.date, stopDatePrecision: stop.precision },
+        sensitivity: tier(fields.sensitivity, [name, genericName, prescriber, reason, notes]),
+      };
+    },
+    nameOf: (row) => String(row.name),
+    select: MEDICATION_SELECT,
+    toRecord: toMedication,
+  },
+  conditions: {
+    kind: "condition",
+    searches: ["Condition"],
+    read: (resource) => fromFhirCondition(resource as Fhir.Condition),
+    toColumns: (mapped) => {
+      const { onset, resolved, ...fields } = ConditionFields.parse(mapped);
+      const [start, end] = [toStoredDate(onset), toStoredDate(resolved)];
+      return {
+        ...fields,
+        ...{ onsetDate: start.date, onsetDatePrecision: start.precision },
+        ...{ resolvedDate: end.date, resolvedDatePrecision: end.precision },
+        sensitivity: tier(fields.sensitivity, [fields.name, fields.notes]),
+      };
+    },
+    nameOf: (row) => String(row.name),
+    select: CONDITION_SELECT,
+    toRecord: toCondition,
+  },
+  vaccines: {
+    kind: "immunization",
+    searches: ["Immunization"],
+    read: (resource) => fromFhirImmunization(resource as Fhir.Immunization),
+    toColumns: (mapped) => {
+      const { administeredAt, ...fields } = VaccineFields.parse(mapped);
+      const { date, precision } = toStoredDate(administeredAt);
+      return {
+        ...fields,
+        ...{ administeredAt: date, administeredAtPrecision: precision },
+        sensitivity: tier(fields.sensitivity, [fields.name, fields.notes]),
+      };
+    },
+    nameOf: (row) => String(row.name),
+    select: IMMUNIZATION_SELECT,
+    toRecord: toImmunization,
+  },
+  visits: {
+    kind: "encounter",
+    searches: ["Encounter"],
+    read: (resource) => fromFhirEncounter(resource as Fhir.Encounter),
+    toColumns: (mapped) => {
+      const { startTime, endTime, ...fields } = VisitFields.parse(mapped);
+      const start = timeColumns(startTime, fields.startTimePrecision);
+      const end = timeColumns(endTime, fields.endTimePrecision);
+      const { type, providerName, facilityName, location, reason, notes } = fields;
+      const texts = [type, providerName, facilityName, location, reason, notes];
+      return {
+        ...fields,
+        ...{ startTime: start.at, startOffsetMinutes: start.offset },
+        ...{ endTime: end.at, endOffsetMinutes: end.offset },
+        sensitivity: tier(fields.sensitivity, texts),
+      };
+    },
+    nameOf: (row) => String(row.type),
+    select: ENCOUNTER_SELECT,
+    toRecord: toEncounter,
+  },
+};
+
+// eslint-disable-next-line security/detect-object-injection -- one of the names above
+export const importKind = (name: KindName): ImportKind => IMPORT_KINDS[name];
+
+/** The table of a kind. The types of the five differ too much for one function. */
+export const tableOf = (tx: Pick<Prisma.TransactionClient, RecordKind>, name: KindName) =>
+  Reflect.get(tx, importKind(name).kind) as unknown as RecordTable;
+
+/** Says that there are none, which is not an allergy. */
+export const saysNoAllergies = (resource: Fhir.FhirResource): boolean =>
+  resource.resourceType === "AllergyIntolerance" && isNoKnownAllergy(resource);
