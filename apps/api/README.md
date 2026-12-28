@@ -24,6 +24,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
+| `/weeks/*`                                                                                    | a pregnancy that a person follows, and its daily check-ins                  |
 | `/health/live`, `/health/ready`, `/health/startup`                                            | checks for the platform                                                     |
 
 Not built: export of all data, a way in the app to delete an account, push notifications, FHIR import and export.
@@ -194,6 +195,14 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `POST /checkups` and `POST /checkups/done` take a `draftId`. Sent again with the same content, they add nothing. With other content the answer is 409 `already_saved`.
 - Sexual health checkups are only in the list after `PATCH /checkups/choices` with `isOn`. Turned off, their dates are kept.
 - The audit trail gets the same entry for every change, `record.updated` with the kind `checkups`. It never says which checkup it was, or that the choice about sexual health changed.
+## Pregnancy
+
+`src/pregnancy` keeps the dates of a pregnancy and one check-in for each day. Only the person can
+read them, and nothing else uses them: not the doctor packet, not the family pages. The routes are
+called `/weeks`, and the activity log only says "a record", because addresses and log entries stay
+in places where a pregnancy must not be named. Home gets the due date only if the person turned it
+on. The weeks are worked out in `packages/domain/src/pregnancy.ts`. The lists of tests and warning
+signs there have not been reviewed by a doctor, so the site shows them only with `TESTERS_ONLY`.
 
 ## Doctor packet
 

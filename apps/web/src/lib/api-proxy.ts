@@ -86,6 +86,7 @@ const ALLOWED = [
   "cycle",
   "medication-day",
   "health/care-team",
+  "weeks",
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */

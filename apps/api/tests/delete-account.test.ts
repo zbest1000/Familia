@@ -343,6 +343,14 @@ function fill(me: Person, ben: Person, cem: Person) {
     CycleSettings: () => owner.cycleSettings.create({ data: { userId, on: true } }),
     CycleDay: () =>
       owner.cycleDay.create({ data: { userId, date: new Date("2026-12-03"), bleeding: "light" } }),
+    Pregnancy: () =>
+      owner.pregnancy.create({
+        data: {
+          ...{ userId, basis: "due_date", basisDate: new Date() },
+          checkIns: { create: { day: new Date(), note: SECRET } },
+        },
+      }),
+    PregnancyCheckIn: async () => undefined, // above
   };
   return fixtures;
 }

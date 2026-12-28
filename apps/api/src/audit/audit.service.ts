@@ -67,6 +67,7 @@ export class AuditService {
         | "insurance_plan"
         | "insurance_photo";
         | "checkups";
+        | "personal_log";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

@@ -34,6 +34,11 @@ import type {
   PlanSide,
   PacketChoices,
   PacketInput,
+  Pregnancy,
+  PregnancyBasis,
+  PregnancyCheckIn,
+  PregnancyCheckInInput,
+  PregnancyEndReason,
   RelationshipAnswer,
   SexualHealthChanges,
   UnprintablePlace,
@@ -1410,6 +1415,58 @@ export class FamiliaClient {
     timeZone: string;
   }): Promise<void> {
     await this.http.post("medication-day/refill", { json: input });
+  // ---- Pregnancy. Its addresses don't say so: addresses end up in logs. ----
+  /** The one that is tracked now first, then those that ended. */
+  async listPregnancies(): Promise<Pregnancy[]> {
+    return this.http.get("weeks").json();
+  }
+
+  /** The due date of the one that the person wants to see on Home, or null. */
+  async pregnancyOnHome(): Promise<{ dueDate: string } | null> {
+    const { shown } = await this.http.get("weeks/home").json<{
+      shown: { dueDate: string } | null;
+    }>();
+    return shown;
+  }
+
+  /** 409 if another one is tracked already. The very same one again changes nothing. */
+  async startPregnancy(input: PregnancyDates): Promise<Pregnancy> {
+    return this.http.post("weeks", { json: input }).json();
+  }
+
+  /** Send only what the person changed. `end: null` goes on with one that ended. */
+  async updatePregnancy(id: string, input: PregnancyChange): Promise<Pregnancy> {
+    return this.http.patch(`weeks/${id}`, { json: input }).json();
+  }
+
+  /** For good, with all its check-ins. */
+  async deletePregnancy(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`weeks/${id}?permanent=true`).json();
+  }
+
+  /** The newest first. */
+  async listPregnancyCheckIns(id: string): Promise<PregnancyCheckIn[]> {
+    return this.http.get(`weeks/${id}/check-ins`).json();
+  }
+
+  /**
+   * One for each day: saving again replaces that day's. If it was changed since the form was
+   * opened, nothing is saved: see `changedSince`.
+   */
+  async savePregnancyCheckIn(id: string, input: PregnancyCheckInInput): Promise<PregnancyCheckIn> {
+    return this.http.post(`weeks/${id}/check-ins`, { json: input }).json();
+  }
+
+  async markPregnancyCheckIn(
+    id: string,
+    checkInId: string,
+    tellDoctor: boolean,
+  ): Promise<PregnancyCheckIn> {
+    return this.http.patch(`weeks/${id}/check-ins/${checkInId}`, { json: { tellDoctor } }).json();
+  }
+
+  async deletePregnancyCheckIn(id: string, checkInId: string): Promise<{ ok: true }> {
+    return this.http.delete(`weeks/${id}/check-ins/${checkInId}?permanent=true`).json();
   }
 }
 
@@ -1754,3 +1811,11 @@ function randomUuid(): string {
   // Fallback — unique enough for idempotency keys, not RFC 4122.
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
+
+/** `date` is a calendar day, such as "2026-12-28". */
+export type PregnancyDates = { basis: PregnancyBasis; date: string };
+export type PregnancyChange = {
+  dates?: PregnancyDates;
+  showOnHome?: boolean;
+  end?: { reason: PregnancyEndReason | null } | null;
+};

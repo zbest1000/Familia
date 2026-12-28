@@ -16,6 +16,7 @@ import { SetUpCard } from "@/lib/health/set-up-card";
 import { STATEMENT_OF } from "@/lib/health/use-health";
 import { LoadFailed } from "@/lib/load-failed";
 import { shownName } from "@/lib/names";
+import { PregnancyHomeCard } from "@/lib/pregnancy/home-card";
 import { KindList } from "@/lib/record-looks";
 import { CALLS } from "@/lib/records/calls";
 import { visitInWords } from "@/lib/records/dates";
@@ -118,6 +119,7 @@ export default function HomePage() {
         {visit ? <NextVisit visit={visit} /> : null}
         <CycleCard />
         <DosesCard />
+        <PregnancyHomeCard />
       </div>
 
       <section aria-labelledby="my-health" className="mt-8">

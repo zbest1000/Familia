@@ -63,6 +63,8 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   // Both also UPDATE of what they say. See cycle.test.ts.
   CycleDay: { app: "SID", system: "", worker: "" },
   CycleSettings: { app: "SI", system: "", worker: "" },
+  Pregnancy: { app: "SIUD", system: "", worker: "" },
+  PregnancyCheckIn: { app: "SIUD", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 

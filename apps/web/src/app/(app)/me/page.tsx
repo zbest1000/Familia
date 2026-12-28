@@ -15,6 +15,7 @@ const ABOUT_ME: LinkListItem[] = [
   { href: "/me/privacy", name: "privacy.title", about: "me.privacy.about" },
   { href: "/me/security", name: "me.security", about: "secondStep.title" },
   { href: "/me/sessions", name: "me.devices", about: "me.devices.about" },
+  { href: "/me/weeks", name: "pregnancy.title", about: "pregnancy.link.about" },
   { href: "/audit", name: "nav.activity", about: "me.activity.about" },
   { href: "/cycle", name: "cycle.title", about: "cycle.about" },
 ];

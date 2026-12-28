@@ -172,6 +172,7 @@ model User {
   checkups            Checkup[]
   checkupsDone        CheckupDone[]
   checkupChoices      CheckupChoices?
+  pregnancies         Pregnancy[]
 
   @@index([email])
   @@index([phone])
@@ -1253,4 +1254,44 @@ model CheckupChoices {
   isSexuallyActive Boolean?
   hasHigherChance  Boolean?
   updatedAt        DateTime @updatedAt
+}
+
+// ─── Pregnancy ─────────────────────────────────────────────────────────────
+
+/// One that the person tracks. The database allows one that has not ended.
+model Pregnancy {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  basis      String // PregnancyBasis in @familia/domain
+  basisDate  DateTime  @db.Date
+  showOnHome Boolean   @default(false)
+  endedAt    DateTime?
+  endReason  String? // PregnancyEndReason
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  checkIns PregnancyCheckIn[]
+
+  @@unique([id, userId])
+  @@index([userId])
+}
+
+/// Its values are in @familia/domain.
+model PregnancyCheckIn {
+  id          String    @id @default(uuid())
+  pregnancyId String
+  userId      String
+  pregnancy   Pregnancy @relation(fields: [pregnancyId, userId], references: [id, userId], onDelete: Cascade)
+  day         DateTime  @db.Date
+  feeling     String?
+  pains       String[]  @default([])
+  pain        Int?
+  movement    String?
+  note        String?
+  tellDoctor  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([pregnancyId, day])
 }

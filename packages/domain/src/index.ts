@@ -26,3 +26,4 @@ export * from "./care-team.js";
 export * from "./insurance.js";
 export * from "./lab-result.js";
 export * from "./checkups.js";
+export * from "./pregnancy.js";
