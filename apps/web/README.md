@@ -61,6 +61,10 @@ Production does not start while a legal text (`packages/copy/src/legal.ts`) is a
 - Buttons are disabled while they work, which drops the keyboard focus. Call `refocus` (`src/lib/refocus.ts`) afterwards.
 - The cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but Safari does not: use another browser for local work.
 
+## Timeline
+
+`/records/timeline` loads the list of every kind and filters and searches it in the page, so what someone looks for is in no address, request or log. To put another kind on it, add one `source({ … })` to the list in `src/lib/timeline/sources.ts`. Of a sensitive record it takes only the kind and the day it was added: `source.ts` decides that for all kinds. The order, the groups and the search are in `packages/domain/src/timeline.ts`.
+
 ## Browser tests
 
 ```bash
