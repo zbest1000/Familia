@@ -12,6 +12,9 @@ import { ForTesters } from "@/lib/testers";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+import "@fontsource-variable/familjen-grotesk/wght.css";
+
 import "./globals.css";
 
 export const metadata: Metadata = {

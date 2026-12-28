@@ -160,7 +160,7 @@ export function DetailsForm({
           label={
             <>
               {t("en", "signup.lastName")}{" "}
-              <span className="font-normal text-zinc-500">{t("en", "signup.optional")}</span>
+              <span className="font-normal text-ink-500">{t("en", "signup.optional")}</span>
             </>
           }
           autoComplete="family-name"

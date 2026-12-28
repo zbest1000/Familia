@@ -29,7 +29,7 @@ const LENGTH = { year: 4, month: 7, day: 10, time: 10 } as const;
 const two = (number: string | number) => String(number).padStart(2, "0");
 
 /** "2019", "2019-03" or "2019-03-04", as far as it is known. */
-const knownOf = ({ time, precision }: VisitTime) =>
+export const knownOf = ({ time, precision }: VisitTime) =>
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   time.slice(0, LENGTH[precision]);
 

@@ -384,7 +384,7 @@ function EndedNotice({ statement, onGone }: { statement: NoneStatement; onGone: 
   }
 
   return (
-    <aside className="mb-6 rounded-md border border-zinc-300 bg-surface2 px-4 py-3 text-sm">
+    <aside className="mb-6 rounded-md border border-ink-300 bg-ink-50 px-4 py-3 text-sm">
       {/* eslint-disable-next-line security/detect-object-injection -- one of four names */}
       <p>{t("en", "health.ended", { answer: t("en", STATEMENT_TEXTS[statement]) })}</p>
       {failed ? (

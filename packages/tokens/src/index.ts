@@ -50,6 +50,35 @@ export const color = {
   },
 } as const;
 
+/** The website's own colors. Every text on them has a contrast of at least 4.5 to 1. */
+export const ink = {
+  50: "#F7F4F8",
+  100: "#EFEAF1",
+  200: "#DFD7E2",
+  300: "#C3B7C8",
+  400: "#8E8095",
+  500: "#6F6275",
+  600: "#594C5F",
+  700: "#46394C",
+  800: "#46264F",
+  900: "#2E1436",
+} as const;
+
+/**
+ * One color for each kind of record, as the colored tabs on paper charts in a clinic. The
+ * same on every page, and never alone: its icon and its name are always there too. Only for
+ * areas behind text of ink 700 to 900.
+ */
+export const tab = {
+  conditions: "#F6B4C0",
+  medications: "#AECBF6",
+  allergies: "#F8BE86",
+  /** As the yellow vaccination booklet that people travel with. */
+  vaccines: "#F4DA6B",
+  visits: "#A6DAB7",
+  documents: "#D3C9E8",
+} as const;
+
 export const space = {
   s1: 4,
   s2: 8,

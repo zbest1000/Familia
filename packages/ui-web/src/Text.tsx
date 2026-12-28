@@ -10,8 +10,9 @@ type HeadingProps = HTMLAttributes<HTMLHeadingElement> & {
 
 export function Heading({ level = 1, children, className, ...rest }: HeadingProps) {
   const cls = clsx(
+    "font-title",
     {
-      "text-3xl font-semibold leading-tight": level === 1,
+      "text-4xl font-bold leading-tight tracking-tight": level === 1,
       "text-2xl font-semibold leading-snug": level === 2,
       "text-xl font-semibold leading-snug": level === 3,
     },
@@ -48,9 +49,9 @@ export function Text({ emphasis = "primary", children, className, ...rest }: Tex
       className={clsx(
         "leading-relaxed",
         {
-          "text-zinc-900 dark:text-zinc-100": emphasis === "primary",
-          "text-zinc-600 dark:text-zinc-400": emphasis === "secondary",
-          "text-zinc-500": emphasis === "tertiary",
+          "text-ink-900": emphasis === "primary",
+          "text-ink-600": emphasis === "secondary",
+          "text-ink-500": emphasis === "tertiary",
           "text-red-700": emphasis === "error",
         },
         className,

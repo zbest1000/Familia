@@ -292,6 +292,12 @@ importers:
       '@familia/ui-web':
         specifier: workspace:*
         version: link:../../packages/ui-web
+      '@fontsource-variable/atkinson-hyperlegible-next':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/familjen-grotesk':
+        specifier: ^6.0.0
+        version: 6.0.1
       '@radix-ui/react-dialog':
         specifier: ^1.1.2
         version: 1.1.15(@types/react-dom@19.3.0(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1927,6 +1933,12 @@ packages:
 
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
+
+  '@fontsource-variable/atkinson-hyperlegible-next@6.0.0':
+    resolution: {integrity: sha512-M9xWukv2Kd9AdsxTAsU7DlKJxhOz2qFlGgrinkBxEWAD/IO0YUWUo3rHmQfWO+YWwPiNgd3YN9NsVs6/+NvN4w==}
+
+  '@fontsource-variable/familjen-grotesk@6.0.1':
+    resolution: {integrity: sha512-fvXlAYb8KmmoxuDZdSZJ9cbRkh74eoymKKFHz4VouejAL5Ajvpas4pgMWZWe8DaMO/dWox9M2/0zP0nBIqzexg==}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -9609,6 +9621,10 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.11': {}
+
+  '@fontsource-variable/atkinson-hyperlegible-next@6.0.0': {}
+
+  '@fontsource-variable/familjen-grotesk@6.0.1': {}
 
   '@grpc/grpc-js@1.14.7':
     dependencies:

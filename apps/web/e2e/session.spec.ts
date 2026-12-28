@@ -141,7 +141,7 @@ test("returns to sign-in once when the session is ended from another browser", a
   await expect(other.getByRole("status")).toHaveText(/ is signed out\.$/);
 
   const addresses = watchAddresses(page);
-  await page.getByRole("link", { name: /^Current medications/ }).click();
+  await page.getByRole("link", { name: /^Medications/ }).click();
   await expect(page.getByText("You've been signed out.")).toBeVisible();
   // Time for a loop to show itself.
   await page.waitForTimeout(1_000);

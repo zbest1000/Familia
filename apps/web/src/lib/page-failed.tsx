@@ -13,7 +13,7 @@ export function PageFailed() {
         {/* Not the reset() of Next.js: that shows the same answer of the server again. */}
         <button
           onClick={() => window.location.reload()}
-          className="mr-4 mt-4 rounded-md bg-zinc-900 px-3 py-2 text-sm font-semibold text-white"
+          className="mr-4 mt-4 rounded-md bg-ink-900 px-3 py-2 text-sm font-semibold text-white"
         >
           {t("en", "page.tryAgain")}
         </button>

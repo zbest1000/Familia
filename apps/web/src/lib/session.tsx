@@ -471,7 +471,7 @@ function Cover({ children }: { children: ReactNode }) {
       aria-label={t("en", "state.loading")}
       onCancel={(e) => e.preventDefault()}
       onClose={open} // By another way than Escape, such as a phone's Back button.
-      className="m-0 h-full max-h-none w-full max-w-none bg-surface0 p-0 text-inherit outline-none backdrop:bg-transparent"
+      className="m-0 h-full max-h-none w-full max-w-none bg-white p-0 text-inherit outline-none backdrop:bg-transparent"
     >
       <TestersBanner />
       {children}

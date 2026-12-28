@@ -186,7 +186,7 @@ for (const kind of KINDS) {
     // Home only counts.
     await page.goto("/home");
     await expect(
-      main(page).getByRole("link", { name: new RegExp(`${en[`${path}.title`]} \\(1\\)$`, "i") }),
+      main(page).getByRole("link", { name: new RegExp(`^${en[`${path}.title`]} 1 `) }),
     ).toHaveAttribute("href", `/records/${path}`);
     await expect(main(page)).not.toContainText(shown);
     await expect(main(page)).not.toContainText("Sensitive");
@@ -499,8 +499,8 @@ test("a paused medicine and a condition in remission are among the current ones,
   await imported(email, MEDICATIONS, { name: "Pausol", status: "paused" });
   await imported(email, CONDITIONS, { name: "Quietitis", status: "in_remission" });
   for (const [link, name, mark] of [
-    ["Current medications (1)", "Pausol", "paused"],
-    ["Current conditions (1)", "Quietitis", "in remission"],
+    ["Medications 1 now", "Pausol", "paused"],
+    ["Conditions 1 now", "Quietitis", "in remission"],
   ] as const) {
     await page.goto("/home");
     await main(page).getByRole("link", { name: link, exact: true }).click();
@@ -543,8 +543,8 @@ test("what nobody knows of a vaccine or a visit is in a part of its own", async 
   // Home counts all that is in these lists.
   await page.goto("/home");
   for (const [link, count] of [
-    ["Vaccines (2)", 2],
-    ["Visits (2)", 2],
+    ["Vaccines 2 on your list", 2],
+    ["Visits 2 on your list", 2],
   ] as const) {
     await main(page).getByRole("link", { name: link, exact: true }).click();
     await expect(main(page).getByRole("listitem")).toHaveCount(count);
@@ -552,12 +552,12 @@ test("what nobody knows of a vaccine or a visit is in a part of its own", async 
   }
 });
 
-test("Home doesn't count a vaccine that was not given", async ({ page }) => {
+test("Home says of a vaccine that it was not given", async ({ page }) => {
   const email = "not-given@example.com";
   await signUp(page, email);
   await imported(email, VACCINES, { name: "Never", status: "not_done" });
   await page.goto("/home");
-  await main(page).getByRole("link", { name: "Vaccines (0)", exact: true }).click();
+  await main(page).getByRole("link", { name: "Vaccines 1 not given", exact: true }).click();
   await expect(main(page).getByRole("listitem")).toHaveText([/^Never/]);
 });
 

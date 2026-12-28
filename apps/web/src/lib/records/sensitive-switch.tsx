@@ -22,7 +22,7 @@ export function SensitiveSwitch({
 }) {
   const about = useId();
   return (
-    <div className="rounded-md border border-zinc-300 px-3 py-2">
+    <div className="rounded-md border border-ink-300 px-3 py-2">
       <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
         {t("en", "sensitive.label")}
         <span className="relative inline-flex shrink-0 items-center">
@@ -33,11 +33,11 @@ export function SensitiveSwitch({
             checked={on}
             disabled={isFixed}
             onChange={(e) => onChange(e.target.checked)}
-            className="peer h-[28px] w-[48px] cursor-pointer appearance-none disabled:cursor-default rounded-full border border-zinc-500 bg-white checked:border-zinc-900 checked:bg-zinc-900"
+            className="peer h-[28px] w-[48px] cursor-pointer appearance-none disabled:cursor-default rounded-full border border-ink-500 bg-white checked:border-ink-900 checked:bg-ink-900"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute left-[4px] h-[20px] w-[20px] rounded-full bg-zinc-500 peer-checked:left-[24px] peer-checked:bg-white"
+            className="pointer-events-none absolute left-[4px] h-[20px] w-[20px] rounded-full bg-ink-500 peer-checked:left-[24px] peer-checked:bg-white"
           />
         </span>
       </label>

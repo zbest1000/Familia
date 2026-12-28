@@ -28,6 +28,9 @@ export const en = {
 
   // The first page
   "landing.intro": "One place for your health.",
+  "landing.about":
+    "Keep your conditions, medications, allergies and visits together, and bring a summary to your doctor.",
+  "landing.family": "You can also connect with your family. That shares no health records.",
   "landing.signUp": "Create an account",
   "landing.signIn": "Sign in",
 
@@ -57,17 +60,28 @@ export const en = {
   "nav.family": "Family",
   "nav.inbox": "Inbox",
   "home.hello": "Hello, {name}",
-  "home.intro": "Here's your health today.",
+  "home.intro": "Nobody else in the app can see your health records.",
   "home.loadFailed": "We couldn't load your data. Try again in a moment.",
   "home.myHealth": "My health",
-  "home.checkIn": "Today's check-in",
-  "home.checkInIntro": "Take 30 seconds to log how you feel today.",
+  "home.checkIn": "How are you today?",
+  "home.checkInIntro": "A check-in takes about 30 seconds.",
   "home.startCheckIn": "Start a check-in",
   "home.conditions": "Current conditions ({count})",
   "home.medications": "Current medications ({count})",
   "home.allergies": "Current allergies ({count})",
-  "home.vaccines": "Vaccines ({count})",
-  "home.visits": "Visits ({count})",
+  // What is in each list, beside its name
+  "home.current": "{count} now",
+  "home.comingUp": "{count} coming up",
+  "home.listed": "{count} on your list",
+  "home.notGiven": "{count} not given",
+  "home.nothingYet": "Nothing yet",
+  "home.noneNow": "None now",
+  "home.noneKnown": "None that you know of",
+  "home.nextVisit": "Your next visit",
+  "home.nextVisit.sensitive":
+    "It's marked as sensitive, so this page doesn't show what or when it is.",
+  "home.nextVisit.open": "Open the visit",
+  "home.nextVisit.packet": "Make a summary for the doctor",
   "home.setUp": "Finish setting up",
   "home.setUp.about":
     "You've answered {count} of 7 short screens about your health. Each question is optional.",

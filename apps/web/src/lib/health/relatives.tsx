@@ -184,7 +184,7 @@ function Entry({
     refocus();
   };
   return (
-    <li ref={area} className="rounded-md border border-zinc-300 px-3 py-2 text-sm">
+    <li ref={area} className="rounded-md border border-ink-300 px-3 py-2 text-sm">
       <p className="font-medium">{name}</p>
       {age ? <p>{age}</p> : null}
       {asks ? (

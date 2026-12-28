@@ -65,7 +65,7 @@ function Question({
           // 0 is an answer.
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
           aria-describedby={hint ? `${id}-hint` : undefined}
-          className="min-h-11 w-56 max-w-full rounded-md border border-zinc-300 bg-white px-2 py-2 text-sm"
+          className="min-h-11 w-56 max-w-full rounded-md border border-ink-300 bg-white px-2 py-2 text-sm"
         >
           <option value="">{t("en", "checkin.notAnswered")}</option>
           {scores.map((score) => (
@@ -76,7 +76,7 @@ function Question({
         </select>
       </div>
       {hint ? (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-zinc-600">
+        <p id={`${id}-hint`} className="mt-1 text-xs text-ink-600">
           {hint}
         </p>
       ) : null}
@@ -245,9 +245,7 @@ export default function CheckInPage() {
                     aria-pressed={symptoms.includes(s)}
                     onClick={() => toggleSymptom(s)}
                     className={`min-h-11 rounded-full px-4 py-1 text-sm ${
-                      symptoms.includes(s)
-                        ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                        : "border border-zinc-300 dark:border-zinc-700"
+                      symptoms.includes(s) ? "bg-ink-900 text-white" : "border border-ink-300"
                     }`}
                   >
                     {s}

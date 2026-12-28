@@ -46,7 +46,7 @@ export function Clash({
       ref={area}
       role="group"
       aria-labelledby={id}
-      className="-mt-4 border-l-4 border-zinc-900 pl-3"
+      className="-mt-4 border-l-4 border-ink-900 pl-3"
     >
       <Text id={id} className="text-sm [overflow-wrap:anywhere]">
         {!isOne

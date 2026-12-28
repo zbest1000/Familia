@@ -24,6 +24,18 @@ Looked at on 2026-12-28: the [medical category](https://mobbin.com/explore/mobil
 - Small gray text (Flo, Superpower).
 - A row that names a sensitive condition on a screen others may see (Hims). Our lists keep those names closed.
 
-## Order
+## What we built from it (2026-12-28)
 
-1, 4, 7 and 8 change pages that exist. They are small and don't need new data. 5 changes the health questions. 2 and 3 belong to step 4, 6 to the work on long lists, 9 to the new name.
+Proposals 1, 4, 7, 8 and 9, in a look of our own: **the colored tabs on paper charts in a clinic**.
+
+- Each kind of record is a folder with a tab. It has one color and one icon, the same on Home, Records, Add, its list, its forms and its pages. The word is always there too, so nobody needs the color.
+- Home and Records show the folders in a drawer. Home says in words what is in each: "2 now", "None that you know of" (only if they told us so) or "Nothing yet".
+- Home shows the next visit, with a link to the summary for the doctor. Of a sensitive visit it says only that there is one.
+- Dark aubergine for everything that can be pressed first. White pages, and quiet cards without lines or shadows.
+- Headings in Familjen Grotesk, texts in Atkinson Hyperlegible Next, which was made for people with low vision. Both are served by us, so no other company learns who reads a page.
+
+The colors are in `packages/tokens`, the folders in `apps/web/src/lib/folders.tsx`. The phone app gets the same look when it is built.
+
+## Still to do
+
+5 changes the health questions. 2 and 3 belong to step 4, 6 to the work on long lists.

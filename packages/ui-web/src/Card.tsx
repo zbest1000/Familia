@@ -8,13 +8,7 @@ type Props = HTMLAttributes<HTMLDivElement> & {
 
 export function Card({ children, className, ...rest }: Props) {
   return (
-    <div
-      className={clsx(
-        "rounded-xl border border-zinc-200 bg-white p-4 text-zinc-900 shadow-sm dark:border-zinc-800 dark:bg-zinc-900",
-        className,
-      )}
-      {...rest}
-    >
+    <div className={clsx("card rounded-xl bg-ink-50 p-4 text-ink-900", className)} {...rest}>
       {children}
     </div>
   );

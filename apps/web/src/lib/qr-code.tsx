@@ -27,7 +27,7 @@ export function QrCode({
       aria-label={label}
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
-      className={`max-w-full rounded-md border border-zinc-200 bg-white ${className}`}
+      className={`max-w-full rounded-md border border-ink-200 bg-white ${className}`}
     >
       <path d={path} fill="black" />
     </svg>

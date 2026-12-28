@@ -23,7 +23,7 @@ export function ForTesters({ only, children }: { only: boolean; children: ReactN
 export function TestersBanner() {
   if (!useContext(OnlyTesters)) return null;
   return (
-    <aside className="border-b border-zinc-300 bg-surface2 px-4 py-2 text-center text-sm font-medium">
+    <aside className="border-b border-ink-200 bg-ink-100 px-4 py-2 text-center text-sm font-medium">
       {t("en", "testers.banner")}
     </aside>
   );

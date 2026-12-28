@@ -17,6 +17,8 @@
     "@familia/sdk": "workspace:*",
     "@familia/tokens": "workspace:*",
     "@familia/ui-web": "workspace:*",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource-variable/familjen-grotesk": "^6.0.0",
     "@radix-ui/react-dialog": "^1.1.2",
     "@radix-ui/react-dropdown-menu": "^2.1.2",
     "@radix-ui/react-tabs": "^1.1.1",

@@ -133,7 +133,7 @@ test("someone in the family hears it before they agree to anything", async ({ pa
     `/family/${family.id}`,
   );
   // That is what most want, so it stands out, and asking doesn't.
-  const DARK = "rgb(24, 24, 27)";
+  const DARK = "rgb(46, 20, 54)";
   await expect(grace.getByRole("link", { name: "Open the family" })).toHaveCSS(
     "background-color",
     DARK,

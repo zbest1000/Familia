@@ -60,9 +60,7 @@ export default function AuditPage() {
           aria-pressed={scope === "mine"}
           onClick={() => setScope("mine")}
           className={`min-h-11 rounded-md px-4 py-2 ${
-            scope === "mine"
-              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-              : "border border-zinc-300 dark:border-zinc-700"
+            scope === "mine" ? "bg-ink-900 text-white" : "border border-ink-300"
           }`}
         >
           {t("en", "audit.aboutMe")}
@@ -71,9 +69,7 @@ export default function AuditPage() {
           aria-pressed={scope === "by_me"}
           onClick={() => setScope("by_me")}
           className={`min-h-11 rounded-md px-4 py-2 ${
-            scope === "by_me"
-              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-              : "border border-zinc-300 dark:border-zinc-700"
+            scope === "by_me" ? "bg-ink-900 text-white" : "border border-ink-300"
           }`}
         >
           {t("en", familyEnabled ? "audit.byMeFamily" : "audit.byMe")}
@@ -102,7 +98,7 @@ export default function AuditPage() {
       ) : (
         <Card className="mt-6">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800">
+            <thead className="border-b border-ink-200 text-xs uppercase tracking-wide text-ink-500">
               <tr>
                 <th className="py-2 pr-3">{t("en", "audit.when")}</th>
                 <th className="py-2 [overflow-wrap:anywhere]">{t("en", "audit.what")}</th>
@@ -110,8 +106,8 @@ export default function AuditPage() {
             </thead>
             <tbody>
               {oneForEach(items).map((it) => (
-                <tr key={it.eventId} className="border-b border-zinc-100 dark:border-zinc-800">
-                  <td className="py-2 pr-3 align-top text-xs text-zinc-500">
+                <tr key={it.eventId} className="border-b border-ink-100">
+                  <td className="py-2 pr-3 align-top text-xs text-ink-500">
                     {moment(it.createdAt)}
                   </td>
                   <td className="py-2 align-top [overflow-wrap:anywhere]">
@@ -131,7 +127,7 @@ export default function AuditPage() {
             <button
               disabled={busy}
               onClick={() => void load(cursor ?? undefined, scope)}
-              className="mt-3 min-h-11 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs disabled:opacity-50 dark:border-zinc-700"
+              className="mt-3 min-h-11 w-full rounded-md border border-ink-300 px-3 py-2 text-xs disabled:opacity-50"
             >
               {t("en", busy ? "state.loading" : "audit.loadMore")}
             </button>

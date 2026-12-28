@@ -13,6 +13,7 @@ import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
+import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import {
@@ -51,9 +52,11 @@ export function RecordPage({ kind, id }: { kind: RecordKind; id: string }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       {/* The same one before and after loading, because it has the focus. */}
-      <Heading level={1} className="[overflow-wrap:anywhere]">
-        {loaded.is === "here" ? nameOf(kind, loaded.record) : t("en", label(kind, "one"))}
-      </Heading>
+      <FolderHead kind={kind}>
+        <Heading level={1} className="[overflow-wrap:anywhere]">
+          {loaded.is === "here" ? nameOf(kind, loaded.record) : t("en", label(kind, "one"))}
+        </Heading>
+      </FolderHead>
       {loaded.is === "here" ? (
         <Details kind={kind} record={loaded.record} reload={load} />
       ) : (
@@ -132,7 +135,7 @@ function Details({
 function Known({ name, children }: { name: CopyKey; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-sm text-zinc-600">{t("en", name)}</dt>
+      <dt className="text-sm text-ink-600">{t("en", name)}</dt>
       <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
@@ -143,7 +146,7 @@ function KnownRow({ row: { label: name, value, original } }: { row: Row }) {
     <Known name={name}>
       {value ?? t("en", "record.emptyNow")}
       {original === undefined ? null : (
-        <span className="block text-sm text-zinc-600">
+        <span className="block text-sm text-ink-600">
           {original === null
             ? t("en", "record.originalEmpty")
             : t("en", "record.original", { value: original })}

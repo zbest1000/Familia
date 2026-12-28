@@ -12,7 +12,7 @@ export function Progress({ stage, step, of }: { stage: CopyKey; step: number; of
         {Array.from({ length: of }, (_, i) => (
           <span
             key={i}
-            className={`h-1 flex-1 rounded-full ${i < step ? "bg-zinc-900" : "bg-zinc-200"}`}
+            className={`h-1 flex-1 rounded-full ${i < step ? "bg-ink-900" : "bg-ink-200"}`}
           />
         ))}
       </div>

@@ -95,7 +95,7 @@ export function ProposedFamilies({
                         disabled={busy}
                         onClick={() => void onAgree(family)}
                         aria-label={`${t("en", "family.proposed.agree")}: ${person}`}
-                        className="min-h-11 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                        className="min-h-11 rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                       >
                         {t("en", "family.proposed.agree")}
                       </button>

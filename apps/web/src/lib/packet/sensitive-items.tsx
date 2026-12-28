@@ -70,10 +70,7 @@ export function SensitiveItems({
         {t("en", isOpen ? "packet.sensitive.hide" : "packet.sensitive.show")}
       </button>
       {isOpen ? (
-        <ul
-          id={`${id}-list`}
-          className="divide-y divide-zinc-200 rounded-md border border-zinc-300"
-        >
+        <ul id={`${id}-list`} className="divide-y divide-ink-200 rounded-md border border-ink-300">
           {items.map((item) => (
             <li key={keyOf(item)}>
               <Item

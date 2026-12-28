@@ -92,7 +92,7 @@ export default function SessionsPage() {
                   <Text>
                     <strong>{deviceLabel(s)}</strong>
                     {s.current ? (
-                      <span className="ml-2 inline-block whitespace-nowrap rounded-full border border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-700">
+                      <span className="ml-2 inline-block whitespace-nowrap rounded-full border border-ink-300 px-2 py-0.5 text-xs">
                         {t("en", "sessions.current")}
                       </span>
                     ) : null}
@@ -112,7 +112,7 @@ export default function SessionsPage() {
                       times: timesOf(s),
                     },
                   )}
-                  className="min-h-11 shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
+                  className="min-h-11 shrink-0 rounded-md border border-ink-300 px-3 py-1.5 text-sm disabled:opacity-50"
                 >
                   {t("en", "action.signOut")}
                 </button>

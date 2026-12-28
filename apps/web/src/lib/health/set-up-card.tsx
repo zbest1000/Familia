@@ -3,7 +3,7 @@
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { api } from "@/lib/api";
 import { MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
@@ -16,17 +16,20 @@ import type { HealthProfile } from "@familia/domain";
 
 /**
  * On Home, until all is answered or the person closes it, which counts on all their devices.
- * It only offers the questions. Me always has them, so if this can't be loaded, nothing is said.
+ * It only offers the questions. Me always has them.
  */
-export function SetUpCard({ records }: { records: Records }) {
-  const [profile, setProfile] = useState<HealthProfile | null>(null);
+export function SetUpCard({
+  records,
+  profile,
+  onChange,
+}: {
+  records: Records;
+  profile: HealthProfile;
+  onChange: (profile: HealthProfile) => void;
+}) {
   const [said, setSaid] = useState<"dismissed" | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
   const { area, refocus } = useRefocus<HTMLDivElement>();
-  useEffect(() => {
-    api.getHealthProfile().then(setProfile, () => undefined);
-  }, []);
-  if (!profile) return null;
 
   const next = nextScreen(profile, records);
   const isOpen = !profile.promptDismissedAt && next !== "done";
@@ -35,7 +38,7 @@ export function SetUpCard({ records }: { records: Records }) {
     setBusy(true);
     setSaid(null);
     try {
-      setProfile(await api.changeHealthProfile({ dismissPrompt: true }));
+      onChange(await api.changeHealthProfile({ dismissPrompt: true }));
       setSaid("dismissed");
     } catch {
       setSaid("failed");

@@ -201,11 +201,11 @@ function Rows({ rows }: { rows: Row[] }) {
     <dl className="mt-2 flex flex-col gap-3 text-sm">
       {rows.map(({ label: question, value, about }) => (
         <div key={question}>
-          <dt className="text-zinc-600">{t("en", question)}</dt>
+          <dt className="text-ink-600">{t("en", question)}</dt>
           <dd className="font-medium [overflow-wrap:anywhere]">
             {value ?? t("en", "health.notAnswered")}
           </dd>
-          {about ? <dd className="text-zinc-600">{about}</dd> : null}
+          {about ? <dd className="text-ink-600">{about}</dd> : null}
         </div>
       ))}
     </dl>

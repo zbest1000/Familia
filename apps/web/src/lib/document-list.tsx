@@ -23,6 +23,7 @@ import {
 } from "@/lib/documents";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
+import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
 import { SensitiveSwitch } from "@/lib/records/sensitive-switch";
 import { useRefocus } from "@/lib/refocus";
@@ -51,10 +52,10 @@ export function DocumentList() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <Heading level={1}>{t("en", "nav.documents")}</Heading>
-      <Text emphasis="secondary" className="mt-2">
-        {t("en", "vault.intro")}
-      </Text>
+      <FolderHead kind="documents">
+        <Heading level={1}>{t("en", "nav.documents")}</Heading>
+        <Text className="mt-2">{t("en", "vault.intro")}</Text>
+      </FolderHead>
       <Upload onUploaded={load} />
       <div className="mt-6">
         {failed ? (
@@ -65,7 +66,7 @@ export function DocumentList() {
           <Text emphasis="secondary">{t("en", "vault.empty")}</Text>
         ) : (
           <Card className="!p-0">
-            <ul className="divide-y divide-zinc-200">
+            <ul className="divide-y divide-ink-200">
               {documents.map((document) => (
                 <li key={document.id}>
                   <Item document={document} />
@@ -85,7 +86,7 @@ function Item({ document }: { document: StoredDocument }) {
   const { id, title, createdAt } = document;
   const { state, isPartial } = readingOf(document);
   return (
-    <Link href={documentPage(id)} className="flex min-h-11 flex-col px-4 py-3 hover:bg-zinc-50">
+    <Link href={documentPage(id)} className="flex min-h-11 flex-col px-4 py-3 hover:bg-ink-100">
       <span className="font-semibold underline [overflow-wrap:anywhere]">
         {isSensitive(document) ? t("en", "vault.sensitive") : title}
       </span>
@@ -94,11 +95,11 @@ function Item({ document }: { document: StoredDocument }) {
       ) : (
         <>
           {kindOf(document) ? <span className="text-sm">{kindOf(document)}</span> : null}
-          <span className="text-sm text-zinc-600">
+          <span className="text-sm text-ink-600">
             {t("en", "vault.uploaded", { file: fileOf(document), time: moment(createdAt), state })}
           </span>
           {isPartial ? (
-            <span className="text-sm text-zinc-600">{t("en", "vault.savedWhole")}</span>
+            <span className="text-sm text-ink-600">{t("en", "vault.savedWhole")}</span>
           ) : null}
         </>
       )}

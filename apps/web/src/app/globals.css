@@ -10,7 +10,7 @@
 html,
 body {
   background: theme(colors.surface0);
-  color: theme(colors.textPrimary);
+  color: theme(colors.ink.900);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -18,13 +18,18 @@ body {
 /* The default grey is too light to read. */
 input::placeholder,
 textarea::placeholder {
-  color: theme(colors.zinc.500);
+  color: theme(colors.ink.500);
   opacity: 1;
 }
 
 /* A heading has the focus after going to a new page. It can't be pressed, so no ring. */
 h1[tabindex="-1"] {
   outline: none;
+}
+
+:focus-visible {
+  outline: 3px solid theme(colors.ink.900);
+  outline-offset: 2px;
 }
 
 /* What gets the focus must not be behind the bar at the bottom (lib/navigation.tsx). */
@@ -48,6 +53,63 @@ h1[tabindex="-1"] {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Folders in a drawer (lib/folders.tsx). Each covers the end of the one behind it. */
+.folder {
+  display: block;
+  position: relative;
+  padding-top: 30px;
+  pointer-events: none;
+}
+.folder > * {
+  pointer-events: auto;
+}
+.folder-tab {
+  position: absolute;
+  top: 0;
+}
+.folder-front {
+  position: relative;
+  padding-top: 0.75rem;
+  padding-bottom: 50px;
+}
+.folders > li + li {
+  margin-top: -44px;
+}
+.folders > li:last-child .folder-front {
+  padding-bottom: 0.75rem;
+}
+/* The tabs go from left to right, so that none hides another. */
+.folders > li:nth-child(6n + 1) .folder-tab {
+  left: 16px;
+}
+.folders > li:nth-child(6n + 2) .folder-tab {
+  left: calc(16px + (100% - 88px) * 0.2);
+}
+.folders > li:nth-child(6n + 3) .folder-tab {
+  left: calc(16px + (100% - 88px) * 0.4);
+}
+.folders > li:nth-child(6n + 4) .folder-tab {
+  left: calc(16px + (100% - 88px) * 0.6);
+}
+.folders > li:nth-child(6n + 5) .folder-tab {
+  left: calc(16px + (100% - 88px) * 0.8);
+}
+.folders > li:nth-child(6n + 6) .folder-tab {
+  left: calc(16px + (100% - 88px));
+}
+.folder:focus-visible {
+  outline: none;
+}
+.folder:focus-visible > .folder-front {
+  outline: 3px solid theme(colors.ink.900);
+  outline-offset: -3px;
+}
+
+/* A card inside another one is white, so that it stands out. */
+.card .card {
+  background: theme(colors.white);
 }
 
 /* A long word, or one in large text, goes on in the next line instead of off the page. */

@@ -214,7 +214,7 @@ function Camera({
         muted
         autoPlay
         aria-label={t("en", "join.picture")}
-        className="aspect-square w-full max-w-sm rounded-md bg-zinc-900 object-cover"
+        className="aspect-square w-full max-w-sm rounded-md bg-ink-900 object-cover"
       />
       <button type="button" data-focus onClick={() => onStop(null)} className={SECOND_BUTTON}>
         {t("en", "join.closeCamera")}

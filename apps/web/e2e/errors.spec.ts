@@ -69,7 +69,7 @@ test.describe("a page that the server can't make", () => {
 const EMPTY = /none yet|\bno \w+ yet|no alerts|\(0\b|nothing/i;
 
 const PAGES = [
-  ["/home", "medications", "We couldn't load your data.", "Current medications (1)"],
+  ["/home", "medications", "We couldn't load your data.", "1 now"],
   ["/records/conditions", "conditions", "We couldn't load your records.", "Asthma"],
   [
     "/records/documents",
@@ -79,7 +79,7 @@ const PAGES = [
   ],
   ["/audit", "audit", "We couldn't load your activity.", "A medication was added."],
   ["/me/sessions", "auth/sessions", "We couldn't load your devices.", "This device"],
-  ["/home", "users/me", "We couldn't load your account", "Current medications (1)"],
+  ["/home", "users/me", "We couldn't load your account", "1 now"],
 ] as const;
 
 test.describe("a page whose data can't be loaded", () => {

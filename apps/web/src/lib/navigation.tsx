@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { FamilyNewsProvider, useFamilyNews } from "@/lib/family-news";
+import { Icon } from "@/lib/folders";
 import { NewTexts } from "@/lib/new-texts";
 import { NewsOfForms } from "@/lib/saving";
 import { SensitiveNotice } from "@/lib/sensitive-notice";
@@ -99,7 +100,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       <SkipLink />
       <nav
         aria-label={t("en", "nav.main")}
-        className="sticky bottom-0 z-10 order-last border-t border-zinc-300 bg-white md:order-first md:top-0 md:h-dvh md:w-48 md:max-w-[35%] md:shrink-0 md:overflow-y-auto md:border-r md:border-t-0 [@media(max-height:26rem)_and_(max-width:767px)]:static"
+        className="sticky bottom-0 z-10 order-last border-t border-ink-200 bg-white md:order-first md:top-0 md:h-dvh md:w-56 md:max-w-[35%] md:shrink-0 md:overflow-y-auto md:border-r md:border-t-0 [@media(max-height:26rem)_and_(max-width:767px)]:static"
       >
         <div className="flex flex-wrap md:flex-col md:gap-1 md:p-3">
           {PLACES.filter((place) => familyEnabled || !place.onlyWithFamily).map((place) => (
@@ -128,7 +129,7 @@ function SkipLink() {
         e.preventDefault();
         findHeading()?.focus();
       }}
-      className="absolute -top-[200vh] left-2 z-20 inline-flex min-h-11 items-center rounded-md border border-zinc-300 bg-white px-4 py-2 text-sm underline focus:top-2"
+      className="absolute -top-[200vh] left-2 z-20 inline-flex min-h-11 items-center rounded-md border border-ink-300 bg-white px-4 py-2 text-sm underline focus:top-2"
     >
       {t("en", "nav.skip")}
     </a>
@@ -144,26 +145,22 @@ function PlaceLink({ place, pathname }: { place: Place; pathname: string }) {
       href={href}
       // "page" only for the page that the link leads to, and "true" for one inside it.
       aria-current={pathname === href ? "page" : isHere ? "true" : undefined}
-      className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-[6px] text-xs md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-md md:px-3 md:py-2 md:text-sm ${
-        isHere ? "bg-zinc-100 font-semibold text-zinc-900" : "text-zinc-700 hover:bg-zinc-50"
+      className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-[6px] text-xs md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-md md:px-2 md:py-2 md:text-base ${
+        isHere ? "font-bold text-ink-900" : "text-ink-700 hover:text-ink-900"
       }`}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={isHere ? 2.25 : 1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-[24px] w-[24px] shrink-0"
+      <span
+        className={`flex h-[32px] w-[52px] shrink-0 items-center justify-center rounded-lg ${
+          // To add something is what people come for, so it always stands out.
+          href === "/add" ? "bg-ink-900 text-white" : isHere ? "bg-ink-200" : ""
+        }`}
       >
-        <path d={icon} />
-      </svg>
+        <Icon lines={icon} />
+      </span>
       <span className="flex flex-col items-center md:items-start">
         {t("en", name)}
         {onlyWithFamily && unseen > 0 ? (
-          <span className="font-normal text-zinc-600">{t("en", "nav.new", { count: unseen })}</span>
+          <span className="font-normal text-ink-600">{t("en", "nav.new", { count: unseen })}</span>
         ) : null}
       </span>
     </Link>

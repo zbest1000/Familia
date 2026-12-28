@@ -45,7 +45,7 @@ export function marksOf(
 
 export function Marks({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   const marks = marksOf(kind, record);
-  return marks.length > 0 ? <span className="text-zinc-600">{marks.join(" · ")}</span> : null;
+  return marks.length > 0 ? <span className="text-ink-600">{marks.join(" · ")}</span> : null;
 }
 
 /** What each page of a kind leads back to. */

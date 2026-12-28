@@ -87,7 +87,7 @@ test("signing up goes on with the seven screens, and all of them are saved", asy
   await expect(page.getByText("You've answered all 7 parts.")).toBeVisible();
   await page.getByRole("link", { name: "Go to Home" }).click();
   await expect(heading(page, "Hello, Ada")).toBeVisible();
-  await expect(page.getByText("Current medications (1)")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Medications 1 now" })).toBeVisible();
   await expect(page.getByText("Finish setting up")).toHaveCount(0);
 
   const saved = await inDatabase(email);

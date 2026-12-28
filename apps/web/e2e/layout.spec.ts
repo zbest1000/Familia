@@ -104,11 +104,11 @@ test("by keyboard, the focus goes to the heading of the new page", async ({ page
     await expect(title(page, heading)).toBeFocused();
   }
   // Still there after the page has loaded its records.
-  await expect(page.getByRole("link", { name: "Current medications (1)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Medications 1 now" })).toBeVisible();
   await expect(title(page, "Hello, Ada")).toBeFocused();
 
   // The same for a link in the page, and for the Back button.
-  await page.getByRole("link", { name: "Current medications (1)" }).focus();
+  await page.getByRole("link", { name: "Medications 1 now" }).focus();
   await page.keyboard.press("Enter");
   await expect(title(page, "Medications")).toBeFocused();
   await expect(page.getByText("Levothyroxine")).toBeVisible();
@@ -158,11 +158,11 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
   await goTo(page, "Home", "Hello, Ada");
   await expect(main.getByRole("heading", { name: "My health" })).toBeVisible();
   for (const [name, path] of [
-    ["Current conditions (2)", "/records/conditions"],
-    ["Current medications (1)", "/records/medications"],
-    ["Current allergies (0)", "/records/allergies"],
-    ["Vaccines (0)", "/records/vaccines"],
-    ["Visits (0)", "/records/visits"],
+    ["Conditions 2 now", "/records/conditions"],
+    ["Medications 1 now", "/records/medications"],
+    ["Allergies Nothing yet", "/records/allergies"],
+    ["Vaccines Nothing yet", "/records/vaccines"],
+    ["Visits Nothing yet", "/records/visits"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
@@ -372,7 +372,7 @@ test.describe("an account that is closed", () => {
   test("closes at the next page, also one that asks the API for nothing", async ({ page }) => {
     const email = "closes-later@example.com";
     await signUp(page, email);
-    await expect(page.getByRole("link", { name: /^Current medications/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Medications/ })).toBeVisible();
     // On another device, so that this browser hears nothing.
     const headers = await fromPage(page);
     const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
@@ -392,7 +392,7 @@ test("a page asks who is signed in each time, not only the first", async ({ page
   await page.addInitScript(() => Reflect.deleteProperty(window, "BroadcastChannel"));
   const [ada, bob] = ["asks-ada@example.com", "asks-bob@example.com"];
   await signUp(page, ada);
-  await expect(page.getByRole("link", { name: /^Current medications/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Medications/ })).toBeVisible();
   const other = await context.newPage();
   await signUp(other, bob, "Bob");
   await signIn(other, bob);

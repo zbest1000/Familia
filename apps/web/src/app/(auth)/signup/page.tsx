@@ -151,7 +151,7 @@ function SignUpForm() {
               value={code}
               onChange={(e) => setCode(e.target.value)}
               aria-describedby={challenge.email ? undefined : "code-hint"}
-              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-widest"
+              className="w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-center text-lg tracking-widest"
             />
             {challenge.email ? null : (
               <Text id="code-hint" emphasis="secondary" className="text-sm">

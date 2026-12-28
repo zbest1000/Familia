@@ -100,7 +100,7 @@ export function InviteWithLink({
               readOnly
               value={link.url}
               onFocus={(e) => e.target.select()}
-              className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+              className="min-h-11 w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-sm"
             />
           </div>
           <div className="flex flex-wrap gap-3">

@@ -17,7 +17,7 @@ const MONTHS = Array.from({ length: 12 }, (_, month) => ({
   ),
 }));
 
-const BOX = "min-h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm";
+const BOX = "min-h-11 w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-sm";
 
 type Column = (part: DatePart, name: CopyKey, field: ReactNode) => ReactNode;
 type Box = (part: DatePart) => {
@@ -67,7 +67,7 @@ export function PartialDate({
   });
   const column: Column = (part, name, field) => (
     <div className="flex min-w-[5.5rem] flex-1 flex-col gap-1">
-      <label htmlFor={`${id}-${part}`} className="text-xs text-zinc-600">
+      <label htmlFor={`${id}-${part}`} className="text-xs text-ink-600">
         {t("en", name)}
       </label>
       {field}

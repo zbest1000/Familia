@@ -82,7 +82,7 @@ export default function UndoSecondStepPage() {
             data-focus
             disabled={busy}
             onClick={() => void onUndo()}
-            className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="mt-2 rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             {t("en", "undo.button")}
           </button>

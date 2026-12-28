@@ -11,8 +11,7 @@ import type { ChangeEvent, InputHTMLAttributes, ReactNode } from "react";
 /** Why a form was not sent. One at a time, below the field that it is about. */
 export type FieldProblem = { id: string; message: string };
 
-const BOX =
-  "min-h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
+const BOX = "min-h-11 w-full min-w-0 rounded-md border border-ink-400 bg-white px-3 py-2 text-base";
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "value" | "onChange"> & {
   id: string;

@@ -54,9 +54,8 @@ function unsureText(unsure: Unsure): CopyKey {
 
 const FEW_CODES = 3;
 const PRIMARY =
-  "min-h-11 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
-const SECONDARY =
-  "min-h-11 rounded-md border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50";
+  "min-h-11 rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const SECONDARY = "min-h-11 rounded-md border border-ink-300 px-4 py-2 text-sm disabled:opacity-50";
 
 export default function SecurityPage() {
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
@@ -366,7 +365,7 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            className="w-full max-w-xs rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-widest"
+            className="w-full max-w-xs rounded-md border border-ink-300 bg-white px-3 py-2 text-center text-lg tracking-widest"
           />
         </div>
         {saved ? null : (
@@ -552,7 +551,7 @@ function TurnedOn({
 
       <div ref={area} className="w-full">
         {asking ? (
-          <div className="border-t border-zinc-200 pt-3">
+          <div className="border-t border-ink-200 pt-3">
             <Text data-focus tabIndex={-1} className="text-sm outline-none">
               {t("en", "secondStep.turnOffConfirm")}
             </Text>

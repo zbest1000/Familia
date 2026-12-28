@@ -2,7 +2,7 @@
 
 import { isCurrent, type VisitTimePrecision } from "@familia/domain";
 
-import { isVisitOver, type VisitTime } from "@/lib/records/dates";
+import { isVisitOver, knownOf, type VisitTime } from "@/lib/records/dates";
 
 import type { CopyKey } from "@familia/copy";
 import type { Listed } from "@familia/sdk";
@@ -97,3 +97,13 @@ export const label = (
     | "sensitive"
     | "all",
 ): CopyKey => `${kind}.${name}`;
+
+/** The first of the visits that are coming, or on now, with the time that is known of it. */
+export function nextVisit(visits: SavedRecord[]) {
+  const coming = visits.flatMap((record) => {
+    const start = visitTimeOf(record, "startTime");
+    return start && partOf("visits", record) === "current" ? [{ record, start }] : [];
+  });
+  // One that says only the year or the month can be before or after the others.
+  return coming.sort((a, b) => knownOf(a.start).localeCompare(knownOf(b.start)))[0] ?? null;
+}

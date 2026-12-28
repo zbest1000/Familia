@@ -13,6 +13,7 @@ import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, goToProblem, Labelled } from "@/lib/field";
 import { FocusedTitle } from "@/lib/focused-title";
+import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
 import { CALLS } from "@/lib/records/calls";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
@@ -196,7 +197,9 @@ function Frame({
 }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
-      <Heading level={1}>{t("en", label(kind, title))}</Heading>
+      <FolderHead kind={kind}>
+        <Heading level={1}>{t("en", label(kind, title))}</Heading>
+      </FolderHead>
       {children}
       <Link href={listPage(kind)} className="mt-4 inline-flex min-h-11 items-center underline">
         {allOf(kind)}
@@ -479,7 +482,7 @@ function RecordForm({
   const { on, suggested } = switchOf(form, saved);
   return (
     <div ref={area}>
-      <Text emphasis="secondary" className="mt-2">
+      <Text emphasis="secondary" className="mt-4">
         {/* eslint-disable-next-line security/detect-object-injection -- one of five names */}
         {t("en", NEEDED[kind])}
       </Text>
@@ -588,7 +591,7 @@ function Clash({
   const { locale } = useDates();
   const value = inWords(field, record, locale);
   return (
-    <div role="group" aria-labelledby={id} className="mt-2 border-l-4 border-zinc-900 pl-3">
+    <div role="group" aria-labelledby={id} className="mt-2 border-l-4 border-ink-900 pl-3">
       <Text id={id} className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
         {value === null ? t("en", "form.clash.nothing") : t("en", "form.clash.there", { value })}
       </Text>

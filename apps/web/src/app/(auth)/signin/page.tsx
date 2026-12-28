@@ -149,12 +149,12 @@ function SignInForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-sm"
             />
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              className="mt-2 rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-ink-800"
             >
               {busy ? "Sending…" : "Send code"}
             </button>
@@ -181,12 +181,12 @@ function SignInForm() {
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-lg tracking-wide dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-full min-w-0 rounded-md border border-ink-300 bg-white px-3 py-2 text-center text-lg tracking-wide"
             />
             <button
               type="submit"
               disabled={busy || !codeComplete}
-              className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              className="mt-2 rounded-md bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-ink-800"
             >
               {busy ? "Verifying…" : "Verify and sign in"}
             </button>
