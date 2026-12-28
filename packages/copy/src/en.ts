@@ -15,6 +15,7 @@ import { labResults } from "./features/lab-results.js";
 import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
 import { pregnancy } from "./features/pregnancy.js";
+import { reminders } from "./features/reminders.js";
 import { timeline } from "./features/timeline.js";
 
 export const en = {
@@ -2044,4 +2045,5 @@ export const en = {
   ...familyTreeTexts,
   ...timeline,
   ...connect,
+  ...reminders,
 } as const;
