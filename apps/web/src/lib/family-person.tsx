@@ -241,7 +241,7 @@ type Blood = "" | "yes" | "no";
 type Answer = { type: RelationshipAnswer | null; biologicalLink: boolean | null };
 
 /** What someone is to this person. All of it is optional, and can be taken back. */
-function Related({
+export function Related({
   userId,
   name,
   answers,

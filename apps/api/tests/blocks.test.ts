@@ -221,6 +221,7 @@ const ROUTES: Record<string, Call> = {
   "GET /families": call("get", "/families"),
   "GET /families/:id/people": call("get", "/families/:family/people"),
   "GET /families/people/:userId": call("get", "/families/people/:them"),
+  "GET /families/:id/tree": call("get", "/families/:family/tree"),
   "GET /family/relationships": call("get", "/family/relationships"),
   "GET /family/alerts": call("get", "/family/alerts"),
   "GET /family/alerts/inbox": call("get", "/family/alerts/inbox"),
@@ -376,6 +377,7 @@ describe("after Ben blocks Dia", () => {
       expect.arrayContaining([
         "GET /families/:id/people",
         "GET /families/people/:userId",
+        "GET /families/:id/tree",
         "GET /family/relationships",
         "GET /family/grants",
         "PUT /families/people/:userId/relationship",

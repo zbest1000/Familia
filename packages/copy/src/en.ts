@@ -13,6 +13,7 @@ import { labResults } from "./features/lab-results.js";
 import { checkups } from "./features/checkups.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { emergency } from "./features/emergency.js";
+import { familyTreeTexts } from "./features/family-tree.js";
 
 export const en = {
   // Generic
@@ -2040,4 +2041,5 @@ export const en = {
 
   ...pregnancy,
   ...emergency,
+  ...familyTreeTexts,
 } as const;

@@ -239,6 +239,14 @@ export type FamilyAnswers = {
   muted: boolean;
 };
 
+/** Someone in one of this person's families, in the tree that this person sees. */
+export type TreePerson = Pick<FamilyPerson, "userId" | "firstName" | "lastName"> &
+  Pick<FamilyAnswers, "theirs" | "suggested"> & {
+    age: number;
+    /** What they are to this person, as this person said it. */
+    mine: RelationshipAnswer | null;
+  };
+
 export type BlockedPerson = {
   userId: string;
   /** As this person saw it when they blocked them, or null if they could not see it. */
@@ -1025,6 +1033,11 @@ export class FamiliaClient {
   /** 404, as for all of these, for someone who is in none of this person's families. */
   async familyAnswers(userId: string): Promise<FamilyAnswers> {
     return this.http.get(`families/people/${userId}`).json();
+  }
+
+  /** The others in this family, with how they are related to this person and to nobody else. */
+  async familyTree(id: string): Promise<TreePerson[]> {
+    return this.http.get(`families/${id}/tree`).json();
   }
 
   /**

@@ -996,6 +996,7 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
     return (await owner.stagedExtraction.findUniqueOrThrow({ where })).documentId;
   },
   "GET /families/:id/people": async (u) => openFamily(await newUser(), u),
+  "GET /families/:id/tree": async (u) => openFamily(await newUser(), u),
   "DELETE /families/:id/me": async (u) => openFamily(await newUser(), u),
   "DELETE /families/:id": (u) => openFamily(u),
   "POST /families/:id/link": (u) => openFamily(u),

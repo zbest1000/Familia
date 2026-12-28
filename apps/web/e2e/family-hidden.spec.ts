@@ -33,6 +33,7 @@ const FAMILY_API = [
   ["POST", "/api/families/preview"],
   ["POST", "/api/families/requests"],
   ["GET", `/api/families/${ID}/people`],
+  ["GET", `/api/families/${ID}/tree`],
   ["PUT", `/api/families/people/${ID}/relationship`],
   ["GET", "/api/families/proposed"],
   ["POST", `/api/families/proposed/${ID}/agree`],
