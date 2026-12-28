@@ -27,6 +27,7 @@ import { useSaving } from "@/lib/saving";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 
 import { Chips } from "./chips";
+import { CHECK_IN_DRAFT } from "./drafts";
 import { AboutMovement, IfSomethingWorriesYou } from "./information";
 import { noonOf } from "./words";
 
@@ -146,10 +147,10 @@ function CheckInForm({
   onSaved,
 }: Exclude<Loaded, "none"> & { testers: boolean; onSaved: () => void }) {
   const { day: inWords } = useDates();
-  const [kept, keep, forget] = useDraft<Draft | null>("weeks-check-in", null);
+  const [kept, keep, forget] = useDraft<Draft | null>(CHECK_IN_DRAFT, null);
   // One of another pregnancy is of no use: that one was ended or deleted.
   const draft = kept?.pregnancyId === pregnancy.id ? kept : today;
-  const { busy, begin, end, isHere, tell } = useSaving("weeks-check-in");
+  const { busy, begin, end, isHere, tell } = useSaving(CHECK_IN_DRAFT);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { refocus } = useRefocus<HTMLElement>();

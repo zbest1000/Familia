@@ -18,6 +18,7 @@ import { whyNotSaved } from "@/lib/why-failed";
 
 import { CheckIns } from "./check-ins";
 import { DateForm } from "./date-form";
+import { useForgetUnsaved } from "./drafts";
 import { CommonlyOffered, IfSomethingWorriesYou, WarningSigns } from "./information";
 import { noonOf, progressInWords } from "./words";
 
@@ -77,7 +78,12 @@ export function PregnancyPage({ testers }: { testers: boolean }) {
           {ended.map((one) => (
             <Ended key={one.id} pregnancy={one} canGoOn={!current} onChange={onChange} />
           ))}
-          {testers && !current && ended.length > 0 ? <WarningSigns isOver /> : null}
+          {testers && !current && ended[0] ? (
+            <WarningSigns
+              closed
+              isOver={ended[0].endReason === "birth" || ended[0].endReason === "loss"}
+            />
+          ) : null}
           {current ? null : (
             <>
               <Card>
@@ -177,8 +183,8 @@ function Current({
               }}
             />
           ) : null}
-          <End id={id} onChange={onChange} />
-          <DeleteAll id={id} onChange={onChange} />
+          <End pregnancy={pregnancy} onChange={onChange} />
+          <DeleteAll pregnancy={pregnancy} onChange={onChange} />
         </Card>
       </section>
     </>
@@ -239,7 +245,8 @@ function HomeSwitch({ pregnancy }: { pregnancy: Pregnancy }) {
 
 const REASONS = [...PregnancyEndReason.options, null];
 
-function End({ id, onChange }: { id: string; onChange: Change }) {
+function End({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: Change }) {
+  const forgetUnsaved = useForgetUnsaved(pregnancy);
   const [reason, setReason] = useState<PregnancyEndReason | null>(null);
   return (
     <AskFirst
@@ -249,7 +256,8 @@ function End({ id, onChange }: { id: string; onChange: Change }) {
       no={t("en", "pregnancy.end.no")}
       failed={t("en", "pregnancy.end.failed")}
       onYes={async () => {
-        await api.updatePregnancy(id, { end: { reason } });
+        await api.updatePregnancy(pregnancy.id, { end: { reason } });
+        forgetUnsaved();
         await onChange(t("en", "pregnancy.end.done"));
       }}
     >
@@ -273,7 +281,8 @@ function End({ id, onChange }: { id: string; onChange: Change }) {
   );
 }
 
-function DeleteAll({ id, onChange }: { id: string; onChange: Change }) {
+function DeleteAll({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: Change }) {
+  const forgetUnsaved = useForgetUnsaved(pregnancy);
   return (
     <AskFirst
       open={t("en", "pregnancy.delete.open")}
@@ -282,7 +291,8 @@ function DeleteAll({ id, onChange }: { id: string; onChange: Change }) {
       no={t("en", "pregnancy.checkIns.keep")}
       failed={t("en", "pregnancy.deleteFailed")}
       onYes={async () => {
-        await api.deletePregnancy(id);
+        await api.deletePregnancy(pregnancy.id);
+        forgetUnsaved();
         await onChange(t("en", "pregnancy.delete.done"));
       }}
     >
@@ -293,7 +303,7 @@ function DeleteAll({ id, onChange }: { id: string; onChange: Change }) {
 
 /** Only the day it ended. The rest is there for whoever opens it. */
 function Ended({
-  pregnancy: { id, endedAt, endReason },
+  pregnancy,
   canGoOn,
   onChange,
 }: {
@@ -301,6 +311,7 @@ function Ended({
   canGoOn: boolean;
   onChange: Change;
 }) {
+  const { id, endedAt, endReason } = pregnancy;
   const { day } = useDates();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -321,7 +332,7 @@ function Ended({
         {t("en", "pregnancy.ended", { date: day(endedAt ?? "") })}
       </Heading>
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary className="flex min-h-11 cursor-pointer items-center underline">
+        <summary className="min-h-11 cursor-pointer py-3 underline">
           {t("en", "pregnancy.ended.open")}
         </summary>
         {open ? (
@@ -344,7 +355,7 @@ function Ended({
                 {error}
               </Text>
             ) : null}
-            <DeleteAll id={id} onChange={onChange} />
+            <DeleteAll pregnancy={pregnancy} onChange={onChange} />
           </div>
         ) : null}
       </details>

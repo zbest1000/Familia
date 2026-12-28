@@ -51,6 +51,10 @@ test("from Me: the week, the trimester and the due date as an estimate", async (
   await date.fill(daysAgo(-3));
   await button(page, "Start").click();
   await expect(page.getByText(en["pregnancy.date.period_in_future"])).toBeVisible();
+  // The last day there is.
+  await date.fill("9999-12-31");
+  await button(page, "Start").click();
+  await expect(page.getByText(en["pregnancy.date.period_in_future"])).toBeVisible();
 
   await date.fill(daysAgo(87));
   await expect(page.getByText(/^Estimated due date: /)).toBeVisible();
@@ -226,6 +230,90 @@ test("ending it is quiet, can be taken back, and all of it can be deleted", asyn
   await expect(main).not.toContainText(NOTE);
   await expect(main).not.toContainText("Ended on");
 });
+
+test("who stops, or doesn't say why, still finds every warning sign", async ({ page }) => {
+  await signUp(page, "weeks-stopped@example.com");
+  await start(page, 150);
+  const main = page.getByRole("main");
+  for (const reason of ["pregnancy.end.stopped", "pregnancy.end.none"] as const) {
+    await settled(page);
+    await button(page, en["pregnancy.end.open"]).click();
+    await settled(page);
+    await page.getByLabel(en[reason]).check();
+    await button(page, en["pregnancy.end.yes"]).click();
+    await expect(page.getByText(en["pregnancy.end.done"])).toBeFocused();
+    // Closed, and it can be seen that it opens.
+    const movement = main.getByText(en["pregnancy.sign.movement"]);
+    await expect(movement).toBeHidden();
+    const closed = main.locator("summary");
+    await expect(closed).toHaveCount(2);
+    for (const summary of await closed.all()) {
+      await expect(summary).toHaveCSS("display", "list-item");
+      await expect(summary).toHaveCSS("text-decoration-line", "underline");
+    }
+    await page.getByText(en["pregnancy.signs.title"]).click();
+    await expect(movement).toBeVisible();
+    await expect(main.getByText(en["pregnancy.sign.bleeding"], { exact: true })).toBeVisible();
+    await main.getByText(en["pregnancy.ended.open"]).click();
+    await button(page, en["pregnancy.ended.goOn"]).click();
+    await expect(heading(page, en["pregnancy.now"])).toBeVisible();
+  }
+});
+
+test("ending or deleting it forgets what was typed and not saved", async ({ page }) => {
+  await signUp(page, "weeks-unsaved@example.com");
+  await start(page, 150);
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  const note = page.getByLabel(en["pregnancy.checkIn.note"]);
+  const toCheckIn = () => page.getByRole("link", { name: en["pregnancy.checkIn.open"] }).click();
+  const typeAndLeave = async () => {
+    await toCheckIn();
+    await expect(note).toHaveValue("");
+    await note.fill(NOTE);
+    await page.goBack();
+    await expect(heading(page, en["pregnancy.now"])).toBeVisible();
+    // The other form about it.
+    await button(page, en["pregnancy.date.change"]).click();
+    await page.locator("#weeks-date").fill(daysAgo(140));
+    await settled(page);
+  };
+
+  await typeAndLeave();
+  await button(page, en["pregnancy.end.open"]).click();
+  await settled(page);
+  await button(page, en["pregnancy.end.yes"]).click();
+  await expect(page.getByText(en["pregnancy.end.done"])).toBeFocused();
+  await page.reload();
+  await page.getByText(en["pregnancy.ended.open"]).click();
+  await button(page, en["pregnancy.ended.goOn"]).click();
+  await expect(heading(page, en["pregnancy.now"])).toBeVisible();
+
+  await typeAndLeave();
+  await button(page, en["pregnancy.delete.open"]).click();
+  await settled(page);
+  await button(page, en["pregnancy.delete.yes"]).click();
+  await expect(page.getByText(en["pregnancy.delete.done"])).toBeFocused();
+  await page.reload();
+  await expect(heading(page, en["pregnancy.start.title"])).toBeVisible();
+  expect(asked).toEqual([]);
+});
+
+for (const [week, name] of [
+  [27, "Tdap"],
+  [28, "Glucose test"],
+] as const) {
+  test(`in week ${week}, what is around now in another trimester is in sight`, async ({ page }) => {
+    await signUp(page, `weeks-now-${week}@example.com`);
+    await start(page, week * 7);
+    const item = page.getByRole("main").getByRole("listitem").filter({ hasText: name });
+    await expect(item.getByText("Around now")).toBeVisible();
+    await expect(page.getByText(en["pregnancy.offered.bloodTests"])).toBeHidden();
+  });
+}
 
 test("the medical lists have their sources, and are only in the test version", async ({ page }) => {
   await signUp(page, "weeks-testers@example.com");

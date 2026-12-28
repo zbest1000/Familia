@@ -39,10 +39,20 @@ export function AboutMovement() {
   );
 }
 
-const SUMMARY = "flex min-h-11 cursor-pointer items-center text-xl font-medium";
+/** Not flex: that takes away the triangle that shows whether it is open. */
+const SUMMARY = "min-h-11 cursor-pointer py-3 text-xl font-medium underline";
 
-/** `isOver`: once the pregnancy ended, without the signs that are about the baby. */
-export function WarningSigns({ isOver = false }: { isOver?: boolean }) {
+/**
+ * `closed`: once nothing is followed any more. `isOver`: without the signs of a pregnancy that
+ * goes on. Only if the person said that it ended: who just stops here may still be pregnant.
+ */
+export function WarningSigns({
+  closed = false,
+  isOver = false,
+}: {
+  closed?: boolean;
+  isOver?: boolean;
+}) {
   const signs = PREGNANCY_WARNING_SIGNS.filter(({ when }) => !isOver || when !== "during");
   const list = (
     <Unreviewed source="pregnancy.source.signs">
@@ -59,7 +69,7 @@ export function WarningSigns({ isOver = false }: { isOver?: boolean }) {
       </Text>
     </Unreviewed>
   );
-  if (!isOver) {
+  if (!closed) {
     return (
       <Card>
         <Heading level={2}>{t("en", "pregnancy.signs.title")}</Heading>
@@ -93,6 +103,16 @@ function when({ fromWeek, toWeek }: Item): string {
     : t("en", "pregnancy.offered.weeks", { from: fromWeek, to: toWeek });
 }
 
+/** Whether a part is open from the start: the one they are in, and one with something for now. */
+function isForNow(trimester: Trimester | null, progress: PregnancyProgress | null): boolean {
+  if (trimester === null) return true;
+  if (!progress) return false;
+  return (
+    trimester === progress.trimester ||
+    COMMONLY_OFFERED.some((item) => item.trimester === trimester && isAround(item, progress.weeks))
+  );
+}
+
 /** What is commonly offered in each part of pregnancy, each with its source. */
 export function CommonlyOffered({ progress }: { progress: PregnancyProgress | null }) {
   return (
@@ -103,7 +123,7 @@ export function CommonlyOffered({ progress }: { progress: PregnancyProgress | nu
         {PARTS.map(({ trimester, title }) => (
           <details
             key={title}
-            open={trimester === null || trimester === progress?.trimester}
+            open={isForNow(trimester, progress)}
             className="mt-3 border-t border-ink-200 pt-2"
           >
             <summary className={SUMMARY}>{t("en", title)}</summary>

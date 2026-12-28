@@ -11,6 +11,7 @@ import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findHalfFilled, goToProblem } from "@/lib/field";
 import { whyNotSaved } from "@/lib/why-failed";
 
+import { dateDraft } from "./drafts";
 import { noonOf } from "./words";
 
 import type { PregnancyDates } from "@familia/sdk";
@@ -32,7 +33,7 @@ export function DateForm({
   onSave: (dates: PregnancyDates) => Promise<void>;
 }) {
   const { day } = useDates();
-  const [dates, setDates, forget] = useDraft(`${DATE}-${before.date}`, before);
+  const [dates, setDates, forget] = useDraft(dateDraft(before.date), before);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
