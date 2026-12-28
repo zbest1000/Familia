@@ -29,6 +29,12 @@ export default function RecordsPage() {
               note: t("en", "records.documents.about"),
               href: "/records/documents",
             },
+            {
+              kind: "insurance",
+              name: "insurance.title",
+              note: t("en", "insurance.about"),
+              href: "/records/insurance",
+            },
           ]}
         />
       </div>

@@ -30,6 +30,7 @@ const NO_KIND = "generic_medical";
 export const ALWAYS_SENSITIVE = "mental_health";
 
 const STATES: Record<string, CopyKey> = {
+  uploaded: "insurance.photo.notRead",
   review_pending: "vault.state.read",
   review_accepted: "vault.state.accepted",
   review_rejected: "vault.state.rejected",

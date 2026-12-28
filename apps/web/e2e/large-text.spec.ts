@@ -7,6 +7,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { CARD_PHOTO } from "./card";
 import { ask, makeFamily } from "./families";
 import { APP, PAGES } from "./pages";
 import {
@@ -102,6 +103,8 @@ const FORMS = {
   "lib/fresh-auth.tsx": 2,
   "lib/health/relatives.tsx": 1,
   "lib/health/screen-form.tsx": 1,
+  "lib/insurance/photo.tsx": 1,
+  "lib/insurance/plan-form.tsx": 1,
   "lib/join-family.tsx": 1,
   "lib/records/record-form.tsx": 1,
   "lib/records/record-page.tsx": 1,
@@ -247,6 +250,28 @@ for (const width of [375, 320]) {
       await expect(button("Keep it")).toBeVisible();
       await check(`${kind}: removing it`);
     }
+    await page.goto("/records/insurance/new");
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("an insurance plan, with something missing");
+    await page.getByLabel("Kind of plan").selectOption("Medical");
+    await page.getByLabel("Insurer").fill("Krankenversicherungsgesellschaft".repeat(3));
+    await page.getByLabel("Member ID").fill("XYZ123456789".repeat(5));
+    await page.getByLabel("Photo of the front").setInputFiles(CARD_PHOTO);
+    await button("Save").click();
+    await button("Front of the card").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await check("a photo of an insurance card");
+    await button("Close").click();
+    await check("an insurance card");
+    await settled(page);
+    await button("Remove").click();
+    await expect(button("Keep it")).toBeVisible();
+    await check("an insurance card: removing it");
+    await page.goto("/records/insurance");
+    await button(/^Show the member ID/).click();
+    await expect(button(/^Hide the member ID/)).toBeVisible();
+    await check("the insurance plans");
     // The health questions, with what they open and what can go wrong.
     await page.goto("/setup/health/1");
     await settled(page);
