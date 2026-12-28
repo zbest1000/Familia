@@ -18,3 +18,4 @@ export * from "./layers.js";
 export * from "./document.js";
 export * from "./audit.js";
 export * from "./activity.js";
+export * from "./care-team.js";

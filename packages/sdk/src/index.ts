@@ -8,6 +8,8 @@ import type {
   AccountConsent,
   Allergy,
   AnswerKey,
+  CareTeamFields,
+  CareTeamMember,
   CheckIn,
   Condition,
   CountryCode,
@@ -1094,6 +1096,33 @@ export class FamiliaClient {
     return this.http.get(`wearables/summary?days=${daysBack}`).json();
   }
 
+  // ---- Care team ----
+  /** Whom they go to first, and then the others by name. */
+  async listCareTeam(): Promise<CareTeamMember[]> {
+    return this.http.get("health/care-team").json();
+  }
+
+  async getCareTeamMember(id: string): Promise<CareTeamMember> {
+    return this.http.get(`health/care-team/${id}`).json();
+  }
+
+  /** The API needs a name. One that is saved as the primary one takes that from another. */
+  async addCareTeamMember(input: NewRecord<CareTeamFields>): Promise<CareTeamMember> {
+    return this.http.post("health/care-team", { json: input }).json();
+  }
+
+  async updateCareTeamMember(
+    id: string,
+    input: RecordChange<CareTeamFields>,
+  ): Promise<CareTeamMember> {
+    return this.http.patch(`health/care-team/${id}`, { json: input }).json();
+  }
+
+  /** For good. Visits and medicines keep the name. */
+  async deleteCareTeamMember(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/care-team/${id}`, FOR_GOOD).json();
+  }
+
   // ---- Audit ----
   async listAudit(opts?: {
     limit?: number;
@@ -1358,6 +1387,11 @@ export async function changedSince(err: unknown): Promise<unknown> {
   if (!hasStatus(err, 409)) return null;
   const body = await errorBody(err.response);
   return body?.error === "changed_since" ? (body.current ?? null) : null;
+}
+
+/** True if someone can't be added to the care team, because it has as many as it can have. */
+export async function isCareTeamFull(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorCode(err.response)) === "too_many_entries";
 }
 
 /**
