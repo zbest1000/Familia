@@ -93,6 +93,7 @@ export function sampleBundle(region: Region): Bundle {
         }),
       ),
     ],
+    measurements: fx.MEASUREMENTS.map(withId),
     checkIns: vary(fx.checkIn, { cadence: [...CheckIn.shape.cadence.unwrap().options, null] }),
     healthProfile: {
       profileId: fx.PATIENT_ID,

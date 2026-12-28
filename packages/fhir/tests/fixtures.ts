@@ -9,7 +9,9 @@ import type {
   FamilyHistoryEntry,
   HealthAnswers,
   Immunization,
+  Measurement,
   Medication,
+  Reading,
 } from "@familia/domain";
 
 // Synthetic people and records only.
@@ -221,3 +223,25 @@ export function recordOf<T extends { losses: unknown; subjectReference: unknown 
   const { losses: _losses, subjectReference: _subject, ...input } = imported;
   return input;
 }
+
+export const weightOfDay: Measurement = {
+  id: "10000000-0000-4000-8000-000000000009",
+  profileId: PATIENT_ID,
+  reading: { kind: "weight", typed: { value: 154.5, unit: "lb" } },
+  measuredOn: "2026-02-03",
+  notes: "First line\nSecond line",
+  source: "manual",
+  createdAt: owner.createdAt,
+  updatedAt: owner.updatedAt,
+};
+const READINGS: Reading[] = [
+  weightOfDay.reading,
+  { kind: "weight", typed: { value: 70.25, unit: "kg" } },
+  { kind: "blood_pressure", systolic: 121, diastolic: 79 },
+  { kind: "heart_rate", perMinute: 61 },
+];
+/** One of each kind and unit, with and without a note. */
+export const MEASUREMENTS: Measurement[] = READINGS.flatMap((reading) => [
+  { ...weightOfDay, reading },
+  { ...weightOfDay, reading, notes: null },
+]);

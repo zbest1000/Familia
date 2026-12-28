@@ -9,6 +9,7 @@ import {
   fromFhirFamilyHistory,
   fromFhirHealthAnswer,
   fromFhirImmunization,
+  fromFhirMeasurement,
   fromFhirMedication,
   fromFhirPatient,
   isNoKnownAllergy,
@@ -20,7 +21,7 @@ import { sampleBundle } from "./sample-bundles.js";
 import { expectValidR4 } from "./schema.js";
 
 import type { BundleInput, MappingLoss } from "../src/index.js";
-import type { AllergyIntolerance, QuestionnaireResponse } from "fhir/r4";
+import type { AllergyIntolerance, Observation, QuestionnaireResponse } from "fhir/r4";
 
 const input: BundleInput = {
   patientId: fx.PATIENT_ID,
@@ -32,6 +33,7 @@ const input: BundleInput = {
   immunizations: [fx.immunization],
   encounters: [fx.encounter],
   checkIns: [fx.checkIn],
+  measurements: [fx.weightOfDay],
   healthProfile: {
     profileId: fx.PATIENT_ID,
     answers: { smoking: { state: "answered", value: { status: "never" }, at: fx.ANSWERED_AT } },
@@ -62,13 +64,14 @@ describe("toBundle", () => {
       "Encounter",
       "QuestionnaireResponse",
       "Observation",
+      "Observation",
       "FamilyMemberHistory",
     ]);
   });
 
   it("has unique fullUrls, and references that resolve inside the bundle", () => {
     const urls = bundle.entry?.map((e) => e.fullUrl) ?? [];
-    expect(new Set(urls).size).toBe(9);
+    expect(new Set(urls).size).toBe(10);
     for (const entry of bundle.entry ?? []) {
       const contained = (entry.resource as { contained?: Array<{ id: string }> }).contained ?? [];
       const known = [...urls, ...contained.map((r) => `#${r.id}`)];
@@ -127,7 +130,11 @@ describe("the bundles for the HL7 validator", () => {
       MedicationStatement: fromFhirMedication,
       AllergyIntolerance: (r: AllergyIntolerance) =>
         isNoKnownAllergy(r) ? fromFhirHealthAnswer(r) : fromFhirAllergy(r),
-      Observation: fromFhirHealthAnswer,
+      // A weight can be either. A height and smoking are only ever answers.
+      Observation: (r: Observation) => {
+        const measured = fromFhirMeasurement(r);
+        return measured.reading ? measured : fromFhirHealthAnswer(r);
+      },
       QuestionnaireResponse: (r: QuestionnaireResponse) =>
         AnswerKey.safeParse(r.item?.[0]?.linkId).success
           ? fromFhirHealthAnswer(r)
