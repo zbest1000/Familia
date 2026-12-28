@@ -13,8 +13,11 @@ import type { Observation } from "fhir/r4";
 const example = (name: string) =>
   JSON.parse(readFileSync(new URL(`examples/${name}.json`, import.meta.url), "utf8"));
 const of = (reading: Reading): Measurement => ({ ...fx.weightOfDay, reading, notes: null });
-const PRESSURE = of({ kind: "blood_pressure", systolic: 121, diastolic: 79 });
-const RATE = of({ kind: "heart_rate", perMinute: 61 });
+const pressureOf = (systolic: number, diastolic: number) =>
+  ({ kind: "blood_pressure", systolic, diastolic }) as const;
+const rateOf = (perMinute: number) => ({ kind: "heart_rate", perMinute }) as const;
+const PRESSURE = of(pressureOf(121, 79));
+const RATE = of(rateOf(61));
 const reviewsOf = ({ losses }: ReturnType<typeof fromFhirMeasurement>) =>
   losses.filter((l) => l.kind === "needs_review").map((l) => l.path);
 
@@ -123,6 +126,59 @@ describe("from elsewhere", () => {
       expect(back).toMatchObject({ reading, measuredOn: day, notes: null });
       expect(reviewsOf(back)).toEqual([]);
     }
+  });
+
+  // R4 also says which arm it was, and calls the numbers "low" and "normal", which we don't keep.
+  // Its other codes for the upper number have the same words. No heart rate says it was at rest.
+  it.each([
+    ["us-core-Observation-blood-pressure", pressureOf(109, 44), "1999-07-02", []],
+    [
+      "r4-Observation-blood-pressure",
+      pressureOf(107, 60),
+      "2012-09-17",
+      [
+        ...["Observation.interpretation", "Observation.bodySite"],
+        ...["Observation.component[0].interpretation", "Observation.component[1].interpretation"],
+      ],
+    ],
+    [
+      "us-core-Observation-heart-rate",
+      rateOf(44),
+      "1999-07-02",
+      // Its text is "heart_rate".
+      ["Observation.code.text", "Observation.code"],
+    ],
+    ["r4-Observation-heart-rate", rateOf(44), "1999-07-02", ["Observation.code"]],
+    // The lower number was not measured, so there is nothing to have.
+    [
+      "r4-Observation-blood-pressure-dar",
+      null,
+      "2012-09-17",
+      ["Observation.status", "Observation"],
+    ],
+  ])("reads the published %s, and asks only what it has to", (name, reading, day, reviews) => {
+    const back = fromFhirMeasurement(example(name));
+    expect(back).toMatchObject({ reading, measuredOn: day, notes: null });
+    expect(reviewsOf(back)).toEqual(reviews);
+  });
+
+  it("asks about a second code of a number that has other words, or none", () => {
+    const [upper, lower] = toFhirMeasurement(PRESSURE, fx.ref).component ?? [];
+    const withCode = (coding: object) =>
+      reviewsOf(
+        changed(PRESSURE, {
+          component: [
+            { ...upper, code: { coding: [...(upper?.code.coding ?? []), coding] } },
+            lower,
+          ] as Observation["component"] & object,
+        }),
+      );
+    const snomed = { system: "http://snomed.info/sct", code: "271649006" };
+    expect(withCode({ ...snomed, display: "Systolic blood pressure" })).toEqual([]);
+    const asks = ["Observation.component[0].code.coding[1]"];
+    expect(withCode(snomed)).toEqual(asks);
+    expect(withCode({ ...snomed, display: "Diastolic blood pressure" })).toEqual(asks);
+    expect(withCode({ ...snomed, display: "Systolic blood pressure of the mother" })).toEqual(asks);
   });
 
   it("keeps the day of a time, as it was there", () => {

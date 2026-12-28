@@ -174,11 +174,16 @@ export function fromFhirMeasurement(source: Observation): ImportedMeasurement {
   const texts = { note: notes ? resource.note?.map(({ text }) => text) : undefined };
   const losses = findLosses(resource, rebuilt ?? {}, texts);
   if (kind && reading) {
+    const names = namesFor(kind, resource);
     reviewOthers(losses, resource, {
       fields: HARMLESS,
-      names: namesFor(kind, resource),
-      isFine: (path, value) =>
-        /^code\.coding\[\d+\]$/.test(path) && isSame(value as Coding, kindNames(kind)),
+      names,
+      isFine: (path, value) => {
+        // Of the whole, or of one of the two numbers.
+        const [, concept = ""] = /^((?:component\[\d+\]\.)?code)\.coding\[\d+\]$/.exec(path) ?? [];
+        // eslint-disable-next-line security/detect-object-injection -- a path that we matched
+        return isSame(value as Coding, names[concept] ?? []);
+      },
     });
     losses.push(...wrong.map((path) => ({ path, kind: "needs_review" as const })));
     // It can be after running, and we would call it a resting one.
