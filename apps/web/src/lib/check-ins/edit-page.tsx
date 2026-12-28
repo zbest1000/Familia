@@ -22,16 +22,15 @@ import {
   toSend,
 } from "@/lib/check-ins/answers";
 import { CheckInFields } from "@/lib/check-ins/fields";
-import { InShort } from "@/lib/check-ins/in-short";
 import { AllLink } from "@/lib/check-ins/one-page";
 import { useCheckIn } from "@/lib/check-ins/use-check-in";
+import { WhichOne } from "@/lib/check-ins/which-one";
 import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
 import { useRefocus } from "@/lib/refocus";
 import { useSaving } from "@/lib/saving";
-import { Settled } from "@/lib/settled";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 
 /** What they entered, and the `updatedAt` of the check-in that it corrects. */
@@ -199,38 +198,13 @@ function EditForm({ id, loaded }: { id: string; loaded: CheckIn | null }) {
             </Text>
           ) : null}
           {hasChanged ? (
-            <Settled className="rounded-2xl border border-ink-300 p-4">
-              <Text role="alert" data-focus tabIndex={-1} className="outline-none">
-                {t("en", "journal.edit.changed")}
-              </Text>
-              <p className="mt-3 [overflow-wrap:anywhere]">
-                <span className="block font-medium">{t("en", "journal.edit.changed.there")}</span>
-                <InShort saved={saved} />
-              </p>
-              {saved.freeText?.trim() ? (
-                <p className="mt-1 whitespace-pre-wrap text-ink-600 [overflow-wrap:anywhere]">
-                  {saved.freeText}
-                </p>
-              ) : null}
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void save(saved.updatedAt)}
-                  className={SECOND_BUTTON}
-                >
-                  {t("en", "journal.edit.changed.mine")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={onUseSaved}
-                  className={SECOND_BUTTON}
-                >
-                  {t("en", "journal.edit.changed.theirs")}
-                </button>
-              </div>
-            </Settled>
+            <WhichOne
+              question={t("en", "journal.edit.changed")}
+              saved={saved}
+              busy={busy}
+              onMine={() => void save(saved.updatedAt)}
+              onSaved={onUseSaved}
+            />
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               {saved ? (

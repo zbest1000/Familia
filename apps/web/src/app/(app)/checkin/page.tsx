@@ -1,15 +1,25 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { TEXT_LIMITS } from "@familia/domain";
+import { type CheckIn, TEXT_LIMITS } from "@familia/domain";
+import { changedSince, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { api } from "@/lib/api";
 import { MAIN_BUTTON, MAIN_LINK } from "@/lib/buttons";
-import { type Answers, EMPTY, isNothing, LIST } from "@/lib/check-ins/answers";
+import {
+  type Answers,
+  answersOf,
+  EMPTY,
+  isNothing,
+  LIST,
+  saysTheSame,
+  toSend,
+} from "@/lib/check-ins/answers";
 import { CheckInFields } from "@/lib/check-ins/fields";
+import { WhichOne } from "@/lib/check-ins/which-one";
 import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, findProblem, goToProblem } from "@/lib/field";
 import { useRefocus } from "@/lib/refocus";
@@ -22,10 +32,15 @@ export default function CheckInPage() {
   const [draft, setDraft, forget] = useDraft("check-in", EMPTY);
   const { physical, mental, energy, pain, symptoms, freeText } = draft;
   const { busy, begin, end, draftId, tried: tries, endDraft, isHere, tell } = useSaving("check-in");
+  /** The one that this form saved before, if they corrected it on its own page after that. */
+  const [corrected, setCorrected] = useState<CheckIn | null>(null);
   const set = (some: Partial<Answers>) => {
     const next = { ...draft, ...some };
     setDraft(next);
-    if (isNothing(next)) endDraft();
+    if (isNothing(next)) {
+      endDraft();
+      setCorrected(null);
+    }
   };
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,8 +51,13 @@ export default function CheckInPage() {
 
   const nothing = isNothing(draft);
 
-  async function onSubmit(e: FormEvent) {
+  function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!corrected) void save();
+  }
+
+  /** `over` is the saved one that they want to replace with what they entered. */
+  async function save(over?: CheckIn) {
     setTried(nothing);
     setError(null);
     const found = findProblem([
@@ -51,7 +71,7 @@ export default function CheckInPage() {
     setProblem(found);
     if (found) goToProblem(found);
     if (nothing || found) return;
-    const opener = document.activeElement;
+    let opener = document.activeElement;
     if (!begin()) return;
     let saved = false;
     const wasOnline = navigator.onLine;
@@ -64,14 +84,35 @@ export default function CheckInPage() {
       symptoms: [...symptoms].sort(),
       freeText: freeText.trim() || undefined,
     };
-    const id = draftId(answers);
-    try {
-      await api.submitCheckIn({ ...answers, draftId: id, draftTry: tries().length });
+    const onSaved = () => {
       saved = true;
       forget();
       if (isHere()) setDone(true);
       else tell({ text: t("en", "checkin.saved") });
+    };
+    const page = { href: "/checkin", name: t("en", "left.checkIn.page") } as const;
+    try {
+      if (over) {
+        await api.updateCheckIn(over.id, { ...toSend(draft), ifUpdatedAt: over.updatedAt });
+      } else {
+        const id = draftId(answers);
+        await api.submitCheckIn({ ...answers, draftId: id, draftTry: tries().length });
+      }
+      onSaved();
     } catch (err) {
+      const now = (await changedSince(err)) as CheckIn | null;
+      // Then it was their own choice, of which the answer was lost.
+      if (now && saysTheSame(draft, answersOf(now))) return onSaved();
+      const isGone = over !== undefined && isNotFound(err);
+      if (now || isGone) {
+        // To the question, or to what became of the saved one.
+        opener = null;
+        if (isHere()) {
+          setCorrected(now);
+          if (isGone) setError(t("en", "journal.again.gone"));
+        } else tell({ failed: true, text: t("en", "journal.left.changed"), page });
+        return;
+      }
       const why = (failed: CopyKey, unsure: CopyKey) =>
         whyNotSurelySaved(err, { wasOnline, failed: t("en", failed), unsure: t("en", unsure) });
       if (isHere()) setError(why("checkin.failed", "checkin.unsure"));
@@ -79,13 +120,20 @@ export default function CheckInPage() {
         tell({
           failed: true,
           text: why("left.checkIn.failed", "left.checkIn.unsure"),
-          page: { href: "/checkin", name: t("en", "left.checkIn.page") },
+          page,
         });
       }
     } finally {
       end(saved);
       refocus(opener);
     }
+  }
+
+  function onKeepSaved() {
+    forget();
+    endDraft();
+    setDone(true);
+    refocus();
   }
 
   if (done) {
@@ -117,7 +165,7 @@ export default function CheckInPage() {
       </Text>
 
       <Card className="mt-6">
-        <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
           {/* Not while it saves: what is saved is always what is on the page. */}
           <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
             <CheckInFields answers={draft} onChange={set} problem={problem} />
@@ -129,14 +177,30 @@ export default function CheckInPage() {
             </Text>
           ) : null}
           {error ? (
-            <Text role="alert" emphasis="error" className="text-sm">
+            <Text
+              role="alert"
+              data-focus
+              tabIndex={-1}
+              emphasis="error"
+              className="text-sm outline-none"
+            >
               {error}
             </Text>
           ) : null}
 
-          <button type="submit" disabled={busy} className={MAIN_BUTTON}>
-            {t("en", busy ? "form.saving" : "journal.save")}
-          </button>
+          {corrected ? (
+            <WhichOne
+              question={t("en", "journal.again")}
+              saved={corrected}
+              busy={busy}
+              onMine={() => void save(corrected)}
+              onSaved={onKeepSaved}
+            />
+          ) : (
+            <button type="submit" disabled={busy} className={MAIN_BUTTON}>
+              {t("en", busy ? "form.saving" : "journal.save")}
+            </button>
+          )}
         </form>
       </Card>
       <Link href={LIST} className="mt-4 inline-flex min-h-11 items-center underline">

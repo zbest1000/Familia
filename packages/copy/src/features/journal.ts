@@ -81,7 +81,6 @@ export const journal = {
   "journal.one": "Check-in",
   "journal.one.when": "When",
   "journal.one.loadFailed": "We couldn't load this check-in. Try again in a moment.",
-  "journal.one.gone": "This check-in isn't here any more. It was deleted.",
   "journal.one.notFound": "We can't find this check-in.",
   "journal.all": "All past check-ins",
   "journal.correct": "Correct",
@@ -108,6 +107,12 @@ export const journal = {
   "journal.edit.changed.there": "Saved now:",
   "journal.edit.changed.mine": "Save what I entered",
   "journal.edit.changed.theirs": "Use what was saved",
+
+  // The form of a new one, when it was saved before and corrected on its own page
+  "journal.again":
+    "This check-in was already saved, and you corrected it after that. What you entered here isn't saved. Which one do you want to keep?",
+  "journal.again.gone":
+    "The saved check-in was deleted somewhere else. What you entered is still here. You can save it as a new one.",
 
   // Above any page, after the page of the form was left. Nothing about health.
   "journal.left.saved": "Your check-in is saved.",
