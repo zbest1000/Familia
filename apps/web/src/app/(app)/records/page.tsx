@@ -4,6 +4,7 @@ import { type CopyKey, t } from "@familia/copy";
 import { Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 
+import { DosesLink } from "@/lib/doses/links";
 import { KindList } from "@/lib/record-looks";
 import { label, listPage, RECORD_KINDS } from "@/lib/records/kinds";
 
@@ -32,6 +33,7 @@ export default function RecordsPage() {
           ]}
         />
       </div>
+      <DosesLink />
       <Link
         href="/packet"
         className="mt-6 block rounded-2xl bg-ink-900 p-5 text-white hover:bg-ink-800"

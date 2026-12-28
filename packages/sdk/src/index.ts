@@ -26,6 +26,11 @@ import type {
   RelationshipAnswer,
   UnprintablePlace,
   User,
+  DoseHistory,
+  DoseSchedule,
+  DoseState,
+  MedicationDay,
+  RefillInput,
 } from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
@@ -1125,6 +1130,56 @@ export class FamiliaClient {
     if (opts?.scope) qs.set("scope", opts.scope);
     const path = qs.toString() ? `audit?${qs}` : "audit";
     return this.http.get(path).json();
+  }
+
+  // ---- Doses ----
+  // `timeZone` is where the person is now, such as "America/New_York". Dose times are what the
+  // clock shows there.
+
+  /** What to take today, and the dose times and refills of all that they take now. */
+  async getMedicationDay(timeZone: string): Promise<MedicationDay> {
+    return this.http.get("medication-day", { searchParams: { timeZone } }).json();
+  }
+
+  /** The last days with doses. For older ones, `until` is the `olderUntil` of the answer. */
+  async getDoseHistory(timeZone: string, until?: string): Promise<DoseHistory> {
+    const searchParams = { timeZone, ...(until && { until }) };
+    return this.http.get("medication-day/history", { searchParams }).json();
+  }
+
+  /**
+   * One dose of a schedule. Again with the other state, it replaces the mark. Or, with a random
+   * `draftId`, one that was taken as needed just now: the same ID again adds no other.
+   */
+  async markDose(
+    mark: { medicationId: string; timeZone: string } & (
+      | { dueAt: string; state: DoseState }
+      | { draftId: string }
+    ),
+  ): Promise<{ id: string }> {
+    return this.http.post("medication-day/marks", { json: mark }).json();
+  }
+
+  /** 404 if it is not marked any more. */
+  async undoDoseMark(id: string): Promise<void> {
+    await this.http.delete(`medication-day/marks/${id}`);
+  }
+
+  /** For the doses to come. Null: it has no dose times any more. */
+  async setDoseTimes(input: {
+    medicationId: string;
+    schedule: DoseSchedule | null;
+    timeZone: string;
+  }): Promise<void> {
+    await this.http.post("medication-day/dose-times", { json: input });
+  }
+
+  async setRefill(input: {
+    medicationId: string;
+    refill: RefillInput | null;
+    timeZone: string;
+  }): Promise<void> {
+    await this.http.post("medication-day/refill", { json: input });
   }
 }
 

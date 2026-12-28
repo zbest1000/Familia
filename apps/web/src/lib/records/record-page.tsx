@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 
 import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
+import { DoseTimesLink } from "@/lib/doses/links";
 import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
 import { LoadFailed } from "@/lib/load-failed";
@@ -456,6 +457,7 @@ function Actions({
           {t("en", "record.remove")}
         </button>
       </div>
+      {canComplete ? <DoseTimesLink id={id} /> : null}
     </div>
   );
 }

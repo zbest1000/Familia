@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { LIGHT_LINK, SECOND_LINK } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
+import { DosesCard } from "@/lib/doses/links";
 import { FamilyNews } from "@/lib/family-news";
 import { SetUpCard } from "@/lib/health/set-up-card";
 import { STATEMENT_OF } from "@/lib/health/use-health";
@@ -114,6 +115,7 @@ export default function HomePage() {
           <SetUpCard records={lists} profile={profile} onChange={setProfile} />
         ) : null}
         {visit ? <NextVisit visit={visit} /> : null}
+        <DosesCard />
       </div>
 
       <section aria-labelledby="my-health" className="mt-8">
