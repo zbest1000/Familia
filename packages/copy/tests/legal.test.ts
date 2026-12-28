@@ -133,23 +133,28 @@ describe("the texts", () => {
   });
 
   it("say what is kept but can't be seen or deleted yet", () => {
-    expect(text("health_data")).toMatch(/can't see in the app yet: your check-ins, and the text/);
-    expect(text("health_data")).toMatch(/can't delete a check-in or a document yet/);
+    expect(text("health_data")).toMatch(/can't see in the app yet: the text from your documents/);
+    expect(text("health_data")).toMatch(/can't delete a document yet/);
   });
 
   it("say what deleting a record does, and what is kept of a changed one", () => {
     const health = text("health_data");
-    expect(health).toMatch(/can delete a condition, medication, allergy, vaccine or visit/);
+    expect(health).toMatch(
+      /can delete a condition, medication, allergy, vaccine, visit or check-in/,
+    );
     expect(health).toMatch(/can't be undone.*log still says that.*not what it said/);
     expect(health).toMatch(/came from somewhere else, we also keep what it said before/);
     expect(health).not.toMatch(/marked as ended/);
   });
 
   it("ask everyone again, because the health questions are more than they agreed to", () => {
-    for (const { version } of VERSIONS.health_data.slice(0, -1)) {
+    // Later texts need not ask: that people can now delete a check-in takes nothing from them.
+    const asked = VERSIONS.health_data.findIndex(({ version }) => version === "2026-12-27-4");
+    VERSIONS.health_data.forEach(({ version }, i) => {
       const agreed = [{ kind: "health_data" as const, version }];
-      expect(currentConsents(agreed).health_data, version).toBe("missing");
-    }
+      const expected = i < asked ? "missing" : "current";
+      expect(currentConsents(agreed).health_data, version).toBe(expected);
+    });
   });
 
   it("name everything that the health questions ask", () => {
