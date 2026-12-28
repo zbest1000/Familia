@@ -136,7 +136,11 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
   await expect(main.getByRole("link")).toHaveCount(7);
 
   await goTo(page, "Add");
-  await expect(main.getByRole("link")).toHaveCount(7);
+  await expect(main.getByRole("link")).toHaveCount(8);
+  await expect(main.getByRole("link", { name: /^Period calendar/ })).toHaveAttribute(
+    "href",
+    "/cycle",
+  );
   await expect(main.getByRole("link", { name: /^Check-in/ })).toHaveAttribute("href", "/checkin");
   await expect(main.getByRole("link", { name: /^Document/ })).toHaveAttribute(
     "href",

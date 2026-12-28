@@ -28,3 +28,6 @@ export function TestersBanner() {
     </aside>
   );
 }
+
+/** Whether only testers use the site. What no doctor has reviewed is shown only then. */
+export const useOnlyTesters = () => useContext(OnlyTesters);

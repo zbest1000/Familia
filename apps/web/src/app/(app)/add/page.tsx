@@ -4,6 +4,7 @@ import { t } from "@familia/copy";
 import { Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 
+import { CycleLink } from "@/lib/cycle/link";
 import { type Form, FormTiles } from "@/lib/record-looks";
 
 const FORMS: Form[] = [
@@ -55,6 +56,7 @@ export default function AddPage() {
         {t("en", "add.checkIn.about")}
       </Link>
       <FormTiles items={FORMS} />
+      <CycleLink />
     </main>
   );
 }
