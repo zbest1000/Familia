@@ -76,6 +76,7 @@ const READS: [string, () => string, string][] = [
   ["past check-ins", () => "/health/check-ins", "checkInsViewed"],
   ["the last check-in", () => "/health/check-ins/latest", "checkInsViewed"],
   ["measurements", () => "/wearables/summary", "measurementsViewed"],
+  ["insurance plans", () => "/health/insurance-plans", "insuranceViewed"],
   ["the list of documents", () => "/vault/documents", "documentsViewed"],
   ["a document", () => `/vault/documents/${documentId}`, "documentViewed"],
   ["a download", () => `/vault/documents/${documentId}/download`, "documentDownloaded"],

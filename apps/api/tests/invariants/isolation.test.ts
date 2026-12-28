@@ -2,6 +2,7 @@
 // own restricted database user, then route by route over HTTP.
 
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 
 import { LEGAL } from "@familia/copy";
 import { encryptField, generateToken, sha256 } from "@familia/crypto";
@@ -12,9 +13,10 @@ import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
 import { ModulesContainer } from "@nestjs/core";
 import { Prisma, PrismaClient } from "@prisma/client";
 import request, { type Response } from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../../src/common/user-db.service";
+import { StorageService } from "../../src/storage/storage.service";
 import { createTestApp } from "../support/app";
 import { createTestDb, createUser, type TestDb } from "../support/db";
 import { proposeFamily, shareFamily } from "../support/families";
@@ -168,6 +170,13 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   },
   Immunization: async (u) =>
     (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
+  InsurancePlan: async (u) => {
+    const photo = { id: await createDocument(u), contentType: "image/png" };
+    await owner.vaultDocument.update({ where: { id: photo.id }, data: photo });
+    // Not the main one: a person has only one of those, and some tests make several.
+    const data = { ...ownedBy(u), type: "medical", insurer: secretOf(u), frontPhotoId: photo.id };
+    return (await owner.insurancePlan.create({ data })).id;
+  },
   Medication: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "active" };
     return (await owner.medication.create({ data })).id;
@@ -369,6 +378,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   FirstBlock: "firstId",
   HealthProfile: "profileId",
   Immunization: "userId",
+  InsurancePlan: "userId",
   Medication: "userId",
   Notice: "userId",
   PendingUpload: "userId",
@@ -778,6 +788,13 @@ const inMyFamily = async (u: TestUser) => {
   return { params: { userId } };
 };
 
+/** Its file would be in the storage. The answer to anyone else comes before that. */
+const insurancePhoto = async (u: TestUser) => {
+  const stored = { stream: Readable.from("a picture"), contentType: null };
+  vi.spyOn(app.get(StorageService, { strict: false }), "get").mockResolvedValueOnce(stored);
+  return { params: { id: await F.InsurancePlan(u), side: "front" } };
+};
+
 /** For every route that takes a record's ID: creates such a record for `owner`. */
 const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "DELETE /auth/sessions/:id": F.Session,
@@ -796,6 +813,13 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/visits/:id": F.Encounter,
   "PATCH /health/visits/:id": F.Encounter,
   "DELETE /health/visits/:id": F.Encounter,
+  "GET /health/insurance-plans/:id": F.InsurancePlan,
+  "GET /health/insurance-plans/:id/photos/:side": insurancePhoto,
+  "PATCH /health/insurance-plans/:id": async (u) => ({
+    params: { id: await F.InsurancePlan(u) },
+    body: { planName: "changed" },
+  }),
+  "DELETE /health/insurance-plans/:id": F.InsurancePlan,
   "PATCH /family-history/:id": async (u) => ({
     params: { id: await F.FamilyHistoryEntry(u) },
     body: { relative: "father" },
@@ -1011,6 +1035,19 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "POST /health/insurance-plans": async (a, b) => {
+    // The photo is the only ID in it. One in a change is tested in insurance.test.ts.
+    const plan = await owner.insurancePlan.findUniqueOrThrow({
+      where: { id: await F.InsurancePlan(b) },
+    });
+    const { frontPhotoId } = plan;
+    const sent = { type: "medical", insurer: "Mine", frontPhotoId };
+    const res = await as(a, "post", "/health/insurance-plans").send(sent).expect(400);
+    expect(await owner.insurancePlan.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "DELETE /health/insurance-plans/:id": NO_ID, // the path is tested above
+  "PATCH /health/insurance-plans/:id": NO_ID, // likewise
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */
