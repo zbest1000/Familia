@@ -5,6 +5,7 @@ People can sign in at a hospital or a laboratory and let its records come into t
 ## What works today
 
 - Allergies, medications, conditions, vaccines and visits come in. Each is marked as not checked, and is left out of the doctor packet until the person says that it is right.
+- If some records can't be read, the page says which kinds, with allergies first. This stays on the page until they come in.
 - **Lab results do not come in yet.** That needs the lab results feature first. The place for them is marked in `apps/api/src/connect/import-kinds.ts`. So a connection to Labcorp or Quest brings little of use before that.
 
 ## What you have to do for each company

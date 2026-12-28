@@ -275,6 +275,15 @@ export type SigninVerifyInput = {
 /** The names of the kinds of record that come from other systems, as the website's pages. */
 export type ConnectKind = "allergies" | "medications" | "conditions" | "vaccines" | "visits";
 
+/** Allergies are always the first. */
+export type ConnectKindCounts = { kind: ConnectKind; count: number }[];
+export type ConnectMissing = {
+  unreadable: ConnectKindCounts;
+  /** These, or some of them, could not be asked for. Not the same as "there are none". */
+  notRead: ConnectKind[];
+  cutOff: ConnectKind[];
+};
+
 /** The permission to read the person's records in one other system. */
 export type HealthConnection = {
   id: string;
@@ -289,6 +298,8 @@ export type HealthConnection = {
   isOtherBirthDate: boolean;
   mustSignInAgain: boolean;
   lastImportAt: string | null;
+  /** What the last import could not bring in. Null if nothing is missing, or before it. */
+  missing: ConnectMissing | null;
 };
 export type HealthConnections = {
   /** What can be connected. */
@@ -298,18 +309,14 @@ export type HealthConnections = {
   toCheck: number;
 };
 
-export type ConnectImport = {
+export type ConnectImport = ConnectMissing & {
   added: number;
   changed: number;
   unchanged: number;
   removedBefore: number;
-  withdrawn: number;
-  otherPerson: number;
-  unreadable: number;
+  withdrawn: ConnectKindCounts;
+  otherPerson: ConnectKindCounts;
   saysNoAllergies: boolean;
-  /** These could not be read, which is not the same as "there are none". */
-  notRead: ConnectKind[];
-  cutOff: ConnectKind[];
   endedAnswers: NoneStatement[];
 };
 
@@ -335,6 +342,7 @@ export type OpenedToCheck = Omit<RecordToCheck, "hasDoubts" | "record"> & {
   isWithdrawn: boolean;
   /** The system does not say whose record it is. */
   isOwnerMissing: boolean;
+  hasDoubts: boolean;
   /** What the system sent, in words. */
   lines: { label: string; texts: string[]; isDoubtful: boolean }[];
   next: { kind: ConnectKind; id: string } | null;

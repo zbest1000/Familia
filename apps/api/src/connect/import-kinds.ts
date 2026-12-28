@@ -20,6 +20,7 @@ import {
   fromFhirAllergy,
   fromFhirCondition,
   fromFhirEncounter,
+  fromFhirHealthAnswer,
   fromFhirImmunization,
   fromFhirMedication,
   fromFhirPrescription,
@@ -48,8 +49,26 @@ import type { Prisma } from "@prisma/client";
 export const KIND_NAMES = ["allergies", "medications", "conditions", "vaccines", "visits"] as const;
 export type KindName = (typeof KIND_NAMES)[number];
 
+/** In the order of KIND_NAMES, so allergies are first. */
+export type KindCounts = { kind: KindName; count: number }[];
+
+/** What the last import could not bring in: kinds and numbers, and nothing that a record says. */
+export type Missing = {
+  unreadable: KindCounts;
+  /** These, or some of them, could not be asked for. Not the same as "there are none". */
+  notRead: KindName[];
+  /** There are more of these than we read. */
+  cutOff: KindName[];
+};
+
 type Row = Record<string, unknown> & { id: string };
-type Args = { select?: object; where?: object; data?: unknown; orderBy?: object; take?: number };
+type Args = {
+  select?: object;
+  where?: object;
+  data?: unknown;
+  orderBy?: object | object[];
+  take?: number;
+};
 
 /** What the tables of all kinds have in common, so that one importer can fill them. */
 export type RecordTable = {
@@ -213,6 +232,29 @@ export const importKind = (name: KindName): ImportKind => IMPORT_KINDS[name];
 export const tableOf = (tx: Pick<Prisma.TransactionClient, RecordKind>, name: KindName) =>
   Reflect.get(tx, importKind(name).kind) as unknown as RecordTable;
 
-/** Says that there are none, which is not an allergy. */
-export const saysNoAllergies = (resource: Fhir.FhirResource): boolean =>
-  resource.resourceType === "AllergyIntolerance" && isNoKnownAllergy(resource);
+type NoAllergies = "said" | "withdrawn" | "unsure";
+
+/**
+ * Whether it says that there are none, which is not an allergy. "unsure" if it has the code for
+ * that and something else that speaks against it, such as a status or a name. Null for any other.
+ */
+export function noAllergiesIn(resource: Fhir.FhirResource): NoAllergies | null {
+  if (resource.resourceType !== "AllergyIntolerance" || !isNoKnownAllergy(resource)) return null;
+  const { losses } = fromFhirHealthAnswer(resource);
+  if (losses.some(({ kind }) => kind === "entered_in_error")) return "withdrawn";
+  const isContradicted = losses.some(
+    ({ path, kind }) => kind === "needs_review" && AGAINST_NONE.test(path),
+  );
+  const { clinicalStatus, verificationStatus } = resource;
+  const isValid =
+    hasOnly(clinicalStatus, ["active"]) &&
+    (!verificationStatus || hasOnly(verificationStatus, ["confirmed", "unconfirmed"]));
+  return isValid && !isContradicted ? "said" : "unsure";
+}
+const AGAINST_NONE = /^\w+\.(code|reaction|text|implicitRules|modifierExtension)\b/;
+
+/** It has a code, and no other than these, whichever list of codes it names. */
+const hasOnly = (concept: Fhir.CodeableConcept | undefined, codes: string[]): boolean => {
+  const given = concept?.coding ?? [];
+  return given.length > 0 && given.every(({ code }) => codes.includes(code ?? ""));
+};

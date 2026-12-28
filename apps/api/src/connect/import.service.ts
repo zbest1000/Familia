@@ -14,18 +14,38 @@ import {
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
-import { nextVersion, ownProfileId, withEndedAnswers } from "../health-records/record-changes";
+import {
+  lockRecords,
+  nextVersion,
+  ownProfileId,
+  withEndedAnswers,
+} from "../health-records/record-changes";
 
 import {
   ConnectionsService,
+  missingOf,
   patientOf,
   requireSameBirthDate,
   secretContext,
   tokenColumns,
   writeConnectionEntry,
 } from "./connections.service";
-import { importKind, KIND_NAMES, type KindName, tableOf } from "./import-kinds";
-import { isSameOriginal, itemHash, type ReadItem, readResource } from "./read-resource";
+import {
+  importKind,
+  KIND_NAMES,
+  type KindCounts,
+  type KindName,
+  type Missing,
+  tableOf,
+} from "./import-kinds";
+import {
+  doubtsOf,
+  isSameOriginal,
+  itemHash,
+  type ReadItem,
+  readResource,
+  savedMedicine,
+} from "./read-resource";
 import { FhirReader, refreshTokens, SystemError } from "./smart-client";
 
 import type { ConnectSystem } from "./systems";
@@ -44,7 +64,8 @@ const MEDICINES_AT_ONCE = 5;
 
 const TIERS = ["standard", "sensitive", "highly_sensitive"];
 
-export type ImportResult = {
+/** `Missing` is also kept with the connection, for as long as it is so. */
+export type ImportResult = Missing & {
   added: number;
   /** Changed there since the last time. The person has to check them again. */
   changed: number;
@@ -52,20 +73,28 @@ export type ImportResult = {
   /** The person removed them here before. */
   removedBefore: number;
   /** Entered by mistake there, and never here. */
-  withdrawn: number;
-  otherPerson: number;
-  unreadable: number;
+  withdrawn: KindCounts;
+  otherPerson: KindCounts;
   /** The system says that there are no known allergies. We don't save that for the person. */
   saysNoAllergies: boolean;
-  /** The kinds that could not be read. Not the same as "there are none". */
-  notRead: KindName[];
-  /** The kinds of which there are more than we read. */
-  cutOff: KindName[];
   endedAnswers: NoneStatement[];
 };
 
-type Found = { name: KindName; resources: Fhir.FhirResource[]; cutOff: boolean; failed: boolean };
-type Counts = Pick<ImportResult, "added" | "changed" | "unchanged" | "removedBefore" | "withdrawn">;
+type Found = {
+  name: KindName;
+  resources: Fhir.FhirResource[];
+  cutOff: boolean;
+  /** At least one of its types gave an answer. */
+  answered: boolean;
+  /** At least one did not. */
+  failed: boolean;
+};
+type Medicines = {
+  read: Map<string, Fhir.Medication>;
+  /** The links that could not be followed this time. */
+  unread: Set<string>;
+};
+type Counts = Record<"added" | "changed" | "unchanged" | "removedBefore" | "withdrawn", number>;
 
 @Injectable()
 export class ImportService {
@@ -80,7 +109,11 @@ export class ImportService {
     try {
       const system = this.connections.offered(connection.system);
       const result = await this.bringIn(connection, system, meta);
-      await this.release(connection, { lastImportAt: new Date() });
+      const { unreadable, notRead, cutOff } = result;
+      await this.release(connection, {
+        lastImportAt: new Date(),
+        missing: { unreadable, notRead, cutOff },
+      });
       return result;
     } catch (err) {
       // If this fails too, the first error is the useful one, and the claim ends by itself.
@@ -111,7 +144,10 @@ export class ImportService {
     });
   }
 
-  private async release({ id, userId }: HealthConnection, data: { lastImportAt?: Date }) {
+  private async release(
+    { id, userId }: HealthConnection,
+    data: { lastImportAt?: Date; missing?: Missing },
+  ) {
     await this.db.run(userId, (tx) =>
       tx.healthConnection.updateMany({
         where: { id, userId },
@@ -130,41 +166,86 @@ export class ImportService {
     const signal = AbortSignal.timeout(READ_FOR_MS);
     const reader = new FhirReader(system, await this.accessToken(connection, system), signal);
     const found = await Promise.all(KIND_NAMES.map((name) => search(reader, name, patientId)));
-    if (found.every(({ failed }) => failed)) {
+    if (!found.some(({ answered }) => answered)) {
       throw new BadGatewayException({ error: "system_unreachable" });
     }
     const medicines = await readMedicines(reader, found);
 
+    const kept = await this.savedMedicines(connection.userId, system, found, medicines);
+
+    const notRead = found
+      .filter(({ name, failed }) => failed || (name === "medications" && medicines.unread.size > 0))
+      .map(({ name }) => name);
     const result: ImportResult = {
-      ...{ added: 0, changed: 0, unchanged: 0, removedBefore: 0, withdrawn: 0 },
-      ...{ otherPerson: 0, unreadable: 0, saysNoAllergies: false },
-      notRead: found.filter(({ failed }) => failed).map(({ name }) => name),
+      ...{ added: 0, changed: 0, unchanged: 0, removedBefore: 0 },
+      ...{ withdrawn: [], otherPerson: [], unreadable: [], saysNoAllergies: false },
+      notRead,
       cutOff: found.filter(({ cutOff }) => cutOff).map(({ name }) => name),
       endedAnswers: [],
     };
     for (const { name, resources } of found) {
       const items = new Map<string, ReadItem>();
+      const left = { withdrawn: 0, otherPerson: 0, unreadable: 0 };
       for (const resource of resources) {
-        const medication = medicines.get(medicineOf(resource) ?? "");
+        const medication = medicines.read.get(medicineOf(resource) ?? "") ?? kept.get(resource);
         const from = { fhirUrl: system.fhirUrl, patientId, medication };
         const reading = readResource(name, resource, from);
         if (reading.outcome === "read") items.set(reading.item.recordId, reading.item);
-        if (reading.outcome === "other_person") result.otherPerson += 1;
-        if (reading.outcome === "unreadable") result.unreadable += 1;
+        if (reading.outcome === "other_person") left.otherPerson += 1;
+        if (reading.outcome === "unreadable") left.unreadable += 1;
+        if (reading.outcome === "withdrawn") left.withdrawn += 1;
         if (reading.outcome === "no_allergies") result.saysNoAllergies = true;
       }
-      if (items.size === 0) continue;
-      const { endedAnswers = [], ...counts } = await this.save(
-        { name, items: [...items.values()], system, connectionId: connection.id },
-        meta,
-      );
-      for (const key of ["added", "changed", "unchanged", "removedBefore", "withdrawn"] as const) {
-        // eslint-disable-next-line security/detect-object-injection -- one of the names above
-        result[key] += counts[key];
+      if (items.size > 0) {
+        const { endedAnswers = [], ...counts } = await this.save(
+          { name, items: [...items.values()], system, connectionId: connection.id },
+          meta,
+        );
+        for (const key of ["added", "changed", "unchanged", "removedBefore"] as const) {
+          // eslint-disable-next-line security/detect-object-injection -- one of the names above
+          result[key] += counts[key];
+        }
+        left.withdrawn += counts.withdrawn;
+        result.endedAnswers.push(...endedAnswers);
       }
-      result.endedAnswers.push(...endedAnswers);
+      // What could not be read before is still missing if we could not ask for all of it now.
+      if (left.unreadable === 0 && notRead.includes(name)) {
+        const before = missingOf(connection)?.unreadable.find(({ kind }) => kind === name);
+        left.unreadable = before?.count ?? 0;
+      }
+      for (const key of ["withdrawn", "otherPerson", "unreadable"] as const) {
+        // eslint-disable-next-line security/detect-object-injection -- one of the names above
+        if (left[key] > 0) result[key].push({ kind: name, count: left[key] });
+      }
     }
     return result;
+  }
+
+  /** For each prescription whose medicine can't be read now, the one that is saved with it. */
+  private async savedMedicines(
+    userId: string,
+    { fhirUrl }: ConnectSystem,
+    found: Found[],
+    { unread }: Medicines,
+  ): Promise<Map<Fhir.FhirResource, Fhir.Medication>> {
+    const kept = new Map<Fhir.FhirResource, Fhir.Medication>();
+    const open = found
+      .flatMap(({ resources }) => resources)
+      .filter((one) => unread.has(medicineOf(one) ?? ""));
+    if (open.length === 0) return kept;
+    const ids = open.map(({ id }) => `MedicationRequest/${id}`);
+    const rows = await this.db.read(userId, (tx) =>
+      tx.medication.findMany({
+        where: { userId, sourceSystem: fhirUrl, sourceRecordId: { in: ids } },
+        select: { sourceRecordId: true, fhirOriginal: true },
+      }),
+    );
+    const saved = new Map(rows.map((row) => [row.sourceRecordId, row.fhirOriginal]));
+    for (const one of open) {
+      const medicine = savedMedicine(saved.get(`MedicationRequest/${one.id}`), one);
+      if (medicine) kept.set(one, medicine);
+    }
+    return kept;
   }
 
   /** With a new one from the system if the last has ended. */
@@ -201,7 +282,11 @@ export class ImportService {
       refreshToken: tokens.refreshToken ?? refreshToken,
     });
     await this.db.run(userId, (tx) =>
-      tx.healthConnection.updateMany({ where: { id, userId }, data }),
+      // Not if the person has connected again meanwhile: that has tokens of its own.
+      tx.healthConnection.updateMany({
+        where: { id, userId, refreshTokenEnc: connection.refreshTokenEnc },
+        data,
+      }),
     );
     return tokens.accessToken;
   }
@@ -237,17 +322,25 @@ export class ImportService {
 
       const counts = { added: 0, changed: 0, unchanged: 0, removedBefore: 0, withdrawn: 0 };
       const fresh: ReadItem[] = [];
+      const changes: { row: SavedRow; item: ReadItem }[] = [];
       for (const item of items) {
         const row = saved.get(item.recordId);
         if (row) {
-          const data = isSameOriginal(row.fhirOriginal, item.original) ? null : change(row, item);
-          // Not one that the person is changing at this moment. The next time finds it again.
-          const where = { id: row.id, userId, updatedAt: row.updatedAt };
-          const { count } = data ? await table.updateMany({ where, data }) : { count: 0 };
-          counts[count > 0 ? "changed" : "unchanged"] += 1;
+          if (isSameOriginal(row.fhirOriginal, item.original)) counts.unchanged += 1;
+          else changes.push({ row, item });
         } else if (item.isWithdrawn) counts.withdrawn += 1;
         else if (cameBefore.has(hashes.get(item.recordId) ?? "")) counts.removedBefore += 1;
         else fresh.push(item);
+      }
+      // All of them before the first change, because a change can lock the person's profile, and
+      // that comes last: see the order of locks in the README.
+      const ids = changes.map(({ row }) => row.id);
+      await lockRecords(tx, importKind(name).kind, ids);
+      for (const { row, item } of changes) {
+        // Not one that the person was changing at this moment. The next time finds it again.
+        const where = { id: row.id, userId, updatedAt: row.updatedAt };
+        const { count } = await table.updateMany({ where, data: change(name, row, item) });
+        counts[count > 0 ? "changed" : "unchanged"] += 1;
       }
       if (fresh.length > 0) {
         const profileId = await ownProfileId(tx, userId);
@@ -256,7 +349,7 @@ export class ImportService {
             ...item.columns,
             ...{ id: randomUUID(), userId, profileId, sourceSystem },
             sourceRecordId: item.recordId,
-            ...comesFrom(item),
+            ...comesFrom(name, item),
           })),
           skipDuplicates: true,
         });
@@ -287,42 +380,44 @@ type SavedRow = {
   sensitivityChosen: boolean;
 };
 
-const comesFrom = (item: ReadItem) => ({
+const comesFrom = (name: KindName, item: ReadItem) => ({
   source: "fhir_import_pending",
   sourceUpdatedAt: item.changedThereAt,
   fhirOriginal: item.original as Prisma.InputJsonObject,
+  hasImportDoubts: doubtsOf(name, item.original).hasDoubts,
 });
 
 /**
  * It says something new there, so the person has to check it again. What they changed here
  * themselves stays: only the original beside it is new.
  */
-function change(row: SavedRow, item: ReadItem) {
+function change(name: KindName, row: SavedRow, item: ReadItem) {
   const { sensitivity: given, ...columns } = item.columns;
   const isHigher = TIERS.indexOf(given) > TIERS.indexOf(row.sensitivity);
   return {
     ...(row.changedByUserAt === null && columns),
     // It is never less private than before, and the person's own choice stays.
     sensitivity: isHigher && !row.sensitivityChosen ? given : row.sensitivity,
-    ...comesFrom(item),
+    ...comesFrom(name, item),
     updatedAt: nextVersion(row),
   };
 }
 
 /** Never throws for one kind that fails, because the others may work. */
 async function search(reader: FhirReader, name: KindName, patientId: string): Promise<Found> {
-  let answered = false;
+  const found: Found = { name, resources: [], cutOff: false, answered: false, failed: false };
   for (const type of importKind(name).searches) {
     try {
       const { resources, cutOff } = await reader.search(type, patientId);
-      answered = true;
-      if (resources.length > 0) return { name, resources, cutOff, failed: false };
-      if (cutOff) return { name, resources, cutOff, failed: false };
+      Object.assign(found, { resources, cutOff, answered: true });
+      if (resources.length > 0 || cutOff) break;
     } catch (err) {
       if (err instanceof SystemError && err.reason === "signed_out") throw signInAgain();
+      // Also if the next type answers: what this one has is missing then.
+      found.failed = true;
     }
   }
-  return { name, resources: [], cutOff: false, failed: !answered };
+  return found;
 }
 
 /** Where a prescription points for its medicine, if it is not in it. */
@@ -334,20 +429,23 @@ function medicineOf(resource: Fhir.FhirResource): string | null {
   return typeof reference === "string" && !reference.startsWith("#") ? reference : null;
 }
 
-async function readMedicines(
-  reader: FhirReader,
-  found: Found[],
-): Promise<Map<string, Fhir.Medication>> {
+async function readMedicines(reader: FhirReader, found: Found[]): Promise<Medicines> {
   const references = found.flatMap(({ resources }) => resources.map(medicineOf));
-  const open = [...new Set(references)].filter((one) => one !== null).slice(0, MOST_MEDICINES);
-  const medicines = new Map<string, Fhir.Medication>();
+  const all = [...new Set(references)].filter((one) => one !== null);
+  const open = all.slice(0, MOST_MEDICINES);
+  const unread = new Set(all.slice(MOST_MEDICINES));
+  const read = new Map<string, Fhir.Medication>();
   const work = async () => {
     for (let next = open.pop(); next; next = open.pop()) {
-      // Without it, the prescription still has the name beside the link, or can't be read.
-      const medicine = await reader.read("Medication", next).catch(() => null);
-      if (medicine) medicines.set(next, medicine as Fhir.Medication);
+      try {
+        const medicine = await reader.read("Medication", next);
+        // Null if it is at another system. Then there is the name beside the link, or nothing.
+        if (medicine) read.set(next, medicine as Fhir.Medication);
+      } catch {
+        unread.add(next);
+      }
     }
   };
   await Promise.all(Array.from({ length: MEDICINES_AT_ONCE }, work));
-  return medicines;
+  return { read, unread };
 }

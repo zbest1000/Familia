@@ -6,7 +6,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, createUser, type TestDb } from "./support/db";
+import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
 import {
   type FakeHealthSystem,
   sampleRecords,
@@ -108,8 +108,8 @@ const toCheck = async (as = user) =>
     .items;
 const errorOf = (res: Response) => [res.status, (res.body as { error?: string }).error];
 const NOTHING = {
-  ...{ added: 0, changed: 0, unchanged: 0, removedBefore: 0, withdrawn: 0, otherPerson: 0 },
-  ...{ unreadable: 0, saysNoAllergies: false, notRead: [], cutOff: [], endedAnswers: [] },
+  ...{ added: 0, changed: 0, unchanged: 0, removedBefore: 0, withdrawn: [], otherPerson: [] },
+  ...{ unreadable: [], saysNoAllergies: false, notRead: [], cutOff: [], endedAnswers: [] },
 };
 /** Changes one record at the system. */
 const changeThere = (id: string, change: object) => {
@@ -136,7 +136,7 @@ describe("connecting", () => {
       ...{ id, system: SYSTEM_ID, name: SYSTEM_NAME },
       patient: { name: "Test Zebra-Person", birthDate: "1980-02-03" },
       ...{ isPersonConfirmed: false, isOtherBirthDate: false, mustSignInAgain: false },
-      lastImportAt: null,
+      ...{ lastImportAt: null, missing: null },
     });
     expect(errorOf(await bringIn(id))).toEqual([409, "person_not_confirmed"]);
     await call("post", `/connections/${id}/person`).expect(200);
@@ -299,7 +299,11 @@ describe("bringing in", () => {
     });
     changeThere("al-1", { patient: { reference: "Patient/pat-9" } });
     const { body } = await bringIn(await connect()).expect(200);
-    expect(body).toMatchObject({ added: 3, withdrawn: 1, otherPerson: 1 });
+    expect(body).toMatchObject({
+      added: 3,
+      withdrawn: [{ kind: "conditions", count: 1 }],
+      otherPerson: [{ kind: "allergies", count: 1 }],
+    });
   });
 
   it("doesn't let anyone confirm what the system has taken back", async () => {
@@ -320,6 +324,118 @@ describe("bringing in", () => {
     const { body } = await bringIn(await connect()).expect(200);
     const notRead = ["allergies", "medications"];
     expect(body).toEqual({ ...NOTHING, added: 3, notRead });
+  });
+
+  it("says so if one kind of prescription could not be read, whatever the other says", async () => {
+    const id = await connect();
+    lab.failing.set("/fhir/MedicationRequest", 403);
+    const first = (await bringIn(id).expect(200)).body as object;
+    expect(first).toEqual({ ...NOTHING, added: 4, notRead: ["medications"] });
+    lab.failing.set("/fhir/MedicationRequest", 500);
+    lab.records.push({
+      ...{ resourceType: "MedicationStatement", id: "st-1", status: "active" },
+      medicationCodeableConcept: { text: "Zebra syrup" },
+      subject: { reference: "Patient/pat-1" },
+    });
+    const second = (await bringIn(id).expect(200)).body as object;
+    expect(second).toEqual({ ...NOTHING, added: 1, unchanged: 4, notRead: ["medications"] });
+  });
+
+  it("names the kinds that are missing, for as long as they are", async () => {
+    const id = await connect();
+    const missing = async () => (await list()).connections[0]?.missing;
+    const code = lab.records.find((one) => one.id === "al-1");
+    changeThere("al-1", { code: undefined });
+    changeThere("en-1", { id: "not an ID" });
+    const unreadable = [
+      { kind: "allergies", count: 1 },
+      { kind: "visits", count: 1 },
+    ];
+    const { body } = await bringIn(id).expect(200);
+    expect(body).toEqual({ ...NOTHING, added: 3, unreadable });
+    expect(await missing()).toEqual({ unreadable, notRead: [], cutOff: [] });
+    // Kinds and numbers only.
+    const row = await owner.healthConnection.findUniqueOrThrow({ where: { id } });
+    expect(row.missing).toEqual({ unreadable, notRead: [], cutOff: [] });
+
+    // Nothing is known to be better if the next one can't ask, or can't finish.
+    lab.failing.set("/fhir/AllergyIntolerance", 500);
+    lab.records = lab.records.filter((one) => one.resourceType !== "Encounter");
+    await bringIn(id).expect(200);
+    const left = { unreadable: [unreadable[0]], notRead: ["allergies"], cutOff: [] };
+    expect(await missing()).toEqual(left);
+    lab.failing.set("/fhir/", 503);
+    expect((await bringIn(id)).status).toBe(502);
+    expect(await missing()).toEqual(left);
+
+    lab.failing.clear();
+    changeThere("al-1", { ...code });
+    expect((await bringIn(id).expect(200)).body).toMatchObject({ added: 1, unreadable: [] });
+    expect(await missing()).toBeNull();
+  });
+
+  it("does not ask again about a medicine that can't be read this time", async () => {
+    const link = { reference: "Medication/med-1", display: "Zebramycin" };
+    changeThere("rx-1", { medicationReference: link });
+    lab.records.push({
+      ...{ resourceType: "MedicationRequest", id: "rx-2", status: "active", intent: "order" },
+      medicationReference: { reference: "Medication/med-1" },
+      subject: { reference: "Patient/pat-1" },
+    });
+    const id = await connect();
+    await bringIn(id).expect(200);
+    for (const { kind, record } of await toCheck()) {
+      const body = { ifUpdatedAt: record.updatedAt };
+      await call("post", `/connections/to-check/${kind}/${record.id}`, { body }).expect(200);
+    }
+    lab.failing.set("/fhir/Medication/", 500);
+    const again = { ...NOTHING, unchanged: 6, notRead: ["medications"] };
+    expect((await bringIn(id).expect(200)).body).toEqual(again);
+    expect(await toCheck()).toEqual([]);
+    // But it does if the prescription itself is another.
+    changeThere("rx-1", { status: "stopped" });
+    expect((await bringIn(id).expect(200)).body).toMatchObject({ changed: 1, unchanged: 5 });
+  });
+
+  it("says so if there are more medicines than it reads", async () => {
+    const [request] = lab.records.filter((one) => one.id === "rx-1");
+    const [medicine] = lab.records.filter((one) => one.id === "med-1");
+    for (let n = 2; n <= 101; n += 1) {
+      const medicationReference = { reference: `Medication/med-${n}`, display: `Zebra ${n}` };
+      lab.records.push({
+        ...request,
+        id: `rx-${n}`,
+        medicationReference,
+      } as (typeof lab.records)[number]);
+      lab.records.push({ ...medicine, id: `med-${n}` } as (typeof lab.records)[number]);
+    }
+    const { body } = await bringIn(await connect()).expect(200);
+    expect(body).toEqual({ ...NOTHING, added: 105, notRead: ["medications"] });
+    expect(lab.requests.filter((one) => one.includes("/fhir/Medication/"))).toHaveLength(100);
+  });
+
+  it("holds no lock of the profile while it waits for a record", async () => {
+    lab.records.push({ ...lab.records.find((one) => one.id === "co-1"), id: "co-2" } as never);
+    const id = await connect();
+    await bringIn(id).expect(200);
+    changeThere("co-1", { code: { text: "Zebra asthma, new" } });
+    changeThere("co-2", { code: { text: "Zebra asthma, new" } });
+    // The person is changing one of them, and their change takes the profile next.
+    for (const sourceRecordId of ["Condition/co-1", "Condition/co-2"]) {
+      const running = await owner.$transaction(async (tx) => {
+        await tx.$queryRaw`
+          SELECT 1 FROM "Condition"
+          WHERE "userId" = ${user.userId} AND "sourceRecordId" = ${sourceRecordId} FOR UPDATE`;
+        const started = bringIn(id).then((res) => res);
+        await waitUntilBlocked(owner, 1);
+        await tx.$queryRaw`
+          SELECT 1 FROM "Profile" WHERE "ownerUserId" = ${user.userId} FOR UPDATE NOWAIT`;
+        return { started };
+      });
+      expect((await running.started).status).toBe(200);
+      changeThere("co-1", { code: { text: "Zebra asthma, newer" } });
+      changeThere("co-2", { code: { text: "Zebra asthma, newer" } });
+    }
   });
 
   it("says so if nothing could be read", async () => {
@@ -379,6 +495,42 @@ describe("bringing in", () => {
     expect(after.refreshTokenEnc).not.toBeNull();
   });
 
+  it("keeps the tokens of a new connection that was made while it renewed the old ones", async () => {
+    lab.tokenAnswer = { refresh_token: true };
+    const id = await connect();
+    await owner.healthConnection.update({ where: { id }, data: { tokenEndsAt: new Date() } });
+    const other = await owner.healthConnection.findUniqueOrThrow({ where: { id } });
+    const newer = {
+      // Any other encrypted value will do.
+      ...{ accessTokenEnc: other.patientEnc, refreshTokenEnc: other.patientEnc },
+      tokenEndsAt: new Date(Date.now() + 3_600_000),
+    };
+    lab.accessTokens.add("late-token");
+    lab.instead.set("/token", (res) => {
+      void owner.healthConnection.update({ where: { id }, data: newer }).then(() =>
+        res.end(
+          JSON.stringify({
+            ...{ access_token: "late-token", token_type: "Bearer", expires_in: 3600 },
+            refresh_token: "late-refresh",
+          }),
+        ),
+      );
+    });
+    await bringIn(id).expect(200);
+    const after = await owner.healthConnection.findUniqueOrThrow({ where: { id } });
+    expect(after).toMatchObject(newer);
+  });
+
+  it("does not repeat that there are no allergies if they have taken that back", async () => {
+    changeThere("al-1", {
+      code: { coding: [{ system: "http://snomed.info/sct", code: "716186003" }] },
+      verificationStatus: { coding: [{ code: "entered-in-error" }] },
+    });
+    const { body } = await bringIn(await connect()).expect(200);
+    const withdrawn = [{ kind: "allergies", count: 1 }];
+    expect(body).toEqual({ ...NOTHING, added: 4, withdrawn });
+  });
+
   it("does not say for the person that they have no allergies", async () => {
     changeThere("al-1", {
       code: { coding: [{ system: "http://snomed.info/sct", code: "716186003" }] },
@@ -391,6 +543,42 @@ describe("bringing in", () => {
 });
 
 describe("checking", () => {
+  it("goes through them in the order of the list, the doubtful ones first", async () => {
+    changeThere("en-1", { implicitRules: "https://example.org/rules" });
+    await bringIn(await connect()).expect(200);
+    const items = await toCheck();
+    expect(items.map(({ kind, hasDoubts }) => [kind, hasDoubts])).toEqual([
+      ["allergies", false],
+      ["visits", true],
+      ["medications", false],
+      ["conditions", false],
+      ["vaccines", false],
+    ]);
+    const nextOf = async ({ kind, record }: ToCheck) =>
+      (
+        (await call("get", `/connections/to-check/${kind}/${record.id}`).expect(200)).body as {
+          next: object | null;
+        }
+      ).next;
+    const [first, second, third] = items;
+    if (!first || !second || !third) throw new Error("too few");
+    expect(await nextOf(first)).toEqual({ kind: "visits", id: second.record.id });
+    // The others start again at the first that is left.
+    expect(await nextOf(third)).toEqual({ kind: "allergies", id: first.record.id });
+  });
+
+  it("counts all of them, also those that the list has no room for", async () => {
+    const { userId, profileId } = user;
+    const said = { allergen: "Zebra", allergyType: "food" };
+    const row = { userId, profileId, source: "fhir_import_pending", ...said };
+    await owner.allergy.createMany({ data: Array.from({ length: 501 }, () => row) });
+    const { body } = await call("get", "/connections/to-check").expect(200);
+    const { items, total } = body as { items: ToCheck[]; total: number };
+    expect([items.length, total, (await list()).toCheck]).toEqual([100, 501, 501]);
+    // Nobody knows about these, so the person is asked to look closely.
+    expect(items[0]?.hasDoubts).toBe(true);
+  });
+
   it("takes a yes only for what the person saw", async () => {
     await bringIn(await connect()).expect(200);
     const [item] = await toCheck();

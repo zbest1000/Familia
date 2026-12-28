@@ -558,6 +558,8 @@ model Condition {
   originalValues        Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt       DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts       Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId               String?   @db.Uuid
   createdAt             DateTime  @default(now())
@@ -611,6 +613,8 @@ model Medication {
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts    Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
@@ -657,6 +661,8 @@ model Allergy {
   originalValues         Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt        DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts        Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId                String?   @db.Uuid
   createdAt              DateTime  @default(now())
@@ -700,6 +706,8 @@ model Immunization {
   originalValues          Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt         DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts         Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId                 String?   @db.Uuid
   createdAt               DateTime  @default(now())
@@ -751,6 +759,8 @@ model Encounter {
   originalValues     Json?
   // The person's last change of such a record. Whether it is sensitive does not count.
   changedByUserAt    DateTime?
+  /// Of an imported one: whether the person must look closely. Null if we don't know.
+  hasImportDoubts    Boolean?
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId            String?   @db.Uuid
   createdAt          DateTime  @default(now())
@@ -951,6 +961,8 @@ model HealthConnection {
   /// While records are being brought in.
   importStartedAt   DateTime?
   lastImportAt      DateTime?
+  /// What the last import could not bring in: kinds and numbers, and nothing that a record says.
+  missing           Json?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 

@@ -14,23 +14,24 @@ import {
 import { ORIGINALS, withOriginals } from "../health-records/record-rows";
 
 import { importKind, KIND_NAMES, type KindName, tableOf } from "./import-kinds";
-import { doubtsOf, hasDoubts } from "./read-resource";
+import { doubtsOf } from "./read-resource";
 import { ConnectSystems } from "./systems";
 
-import type { ReadTx } from "../common/user-db.service";
 import type { ReqMeta } from "../health-records/record-changes";
 import type { Prisma } from "@prisma/client";
+
+type Tx = Prisma.TransactionClient;
 
 const PENDING = "fhir_import_pending";
 /** On one page. The next ones follow as these are checked. */
 const MOST_SHOWN = 100;
-const MOST_OF_A_KIND = 500;
 
 type Row = Record<string, unknown> & {
   id: string;
   updatedAt: Date;
   originalValues: Prisma.JsonValue;
   fhirOriginal: object | null;
+  hasImportDoubts: boolean | null;
   sourceSystem: string | null;
 };
 
@@ -54,50 +55,59 @@ export class CheckService {
   async list({ actorUserId: userId, clientIp }: ReqMeta) {
     return this.db.read(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "to_check" }, clientIp, tx);
-      const all = await this.waiting(tx, userId);
-      return { items: all.slice(0, MOST_SHOWN), total: all.length };
+      return this.waiting(tx as Tx, userId);
     });
   }
 
-  private async waiting(tx: ReadTx, userId: string): Promise<Waiting[]> {
-    const all: Waiting[] = [];
+  private async waiting(tx: Tx, userId: string): Promise<{ items: Waiting[]; total: number }> {
+    const items: Waiting[] = [];
+    let total = 0;
     for (const kind of KIND_NAMES) {
       const spec = importKind(kind);
-      const rows = (await tableOf(tx as Prisma.TransactionClient, kind).findMany({
-        where: { userId, source: PENDING },
-        select: { ...spec.select, fhirOriginal: true },
-        orderBy: { createdAt: "asc" },
-        take: MOST_OF_A_KIND,
+      const where = { userId, source: PENDING };
+      total += await tableOf(tx, kind).count({ where });
+      const rows = (await tableOf(tx, kind).findMany({
+        ...{ where, orderBy: IN_ORDER, take: MOST_SHOWN },
+        select: { ...spec.select, hasImportDoubts: true },
       })) as Row[];
-      for (const { fhirOriginal, ...row } of rows) {
-        all.push({
+      for (const { hasImportDoubts, ...row } of rows) {
+        items.push({
           kind,
           record: spec.toRecord(row as never),
           system: this.systems.nameOfServer(row.sourceSystem),
-          hasDoubts: hasDoubts(doubtsOf(kind, fhirOriginal ?? {})),
+          hasDoubts: hasImportDoubts !== false,
         });
       }
     }
-    // Stable, so they stay in the order of the kinds.
-    const place = (one: Waiting) =>
-      one.kind === "allergies" ? (one.hasDoubts ? 0 : 1) : one.hasDoubts ? 2 : 3;
-    return all.sort((a, b) => place(a) - place(b));
+    return { items: byPlace(items).slice(0, MOST_SHOWN), total };
+  }
+
+  /** The first of the others, as the list has them. Only their IDs, not what they say. */
+  private async nextAfter(tx: Tx, id: string, userId: string) {
+    const first: { kind: KindName; id: string; hasDoubts: boolean }[] = [];
+    for (const kind of KIND_NAMES) {
+      const row = await tableOf(tx, kind).findFirst({
+        where: { userId, source: PENDING, id: { not: id } },
+        orderBy: IN_ORDER,
+        select: { id: true, hasImportDoubts: true },
+      });
+      if (row) first.push({ kind, id: row.id, hasDoubts: row.hasImportDoubts !== false });
+    }
+    const [next] = byPlace(first);
+    return next ? { kind: next.kind, id: next.id } : null;
   }
 
   /** What we understood, beside what the system sent. */
   async get(kind: KindName, id: string, { actorUserId: userId, clientIp }: ReqMeta) {
     return this.db.read(userId, async (tx) => {
-      const row = await findWaiting(tx as Prisma.TransactionClient, kind, id, userId);
+      const row = await findWaiting(tx as Tx, kind, id, userId);
       await this.audit.writeOwnRead(userId, { kind: "to_check", subjectId: id }, clientIp, tx);
-      const next = (await this.waiting(tx, userId)).find(
-        (one) => (one.record as { id: string }).id !== id,
-      );
       return {
         kind,
         record: recordOf(kind, row),
         system: this.systems.nameOfServer(row.sourceSystem),
         ...doubtsOf(kind, row.fhirOriginal ?? {}),
-        next: next ? { kind: next.kind, id: (next.record as { id: string }).id } : null,
+        next: await this.nextAfter(tx as Tx, id, userId),
       };
     });
   }
@@ -129,12 +139,20 @@ export class CheckService {
   }
 }
 
-async function findWaiting(
-  tx: Prisma.TransactionClient,
-  kind: KindName,
-  id: string,
-  userId: string,
-): Promise<Row> {
+/** Of one kind: the doubtful ones first, and any of which we don't know it. */
+const IN_ORDER = [
+  { hasImportDoubts: { sort: "desc", nulls: "first" } },
+  { createdAt: "asc" },
+  { id: "asc" },
+];
+
+/** Allergies, then the doubtful ones of the rest. Otherwise they stay in the order they have. */
+function byPlace<T extends { kind: KindName; hasDoubts: boolean }>(all: T[]): T[] {
+  const place = ({ kind, hasDoubts }: T) => (kind === "allergies" ? 0 : hasDoubts ? 1 : 2);
+  return all.sort((a, b) => place(a) - place(b));
+}
+
+async function findWaiting(tx: Tx, kind: KindName, id: string, userId: string): Promise<Row> {
   const row = await tableOf(tx, kind).findFirst({
     where: { id, userId, source: PENDING },
     select: { ...importKind(kind).select, ...ORIGINALS, fhirOriginal: true },

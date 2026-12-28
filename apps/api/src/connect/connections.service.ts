@@ -13,16 +13,16 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { type HealthConnection, Prisma } from "@prisma/client";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 
-import { KIND_NAMES, tableOf } from "./import-kinds";
+import { KIND_NAMES, type Missing, tableOf } from "./import-kinds";
 import { authorizeUrl, exchangeCode, FhirReader, newPkce, type Tokens } from "./smart-client";
 import { type ConnectSystem, ConnectSystems } from "./systems";
 
 import type { ReqMeta } from "../health-records/record-changes";
-import type { HealthConnection, Prisma } from "@prisma/client";
 
 const ATTEMPT_MS = 10 * 60_000;
 
@@ -41,6 +41,8 @@ export type Connection = {
   /** The permission has ended, so the person has to sign in there again. */
   mustSignInAgain: boolean;
   lastImportAt: string | null;
+  /** What the last import could not bring in. Null if nothing is missing, or before it. */
+  missing: Missing | null;
 };
 
 type Tx = Prisma.TransactionClient;
@@ -94,6 +96,7 @@ export class ConnectionsService {
       isOtherBirthDate: isOtherBirthDate(patient, birthDate),
       mustSignInAgain: hasEnded && row.refreshTokenEnc === null,
       lastImportAt: row.lastImportAt?.toISOString() ?? null,
+      missing: missingOf(row),
     };
   }
 
@@ -150,6 +153,7 @@ export class ConnectionsService {
         ...tokenColumns({ id, userId }, tokens),
         patientEnc: encryptField(JSON.stringify(patient), secretContext({ id, userId }, "patient")),
         personConfirmedAt: isSamePerson ? before.personConfirmedAt : null,
+        ...(!isSamePerson && { missing: Prisma.DbNull }),
       };
       await tx.healthConnection.upsert({
         where,
@@ -244,6 +248,11 @@ export function patientOf(row: HealthConnection): PatientThere | null {
   } catch {
     return null;
   }
+}
+
+export function missingOf({ missing }: Pick<HealthConnection, "missing">): Missing | null {
+  const said = missing as Missing | null;
+  return said && Object.values(said).some((kinds) => kinds.length > 0) ? said : null;
 }
 
 /** Only if both are known. The person decides by the name then. */

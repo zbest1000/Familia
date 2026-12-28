@@ -45,6 +45,9 @@ export const connect = {
   "connect.importUnreachable": "{name} didn't answer. Try again later.",
   "connect.lastImport": "Last looked on {date}",
 
+  "connect.missing.title": "Some records are missing",
+  "connect.kindCount": "{kind} ({count})",
+
   "connect.result.title": "What came in",
   "connect.result.nothingNew": "Nothing new came in.",
   "connect.result.added.one": "1 record came in.",
@@ -54,18 +57,13 @@ export const connect = {
   "connect.result.removedBefore.one": "1 record was left out, because you removed it before.",
   "connect.result.removedBefore.many":
     "{count} records were left out, because you removed them before.",
-  "connect.result.withdrawn.one": "1 record was left out. They say it was entered by mistake.",
-  "connect.result.withdrawn.many":
-    "{count} records were left out. They say those were entered by mistake.",
-  "connect.result.otherPerson.one": "1 record was left out, because it belongs to someone else.",
-  "connect.result.otherPerson.many":
-    "{count} records were left out, because they belong to someone else.",
-  "connect.result.unreadable.one":
-    "We couldn't read 1 record. Ask them for a copy, and add it yourself.",
-  "connect.result.unreadable.many":
-    "We couldn't read {count} records. Ask them for a copy, and add them yourself.",
+  "connect.result.withdrawn":
+    "We left these out, because they say that they were entered by mistake: {kinds}.",
+  "connect.result.otherPerson": "We left these out, because they belong to someone else: {kinds}.",
+  "connect.result.unreadable":
+    "We couldn't read some of your records: {kinds}. Ask them for a copy, and add them yourself.",
   "connect.result.notRead":
-    "We couldn't get these: {kinds}. There may be some that you don't see here.",
+    "We couldn't get all of these: {kinds}. There may be some that you don't see here.",
   "connect.result.cutOff": "There are more of these than we can bring in: {kinds}.",
   "connect.result.saysNoAllergies":
     "They have noted that you have no known allergies. We didn't save that. You can say it yourself in the health questions.",

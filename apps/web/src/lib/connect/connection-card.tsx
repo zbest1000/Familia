@@ -8,7 +8,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
 import { MAIN_BUTTON } from "@/lib/buttons";
-import { ImportResult } from "@/lib/connect/import-result";
+import { ImportResult, MissingRecords } from "@/lib/connect/import-result";
 import { StartButton } from "@/lib/connect/start-button";
 import { useDates } from "@/lib/dates";
 import { dateInWords } from "@/lib/records/dates";
@@ -79,6 +79,7 @@ export function ConnectionCard({ connection, reload, onDisconnected }: Props) {
           {t("en", "connect.lastImport", { date: day(lastImportAt) })}
         </Text>
       ) : null}
+      {connection.missing && !result ? <MissingRecords missing={connection.missing} /> : null}
       <div ref={area}>
         {connection.name === null ? (
           <Text className="mt-2">{t("en", "connect.unknownSystem.about")}</Text>

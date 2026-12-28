@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import { IMPORT_KINDS, KIND_NAMES } from "../src/connect/import-kinds";
-import { doubtsOf, hasDoubts, isSameOriginal, readResource } from "../src/connect/read-resource";
+import { doubtsOf, isSameOriginal, readResource } from "../src/connect/read-resource";
 import { authorizeUrl, idInReference, newPkce } from "../src/connect/smart-client";
 import { DEFAULT_SCOPES, readSystems } from "../src/connect/systems";
 
@@ -149,8 +149,9 @@ describe("a resource from another system", () => {
   it("is doubtful if it does not say whom it is about", () => {
     const resource = condition({ subject: { display: "Someone" } });
     expect(readResource("conditions", resource, from).outcome).toBe("read");
-    expect(doubtsOf("conditions", resource).isOwnerMissing).toBe(true);
-    expect(hasDoubts(doubtsOf("conditions", resource))).toBe(true);
+    expect(doubtsOf("conditions", resource)).toMatchObject({
+      ...{ isOwnerMissing: true, hasDoubts: true },
+    });
   });
 
   it.each([
@@ -188,6 +189,51 @@ describe("a resource from another system", () => {
     expect(readResource("allergies", none, from)).toEqual({ outcome: "no_allergies" });
   });
 
+  describe("that says that there are no allergies", () => {
+    const code = { coding: [{ system: "http://snomed.info/sct", code: "716186003" }] };
+    const status = (list: string, value: string) => ({
+      coding: [{ system: `http://terminology.hl7.org/CodeSystem/${list}`, code: value }],
+    });
+    const verified = (value: string) => ({
+      verificationStatus: status("allergyintolerance-verification", value),
+    });
+    const outcome = (changes: object) =>
+      readResource("allergies", sample("AllergyIntolerance", { code, ...changes }), from).outcome;
+
+    it("is left out if it was entered by mistake", () => {
+      expect(outcome(verified("entered-in-error"))).toBe("withdrawn");
+      expect(outcome({ verificationStatus: { coding: [{ code: "entered-in-error" }] } })).toBe(
+        "withdrawn",
+      );
+    });
+
+    it.each([
+      ["refuted", verified("refuted")],
+      ["over", { clinicalStatus: status("allergyintolerance-clinical", "resolved") }],
+      ["without a status", { clinicalStatus: undefined }],
+      ["about nobody", { patient: undefined }],
+      ["under rules that we don't know", { implicitRules: "https://lab.example.org/rules" }],
+      ["changed by its text", { text: { status: "additional", div: "<div>Not so</div>" } }],
+    ])("is not believed if it is %s", (_, changes) => {
+      expect(outcome(changes)).toBe("unreadable");
+    });
+
+    it("counts as an allergy if it names one, and has to be looked at", () => {
+      const resource = sample("AllergyIntolerance", { code: { ...code, text: "Zebra nuts" } });
+      const reading = readResource("allergies", resource, from);
+      expect(reading.outcome === "read" && reading.item.columns.allergen).toBe("Zebra nuts");
+      expect(doubtsOf("allergies", resource).hasDoubts).toBe(true);
+    });
+
+    it("is believed in the words in which systems send it", () => {
+      const text = { status: "generated", div: "<div>No Known Allergy</div>" };
+      const display = "No Known Allergy (situation)";
+      const named = { coding: [{ ...code.coding[0], display }], text: "NKA" };
+      expect(outcome({ text, code: named })).toBe("no_allergies");
+      expect(outcome(verified("unconfirmed"))).toBe("no_allergies");
+    });
+  });
+
   it("keeps a prescription together with the medicine that it points to", () => {
     const resource = sample<Fhir.MedicationRequest>("MedicationRequest");
     expect(readResource("medications", resource, from)).toEqual({ outcome: "unreadable" });
@@ -220,13 +266,51 @@ describe("a resource from another system", () => {
 describe("the original in words", () => {
   it("shows what a person can read, and no codes or addresses", () => {
     const { lines, ...rest } = doubtsOf("conditions", condition());
-    expect(rest).toEqual({ isWithdrawn: false, isOwnerMissing: false });
+    expect(rest).toEqual({ isWithdrawn: false, isOwnerMissing: false, hasDoubts: false });
     expect(lines).toEqual([
       { label: "Clinical status", texts: ["active"], isDoubtful: false },
       { label: "Verification status", texts: ["confirmed"], isDoubtful: false },
       { label: "Name", texts: ["Zebra asthma"], isDoubtful: false },
       { label: "Onset", texts: ["2019-06"], isDoubtful: false },
     ]);
+  });
+
+  it("shows the text of the system if it says more than the fields", () => {
+    const div =
+      '<div xmlns="http://www.w3.org/1999/xhtml"><p>Zebra asthma:<br/> <b>Ruled</b> out</p>' +
+      "<table><tr><td>Peak</td><td>&lt; 5 &amp;lt; &#62; &nope;</td></tr></table></div>";
+    const words = "Zebra asthma:\nRuled out\nPeak < 5 &lt; > &nope;";
+    const { lines, hasDoubts } = doubtsOf(
+      "conditions",
+      condition({ text: { status: "additional", div } }),
+    );
+    expect(hasDoubts).toBe(true);
+    expect(lines).toContainEqual({ label: "Text", texts: [words], isDoubtful: true });
+    // Not if it only repeats the fields.
+    const usual = doubtsOf("conditions", condition({ text: { status: "generated", div } }));
+    expect(usual.hasDoubts).toBe(false);
+    expect(usual.lines.map(({ label }) => label)).not.toContain("Text");
+  });
+
+  it("says that something can't be read if it follows rules that we don't know", () => {
+    const implicitRules = "https://lab.example.org/rules";
+    const { lines, hasDoubts } = doubtsOf("conditions", condition({ implicitRules }));
+    expect(hasDoubts).toBe(true);
+    expect(lines).toContainEqual({ label: "Implicit rules", texts: [], isDoubtful: true });
+  });
+
+  it("marks the medicine that a prescription points to if there is a doubt about it", () => {
+    const resource = sample<Fhir.MedicationRequest>("MedicationRequest");
+    const medication = sample<Fhir.Medication>("Medication", {
+      modifierExtension: [{ url: "https://lab.example.org/not", valueBoolean: true }],
+    });
+    const reading = readResource("medications", resource, { ...from, medication });
+    if (reading.outcome !== "read") throw new Error(reading.outcome);
+    const { lines, hasDoubts } = doubtsOf("medications", reading.item.original);
+    expect(hasDoubts).toBe(true);
+    expect(lines).toContainEqual({
+      ...{ label: "Medication", texts: ["Zebramycin 5 mg"], isDoubtful: true },
+    });
   });
 
   it("marks the field that may change what the record means", () => {

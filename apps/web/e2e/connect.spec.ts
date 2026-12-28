@@ -114,6 +114,34 @@ test("someone connects a laboratory, brings in records and checks them", async (
   ]);
 });
 
+test("what could not come in stays on the card, by kind, and allergies come first", async ({
+  page,
+}) => {
+  await signUp(page, "connect-missing@example.com");
+  await connect(page);
+  const missing = {
+    unreadable: [{ kind: "vaccines", count: 2 }],
+    notRead: ["allergies", "medications"],
+    cutOff: [],
+  };
+  await page.route("**/api/connections", async (route) => {
+    const response = await route.fetch();
+    const all = (await response.json()) as { connections: object[] };
+    const connections = all.connections.map((one) => ({ ...one, missing }));
+    await route.fulfill({ response, json: { ...all, connections } });
+  });
+  for (let visit = 0; visit < 2; visit += 1) {
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Some records are missing" })).toBeVisible();
+    const lines = page.getByRole("listitem").filter({ hasText: /^We couldn't/ });
+    await expect(lines).toHaveText([
+      /^We couldn't get all of these: Allergies, Medications\./,
+      /^We couldn't read some of your records: Vaccines \(2\)\./,
+    ]);
+  }
+  await followsTheLook(page);
+});
+
 test("a return that nobody started connects nothing", async ({ page }) => {
   await signUp(page, "connect-return@example.com");
   await page.goto("/records/connect/return?code=made-up&state=made-up");

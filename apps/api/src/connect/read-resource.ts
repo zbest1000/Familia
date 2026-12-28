@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { t } from "@familia/copy";
 
-import { type KindName, importKind, saysNoAllergies } from "./import-kinds";
+import { importKind, type KindName, noAllergiesIn } from "./import-kinds";
 import { idInReference } from "./smart-client";
 
 import type { Fhir, MappingLoss } from "@familia/fhir";
@@ -27,7 +27,7 @@ export type ReadItem = {
 
 export type Reading =
   | { outcome: "read"; item: ReadItem }
-  | { outcome: "other_person" | "unreadable" | "no_allergies" };
+  | { outcome: "other_person" | "unreadable" | "no_allergies" | "withdrawn" };
 
 /**
  * Whose it is comes first: nothing of another patient may be read any further. One that does
@@ -52,7 +52,12 @@ export function readResource(
     if (typeof id !== "string" || !/^[A-Za-z0-9.-]{1,64}$/.test(id)) {
       return { outcome: "unreadable" };
     }
-    if (saysNoAllergies(resource)) return { outcome: "no_allergies" };
+    const none = noAllergiesIn(resource);
+    if (none !== null && (none === "withdrawn" || isWithdrawn(resource, []))) {
+      return { outcome: "withdrawn" };
+    }
+    // If it is unsure, a name in it counts as an allergy. Without one it can't be read.
+    if (none === "said" && subject !== null) return { outcome: "no_allergies" };
     const spec = importKind(name);
     const mapped = spec.read(resource, medication);
     const columns = spec.toColumns(mapped);
@@ -94,6 +99,19 @@ const together = (resource: Fhir.FhirResource, medication: Fhir.Medication) => (
   type: "collection",
   entry: [{ resource }, { resource: medication }],
 });
+
+/**
+ * The medicine that was saved with this prescription, if the prescription still says the same.
+ * For when the medicine can't be read now: that is no change of the record.
+ */
+export function savedMedicine(
+  before: unknown,
+  resource: Fhir.FhirResource,
+): Fhir.Medication | undefined {
+  if (typeof before !== "object" || before === null) return undefined;
+  const [prescription, medication] = apart(before);
+  return isSameOriginal(prescription, resource) ? medication : undefined;
+}
 
 function apart(original: object): [Fhir.FhirResource, Fhir.Medication | undefined] {
   const resource = original as Fhir.FhirResource;
@@ -148,9 +166,12 @@ export type Doubts = {
   isWithdrawn: boolean;
   /** It names no patient. */
   isOwnerMissing: boolean;
+  /** One of the two above, or something that we may have understood wrongly. */
+  hasDoubts: boolean;
   lines: OriginalLine[];
 };
 
+/** Unless there is a doubt about them. */
 const NOT_SHOWN = new Set([
   ...["resourceType", "id", "meta", "text", "language", "implicitRules", "identifier"],
   ...["subject", "patient"],
@@ -164,34 +185,80 @@ export function doubtsOf(name: KindName, original: object): Doubts {
     ({ losses } = importKind(name).read(resource, medication));
   } catch {
     // It was read once, so this is after a change of our code. Then all of it is doubtful.
-    losses = Object.keys(resource).map((key) => ({
-      path: `${resource.resourceType}.${key}`,
-      kind: "needs_review",
-    }));
+    losses = Object.keys(resource)
+      .filter((key) => !NOT_SHOWN.has(key) || ["text", "implicitRules"].includes(key))
+      .map((key) => ({ path: `${resource.resourceType}.${key}`, kind: "needs_review" }));
   }
+  // A field whose name starts with "_" says more about the one without it.
+  const fieldOf = (path: string) => /^\w+?\._?(\w+)/.exec(path)?.[1] ?? "";
+  const review = losses.filter(({ kind }) => kind === "needs_review");
   const doubtful = new Set(
     losses
       .filter(({ kind }) => kind !== "dropped" && kind !== "changed")
-      .map(({ path }) => /^\w+\.(\w+)/.exec(path)?.[1]),
+      .map(({ path }) => fieldOf(path)),
   );
-  // A field whose name starts with "_" says more about the one without it.
-  const fields = Object.entries(resource).filter(([key]) => !NOT_SHOWN.has(key));
-  const lines = fields.map(([key, value]) => {
-    const field = key.replace(/^_/, "");
-    return { label: inWords(field), texts: textsIn(value), isDoubtful: doubtful.has(field) };
-  });
+  const mustShow = new Set(review.map(({ path }) => fieldOf(path)).filter(Boolean));
+  const lines = Object.entries(resource)
+    .map(([key, value]) => ({ field: key.replace(/^_/, ""), value: value as unknown }))
+    .filter(({ field }) => !NOT_SHOWN.has(field) || mustShow.has(field))
+    .map(({ field, value }) => ({
+      label: inWords(field),
+      texts: field === "text" ? narrativeIn(value) : textsIn(value),
+      isDoubtful: doubtful.has(field),
+    }));
   if (medication) {
-    lines.push({ label: "Medication", texts: textsIn(medication.code), isDoubtful: false });
+    // The mapper reads it as if it were inside the prescription.
+    const isDoubtful = doubtful.has("contained");
+    lines.push({ label: "Medication", texts: textsIn(medication.code), isDoubtful });
   }
-  return {
+  const shown = lines.filter(({ texts, isDoubtful }) => texts.length > 0 || isDoubtful);
+  const facts = {
     isWithdrawn: isWithdrawn(resource, losses),
     isOwnerMissing: subjectOf(resource) === null,
-    lines: lines.filter(({ texts, isDoubtful }) => texts.length > 0 || isDoubtful),
+  };
+  const isUnsure = review.length > 0 || shown.some(({ isDoubtful }) => isDoubtful);
+  return {
+    ...facts,
+    hasDoubts: facts.isWithdrawn || facts.isOwnerMissing || isUnsure,
+    lines: shown,
   };
 }
 
-export const hasDoubts = ({ isWithdrawn, isOwnerMissing, lines }: Doubts): boolean =>
-  isWithdrawn || isOwnerMissing || lines.some(({ isDoubtful }) => isDoubtful);
+/** The words of a narrative, which is a piece of a web page, without its tags. */
+function narrativeIn(value: unknown): string[] {
+  const { div } = (value ?? {}) as { div?: unknown };
+  if (typeof div !== "string") return [];
+  const words = div
+    .replace(/\s+/g, " ")
+    .replace(/<\/?(p|div|ul|ol|li|table|tr|h[1-6]|hr|br|caption|pre|dt|dd)\b[^<>]*>/gi, "\n")
+    .replace(/<\/?(td|th)\b[^<>]*>/gi, " ")
+    // Only what looks like a tag, so that "< 5 mg" stays.
+    .replace(/<[a-z/!?][^<>]*>/gi, "")
+    .replace(/&(#x?[0-9a-f]{1,6}|[a-z]{2,6});/gi, (all, name: string) => characterOf(name) ?? all)
+    .split("\n")
+    .map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+    .filter(Boolean);
+  return words.length > 0 ? [words.join("\n")] : [];
+}
+
+const NAMED = new Map([
+  ...([
+    ["lt", "<"],
+    ["gt", ">"],
+    ["amp", "&"],
+    ["quot", '"'],
+    ["apos", "'"],
+  ] as const),
+  ["nbsp", " "],
+]);
+
+/** What "&lt;" or "&#60;" stands for, or null. */
+function characterOf(name: string): string | null {
+  if (!name.startsWith("#")) return NAMED.get(name) ?? null;
+  const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+  const isCharacter = code >= 32 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+  return isCharacter ? String.fromCodePoint(code) : null;
+}
 
 /** "clinicalStatus" as "Clinical status", and without the type at the end of the others. */
 function inWords(field: string): string {
