@@ -28,6 +28,8 @@ const UploadDto = z.object({
   kind: z.enum(ALLOWED_KINDS).default("generic_medical"),
   title: z.string().max(TEXT_LIMITS.documentTitle).optional(),
   sensitivity: z.enum(["standard", "sensitive"]).default("standard"),
+  // For a photo of a card: its numbers must not be read into the database as plain text.
+  read: z.enum(["yes", "no"]).default("yes"),
 });
 
 // All that can be changed about a document that is there.

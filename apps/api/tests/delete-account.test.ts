@@ -206,6 +206,13 @@ function fill(me: Person, ben: Person, cem: Person) {
         data: { ...mark, userId, medicationId: await medication() },
       });
     },
+    InsurancePlan: async () =>
+      owner.insurancePlan.create({
+        data: {
+          ...{ ...mine, type: "medical", insurer: SECRET, isPrimary: true },
+          frontPhotoId: await document(me, "card"),
+        },
+      }),
     VaultDocument: () => document(me, "read"),
     StagedExtraction: async () =>
       owner.stagedExtraction.create({
@@ -367,7 +374,7 @@ describe("deleting an account", () => {
     // A new table must have something of hers here, or this test would say nothing about it.
     expect(Object.keys(only(before, isHers))).toEqual([...before.keys()]);
 
-    expect(await deleteAccount(ada.userId, ada.email)).toBe(2);
+    expect(await deleteAccount(ada.userId, ada.email)).toBe(3);
 
     const after = await everything();
     const left = only(after, isHers);
@@ -376,7 +383,9 @@ describe("deleting an account", () => {
       (row) => (JSON.parse(row) as { storageKey: string }).storageKey,
     );
     expect(files?.sort()).toEqual(
-      ["read", "staged", "unfinished"].map((name) => `users/${ada.userId}/documents/${name}`),
+      ["card", "read", "staged", "unfinished"].map(
+        (name) => `users/${ada.userId}/documents/${name}`,
+      ),
     );
     delete left.PendingUpload;
     // Ruling S2-L: in the log of someone else, the address that something was done from. It no

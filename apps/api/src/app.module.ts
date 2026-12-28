@@ -20,6 +20,7 @@ import { HealthProfileModule } from "./health-profile/health-profile.module";
 import { HealthRecordsModule } from "./health-records/health-records.module";
 import { MeasurementsModule } from "./measurements/measurements.module";
 import { MedicationDayModule } from "./medication-day/medication-day.module";
+import { InsuranceModule } from "./insurance/insurance.module";
 import { StorageModule } from "./storage/storage.module";
 import { SweepModule } from "./sweep/sweep.module";
 import { UsersModule } from "./users/users.module";
@@ -49,6 +50,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     MeasurementsModule,
     MedicationDayModule,
     CareTeamModule,
+    InsuranceModule,
   ],
   providers: [
     {

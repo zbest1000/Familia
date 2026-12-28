@@ -41,6 +41,10 @@ export default function RecordsPage() {
               name: "careTeam.title",
               note: t("en", "careTeam.about"),
               href: LIST,
+              kind: "insurance",
+              name: "insurance.title",
+              note: t("en", "insurance.about"),
+              href: "/records/insurance",
             },
           ]}
         />

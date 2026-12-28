@@ -8,6 +8,7 @@ import { measurements } from "./features/measurements.js";
 import { journal } from "./features/journal.js";
 import { medicationDay } from "./features/medication-day.js";
 import { careTeam } from "./features/care-team.js";
+import { insurance } from "./features/insurance.js";
 
 export const en = {
   // Generic
@@ -2027,4 +2028,6 @@ export const en = {
   ...journal,
   ...medicationDay,
   ...careTeam,
+
+  ...insurance,
 } as const;

@@ -151,6 +151,8 @@ const POLICIES = [
   [
     "Measurement",
     "measurement_self",
+    "InsurancePlan",
+    "insurance_plan_self",
     "ALL",
     "familia_app",
     '("userId" = app.current_user_id())',

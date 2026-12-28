@@ -39,6 +39,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   CareTeamMember: { app: "SIUD", system: "", worker: "" },
   Immunization: { app: "SIUD", system: "", worker: "" },
   Measurement: { app: "SIUD", system: "", worker: "" },
+  InsurancePlan: { app: "SIUD", system: "", worker: "" },
   Medication: { app: "SIUD", system: "", worker: "" },
   // The app can also update one column, "seenAt". See families.test.ts.
   Notice: { app: "S", system: "", worker: "" },

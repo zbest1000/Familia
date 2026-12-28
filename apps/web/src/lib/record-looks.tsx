@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 export type Kind = RecordKind | "documents" | "measurements";
 export type Kind = RecordKind | "documents" | "careTeam";
+export type Kind = RecordKind | "documents" | "insurance";
 
 /**
  * Whole class names, because Tailwind looks for them in the text of this file. The icons are
@@ -47,6 +48,9 @@ const LOOKS: Record<Kind, { color: string; icon: string }> = {
   careTeam: {
     color: "bg-ink-100 text-ink-800",
     icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+  insurance: {
+    color: "bg-ink-100 text-ink-900",
+    icon: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M16 10h2M16 14h2M6.17 15a3 3 0 0 1 5.66 0M7 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   },
 };
 
@@ -73,6 +77,7 @@ export const GO_ON = "M9 6l6 6-6 6";
 /** The icon of a kind, on its color. */
 export function KindIcon({ kind }: { kind: Kind }) {
   // eslint-disable-next-line security/detect-object-injection -- one of seven names
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
   const { color, icon } = LOOKS[kind];
   return (
     <span

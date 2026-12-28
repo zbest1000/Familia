@@ -18,6 +18,7 @@ it("says that a record is to be deleted for good", async () => {
   await client.deleteImmunization("d");
   await client.deleteVisit("e");
   await client.deleteMeasurement("f");
+  await client.deleteInsurancePlan("g");
   expect(sent).toEqual([
     "DELETE /v1/health/conditions/a?permanent=true",
     "DELETE /v1/health/medications/b?permanent=true",
@@ -25,6 +26,7 @@ it("says that a record is to be deleted for good", async () => {
     "DELETE /v1/health/immunizations/d?permanent=true",
     "DELETE /v1/health/visits/e?permanent=true",
     "DELETE /v1/health/measurements/f?permanent=true",
+    "DELETE /v1/health/insurance-plans/g?permanent=true",
   ]);
 });
 

@@ -167,6 +167,7 @@ model User {
   medicationRefills   MedicationRefill[]
   doseMarks           DoseMark[]
   careTeam            CareTeamMember[]
+  insurancePlans      InsurancePlan[]
 
   @@index([email])
   @@index([phone])
@@ -214,6 +215,7 @@ model Profile {
   familyHistory  FamilyHistoryEntry[]
   measurements   Measurement[]
   careTeam       CareTeamMember[]
+  insurancePlans InsurancePlan[]
 
   @@index([ownerUserId])
 }
@@ -891,6 +893,8 @@ model VaultDocument {
   updatedAt          DateTime   @updatedAt
 
   stagedExtraction   StagedExtraction?
+  frontOfPlans       InsurancePlan[]   @relation("InsuranceFront")
+  backOfPlans        InsurancePlan[]   @relation("InsuranceBack")
 
   @@index([userId])
   @@index([profileId])
@@ -1092,4 +1096,49 @@ model CareTeamMember {
 
   @@unique([userId, draftId])
   @@index([profileId])
+}
+
+// ─── Insurance ─────────────────────────────────────────────────────────────
+
+/// An insurance plan, as the person copied it from their card. Nothing is looked up.
+model InsurancePlan {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId      String
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  type           String // medical | dental | vision | pharmacy | other
+  /// At most one of each type: a partial unique index in the migration.
+  isPrimary      Boolean  @default(false)
+  insurer        String
+  planName       String?
+  relationToHolder String? // self | spouse | child | other: what the user is to the holder
+  holderName     String?
+  /// Encrypted with FIELD_KEYS (@familia/crypto). The database refuses plain text.
+  memberIdEnc    String?
+  groupNumber    String?
+  rxBin          String?
+  rxPcn          String?
+  memberPhone    String?
+  providerPhone  String?
+  pharmacyPhone  String?
+  startsOn       DateTime? @db.Date
+  endsOn         DateTime? @db.Date
+  deductible     String?
+  outOfPocketMax String?
+  copays         String?
+  frontPhotoId   String?
+  frontPhoto     VaultDocument? @relation("InsuranceFront", fields: [frontPhotoId], references: [id], onDelete: SetNull)
+  backPhotoId    String?
+  backPhoto      VaultDocument? @relation("InsuranceBack", fields: [backPhotoId], references: [id], onDelete: SetNull)
+  source         String
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId        String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, draftId])
+  @@index([profileId])
+  @@index([frontPhotoId])
+  @@index([backPhotoId])
 }

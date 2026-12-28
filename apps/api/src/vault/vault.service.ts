@@ -119,6 +119,8 @@ export class VaultService {
       kind: (typeof ALLOWED_KINDS)[number];
       title?: string;
       sensitivity: "standard" | "sensitive";
+      /** "no": nothing in it is ever read. */
+      read: "yes" | "no";
     },
     meta: ReqMeta,
   ) {
@@ -159,7 +161,8 @@ export class VaultService {
             contentHash,
             source: "manual",
             sensitivity: args.kind === "mental_health" ? "highly_sensitive" : args.sensitivity,
-            extractionState: "ocr_pending",
+            // The sweep and the reader only take those that are pending.
+            extractionState: args.read === "no" ? "uploaded" : "ocr_pending",
           },
         });
         await this.audit.write(
@@ -187,7 +190,7 @@ export class VaultService {
 
     // If this fails the document is kept, unscanned, in 'ocr_pending', until the sweep
     // adds the job. Resilience contract: docs/16 §6.
-    await enqueueSaved(this.ocrQueue, extractionJob(doc), this.log);
+    if (args.read === "yes") await enqueueSaved(this.ocrQueue, extractionJob(doc), this.log);
 
     return {
       id: doc.id,

@@ -78,6 +78,7 @@ const READS: [string, () => string, string][] = [
   ["measurements", () => "/wearables/summary", "measurementsViewed"],
   ["weights and blood pressure", () => "/health/measurements", "measurementsViewed"],
   ["the care team", () => "/health/care-team", "careTeamViewed"],
+  ["insurance plans", () => "/health/insurance-plans", "insuranceViewed"],
   ["the list of documents", () => "/vault/documents", "documentsViewed"],
   ["a document", () => `/vault/documents/${documentId}`, "documentViewed"],
   ["a download", () => `/vault/documents/${documentId}/download`, "documentDownloaded"],

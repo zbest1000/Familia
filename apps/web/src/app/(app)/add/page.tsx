@@ -44,6 +44,10 @@ const FORMS: Form[] = [
     href: "/records/measurements/new",
     name: "measurements.add.short",
     about: "measurements.add.about",
+    kind: "insurance",
+    href: "/records/insurance/new",
+    name: "insurance.add.short",
+    about: "insurance.add.about",
   },
 ];
 

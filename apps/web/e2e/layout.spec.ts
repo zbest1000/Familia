@@ -134,6 +134,7 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Past check-ins/, "/records/check-ins"],
     [/^Today's medications/, "/records/doses"],
     [/^Care team/, "/records/care-team"],
+    [/^Insurance/, "/records/insurance"],
     [/^Doctor packet/, "/packet"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
@@ -158,6 +159,7 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Vaccine/, "Add a vaccine"],
     [/^Visit/, "Add a visit"],
     [/^Measurement/, "Add a measurement"],
+    [/^Insurance/, "Add an insurance plan"],
   ] as const) {
     await main.getByRole("link", { name }).click();
     await expect(title(page, heading)).toBeFocused();
