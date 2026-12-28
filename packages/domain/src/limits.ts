@@ -23,7 +23,7 @@ export const TEXT_LIMITS = {
   visitFacility: 200,
   visitLocation: 200,
   visitReason: 300,
-  /** The notes of a condition, medicine, allergy, vaccine or visit. */
+  /** The notes of a condition, medicine, allergy, vaccine, visit or result. */
   recordNote: 2000,
   checkInNote: 2000,
   documentTitle: 200,
@@ -33,6 +33,14 @@ export const TEXT_LIMITS = {
   cancerName: 100,
   /** A gene that raises the risk of cancer. */
   geneName: 200,
+  labTestName: 200,
+  /** Also in words, such as what grew in a culture. */
+  labValue: 500,
+  labUnit: 40,
+  labRange: 200,
+  labFlag: 40,
+  labPlace: 200,
+  labPanel: 200,
 } as const;
 
 /** The most text that is kept of what was read from one document. */
