@@ -49,6 +49,10 @@ describe("looksSensitive", () => {
     "Alcoholic",
     "STD test",
     "síndrome de ovario poliquístico",
+    // Names of laboratory tests
+    ...["hCG, urine", "Beta-hCG", "RPR", "VDRL", "CD4 count", "CD4/CD8 ratio", "Viral load"],
+    ...["Hepatitis C", "Hepatitis B surface antigen", "HBsAg", "Anti-HCV", "Hépatite B"],
+    ...["Drug screen", "Alcohol", "Ethanol, blood", "Toxicology", "Neisseria gonorrhoeae"],
     // A kind of visit
     "therapy",
     "Therapy ",
@@ -76,6 +80,9 @@ describe("looksSensitive", () => {
     "Alcoholic hand gel",
     "alcoholic hand rub",
     "Physical therapy",
+    // Laboratory tests that most people don't hide
+    ...["Cholesterol", "Glucose", "Hepatitis A", "CD8", "CD40", "LDL", "Vitamin B12", "TSH"],
+    ...["Rubbing alcohol", "Alcohol swabs", "Hepatitis B vaccine"],
     "e.g. a cold",
     "",
     "   ",

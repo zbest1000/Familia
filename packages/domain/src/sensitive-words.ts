@@ -91,6 +91,21 @@ const GENETICS = [
   "tay sachs|factor v leiden|fragile x|x fragile|x fragil",
 ];
 
+/** Names of laboratory tests, and their short forms. What the lists above have is not repeated. */
+const LAB_TESTS = [
+  // Pregnancy
+  "hcg|bhcg|chorionic gonadotropin|chorionic gonadotrophin|gonadotrophine chorionique|gonadotropina corionica",
+  // Infections that are passed on through sex or blood
+  "rpr|rapid plasma reagin|vdrl|fta abs|treponemal|treponema|gonorrhoeae|hsv",
+  "cd 4|viral load|charge virale|carga viral",
+  "hepatitis b|hepatitis c|hep b|hep c|hepatite b|hepatite c|hbv|hcv|vhb|vhc|hbsag|hbeag",
+  // Alcohol and drugs
+  "alcohol|alcool|ethanol|etanol|etoh|ethyl glucuronide|etg|phosphatidylethanol|peth",
+  "drug screen|drug screening|drug test|drug testing|drugs of abuse|toxicology|toxicologie|toxicologia",
+  "depistage de drogues|prueba de drogas|thc|fentanyl",
+  "benzodiazepine|benzodiazepina|barbiturate|barbiturique|barbiturico",
+];
+
 /** A kind of visit. In a longer text, it is mostly another one, such as "physical therapy". */
 const WHOLE_TEXTS = new Set(["therapy", "therapie", "terapia"]);
 
@@ -101,6 +116,7 @@ const NAMES = [
   GENDER,
   SUBSTANCE_USE,
   GENETICS,
+  LAB_TESTS,
 ].flatMap((names) => names.flatMap((line) => line.split("|")));
 const WITH_PLURALS = new Set(
   NAMES.flatMap((name) => [name, `${name}s`, `${name}es`, name.replace(/y$/, "ies")]),
@@ -124,6 +140,18 @@ const OTHER_THINGS = [
   "alcoholic hand gel",
   "alcoholic hand rub",
   "alcoholic solution",
+  "rubbing alcohol",
+  "isopropyl alcohol",
+  "alcohol swab",
+  "alcohol swabs",
+  "alcohol wipe",
+  "alcohol wipes",
+  "alcohol pad",
+  "alcohol pads",
+  "alcohol prep",
+  "cetyl alcohol",
+  "alcohol free",
+  "hepatitis b vaccine",
   // "Standard"
   "std dose",
   "std dosage",
