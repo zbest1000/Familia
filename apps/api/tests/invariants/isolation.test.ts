@@ -828,6 +828,12 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/measurements/:id": F.Measurement,
   "PATCH /health/measurements/:id": F.Measurement,
   "DELETE /health/measurements/:id": F.Measurement,
+  "GET /health/check-ins/:id": F.CheckIn,
+  "PATCH /health/check-ins/:id": async (u) => ({
+    params: { id: await F.CheckIn(u) },
+    body: { pain: 3 },
+  }),
+  "DELETE /health/check-ins/:id": F.CheckIn,
   "PATCH /family-history/:id": async (u) => ({
     params: { id: await F.FamilyHistoryEntry(u) },
     body: { relative: "father" },
@@ -1013,6 +1019,8 @@ const QUERY_AND_BODY_ROUTES: Record<
   "PATCH /family-history/:id": NO_ID, // in the body; the path is tested above
   "GET /health/check-ins": NO_ID,
   "POST /health/check-ins": NO_ID,
+  "PATCH /health/check-ins/:id": NO_ID, // in the body; the path is tested above
+  "DELETE /health/check-ins/:id": NO_ID, // likewise
   "POST /health/conditions": NO_ID,
   "DELETE /health/conditions/:id": NO_ID, // likewise
   "PATCH /health/conditions/:id": NO_ID, // in the body; the path is tested above

@@ -173,7 +173,8 @@ export function Saving({ children }: { children: ReactNode }) {
  * - `draftId` gives the ID to send with these answers, by which the API knows a repeat when the
  *   first answer was lost. For a check-in, the API puts other answers with the same ID in place
  *   of the saved ones, so they only get it as a correction: within an hour of the first try, on
- *   the same day. For a record it changes nothing and asks, so `untilSaved` keeps the ID.
+ *   the same day. If the saved one was corrected on its own page, the API changes nothing and the
+ *   form asks. For a record it changes nothing and asks, so `untilSaved` keeps the ID.
  * - `draftIdOfSame` is for what can't be corrected, such as something that was sent. The API then
  *   ignores other answers with the same ID, so only the very same ones get it again, and only
  *   for `lifetime`: whoever sends the same words later means something new.

@@ -15,6 +15,7 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 | Add, change and delete health records                      | yes     | no          |
 | Mark a record as sensitive, so that lists hide its name    | yes     | no          |
 | Daily check-in                                             | yes     | no          |
+| See, correct and delete your check-ins, and count them     | yes     | no          |
 | Upload documents, and have their text read by a worker     | yes     | no          |
 | Print a summary for a doctor (PDF)                         | yes     | no          |
 | Activity log: every time someone reads or changes them     | yes     | no          |
@@ -30,8 +31,8 @@ Family features are on: people in one family can send each other alerts, which a
 - Turning the second sign-in step on or off in the phone app.
 - A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
 - Conditions, allergies, vaccines, visits, the health questions and the summary for a doctor in the phone app.
-- Changing or deleting a check-in or a document.
-- Seeing your check-ins after you save them.
+- Changing or deleting a document.
+- Seeing, correcting and deleting your check-ins in the phone app.
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
 - Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.
 - Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.

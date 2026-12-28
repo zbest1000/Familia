@@ -3,6 +3,7 @@
 
 import { expect, type Page, type Route } from "@playwright/test";
 
+import { clear, tap } from "./check-in";
 import { control, fromPage, signUp, signUpOnPages, test } from "./people";
 
 const NOTE = "Zebra-striped dizziness";
@@ -172,18 +173,18 @@ async function save(page: Page): Promise<void> {
 test("another check-in never replaces one whose answer was lost", async ({ page }) => {
   await signUp(page, "saving-another@example.com");
   await checkIn(page);
-  await page.getByLabel("Pain").selectOption("7");
+  await tap(page, "Pain", 7);
   await note(page).fill("Monday");
   await saveInVain(page);
   const [monday] = await stored(page);
   expect(monday).toMatchObject({ freeText: "Monday", pain: 7 });
 
   // Empty again, also if a space is left in it.
+  await clear(page, "Pain");
   for (const [left, next] of [
     ["", "Thursday"],
     [" ", "Friday"],
   ] as const) {
-    await page.getByLabel("Pain").selectOption("Not answered");
     await note(page).fill(left);
     await goHome(page);
     await checkIn(page);
@@ -254,7 +255,7 @@ test("answers that go back to what was sent before are not stored twice", async 
   await signUp(page, "saving-back-again@example.com");
   await checkIn(page);
   await page.clock.setFixedTime(at(11, "10:00:00"));
-  for (const symptom of ["headache", "fatigue"]) await button(page, symptom).click();
+  for (const symptom of ["Headache", "Fatigue"]) await button(page, symptom).click();
   await note(page).fill("One");
   await saveInVain(page);
   await note(page).fill("Two");
@@ -262,7 +263,7 @@ test("answers that go back to what was sent before are not stored twice", async 
   await page.clock.setFixedTime(at(12, "10:00:00"));
   await note(page).fill("One");
   // The same symptoms, chosen in another order.
-  for (let i = 0; i < 2; i++) await button(page, "headache").click();
+  for (let i = 0; i < 2; i++) await button(page, "Headache").click();
   await save(page);
   expect(await notes(page)).toEqual(["One"]);
 });

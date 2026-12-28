@@ -126,6 +126,7 @@ export const checkIn: CheckIn = {
   symptoms: ["headache", "low mood"],
   freeText: "Slept badly",
   createdAt: owner.createdAt,
+  updatedAt: owner.createdAt,
 };
 
 export const ANSWERED_AT = "2026-01-02T08:00:00.000Z";

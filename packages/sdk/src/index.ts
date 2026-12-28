@@ -141,6 +141,10 @@ export type RecordChange<T> = Partial<T> & { ifUpdatedAt?: string };
 
 /** What a form says about a weight, blood pressure or heart rate. The kind can't change later. */
 export type MeasurementInput = Pick<Measurement, "reading" | "measuredOn" | "notes">;
+/** What to correct in a check-in. */
+export type CheckInChange = RecordChange<
+  Pick<CheckIn, "physical" | "mental" | "energy" | "pain" | "symptoms" | "freeText">
+>;
 
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
@@ -763,7 +767,10 @@ export class FamiliaClient {
     pain?: number;
     symptoms?: string[];
     freeText?: string;
-    /** A random UUID. Sending the same one again changes that check-in instead of adding one. */
+    /**
+     * A random UUID. Sending the same one again changes that check-in instead of adding one. If
+     * it was corrected by its ID, it is refused instead: see `changedSince`.
+     */
     draftId?: string;
     /**
      * Which try with this `draftId` it is, from 1. An earlier one that arrives after a later
@@ -774,9 +781,27 @@ export class FamiliaClient {
     return this.http.post("health/check-ins", { json: input }).json();
   }
 
-  async listCheckIns(limit?: number): Promise<CheckIn[]> {
-    const path = limit ? `health/check-ins?limit=${limit}` : "health/check-ins";
-    return this.http.get(path).json();
+  /** The newest ones first, at most 200. `from` and `until` are moments, and both count. */
+  async listCheckIns(
+    limit?: number,
+    period: { from?: string; until?: string } = {},
+  ): Promise<CheckIn[]> {
+    const searchParams = { ...(limit && { limit }), ...period };
+    return this.http.get("health/check-ins", { searchParams }).json();
+  }
+
+  async getCheckIn(id: string): Promise<CheckIn> {
+    return this.http.get(`health/check-ins/${id}`).json();
+  }
+
+  /** Null takes an answer back, and a missing one stays. When it was done never changes. */
+  async updateCheckIn(id: string, input: CheckInChange): Promise<CheckIn> {
+    return this.http.patch(`health/check-ins/${id}`, { json: input }).json();
+  }
+
+  /** For good. */
+  async deleteCheckIn(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/check-ins/${id}`, FOR_GOOD).json();
   }
 
   async latestCheckIn(): Promise<CheckIn | null> {
@@ -1420,13 +1445,14 @@ export async function savedAlready(err: unknown): Promise<string | null> {
 }
 
 /**
- * The record as it is now, if a change was refused because it was made from an older version.
- * Null for any other failure.
+ * The record as it is now, if a change was refused because it was made from an older version, or
+ * a check-in because the saved one was corrected. Null for any other failure.
  */
 export async function changedSince(err: unknown): Promise<unknown> {
   if (!hasStatus(err, 409)) return null;
   const body = await errorBody(err.response);
-  return body?.error === "changed_since" ? (body.current ?? null) : null;
+  const isOther = body?.error === "changed_since" || body?.error === "already_saved";
+  return isOther ? (body.current ?? null) : null;
 }
 
 /** True if a request was refused because the person's period calendar is off. */

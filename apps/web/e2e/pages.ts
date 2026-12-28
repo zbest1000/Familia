@@ -28,6 +28,8 @@ const NO_ID = "00000000-0000-4000-8000-000000000000";
 /** Which pages a folder such as "[kind]" stands for. A page for anything else is "x". */
 const KNOWN: Record<string, string[]> = {
   "/legal/x": ["/legal/family_name_age", "/legal/health_data", "/legal/terms"],
+  "/records/check-ins/x": [`/records/check-ins/${NO_ID}`],
+  "/records/check-ins/x/edit": [`/records/check-ins/${NO_ID}/edit`],
   "/records/x": KINDS.map((kind) => `/records/${kind}`),
   "/records/x/new": KINDS.map((kind) => `/records/${kind}/new`),
   "/records/x/x": [`/records/conditions/${NO_ID}`],

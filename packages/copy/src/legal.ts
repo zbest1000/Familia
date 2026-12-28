@@ -61,9 +61,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     ],
   },
   health_data: {
-    version: "2026-12-27-4",
+    version: "2026-12-28",
     draft: true,
-    asksAgain: true,
+    // People can do more with their check-ins than before, and we do nothing new with them.
+    asksAgain: false,
     title: "Keeping your health data",
     body: [
       "We keep what you enter and upload: conditions, medications, allergies, vaccines, visits, check-ins and documents. We also keep the text that we read from your documents, and what you tell us in the health questions.",
@@ -73,8 +74,8 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "If you say that you have none, that you don't know, or that you'd rather not say, we keep that too, with the date. If you skip a question, we keep no answer to it. We only keep which questions we have shown you, so that you can go on later.",
       "You can change an answer or take it back in the app. We then don't keep what it was before. Our log says that your health answers were changed, and when, but not which one or what it said.",
       "We use your records and your answers to show them to you, and to make a summary for your doctor when you ask for one. You choose what goes into it. Your check-ins and documents are never in it.",
-      "Some of what we keep, you can't see in the app yet: your check-ins, and the text from your documents.",
-      "You can delete a condition, medication, allergy, vaccine or visit in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a check-in or a document yet.",
+      "Some of what we keep, you can't see in the app yet: the text from your documents.",
+      "You can delete a condition, medication, allergy, vaccine, visit or check-in in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a document yet.",
       "If you change a record that came from somewhere else, we also keep what it said before, and show it to you.",
       "We also keep your name, email address, birth date, country, units and time zone, and your sex at birth and gender if you give them. We keep which texts you agreed to, and when.",
       "For signing in, we keep the devices you use, their internet addresses, and your second step if you turn it on. We keep a log of what was done with your data.",
@@ -131,6 +132,7 @@ const EARLIER: Record<ConsentKind, Version[]> = {
     { version: "2026-12-27", asksAgain: true },
     { version: "2026-12-27-2", asksAgain: true },
     { version: "2026-12-27-3", asksAgain: true },
+    { version: "2026-12-27-4", asksAgain: true },
   ],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },

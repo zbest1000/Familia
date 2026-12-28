@@ -7,6 +7,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { clear, tap } from "./check-in";
 import { ask, makeFamily } from "./families";
 import { APP, PAGES } from "./pages";
 import {
@@ -94,6 +95,8 @@ const FORMS = {
   "lib/account-closed.tsx": 1,
   "lib/alert-form.tsx": 1,
   "lib/agree-form.tsx": 1,
+  "lib/check-ins/edit-page.tsx": 1,
+  "lib/check-ins/summary.tsx": 1,
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
@@ -314,10 +317,26 @@ for (const width of [375, 320]) {
     await expect(alert).toBeVisible();
     await check("a relative, with a mistake");
     await page.goto("/checkin");
-    await page.getByLabel("Pain").selectOption("7");
+    await tap(page, "Pain", 7);
     await button("Save check-in").click();
     await expect(button("Save check-in")).toHaveCount(0);
     await check("a check-in was saved");
+    await page.getByRole("link", { name: "See your past check-ins" }).click();
+    await page.getByRole("radio", { name: "Choose dates" }).check();
+    await button("Show summary").click();
+    await expect(page.getByText("Choose a day.")).toBeVisible();
+    await check("the days of a summary, with a mistake");
+    await page.locator("li a", { hasText: "Pain 7 of 10" }).click();
+    await button("Delete").click();
+    await settled(page);
+    await check("the question before a check-in is deleted");
+    await button("Keep it").click();
+    await page.getByRole("link", { name: "Correct" }).click();
+    await clear(page, "Pain");
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("a check-in to correct, with a mistake");
+    await tap(page, "Pain", 7);
     await page.goto("/records/documents");
     await page.locator("#document-title").fill("x".repeat(201));
     await page.getByLabel("File (a PDF or a photo)").setInputFiles({

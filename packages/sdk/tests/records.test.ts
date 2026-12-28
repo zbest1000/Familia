@@ -46,6 +46,10 @@ it("reads what is saved from a refusal, and only from the right one", async () =
   expect(await refusal(409, { error: "already_saved", id: "a" })).toEqual(["a", null, false]);
   expect(await refusal(409, { error: "changed_since", current })).toEqual([null, current, false]);
   expect(await refusal(409, { error: "cycle_off" })).toEqual([null, null, true]);
+  expect(await refusal(409, { error: "already_saved", id: "a" })).toEqual(["a", null]);
+  expect(await refusal(409, { error: "changed_since", current })).toEqual([null, current]);
+  // A check-in that was corrected.
+  expect(await refusal(409, { error: "already_saved", id: "a", current })).toEqual(["a", current]);
   // The other uses of 409, and an answer that is not from the API.
   expect(await refusal(409, { error: "other_person" })).toEqual([null, null, false]);
   expect(await refusal(409, "Conflict")).toEqual([null, null, false]);

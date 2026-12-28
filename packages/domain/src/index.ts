@@ -20,3 +20,4 @@ export * from "./audit.js";
 export * from "./activity.js";
 export * from "./cycle.js";
 export * from "./measurement.js";
+export * from "./journal.js";

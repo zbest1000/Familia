@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { OTHER_WEB, PORTS, WEB } from "../playwright.config";
 
+import { tap } from "./check-in";
 import { askForCode, control, enterCode, fromPage, signIn, signUpOnPages, test } from "./people";
 
 const EMAIL = "ada@example.com";
@@ -186,7 +187,7 @@ test("an open page returns to sign-in at the next action, without a reload", asy
   await other.close();
 
   const addresses = watchAddresses(page);
-  await page.getByLabel("Pain").selectOption("0");
+  await tap(page, "Pain", 0);
   await page.getByRole("button", { name: "Save check-in" }).click();
   await expect(page.getByText("You've been signed out.")).toBeVisible();
   await page.waitForTimeout(500);
