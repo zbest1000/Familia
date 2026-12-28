@@ -1,9 +1,9 @@
 import { Reading } from "@familia/domain";
-import { Prisma } from "@prisma/client";
 
 import { firstMoment } from "../health-records/stored-date";
 
 import type { Measurement } from "@familia/domain";
+import type { Prisma } from "@prisma/client";
 
 export const MEASUREMENT_SELECT = {
   ...{ id: true, profileId: true, kind: true, value: true, secondValue: true, unit: true },
