@@ -59,6 +59,8 @@ const PATIENT_REPORTED: Coding = {
 type Panel = Pick<LabResult, "panel" | "panelCodeSystem" | "panelCode">;
 export type LabResultInput = RecordInput<LabResult>;
 type ObservationInput = Omit<LabResultInput, keyof Panel>;
+/** Without a source, it was read from a FHIR resource. */
+type Sourced<T> = T & { source?: LabResult["source"] };
 
 const STATUS_CODE = {
   registered: "registered",
@@ -91,7 +93,7 @@ export function toFhirLabResult(record: LabResult, ref: PatientRef): Observation
 const usProfile = (name: string, date: PartialDate) =>
   !date || date.precision === "day" ? name : undefined;
 
-function build(input: ObservationInput, ref: PatientRef): Observation {
+function build(input: Sourced<ObservationInput>, ref: PatientRef): Observation {
   const takenOn = fromPartialDate(input.takenOn);
   const value = toValue(input);
   return clean<Observation>({
@@ -127,11 +129,12 @@ const written = ({ number, comparator }: LabQuantity) => `${comparator ?? ""}${p
  * A number with its unit, and with what was typed if that has another look: "6.70" says how
  * exact it is. Anything else is text, which a reader sees with its unit.
  */
-function toValue({ value, unit, unitCode }: ObservationInput): Partial<Observation> | null {
+function toValue(input: Sourced<ObservationInput>): Partial<Observation> | null {
+  const { value, unit, unitCode, source = "fhir_import" } = input;
   const text = cleanText(value);
   const unitText = cleanText(unit);
   if (!text) return null;
-  const quantity = quantityOf(text);
+  const quantity = quantityOf(text, source);
   if (!quantity) {
     if (!unitText) return { valueString: text };
     return {
@@ -185,7 +188,7 @@ function readQuantity(quantity: Quantity): Value {
   if (typeof value !== "number") return NO_VALUE;
   const said = written({ number: value, ...(comparator && { comparator }) } as LabQuantity);
   const typed = readOriginalText(quantity);
-  const read = typed === undefined ? null : quantityOf(typed);
+  const read = typed === undefined ? null : quantityOf(typed, "fhir_import");
   return {
     // Words beside a number could say something else than the number.
     value: typed && read && written(read) === said ? typed : said,

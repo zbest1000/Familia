@@ -9,6 +9,12 @@ describe("quantityOf", () => {
     ["6,7", { number: 6.7 }],
     ["0,125", { number: 0.125 }],
     ["-2.1", { number: -2.1 }],
+    // As US reports write them. The last two are the density of urine.
+    ["1.234", { number: 1.234 }],
+    ["0.125", { number: 0.125 }],
+    ["1.015", { number: 1.015 }],
+    ["1.010", { number: 1.01 }],
+    ["250.00", { number: 250 }],
     ["−2.1", { number: -2.1 }],
     ["<0.5", { number: 0.5, comparator: "<" }],
     ["≥ 90", { number: 90, comparator: ">=" }],
@@ -16,9 +22,17 @@ describe("quantityOf", () => {
 
   it.each([
     ...["1,234", "12,345", "1.234,5", "6. 7", "3·4", "2+", "1:80", "160-189", "6.7 %", "1e3", "٣"],
+    // The dot can stand between thousands.
+    ...["250.000", "<250.000", "12.345", "7.200", "-1.000", "1.250.000"],
     ...["Negative", "", " ", "<", "< <5", "5.", ".5", "+5", "12345678901234567"],
     null,
   ])("sees no plain number in %s", (value) => expect(quantityOf(value)).toBeNull());
+
+  it("knows that a number from another system has a decimal point", () => {
+    expect(quantityOf("12.345", "fhir_import")).toEqual({ number: 12.345 });
+    expect(quantityOf("12,345", "fhir_import")).toBeNull();
+    expect(quantityOf("12.345", "ocr_extracted_reviewed")).toBeNull();
+  });
 });
 
 it("knows the usual units, however they are written, and guesses no others", () => {
@@ -29,6 +43,13 @@ it("knows the usual units, however they are written, and guesses no others", () 
     ...["10*3/uL", "10*3/uL", "10*9/L", "m[IU]/L"],
   ]);
   expect(["mg", "mg/dL calc", "toString", "", null].map(ucumOf)).toEqual(Array(5).fill(null));
+});
+
+it("gives no code to a unit that can mean two things", () => {
+  // Giga per liter, or grams per liter in capitals.
+  expect(["G/L", " G/L ", "G/l"].map(ucumOf)).toEqual([null, null, null]);
+  expect(["g/L", "g/l", "G/DL"].map(ucumOf)).toEqual(["g/L", "g/L", "g/dL"]);
+  expect(["10^9/L", "U/L", "µ/L"].map(ucumOf)).toEqual(["10*9/L", "U/L", null]);
 });
 
 describe("trendOf", () => {
@@ -89,6 +110,41 @@ describe("trendOf", () => {
     const other = result("3", "2025-01-03", loinc("1558-6"));
     const typed = result("4", "2025-01-04");
     expect(numbers(a, [a, same, other, typed])).toEqual([1, 2, 4]);
+  });
+
+  it("mixes no two tests with one name on the page of a result without a code", () => {
+    const loinc = (code: string) => ({ codeSystem: "http://loinc.org", code });
+    const typed = [result("100", "2025-01-01"), result("101", "2025-01-02")] as const;
+    const blood = result("90", "2025-01-03", loinc("2345-7"));
+    const urine = result("500", "2025-01-04", loinc("5792-7"));
+    expect(numbers(typed[0], [...typed, blood, urine])).toEqual([100, 101]);
+    expect(trendOf(typed[0], [...typed, blood, urine])?.results).toHaveLength(2);
+    expect(numbers(typed[0], [typed[0], blood, urine])).toBeNull();
+    // With only one code, they can be the same test.
+    expect(numbers(typed[0], [...typed, blood])).toEqual([100, 101, 90]);
+  });
+
+  it("takes another unit if its own has too few numbers", () => {
+    const own = result("5.1", "2025-06-01", { unit: "mmol/L" });
+    const others = [result("100", "2024-01-01"), result("90", "2023-01-01")];
+    const trend = trendOf(own, [own, ...others]);
+    expect(trend?.unit).toBe("mg/dL");
+    expect(trend?.points.map(({ number }) => number)).toEqual([90, 100]);
+    expect(trend?.results.map(({ value }) => value)).toEqual(["5.1", "100", "90"]);
+    // Also if the newest has too few as well, or this one has no number.
+    const words = result("Negative", "2025-07-01");
+    const newest = result("1", "2025-08-01", { unit: "g/L" });
+    for (const of of [own, words, newest]) {
+      expect(trendOf(of, [own, words, newest, ...others])?.unit).toBe("mg/dL");
+    }
+  });
+
+  it("draws no number that can be read in two ways", () => {
+    const all = [
+      ...[result("250.000", "2025-01-01"), result("260", "2025-01-02")],
+      result("12.345", "2025-01-03", { source: "fhir_import" }),
+    ];
+    expect(numbers(all[1] as LabResult, all)).toEqual([260, 12.345]);
   });
 
   it("shows a sensitive one only on the page of a sensitive one", () => {

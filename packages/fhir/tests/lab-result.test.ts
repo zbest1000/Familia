@@ -1,3 +1,4 @@
+import { ucumOf } from "@familia/domain";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -132,6 +133,32 @@ describe("what we write", () => {
     expect(resource.valueQuantity?.extension).toHaveLength(1);
     expect(resource.interpretation).toEqual([{ text: "*" }]);
     expect(resource.meta?.profile?.[0]).toContain("us-core-observation-lab");
+  });
+
+  it("has words and no number where a typed one can be read in two ways", () => {
+    const typed = { ...fx.labResult, value: "250.000", unit: "/uL", unitCode: null };
+    const resource = toFhirLabResult(typed, fx.ref);
+    expectValidR4(resource);
+    expect(resource.valueQuantity).toBeUndefined();
+    expect(resource.valueString).toBe("250.000 /uL");
+    expect(fromFhirLabResult(resource)).toMatchObject({ value: "250.000", unit: "/uL" });
+    // One that a lab sent is a decimal, and stays a number.
+    const sent = { ...typed, value: "12.345", source: "fhir_import" as const };
+    expect(toFhirLabResult(sent, fx.ref).valueQuantity?.value).toBe(12.345);
+    const read = fromFhirLabResult({
+      ...resource,
+      valueString: undefined,
+      _valueString: undefined,
+      valueQuantity: { value: 12.345 },
+    });
+    expect(read.value).toBe("12.345");
+    expect(reviews(read)).toEqual([]);
+  });
+
+  it("never says grams for a count in G/L", () => {
+    const count = { ...fx.labResult, value: "6.5", unit: "G/L", unitCode: ucumOf("G/L") };
+    const { valueQuantity } = toFhirLabResult(count, fx.ref);
+    expect(valueQuantity).toEqual({ value: 6.5, unit: "G/L" });
   });
 
   it("is told from the health answers", () => {

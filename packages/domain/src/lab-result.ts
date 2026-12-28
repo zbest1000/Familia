@@ -68,20 +68,32 @@ const COMPARATORS = new Map<string, Comparator>([
 /**
  * The number in a value, only if there is nothing else in it. "6.7 to 7", "2+" and "1:80" have
  * none. "1,234" can be more than a thousand or a little more than one, so it has none either.
+ *
+ * A dot can also stand between thousands: "250.000" platelets are a quarter of a million in many
+ * countries. So a dot with three digits after it is unclear with two or three digits before it, or
+ * with two zeros at the end, as in "7.200". "1.234" and "1.015" are read as decimals, as US reports
+ * mean them. A number that another system sent has always a decimal point.
  */
-export function quantityOf(value: string | null): LabQuantity | null {
+export function quantityOf(
+  value: string | null,
+  source: RecordSource = "manual",
+): LabQuantity | null {
   const text = (value ?? "").trim();
   const sign = /^(<=|>=|[<>≤≥])?/.exec(text)?.[0] ?? "";
   const written = text.slice(sign.length).trim();
   // Fifteen digits are what a number can hold exactly.
   if (written.length > 16 || !/^[-−]?\d+([.,]\d+)?$/.test(written)) return null;
   if (/^[-−]?[1-9]\d{0,2},\d{3}$/.test(written)) return null;
+  if (source !== "fhir_import" && /^[-−]?[1-9](\d{1,2}\.\d{3}|\.\d00)$/.test(written)) return null;
   const number = Number(written.replace("−", "-").replace(",", "."));
   const comparator = COMPARATORS.get(sign);
   return comparator ? { number, comparator } : { number };
 }
 
-/** Units as labs write them, in lower case, and what UCUM calls them. Exactly the same unit. */
+/**
+ * Units as labs write them, in lower case, and what UCUM calls them. For these, capital letters
+ * change nothing: "MG/DL" is never a million grams. Where they can, see `UNCLEAR_UNITS`.
+ */
 const UNITS = new Map<string, string>([
   ...["mg/dL", "g/dL", "ug/dL", "ng/dL", "g/L", "mg/L", "ug/L", "ng/L", "mg/mL", "ug/mL"].map(
     (unit): [string, string] => [unit.toLowerCase(), unit],
@@ -111,11 +123,19 @@ const UNITS = new Map<string, string>([
   ["10e6/ul", "10*6/uL"],
 ]);
 
+/**
+ * "G/L" is giga per liter where many European labs count blood cells, and grams per liter in a
+ * report that has all units in capitals. Nothing in the unit says which.
+ */
+const UNCLEAR_UNITS = new Set(["G/L", "G/l"]);
+
 /** The code of a unit that somebody typed, or null: never a guess. */
 export function ucumOf(unit: string | null | undefined): string | null {
-  const plain = (unit ?? "")
-    .trim()
-    .replace(/[µμ]/g, "u")
+  const typed = (unit ?? "").trim();
+  if (UNCLEAR_UNITS.has(typed)) return null;
+  const plain = typed
+    // Micro, only before the unit that it belongs to: "µ/L" is not units per liter.
+    .replace(/[µμ](?=\p{L})/gu, "u")
     .replace(/^[x×]\s?(?=10)/i, "")
     .replace(/^10\*(?=\d)/, "10^")
     .toLowerCase();
@@ -142,9 +162,12 @@ const unitKey = ({ unit, unitCode }: Compared) => unitCode ?? (unit ?? "").trim(
 const isOver = ({ status }: Compared) => status === "cancelled" || status === "entered_in_error";
 const day = ({ takenOn }: Compared) => (takenOn?.precision === "day" ? takenOn.value : null);
 
+const testCode = ({ code, codeSystem }: Compared) =>
+  code && codeSystem ? `${codeSystem}|${code}` : null;
+
 /** The plain number of a result that can be a point in a chart. "Less than 5" can't. */
 function pointOf(result: Compared): { id: string; day: string; number: number } | null {
-  const [taken, quantity] = [day(result), quantityOf(result.value)];
+  const [taken, quantity] = [day(result), quantityOf(result.value, result.source)];
   if (!taken || !quantity || quantity.comparator) return null;
   return { id: result.id, day: taken, number: quantity.number };
 }
@@ -160,11 +183,12 @@ export type LabTrend<T> = {
 
 /**
  * How one test went over time, or null without two numbers in the same unit. Nothing is
- * converted. A sensitive result is only in it if `of` is one too: otherwise the page of another
+ * converted. The page of a result without a code has none of those with one if they are of
+ * different tests under the same name, such as glucose in blood and in urine. A sensitive result is only in it if `of` is one too: otherwise the page of another
  * one would show it.
  */
 export function trendOf<T extends Compared>(of: T, all: T[]): LabTrend<T> | null {
-  const results = all
+  const named = all
     .filter((one) => isSameTest(of, one) && !isOver(one) && one.source !== "ocr_extracted_pending")
     .filter((one) => of.sensitivity !== "standard" || one.sensitivity === "standard")
     .sort((a, b) => {
@@ -172,15 +196,21 @@ export function trendOf<T extends Compared>(of: T, all: T[]): LabTrend<T> | null
       if (first !== second) return first < second ? 1 : -1;
       return a.createdAt < b.createdAt ? 1 : -1;
     });
+  const codes = new Set(named.map(testCode).filter(Boolean));
+  const isUnclear = testCode(of) === null && codes.size > 1;
+  const results = isUnclear ? named.filter((one) => testCode(one) === null) : named;
+
   const drawn = results.filter((one) => pointOf(one) !== null);
-  // The unit of this one, or else of the newest that has a number.
-  const like = drawn.find(({ id }) => id === of.id) ?? drawn[0];
+  const inUnitOf = (like: T) => drawn.filter((one) => unitKey(one) === unitKey(like));
+  // The unit of this one, or else the newest one, if it has enough numbers.
+  const like = [...drawn.filter(({ id }) => id === of.id), ...drawn].find(
+    (one) => inUnitOf(one).length > 1,
+  );
   if (!like) return null;
-  const points = drawn
-    .filter((one) => unitKey(one) === unitKey(like))
+  const points = inUnitOf(like)
     .flatMap((one) => pointOf(one) ?? [])
     .reverse();
-  return points.length < 2 ? null : { unit: (like.unit ?? "").trim(), points, results };
+  return { unit: (like.unit ?? "").trim(), points, results };
 }
 
 export type LabScale = {
