@@ -20,6 +20,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/vault/documents`                                                                            | uploaded documents                                                          |
 | `/exports/doctor-packet`                                                                      | PDF summary for a doctor, and `GET …/sensitive`: what to choose for it      |
 | `/audit`                                                                                      | the person's activity log                                                   |
+| `/checkups`, `/checkups/choices`, `/checkups/done`                                            | which checkups are due, why, and when each was done                         |
 | `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
@@ -185,6 +186,14 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - Visits and medications name people and places as text. Nothing in the database links them to `CareTeamMember`: the website shows those that say the same name, apart from spaces and capital letters. So removing someone changes no record.
 - At most one is the primary one, by an index. Saving another one as that takes it from the first, in the same transaction. Adding and changing use `runWithAccount`, so two at once wait for each other.
 - `portalUrl` becomes a link, so only `webAddress` in `@familia/domain` may make it, and the database refuses anything but `http` and `https`.
+## Checkups
+
+- The rules and the schedule are in `packages/checkups`. Nothing about what is due is saved: `GET /checkups` works it out each time from the health answers, the family history, the country and what the person said about each checkup.
+- **A rule that no doctor has reviewed is sent only with `TESTERS_ONLY=1`**, and `hasUnreviewed`, and `isReviewed` of each checkup, tell the page to say so. `suggestions` says why there are none: `not_reviewed`, or `other_country` outside the US. What the person recorded is always there.
+- Every route returns the whole list. Which checkup it is about is in the body, and never in an address, unless it is the random ID of a row.
+- `POST /checkups` and `POST /checkups/done` take a `draftId`. Sent again with the same content, they add nothing. With other content the answer is 409 `already_saved`.
+- Sexual health checkups are only in the list after `PATCH /checkups/choices` with `isOn`. Turned off, their dates are kept.
+- The audit trail gets the same entry for every change, `record.updated` with the kind `checkups`. It never says which checkup it was, or that the choice about sexual health changed.
 
 ## Doctor packet
 

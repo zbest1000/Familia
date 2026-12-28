@@ -41,6 +41,9 @@ importers:
       '@familia/audit':
         specifier: workspace:*
         version: link:../../packages/audit
+      '@familia/checkups':
+        specifier: workspace:*
+        version: link:../../packages/checkups
       '@familia/consent-engine':
         specifier: workspace:*
         version: link:../../packages/consent-engine
@@ -375,6 +378,31 @@ importers:
       '@familia/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
+      eslint:
+        specifier: ^8.57.0
+        version: 8.57.1
+      typescript:
+        specifier: ^5.5.4
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.27.7)(jiti@1.21.7)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.3))
+
+  packages/checkups:
+    dependencies:
+      '@familia/domain':
+        specifier: workspace:*
+        version: link:../domain
+    devDependencies:
+      '@familia/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@familia/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: ^22.15.0
+        version: 22.20.8
       eslint:
         specifier: ^8.57.0
         version: 8.57.1

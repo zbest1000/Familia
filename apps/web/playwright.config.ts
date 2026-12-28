@@ -54,6 +54,8 @@ const apiServer = (port: number, controlPort: number, origin: string, env = {}) 
     WEB_ORIGINS: origin,
     WEB_PROXY_SECRET: proxySecret,
     LOG_LEVEL: "warn",
+    // As the website, for what only a test version shows.
+    TESTERS_ONLY: "1",
     ...env,
   },
 });

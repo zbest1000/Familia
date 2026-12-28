@@ -11,6 +11,8 @@ import type {
   CareTeamFields,
   CareTeamMember,
   CheckIn,
+  CheckupChanges,
+  Checkups,
   Condition,
   CountryCode,
   Encounter,
@@ -25,12 +27,15 @@ import type {
   ListedPlan,
   LabResult,
   Medication,
+  NewCheckup,
+  NewCheckupDate,
   NoneStatement,
   NoticeKind,
   PlanSide,
   PacketChoices,
   PacketInput,
   RelationshipAnswer,
+  SexualHealthChanges,
   UnprintablePlace,
   User,
   CycleAnswers,
@@ -1259,6 +1264,37 @@ export class FamiliaClient {
   /** For good. Visits and medicines keep the name. */
   async deleteCareTeamMember(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/care-team/${id}`, FOR_GOOD).json();
+  // ---- Checkups ----
+  /** Which are due and why, and what the person said about each. Every change returns it too. */
+  async getCheckups(): Promise<Checkups> {
+    return this.http.get("checkups").json();
+  }
+
+  /** One that is not among ours. `draftId` as for a record. */
+  async addCheckup(input: Draft<NewCheckup>): Promise<Checkups> {
+    return this.http.post("checkups", { json: input }).json();
+  }
+
+  /** What is left out stays, and null empties it. */
+  async changeCheckup(changes: CheckupChanges): Promise<Checkups> {
+    return this.http.patch("checkups", { json: changes }).json();
+  }
+
+  /** One that the person added, with its dates. */
+  async deleteCheckup(id: string): Promise<Checkups> {
+    return this.http.delete(`checkups/${id}`).json();
+  }
+
+  async addCheckupDate(input: Draft<NewCheckupDate>): Promise<Checkups> {
+    return this.http.post("checkups/done", { json: input }).json();
+  }
+
+  async deleteCheckupDate(id: string): Promise<Checkups> {
+    return this.http.delete(`checkups/done/${id}`).json();
+  }
+
+  async chooseCheckups(choices: SexualHealthChanges): Promise<Checkups> {
+    return this.http.patch("checkups/choices", { json: choices }).json();
   }
 
   // ---- Audit ----
@@ -1479,6 +1515,27 @@ export async function healthProfileProblem(err: unknown): Promise<HealthProfileP
   if (!hasStatus(err, 409) && !hasStatus(err, 422)) return null;
   const code = await errorCode(err.response);
   return HEALTH_PROBLEMS.find((problem) => problem === code) ?? null;
+}
+
+type Draft<T> = T & { draftId: string };
+
+const CHECKUP_PROBLEMS = [
+  /** The same draft with other content. */
+  "already_saved",
+  "too_many",
+  /** The day that it was done is still to come. */
+  "future",
+  "before_birth",
+  /** The day of the next one is over. */
+  "past",
+] as const;
+export type CheckupProblem = (typeof CHECKUP_PROBLEMS)[number];
+
+/** Why the API refused something about a checkup. Null for other failures. */
+export async function checkupProblem(err: unknown): Promise<CheckupProblem | null> {
+  if (!hasStatus(err, 409) && !hasStatus(err, 422)) return null;
+  const code = await errorCode(err.response);
+  return CHECKUP_PROBLEMS.find((problem) => problem === code) ?? null;
 }
 
 const FAMILY_PROBLEMS = [

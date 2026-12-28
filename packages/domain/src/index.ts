@@ -25,3 +25,4 @@ export * from "./medication-day.js";
 export * from "./care-team.js";
 export * from "./insurance.js";
 export * from "./lab-result.js";
+export * from "./checkups.js";

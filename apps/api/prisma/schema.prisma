@@ -169,6 +169,9 @@ model User {
   careTeam            CareTeamMember[]
   insurancePlans      InsurancePlan[]
   labResults          LabResult[]
+  checkups            Checkup[]
+  checkupsDone        CheckupDone[]
+  checkupChoices      CheckupChoices?
 
   @@index([email])
   @@index([phone])
@@ -1192,4 +1195,62 @@ model LabResult {
   @@unique([userId, draftId])
   @@index([userId])
   @@index([profileId])
+}
+
+// ─── Checkups ─────────────────────────────────────────────────────────────
+// Which ones are due is never saved: @familia/checkups works it out each time.
+
+/// What a person said about one checkup: one that we have a rule for, or one that they added.
+model Checkup {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// See CheckupRuleId in @familia/domain. Null for one that they added, which has a name.
+  rule           String?
+  name           String?
+  /// What their doctor told them.
+  intervalMonths Int?
+  nextOn         DateTime? @db.Date
+  /// The day on which they said when the next one is.
+  nextSetOn      DateTime? @db.Date
+  isHidden       Boolean   @default(false)
+  /// From the form, so that sending it again with the same one does not add another.
+  draftId        String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  done CheckupDone[]
+
+  @@unique([userId, rule])
+  @@unique([userId, draftId])
+  /// For the key below, so that nobody's date can be on another person's checkup.
+  @@unique([id, userId])
+}
+
+/// One time that it was done.
+model CheckupDone {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkupId String
+  checkup   Checkup  @relation(fields: [checkupId, userId], references: [id, userId], onDelete: Cascade)
+  /// As far as it is known: "2019", "2019-03" or "2019-03-04".
+  doneOn    String
+  /// See CheckupTest in @familia/domain. Null if it doesn't matter, or they don't know.
+  test      String?
+  draftId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@unique([userId, draftId])
+  @@index([checkupId])
+}
+
+/// Whether they want to see checkups about sexual health, and their answers for them.
+model CheckupChoices {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sexualHealth     Boolean  @default(false)
+  isSexuallyActive Boolean?
+  hasHigherChance  Boolean?
+  updatedAt        DateTime @updatedAt
 }

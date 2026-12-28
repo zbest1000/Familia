@@ -1,5 +1,6 @@
 // What must never reach the logs or the audit trail.
 
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
 import { LEGAL } from "@familia/copy";
@@ -226,6 +227,14 @@ it("never logs the code, email body or a condition name", async () => {
     await post("/health/care-team", { ...doctor, portalUrl: "javascript:zebra" }, bearer).expect(
       400,
     );
+    // A checkup of their own, and an ID that is refused.
+    const checkup = { name: "Zebra-checkup", draftId: randomUUID() };
+    await post("/checkups", checkup, bearer).expect(201);
+    await post(
+      "/checkups/done",
+      { checkup: "zebra-rule", on: { value: "2020", precision: "year" }, draftId: randomUUID() },
+      bearer,
+    ).expect(400);
 
     // The second step: its secret, its codes and the new-device email.
     const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);

@@ -57,6 +57,7 @@ Familia/
 ├── packages/
 │   ├── tokens/        design tokens (single source for native + web)
 │   ├── domain/        shared types + zod schemas
+│   ├── checkups/        which checkups are due, with the source of each rule
 │   ├── consent-engine/  access decision function (single source of truth)
 │   ├── state-machines/  consent, alert, co-manager lifecycles
 │   ├── sdk/           typed API client used by both apps

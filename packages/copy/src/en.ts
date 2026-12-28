@@ -10,6 +10,7 @@ import { medicationDay } from "./features/medication-day.js";
 import { careTeam } from "./features/care-team.js";
 import { insurance } from "./features/insurance.js";
 import { labResults } from "./features/lab-results.js";
+import { checkups } from "./features/checkups.js";
 
 export const en = {
   // Generic
@@ -2033,4 +2034,5 @@ export const en = {
   ...insurance,
 
   ...labResults,
+  ...checkups,
 } as const;

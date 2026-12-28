@@ -7,7 +7,7 @@ import { ConflictException } from "@nestjs/common";
 const ADULT = 18;
 
 /** Today in a time zone, as "YYYY-MM-DD", or in UTC if there is none that is known. */
-function todayIn(timeZone: string | null | undefined): string {
+export function todayIn(timeZone: string | null | undefined): string {
   const zone = timeZone && isTimeZone(timeZone) ? timeZone : "UTC";
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: zone,

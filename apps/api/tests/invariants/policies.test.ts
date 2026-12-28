@@ -86,6 +86,23 @@ const POLICIES = [
     "-",
   ],
   ["CheckIn", "checkin_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
+  ["Checkup", "checkup_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
+  [
+    "CheckupChoices",
+    "checkup_choices_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
+    "CheckupDone",
+    "checkup_done_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   ["Condition", "condition_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
     "ConsentGrant",
