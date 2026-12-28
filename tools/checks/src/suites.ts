@@ -36,6 +36,7 @@ export const SUITES: Suite[] = [
   },
   ...[
     "apps/mobile",
+    "packages/checkups",
     "packages/consent-engine",
     "packages/copy",
     "packages/crypto",
