@@ -8,6 +8,7 @@ import {
   countedFrom,
   daysBetween,
   dueDateFrom,
+  firstCheckInDay,
   isAround,
   isCalendarDay,
   pregnancyDateProblem,
@@ -97,9 +98,22 @@ describe("pregnancyDateProblem", () => {
     expect(of("last_period", -316, 1)).toBe("too_long_ago");
   });
 
+  it("has an answer at both ends of the calendar", () => {
+    const at = (date: string) =>
+      (["last_period", "due_date"] as const).map((basis) =>
+        pregnancyDateProblem(basis, date, today, 1),
+      );
+    expect(at("9999-12-31")).toEqual(["period_in_future", "too_far"]);
+    expect(at("0000-01-01")).toEqual(["too_long_ago", "too_long_ago"]);
+  });
+
   it("refuses what is no day", () => {
     expect(pregnancyDateProblem("due_date", "2027-02-30", today)).toBe("not_a_day");
   });
+});
+
+it("a check-in can be for a day up to 40 weeks before the first one", () => {
+  expect(firstCheckInDay(DUE)).toBe(addDays(START, -280));
 });
 
 it("the check-in asks about movement from 20 weeks on", () => {

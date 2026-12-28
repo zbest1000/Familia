@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { addDays, dueDateFrom, pregnancyDateProblem } from "@familia/domain";
+import { addDays, dueDateFrom, firstCheckInDay, pregnancyDateProblem } from "@familia/domain";
 import {
   BadRequestException,
   ConflictException,
@@ -201,8 +201,11 @@ export class PregnancyService {
     }
     const userId = meta.actorUserId;
     return this.db.run(userId, async (tx) => {
-      const { endedAt } = await this.locked(tx, pregnancyId, meta);
+      const { endedAt, dueDate } = toPregnancy(await this.locked(tx, pregnancyId, meta));
       if (endedAt) throw new ConflictException({ error: "tracking_ended" });
+      if (day < firstCheckInDay(dueDate)) {
+        throw new BadRequestException({ error: "impossible_date" });
+      }
       const before = await tx.pregnancyCheckIn.findFirst({
         where: { pregnancyId, userId, day: storedDay(day) },
       });

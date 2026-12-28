@@ -82,6 +82,8 @@ describe("starting", () => {
     [{ basis: "last_period", date: addDays(today, -400) }, "too_long_ago"],
     [{ basis: "due_date", date: addDays(today, 300) }, "too_far"],
     [{ basis: "due_date", date: addDays(today, -60) }, "too_long_ago"],
+    [{ basis: "last_period", date: "9999-12-31" }, "period_in_future"],
+    [{ basis: "due_date", date: "0000-01-01" }, "too_long_ago"],
   ])("refuses a date that can't be: %o", async (dates, problem) => {
     const { body } = await send(me, "post", "/weeks", dates).expect(400);
     expect(body).toEqual({ error: "impossible_date", problem });
@@ -141,6 +143,16 @@ describe("a check-in", () => {
     ]) {
       await checkIn(id, wrong).expect(400);
     }
+  });
+
+  it("is not for a day long before the pregnancy, with room for a corrected date", async () => {
+    const { id } = await start(me);
+    for (const day of ["1950-01-01", addDays(DATES.date, -281)]) {
+      const { body } = await checkIn(id, { day }).expect(400);
+      expect(body).toEqual({ error: "impossible_date" });
+    }
+    await checkIn(id, { day: addDays(DATES.date, -280) }).expect(201);
+    expect(await owner.pregnancyCheckIn.count({ where: { pregnancyId: id } })).toBe(1);
   });
 
   it("can be marked for the doctor and deleted, one by one", async () => {

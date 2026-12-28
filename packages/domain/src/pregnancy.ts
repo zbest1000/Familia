@@ -137,10 +137,19 @@ export function pregnancyDateProblem(
   slack = 0,
 ): PregnancyDateProblem | null {
   if (!isCalendarDay(date)) return "not_a_day";
-  const passed = daysBetween(countedFrom(dueDateFrom(basis, date)), today);
+  // Without another date in between: next to the year 0 or 9999 there may be none.
+  const passed =
+    basis === "last_period" ? daysBetween(date, today) : PREGNANCY_DAYS - daysBetween(today, date);
   if (passed < -slack) return basis === "last_period" ? "period_in_future" : "too_far";
   return passed - slack >= (LAST_WEEK_COUNTED + 1) * DAYS_PER_WEEK ? "too_long_ago" : null;
 }
+
+/**
+ * The first day that a check-in can be for. Long before the first day of the pregnancy, because
+ * the due date can be corrected later, and what was saved before stays.
+ */
+export const firstCheckInDay = (dueDate: string): string =>
+  addDays(countedFrom(dueDate), -PREGNANCY_DAYS);
 
 /** Whether the check-in of a day asks about the baby's movement. */
 export function asksAboutMovement(dueDate: string, day: string): boolean {
