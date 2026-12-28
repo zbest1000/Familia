@@ -1,0 +1,29 @@
+# Lessons from medical apps on Mobbin
+
+Looked at on 2026-12-28: the [medical category](https://mobbin.com/explore/mobile/app-categories/medical). Without an account it shows ten screens, one each from ten apps, and no complete flows. So these are lessons from single screens. We take ideas, not pictures, icons or texts.
+
+## What they do, and what we could do
+
+| Seen in                                        | What works there                                                                                      | Familia today                                           | Proposal                                                                                                              |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| CVS Health, Plazo                              | Record types as rows: an icon, the name, an arrow. The whole row can be tapped                        | Underlined links with a count                           | **1. Rows with an icon, count and arrow** on Home, Records and Add                                                    |
+| Apple Health "Medications"                     | A week of dots on top, what is due today, and what was already taken with its time                    | A list of medications, no taking                        | **2. Medication day view** in step 4                                                                                  |
+| Flo "Today"                                    | Large buttons with a word and a small picture. Several can be chosen on one page, then saved together | Check-in with a form                                    | **3. Daily check-in with tap buttons** in step 4, with the 0 to 10 pain scale. Reminders are set up right beside them |
+| Zocdoc                                         | The next appointment is on the first page, with the one thing still to do                             | Home shows only how many visits there are               | **4. Next visit on Home**, with "Print a summary for this visit"                                                      |
+| Hers                                           | A line with four steps shows where a request is                                                       | A request to join a family is a sentence                | Not now. Ours has only two steps                                                                                      |
+| Ada                                            | One sentence on a quiet page says why questions follow                                                | The reason is above the first questions, on a long page | **5. A short opening page** before the health questions, and one question at a time on phones                         |
+| Superpower "Health Records"                    | Search and a filter above the documents                                                               | None                                                    | **6. Search in Records**, together with loading long lists in parts                                                   |
+| GoodRx "0 prescriptions", CVS "0" free screens | Empty lists look finished or are hidden                                                               | "(0)" for never answered and for none                   | **7. Say "Not answered yet" or "None that I know of"** in place of (0)                                                |
+| Plazo "Mi Historial médico"                    | Says on top who can add and change the record                                                         | Only in the health questions                            | **8. "Only you can see this"** at the top of Records                                                                  |
+| Most of them                                   | One color of their own marks what can be tapped                                                       | Black, white and gray                                   | **9. One accent color**, chosen with the new name                                                                     |
+
+## What we don't copy
+
+- Advertising between health records (Hims, Hers, GoodRx).
+- A color as the only sign that a dose was taken (Apple Health's dots). People who can't tell colors apart need a mark or a word too.
+- Small gray text (Flo, Superpower).
+- A row that names a sensitive condition on a screen others may see (Hims). Our lists keep those names closed.
+
+## Order
+
+1, 4, 7 and 8 change pages that exist. They are small and don't need new data. 5 changes the health questions. 2 and 3 belong to step 4, 6 to the work on long lists, 9 to the new name.

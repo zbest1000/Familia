@@ -15,9 +15,9 @@ export function familyEnabled(value: string | undefined): boolean {
 }
 
 /**
- * Whether only testers with made-up data use this site, from TESTERS_ONLY. Off unless it
- * is set to 1. The servers then start with draft legal texts, and every page of the
- * website says who it is for. Never for real people.
+ * Whether this is a test version, from TESTERS_ONLY. Off unless it is set to 1. Anyone can
+ * then sign up and use their own data. The servers start with draft legal texts, and every
+ * page of the website says that it is a test version.
  */
 export function testersOnly(value: string | undefined): boolean {
   if (value === undefined || ["", "0", "false"].includes(value)) return false;

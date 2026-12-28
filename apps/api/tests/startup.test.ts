@@ -1,6 +1,6 @@
 // What must stop a server before anyone uses it. Row-level security does nothing for a
 // powerful database user, so the API and the worker must not start with one. And nobody
-// may agree to a draft, except testers with made-up data.
+// may agree to a draft, except in a test version.
 
 import { randomBytes } from "node:crypto";
 

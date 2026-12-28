@@ -337,7 +337,7 @@ export const en = {
 
   // The pages with the full texts
   "legal.version": "Version {version}",
-  "legal.draft": "This is a draft, for testers only.",
+  "legal.draft": "This is a draft for the test version. A lawyer hasn't checked it yet.",
   "legal.otherVersion":
     "This isn't the version from the page you came from. To agree to this one, load that page again.",
 
@@ -1991,7 +1991,7 @@ export const en = {
   "record.status.not_done": "not given",
 
   // Above every page while TESTERS_ONLY is set
-  "testers.banner": "For testers only. Use made-up data.",
+  "testers.banner": "This is a test version. Some things are still being checked.",
 
   // Privacy promise, on the first page and where people sign up. Say only what is
   // true today, and in the words that people then agree to (legal.ts).

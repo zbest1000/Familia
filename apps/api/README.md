@@ -29,29 +29,29 @@ Not built: export of all data, a way in the app to delete an account, push notif
 
 `.env.example` explains them. **Bold** ones are needed in production.
 
-| Setting                                              | Default                                                                       |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `NODE_ENV`                                           | anything but `development` or `test` counts as production                     |
-| `PORT`                                               | 3000                                                                          |
-| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**        |                                                                               |
-| **`REDIS_URL`**                                      | `redis://localhost:6379`, outside production                                  |
-| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**            |                                                                               |
-| `TRUSTED_PROXY_HOPS`                                 | 0                                                                             |
-| **`FIELD_KEYS`**                                     | a new key at each start, outside production. See `packages/crypto/README.md`. |
-| **`JWT_SECRET`**, **`OTP_SECRET`**                   |                                                                               |
-| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`  | 15 minutes, 30 days                                                           |
-| `DEV_PRINT_OTP`                                      | off. Not allowed in production.                                               |
-| **`SES_REGION`**, **`SES_FROM_ADDRESS`**             | The address only: the name is `APP_NAME`.                                     |
-| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`** | For SES and S3.                                                               |
-| **`S3_REGION`**, **`S3_BUCKET`**                     | outside production, a local folder: `LOCAL_STORAGE_ROOT` or `./tmp/uploads`   |
-| `S3_ENDPOINT`                                        | Amazon S3. Only for another service like it.                                  |
-| `OCR_QUEUE_NAME`                                     | `ocr-extraction`                                                              |
-| `FAMILY_ENABLED`                                     | on                                                                            |
-| **`SUPPORT_EMAIL`**                                  | The address that people write to for help.                                    |
-| `OPEN_COUNTRIES`                                     | `US`. The countries where people can sign up, such as `US,DE`.                |
-| `TESTERS_ONLY`                                       | off. On, production starts with draft legal texts. Never for real people.     |
-| `LOG_LEVEL`                                          | `info`                                                                        |
-| `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                    |
+| Setting                                              | Default                                                                        |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `NODE_ENV`                                           | anything but `development` or `test` counts as production                      |
+| `PORT`                                               | 3000                                                                           |
+| **`DATABASE_URL`**, **`SYSTEM_DATABASE_URL`**        |                                                                                |
+| **`REDIS_URL`**                                      | `redis://localhost:6379`, outside production                                   |
+| **`WEB_ORIGINS`**, **`WEB_PROXY_SECRET`**            |                                                                                |
+| `TRUSTED_PROXY_HOPS`                                 | 0                                                                              |
+| **`FIELD_KEYS`**                                     | a new key at each start, outside production. See `packages/crypto/README.md`.  |
+| **`JWT_SECRET`**, **`OTP_SECRET`**                   |                                                                                |
+| `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`  | 15 minutes, 30 days                                                            |
+| `DEV_PRINT_OTP`                                      | off. Not allowed in production.                                                |
+| **`SES_REGION`**, **`SES_FROM_ADDRESS`**             | The address only: the name is `APP_NAME`.                                      |
+| **`AWS_ACCESS_KEY_ID`**, **`AWS_SECRET_ACCESS_KEY`** | For SES and S3.                                                                |
+| **`S3_REGION`**, **`S3_BUCKET`**                     | outside production, a local folder: `LOCAL_STORAGE_ROOT` or `./tmp/uploads`    |
+| `S3_ENDPOINT`                                        | Amazon S3. Only for another service like it.                                   |
+| `OCR_QUEUE_NAME`                                     | `ocr-extraction`                                                               |
+| `FAMILY_ENABLED`                                     | on                                                                             |
+| **`SUPPORT_EMAIL`**                                  | The address that people write to for help.                                     |
+| `OPEN_COUNTRIES`                                     | `US`. The countries where people can sign up, such as `US,DE`.                 |
+| `TESTERS_ONLY`                                       | off. On, this is a test version, and production starts with draft legal texts. |
+| `LOG_LEVEL`                                          | `info`                                                                         |
+| `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                     |
 
 The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main README. `ANTHROPIC_API_KEY`, `APNS_*` and `FCM_*` in `.env.example` are not read yet.
 

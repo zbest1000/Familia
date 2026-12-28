@@ -1,6 +1,6 @@
 // The texts that people agree to. Each agreement is stored with the version of its text.
 //
-// These are drafts for testers. A privacy lawyer writes the real ones. Until then, say
+// These are drafts for the test version. A privacy lawyer writes the real ones. Until then, say
 // only what the app does today, and check each sentence against the code.
 //
 // To change a text, give it a new version and add the old one to EARLIER. Set `asksAgain`
@@ -46,12 +46,13 @@ export const WITHDRAWING_NAME_AND_AGE =
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
-    version: "2026-12-26",
+    version: "2026-12-28",
     draft: true,
     asksAgain: true,
     title: `Using ${APP_NAME}`,
     body: [
-      `${APP_NAME} is a place to keep your own health records. It is still being tested, so use made-up data only.`,
+      `${APP_NAME} is a place to keep your own health records. This is a test version, and you can use it with your own data.`,
+      "Some things are still being checked. A lawyer hasn't checked these texts yet, and no health professional has checked the app. Something may go wrong, so also keep important records somewhere else.",
       "It doesn't give medical advice, and it can't tell you what you have or how to treat it. It doesn't check that what you enter is right. For questions about your health, talk to a doctor. In an emergency, call your local emergency number.",
       "Other people who use the app can't see your health records. If you write a family alert, the people you send it to can read it.",
       "We don't sell your data. There are no ads and no trackers.",
@@ -124,7 +125,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 
 /** The versions before the ones above, oldest first. */
 const EARLIER: Record<ConsentKind, Version[]> = {
-  terms: [],
+  terms: [{ version: "2026-12-26", asksAgain: true }],
   health_data: [
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
@@ -179,10 +180,10 @@ export function currentConsents(
 
 const drafts = () => Object.entries(LEGAL).filter(([, { draft }]) => draft);
 
-/** While there are any, only testers can use a live site: see refuseDrafts. */
+/** While there are any, a live site has to say that it is a test version: see refuseDrafts. */
 export const hasDrafts = (): boolean => drafts().length > 0;
 
-/** Stops a server that would ask people to agree to a draft, unless only testers use it. */
+/** Stops a server that would ask people to agree to a draft without saying that it is a test version. */
 export function refuseDrafts({ testersOnly }: { testersOnly: boolean }): void {
   if (testersOnly || !hasDrafts()) return;
   const kinds = drafts()
@@ -190,6 +191,6 @@ export function refuseDrafts({ testersOnly }: { testersOnly: boolean }): void {
     .join(", ");
   throw new Error(
     `Refusing to start: these legal texts are drafts: ${kinds}. ` +
-      "Only for testers with made-up data, set TESTERS_ONLY=1",
+      "For a test version, which says so on every page, set TESTERS_ONLY=1",
   );
 }

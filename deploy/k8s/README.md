@@ -50,7 +50,7 @@ You also need:
 
 - A **`SecretStore`** named `familia-secret-store` in the `familia` namespace (so create it after `00-namespace.yaml`) pointed at AWS Secrets Manager / GCP Secret Manager / Vault. It must expose every entry under [Secrets](#secrets).
 - **The web app's address** in `WEB_ORIGINS` (`01-configmap.yaml`). It must match the host in `60-ingress.yaml`, or nobody can sign in on the web.
-- **Approved legal texts.** The API and the web server do not start while a text in `packages/copy/src/legal.ts` is a draft, which all of them are now. The setting that lets testers use drafts, `TESTERS_ONLY`, never goes into these files.
+- **Approved legal texts.** The API and the web server do not start while a text in `packages/copy/src/legal.ts` is a draft, which all of them are now. Until they are approved you can open a test version, where people can use their own data: add `TESTERS_ONLY: "1"` to `01-configmap.yaml`. Every page of the website then says that it is a test version.
 - **An address that people can write to for help**, from the owner: `SUPPORT_EMAIL` in `01-configmap.yaml`. Without it the API and the web server do not start.
 - **The countries where people can sign up**: `OPEN_COUNTRIES` in `01-configmap.yaml`. Each new one needs a privacy review first.
 - **Family features** are on. `FAMILY_ENABLED: "0"` in `01-configmap.yaml` turns them off. After a change, restart the API, the web server and the notifier.
@@ -347,7 +347,7 @@ From step 1 to the release with families, health questions and records that can 
 
 - In `01-configmap.yaml`: `SUPPORT_EMAIL`, `WEB_ORIGINS`, and `OPEN_COUNTRIES`, the countries where people can sign up. Also `S3_ENDPOINT`, if you do not use Amazon S3: the file of this release has it empty. In `60-ingress.yaml`: your own addresses.
 - [The tag of the new images](#build--push-images) in all files.
-- The legal texts in `packages/copy/src/legal.ts` must be the final ones when you build the images. While one says `draft: true`, the API and the web server stop at once.
+- The legal texts in `packages/copy/src/legal.ts` must be the final ones when you build the images. While one says `draft: true`, the API and the web server stop at once, unless `01-configmap.yaml` has `TESTERS_ONLY: "1"` for a test version.
 
 **1. Stop the old release.** The old API cannot work with the new database: the migration drops functions that it calls, such as `app.relatives()`, and takes away its access to `FamilyInvite`. So the rollout above, where old servers run until the new ones are ready, would give errors to everyone who opens the family page or an invite. The autoscaler leaves a deployment with 0 replicas alone. The workers write to the database too, so they stop as well. KEDA might start them again, so its two objects go; step 4 makes them again. The document worker may take 390 seconds to finish what it reads.
 

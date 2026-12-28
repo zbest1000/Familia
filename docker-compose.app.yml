@@ -27,8 +27,8 @@
 #   export S3_REGION=... S3_BUCKET=...
 #   # Where people write for help. The API and the web server do not start without it.
 #   export SUPPORT_EMAIL=...
-#   # Nor do they start while the legal texts are drafts, except for testers with made-up
-#   # data. Then every page of the website says so.
+#   # Nor do they start while the legal texts are drafts, except as a test version.
+#   # Then every page of the website says so.
 #   export TESTERS_ONLY=1
 #   # Optional: the countries where people can sign up. The US if not set.
 #   export OPEN_COUNTRIES=US,DE
