@@ -14,6 +14,7 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 | See your conditions, allergies, vaccines and visits        | yes     | no          |
 | Type in lab results, and see a test over time as a chart   | yes     | no          |
 | Add, change and delete health records                      | yes     | no          |
+| See and search all of it in one timeline                   | yes     | no          |
 | Mark a record as sensitive, so that lists hide its name    | yes     | no          |
 | Daily check-in                                             | yes     | no          |
 | See, correct and delete your check-ins, and count them     | yes     | no          |

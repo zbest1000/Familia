@@ -9,6 +9,7 @@ import { DosesLink } from "@/lib/doses/links";
 import { LIST } from "@/lib/care-team/pages";
 import { KindList } from "@/lib/record-looks";
 import { label, listPage, RECORD_KINDS } from "@/lib/records/kinds";
+import { TimelineLink } from "@/lib/timeline/link";
 
 export default function RecordsPage() {
   return (
@@ -51,6 +52,7 @@ export default function RecordsPage() {
       </div>
       <CheckInsLink />
       <DosesLink />
+      <TimelineLink />
       <Link
         href="/packet"
         className="mt-6 block rounded-2xl bg-ink-900 p-5 text-white hover:bg-ink-800"
