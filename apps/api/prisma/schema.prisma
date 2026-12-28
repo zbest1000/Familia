@@ -178,6 +178,12 @@ model User {
   healthConnections   HealthConnection[]
   connectionAttempts  ConnectionAttempt[]
   importedItems       ImportedItem[]
+  /// Whose guardian confirmed them, and whom they confirmed.
+  guardians           GuardianLink[]       @relation("GuardianLinkTeen")
+  teens               GuardianLink[]       @relation("GuardianLinkGuardian")
+  guardianInvite      GuardianInvite?
+  guardianNotices     GuardianNotice[]     @relation("GuardianNoticeFor")
+  guardianNoticesAbout GuardianNotice[]    @relation("GuardianNoticeAbout")
 
   @@index([email])
   @@index([phone])
@@ -1396,4 +1402,56 @@ model ImportedItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, itemHash])
+}
+
+// ─── Teen accounts ─────────────────────────────────────────────────────────
+
+/// That a grown-up confirmed the account of someone from 13 to 17. At most one is active for a
+/// teen, which an index in the migration makes sure of. Only functions in the database write.
+model GuardianLink {
+  id             String    @id @default(uuid())
+  teenUserId     String
+  teen           User      @relation("GuardianLinkTeen", fields: [teenUserId], references: [id], onDelete: Cascade)
+  guardianUserId String
+  guardian       User      @relation("GuardianLinkGuardian", fields: [guardianUserId], references: [id], onDelete: Cascade)
+  /// What the guardian is to the teen: GuardianRelationship in @familia/domain.
+  relationship   String
+  /// active | ended | grown_up
+  state          String    @default("active")
+  /// The version of what the guardian said: GUARDIAN_STATEMENT in @familia/domain.
+  statement      String
+  confirmedAt    DateTime  @default(now())
+  endedAt        DateTime?
+  /// When the guardian last opened the emergency card.
+  cardOpenedAt   DateTime?
+
+  @@index([teenUserId])
+  @@index([guardianUserId])
+}
+
+/// The link that a teen gives to a guardian. It works once, for 7 days.
+model GuardianInvite {
+  id             String   @id @default(uuid())
+  teenUserId     String   @unique
+  teen           User     @relation(fields: [teenUserId], references: [id], onDelete: Cascade)
+  tokenHash      String   @unique
+  tokenEncrypted String
+  expiresAt      DateTime
+}
+
+model GuardianNotice {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation("GuardianNoticeFor", fields: [userId], references: [id], onDelete: Cascade)
+  /// GuardianNoticeKind in @familia/domain
+  kind        String
+  otherUserId String?
+  other       User?     @relation("GuardianNoticeAbout", fields: [otherUserId], references: [id], onDelete: SetNull)
+  /// Their first name at the time. It goes when their account goes.
+  otherName   String?
+  createdAt   DateTime  @default(now())
+  seenAt      DateTime?
+
+  @@index([userId, seenAt])
+  @@index([otherUserId])
 }

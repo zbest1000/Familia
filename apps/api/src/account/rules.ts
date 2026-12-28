@@ -1,41 +1,28 @@
 // Who may have an account, and what of it is copied. For signing up and for changing it.
 
 import { type ConsentKind, LEGAL } from "@familia/copy";
-import { ageOn } from "@familia/domain";
+import { ageGroup, teensCanSignUp } from "@familia/domain";
 import { ConflictException } from "@nestjs/common";
 
-const ADULT = 18;
-
-/** Today in a time zone, as "YYYY-MM-DD", or in UTC if there is none that is known. */
-export function todayIn(timeZone: string | null | undefined): string {
-  const zone = timeZone && isTimeZone(timeZone) ? timeZone : "UTC";
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
-
-/**
- * Only the name of a zone, which is at most 14 hours ahead of UTC. JavaScript also takes an
- * offset such as "+23:59", with which someone would be 18 a day early.
- */
-export function isTimeZone(name: string): boolean {
-  if (!/^[a-z]/i.test(name)) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: name });
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { isTimeZone, todayIn } from "@familia/domain";
 
 /** On the day that it is where the person is. */
 export const isAdult = (dateOfBirth: string, timeZone: string | null | undefined): boolean =>
-  ageOn(dateOfBirth, todayIn(timeZone)) >= ADULT;
+  ageGroup(dateOfBirth, timeZone) === "adult";
+
+/**
+ * Why someone of this age can't have an account, or null. Someone from 13 to 17 can where the
+ * rules in teen.ts of @familia/domain allow it, but can't use it before a guardian confirms.
+ */
+export function refusedForAge(
+  person: { dateOfBirth: string; timezone: string | null | undefined; country: string },
+  setting: { testersOnly: boolean },
+): "adults_only" | "too_young" | null {
+  const age = ageGroup(person.dateOfBirth, person.timezone);
+  if (age === "adult") return null;
+  if (!teensCanSignUp(person.country, setting)) return "adults_only";
+  return age === "teen" ? null : "too_young";
+}
 
 /** People agree only to the text as it is now, which is the one that they were shown. */
 export function requireNewest(accept: Partial<Record<ConsentKind, string>>): void {

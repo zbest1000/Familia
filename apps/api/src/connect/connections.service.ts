@@ -5,11 +5,13 @@ import { randomUUID } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { decryptField, encryptField, generateToken, sha256 } from "@familia/crypto";
+import { ageGroup, teenMay } from "@familia/domain";
 import { fromFhirPatient } from "@familia/fhir";
 import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -53,6 +55,21 @@ export const secretContext = (
   column: "accessToken" | "refreshToken" | "patient",
 ) => `HealthConnection.${column}:${userId}:${id}`;
 
+/** Adults may, and for teens teen.ts of @familia/domain decides. */
+function mayConnect(person: { dateOfBirth: Date | null; timezone: string | null } | null): boolean {
+  if (!person?.dateOfBirth) return false;
+  const born = person.dateOfBirth.toISOString().slice(0, 10);
+  return ageGroup(born, person.timezone) === "adult" || teenMay("connect_health_system");
+}
+
+async function requireMayConnect(tx: Tx, userId: string): Promise<void> {
+  const person = await tx.user.findUnique({
+    where: { id: userId },
+    select: { dateOfBirth: true, timezone: true },
+  });
+  if (!mayConnect(person)) throw new ForbiddenException({ error: "adults_only" });
+}
+
 @Injectable()
 export class ConnectionsService {
   constructor(
@@ -69,7 +86,7 @@ export class ConnectionsService {
       });
       const account = await tx.user.findUnique({
         where: { id: userId },
-        select: { dateOfBirth: true },
+        select: { dateOfBirth: true, timezone: true },
       });
       let toCheck = 0;
       for (const kind of KIND_NAMES) {
@@ -77,7 +94,11 @@ export class ConnectionsService {
         toCheck += await tableOf(tx as Tx, kind).count({ where });
       }
       return {
-        systems: this.systems.all.map(({ id, name }) => ({ id, name })),
+        // None for someone who may not connect, so that no page offers any.
+        systems: (mayConnect(account) ? this.systems.all : []).map(({ id, name }) => ({
+          id,
+          name,
+        })),
         connections: rows.map((row) => this.toConnection(row, account?.dateOfBirth ?? null)),
         toCheck,
       };
@@ -107,6 +128,7 @@ export class ConnectionsService {
     const [id, state] = [randomUUID(), generateToken(32)];
     const { verifier, challenge } = newPkce();
     await this.db.run(userId, async (tx) => {
+      await requireMayConnect(tx, userId);
       await tx.connectionAttempt.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } });
       await tx.connectionAttempt.create({
         data: {
@@ -145,6 +167,7 @@ export class ConnectionsService {
     });
 
     return this.db.run(userId, async (tx) => {
+      await requireMayConnect(tx, userId);
       const where = { userId_system: { userId, system: system.id } };
       const before = await tx.healthConnection.findUnique({ where });
       const id = before?.id ?? randomUUID();

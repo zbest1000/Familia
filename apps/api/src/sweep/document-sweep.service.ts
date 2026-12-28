@@ -1,7 +1,8 @@
 // Puts right what is left when the API or Redis stops between two steps of an upload:
 // a document that waits to be read but has no job, and a file without a document.
 // Also deletes old sign-in codes, which hold addresses of people who may have no account, and
-// the names of people who left a family once nobody there sees them any more.
+// the names of people who left a family once nobody there sees them any more. And it tells teens
+// who turned 18, and their guardians, that the teen's account is now like any other.
 //
 // Every API server does this, at any time. The database decides which of them requeues a
 // document, and how often, and which codes and names are old: see the migrations document_sweep,
@@ -9,7 +10,9 @@
 //
 // Logs counts only. A file's name has the ID of its owner.
 
+import { POLICY_VERSION } from "@familia/consent-engine";
 import { countingVersions } from "@familia/copy";
+import { familyEnabled } from "@familia/domain";
 import {
   Inject,
   Injectable,
@@ -102,6 +105,15 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
       await this.repeat(
         Prisma.sql`app.forget_names_of_former_members(${ROWS_AT_ONCE}::int)`,
         (count) => (counts.namesDeleted += count),
+      );
+    });
+    await this.attempt("teens who turned 18", async () => {
+      const withFamilies = familyEnabled(process.env.FAMILY_ENABLED);
+      await this.repeat(
+        Prisma.sql`app.finish_grown_up_links(${ROWS_AT_ONCE}::int, ${withFamilies}, ${POLICY_VERSION})`,
+        (count) => {
+          if (count > 0) this.log.log(`teens_turned_18=${count}`);
+        },
       );
     });
     await this.attempt("documents", () => this.sweepDocuments(counts));

@@ -8,7 +8,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { openCountries, usualUnits } from "@familia/domain";
+import { ageGroup, openCountries, testersOnly, usualUnits } from "@familia/domain";
 import {
   ConflictException,
   ForbiddenException,
@@ -19,10 +19,11 @@ import { ConfigService } from "@nestjs/config";
 
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
+import { EmailService } from "../email/email.service";
 
-import { accountNotReady, stateOf } from "./account-state";
+import { ACCOUNT_STATE_FIELDS, accountNotReady, stateOf } from "./account-state";
 import { acceptText } from "./agreements";
-import { displayName, isAdult, requireNewest } from "./rules";
+import { displayName, isAdult, refusedForAge, requireNewest } from "./rules";
 
 import type { AcceptTextDto, ChangeAccountDto, SetUpAccountDto } from "./dto";
 import type { AccountState, AuditEventType } from "@familia/domain";
@@ -39,6 +40,7 @@ export class AccountService {
     private readonly db: UserDbService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly email: EmailService,
   ) {}
 
   /** For an account from before we asked for these, or when a new text needs agreement. */
@@ -50,10 +52,16 @@ export class AccountService {
       requireState(state, ["needs_details", "needs_consent"]);
 
       const { accept, dateOfBirth, ...rest } = dto;
-      // Returned, not thrown, so that the restriction is saved.
-      if (!isAdult(dateOfBirth, dto.timezone ?? user.timezone)) {
+      requireSameBirthDate(user, dateOfBirth);
+      const tooYoung = refusedForAge(
+        { dateOfBirth, timezone: dto.timezone ?? user.timezone, country: dto.country },
+        { testersOnly: testersOnly(this.config.get("TESTERS_ONLY")) },
+      );
+      // Not again for a teen who has an account and only agrees to a new text.
+      if (tooYoung && !isMinor(user)) {
+        // Returned, not thrown, so that the restriction is saved.
         await this.restrict(tx, "under_18", meta);
-        return "adults_only";
+        return tooYoung;
       }
       // Only the first time. Someone who has moved since then keeps their account.
       const first = user.country === null;
@@ -79,7 +87,8 @@ export class AccountService {
       const user = await lockAccount(tx, meta.userId);
       requireState(stateOf(user), ["ready"]);
       const { dateOfBirth, ...rest } = dto;
-      if (dateOfBirth && !isAdult(dateOfBirth, dto.timezone ?? user.timezone)) {
+      if (dateOfBirth) requireSameBirthDate(user, dateOfBirth);
+      if (dateOfBirth && !isMinor(user) && !isAdult(dateOfBirth, dto.timezone ?? user.timezone)) {
         throw new UnprocessableEntityException({ error: "adults_only" });
       }
       const born = dateOfBirth ? { dateOfBirth: new Date(dateOfBirth) } : {};
@@ -104,26 +113,31 @@ export class AccountService {
     await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const state = stateOf(await lockAccount(tx, meta.userId));
       // Without their details it is not known whether they may have an account.
-      requireState(state, ["ready", "needs_consent", "consent_withdrawn"]);
+      requireState(state, ["ready", "needs_consent", "consent_withdrawn", "needs_guardian"]);
       await acceptText(tx, this.audit, { ...meta, kind, version });
     });
   }
 
   /**
    * Possible in every state. After withdrawing `health_data` the records stay, and nobody can
-   * open them. Either one ends every membership and request in families.
+   * open them. Either one ends every membership and request in families. Withdrawing
+   * `health_data` also ends what they confirmed as the guardian of a teen.
    */
   async withdraw(kind: "health_data" | "family_name_age", meta: Meta): Promise<void> {
-    await this.db.runForAnyAccount(meta.userId, async (tx) => {
+    const teens = await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const { consentRecords } = await lockAccount(tx, meta.userId);
       const last = consentRecords
         .filter((record) => record.kind === kind && record.withdrawnAt === null)
         .at(-1);
-      if (!last) return;
+      if (!last) return [];
       await tx.$queryRaw`SELECT app.withdraw_consent(${kind})`;
+      const ended = kind === "health_data" ? await endGuardianLinks(tx) : [];
       await leaveAllFamilies(tx);
       await this.write(tx, "consent.withdrawn", { kind, version: last.version }, meta);
+      return ended;
     });
+    // Not awaited: it is saved, whatever becomes of the emails.
+    for (const to of teens) void this.email.notifyGuardianEnded({ to });
   }
 
   /** Saves what is different, here and on the person's own profile, which has copies. */
@@ -157,6 +171,7 @@ export class AccountService {
     const data = { dateOfBirth: null };
     await tx.user.update({ where: { id: userId }, data });
     await tx.$queryRaw`SELECT app.restrict_my_account(${restrictedReason})`;
+    await endGuardianLinks(tx); // their teens have a notice in the app
     await leaveAllFamilies(tx);
     await tx.profile.updateMany({ where: { ownerUserId: userId, kind: "self" }, data });
     await this.write(tx, "account.restricted", {}, meta);
@@ -192,12 +207,29 @@ function oneGenderAnswer({ genderIdentity, genderDeclined }: ChangeAccountDto): 
   return genderIdentity ? { genderDeclined: false } : {};
 }
 
+const dayOf = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
+
+const isMinor = (user: Pick<Account, "dateOfBirth" | "timezone">): boolean => {
+  const day = dayOf(user.dateOfBirth);
+  return day !== null && ageGroup(day, user.timezone) !== "adult";
+};
+
+/** Under 18 it stays what it was, or a teen could make themself an adult. The database agrees. */
+function requireSameBirthDate(user: Account, dateOfBirth: string): void {
+  if (isMinor(user) && dateOfBirth !== dayOf(user.dateOfBirth)) {
+    throw new UnprocessableEntityException({ error: "birth_date_locked" });
+  }
+}
+
 /** The account, which nothing else changes until the transaction ends. */
 async function lockAccount(tx: Tx, userId: string) {
   await tx.$executeRaw`SELECT 1 FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
   return tx.user.findUniqueOrThrow({
     where: { id: userId },
-    include: { consentRecords: { orderBy: { acceptedAt: "asc" } } },
+    include: {
+      consentRecords: { orderBy: { acceptedAt: "asc" } },
+      guardians: ACCOUNT_STATE_FIELDS.guardians,
+    },
   });
 }
 
@@ -211,4 +243,11 @@ function requireState(state: AccountState, allowed: AccountState[]): void {
 /** The database writes the audit entries for sharing that this ends. */
 async function leaveAllFamilies(tx: Tx): Promise<void> {
   await tx.$queryRaw`SELECT app.leave_all_families()`;
+}
+
+/** What I confirmed as a guardian. Returns where to tell the teens, whose accounts are paused. */
+async function endGuardianLinks(tx: Tx): Promise<string[]> {
+  const ended = await tx.$queryRaw<{ tell: string | null }[]>`
+    SELECT * FROM app.end_my_guardian_links(${POLICY_VERSION})`;
+  return ended.flatMap(({ tell }) => tell ?? []);
 }

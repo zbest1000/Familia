@@ -370,6 +370,29 @@ function fill(me: Person, ben: Person, cem: Person) {
         data: { userId, choice: { contacts: [{ name: SECRET, relation: "", phone: "555 0100" }] } },
       }),
     EmergencyLink: () => owner.emergencyLink.create({ data: { userId, tokenHash: randomUUID() } }),
+    GuardianLink: async () => {
+      const said = { relationship: "parent", statement: "test" };
+      await owner.guardianLink.create({
+        data: { ...said, teenUserId: userId, guardianUserId: ben.userId },
+      });
+      await owner.guardianLink.create({
+        data: { ...said, teenUserId: ben.userId, guardianUserId: userId },
+      });
+    },
+    GuardianInvite: () =>
+      owner.guardianInvite.create({
+        data: {
+          ...{ teenUserId: userId, tokenHash: randomUUID(), tokenEncrypted: SECRET },
+          expiresAt: inOneHour(),
+        },
+      }),
+    GuardianNotice: async () => {
+      const about = { kind: "confirmed", otherUserId: ben.userId, otherName: "Ben" };
+      await owner.guardianNotice.create({ data: { ...about, userId } });
+      await owner.guardianNotice.create({
+        data: { ...{ userId: ben.userId, kind: "ended" }, otherUserId: userId, otherName: SECRET },
+      });
+    },
   };
   return fixtures;
 }
@@ -460,6 +483,10 @@ describe("deleting an account", () => {
     ]);
     const notices = await owner.notice.findMany({ where: { userId: ben.userId } });
     expect(notices.map(({ kind }) => kind).sort()).toEqual(["family_closed", "now_creator"]);
+    // What Ben was told stays, without her name.
+    expect(await owner.guardianNotice.findMany()).toMatchObject([
+      { userId: ben.userId, kind: "ended", otherUserId: null, otherName: null },
+    ]);
     expect(
       await owner.privateNote.findMany({
         select: { userId: true, relatedUserId: true, notes: true },

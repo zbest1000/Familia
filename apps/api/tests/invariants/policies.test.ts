@@ -181,6 +181,24 @@ const POLICIES = [
     "-",
   ],
   [
+    "GuardianLink",
+    "guardian_link_either_side",
+    "SELECT",
+    "familia_app",
+    '(("teenUserId" = app.current_user_id()) OR ("guardianUserId" = app.current_user_id()))',
+    "-",
+  ],
+  // Three columns: see roles.test.ts and teen-accounts.test.ts.
+  ["GuardianLink", "guardian_link_system_select", "SELECT", "familia_system", "true", "-"],
+  [
+    "GuardianNotice",
+    "guardian_notice_self",
+    "SELECT",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
     "HealthConnection",
     "health_connection_self",
     "ALL",
