@@ -15,6 +15,7 @@ const MY_HEALTH: LinkListItem[] = [
   { href: "/cycle", name: "cycle.title", about: "cycle.about" },
   { href: "/me/weeks", name: "pregnancy.title", about: "pregnancy.link.about" },
   { href: "/me/emergency", name: "emergency.title", about: "emergency.about" },
+  { href: "/me/reminders", name: "reminders.title", about: "reminders.about" },
 ];
 const MY_ACCOUNT: LinkListItem[] = [
   { href: "/me/privacy", name: "privacy.title", about: "me.privacy.about" },
