@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { CheckInsLink } from "@/lib/check-ins/link";
 import { DosesLink } from "@/lib/doses/links";
+import { LIST } from "@/lib/care-team/pages";
 import { KindList } from "@/lib/record-looks";
 import { label, listPage, RECORD_KINDS } from "@/lib/records/kinds";
 
@@ -36,6 +37,10 @@ export default function RecordsPage() {
               name: "measurements.title",
               note: t("en", "measurements.about"),
               href: "/records/measurements",
+              kind: "careTeam",
+              name: "careTeam.title",
+              note: t("en", "careTeam.about"),
+              href: LIST,
             },
           ]}
         />

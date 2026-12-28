@@ -77,6 +77,14 @@ const POLICIES = [
   ["AuthChallenge", "auth_challenge_system_insert", "INSERT", "familia_system", "-", "true"],
   ["AuthChallenge", "auth_challenge_system_select", "SELECT", "familia_system", "true", "-"],
   ["AuthChallenge", "auth_challenge_system_update", "UPDATE", "familia_system", "true", "true"],
+  [
+    "CareTeamMember",
+    "care_team_member_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   ["CheckIn", "checkin_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   ["Condition", "condition_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [

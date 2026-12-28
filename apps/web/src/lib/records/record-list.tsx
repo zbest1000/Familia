@@ -118,7 +118,7 @@ function Group({
           <ul className="divide-y divide-ink-200">
             {records.map((record) => (
               <li key={record.id}>
-                <Item kind={kind} record={record} />
+                <RecordItem kind={kind} record={record} />
               </li>
             ))}
           </ul>
@@ -132,7 +132,7 @@ function Group({
  * Of a sensitive one, nothing that it says is here, nor anywhere else in the page: only what
  * kind it is, and the day it was added, so that several can be told apart.
  */
-function Item({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
+export function RecordItem({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   const { locale, day } = useDates();
   const hidden = isSensitive(record);
   const summary = hidden

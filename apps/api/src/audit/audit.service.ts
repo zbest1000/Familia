@@ -63,6 +63,7 @@ export class AuditService {
         | "packet_choices"
         | "measurement";
         | "medication_day";
+        | "care_team";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

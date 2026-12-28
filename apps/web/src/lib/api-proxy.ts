@@ -82,6 +82,7 @@ const ALLOWED = [
   "web/auth",
   "cycle",
   "medication-day",
+  "health/care-team",
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */

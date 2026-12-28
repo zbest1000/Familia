@@ -165,6 +165,7 @@ function fill(me: Person, ben: Person, cem: Person) {
       }),
     Allergy: () =>
       owner.allergy.create({ data: { ...mine, allergen: SECRET, allergyType: "food" } }),
+    CareTeamMember: () => owner.careTeamMember.create({ data: { ...mine, name: SECRET } }),
     Immunization: () => owner.immunization.create({ data: { ...mine, name: SECRET } }),
     Encounter: () => owner.encounter.create({ data: { ...mine, type: SECRET } }),
     CheckIn: () =>

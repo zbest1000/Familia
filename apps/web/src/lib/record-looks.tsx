@@ -10,6 +10,7 @@ import type { Route } from "next";
 import type { ReactNode } from "react";
 
 export type Kind = RecordKind | "documents" | "measurements";
+export type Kind = RecordKind | "documents" | "careTeam";
 
 /**
  * Whole class names, because Tailwind looks for them in the text of this file. The icons are
@@ -43,6 +44,9 @@ const LOOKS: Record<Kind, { color: string; icon: string }> = {
   measurements: {
     color: "bg-ink-100 text-ink-900",
     icon: "M3 3v16a2 2 0 0 0 2 2h16M7 15l4-4 3 3 6-7",
+  careTeam: {
+    color: "bg-ink-100 text-ink-800",
+    icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   },
 };
 

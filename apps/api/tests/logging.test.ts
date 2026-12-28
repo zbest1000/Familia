@@ -210,6 +210,12 @@ it("never logs the code, email body or a condition name", async () => {
     const mark = { medicationId, dueAt: `${today.body.now.slice(0, 10)}T03:17`, state: "skipped" };
     await post("/medication-day/marks", mark, bearer).expect(200);
     secrets.push("03:17", "04:17", "skipped");
+    // Someone on the care team, and one that is refused.
+    const doctor = { name: "Zebra-doctor", phone: "zebra 555", notes: "Zebra-notes" };
+    await post("/health/care-team", { ...doctor, isPrimary: true }, bearer).expect(201);
+    await post("/health/care-team", { ...doctor, portalUrl: "javascript:zebra" }, bearer).expect(
+      400,
+    );
 
     // The second step: its secret, its codes and the new-device email.
     const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);

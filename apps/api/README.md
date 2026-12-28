@@ -11,6 +11,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/account/sensitive-notice`                                                                   | `DELETE`: the person has seen that records were marked as sensitive         |
 | `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |
 | `/health/measurements`                                                                        | weight, blood pressure and resting heart rate over time                     |
+| `/health/care-team`                                                                           | the people and places that care for the person                              |
 | `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/cycle`, `/cycle/settings`, `/cycle/days`                                                    | the period calendar, off until the person turns it on                       |
 | `/medication-day`                                                                             | dose times, marks, the history of them, and refills                         |
@@ -176,6 +177,11 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - The refill date is what the person entered, or an estimate from how many there were when they counted. In the estimate each dose counts as taken unless it is marked as skipped.
 - Marks are of the daily journal, like check-ins: only the person sees them, and they are not in the doctor packet or in FHIR.
 - Nothing here sends a notification, and nothing checks medications against each other.
+## Care team
+
+- Visits and medications name people and places as text. Nothing in the database links them to `CareTeamMember`: the website shows those that say the same name, apart from spaces and capital letters. So removing someone changes no record.
+- At most one is the primary one, by an index. Saving another one as that takes it from the first, in the same transaction. Adding and changing use `runWithAccount`, so two at once wait for each other.
+- `portalUrl` becomes a link, so only `webAddress` in `@familia/domain` may make it, and the database refuses anything but `http` and `https`.
 
 ## Doctor packet
 

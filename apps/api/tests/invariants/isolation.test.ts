@@ -185,6 +185,8 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { profileId: u.profileId, answers: { riskGene: which } };
     return (await owner.healthProfile.create({ data })).id;
   },
+  CareTeamMember: async (u) =>
+    (await owner.careTeamMember.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
   Immunization: async (u) =>
     (await owner.immunization.create({ data: { ...ownedBy(u), name: secretOf(u) } })).id,
   Measurement: async (u) => {
@@ -401,6 +403,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   FamilyRelationship: "userId",
   FirstBlock: "firstId",
   HealthProfile: "profileId",
+  CareTeamMember: "userId",
   Immunization: "userId",
   Measurement: "userId",
   Medication: "userId",
@@ -853,6 +856,9 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "GET /health/immunizations/:id": F.Immunization,
   "PATCH /health/immunizations/:id": F.Immunization,
   "DELETE /health/immunizations/:id": F.Immunization,
+  "GET /health/care-team/:id": F.CareTeamMember,
+  "PATCH /health/care-team/:id": F.CareTeamMember,
+  "DELETE /health/care-team/:id": F.CareTeamMember,
   "GET /health/visits/:id": F.Encounter,
   "PATCH /health/visits/:id": F.Encounter,
   "DELETE /health/visits/:id": F.Encounter,
@@ -1114,6 +1120,9 @@ const QUERY_AND_BODY_ROUTES: Record<
     expect(await owner.medicationRefill.count({ where: { medicationId } })).toBe(1);
     return res;
   },
+  "POST /health/care-team": NO_ID,
+  "PATCH /health/care-team/:id": NO_ID, // the path is tested above
+  "DELETE /health/care-team/:id": NO_ID, // likewise
 };
 
 /** Every route whose handler takes the query or the body, from Nest's own metadata. */
