@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  MeasuringDay,
-  Reading,
-  TypedReading,
-  bmiOfReading,
-  newestFirst,
-  numbersOf,
-} from "../src/index.js";
+import { MeasuringDay, Reading, TypedReading, bmiOfReading, numbersOf } from "../src/index.js";
 
 const weight = (value: number, unit: "kg" | "lb" = "kg") =>
   ({ kind: "weight", typed: { value, unit } }) as const;
@@ -25,7 +18,9 @@ describe("what can be typed", () => {
 
   it.each([
     ...[weight(19.99), weight(650.01), weight(44, "lb"), weight(70.255)],
+    weight(1430.01, "lb"),
     ...[pressure(301, 80), pressure(120, 9), pressure(120.5, 80)],
+    ...[pressure(39, 10), pressure(300, 251)],
     // The two in the wrong fields, or the same number twice.
     ...[pressure(80, 120), pressure(100, 100)],
     ...[rate(19), rate(301), rate(60.5)],
@@ -51,14 +46,15 @@ describe("the day", () => {
     "refuses %j",
     (day) => expect(MeasuringDay.safeParse(day).success).toBe(false),
   );
-});
 
-it("puts the newest day first, and on one day the one that was added last", () => {
-  const entry = (measuredOn: string, createdAt: string) => ({ measuredOn, createdAt });
-  const old = entry("2025-01-01", "2026-06-15T09:00:00Z");
-  const morning = entry("2026-06-15", "2026-06-15T08:00:00Z");
-  const evening = entry("2026-06-15", "2026-06-15T20:00:00Z");
-  expect([morning, old, evening].sort(newestFirst)).toEqual([evening, morning, old]);
+  it.each([
+    ["2026-06-15T09:59:59.999Z", false],
+    ["2026-06-15T10:00:00Z", true],
+  ])("begins tomorrow at ten in UTC, 14 hours ahead: %s", (now, isTaken) => {
+    vi.setSystemTime(new Date(now));
+    expect(MeasuringDay.safeParse("2026-06-16").success).toBe(isTaken);
+    expect(MeasuringDay.safeParse("2026-06-15").success).toBe(true);
+  });
 });
 
 describe("the BMI", () => {

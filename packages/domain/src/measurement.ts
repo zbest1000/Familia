@@ -78,15 +78,6 @@ export const Measurement = z.object({
 });
 export type Measurement = z.infer<typeof Measurement>;
 
-/** Newest day first. On one day, the one that was added last. */
-export const newestFirst = (
-  a: Pick<Measurement, "measuredOn" | "createdAt">,
-  b: Pick<Measurement, "measuredOn" | "createdAt">,
-): number =>
-  compare(b.measuredOn, a.measuredOn) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
-
-const compare = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
-
 /** The BMI of a weight with this height, to one decimal. Null for anything but a weight. */
 export const bmiOfReading = (reading: Reading, height: TypedHeight | null): number | null =>
   height && reading.kind === "weight" ? bmiOf(height, reading.typed) : null;
