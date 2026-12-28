@@ -34,9 +34,19 @@ const LOOKS = {
   period: "bg-kind-conditions-deep text-white",
   // Drawn differently, and not only in another color.
   estimatedPeriod: "border-2 border-dashed border-kind-conditions-deep",
-  fertile: "bg-kind-visits-soft",
+  // The soft green alone can hardly be seen on white.
+  fertile: "border border-kind-visits-deep bg-kind-visits-soft",
+  // Of the two borders, the dashed one.
+  both: "border-2 border-dashed border-kind-conditions-deep bg-kind-visits-soft",
 };
-type Look = keyof typeof LOOKS;
+type Look = Exclude<keyof typeof LOOKS, "both">;
+
+const classOf = (looks: readonly Look[]): string => {
+  const [look] = looks;
+  if (!look) return "";
+  // eslint-disable-next-line security/detect-object-injection -- one of three names
+  return looks.length > 1 ? LOOKS.both : LOOKS[look];
+};
 
 /** What one day shows. What the person entered always wins over an estimate. */
 function looksOf(day: string, entry: CycleDay | undefined, estimate: CycleEstimate | null): Look[] {
@@ -116,10 +126,7 @@ export function Month({
         </span>
       </>
     );
-    const look = `m-[1px] flex min-h-[52px] flex-col items-center justify-center rounded-xl ${looks
-      // eslint-disable-next-line security/detect-object-injection -- one of three names
-      .map((one) => LOOKS[one])
-      .join(" ")}`;
+    const look = `m-[1px] flex min-h-[52px] flex-col items-center justify-center rounded-xl ${classOf(looks)}`;
     if (day > today) return <div className={`${look} text-ink-700`}>{inside}</div>;
     return (
       <button
@@ -208,8 +215,7 @@ function Legend({ looks }: { looks: number }) {
     <ul aria-label={t("en", "cycle.legend")} className="mt-3 flex flex-col gap-2 text-sm">
       {all.map((look) => (
         <li key={look} className={row}>
-          {/* eslint-disable-next-line security/detect-object-injection -- one of three names */}
-          <span aria-hidden="true" className={`${sign} ${LOOKS[look]}`} />
+          <span aria-hidden="true" className={`${sign} ${classOf([look])}`} />
           {t("en", `cycle.legend.${look}`)}
         </li>
       ))}

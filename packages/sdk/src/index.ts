@@ -1398,6 +1398,11 @@ export async function changedSince(err: unknown): Promise<unknown> {
   return body?.error === "changed_since" ? (body.current ?? null) : null;
 }
 
+/** True if a request was refused because the person's period calendar is off. */
+export async function isCycleOff(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorBody(err.response))?.error === "cycle_off";
+}
+
 /**
  * True if a request that failed may have done its work all the same: no answer came, or one that
  * says nothing about that, such as from a load balancer. Only a refusal by the API is a clear no.

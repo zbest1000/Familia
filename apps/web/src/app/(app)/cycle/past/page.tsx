@@ -1,7 +1,13 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { type CycleCalendar, LONGEST_CYCLE_USED, summarizeCycles } from "@familia/domain";
+import {
+  type Cycle,
+  type CycleCalendar,
+  LONGEST_CYCLE_USED,
+  SHORTEST_CYCLE_USED,
+  summarizeCycles,
+} from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 
@@ -13,6 +19,13 @@ import { todayHere } from "@/lib/records/dates";
 /** "28 days" */
 const lengthOf = (days: number) =>
   days === 1 ? t("en", "cycle.past.oneDay") : t("en", "cycle.past.days", { count: days });
+
+/** Why a cycle is not used. It says nothing about the person. */
+const NOTES = {
+  long: t("en", "cycle.past.long", { days: LONGEST_CYCLE_USED }),
+  short: t("en", "cycle.past.short", { days: SHORTEST_CYCLE_USED }),
+  after_short: t("en", "cycle.past.afterShort"),
+} satisfies Record<NonNullable<Cycle["leftOut"]>, string>;
 
 export default function PastCyclesPage() {
   const { calendar, failed, load } = useCycle();
@@ -98,7 +111,7 @@ function Past({ calendar }: { calendar: CycleCalendar }) {
       ) : (
         <Card className="!p-0">
           <ul className="divide-y divide-ink-200">
-            {[...cycles].reverse().map(({ start, end, days, periodDays, isUsed }) => (
+            {[...cycles].reverse().map(({ start, end, days, periodDays, leftOut }) => (
               <li key={start} className="px-4 py-3">
                 <span className="block font-medium">
                   {t("en", "cycle.past.range", { start: inWords(start), end: inWords(end) })}
@@ -107,11 +120,10 @@ function Past({ calendar }: { calendar: CycleCalendar }) {
                   cycle: lengthOf(days),
                   period: lengthOf(periodDays),
                 })}
-                {isUsed ? null : (
-                  <span className="block text-sm text-ink-600">
-                    {t("en", "cycle.past.long", { days: LONGEST_CYCLE_USED })}
-                  </span>
-                )}
+                {leftOut ? (
+                  // eslint-disable-next-line security/detect-object-injection -- one of three names
+                  <span className="block text-sm text-ink-600">{NOTES[leftOut]}</span>
+                ) : null}
               </li>
             ))}
           </ul>

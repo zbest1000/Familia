@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { changedSince, FamiliaClient, savedAlready } from "../src/index.js";
+import { changedSince, FamiliaClient, isCycleOff, savedAlready } from "../src/index.js";
 
 it("says that a record is to be deleted for good", async () => {
   const sent: string[] = [];
@@ -38,14 +38,16 @@ it("reads what is saved from a refusal, and only from the right one", async () =
       () => null,
       (failed: unknown) => failed,
     );
-    return [await savedAlready(err), await changedSince(err)];
+    return [await savedAlready(err), await changedSince(err), await isCycleOff(err)];
   };
   const current = { id: "a", notes: "There" };
-  expect(await refusal(409, { error: "already_saved", id: "a" })).toEqual(["a", null]);
-  expect(await refusal(409, { error: "changed_since", current })).toEqual([null, current]);
+  expect(await refusal(409, { error: "already_saved", id: "a" })).toEqual(["a", null, false]);
+  expect(await refusal(409, { error: "changed_since", current })).toEqual([null, current, false]);
+  expect(await refusal(409, { error: "cycle_off" })).toEqual([null, null, true]);
   // The other uses of 409, and an answer that is not from the API.
-  expect(await refusal(409, { error: "other_person" })).toEqual([null, null]);
-  expect(await refusal(409, "Conflict")).toEqual([null, null]);
-  expect(await refusal(400, { error: "already_saved", id: "a" })).toEqual([null, null]);
+  expect(await refusal(409, { error: "other_person" })).toEqual([null, null, false]);
+  expect(await refusal(409, "Conflict")).toEqual([null, null, false]);
+  expect(await refusal(400, { error: "already_saved", id: "a" })).toEqual([null, null, false]);
+  expect(await refusal(400, { error: "cycle_off" })).toEqual([null, null, false]);
   expect([await savedAlready(new Error()), await changedSince(null)]).toEqual([null, null]);
 });

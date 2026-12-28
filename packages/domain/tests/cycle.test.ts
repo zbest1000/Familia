@@ -126,19 +126,27 @@ describe("periods", () => {
 });
 
 describe("cycles", () => {
+  const leftOut = (lengths: number[]) =>
+    cyclesOf(periodsOf(history("2026-01-01", lengths, 1))).map((cycle) => cycle.leftOut);
+
   it("go to the day before the next period, and the last one is not full", () => {
     const cycles = cyclesOf(periodsOf(history("2026-01-01", [28, 30])));
     expect(cycles).toEqual([
-      { start: "2026-01-01", end: "2026-01-28", days: 28, periodDays: 5, isUsed: true },
-      { start: "2026-01-29", end: "2026-02-27", days: 30, periodDays: 5, isUsed: true },
+      { start: "2026-01-01", end: "2026-01-28", days: 28, periodDays: 5, leftOut: null },
+      { start: "2026-01-29", end: "2026-02-27", days: 30, periodDays: 5, leftOut: null },
     ]);
   });
 
   it("are listed but not used when longer than 90 days", () => {
-    const used = (days: number) =>
-      cyclesOf(periodsOf(history("2026-01-01", [days]))).map(({ isUsed }) => isUsed);
-    expect(used(90)).toEqual([true]);
-    expect(used(91)).toEqual([false]);
+    expect(leftOut([90])).toEqual([null]);
+    expect(leftOut([91])).toEqual(["long"]);
+  });
+
+  it("are listed but not used when shorter than 15 days, nor is the one after", () => {
+    expect(leftOut([15])).toEqual([null]);
+    expect(leftOut([14])).toEqual(["short"]);
+    expect(leftOut([28, 14, 14, 28, 28])).toEqual([null, "short", "short", "after_short", null]);
+    expect(leftOut([14, 91])).toEqual(["short", "long"]);
   });
 });
 
@@ -168,6 +176,41 @@ describe("the summary", () => {
     expect([usual, estimate, cycles.length]).toEqual([null, null, 2]);
   });
 
+  describe("with only the first and the last day of each period entered", () => {
+    const starts = ["2026-10-01", "2026-10-29", "2026-11-26"];
+    /** Each period lasts from its first day to `days` later. */
+    const entered = (days: number, alsoAfter: number[] = []) =>
+      starts.flatMap((start) =>
+        [0, ...alsoAfter, days].flatMap((after) => bleeds(shiftCycleDay(start, after), 1)),
+      );
+
+    it("is right when they are up to 7 days apart", () => {
+      const { usual, cycles, lastStart, estimate } = summarizeCycles(entered(7), "2026-12-05");
+      expect(cycles.map(({ days }) => days)).toEqual([28, 28]);
+      expect(usual).toEqual({ cycleDays: 28, shortest: 28, longest: 28, periodDays: 8 });
+      expect(lastStart).toBe("2026-11-26");
+      expect(estimate?.period).toEqual({ start: "2026-12-24", end: "2026-12-31" });
+    });
+
+    it("calls nothing usual and estimates nothing when they are 8 days apart", () => {
+      const { usual, cycles, estimate } = summarizeCycles(entered(8), "2026-12-05");
+      expect(cycles.map(({ days, leftOut }) => [days, leftOut])).toEqual([
+        [8, "short"],
+        [20, "after_short"],
+        [8, "short"],
+        [20, "after_short"],
+        [8, "short"],
+      ]);
+      expect([usual, estimate]).toEqual([null, null]);
+    });
+
+    it("is right again with the days in between, as the page asks for", () => {
+      const { usual, lastStart } = summarizeCycles(entered(8, [4]), "2026-12-05");
+      expect(usual).toEqual({ cycleDays: 28, shortest: 28, longest: 28, periodDays: 9 });
+      expect(lastStart).toBe("2026-11-26");
+    });
+  });
+
   it("estimates the next period from the person's own cycles", () => {
     // Starts: 1 January, 29 January, 26 February.
     const { lastStart, usual, estimate } = summarizeCycles(
@@ -191,11 +234,12 @@ describe("the summary", () => {
     expect(estimate?.fertile).toEqual({ start: "2026-03-07", end: "2026-03-20" });
   });
 
-  it("starts them on the first day at the earliest, and has none if none are left", () => {
+  it("starts them on the first day at the earliest", () => {
     const fertile = (days: number) =>
       summarizeCycles(history("2026-01-01", [days, days], 1), "2026-01-20").estimate?.fertile;
     expect(fertile(15)).toEqual({ start: "2026-01-31", end: "2026-02-03" });
-    expect(fertile(10)).toBeNull();
+    // Too short to be used.
+    expect(fertile(14)).toBeUndefined();
   });
 
   it("uses the middle one, so that one odd cycle hardly matters", () => {

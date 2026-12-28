@@ -92,7 +92,7 @@ export const cycle = {
   // What is worked out
   "cycle.estimates": "Estimates",
   "cycle.estimates.none":
-    "There is no estimate yet. It needs two full cycles, so the start of three periods. You can also enter earlier periods. For each one, the first and the last day are enough.",
+    "There is no estimate yet. It needs two full cycles, so the start of three periods. You can also enter earlier periods. For each one, enter the first and the last day. If it lasted longer than 8 days, enter the days in between too.",
   "cycle.estimates.period": "Your next period may be from {start} to {end}.",
   "cycle.estimates.periodOneDay": "Your next period may start on {start}.",
   "cycle.estimates.over":
@@ -126,5 +126,9 @@ export const cycle = {
   "cycle.past.lengths": "Cycle: {cycle}. Period: {period}.",
   "cycle.past.long":
     "This one is longer than {days} days. A period may be missing, so it is not used for estimates.",
+  "cycle.past.short":
+    "This one is shorter than {days} days, so it is not used for estimates. If it is part of one long period, enter the days in between too.",
+  "cycle.past.afterShort":
+    "The one before is very short, so we can't be sure when this one started. It is not used for estimates.",
   "cycle.past.off": "The period calendar is off.",
 } as const;

@@ -73,6 +73,11 @@ const daysFrom = (from: string, to: string): number => numberOf(to) - numberOf(f
 export const DAYS_BETWEEN_PERIODS = 7;
 /** A longer one is listed, but not used: a period was probably not entered. */
 export const LONGEST_CYCLE_USED = 90;
+/**
+ * A shorter one is listed, but not used: it is probably one long period, of which the days in
+ * between were not entered, or bleeding between two periods. Not yet reviewed by a doctor.
+ */
+export const SHORTEST_CYCLE_USED = 15;
 /** Without that many full cycles there are no estimates, and nothing is "usual". */
 export const CYCLES_NEEDED = 2;
 /** Only the newest ones say what is usual now. */
@@ -108,24 +113,35 @@ export type Cycle = {
   end: string;
   days: number;
   periodDays: number;
-  /** False if it is too long to say anything about what is usual. */
-  isUsed: boolean;
+  /**
+   * Why it says nothing about what is usual, or null if it is used. After one that is too short,
+   * nobody knows whether this one began with a new period.
+   */
+  leftOut: "long" | "short" | "after_short" | null;
 };
 
 /** Only full ones: the one that goes on now has no end. */
 export function cyclesOf(periods: readonly Period[]): Cycle[] {
-  return periods.slice(1).flatMap((next, i) => {
+  const cycles: Cycle[] = [];
+  for (const [i, next] of periods.slice(1).entries()) {
     const period = periods.at(i);
-    if (!period) return [];
+    if (!period) continue;
     const days = daysFrom(period.start, next.start);
-    return {
+    cycles.push({
       start: period.start,
       end: shiftCycleDay(next.start, -1),
       days,
       periodDays: period.days,
-      isUsed: days <= LONGEST_CYCLE_USED,
-    };
-  });
+      leftOut: whyLeftOut(days, cycles.at(-1)),
+    });
+  }
+  return cycles;
+}
+
+function whyLeftOut(days: number, before: Cycle | undefined): Cycle["leftOut"] {
+  if (days > LONGEST_CYCLE_USED) return "long";
+  if (days < SHORTEST_CYCLE_USED) return "short";
+  return before?.leftOut === "short" ? "after_short" : null;
 }
 
 /** The one in the middle, which one odd number hardly moves. Half a day is rounded up. */
@@ -149,17 +165,18 @@ type Days = { start: string; end: string };
  */
 export const FERTILE_DAYS_RULE = { beforeShortest: 18, beforeLongest: 11 } as const;
 
-function fertileDays(start: string, shortest: number, longest: number): Days | null {
+function fertileDays(start: string, shortest: number, longest: number): Days {
   const first = Math.max(1, shortest - FERTILE_DAYS_RULE.beforeShortest);
   const last = longest - FERTILE_DAYS_RULE.beforeLongest;
-  // The start of the period is day 1.
-  if (last < first) return null;
+  // The start of the period is day 1. `last` is never before `first`, because a cycle that is
+  // used has at least SHORTEST_CYCLE_USED days.
   return { start: shiftCycleDay(start, first - 1), end: shiftCycleDay(start, last - 1) };
 }
 
 export type CycleEstimate = {
   /** When the next period may start, and end. */
   period: Days;
+  /** Null where it may not be shown. */
   fertile: Days | null;
   /** The day has passed on which the next period was estimated to end, and none was entered. */
   isOver: boolean;
@@ -183,7 +200,7 @@ export function summarizeCycles(days: readonly DayOfBleeding[], today: string): 
   const periods = periodsOf(days);
   const cycles = cyclesOf(periods);
   const last = periods.at(-1);
-  const used = cycles.filter(({ isUsed }) => isUsed).slice(-CYCLES_USED);
+  const used = cycles.filter(({ leftOut }) => leftOut === null).slice(-CYCLES_USED);
   if (!last || used.length < CYCLES_NEEDED) {
     return { lastStart: last?.start ?? null, cycles, usual: null, estimate: null };
   }

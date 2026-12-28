@@ -1,6 +1,6 @@
 "use client";
 
-import { t } from "@familia/copy";
+import { type CopyKey, t } from "@familia/copy";
 import { summarizeCycles } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState } from "react";
@@ -24,21 +24,27 @@ import type { CycleCalendar, CycleDay } from "@familia/domain";
 export default function CyclePage() {
   const { calendar, failed, load, putDay } = useCycle();
   const { typed, drop } = useAllDrafts();
-  const [deleted, setDeleted] = useState(false);
+  const [said, setSaid] = useState<{ text: CopyKey; failed: boolean } | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
 
   async function reload() {
+    setSaid(null);
     const wasOn = calendar?.on;
     const now = await load();
     // The whole page is another one then, and the button that was pressed is gone.
     if (now && now.on !== wasOn) refocus();
   }
 
+  async function onTurnedOff() {
+    await reload();
+    setSaid({ text: "cycle.day.turnedOff", failed: true });
+  }
+
   async function onDeleteAll() {
     // Also what was not saved: they asked for all of it to be gone.
     for (const date of unsavedDays(typed.keys())) drop(`cycle-day:${date}`);
     await load();
-    setDeleted(true);
+    setSaid({ text: "cycle.deleteAll.done", failed: false });
     refocus();
   }
 
@@ -48,7 +54,7 @@ export default function CyclePage() {
       <Heading level={1} data-focus tabIndex={-1} className="outline-none">
         {t("en", "cycle.title")}
       </Heading>
-      <Said>{deleted ? t("en", "cycle.deleteAll.done") : null}</Said>
+      <Said failed={said?.failed ?? false}>{said ? t("en", said.text) : null}</Said>
       {failed ? (
         <LoadFailed
           className="mt-6"
@@ -65,9 +71,10 @@ export default function CyclePage() {
           <Calendar
             calendar={props.calendar}
             putDay={(date, day) => {
-              setDeleted(false);
+              setSaid(null);
               putDay(date, day);
             }}
+            onTurnedOff={onTurnedOff}
           />
           <div className="mt-6">
             <Settings {...props} />
@@ -84,9 +91,11 @@ export default function CyclePage() {
 function Calendar({
   calendar,
   putDay,
+  onTurnedOff,
 }: {
   calendar: CycleCalendar;
   putDay: (date: string, day: CycleDay | null) => void;
+  onTurnedOff: () => Promise<void>;
 }) {
   const inWords = useDayInWords();
   const today = todayHere();
@@ -132,6 +141,7 @@ function Calendar({
         date={chosen}
         saved={calendar.days.find(({ date }) => date === chosen)}
         onChange={putDay}
+        onTurnedOff={onTurnedOff}
       />
       <Card>
         <Heading level={2} className="mb-2 !text-xl">

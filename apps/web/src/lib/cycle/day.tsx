@@ -10,7 +10,7 @@ import {
   inCycleOrder,
   isEmptyCycleDay,
 } from "@familia/domain";
-import { changedSince, isNotFound } from "@familia/sdk";
+import { changedSince, isCycleOff, isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { type ReactNode, useState } from "react";
 
@@ -90,11 +90,14 @@ export function Day({
   date,
   saved,
   onChange,
+  onTurnedOff,
 }: {
   date: string;
   saved: CycleDay | undefined;
   /** What the API has for this date now, or nothing. */
   onChange: (date: string, day: CycleDay | null) => void;
+  /** The calendar was turned off elsewhere. The page says so, because this goes away then. */
+  onTurnedOff: () => Promise<void>;
 }) {
   const inWords = useDayInWords();
   const key = `${KEY}${date}`;
@@ -112,12 +115,16 @@ export function Day({
     all.includes(one) ? all.filter((other) => other !== one) : [...all, one];
 
   /** What to say about a save that failed, after taking over what the API has now. */
-  async function outcomeOf(err: unknown, wasOnline: boolean): Promise<Outcome> {
+  async function outcomeOf(err: unknown, wasOnline: boolean): Promise<Outcome | null> {
     const theirs = (await changedSince(err)) as CycleDay | null;
     if (theirs) {
       onChange(date, theirs);
       setDraft({ ...answers, seen: theirs.updatedAt });
       return { text: "cycle.day.changed", failed: true, theirs };
+    }
+    if (await isCycleOff(err)) {
+      await onTurnedOff();
+      return null;
     }
     if (isNotFound(err)) {
       onChange(date, null);

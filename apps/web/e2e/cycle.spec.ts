@@ -21,8 +21,12 @@ const day = (page: Page, name: string) =>
 const isOn = (page: Page, name: string) =>
   expect(button(page, name)).toHaveAttribute("aria-pressed", "true");
 
-/** Turns it on and enters the first and the last day of three periods, 28 days apart. */
-async function withThreePeriods(page: Page, email: string) {
+const THREE_PERIODS = [
+  ...["2026-10-17", "2026-10-21", "2026-11-14", "2026-11-18", "2026-12-12", "2026-12-16"],
+];
+
+/** Turns it on and enters days: the first and the last of three periods, 28 days apart. */
+async function withThreePeriods(page: Page, email: string, dates = THREE_PERIODS) {
   await signUp(page, email);
   const headers = { ...(await fromPage(page)), Origin: WEB };
   const send = async (method: "patch" | "post", path: string, data: object) => {
@@ -31,9 +35,7 @@ async function withThreePeriods(page: Page, email: string) {
   };
   await send("patch", "settings", { on: true });
   const nothing = { body: [], mood: [], pain: null, ifUpdatedAt: null };
-  for (const date of [
-    ...["2026-10-17", "2026-10-21", "2026-11-14", "2026-11-18", "2026-12-12", "2026-12-16"],
-  ]) {
+  for (const date of dates) {
     await send("post", "days", { ...nothing, date, bleeding: "medium" });
   }
   await page.clock.setFixedTime(new Date(NOW));
@@ -208,6 +210,75 @@ test("a day that was changed in another tab is not lost", async ({ page }) => {
   await button(page, "Use what was saved").click();
   await isOn(page, "Light");
   await isOn(page, "2");
+});
+
+test("a calendar that was turned off in another tab says so, and loses nothing", async ({
+  page,
+}) => {
+  const headers = await withThreePeriods(page, "cycle-off-elsewhere@example.com");
+  const turnOffElsewhere = async () => {
+    const data = { on: false };
+    const res = await page.request.patch("/api/cycle/settings", { headers, data });
+    expect(res.status()).toBe(200);
+  };
+  await page.goto("/cycle");
+  await day(page, "December 16, 2026").click();
+  await button(page, "7").click();
+  await turnOffElsewhere();
+  await button(page, "Save this day").click();
+  await expect(main(page).getByRole("alert")).toHaveText(en["cycle.day.turnedOff"]);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await button(page, "Turn it on").click();
+  await expect(main(page).getByRole("alert")).toHaveCount(0);
+  await button(page, "December 16, 2026").click();
+  await isOn(page, "7");
+  await button(page, "Save this day").click();
+  await expect(main(page).getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+
+  // The switch for Home can't work then either.
+  await turnOffElsewhere();
+  await page.getByRole("switch", { name: "Show it on Home" }).click();
+  await expect(button(page, "Turn it on")).toBeVisible();
+});
+
+test("a long period with only its first and last day gives no wrong estimate", async ({ page }) => {
+  // Nine days each: the last day looks like another period.
+  await withThreePeriods(page, "cycle-long-period@example.com", [
+    ...["2026-10-01", "2026-10-09", "2026-10-29", "2026-11-06", "2026-11-26", "2026-12-04"],
+  ]);
+  await page.goto("/cycle/past");
+  await expect(main(page)).toContainText(en["cycle.estimates.none"]);
+  await expect(main(page).locator("dl > div").nth(0)).toHaveText(
+    "Usual cycle lengthShown after two full cycles",
+  );
+  const all = main(page).getByRole("listitem");
+  await expect(all).toHaveCount(5);
+  await expect(all.nth(0)).toContainText("This one is shorter than 15 days");
+  await expect(all.nth(1)).toContainText(en["cycle.past.afterShort"]);
+});
+
+test("estimated days have a border, dashed where a period may be", async ({ page }) => {
+  // Cycles of 28, 28 and 60 days, so that the two estimates share days.
+  await withThreePeriods(page, "cycle-borders@example.com", [
+    ...["2026-08-14", "2026-08-18", "2026-09-11", "2026-09-15", "2026-10-09", "2026-10-13"],
+    ...["2026-12-08", "2026-12-12"],
+  ]);
+  await page.goto("/cycle");
+  const [green, soft] = ["rgb(31, 107, 75)", "rgb(223, 242, 232)"];
+  const legend = main(page).getByRole("list", { name: en["cycle.legend"] });
+  const sign = legend.getByRole("listitem").nth(2).locator("span").first();
+  const fertile = main(page).locator("td div", { hasText: /^December 28, 2026/ });
+  for (const one of [sign, fertile]) {
+    await expect(one).toHaveCSS("border-top-style", "solid");
+    await expect(one).toHaveCSS("border-top-color", green);
+    await expect(one).toHaveCSS("background-color", soft);
+  }
+  await button(page, "Month after").click();
+  const both = main(page).locator("td div", { hasText: /^January 5, 2027/ });
+  await expect(both).toContainText(/estimated period, estimated day you may/);
+  await expect(both).toHaveCSS("border-top-style", "dashed");
+  await expect(both).not.toHaveCSS("border-top-color", green);
+  await expect(both).toHaveCSS("background-color", soft);
 });
 
 for (const width of [320, 1280]) {

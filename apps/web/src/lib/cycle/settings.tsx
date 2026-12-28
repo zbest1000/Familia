@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { isCycleOff } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useId, useState } from "react";
 
@@ -26,7 +27,9 @@ function useChange(onChange: () => Promise<void>) {
       await api.changeCycleSettings(what);
       await onChange();
     } catch (err) {
-      setError(whyFailed(err, t("en", "cycle.settings.failed")));
+      // Turned off somewhere else: trying again would fail each time.
+      if (await isCycleOff(err)) await onChange();
+      else setError(whyFailed(err, t("en", "cycle.settings.failed")));
     }
     setBusy(false);
     refocus(opener);
