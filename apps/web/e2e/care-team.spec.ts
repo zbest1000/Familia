@@ -66,6 +66,8 @@ test("from Records: add, call, change and remove someone", async ({ page }) => {
   await expect(portal).toHaveAttribute("href", "https://portal.example.org/");
   await expect(portal).toHaveAttribute("rel", "noopener noreferrer");
   await expect(page.getByText(en["careTeam.records.none"])).toBeVisible();
+  // The same line without any sensitive record.
+  await expect(page.getByText(en["careTeam.records.sensitive"])).toBeVisible();
   expect(await hardToRead(page)).toEqual([]);
 
   // Another one takes its place as the first.
@@ -120,6 +122,17 @@ test("a visit and a medication take a name from the care team, and lead to it", 
   await expect(page.locator("#facilityName")).toHaveValue("Main Street Clinic");
   await expect(page.locator("#location")).toHaveValue("1 Main Street");
   await expect(page.getByText(en["careTeam.pick.filled"])).toBeVisible();
+
+  // Another one, and back: the clinic goes with whom they saw.
+  await send(page, "POST", "care-team", { name: "Dr. Sam Lee", practice: "Hill Clinic" });
+  await button(page, /^Choose from your care team/).click();
+  await button(page, "Dr. Sam Lee").click();
+  await expect(page.locator("#facilityName")).toHaveValue("Hill Clinic");
+  await expect(page.locator("#location")).toHaveValue("");
+  await button(page, /^Choose from your care team/).click();
+  await button(page, "Dr. Mia Chen").click();
+  await expect(page.locator("#facilityName")).toHaveValue("Main Street Clinic");
+  await expect(page.locator("#location")).toHaveValue("1 Main Street");
   await button(page, "Save").click();
 
   // From the visit to the phone number.
@@ -135,9 +148,12 @@ test("a visit and a medication take a name from the care team, and lead to it", 
   });
   await page.getByRole("link", { name: "Dr. Mia Chen" }).click();
   const found = page.getByRole("region", { name: "Records with this name" });
-  await expect(found.getByRole("listitem")).toHaveCount(2);
-  await expect(found).toContainText("Sensitive medication");
+  // Only the visit: a sensitive one here would say who prescribed it.
+  await expect(found.getByRole("listitem")).toHaveCount(1);
+  await expect(found.getByRole("link")).toHaveAttribute("href", /^\/records\/visits\//);
+  await expect(found).not.toContainText("Sensitive medication");
   await expect(found).not.toContainText("Zebra");
+  await expect(found).toContainText(en["careTeam.records.sensitive"]);
 });
 
 test("a change that was made somewhere else is shown, and not lost", async ({ page }) => {

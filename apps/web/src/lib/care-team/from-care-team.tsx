@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { withCareTeamMember } from "@familia/domain";
 import { Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useId, useState } from "react";
@@ -8,7 +9,6 @@ import { flushSync } from "react-dom";
 
 import { api } from "@/lib/api";
 import { SECOND_BUTTON } from "@/lib/buttons";
-import { withMember } from "@/lib/care-team/names";
 import { NEW } from "@/lib/care-team/pages";
 import { LoadFailed } from "@/lib/load-failed";
 
@@ -39,6 +39,8 @@ function Pick({ id, field, texts, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const [team, setTeam] = useState<CareTeamMember[] | "loading" | "failed">("loading");
   const [filled, setFilled] = useState(false);
+  /** Whom they picked before, so that nothing of that one is left if they pick another. */
+  const [last, setLast] = useState<CareTeamMember>();
 
   async function load() {
     setTeam("loading");
@@ -57,7 +59,9 @@ function Pick({ id, field, texts, onPick }: Props) {
 
   function onChoose(member: CareTeamMember) {
     flushSync(() => {
-      onPick(withMember(texts, field.name, member));
+      const known = Array.isArray(team) ? team : [];
+      onPick(withCareTeamMember(texts, field.name, member, { known, last }));
+      setLast(member);
       setOpen(false);
       setFilled(true);
     });

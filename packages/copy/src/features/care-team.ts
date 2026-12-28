@@ -41,7 +41,8 @@ export const careTeam = {
   "careTeam.records": "Records with this name",
   "careTeam.records.about":
     "Visits and medications where you wrote exactly this name. If you change the name here, change it there too.",
-  "careTeam.records.none": "No visit or medication says this name yet.",
+  "careTeam.records.none": "There is no visit or medication to show here yet.",
+  "careTeam.records.sensitive": "Sensitive records are not listed here.",
   "careTeam.records.failed": "We couldn't load your visits and medications.",
 
   // In the form of a visit or a medication, and on its page

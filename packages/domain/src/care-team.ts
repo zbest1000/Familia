@@ -1,7 +1,7 @@
 // The people and places that care for a person: a doctor, a dentist, a pharmacy, a clinic. All
 // of it is what the person typed. Nothing is looked up or checked anywhere.
 
-import { Iso8601, RecordSource, Uuid } from "./common.js";
+import { isSensitive, Iso8601, RecordSource, Uuid } from "./common.js";
 import { TEXT_LIMITS } from "./limits.js";
 import { z } from "./zod.js";
 
@@ -54,6 +54,19 @@ export type CareTeamFields = Omit<
 
 /** "x12", "ext. 12", "extension 12" at the end. It can't be dialed in one go everywhere. */
 const EXTENSION = /[\s,;]*(?:extension|ext|x)\.?:?\s*\d{1,8}$/i;
+/** "(+1) 555 …" is "+1 555 …". */
+const COUNTRY_IN_BRACKETS = /^\(\s*((?:\+|00)\d{1,3})\s*\)/;
+/** "+44 (0)20 …" or "0044 (0)20 …": the zero is only for calls inside the country. */
+const ZERO_AT_HOME = /^((?:\+|00)(\d{1,3})[\s.-]*)\(0\)/;
+/** Where the zero is part of the number, also from abroad: Italy, San Marino and a few others. */
+const KEEPS_ZERO = ["39", "378", "225", "242"];
+
+/** Whether so many digits can be one number that is called inside its country. */
+const isOneAtHome = (groups: string[]): boolean => {
+  const digits = groups.join("").length;
+  // Mobile numbers in Germany have 12, with the zero: "0176 12345678".
+  return digits <= 11 || (digits === 12 && /^0\d{2,4} ?\d{7,9}$/.test(groups.join(" ")));
+};
 
 /**
  * The address behind a phone number that can be tapped, or null if it isn't clear which number
@@ -62,18 +75,25 @@ const EXTENSION = /[\s,;]*(?:extension|ext|x)\.?:?\s*\d{1,8}$/i;
  * Never `*` or `#`: a phone can take those for a command.
  */
 export function phoneLink(phone: string): string | null {
-  // "+44 (0)20 …": the zero is only for calls inside the country.
-  const typed = phone
-    .trim()
-    .replace(EXTENSION, "")
-    .replace(/^(\+.*?)\(0\)/, "$1");
+  const whole = phone.trim().replace(EXTENSION, "").replace(COUNTRY_IN_BRACKETS, "$1");
+  if (KEEPS_ZERO.includes(ZERO_AT_HOME.exec(whole)?.[2] ?? "")) return null;
+  const typed = whole.replace(ZERO_AT_HOME, "$1");
   // A slash can be part of a number, "030/123456", or stand between two.
   if (!/^\+?[\d\s().\-\u2010-\u2015]+(?:\/[\d\s().\-\u2010-\u2015]+)?$/.test(typed)) return null;
   const [area = "", rest] = typed.split("/");
-  const digits = typed.replace(/\D/g, "");
   if (rest !== undefined && area.replace(/\D/g, "").length > 5) return null;
-  // The longest number in the world has 15.
-  if (digits.length < 3 || digits.length > 15) return null;
+  // "555-0199 12": the end can be an extension, or anything else.
+  if (/\d{4}\s+\d{1,2}$/.test(typed)) return null;
+
+  const groups = typed.match(/\d+/g) ?? [];
+  const digits = groups.join("");
+  const isFromAbroad = typed.startsWith("+") || digits.startsWith("00");
+  if (isFromAbroad) {
+    const number = typed.startsWith("+") ? digits : digits.slice(2);
+    // The longest number in the world has 15. Those that begin with 1 all have 11.
+    if (number.startsWith("1") ? number.length !== 11 : number.length > 15) return null;
+  } else if (!isOneAtHome(groups)) return null;
+  if (digits.length < 3) return null;
   return `tel:${typed.startsWith("+") ? "+" : ""}${digits}`;
 }
 
@@ -103,3 +123,66 @@ export const byCareTeamOrder = (
   a: Pick<CareTeamMember, "isPrimary" | "name">,
   b: Pick<CareTeamMember, "isPrimary" | "name">,
 ): number => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name);
+
+/** The fields of a visit and of a medication that can name a person or a place. */
+const NAMING = new Map([
+  ["visits", ["providerName", "facilityName"]],
+  ["medications", ["prescriber", "pharmacy"]],
+]);
+
+/** What stands in those fields. They are only text: nothing is linked. */
+export const careTeamNamesIn = (kind: string, record: object): string[] =>
+  (NAMING.get(kind) ?? [])
+    .map((field) => Reflect.get(record, field) as unknown)
+    .filter((name): name is string => typeof name === "string" && name.trim() !== "");
+
+/** Whether a visit or a medication says the name of this one. */
+export const namesMember = (
+  kind: string,
+  record: object,
+  { name }: Pick<CareTeamMember, "name">,
+): boolean => careTeamNamesIn(kind, record).some((one) => isSameName(one, name));
+
+/**
+ * Those that say the name of this one, for the page about them. Never a sensitive one: there
+ * its place alone would say who prescribed it, or whom they saw.
+ */
+export const recordsNaming = <R extends { sensitivity: string }>(
+  kind: string,
+  records: R[],
+  member: Pick<CareTeamMember, "name">,
+): R[] => records.filter((one) => !isSensitive(one) && namesMember(kind, one, member));
+
+type Picked = Pick<CareTeamMember, "name" | "practice" | "address">;
+
+/**
+ * The texts of a visit or a medication with `member` in `field`. For whom they saw, also the
+ * clinic and its address. Those two belong together, so they are replaced together, and only if
+ * nothing stands there but what came from the one before. What someone wrote themselves stays.
+ *
+ * The one before is whoever of `known` has the name that stands there, or `last`: the one who
+ * was picked before in this form, also if the name was changed by hand since.
+ */
+export function withCareTeamMember(
+  texts: Record<string, string>,
+  field: string,
+  member: Picked,
+  { known = [], last }: { known?: Picked[]; last?: Picked | undefined } = {},
+): Record<string, string> {
+  const next = { ...texts, [field]: member.name };
+  if (field !== "providerName") return next;
+  const { providerName = "", facilityName = "", location = "" } = texts;
+  const isFree = (text: string, filled?: string | null) =>
+    text.trim() === "" || isSameName(text, filled ?? "");
+  const before = [last, ...known.filter(({ name }) => isSameName(name, providerName))];
+  // With nobody before, both are free if they are empty.
+  const isOurs = [...before, undefined].some(
+    (one) => isFree(location, one?.address) && isFree(facilityName, one?.practice),
+  );
+  const pair = { facilityName: member.practice ?? "", location: member.address ?? "" };
+  if (isOurs) return { ...next, ...pair };
+  // They wrote the same clinic themselves, so its address belongs there.
+  const isThere = isSameName(facilityName, pair.facilityName);
+  const isAddressFree = [...before, undefined].some((one) => isFree(location, one?.address));
+  return isThere && isAddressFree ? { ...next, location: pair.location } : next;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { type CopyKey, t } from "@familia/copy";
-import { webAddress } from "@familia/domain";
+import { recordsNaming, webAddress } from "@familia/domain";
 import { isNotFound, mayHaveWorked } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -11,7 +11,6 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
 import { MAIN_LINK } from "@/lib/buttons";
-import { recordsOf } from "@/lib/care-team/names";
 import { draftKey, editPage, LIST, memberPage } from "@/lib/care-team/pages";
 import { Phone } from "@/lib/care-team/phone";
 import { useMember } from "@/lib/care-team/use-member";
@@ -157,7 +156,7 @@ function Remove({ id }: { id: string }) {
 
 type Found = { visits: SavedRecord[]; medications: SavedRecord[] };
 
-/** The visits and medications that say this name. */
+/** The visits and medications that say this name, without the sensitive ones. */
 function Records({ member }: { member: CareTeamMember }) {
   const [found, setFound] = useState<Found | null>(null);
   const [failed, setFailed] = useState(false);
@@ -169,8 +168,8 @@ function Records({ member }: { member: CareTeamMember }) {
         CALLS.medications.list(),
       ]);
       setFound({
-        visits: recordsOf("visits", visits, member),
-        medications: recordsOf("medications", medications, member),
+        visits: recordsNaming("visits", visits, member),
+        medications: recordsNaming("medications", medications, member),
       });
     } catch {
       setFailed(true);
@@ -186,6 +185,10 @@ function Records({ member }: { member: CareTeamMember }) {
       </Heading>
       <Text emphasis="secondary" className="mt-1 text-sm">
         {t("en", "careTeam.records.about")}
+      </Text>
+      {/* Whether or not there are any. If it came and went, it would say that there are. */}
+      <Text emphasis="secondary" className="mt-1 text-sm">
+        {t("en", "careTeam.records.sensitive")}
       </Text>
       {failed ? (
         <LoadFailed

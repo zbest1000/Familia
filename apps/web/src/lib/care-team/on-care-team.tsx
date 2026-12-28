@@ -1,12 +1,12 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { careTeamNamesIn, namesMember } from "@familia/domain";
 import { Card, Heading } from "@familia/ui-web";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
-import { namedIn, namesIn } from "@/lib/care-team/names";
 import { memberPage } from "@/lib/care-team/pages";
 import { Phone } from "@/lib/care-team/phone";
 
@@ -19,7 +19,7 @@ import type { CareTeamMember } from "@familia/domain";
  */
 export function OnCareTeam({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   const [team, setTeam] = useState<CareTeamMember[]>([]);
-  const hasNames = namesIn(kind, record).length > 0;
+  const hasNames = careTeamNamesIn(kind, record).length > 0;
   useEffect(() => {
     if (!hasNames) return;
     let isHere = true;
@@ -32,7 +32,7 @@ export function OnCareTeam({ kind, record }: { kind: RecordKind; record: SavedRe
     };
   }, [hasNames]);
 
-  const named = team.filter((member) => namedIn(kind, record, member));
+  const named = team.filter((member) => namesMember(kind, record, member));
   if (named.length === 0) return null;
   return (
     <Card className="mt-4">
