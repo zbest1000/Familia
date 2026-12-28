@@ -23,6 +23,7 @@
     "@aws-sdk/client-sesv2": "^3.658.0",
     "@aws-sdk/s3-request-presigner": "^3.658.0",
     "@familia/audit": "workspace:*",
+    "@familia/checkups": "workspace:*",
     "@familia/consent-engine": "workspace:*",
     "@familia/copy": "workspace:*",
     "@familia/crypto": "workspace:*",
