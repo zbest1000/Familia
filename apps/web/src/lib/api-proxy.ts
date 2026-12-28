@@ -79,6 +79,7 @@ const ALLOWED = [
   "vault",
   "wearables",
   "web/auth",
+  "weeks",
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */

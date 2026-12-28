@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { addDays, calendarDay } from "@familia/domain";
 import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
@@ -103,6 +104,8 @@ const FORMS = {
   "lib/health/relatives.tsx": 1,
   "lib/health/screen-form.tsx": 1,
   "lib/join-family.tsx": 1,
+  "lib/pregnancy/check-in-page.tsx": 1,
+  "lib/pregnancy/date-form.tsx": 1,
   "lib/records/record-form.tsx": 1,
   "lib/records/record-page.tsx": 1,
   "lib/scan-code.tsx": 1,
@@ -299,6 +302,17 @@ for (const width of [375, 320]) {
     await button("Save check-in").click();
     await expect(button("Save check-in")).toHaveCount(0);
     await check("a check-in was saved");
+    await page.goto("/me/weeks");
+    await button("Start").click();
+    await expect(alert).toBeVisible();
+    await check("following a pregnancy, without a date");
+    await page.locator("#weeks-date").fill(addDays(calendarDay(new Date()), 100));
+    await button("Start").click();
+    await expect(button("End this")).toBeVisible();
+    await page.goto("/me/weeks/check-in");
+    await button("Save check-in").click();
+    await expect(alert).toBeVisible();
+    await check("a check-in there, with nothing in it");
     await page.goto("/records/documents");
     await page.locator("#document-title").fill("x".repeat(201));
     await page.getByLabel("File (a PDF or a photo)").setInputFiles({
