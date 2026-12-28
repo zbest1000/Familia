@@ -89,7 +89,9 @@ function Plan({ plan }: { plan: ListedPlan }) {
           {t("en", "insurance.card.notStarted", { date: words(startsOn) })}
         </Text>
       ) : null}
-      {plan.memberIdEnd === null ? null : (
+      {plan.memberIdUnreadable ? (
+        <Text className="mt-2">{t("en", "insurance.memberIdUnreadable")}</Text>
+      ) : plan.memberIdEnd === null ? null : (
         <MemberId id={id} end={plan.memberIdEnd} ofPlan={ofPlan} />
       )}
       <div className="mt-4 flex flex-wrap gap-3">
@@ -129,7 +131,9 @@ function MemberId({
     setError(null);
     if (whole) return setWhole(null);
     try {
-      setWhole((await api.getInsurancePlan(id)).memberId);
+      const plan = await api.getInsurancePlan(id);
+      setWhole(plan.memberId);
+      if (plan.memberIdUnreadable) setError(t("en", "insurance.memberIdUnreadable"));
     } catch (err) {
       setError(whyFailed(err, t("en", "insurance.oneLoadFailed")));
     }

@@ -36,6 +36,8 @@ export const insurance = {
   // The list.
   "insurance.memberIdEnds": "Member ID ending in {end}",
   "insurance.memberIdSaved": "Your member ID is saved.",
+  "insurance.memberIdUnreadable":
+    "We couldn't read the member ID that you saved. Press Change, and type it again from your card.",
   "insurance.reveal": "Show the member ID",
   "insurance.hide": "Hide the member ID",
   "insurance.ofPlan": "{action}: {insurer}, {type}",
@@ -79,6 +81,8 @@ export const insurance = {
   "insurance.memberId": "Member ID",
   "insurance.memberId.hint":
     "Copy it exactly. A national health number can go here too. Your list of plans shows only the end of it.",
+  "insurance.memberId.unreadable":
+    "We couldn't read the member ID that you saved. Type it again from your card. You can also leave this empty and save the rest.",
   "insurance.groupNumber": "Group number",
   "insurance.relationToHolder": "Who holds the plan?",
   "insurance.holder.self": "I hold it myself",

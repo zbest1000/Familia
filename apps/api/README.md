@@ -145,6 +145,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `sensitivity` is `standard` or `sensitive`. A record can come from elsewhere as `highly_sensitive`. Sending `sensitive` leaves it so, and only `standard` lowers it. The original value then stays in `originalValues`, and `sensitive` brings it back. `changedByUser` does not count this switch.
 - **Send `sensitivity` only from a form that shows the switch**, and then always, also if the person left it as it was. It means that they made the choice, which `sensitivityChosen` keeps and the API does not return. Any other change leaves the key out, such as "Mark as completed" or a form without the switch.
 - The word list in `packages/domain/src/sensitive-words.ts` only suggests. `src/scripts/mark-sensitive.ts` uses it once, as the database owner, for the records without such a choice: see `deploy/k8s/README.md`.
+- An insurance member ID that can't be decrypted, such as after its key was lost, is `null` with `memberIdUnreadable: true`, and the rest of the plan stays as it is. Leave `memberId` out of a change unless the person typed a new one: `null` deletes what is saved.
 
 ## Health answers
 

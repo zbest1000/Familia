@@ -51,14 +51,21 @@ export function formOf(plan: InsurancePlan | null): PlanForm {
   };
 }
 
-/** `ids`: of the photos, after the new ones were uploaded. */
+/**
+ * `ids`: of the photos, after the new ones were uploaded. `plan`: the one that this changes. If
+ * nobody can read its member ID, the field was empty from the start, and sending that would
+ * delete what is saved.
+ */
 export function toSend(
   form: PlanForm,
   ids: Record<PlanSide, string | null>,
+  plan: Pick<InsurancePlan, "memberIdUnreadable"> | null,
 ): InsurancePlanInput & { type: PlanType } {
   const { type, relationToHolder, insurer, ...others } = form.texts;
   const texts = Object.fromEntries(
-    Object.entries(others).map(([name, value]) => [name, value.trim() || null]),
+    Object.entries(others)
+      .map(([name, value]) => [name, value.trim() || null] as const)
+      .filter(([name, value]) => !(plan?.memberIdUnreadable && name === "memberId" && !value)),
   );
   return {
     ...texts,

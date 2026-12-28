@@ -146,7 +146,8 @@ function PlanFields({ id, loaded }: { id: string; loaded: InsurancePlan | null }
 
   /** The ID of the saved plan, or why it isn't saved. */
   async function save(): Promise<{ id: string } | { why: CopyKey }> {
-    const sent = toSend(form, { front: await photoId("front"), back: await photoId("back") });
+    const ids = { front: await photoId("front"), back: await photoId("back") };
+    const sent = toSend(form, ids, plan);
     try {
       if (!plan) {
         return await api.addInsurancePlan({
@@ -280,7 +281,13 @@ function PlanFields({ id, loaded }: { id: string; loaded: InsurancePlan | null }
             </Labelled>
             {text("insurer", { required: true }, "insurance.insurer.hint")}
             {text("planName")}
-            {text("memberId", { spellCheck: false }, "insurance.memberId.hint")}
+            {text(
+              "memberId",
+              { spellCheck: false },
+              plan?.memberIdUnreadable
+                ? "insurance.memberId.unreadable"
+                : "insurance.memberId.hint",
+            )}
             {text("groupNumber", { spellCheck: false })}
             <Labelled
               id="relationToHolder"

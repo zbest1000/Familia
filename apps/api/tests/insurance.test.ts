@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { encryptField } from "@familia/crypto";
 import { InsurancePlan, type ListedPlan, PLAN_LIMITS } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -120,8 +121,56 @@ describe("the member ID", () => {
     ).rejects.toThrow("InsurancePlan_memberIdEnc_check");
     // Copied to another plan, also of the same person, it can't be read.
     await owner.insurancePlan.update({ where: { id: two.id }, data: { memberIdEnc } });
-    const refused = await send(a, "get", `${PATH}/${two.id}`).expect(500);
-    expect(refused.body).toEqual({ error: "internal_error" });
+    expect(await get(a, two.id)).toMatchObject({ memberId: null, memberIdUnreadable: true });
+  });
+
+  it("that can't be read leaves the rest as it is, and can be typed again", async () => {
+    const good = await add(a, { memberId: MEMBER_ID });
+    const { id } = await add(a, { type: "dental", memberId: "LOST 13579-24680" });
+    const other = await add(a, { type: "vision", memberId: "LOST 13579-24680" });
+    // As after the key was lost.
+    const lose = async (planId: string) => {
+      const memberIdEnc = encryptField("LOST 13579-24680", "somewhere else");
+      await owner.insurancePlan.update({ where: { id: planId }, data: { memberIdEnc } });
+      return memberIdEnc;
+    };
+    const lost = await lose(id);
+    await lose(other.id);
+    const inList = async () =>
+      new Map(
+        (await list(a)).map((plan) => [plan.id, [plan.memberIdEnd, plan.memberIdUnreadable]]),
+      );
+    expect(await inList()).toEqual(
+      new Map([
+        [good.id, ["4321", false]],
+        [id, [null, true]],
+        [other.id, [null, true]],
+      ]),
+    );
+    const seen = await get(a, id);
+    expect(seen).toMatchObject({
+      insurer: LEAST.insurer,
+      memberId: null,
+      memberIdUnreadable: true,
+    });
+
+    // A change of something else keeps what is saved: the key may come back.
+    expect(await change(id, { planName: "Gold" })).toMatchObject({ memberIdUnreadable: true });
+    const row = await owner.insurancePlan.findUniqueOrThrow({ where: { id } });
+    expect(row.memberIdEnc).toBe(lost);
+
+    await owner.auditEntry.deleteMany();
+    const typed = await change(id, { memberId: "NEW 11223344" });
+    expect(typed).toMatchObject({ memberId: "NEW 11223344", memberIdUnreadable: false });
+    expect((await inList()).get(id)).toEqual(["3344", false]);
+    await lose(id);
+    expect(await change(id, { memberId: null })).toMatchObject({ memberIdUnreadable: false });
+    const entries = await owner.auditEntry.findMany({ where: { eventType: "record.updated" } });
+    const said = { kind: "insurance_plan", changedKeys: ["memberId"] };
+    expect(entries.map(({ metadata }) => metadata)).toEqual([said, said]);
+
+    await send(a, "delete", `${PATH}/${other.id}${FOR_GOOD}`).expect(200);
+    expect((await list(a)).map((plan) => plan.id).sort()).toEqual([good.id, id].sort());
   });
 
   it("shows only its end in the list, and never more than half", async () => {
@@ -180,6 +229,43 @@ describe("the main plan of a type", () => {
     await add(a, { insurer: "Three", isPrimary: true });
     expect((await mains()).sort()).toEqual(["Three", "Two"]);
     await send(a, "patch", `${PATH}/${one.id}`, { isPrimary: false }).expect(400);
+  });
+
+  it("is not one that has ended while another goes on, unless they choose it", async () => {
+    const over = { endsOn: "2020-12-31" };
+    const first = await add(a, { insurer: "Old", ...over });
+    expect(first.isPrimary).toBe(true);
+    // Of several that have ended, it stays the main one.
+    await add(a, { insurer: "Older", ...over });
+    expect(await mains()).toEqual(["Old"]);
+    // A new year, and a new plan.
+    const next = await add(a, { insurer: "Next", startsOn: "2999-01-01" });
+    const now = await add(a, { insurer: "Now" });
+    expect(await mains()).toEqual(["Next"]);
+    // One that goes on takes over before one that is yet to start, or an older one that ended.
+    await send(a, "delete", `${PATH}/${next.id}${FOR_GOOD}`).expect(200);
+    expect(await mains()).toEqual(["Now"]);
+    const later = await add(a, { insurer: "Later" });
+    expect(await mains()).toEqual(["Now"]);
+    await change(now.id, over);
+    expect(await mains()).toEqual(["Later"]);
+    await change(later.id, { type: "dental" });
+    expect((await mains()).sort()).toEqual(["Later", "Old"]);
+    // Their own choice counts, also of one that has ended.
+    await change(now.id, { isPrimary: true });
+    expect((await mains()).sort()).toEqual(["Later", "Now"]);
+  });
+
+  it("has not ended while its last day goes on somewhere on earth", async () => {
+    const day = (hours: number) =>
+      new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 10);
+    // The last day where it is earliest, 12 hours behind UTC.
+    await add(a, { insurer: "Last day", endsOn: day(12) });
+    await add(a, { insurer: "New" });
+    expect(await mains()).toEqual(["Last day"]);
+    await add(a, { type: "dental", insurer: "Day before", endsOn: day(36) });
+    await add(a, { type: "dental", insurer: "New teeth" });
+    expect((await mains()).sort()).toEqual(["Last day", "New teeth"]);
   });
 
   it("is one also if several are added at once", async () => {

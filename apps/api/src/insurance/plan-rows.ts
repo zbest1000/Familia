@@ -31,20 +31,22 @@ const contextOf = ({ id, userId }: Place) => `InsurancePlan.memberIdEnc:${userId
 export const encryptMemberId = (memberId: string | null, place: Place): string | null =>
   memberId === null ? null : encryptField(memberId, contextOf(place));
 
-function decryptMemberId(row: Row): string | null {
-  if (row.memberIdEnc === null) return null;
+/** One that can't be read, such as after its key was lost, must not take the rest with it. */
+function decryptMemberId(row: Row): Pick<InsurancePlan, "memberId" | "memberIdUnreadable"> {
+  if (row.memberIdEnc === null) return { memberId: null, memberIdUnreadable: false };
   try {
-    return decryptField(row.memberIdEnc, contextOf(row));
-  } catch (err) {
+    const memberId = decryptField(row.memberIdEnc, contextOf(row));
+    return { memberId, memberIdUnreadable: false };
+  } catch {
     // Fixed text: the error could hold part of the value.
     log.error("could not decrypt a member ID: check FIELD_KEYS");
-    throw err;
+    return { memberId: null, memberIdUnreadable: true };
   }
 }
 
 /** A day as the database has it. */
 export const toStoredDay = (day: string | null | undefined) => (day ? firstMoment(day) : day);
-const fromStoredDay = (day: Date | null) => day?.toISOString().slice(0, 10) ?? null;
+export const fromStoredDay = (day: Date | null) => day?.toISOString().slice(0, 10) ?? null;
 
 export function toPlan(row: Row): InsurancePlan {
   const { userId: _, memberIdEnc: __, ...said } = row;
@@ -53,7 +55,7 @@ export function toPlan(row: Row): InsurancePlan {
     type: row.type as InsurancePlan["type"],
     relationToHolder: row.relationToHolder as InsurancePlan["relationToHolder"],
     source: row.source as InsurancePlan["source"],
-    memberId: decryptMemberId(row),
+    ...decryptMemberId(row),
     startsOn: fromStoredDay(row.startsOn),
     endsOn: fromStoredDay(row.endsOn),
     createdAt: row.createdAt.toISOString(),

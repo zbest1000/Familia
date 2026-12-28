@@ -4,6 +4,7 @@ import {
   type ListedPlan,
   PLAN_PHOTO_TYPES,
   type PlanSide,
+  planTiming,
 } from "@familia/domain";
 import {
   BadRequestException,
@@ -26,7 +27,14 @@ import {
 } from "../health-records/record-changes";
 import { StorageService } from "../storage/storage.service";
 
-import { encryptMemberId, PLAN_SELECT, toListedPlan, toPlan, toStoredDay } from "./plan-rows";
+import {
+  encryptMemberId,
+  fromStoredDay,
+  PLAN_SELECT,
+  toListedPlan,
+  toPlan,
+  toStoredDay,
+} from "./plan-rows";
 
 import type { NewPlanDto, UpdatePlanDto } from "./dto";
 import type { Prisma } from "@prisma/client";
@@ -192,11 +200,17 @@ export class InsuranceService {
         },
       });
       if (hasMoved) await settlePrimary(tx, userId, before.type, null);
-      if (hasMoved || isPrimary) {
+      // Another one may have to take over from a plan that has ended.
+      const hasNewEnd = endsOn !== undefined && endsOn !== before.endsOn;
+      if (hasMoved || isPrimary || hasNewEnd) {
         await settlePrimary(tx, userId, dto.type ?? before.type, isPrimary ? id : null);
       }
       const after = await this.reload(tx, id);
-      const changedKeys = changedFields(before, { ...after, updatedAt: before.updatedAt });
+      const changed = changedFields(before, { ...after, updatedAt: before.updatedAt });
+      // One that couldn't be read was null before too, so only the flag shows that it changed.
+      const changedKeys = [
+        ...new Set(changed.map((key) => (key === "memberIdUnreadable" ? "memberId" : key))),
+      ];
       const record = { kind: "insurance_plan", id, changedKeys } as const;
       await writeRecordEntry(this.audit, tx, "updated", record, meta);
       return after;
@@ -234,10 +248,18 @@ async function lockPlans(tx: Tx, userId: string): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM "Profile" WHERE id = ${profileId} FOR NO KEY UPDATE`;
 }
 
+const MS_PER_HOUR = 3_600_000;
+
+/**
+ * The day where it is earliest on earth, 12 hours behind UTC. We don't know the person's own day,
+ * and a plan that has ended by this one has ended everywhere.
+ */
+const earliestDay = () => new Date(Date.now() - 12 * MS_PER_HOUR).toISOString().slice(0, 10);
+
 /**
  * Makes sure that one plan of this type is the main one: `chosen`, or else the one that is, or
- * else the oldest. Each plan that this changes gets a new version, so that a form that was
- * opened before notices.
+ * else the oldest. Unless they chose it now, one that has ended is it only if all have. Each
+ * plan that this changes gets a new version, so that a form that was opened before notices.
  */
 async function settlePrimary(
   tx: Tx,
@@ -248,10 +270,20 @@ async function settlePrimary(
   const plans = await tx.insurancePlan.findMany({
     where: { userId, type },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true, isPrimary: true, updatedAt: true },
+    select: { id: true, isPrimary: true, startsOn: true, endsOn: true, updatedAt: true },
+  });
+  const day = earliestDay();
+  const timed = plans.map((plan) => {
+    const dates = { startsOn: fromStoredDay(plan.startsOn), endsOn: fromStoredDay(plan.endsOn) };
+    return { plan, timing: planTiming(dates, day) };
   });
   const main =
-    plans.find(({ id }) => id === chosen) ?? plans.find(({ isPrimary }) => isPrimary) ?? plans[0];
+    plans.find(({ id }) => id === chosen) ??
+    timed.find(({ plan, timing }) => plan.isPrimary && timing !== "ended")?.plan ??
+    timed.find(({ timing }) => timing === "current")?.plan ??
+    timed.find(({ timing }) => timing === "notStarted")?.plan ??
+    plans.find(({ isPrimary }) => isPrimary) ??
+    plans[0];
   const set = (plan: { id: string; updatedAt: Date }, isPrimary: boolean) =>
     tx.insurancePlan.update({
       where: { id: plan.id },

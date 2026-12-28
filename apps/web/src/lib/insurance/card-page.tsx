@@ -99,7 +99,12 @@ function OnCard({ plan }: { plan: InsurancePlan }) {
         </dl>
         {plan.memberId ? null : (
           <Text emphasis="secondary" className="mt-4">
-            {t("en", "insurance.card.noMemberId")}
+            {t(
+              "en",
+              plan.memberIdUnreadable
+                ? "insurance.memberIdUnreadable"
+                : "insurance.card.noMemberId",
+            )}
           </Text>
         )}
         {timing !== "notStarted" && startsOn ? (

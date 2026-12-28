@@ -139,7 +139,11 @@ export type RecordChange<T> = Partial<T> & { ifUpdatedAt?: string };
 
 /** What a form says about an insurance plan. `isPrimary` can only be given to another plan. */
 export type InsurancePlanInput = Partial<
-  Omit<InsurancePlan, "id" | "profileId" | "isPrimary" | "source" | "createdAt" | "updatedAt">
+  Omit<
+    InsurancePlan,
+    | ("id" | "profileId" | "isPrimary" | "memberIdUnreadable")
+    | ("source" | "createdAt" | "updatedAt")
+  >
 > & { isPrimary?: true };
 
 /** The version of the text about showing a name and age, as the person was shown it. */

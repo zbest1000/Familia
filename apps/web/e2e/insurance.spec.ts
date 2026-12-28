@@ -3,7 +3,14 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import { formOf, type PlanForm, problemOf, rebase, saysTheSame } from "../src/lib/insurance/form";
+import {
+  formOf,
+  type PlanForm,
+  problemOf,
+  rebase,
+  saysTheSame,
+  toSend,
+} from "../src/lib/insurance/form";
 
 import { CARD_PHOTO } from "./card";
 import { hardToRead } from "./contrast";
@@ -45,6 +52,15 @@ test("the form finds what can't be right", () => {
   expect(ids({ ...typed({}), photos: { front: none, back: { id: null, file: pdf } } })).toBe(
     "back",
   );
+});
+
+test("a member ID that nobody can read is not deleted by accident", () => {
+  const none = { front: null, back: null };
+  const lost = { memberIdUnreadable: true };
+  expect(toSend(typed({}), none, lost)).not.toHaveProperty("memberId");
+  expect(toSend(typed({ memberId: "NEW 1" }), none, lost).memberId).toBe("NEW 1");
+  // One that they emptied themselves is.
+  expect(toSend(typed({}), none, { memberIdUnreadable: false }).memberId).toBeNull();
 });
 
 test("a card is added with its photos, shown, changed and removed", async ({ page }) => {
@@ -174,4 +190,54 @@ test("two plans of a kind have one main plan", async ({ page }) => {
   await expect(main(page).getByRole("listitem")).toHaveCount(2);
   await expect(main(page).getByText("Main plan")).toHaveCount(1);
   await expect(main(page).getByRole("heading", { level: 2 }).first()).toHaveText("Second");
+});
+
+test("a member ID that can't be read is typed again", async ({ page }) => {
+  await signUp(page, "insured-lost@example.com");
+  await page.goto(`${LIST}/new`);
+  await page.getByLabel("Kind of plan").selectOption("Eye care");
+  await page.getByLabel("Insurer").fill("Blue Sample");
+  await page.getByLabel("Member ID").fill(MEMBER_ID);
+  await button(page, "Save").click();
+  await expect(main(page).getByText(MEMBER_ID, { exact: true })).toBeVisible();
+
+  // What the API answers after its key was lost, until a new number is sent.
+  const sent: Record<string, unknown>[] = [];
+  const isLost = () => !sent.some((body) => body.memberId);
+  await page.route(/\/api\/health\/insurance-plans(\/[0-9a-f-]+)?$/, async (route) => {
+    if (route.request().method() === "PATCH") {
+      sent.push(route.request().postDataJSON() as Record<string, unknown>);
+    }
+    const response = await route.fetch();
+    if (!isLost()) return route.fulfill({ response });
+    const json = (await response.json()) as object | object[];
+    const lose = (plan: object) => ({
+      ...{ ...plan, memberIdUnreadable: true },
+      ...("memberId" in plan ? { memberId: null } : { memberIdEnd: null }),
+    });
+    return route.fulfill({ response, json: Array.isArray(json) ? json.map(lose) : lose(json) });
+  });
+  const lost = "We couldn't read the member ID that you saved.";
+  await page.goto(LIST);
+  await expect(main(page).getByText(lost)).toBeVisible();
+  await expect(button(page, /Show the member ID/)).toHaveCount(0);
+  expect(await hardToRead(page)).toEqual([]);
+  await page.getByRole("link", { name: /^Show my card/ }).click();
+  await expect(main(page).getByText(lost)).toBeVisible();
+  await expect(button(page, "Remove")).toBeVisible();
+
+  // Saving something else says nothing about the number.
+  await page.getByRole("link", { name: "Change" }).click();
+  await expect(main(page).getByText(lost)).toBeVisible();
+  await page.getByLabel("Group number").fill("G-77");
+  await button(page, "Save").click();
+  await expect(main(page).getByText("G-77")).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).not.toHaveProperty("memberId");
+
+  await page.getByRole("link", { name: "Change" }).click();
+  await page.getByLabel("Member ID").fill("NEW-11223344");
+  await button(page, "Save").click();
+  await expect(main(page).getByText("NEW-11223344", { exact: true })).toBeVisible();
+  await expect(main(page).getByText(lost)).toHaveCount(0);
 });

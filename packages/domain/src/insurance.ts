@@ -48,6 +48,8 @@ export const InsurancePlan = z.object({
   holderName: said,
   /** A national health number too. Encrypted in the database, and never in a list or a log. */
   memberId: said,
+  /** One is saved, but nobody can read it any more. `memberId` is null, until it's typed again. */
+  memberIdUnreadable: z.boolean(),
   groupNumber: said,
   rxBin: said,
   rxPcn: said,
