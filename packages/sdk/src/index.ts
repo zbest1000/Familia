@@ -570,9 +570,10 @@ export class FamiliaClient {
     return this.http.post("health/medications", { json: input }).json();
   }
 
+  /** `timeZone` is where the person is now: a pause or a stop ends the dose times there. */
   async updateMedication(
     id: string,
-    input: RecordChange<Medication>,
+    input: RecordChange<Medication> & { timeZone?: string },
   ): Promise<Listed<Medication> & EndsAnswers> {
     return this.http.patch(`health/medications/${id}`, { json: input }).json();
   }

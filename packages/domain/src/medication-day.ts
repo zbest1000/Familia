@@ -68,8 +68,30 @@ export const RefillInput = z.discriminatedUnion("kind", [
 ]);
 export type RefillInput = z.infer<typeof RefillInput>;
 
-/** Below this many days, the app says that a refill is due soon (section 7.3). */
+/** From this many days on, the app says that a refill is due soon (section 7.3). */
 export const REFILL_SOON_DAYS = 7;
+
+/** Also once the day is over: they still need it. */
+export const needsRefillSoon = ({
+  isCurrent,
+  refill,
+}: Pick<DayMedication, "isCurrent" | "refill">): boolean =>
+  isCurrent && refill !== null && refill.daysLeft !== null && refill.daysLeft <= REFILL_SOON_DAYS;
+
+/**
+ * A typed amount: "0.5" and "0,5". Not "1,000", which is one here and a thousand there. NaN if
+ * it is no such number.
+ */
+export const typedAmount = (text: string): number =>
+  /^\d{1,6}(?:\.\d{1,3}|,\d{1,2})?$/.test(text.trim())
+    ? Number(text.trim().replace(",", "."))
+    : Number.NaN;
+
+/** Typed hours between two doses, or null if they can't be that. */
+export function typedHours(text: string): number | null {
+  const hours = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : 0;
+  return hours >= 1 && hours <= MOST_HOURS_BETWEEN ? hours : null;
+}
 
 /** What the clock shows at a moment in a time zone. */
 export function doseTimeAt(moment: Date, timeZone: string): string {
@@ -129,21 +151,24 @@ export type ScheduleVersion = {
   to: string | null;
 };
 
-/** As it is saved: with moments, and with the time zone where the person was when it began. */
+/** As it is saved: with moments, and with the time zones where the person was at each. */
 export function scheduleVersion(saved: {
   schedule: DoseSchedule;
   startedAt: Date;
   endedAt: Date | null;
   /** Its first day counts from midnight: they may have taken one before they wrote it down. */
   wholeFirstDay: boolean;
+  /** When it began. */
   timeZone: string;
+  /** When it ended: they may have travelled since. Null if nobody knows, and then the first. */
+  endedTimeZone: string | null;
 }): ScheduleVersion {
-  const { schedule, startedAt, endedAt, wholeFirstDay, timeZone } = saved;
+  const { schedule, startedAt, endedAt, wholeFirstDay, timeZone, endedTimeZone } = saved;
   const from = doseTimeAt(startedAt, timeZone);
   return {
     schedule,
     from: wholeFirstDay ? `${dayOfDose(from)}T00:00` : from,
-    to: endedAt && doseTimeAt(endedAt, timeZone),
+    to: endedAt && doseTimeAt(endedAt, endedTimeZone ?? timeZone),
   };
 }
 

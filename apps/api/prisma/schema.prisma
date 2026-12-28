@@ -953,6 +953,8 @@ model MedicationSchedule {
   wholeFirstDay Boolean
   /// Where the person was when it began, such as "America/New_York".
   timeZone      String
+  /// The same for when it ended. Null if nobody knows.
+  endedTimeZone String?
 
   @@index([userId])
   @@index([medicationId])

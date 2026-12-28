@@ -9,7 +9,6 @@ import {
   type DoseSchedule,
   EVERY_WEEKDAY,
   isSensitive,
-  REFILL_SOON_DAYS,
 } from "@familia/domain";
 
 import { dateInWords } from "@/lib/records/dates";
@@ -60,10 +59,6 @@ export function scheduleInWords(locale: string, schedule: DoseSchedule | null): 
     ? t("en", "doses.everyHour", { first })
     : t("en", "doses.everyHours", { hours, first });
 }
-
-/** Also once the day is over: they still need it. */
-export const needsRefillSoon = ({ isCurrent, refill }: DayMedication): boolean =>
-  isCurrent && refill !== null && refill.daysLeft !== null && refill.daysLeft <= REFILL_SOON_DAYS;
 
 export function refillInWords(locale: string, refill: DayRefill): string {
   const { refillOn, daysLeft: days, left } = refill;

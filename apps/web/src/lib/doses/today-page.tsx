@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { type DayMedication, dayOfDose } from "@familia/domain";
+import { type DayMedication, dayOfDose, needsRefillSoon } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
@@ -12,14 +12,7 @@ import { useDates } from "@/lib/dates";
 import { DoseList } from "@/lib/doses/dose-row";
 import { useToday } from "@/lib/doses/use-doses";
 import { useSave } from "@/lib/doses/use-save";
-import {
-  dayInWords,
-  needsRefillSoon,
-  refillInWords,
-  scheduleInWords,
-  shownIn,
-  zoneHere,
-} from "@/lib/doses/words";
+import { dayInWords, refillInWords, scheduleInWords, shownIn, zoneHere } from "@/lib/doses/words";
 import { LoadFailed } from "@/lib/load-failed";
 import { GO_ON, Icon, KindHead } from "@/lib/record-looks";
 import { newPage } from "@/lib/records/kinds";

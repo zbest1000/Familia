@@ -10,10 +10,13 @@ import {
   DoseTime,
   estimateRefill,
   EVERY_WEEKDAY,
+  needsRefillSoon,
   RefillInput,
   type SavedMark,
   scheduleVersion,
   type ScheduleVersion,
+  typedAmount,
+  typedHours,
 } from "../src/index.js";
 
 const times = (...all: string[]): DoseSchedule => ({
@@ -151,12 +154,13 @@ describe("dosesOnDay", () => {
   });
 });
 
-it("a saved schedule begins and ends by the clock where it was made", () => {
+it("a saved schedule begins and ends by the clock", () => {
   const saved = {
     schedule: times("08:00"),
     startedAt: new Date("2026-03-01T15:00:00.000Z"),
     endedAt: new Date("2026-03-04T02:00:00.000Z"),
     timeZone: "America/New_York",
+    endedTimeZone: null,
   };
   expect(scheduleVersion({ ...saved, wholeFirstDay: false })).toMatchObject({
     from: "2026-03-01T10:00",
@@ -165,6 +169,64 @@ it("a saved schedule begins and ends by the clock where it was made", () => {
   expect(scheduleVersion({ ...saved, wholeFirstDay: true, endedAt: null })).toMatchObject({
     from: "2026-03-01T00:00",
     to: null,
+  });
+});
+
+describe("after a trip, a schedule ends by the clock where the person is then", () => {
+  const [tokyo, newYork, losAngeles] = ["Asia/Tokyo", "America/New_York", "America/Los_Angeles"];
+  /** Began on March 1. Ended at `endedAt` in `there`, where new times may begin at once. */
+  const dosesOf = (
+    [home, there]: [string, string],
+    endedAt: string,
+    [before, after]: [DoseSchedule, DoseSchedule?],
+  ) => {
+    const end = new Date(endedAt);
+    const old = scheduleVersion({
+      ...{ schedule: before, startedAt: new Date("2026-03-01T12:00:00.000Z"), endedAt: end },
+      ...{ wholeFirstDay: true, timeZone: home, endedTimeZone: there },
+    });
+    const next =
+      after &&
+      scheduleVersion({
+        ...{ schedule: after, startedAt: end, endedAt: null },
+        ...{ wholeFirstDay: false, timeZone: there, endedTimeZone: null },
+      });
+    const versions = next ? [old, next] : [old];
+    return (day: string) => dosesOnDay(versions, always, day).map((at) => at.slice(11));
+  };
+
+  it("to the east of there: no dose after the stop", () => {
+    // 9:00 on March 5 in Los Angeles, which is 2:00 on March 6 in Tokyo.
+    const stopped = "2026-03-05T17:00:00.000Z";
+    const on = dosesOf([tokyo, losAngeles], stopped, [times("08:00", "20:00")]);
+    expect([on("2026-03-04"), on("2026-03-05"), on("2026-03-06")]).toEqual([
+      ["08:00", "20:00"],
+      ["08:00"],
+      [],
+    ]);
+  });
+
+  it("to the west of there: no dose before the stop is lost", () => {
+    // 10:00 on March 5 in Tokyo, which is 17:00 on March 4 in Los Angeles.
+    const stopped = "2026-03-05T01:00:00.000Z";
+    const on = dosesOf([losAngeles, tokyo], stopped, [times("08:00", "20:00")]);
+    expect([on("2026-03-04"), on("2026-03-05"), on("2026-03-06")]).toEqual([
+      ["08:00", "20:00"],
+      ["08:00"],
+      [],
+    ]);
+  });
+
+  it("new times take over at once, without a gap or both", () => {
+    const change: [DoseSchedule, DoseSchedule] = [times("08:00", "12:00"), times("11:00", "20:00")];
+    // 10:00 on March 5 in Los Angeles, and then in New York.
+    const west = dosesOf([newYork, losAngeles], "2026-03-05T18:00:00.000Z", change);
+    const east = dosesOf([losAngeles, newYork], "2026-03-05T15:00:00.000Z", change);
+    for (const on of [west, east]) {
+      expect(on("2026-03-04")).toEqual(["08:00", "12:00"]);
+      expect(on("2026-03-05")).toEqual(["08:00", "11:00", "20:00"]);
+      expect(on("2026-03-06")).toEqual(["11:00", "20:00"]);
+    }
   });
 });
 
@@ -243,4 +305,28 @@ describe("estimateRefill", () => {
     });
     expect(estimate([], "2026-03-01T12:00", { onHand: 100_000 }).on).toBeNull();
   });
+});
+
+it("a refill is due soon from 7 days on, and also once the day is over", () => {
+  const soon = (daysLeft: number | null, isCurrent = true) =>
+    needsRefillSoon({
+      isCurrent,
+      refill: { kind: "date", on: "2026-03-01", refillOn: "2026-03-01", daysLeft, left: null },
+    });
+  expect([8, 7, 0, -1].map((days) => soon(days))).toEqual([false, true, true, true]);
+  // Nobody knows the day, it is not taken now, or there is no refill.
+  expect([soon(null), soon(0, false)]).toEqual([false, false]);
+  expect(needsRefillSoon({ isCurrent: true, refill: null })).toBe(false);
+});
+
+it("reads typed amounts, and none that could mean two numbers", () => {
+  expect(["0.5", "0,5", " 30 ", "0", "1.125"].map(typedAmount)).toEqual([0.5, 0.5, 30, 0, 1.125]);
+  for (const wrong of ["1,000", "", " ", "-1", "1e3", "two", "1.0005", ".5"]) {
+    expect(typedAmount(wrong)).toBeNaN();
+  }
+});
+
+it("reads typed hours from 1 to four weeks", () => {
+  expect(["1", " 8 ", "672"].map(typedHours)).toEqual([1, 8, 672]);
+  expect(["0", "673", "", "1.5", "-8", "1e2"].map(typedHours)).toEqual(Array(6).fill(null));
 });

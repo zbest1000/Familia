@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { dayOfDose, doseTimeAt, EVERY_WEEKDAY, shiftDoseDay } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb } from "./support/db";
@@ -210,6 +210,90 @@ it("has no more doses once the medication is paused, and asks for the times agai
     schedule: null,
     lastSchedule: at("00:00", "23:59"),
   });
+});
+
+// 25 hours apart, so it is never the same day in both.
+const EAST = "Pacific/Kiritimati";
+const WEST = "Pacific/Pago_Pago";
+
+describe.each([
+  ["west", EAST, WEST],
+  ["east", WEST, EAST],
+])("after a trip to the %s", (_, home, there) => {
+  const thereToday = () => dayOfDose(doseTimeAt(new Date(), there));
+  const pastDays = async () => {
+    const path = `/medication-day/history?timeZone=${there}`;
+    const { days }: DoseHistory = (await send(me, "get", path).expect(200)).body;
+    return days.slice(0, 2).map(({ day, doses }) => [day, doses.map(({ at }) => at.slice(11))]);
+  };
+  /** With dose times since some days, set at home. */
+  const begun = async () => {
+    const medicationId = await addMedication();
+    const schedule = at("00:00", "23:59");
+    await post("dose-times", { medicationId, schedule, timeZone: home }).expect(200);
+    await beganDaysAgo(medicationId, 5);
+    return medicationId;
+  };
+  const stopped = () => [
+    [thereToday(), ["00:00"]],
+    [shiftDoseDay(thereToday(), -1), ["00:00", "23:59"]],
+  ];
+
+  it("a stop ends the doses by the clock there", async () => {
+    const medicationId = await begun();
+    const body = { status: "stopped", timeZone: there };
+    const { body: saved } = await send(
+      me,
+      "patch",
+      `/health/medications/${medicationId}`,
+      body,
+    ).expect(200);
+    expect(saved).not.toHaveProperty("timeZone");
+    expect(await pastDays()).toEqual(stopped());
+    // One from before the stop can still be marked, and none from after it.
+    const mark = (dueAt: string) =>
+      post("marks", { medicationId, dueAt, state: "taken", timeZone: there });
+    await mark(`${shiftDoseDay(thereToday(), -1)}T23:59`).expect(200);
+    await mark(`${thereToday()}T23:59`).expect(422);
+  });
+
+  it("new times take over from the old ones at once", async () => {
+    const medicationId = await begun();
+    const schedule = at("00:01", "23:58");
+    await post("dose-times", { medicationId, schedule, timeZone: there }).expect(200);
+    expect(await pastDays()).toEqual([
+      [thereToday(), ["00:00", "23:58"]],
+      [shiftDoseDay(thereToday(), -1), ["00:00", "23:59"]],
+    ]);
+  });
+
+  it("a stop without the browser's time zone counts that of the account", async () => {
+    await owner.user.update({ where: { id: me.userId }, data: { timezone: there } });
+    const id = await begun();
+    await send(me, "patch", `/health/medications/${id}`, { status: "paused" }).expect(200);
+    expect(await pastDays()).toEqual(stopped());
+  });
+
+  it("so does one that the API did not make, such as an import", async () => {
+    await owner.user.update({ where: { id: me.userId }, data: { timezone: there } });
+    const id = await begun();
+    await owner.medication.update({ where: { id }, data: { status: "stopped" } });
+    expect(await pastDays()).toEqual(stopped());
+  });
+});
+
+it("ends a schedule where it began if nobody knows where the person is", async () => {
+  // An account from before time zones were checked, and one without any.
+  for (const timezone of ["Moon/Base", null]) {
+    await owner.user.update({ where: { id: me.userId }, data: { timezone } });
+    const id = await addMedication();
+    await setTimes(id, at("00:00", "23:59")).expect(200);
+    await owner.medication.update({ where: { id }, data: { status: "stopped" } });
+    const { doses } = await day();
+    expect(short(doses.filter(({ medicationId }) => medicationId === id))).toEqual([
+      ["00:00", "open"],
+    ]);
+  }
 });
 
 it("knows when to refill, from a date or from how many there are", async () => {

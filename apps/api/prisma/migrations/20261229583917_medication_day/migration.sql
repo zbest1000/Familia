@@ -15,8 +15,12 @@ CREATE TABLE "MedicationSchedule" (
     "endedAt" TIMESTAMP(3),
     "wholeFirstDay" BOOLEAN NOT NULL,
     "timeZone" TEXT NOT NULL,
+    -- Where the person was when it ended, which can be somewhere else.
+    "endedTimeZone" TEXT,
 
     CONSTRAINT "MedicationSchedule_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "MedicationSchedule_endedTimeZone_check"
+      CHECK ("endedAt" IS NOT NULL OR "endedTimeZone" IS NULL),
     CONSTRAINT "MedicationSchedule_schedule_check" CHECK (jsonb_typeof("schedule") = 'object')
 );
 CREATE INDEX "MedicationSchedule_userId_idx" ON "MedicationSchedule"("userId");
@@ -82,7 +86,8 @@ ALTER TABLE "DoseMark" ADD CONSTRAINT "DoseMark_medicationId_userId_fkey"
 -- The person alone. Nothing for family members, the worker or the system role.
 
 ALTER TABLE "MedicationSchedule" ENABLE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT, DELETE, UPDATE ("endedAt") ON "MedicationSchedule" TO familia_app;
+GRANT SELECT, INSERT, DELETE, UPDATE ("endedAt", "endedTimeZone")
+  ON "MedicationSchedule" TO familia_app;
 CREATE POLICY medication_schedule_self ON "MedicationSchedule" TO familia_app
   USING ("userId" = app.current_user_id());
 
@@ -98,15 +103,19 @@ CREATE POLICY dose_mark_self ON "DoseMark" TO familia_app
   USING ("userId" = app.current_user_id());
 
 -- ─── No doses after someone pauses or stops ───────────────────────────
--- However the medication is changed: on its page, or by an import. Its past doses stay. The
--- two statuses are those of isTakenNow() in @familia/domain.
+-- However the medication is changed. Its past doses stay. The two statuses are those of
+-- isTakenNow() in @familia/domain. The API ends the schedule itself, because it knows where the
+-- person is. This is for all other changes, such as an import: the time zone of the account is
+-- the best that is known then.
 
 CREATE FUNCTION app.end_medication_schedule() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  UPDATE public."MedicationSchedule" SET "endedAt" = timezone('UTC', now())
+  UPDATE public."MedicationSchedule" SET
+    "endedAt" = timezone('UTC', now()),
+    "endedTimeZone" = (SELECT timezone FROM public."User" WHERE id = NEW."userId")
   WHERE "medicationId" = NEW.id AND "endedAt" IS NULL;
   RETURN NULL;
 END;

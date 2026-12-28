@@ -1,16 +1,13 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { needsRefillSoon } from "@familia/domain";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
-import { api } from "@/lib/api";
 import { SECOND_LINK } from "@/lib/buttons";
-import { needsRefillSoon, zoneHere } from "@/lib/doses/words";
+import { useToday } from "@/lib/doses/use-doses";
 import { LinkList } from "@/lib/link-list";
-
-import type { MedicationDay } from "@familia/domain";
 
 /** On the Records page. */
 export const DosesLink = () => (
@@ -29,11 +26,9 @@ export const DoseTimesLink = ({ id }: { id: string }) => (
  * page. If it can't be loaded, nothing is said, and Records still leads there.
  */
 export function DosesCard() {
-  const [day, setDay] = useState<MedicationDay | null>(null);
-  useEffect(() => {
-    api.getMedicationDay(zoneHere()).then(setDay, () => undefined);
-  }, []);
-  if (!day) return null;
+  // Loaded again when they come back: a phone may show Home since yesterday.
+  const { loaded: day, failed } = useToday();
+  if (!day || failed) return null;
   const isRefillSoon = day.medications.some(needsRefillSoon);
   if (day.doses.length === 0 && !isRefillSoon) return null;
   const left = day.doses.filter(({ state }) => state === "open").length;

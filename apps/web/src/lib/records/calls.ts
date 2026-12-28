@@ -1,6 +1,7 @@
 // The requests about the five kinds of health record, under one set of names.
 
 import { api } from "@/lib/api";
+import { zoneHere } from "@/lib/doses/words";
 
 import type { RecordKind, SavedRecord } from "@/lib/records/kinds";
 import type { EndsAnswers } from "@familia/domain";
@@ -36,7 +37,7 @@ export const CALLS: Record<RecordKind, Calls> = {
     list: () => api.listMedications(),
     get: (id) => api.getMedication(id),
     add: (fields) => api.addMedication(fields),
-    update: (id, fields) => api.updateMedication(id, fields),
+    update: (id, fields) => api.updateMedication(id, { ...fields, timeZone: zoneHere() }),
     remove: (id) => api.deleteMedication(id),
   }),
   allergies: calls({

@@ -10,6 +10,8 @@ import {
   EVERY_WEEKDAY,
   MOST_HOURS_BETWEEN,
   RefillInput,
+  typedAmount,
+  typedHours,
 } from "@familia/domain";
 
 import type { FieldProblem } from "@/lib/field";
@@ -54,8 +56,8 @@ export function readTimes(form: TimesForm): Read<DoseSchedule> {
     }
     return { value: { kind, times, weekdays } };
   }
-  const everyHours = Number(hours.trim() || Number.NaN);
-  if (!Number.isInteger(everyHours) || everyHours < 1 || everyHours > MOST_HOURS_BETWEEN) {
+  const everyHours = typedHours(hours);
+  if (everyHours === null) {
     const message = t("en", "doses.set.hours.wrong", { most: MOST_HOURS_BETWEEN });
     return { problem: { id: "hours", message } };
   }
@@ -82,12 +84,6 @@ export function refillFormOf(refill: DayRefill | null): RefillForm {
   return { ...empty, kind: "amount", onHand: String(left ?? onHand), perDose: String(perDose) };
 }
 
-/** "0.5" and "0,5". Not "1,000", which is one here and a thousand there. */
-const numberOf = (text: string): number =>
-  /^\d{1,6}(?:\.\d{1,3}|,\d{1,2})?$/.test(text.trim())
-    ? Number(text.trim().replace(",", "."))
-    : Number.NaN;
-
 export function readRefill({ kind, on, onHand, perDose }: RefillForm): Read<RefillInput> {
   if (kind === "") {
     return { problem: { id: "refill-date", message: t("en", "doses.set.refill.kind.needed") } };
@@ -97,7 +93,7 @@ export function readRefill({ kind, on, onHand, perDose }: RefillForm): Read<Refi
     return { problem: { id: "refillOn", message: t("en", "doses.set.refill.on.needed") } };
   }
   const number = t("en", "doses.set.refill.number");
-  const value = { kind, onHand: numberOf(onHand), perDose: numberOf(perDose) };
+  const value = { kind, onHand: typedAmount(onHand), perDose: typedAmount(perDose) };
   const found = RefillInput.safeParse(value);
   if (found.success) return { value };
   if (found.error.issues[0]?.path[0] === "onHand") {

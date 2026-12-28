@@ -35,6 +35,8 @@ import { type ReadTx, UserDbService } from "../common/user-db.service";
 import { lockRecord } from "../health-records/record-changes";
 import { MEDICATION_SELECT, sensitiveLast, toMedication } from "../health-records/record-rows";
 
+import { endSchedule, knownZone } from "./schedules";
+
 import type { DoseTimesDto, MarkDto, RefillDto } from "./dto";
 import type { Prisma } from "@prisma/client";
 
@@ -191,8 +193,7 @@ export class MedicationDayService {
           await tx.medicationSchedule.delete({ where: { id: open.id } });
           wholeFirstDay = true;
         } else {
-          const where = { id: open.id };
-          await tx.medicationSchedule.update({ where, data: { endedAt: startedAt } });
+          await endSchedule(tx, medicationId, { endedAt: startedAt, endedTimeZone: zone });
         }
       }
       if (schedule) {
@@ -261,8 +262,13 @@ type Medication = ReturnType<typeof medicationOf>;
 
 /** A medication with the schedules that held for it. */
 function medicationOf(row: Row) {
-  const versions = row.schedules.map(({ schedule, ...held }) =>
-    scheduleVersion({ ...held, schedule: DoseSchedule.parse(schedule) }),
+  const versions = row.schedules.map(({ schedule, endedTimeZone, ...held }) =>
+    scheduleVersion({
+      ...held,
+      schedule: DoseSchedule.parse(schedule),
+      // The database copies that of the account, which nobody checked there.
+      endedTimeZone: endedTimeZone && isTimeZone(endedTimeZone) ? endedTimeZone : null,
+    }),
   );
   const taken = toMedication(row);
   const dueOn = (day: string) => dosesOnDay(versions, taken, day);
@@ -369,12 +375,7 @@ function refillOf(
 
 /** Where the person is: what the browser says, or else what their account says. */
 async function zoneOf(tx: ReadTx | Tx, { timeZone }: Zone, { userId }: Meta): Promise<string> {
-  if (timeZone) return timeZone;
-  const user = await tx.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { timezone: true },
-  });
-  return user.timezone && isTimeZone(user.timezone) ? user.timezone : "UTC";
+  return (await knownZone(tx, { userId, timeZone })) ?? "UTC";
 }
 
 const nowThere = async (tx: ReadTx | Tx, zone: Zone, meta: Meta): Promise<string> =>

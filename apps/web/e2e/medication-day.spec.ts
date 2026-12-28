@@ -90,6 +90,23 @@ test("set dose times, mark a dose, undo it, and see it in the past doses", async
   await expect(main.getByText("You need a refill soon.")).toBeVisible();
   await expect(main.getByText("Levothyroxine")).toHaveCount(0);
 
+  // Home may stay open for days. It looks again when someone comes back to it.
+  let left = 2;
+  await page.route("**/api/medication-day?*", async (route) => {
+    const response = await route.fetch();
+    const day = await response.json();
+    const [dose] = day.doses;
+    const doses = Array.from({ length: left }, () => ({ ...dose, state: "open", markId: null }));
+    await route.fulfill({ response, json: { ...day, doses } });
+  });
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await comeBack();
+  await expect(main.getByText("2 still to mark today.")).toBeVisible();
+  left = 3;
+  await comeBack();
+  await expect(main.getByText("3 still to mark today.")).toBeVisible();
+  await page.unroute("**/api/medication-day?*");
+
   await main.getByRole("link", { name: "Open today's medications" }).click();
   await main.getByRole("link", { name: "Past doses" }).click();
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Past doses");
