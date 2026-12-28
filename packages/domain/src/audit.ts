@@ -110,6 +110,13 @@ export const AuditEventType = z.enum([
   "security.recovery_codes_replaced",
   "security.second_step_guessed",
   "security.signout_everywhere",
+
+  "guardian.invited",
+  "guardian.invite_ended",
+  "guardian.confirmed",
+  "guardian.ended",
+  "guardian.card_viewed",
+  "guardian.grown_up",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventType>;
 

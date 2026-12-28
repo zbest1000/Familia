@@ -46,24 +46,25 @@ export const WITHDRAWING_NAME_AND_AGE =
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
-    version: "2026-12-28",
+    version: "2026-12-28-2",
     draft: true,
-    asksAgain: true,
+    // What is new is only about people from 13 to 17, and none of them has agreed to anything.
+    asksAgain: false,
     title: `Using ${APP_NAME}`,
     body: [
       `${APP_NAME} is a place to keep your own health records. This is a test version, and you can use it with your own data.`,
       "Some things are still being checked. A lawyer hasn't checked these texts yet, and no health professional has checked the app. Something may go wrong, so also keep important records somewhere else.",
       "It doesn't give medical advice, and it can't tell you what you have or how to treat it. It doesn't check that what you enter is right. For questions about your health, talk to a doctor. In an emergency, call your local emergency number.",
-      "Other people who use the app can't see your health records. If you write a family alert, the people you send it to can read it.",
+      "Other people who use the app can't see your health records. There is one exception: the parent or guardian of someone from 13 to 17 can open their emergency card. If you write a family alert, the people you send it to can read it.",
       "We don't sell your data. There are no ads and no trackers.",
-      `${APP_NAME} is for adults for now, in the countries where we have opened it.`,
+      `${APP_NAME} is for adults for now, in the countries where we have opened it. In some of them, someone from 13 to 17 can also have an account, but only after a parent or legal guardian has confirmed it here. If that ends, their account is paused.`,
       "You can't yet delete your account or download all your data in the app. If you want us to delete it, write to support.",
     ],
   },
   health_data: {
-    version: "2026-12-28",
+    version: "2026-12-28-2",
     draft: true,
-    // People can do more with their check-ins than before, and we do nothing new with them.
+    // What is new is only about people from 13 to 17 and whoever confirms them.
     asksAgain: false,
     title: "Keeping your health data",
     body: [
@@ -93,6 +94,9 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "We email you when someone asks to join a family that you manage, and when you are let into one. The email doesn't say which family it is, or who it is about.",
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
       "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send, as it always has your name.",
+      "If you are from 13 to 17, the parent or guardian who confirmed you sees your name and age and can open your emergency card. They see nothing else that you save. You see their name, what they are to you, and when they last opened the card.",
+      "We keep who confirmed whom, what they said they are to each other, when, and our messages about it, also after it ends.",
+      "If a guardian ends it, or can't be one any more, we tell the teen in the app and by email. On the 18th birthday it ends by itself, and we ask both whether they want to be a family here.",
       "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
       "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
       "A court can order us to hand over your data.",
@@ -126,13 +130,17 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 
 /** The versions before the ones above, oldest first. */
 const EARLIER: Record<ConsentKind, Version[]> = {
-  terms: [{ version: "2026-12-26", asksAgain: true }],
+  terms: [
+    { version: "2026-12-26", asksAgain: true },
+    { version: "2026-12-28", asksAgain: true },
+  ],
   health_data: [
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
     { version: "2026-12-27-2", asksAgain: true },
     { version: "2026-12-27-3", asksAgain: true },
     { version: "2026-12-27-4", asksAgain: true },
+    { version: "2026-12-28", asksAgain: false },
   ],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },
