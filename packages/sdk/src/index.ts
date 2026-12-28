@@ -18,6 +18,7 @@ import type {
   HealthAnswersInput,
   HealthProfile,
   Immunization,
+  Measurement,
   Medication,
   NoneStatement,
   NoticeKind,
@@ -133,6 +134,9 @@ export type NewRecord<T> = Partial<T> & { draftId?: string };
  * looked at: if it was changed since, nothing is saved. See `changedSince`.
  */
 export type RecordChange<T> = Partial<T> & { ifUpdatedAt?: string };
+
+/** What a form says about a weight, blood pressure or heart rate. The kind can't change later. */
+export type MeasurementInput = Pick<Measurement, "reading" | "measuredOn" | "notes">;
 
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
@@ -665,6 +669,33 @@ export class FamiliaClient {
   /** For good. */
   async deleteAllergy(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/allergies/${id}`, FOR_GOOD).json();
+  }
+
+  // ---- Weight, blood pressure and resting heart rate ----
+  /** All of them, the newest day first. */
+  async listMeasurements(): Promise<Measurement[]> {
+    return this.http.get("health/measurements").json();
+  }
+
+  async getMeasurement(id: string): Promise<Measurement> {
+    return this.http.get(`health/measurements/${id}`).json();
+  }
+
+  /** As with other records, `savedAlready` tells what became of a draft that was sent before. */
+  async addMeasurement(input: MeasurementInput & { draftId?: string }): Promise<Measurement> {
+    return this.http.post("health/measurements", { json: input }).json();
+  }
+
+  async updateMeasurement(
+    id: string,
+    input: Partial<MeasurementInput> & { ifUpdatedAt?: string },
+  ): Promise<Measurement> {
+    return this.http.patch(`health/measurements/${id}`, { json: input }).json();
+  }
+
+  /** For good. */
+  async deleteMeasurement(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/measurements/${id}`, FOR_GOOD).json();
   }
 
   // ---- Vaccines ----
