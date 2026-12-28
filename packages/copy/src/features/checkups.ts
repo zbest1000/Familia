@@ -29,8 +29,6 @@ export const checkups = {
   "checkups.group.own": "No date yet",
   "checkups.group.notForYou": "Not suggested for you",
   "checkups.group.hidden": "Hidden by you",
-  "checkups.show": "Show {count}",
-  "checkups.hide": "Close",
 
   "checkups.status.overdue": "Overdue",
   "checkups.status.due": "Due",
@@ -40,6 +38,10 @@ export const checkups = {
   "checkups.status.needs_info": "Answer needed",
   "checkups.status.not_applicable": "Not suggested",
   "checkups.status.no_schedule": "No date yet",
+
+  "checkups.sensitive": "Sensitive checkup",
+  "checkups.sensitiveHint": "Its name shows when you open it.",
+  "checkups.sensitiveOpen": "Show this checkup",
 
   "checkups.noDate": "We don't have a date for your last one.",
   "checkups.last": "Last one: {date}",
@@ -147,9 +149,9 @@ export const checkups = {
   "checkups.rule.dental.name": "Dentist visit",
   "checkups.rule.dental.about": "Your dentist says how often you need one.",
   "checkups.rule.hiv.name": "HIV test",
-  "checkups.rule.hiv.about": "A blood or saliva test. It is suggested once for most people.",
+  "checkups.rule.hiv.about": "A blood or saliva test.",
   "checkups.rule.hepatitis_c.name": "Hepatitis C test",
-  "checkups.rule.hepatitis_c.about": "A blood test. It is suggested once for most people.",
+  "checkups.rule.hepatitis_c.about": "A blood test.",
   "checkups.rule.chlamydia_gonorrhea.name": "Chlamydia and gonorrhea test",
   "checkups.rule.chlamydia_gonorrhea.about": "A swab or a urine test.",
   "checkups.rule.chlamydia_gonorrhea_older.name": "Chlamydia and gonorrhea test, age 25 and older",

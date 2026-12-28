@@ -8,7 +8,9 @@ import { fromPage, settled, signUp, test } from "./people";
 
 const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const card = (page: Page, name: string) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name }) });
+  page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const said = (page: Page, text: string) =>
   expect(page.getByRole("status").filter({ hasText: text })).toBeFocused();
@@ -110,6 +112,18 @@ test("what their doctor said, hiding one, and one of their own", async ({ page }
   await expect(skin).toContainText("You set the time to 6 months.");
   // It is their own, so there is no source to show.
   await expect(skin.getByRole("link")).toHaveCount(0);
+
+  // One whose name others should not see says it only when they ask for it.
+  await button(page, "Add a checkup").click();
+  await page.getByLabel("Name", { exact: true }).fill("HIV test");
+  await button(page, "Save").click();
+  await said(page, "The checkup was added.");
+  await expect(card(page, "Sensitive checkup")).toBeVisible();
+  expect(await page.content()).not.toContain("HIV");
+  expect(await hardToRead(page)).toEqual([]);
+  await button(page, "Show this checkup").click();
+  await expect(page.getByRole("heading", { level: 3, name: "HIV test" })).toBeFocused();
+  await expect(button(page, "I had this done: HIV test")).toBeVisible();
 });
 
 test("sexual health is there only for those who choose it", async ({ page }) => {
@@ -136,10 +150,24 @@ test("sexual health is there only for those who choose it", async ({ page }) => 
 
 test("outside the US nothing is said to be due", async ({ page }) => {
   await signUp(page, "checkups-abroad@example.com");
+  await page.goto("/me/checkups");
+  await button(page, "Show sexual health checkups").click();
+  const hiv = card(page, "HIV test");
+  await expect(hiv).toContainText(en["checkups.rule.hiv.about"]);
+  await button(page, "I had this done: HIV test").click();
+  await hiv.getByLabel("Year").fill("2020");
+  await button(page, "Save").click();
+  await said(page, "Saved.");
+
   await change(page, "account", { country: "FR" });
   await page.goto("/me/checkups");
   await expect(page.getByText(en["checkups.otherCountry"])).toBeVisible();
   await expect(page.getByText("Due now")).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
+  // What they saved is there, without a word of ours about it.
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText(["HIV test"]);
+  await expect(hiv).toContainText("Last one: 2020");
+  await expect(hiv).not.toContainText(en["checkups.rule.hiv.about"]);
+  await expect(hiv).not.toContainText(/suggested|How often|enough/);
+  await expect(hiv.getByRole("link")).toHaveCount(0);
   await expect(button(page, "Add a checkup")).toBeVisible();
 });

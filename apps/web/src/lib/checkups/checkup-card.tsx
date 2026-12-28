@@ -28,24 +28,21 @@ import type { Checkup, Checkups } from "@familia/domain";
 /** Takes the list as it is after a change, and what to say about it. */
 export type OnChanged = (checkups: Checkups, said: CopyKey) => void;
 
-/** `isUnreviewed`: no doctor has checked our rules yet, which every suggestion says. */
-export function CheckupCard({
-  checkup,
-  isUnreviewed,
-  onChanged,
-}: {
-  checkup: Checkup;
-  isUnreviewed: boolean;
-  onChanged: OnChanged;
-}) {
+/**
+ * One that the person added may have a name that others should not see. Then only its status is
+ * there, until they open it.
+ */
+export function CheckupCard({ checkup, onChanged }: { checkup: Checkup; onChanged: OnChanged }) {
+  const [isOpen, setIsOpen] = useState(checkup.section !== "own" || !checkup.isSensitive);
   const { locale } = useDates();
   const [form, setForm] = useState<"done" | "next" | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const { busy, error, send } = useSend(`checkup:hide:${checkup.id}`);
   const id = useId();
   const name = nameOf(checkup);
-  const about = aboutOf(checkup);
   const { status, isHidden, missing, sources } = checkup;
+  // Our words about it are a suggestion too, and never stand without their source.
+  const about = sources.length > 0 ? aboutOf(checkup) : null;
   // The two questions about sexual health are on this page. All others are health answers.
   const isAsked = missing.some(
     ({ fact, answer }) =>
@@ -70,24 +67,52 @@ export function CheckupCard({
     if (all) onChanged(all, isHidden ? "checkups.shown" : "checkups.hidden");
   }
 
+  const head = (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <Heading
+        level={3}
+        id={id}
+        data-focus={form ? undefined : true}
+        tabIndex={-1}
+        className="min-w-0 break-words outline-none"
+      >
+        {isOpen ? name : t("en", "checkups.sensitive")}
+      </Heading>
+      <span className="rounded-full border border-ink-300 px-3 py-0.5 text-sm">
+        {t("en", `checkups.status.${status}`)}
+      </span>
+    </div>
+  );
+  if (!isOpen) {
+    return (
+      <li>
+        <Card>
+          <div ref={area}>
+            {head}
+            <Text emphasis="secondary" className="mt-1">
+              {t("en", "checkups.sensitiveHint")}
+            </Text>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(true);
+                refocus();
+              }}
+              className={`mt-3 ${SECOND_BUTTON}`}
+            >
+              {t("en", "checkups.sensitiveOpen")}
+            </button>
+          </div>
+        </Card>
+      </li>
+    );
+  }
+
   return (
     <li>
       <Card>
         <div ref={area}>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <Heading
-              level={3}
-              id={id}
-              data-focus={form ? undefined : true}
-              tabIndex={-1}
-              className="min-w-0 break-words outline-none"
-            >
-              {name}
-            </Heading>
-            <span className="rounded-full border border-ink-300 px-3 py-0.5 text-sm">
-              {t("en", `checkups.status.${status}`)}
-            </span>
-          </div>
+          {head}
           {about ? (
             <Text emphasis="secondary" className="mt-1">
               {about}
@@ -124,7 +149,7 @@ export function CheckupCard({
             </div>
           )}
 
-          {sources.length > 0 ? <Why {...{ checkup, name, isUnreviewed }} /> : null}
+          {sources.length > 0 ? <Why {...{ checkup, name }} /> : null}
           <details className="mt-1 text-sm">
             <summary className="min-h-11 cursor-pointer py-3 underline">
               {t("en", "checkups.more")}
@@ -181,15 +206,7 @@ export function CheckupCard({
 }
 
 /** The answers that match the rule, how often, and where the rule is from. */
-function Why({
-  checkup,
-  name,
-  isUnreviewed,
-}: {
-  checkup: Checkup;
-  name: string;
-  isUnreviewed: boolean;
-}) {
+function Why({ checkup, name }: { checkup: Checkup; name: string }) {
   const every = everyInWords(checkup.every, checkup.tests.length > 0);
   return (
     <>
@@ -208,7 +225,9 @@ function Why({
             </a>
           </p>
         ))}
-        {isUnreviewed ? <Text emphasis="secondary">{t("en", "checkups.notReviewed")}</Text> : null}
+        {checkup.isReviewed ? null : (
+          <Text emphasis="secondary">{t("en", "checkups.notReviewed")}</Text>
+        )}
       </div>
       <details className="mt-1 text-sm">
         <summary className="min-h-11 cursor-pointer py-3 underline">

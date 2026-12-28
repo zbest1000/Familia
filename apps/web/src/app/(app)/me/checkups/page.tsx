@@ -59,12 +59,7 @@ export default function CheckupsPage() {
   const cards = (some: Checkup[]) => (
     <ul className="mt-3 flex flex-col gap-4">
       {some.map((checkup) => (
-        <CheckupCard
-          key={checkup.id}
-          checkup={checkup}
-          isUnreviewed={all?.hasUnreviewed ?? true}
-          onChanged={onChanged}
-        />
+        <CheckupCard key={checkup.id} checkup={checkup} onChanged={onChanged} />
       ))}
     </ul>
   );
