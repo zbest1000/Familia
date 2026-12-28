@@ -69,6 +69,10 @@ Production does not start while a legal text (`packages/copy/src/legal.ts`) is a
 - The copy (`src/lib/emergency/device.ts`) is the one exception to "nothing about health in browser storage". A person asks for it on that device and is told what it means. It goes when they remove it, or as soon as someone else is signed in there, also before their account is finished (`usePagePerson` in `src/lib/session.tsx`). Signing out asks, on every page that has a button for it: use `LeaveCopy`. The browser may remove the copy by itself, so never promise that it stays. On an iPhone or iPad a page on the home screen has storage of its own, so we don't advise that there. Nobody has tried any of this on a real iPhone yet.
 - `src/app/sos/worker` is our only service worker. Its scope is `/sos`. It keeps that page and its files, never a card. Don't widen it: a worker for other pages would keep what a person must not find after signing out.
 
+## Visit shares
+
+`/d` is for a doctor who has a link and its code. As on `/e`, nobody signs in and the token is behind the "#". The code and what the page shows are only in its memory, so loading it again asks for the code again. Its text comes from the API in words, without IDs. The person's side is `/me/doctor`: the link and the code are on the screen only until they close it, and never in an address or in storage. Say "not verified" wherever a doctor's name is shown.
+
 ## Timeline
 
 `/records/timeline` loads the list of every kind and filters and searches it in the page, so what someone looks for is in no address, request or log. To put another kind on it, add one `source({ … })` to the list in `src/lib/timeline/sources.ts`. Of a sensitive record it takes only the kind and the day it was added: `source.ts` decides that for all kinds. Measurements and check-ins have no such setting, so `neverSensitive` lets their rows say what their own lists say. The order, the groups and the search are in `packages/domain/src/timeline.ts`.

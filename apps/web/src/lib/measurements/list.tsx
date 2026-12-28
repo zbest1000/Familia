@@ -209,7 +209,7 @@ function AboutBmi({ height }: { height: Height }) {
 
 function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | null }) {
   const { locale } = useDates();
-  const { id, reading, measuredOn, notes } = entry;
+  const { id, reading, measuredOn, notes, source } = entry;
   const [value, date] = [valueInWords(reading), dayInWords(locale, measuredOn)];
   const bmi = bmiOfReading(reading, height);
   return (
@@ -222,6 +222,9 @@ function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | nu
           )}
         </p>
         <p className="text-sm text-ink-600">{date}</p>
+        {source === "clinician_reported" ? (
+          <p className="text-sm text-ink-600">{t("en", "record.source.clinician_reported")}</p>
+        ) : null}
         {notes ? <p className="mt-1 whitespace-pre-wrap text-sm">{notes}</p> : null}
       </div>
       <Link

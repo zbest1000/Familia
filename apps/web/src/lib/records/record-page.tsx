@@ -13,6 +13,7 @@ import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { OnCareTeam } from "@/lib/care-team/on-care-team";
 import { CheckLink } from "@/lib/connect/links";
 import { useDates } from "@/lib/dates";
+import { WrittenBy } from "@/lib/doctor/written-by";
 import { DoseTimesLink } from "@/lib/doses/links";
 import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
@@ -122,6 +123,7 @@ function Details({
               <span className="block">{t("en", "record.confirmed")}</span>
             ) : null}
           </Known>
+          {source === "clinician_reported" ? <WrittenBy id={record.id} /> : null}
           {sourceUpdatedAt ? (
             <Known name="record.sourceUpdated">{day(sourceUpdatedAt)}</Known>
           ) : null}

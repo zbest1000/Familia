@@ -69,6 +69,7 @@ const ALLOWED = [
   "checkups",
   "connections",
   "cycle",
+  "doctor-shares", // with doctor-shares/open and /notes, for a doctor with a link and its code
   "emergency", // with emergency/open, for whoever scans the code of a card
   "exports",
   "family-history",
