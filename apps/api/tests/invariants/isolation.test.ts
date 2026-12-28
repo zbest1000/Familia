@@ -334,6 +334,21 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, tokenHash: secretOf(u) };
     return (await owner.emergencyLink.create({ data })).id;
   },
+  DoctorShare: async (u) => {
+    const data = {
+      ...{ userId: u.userId, choice: { sections: ["notes"], items: [] } },
+      ...{ tokenHash: `${secretOf(u)} ${randomUUID()}`, codeHash: "x", expiresAt: inOneHour() },
+    };
+    return (await owner.doctorShare.create({ data })).id;
+  },
+  DoctorNote: async (u) => {
+    const shareId = await F.DoctorShare(u);
+    const data = {
+      ...{ userId: u.userId, shareId, draftId: randomUUID(), place: 1, doctorName: "Dr. Test" },
+      ...{ kind: "note", content: { kind: "note", text: secretOf(u) } },
+    };
+    return (await owner.doctorNote.create({ data })).id;
+  },
 };
 
 const MODELS = Object.values(Prisma.ModelName);
@@ -520,6 +535,8 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   PregnancyCheckIn: "userId",
   EmergencyCard: "userId",
   EmergencyLink: "userId",
+  DoctorShare: "userId",
+  DoctorNote: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -884,6 +901,16 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     givesAway: BY_GRANT,
     updates: BY_GRANT,
   },
+  // It ends, and stays to say what was shown and when it was opened.
+  DoctorShare: { deletesAll: BY_GRANT, deletes: BY_GRANT },
+  // Only a function adds one, and only what the person did with it can change.
+  DoctorNote: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    creates: BY_GRANT,
+  },
 };
 
 // People cannot change their own rows here either, except through a function.
@@ -995,6 +1022,15 @@ const recordToCheck = async (u: TestUser) => {
   const data = { source: "fhir_import_pending", fhirOriginal: {} };
   const { updatedAt } = await owner.allergy.update({ where: { id }, data });
   return { params: { kind: "allergies", id }, body: { ifUpdatedAt: updatedAt.toISOString() } };
+};
+
+/** A record that a doctor wrote and its person accepted. */
+const doctorNoteOnRecord = async (u: TestUser): Promise<string> => {
+  const where = { id: await F.DoctorNote(u) };
+  const recordId = await F.Condition(u);
+  const data = { state: "added", content: Prisma.DbNull, recordId };
+  await owner.doctorNote.update({ where, data });
+  return recordId;
 };
 
 /** For every route that takes a record's ID: creates such a record for `owner`. */
@@ -1162,6 +1198,15 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "POST /connections/:id/import": connectionToRead,
   "GET /connections/to-check/:kind/:id": recordToCheck,
   "POST /connections/to-check/:kind/:id": recordToCheck,
+  "POST /doctor-shares/:id/show": async (u) => {
+    // The link and the code can be shown only if the API made them.
+    const { body } = await as(u, "post", "/doctor-shares").send({ sections: ["notes"] });
+    return (body as { share: { id: string } }).share.id;
+  },
+  "DELETE /doctor-shares/:id": F.DoctorShare,
+  "GET /doctor-shares/records/:id": doctorNoteOnRecord,
+  "POST /doctor-shares/notes/:id/accept": F.DoctorNote,
+  "DELETE /doctor-shares/notes/:id": F.DoctorNote,
 };
 
 const NO_ID = "takes no ID of a record or a person";
@@ -1383,6 +1428,18 @@ const QUERY_AND_BODY_ROUTES: Record<
     return res;
   },
   "POST /connections/to-check/:kind/:id": NO_ID, // in the body; the path is tested above
+  "POST /doctor-shares": async (a, b) => {
+    const chosen = [{ kind: "allergy", id: await F.Allergy(b) }];
+    const sent = { sections: ["allergies"], includeSensitive: chosen };
+    // As for an ID that never existed.
+    const res = await as(a, "post", "/doctor-shares").send(sent).expect(409);
+    expect(await owner.doctorShare.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  // The token and the code are the secret of a share. See doctor-access.test.ts.
+  "POST /doctor-shares/open": NO_ID,
+  "POST /doctor-shares/notes": NO_ID, // likewise
+  "POST /doctor-shares/notes/:id/accept": NO_ID, // in the body; the path is tested above
 };
 
 const emergencyChoice = (allergyId: string) => ({

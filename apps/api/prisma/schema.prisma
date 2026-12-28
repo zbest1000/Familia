@@ -178,6 +178,8 @@ model User {
   healthConnections   HealthConnection[]
   connectionAttempts  ConnectionAttempt[]
   importedItems       ImportedItem[]
+  doctorShares        DoctorShare[]
+  doctorNotes         DoctorNote[]
 
   @@index([email])
   @@index([phone])
@@ -1396,4 +1398,57 @@ model ImportedItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, itemHash])
+}
+
+// ─── Visit shares, for a doctor without an account ─────────────────────────
+// See "Doctors" in the README, and doctor-access.ts in @familia/domain.
+
+/// What a person lets a doctor see until it ends. app.open_doctor_share() opens it.
+model DoctorShare {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The parts, and the IDs of the sensitive ones. Never log it.
+  choice       Json
+  tokenHash    String    @unique
+  /// SHA-256 of the token and the code together.
+  codeHash     String
+  /// Both, encrypted, to show them to the person again. Null once it can't be opened any more.
+  secretEnc    String?
+  wrongCodes   Int       @default(0)
+  openings     Int       @default(0)
+  lastOpenedAt DateTime?
+  /// How many notes came, and the IDs that the doctor's page gave to what it sent.
+  received     Int       @default(0)
+  drafts       String[]  @default([]) @db.Uuid
+  expiresAt    DateTime
+  endedAt      DateTime?
+  createdAt    DateTime  @default(now())
+
+  notes DoctorNote[]
+
+  @@unique([id, userId])
+  @@index([userId])
+}
+
+/// What a doctor left for the person. Only app.leave_doctor_notes() adds one.
+model DoctorNote {
+  id         String      @id @default(uuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shareId    String
+  share      DoctorShare @relation(fields: [shareId, userId], references: [id, userId], onDelete: Cascade)
+  draftId    String      @db.Uuid
+  place      Int
+  /// As they typed it. Nobody checked it.
+  doctorName String
+  kind       String // DoctorNoteKind in @familia/domain
+  /// DoctorNoteContent. Null once it is a record. Never log it.
+  content    Json?
+  state      String      @default("waiting") // waiting | kept | added
+  recordId   String?
+  createdAt  DateTime    @default(now())
+
+  @@unique([shareId, draftId, place])
+  @@index([userId])
 }

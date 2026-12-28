@@ -140,6 +140,8 @@ describe("functions that run as the owner", () => {
       ["give_up_on_document", "familia_system"],
       ["join_requests", "familia_app"],
       ["leave_all_families", "familia_app"],
+      // For whoever has the link and the code of a visit share. See doctor-access.test.ts.
+      ["leave_doctor_notes", "familia_app"],
       ["leave_family", "familia_app"],
       ["lock_my_account_if_ready", "familia_app", "familia_worker"],
       ["lock_my_alerts", "familia_app"],
@@ -151,6 +153,7 @@ describe("functions that run as the owner", () => {
       ["my_relationships", "familia_app"],
       ["offer_family", "familia_app"],
       // For whoever has the code of a card, signed out. See emergency.test.ts.
+      ["open_doctor_share", "familia_app"], // likewise, for a visit share
       ["open_emergency_card", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
       ["ready_recipients", "familia_app"],

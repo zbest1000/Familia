@@ -174,7 +174,8 @@ export class PacketService {
     });
   }
 
-  private async load(
+  /** Also for what a doctor sees of a visit share, which has the same parts. */
+  async load(
     tx: ReadTx,
     userId: string,
     { kinds, where = {} }: { kinds: RecordKind[]; where?: Where },

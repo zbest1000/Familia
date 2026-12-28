@@ -71,6 +71,9 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   CycleSettings: { app: "SI", system: "", worker: "" },
   Pregnancy: { app: "SIUD", system: "", worker: "" },
   PregnancyCheckIn: { app: "SIUD", system: "", worker: "" },
+  DoctorShare: { app: "SIU", system: "", worker: "" },
+  // Also UPDATE of its state. Only a function adds one. See doctor-access.test.ts.
+  DoctorNote: { app: "SD", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 

@@ -370,6 +370,20 @@ function fill(me: Person, ben: Person, cem: Person) {
         data: { userId, choice: { contacts: [{ name: SECRET, relation: "", phone: "555 0100" }] } },
       }),
     EmergencyLink: () => owner.emergencyLink.create({ data: { userId, tokenHash: randomUUID() } }),
+    DoctorShare: () =>
+      owner.doctorShare.create({
+        data: {
+          ...{ userId, choice: { sections: ["notes"], items: [] }, codeHash: "x" },
+          ...{ tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3_600_000) },
+          notes: {
+            create: {
+              ...{ draftId: randomUUID(), place: 1, doctorName: SECRET, kind: "note" },
+              content: { kind: "note", text: SECRET },
+            },
+          },
+        },
+      }),
+    DoctorNote: async () => undefined, // above
   };
   return fixtures;
 }
