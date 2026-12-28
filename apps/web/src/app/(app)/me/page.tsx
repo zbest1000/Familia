@@ -11,6 +11,7 @@ import { SupportLink } from "@/lib/support";
 const ABOUT_ME: LinkListItem[] = [
   { href: "/me/profile", name: "profile.title", about: "me.profile.about" },
   { href: "/me/health", name: "health.title", about: "me.health.about" },
+  { href: "/me/emergency", name: "emergency.title", about: "emergency.about" },
   { href: "/me/privacy", name: "privacy.title", about: "me.privacy.about" },
   { href: "/me/security", name: "me.security", about: "secondStep.title" },
   { href: "/me/sessions", name: "me.devices", about: "me.devices.about" },

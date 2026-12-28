@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { LIGHT_LINK, SECOND_LINK } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
+import { EmergencyHomeLink } from "@/lib/emergency/home-link";
 import { FamilyNews } from "@/lib/family-news";
 import { SetUpCard } from "@/lib/health/set-up-card";
 import { STATEMENT_OF } from "@/lib/health/use-health";
@@ -143,6 +144,8 @@ export default function HomePage() {
           }))}
         />
       </section>
+
+      <EmergencyHomeLink />
 
       {familyEnabled ? (
         <section aria-labelledby="my-family" className="mt-8">

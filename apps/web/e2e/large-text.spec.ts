@@ -97,6 +97,7 @@ const FORMS = {
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
+  "lib/emergency/edit-card.tsx": 1,
   "lib/family-link.tsx": 1,
   "lib/family-person.tsx": 1,
   "lib/fresh-auth.tsx": 2,
@@ -315,6 +316,24 @@ for (const width of [375, 320]) {
     await expect(alert).toBeVisible();
     await check("the packet, with a mistake");
     await page.locator("#reason").fill("");
+    await page.goto("/me/emergency/edit");
+    await button("Add a person").click();
+    await button("See the card").click();
+    await expect(alert).toBeVisible();
+    await check("the emergency card, with a mistake");
+    await page.getByLabel("Name", { exact: true }).fill("Maximiliana-Alexandra".repeat(4));
+    await page.getByLabel("Who they are to you (optional)").fill("Grandmother".repeat(3));
+    await page.getByLabel("Phone number").fill("+1 (555) 010-0123 ext. 123456");
+    await button("See the card").click();
+    await expect(button("Save the card")).toBeVisible();
+    await check("the emergency card, before it is saved");
+    await button("Save the card").click();
+    await expect(button("Keep it on this device")).toBeVisible();
+    await check("the emergency card");
+    await page.goto("/me/emergency/code");
+    await button("Turn the code on").click();
+    await expect(button("Save as a picture")).toBeVisible();
+    await check("the code of the emergency card");
     await page.goto("/me/profile");
     await page.getByLabel("Date of birth").fill("2019-03-04");
     await button("Save").click();

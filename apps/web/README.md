@@ -61,6 +61,12 @@ Production does not start while a legal text (`packages/copy/src/legal.ts`) is a
 - Buttons are disabled while they work, which drops the keyboard focus. Call `refocus` (`src/lib/refocus.ts`) afterwards.
 - The cookie is `Secure`. Chrome and Firefox accept it on `http://localhost`, but Safari does not: use another browser for local work.
 
+## Emergency card
+
+- `/e` shows a card to whoever scans its code. The token is behind the "#", which browsers send to nobody. `/sos` shows the copy on this device and works without a network. Neither page asks who is signed in.
+- The copy (`src/lib/emergency/device.ts`) is the one exception to "nothing about health in browser storage". A person asks for it on that device and is told what it means. It goes when they remove it, or when someone else signs in there. Signing out asks.
+- `src/app/sos/worker` is our only service worker. Its scope is `/sos`. It keeps that page and its files, never a card. Don't widen it: a worker for other pages would keep what a person must not find after signing out.
+
 ## Browser tests
 
 ```bash
