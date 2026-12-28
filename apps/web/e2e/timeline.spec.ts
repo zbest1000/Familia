@@ -265,7 +265,11 @@ test("a sensitive record shows only its kind, on the day it was added", async ({
   for (const name of ["condition", "medication", "allergy", "vaccine", "visit", "document"]) {
     await expect(row(page).filter({ hasText: `Sensitive ${name}` })).toContainText(/Added \w/);
   }
-  const html = await page.content();
+  // The names of the site's own files and its nonce are random letters and digits, and can
+  // contain a year by chance.
+  const html = (await page.content())
+    .replaceAll(/\/_next\/static\/[^"'\\]+/g, "")
+    .replaceAll(/nonce="[^"]*"/g, "");
   expect(html).not.toMatch(
     /Zebra|Dentist|201[1-5]|Severe|hives|not given|resolved|stopped|Prescription|\bEnd:/i,
   );
