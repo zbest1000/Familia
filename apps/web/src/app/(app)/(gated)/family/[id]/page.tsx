@@ -21,6 +21,7 @@ import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { InviteWithLink } from "@/lib/family-link";
 import { useFamilyNews } from "@/lib/family-news";
 import { ageInWords, Person } from "@/lib/family-person";
+import { FamilyTreeLink } from "@/lib/family-tree";
 import { Labelled } from "@/lib/field";
 import { useInOrder } from "@/lib/in-order";
 import { LoadFailed } from "@/lib/load-failed";
@@ -250,6 +251,7 @@ export default function FamilyPage() {
         <Heading level={2} id="people" className="!text-xl">
           {t("en", "family.people")}
         </Heading>
+        <FamilyTreeLink familyId={id} />
         {people.length === 0 ? (
           <Text className="mt-2">{t("en", "family.people.none")}</Text>
         ) : (

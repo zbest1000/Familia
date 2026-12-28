@@ -21,6 +21,7 @@ The website: Next.js 15 (App Router), React 19 and Tailwind. The main README lis
 - **Scanning.** `src/lib/scan-code.tsx` reads the camera's pictures in the page, with `jsqr`, which loads only when someone scans. Browser tests let Chromium play a drawn code as its camera (`e2e/scan.spec.ts`). Safari on a phone has to be tried by hand.
 - **Names.** One from before the rule on hidden characters could turn the text around it. `src/lib/names.ts` cleans the names in every answer about families, and keeps a name that is written from the right apart from the sentence. Give a field for a new name `isName` in `findProblem`.
 - **New alerts.** The bar counts them with the notices, and Home and Family say "You have a new alert.", first in the list if one is an emergency. Never say there what it is about, who sent it, or that it is an emergency: someone else may see the screen. `src/lib/family-news.tsx` asks for the count, which leaves out the same alerts as the inbox does.
+- **Tree.** `/family/[id]/tree` is a list in a list for each generation, and the lines beside it are decoration. `familyTree` in `@familia/domain` gives everyone their place, only by what this person said. It never says whose child someone is, because we don't know that.
 - **Blocks.** Say only what is true: a warning that is missing tells nothing. The limits are in `packages/copy/src/legal.ts`, and `src/lib/block.tsx` shows them before a block.
 
 ## Testers

@@ -97,6 +97,7 @@ const FAMILY_ROUTES = new Set([
   "families/:id/people/:id",
   "families/:id/requests",
   "families/:id/requests/:id",
+  "families/:id/tree",
   "families/handovers/:id",
   "families/people/:id",
   "families/people/:id/mute",
