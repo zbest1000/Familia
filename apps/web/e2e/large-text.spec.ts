@@ -213,7 +213,14 @@ for (const width of [375, 320]) {
     await check("allergies, with none added");
 
     // What is written down.
-    for (const kind of ["conditions", "medications", "allergies", "vaccines", "visits"]) {
+    for (const kind of [
+      "conditions",
+      "medications",
+      "allergies",
+      "vaccines",
+      "visits",
+      "results",
+    ]) {
       await page.goto(`/records/${kind}/new`);
       await button("Save").click();
       await expect(alert).toBeVisible();

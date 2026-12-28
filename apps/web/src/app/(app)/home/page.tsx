@@ -47,7 +47,7 @@ function noteOf(kind: RecordKind, lists: Lists, profile: HealthProfile | null): 
   // eslint-disable-next-line security/detect-object-injection -- one of five names
   const records = lists[kind];
   if (records.length === 0) {
-    const statement = kind !== "vaccines" && kind !== "visits" ? STATEMENT_OF[kind] : null;
+    const statement = kind in STATEMENT_OF ? STATEMENT_OF[kind as keyof typeof STATEMENT_OF] : null;
     // eslint-disable-next-line security/detect-object-injection -- one of our own names
     const isNone = statement && profile?.answers[statement]?.state === "answered";
     return t("en", isNone ? "home.noneKnown" : "home.nothingYet");
@@ -60,7 +60,7 @@ function noteOf(kind: RecordKind, lists: Lists, profile: HealthProfile | null): 
       ? t("en", "home.notGiven", { count: notGiven })
       : t("en", "home.listed", { count: records.length - notGiven });
   }
-  if (kind === "visits" && current === 0) {
+  if (kind === "results" || (kind === "visits" && current === 0)) {
     return t("en", "home.listed", { count: records.length });
   }
   if (kind === "visits") return t("en", "home.comingUp", { count: current });

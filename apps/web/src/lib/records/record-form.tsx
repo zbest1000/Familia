@@ -89,6 +89,7 @@ const NEEDED: Record<RecordKind, CopyKey> = {
   allergies: "form.onlyNameAndType",
   vaccines: "form.onlyName",
   visits: "form.onlyType",
+  results: "form.oneTest",
 };
 
 /** For the form inside another page, which stays: see `RecordInside`. */

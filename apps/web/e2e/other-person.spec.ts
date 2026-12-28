@@ -16,6 +16,7 @@ const NOBODY = {
   allergies: [],
   vaccines: [],
   visits: [],
+  results: [],
   documents: [],
   alerts: 0,
   packets: 0,

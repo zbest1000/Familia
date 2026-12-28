@@ -1,4 +1,4 @@
-// The five kinds of health record as the browser tests see them, and what those do with each.
+// The kinds of health record as the browser tests see them, and what those do with each.
 
 import { expect, type Page } from "@playwright/test";
 
@@ -7,7 +7,7 @@ import { control } from "./people";
 export type Row = Record<string, unknown> & { id: string };
 
 export type Kind = {
-  path: "conditions" | "medications" | "allergies" | "vaccines" | "visits";
+  path: "conditions" | "medications" | "allergies" | "vaccines" | "visits" | "results";
   /** Its table. */
   table: string;
   one: string;
@@ -95,6 +95,23 @@ export const KINDS: Kind[] = [
     mark: "not known if it took place",
     apiPath: "health/visits",
   },
+  {
+    path: "results",
+    table: "labResult",
+    one: "Lab result",
+    name: { label: "Name of the test", column: "name", value: "Testosol" },
+    shown: "Testosol",
+    status: "Is this result final?",
+    now: { option: "Yes", value: "final", heading: "Your results" },
+    unsaid: "Your results",
+    over: {
+      option: "The test was cancelled",
+      value: "cancelled",
+      heading: "Cancelled, or entered by mistake",
+    },
+    mark: "not known if it's final",
+    apiPath: "health/lab-results",
+  },
 ];
 
 export const rows = async (email: string, { table }: { table: string }) =>
@@ -132,7 +149,8 @@ export async function loseAnswer(page: Page, method: string, path: string): Prom
   });
 }
 
-export const [CONDITIONS, MEDICATIONS, ALLERGIES, VACCINES, VISITS] = KINDS as [
+export const [CONDITIONS, MEDICATIONS, ALLERGIES, VACCINES, VISITS, RESULTS] = KINDS as [
+  Kind,
   Kind,
   Kind,
   Kind,

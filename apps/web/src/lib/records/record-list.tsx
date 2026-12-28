@@ -20,6 +20,7 @@ import {
   type SavedRecord,
 } from "@/lib/records/kinds";
 import { Marks } from "@/lib/records/marks";
+import { ResultsAbout } from "@/lib/records/result-trend";
 import { nameOf, summaryOf } from "@/lib/records/show";
 
 /** The records of one kind: the current ones, and below them the others. */
@@ -50,6 +51,7 @@ export function RecordList({ kind }: { kind: RecordKind }) {
           {t("en", label(kind, "add"))}
         </Link>
       </KindHead>
+      {kind === "results" ? <ResultsAbout /> : null}
 
       {failed ? (
         <LoadFailed

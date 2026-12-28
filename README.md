@@ -12,6 +12,7 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 | Second sign-in step: a code from an authenticator app      | yes     | asks for it |
 | See your current medications                               | yes     | yes         |
 | See your conditions, allergies, vaccines and visits        | yes     | no          |
+| Lab results, and the same test over time as a chart        | yes     | no          |
 | Add, change and delete health records                      | yes     | no          |
 | Mark a record as sensitive, so that lists hide its name    | yes     | no          |
 | Daily check-in                                             | yes     | no          |
@@ -30,6 +31,7 @@ Family features are on: people in one family can send each other alerts, which a
 - Turning the second sign-in step on or off in the phone app.
 - A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
 - Conditions, allergies, vaccines, visits, the health questions and the summary for a doctor in the phone app.
+- Lab results in the phone app and in the summary for a doctor, and getting them from a lab such as Labcorp or Quest. People type them in.
 - Changing or deleting a check-in or a document.
 - Seeing your check-ins after you save them.
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.

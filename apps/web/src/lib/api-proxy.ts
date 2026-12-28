@@ -73,6 +73,7 @@ const ALLOWED = [
   "health/check-ins",
   "health/conditions",
   "health/immunizations",
+  "health/lab-results",
   "health/medications",
   "health/visits",
   "users",

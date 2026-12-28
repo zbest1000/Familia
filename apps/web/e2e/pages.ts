@@ -22,7 +22,7 @@ const paths = (some: string[]) =>
     .flatMap((path) => KNOWN[path] ?? path)
     .sort();
 
-const KINDS = ["conditions", "medications", "allergies", "vaccines", "visits"];
+const KINDS = ["conditions", "medications", "allergies", "vaccines", "visits", "results"];
 /** Of nothing: its pages say that it isn't there. */
 const NO_ID = "00000000-0000-4000-8000-000000000000";
 /** Which pages a folder such as "[kind]" stands for. A page for anything else is "x". */
