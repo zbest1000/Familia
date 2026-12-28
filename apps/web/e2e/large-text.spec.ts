@@ -94,6 +94,7 @@ const FORMS = {
   "lib/account-closed.tsx": 1,
   "lib/alert-form.tsx": 1,
   "lib/agree-form.tsx": 1,
+  "lib/checkups/forms.tsx": 1, // used by three forms
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
@@ -294,6 +295,30 @@ for (const width of [375, 320]) {
     await button("Save").click();
     await expect(alert).toBeVisible();
     await check("a relative, with a mistake");
+    // Checkups: a date, what the doctor said, and one of their own.
+    await page.goto("/me/checkups");
+    await button("I had this done: Eye exam").click();
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("when a checkup was done, with a mistake");
+    await button("Cancel").click();
+    await page.getByText("More: Eye exam").click();
+    await button("Change: Eye exam").click();
+    await page.getByLabel("Every how many months?").fill("0");
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("the time until the next checkup, with a mistake");
+    await button("Cancel").click();
+    await button("Add a checkup").click();
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("a checkup of their own, with a mistake");
+    await page.getByLabel("Name", { exact: true }).fill("Echocardiographyultrasound".repeat(3));
+    await button("Save").click();
+    await expect(page.getByRole("status")).toBeVisible();
+    await button("Show sexual health checkups").click();
+    await expect(button("No answer").first()).toBeVisible();
+    await check("checkups, with sexual health");
     await page.goto("/checkin");
     await page.getByLabel("Pain").selectOption("7");
     await button("Save check-in").click();
