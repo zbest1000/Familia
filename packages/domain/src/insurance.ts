@@ -103,11 +103,13 @@ export const endsBeforeStart = ({ startsOn, endsOn }: PlanDates): boolean =>
 
 /**
  * The number that a phone can dial, from what is printed on a card. Null if it isn't one plain
- * number, such as "1-800-HEALTH" or two numbers. An extension at the end is left out.
+ * number, such as "1-800-HEALTH" or two numbers, also with a slash. An extension at the end is
+ * left out, and so is the "(0)" after a country code, which is only for calls inside the country.
  */
 export function dialable(phone: string): string | null {
-  const main = phone.trim().replace(/[\s,;]*(ext\.?|extension|x|#)\s*\d{1,6}$/i, "");
-  if (!/^\+?[\d\s().\-\u2010-\u2015/]+$/.test(main)) return null;
+  const printed = phone.trim().replace(/[\s,;]*(ext\.?|extension|x|#)\s*\d{1,6}$/i, "");
+  const main = printed.startsWith("+") ? printed.replace(/\(\s*0\s*\)/, "") : printed;
+  if (!/^\+?[\d\s().\-\u2010-\u2015]+$/.test(main)) return null;
   const digits = main.replace(/\D/g, "");
   if (digits.length < 3 || digits.length > 15) return null;
   return `${main.startsWith("+") ? "+" : ""}${digits}`;
