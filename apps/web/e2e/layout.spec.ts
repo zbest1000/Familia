@@ -267,7 +267,9 @@ test("everything to press is large enough for a finger", async ({ page }) => {
       [...document.querySelectorAll("a, button, select, input, textarea")]
         // A link inside a sentence is as high as its line.
         .filter((el) => !el.matches("p a"))
-        .map((el) => (el.matches("[type=checkbox]") ? (el.closest("label") ?? el) : el))
+        .map((el) =>
+          el.matches("[type=checkbox], [type=radio]") ? (el.closest("label") ?? el) : el,
+        )
         .filter((el) => el.getBoundingClientRect().height < 44)
         .map((el) => el.textContent || el.id),
     );

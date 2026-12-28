@@ -4,7 +4,6 @@ import { t } from "@familia/copy";
 import { Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 
-import { LinkList } from "@/lib/link-list";
 import { type Form, FormTiles } from "@/lib/record-looks";
 
 const FORMS: Form[] = [
@@ -56,9 +55,6 @@ export default function AddPage() {
         {t("en", "add.checkIn.about")}
       </Link>
       <FormTiles items={FORMS} />
-      <LinkList
-        items={[{ href: "/me/weeks", name: "pregnancy.title", about: "pregnancy.link.about" }]}
-      />
     </main>
   );
 }

@@ -38,11 +38,6 @@ async function checkIn(page: Page): Promise<void> {
 
 test("from Me: the week, the trimester and the due date as an estimate", async ({ page }) => {
   await signUp(page, "weeks-start@example.com");
-  await page.goto("/add");
-  await expect(page.getByRole("link", { name: /^Week by week/ })).toHaveAttribute(
-    "href",
-    "/me/weeks",
-  );
   await page.goto("/me");
   await page.getByRole("link", { name: /^Week by week/ }).click();
   await expect(page).toHaveTitle(/^Week by week/);
