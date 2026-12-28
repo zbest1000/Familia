@@ -32,6 +32,7 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   FirstBlock: { app: "", system: "", worker: "" },
   // Likewise, of the answers.
   HealthProfile: { app: "SI", system: "", worker: "" },
+  CareTeamMember: { app: "SIUD", system: "", worker: "" },
   Immunization: { app: "SIUD", system: "", worker: "" },
   Medication: { app: "SIUD", system: "", worker: "" },
   // The app can also update one column, "seenAt". See families.test.ts.

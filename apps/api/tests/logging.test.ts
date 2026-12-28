@@ -197,6 +197,13 @@ it("never logs the code, email body or a condition name", async () => {
       .send({ name: "Zebra-condition-2" })
       .expect(200);
 
+    // Someone on the care team, and one that is refused.
+    const doctor = { name: "Zebra-doctor", phone: "zebra 555", notes: "Zebra-notes" };
+    await post("/health/care-team", { ...doctor, isPrimary: true }, bearer).expect(201);
+    await post("/health/care-team", { ...doctor, portalUrl: "javascript:zebra" }, bearer).expect(
+      400,
+    );
+
     // The second step: its secret, its codes and the new-device email.
     const { body: setup } = await post("/auth/totp/setup", {}, bearer).expect(200);
     await post(

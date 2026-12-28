@@ -23,6 +23,7 @@ const TABLES = {
   allergy: "Allergy",
   immunization: "Immunization",
   encounter: "Encounter",
+  care_team_member: "CareTeamMember",
 } as const;
 export type RecordKind = keyof typeof TABLES;
 

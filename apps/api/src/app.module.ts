@@ -7,6 +7,7 @@ import { ThrottlerModule } from "@nestjs/throttler";
 import { AccountModule } from "./account/account.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
+import { CareTeamModule } from "./care-team/care-team.module";
 import { PrismaModule } from "./common/prisma.module";
 import { ClientAddressThrottlerGuard, GENERAL_RATE_LIMIT } from "./common/throttler.guard";
 import { ConsentModule } from "./consent/consent.module";
@@ -41,6 +42,7 @@ import { WearablesModule } from "./wearables/wearables.module";
     VaultModule,
     SweepModule,
     WearablesModule,
+    CareTeamModule,
   ],
   providers: [
     {

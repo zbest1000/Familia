@@ -160,6 +160,7 @@ model User {
   vaultDocuments      VaultDocument[]
   auditEntriesByActor AuditEntry[]         @relation("AuditActor")
   auditEntriesByTarget AuditEntry[]        @relation("AuditTarget")
+  careTeam            CareTeamMember[]
 
   @@index([email])
   @@index([phone])
@@ -205,6 +206,7 @@ model Profile {
   vaultDocuments VaultDocument[]
   healthProfile  HealthProfile?
   familyHistory  FamilyHistoryEntry[]
+  careTeam       CareTeamMember[]
 
   @@index([ownerUserId])
 }
@@ -925,4 +927,33 @@ model AuditEntry {
   @@index([targetUserId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
+}
+
+// ─── Care team ─────────────────────────────────────────────────────────────
+
+/// A person or a place that cares for them. Visits and medicines say a name as text, and are
+/// not linked: the website finds those that say the same name.
+model CareTeamMember {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name      String
+  role      String? // or specialty
+  practice  String?
+  phone     String? // as it was typed
+  address   String?
+  portalUrl String? // http or https only: see webAddress in @familia/domain
+  notes     String?
+  /// At most one of each person, by an index that Prisma has no words for.
+  isPrimary Boolean  @default(false)
+  source    String
+  /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
+  draftId   String?  @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, draftId])
+  @@index([profileId])
 }

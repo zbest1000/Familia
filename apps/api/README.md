@@ -10,6 +10,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/account`, `/account/setup`, `/account/consents`                                             | finishing and changing an account, and agreeing to our texts                |
 | `/account/sensitive-notice`                                                                   | `DELETE`: the person has seen that records were marked as sensitive         |
 | `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |
+| `/health/care-team`                                                                           | the people and places that care for the person                              |
 | `/health-profile`, `/family-history`                                                          | answers to the health questions, and relatives' cancers                     |
 | `/vault/documents`                                                                            | uploaded documents                                                          |
 | `/exports/doctor-packet`                                                                      | PDF summary for a doctor, and `GET …/sensitive`: what to choose for it      |
@@ -157,6 +158,12 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - The activity log says that health answers were viewed or changed, and not which. **Family history is written as a change of the answers**, also when an entry is added or deleted, because an entry exists only if there was a cancer. Nothing is written when a record ends an answer.
 - `HealthProfileService.importAnswers` keeps the dates that answers have elsewhere, and never replaces a newer one. A day stays a day (`at: "2020-05-04"`), and what the person typed on that day, anywhere on earth, wins over it. What was not saved is in `skipped`, with the reason `older`, `unclear` (a day that can be the same one or the next), `future`, `no_date`, `impossible` or `has_records`. Heights and weights keep all their decimals; two is the limit for typing only. It is for an importer. Never offer a date in a public route.
 - The FHIR form is in `packages/fhir/README.md`.
+
+## Care team
+
+- Visits and medications name people and places as text. Nothing in the database links them to `CareTeamMember`: the website shows those that say the same name, apart from spaces and capital letters. So removing someone changes no record.
+- At most one is the primary one, by an index. Saving another one as that takes it from the first, in the same transaction. Adding and changing use `runWithAccount`, so two at once wait for each other.
+- `portalUrl` becomes a link, so only `webAddress` in `@familia/domain` may make it, and the database refuses anything but `http` and `https`.
 
 ## Doctor packet
 
