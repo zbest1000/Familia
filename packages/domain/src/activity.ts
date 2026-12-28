@@ -108,6 +108,15 @@ const BY_TYPE = {
   "security.recovery_codes_replaced": "recoveryCodesReplaced",
   "security.second_step_guessed": "secondStepGuessed",
   "security.signout_everywhere": "signedOutEverywhere",
+
+  "doctor_share.created": "doctorShareMade",
+  "doctor_share.shown": "doctorShareShown",
+  "doctor_share.ended": "doctorShareEnded",
+  "doctor_share.opened": "doctorShareOpened",
+  "doctor_share.locked": "doctorShareLocked",
+  "doctor_note.received": "doctorNoteReceived",
+  "doctor_note.accepted": "doctorNoteAccepted",
+  "doctor_note.dismissed": "doctorNoteDismissed",
 } as const satisfies Record<AuditEventType, string>;
 
 /** More exact, where the entry says what kind of record or change it was: `type kind`. */
@@ -159,6 +168,8 @@ const BY_KIND = {
   "emergency.profile_updated link_on": "emergencyLinkOn",
   "emergency.profile_updated link_off": "emergencyLinkOff",
   "emergency.profile_updated device": "emergencyOnDevice",
+  "record.read doctor_notes": "doctorNotesViewed",
+  "record.read doctor_choices": "doctorChoicesViewed",
 } as const;
 
 export type Activity =
