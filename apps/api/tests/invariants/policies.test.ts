@@ -104,6 +104,15 @@ const POLICIES = [
     "-",
   ],
   ["ConsentRecord", "consent_record_system_select", "SELECT", "familia_system", "true", "-"],
+  ["CycleDay", "cycle_day_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
+  [
+    "CycleSettings",
+    "cycle_settings_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
   ["Encounter", "encounter_self", "ALL", "public", '("userId" = app.current_user_id())', "-"],
   [
     "FamilyHistoryEntry",

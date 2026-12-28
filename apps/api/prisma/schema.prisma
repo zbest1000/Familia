@@ -160,6 +160,8 @@ model User {
   vaultDocuments      VaultDocument[]
   auditEntriesByActor AuditEntry[]         @relation("AuditActor")
   auditEntriesByTarget AuditEntry[]        @relation("AuditTarget")
+  cycleSettings       CycleSettings?
+  cycleDays           CycleDay[]
 
   @@index([email])
   @@index([phone])
@@ -925,4 +927,35 @@ model AuditEntry {
   @@index([targetUserId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
+}
+
+// ─── Period calendar ───────────────────────────────────────────────────────
+
+/// Only for someone who turned it on once.
+model CycleSettings {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  on         Boolean  @default(false)
+  showOnHome Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// What a person entered for one day. The values are in cycle.ts of @familia/domain.
+model CycleDay {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Where the person is. It never changes.
+  date      DateTime @db.Date
+  bleeding  String?
+  body      String[] @default([])
+  mood      String[] @default([])
+  /// From 0 to 10.
+  pain      Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
 }
