@@ -272,6 +272,74 @@ export type SigninVerifyInput = {
   code: string;
 };
 
+/** The names of the kinds of record that come from other systems, as the website's pages. */
+export type ConnectKind = "allergies" | "medications" | "conditions" | "vaccines" | "visits";
+
+/** The permission to read the person's records in one other system. */
+export type HealthConnection = {
+  id: string;
+  /** Which of the `systems`. */
+  system: string;
+  /** Null if it is not offered any more. */
+  name: string | null;
+  /** Whose records they are, as that system says. Null if it can't be read any more. */
+  patient: { name: string | null; birthDate: string | null } | null;
+  isPersonConfirmed: boolean;
+  /** Another birth date than in the account. Nothing can be brought in. */
+  isOtherBirthDate: boolean;
+  mustSignInAgain: boolean;
+  lastImportAt: string | null;
+};
+export type HealthConnections = {
+  /** What can be connected. */
+  systems: { id: string; name: string }[];
+  connections: HealthConnection[];
+  /** How many records wait to be checked. */
+  toCheck: number;
+};
+
+export type ConnectImport = {
+  added: number;
+  changed: number;
+  unchanged: number;
+  removedBefore: number;
+  withdrawn: number;
+  otherPerson: number;
+  unreadable: number;
+  saysNoAllergies: boolean;
+  /** These could not be read, which is not the same as "there are none". */
+  notRead: ConnectKind[];
+  cutOff: ConnectKind[];
+  endedAnswers: NoneStatement[];
+};
+
+type ImportedRecord = Listed<{
+  id: string;
+  source: string;
+  status: string;
+  sensitivity: string;
+  createdAt: string;
+  updatedAt: string;
+}>;
+/** A record that came from another system, and that the person has not checked yet. */
+export type RecordToCheck = {
+  kind: ConnectKind;
+  record: ImportedRecord;
+  /** Null if the system is not offered any more. */
+  system: string | null;
+  hasDoubts: boolean;
+};
+export type OpenedToCheck = Omit<RecordToCheck, "hasDoubts" | "record"> & {
+  record: Opened<ImportedRecord>;
+  /** The system says that it was entered by mistake. It can only be removed. */
+  isWithdrawn: boolean;
+  /** The system does not say whose record it is. */
+  isOwnerMissing: boolean;
+  /** What the system sent, in words. */
+  lines: { label: string; texts: string[]; isDoubtful: boolean }[];
+  next: { kind: ConnectKind; id: string } | null;
+};
+
 export type FamiliaClientOptions = {
   baseUrl: string;
   /** Provider for the current bearer token (callable so we read latest). */
@@ -309,6 +377,8 @@ export type FamiliaClientOptions = {
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 /** It may have to wait for the PDFs of others. */
 const PACKET_TIMEOUT_MS = 90_000;
+// The API asks another system for up to 40 seconds, and then saves.
+const IMPORT_TIMEOUT_MS = 70_000;
 
 /** For a DELETE that ends a session or a sign-up. A second one does no harm. */
 const REPEATABLE = { retry: { methods: ["delete"] } };
@@ -1013,6 +1083,49 @@ export class FamiliaClient {
     return this.http.post("exports/doctor-packet", { json: input, timeout }).blob();
   }
 
+  // ---- Other health systems ----
+  async listConnections(): Promise<HealthConnections> {
+    return this.http.get("connections").json();
+  }
+
+  /** The address at which the person signs in at that system. Go there. */
+  async startConnection(system: string): Promise<{ url: string }> {
+    return this.http.post("connections/start", { json: { system } }).json();
+  }
+
+  /** With what that system put into the address when it sent the person back. */
+  async finishConnection(input: { state: string; code: string }): Promise<{ id: string }> {
+    const timeout = IMPORT_TIMEOUT_MS;
+    return this.http.post("connections/finish", { json: input, timeout }).json();
+  }
+
+  /** The person says that the records there are their own. */
+  async confirmConnectionPerson(id: string): Promise<{ ok: true }> {
+    return this.http.post(`connections/${id}/person`).json();
+  }
+
+  /** Brings in the records. Each of them then waits to be checked. */
+  async importRecords(id: string): Promise<ConnectImport> {
+    return this.http.post(`connections/${id}/import`, { timeout: IMPORT_TIMEOUT_MS }).json();
+  }
+
+  async disconnect(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`connections/${id}`).json();
+  }
+
+  async listRecordsToCheck(): Promise<{ items: RecordToCheck[]; total: number }> {
+    return this.http.get("connections/to-check").json();
+  }
+
+  async getRecordToCheck(kind: ConnectKind, id: string): Promise<OpenedToCheck> {
+    return this.http.get(`connections/to-check/${kind}/${id}`).json();
+  }
+
+  /** The person says that it is right. `ifUpdatedAt` is of the one that they looked at. */
+  async confirmRecord(kind: ConnectKind, id: string, ifUpdatedAt: string): Promise<{ ok: true }> {
+    return this.http.post(`connections/to-check/${kind}/${id}`, { json: { ifUpdatedAt } }).json();
+  }
+
   // ---- Vault ----
   async uploadDocument(args: {
     file: Blob | File;
@@ -1358,6 +1471,19 @@ export async function changedSince(err: unknown): Promise<unknown> {
   if (!hasStatus(err, 409)) return null;
   const body = await errorBody(err.response);
   return body?.error === "changed_since" ? (body.current ?? null) : null;
+}
+
+const CONNECT_PROBLEMS = [
+  ...["attempt_over", "no_patient", "system_refused", "system_unreachable", "unknown_system"],
+  ...["other_birth_date", "person_not_confirmed", "sign_in_again", "import_running"],
+  ...["connection_ended", "withdrawn"],
+] as const;
+
+/** Why something about another health system was refused, or null for any other failure. */
+export async function connectProblem(err: unknown): Promise<string | null> {
+  if (!(err instanceof HTTPError)) return null;
+  const code = await errorCode(err.response);
+  return CONNECT_PROBLEMS.find((one) => one === code) ?? null;
 }
 
 /**

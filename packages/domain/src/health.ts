@@ -1,4 +1,11 @@
-import { Iso8601, PartialDate, RecordSource, SensitivityTier, Uuid } from "./common.js";
+import {
+  Iso8601,
+  isUncheckedSource,
+  PartialDate,
+  RecordSource,
+  SensitivityTier,
+  Uuid,
+} from "./common.js";
 import { z } from "./zod.js";
 
 // Slim shapes for the most-used health record categories.
@@ -65,7 +72,7 @@ function confirmationMarks({
   source,
   verificationStatus,
 }: Parameters<typeof recordMarks>[0]): RecordMark[] {
-  if (source === "ocr_extracted_pending") return ["notChecked"];
+  if (isUncheckedSource(source)) return ["notChecked"];
   if (verificationStatus === "confirmed") return [];
   if (source === "manual") return ["reportedByPatient"];
   switch (verificationStatus) {

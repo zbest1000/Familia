@@ -3,6 +3,7 @@
 // only as ${APP_NAME}.
 
 import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
+import { connect } from "./features/connect.js";
 
 export const en = {
   // Generic
@@ -1245,7 +1246,7 @@ export const en = {
   "packet.noAllergies":
     "Without your allergies, a doctor could give you something you're allergic to. The PDF tells them to ask you.",
   "packet.unchecked":
-    "Some of your records were read from a document, and nobody has checked them. They're left out, and the PDF says that it may not be complete.",
+    "Some of your records came from a document or another health system, and nobody has checked them. They're left out, and the PDF says that it may not be complete.",
   "packet.nameByHand":
     "Your name has letters that the PDF can't show. It has a line where you can write your name by hand.",
   "packet.sensitive": "Sensitive items",
@@ -2016,4 +2017,6 @@ export const en = {
   "promise.title": "What we promise",
   "promise.line1": "You decide who sees your records.",
   "promise.line2": "We don't sell your health data, and we don't use it for ads.",
+
+  ...connect,
 } as const;

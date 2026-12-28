@@ -1,4 +1,4 @@
-import { isCurrent } from "@familia/domain";
+import { isCurrent, isUncheckedSource } from "@familia/domain";
 
 import { toFhirAllergy } from "./allergy.js";
 import { toFhirCheckIn } from "./check-in.js";
@@ -46,8 +46,8 @@ export type BundleInput = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Read from a document, and nobody has said yet that it is right. */
-const isChecked = ({ source }: { source: string }) => source !== "ocr_extracted_pending";
+/** Not one from a document or another system that nobody has said yet to be right. */
+const isChecked = ({ source }: { source: string }) => !isUncheckedSource(source);
 
 /**
  * The answers that can stand beside the records. "I have none" can't beside one, nor can no

@@ -62,7 +62,7 @@ One FamilyMemberHistory can hold several cancers, so `fromFhirFamilyHistory` ret
 
 ## Before an importer saves a record
 
-No route imports yet. Whoever builds one has to **tell the person which records are held**, and why, as long as they are: allergies first, because someone who sees a list without one relies on it. Until a held record is decided, the answer that there is none of its kind may not be saved or exported either: "no known allergies" for an allergy, "I take none" for a medicine, "no conditions" for a condition.
+`apps/api/src/connect` imports from other health systems by these rules, and `fromFhirPrescription` reads a `MedicationRequest` for it as if it were a statement. Whoever builds another importer has to **tell the person which records are held**, and why, as long as they are: allergies first, because someone who sees a list without one relies on it. Until a held record is decided, the answer that there is none of its kind may not be saved or exported either: "no known allergies" for an allergy, "I take none" for a medicine, "no conditions" for a condition.
 
 Each `fromFhir` result is the record plus `subjectReference` and `losses`. Take those two off before saving: `const { losses, subjectReference, ...input } = fromFhirCondition(resource)`.
 
