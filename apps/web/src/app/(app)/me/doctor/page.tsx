@@ -113,7 +113,7 @@ export default function DoctorSharesPage() {
         <>
           <LinkList
             items={[
-              { href: "/me/doctor/inbox", name: "doctor.inbox", about: "doctor.inbox.about" },
+              { href: "/me/doctor/notes", name: "doctor.inbox", about: "doctor.inbox.about" },
             ]}
           />
           {waiting > 0 ? (

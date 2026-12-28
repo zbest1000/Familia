@@ -97,7 +97,7 @@ test("a doctor sees what was chosen, writes back, and it is over when its person
     "cache-control": expect.stringContaining("no-store") as unknown,
     "referrer-policy": "no-referrer",
   });
-  await expect(doctor.getByRole("heading", { name: "Shared by a patient" })).toBeVisible();
+  await expect(doctor.getByRole("heading", { name: "From a patient" })).toBeVisible();
   // Nothing about whose it is before the code.
   await expect(doctor.getByText("Ada")).toHaveCount(0);
   await open(doctor, "12");

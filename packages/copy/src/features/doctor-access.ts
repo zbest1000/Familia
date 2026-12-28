@@ -125,7 +125,7 @@ export const doctorAccess = {
   "pdf.source.clinician_reported": "written by a clinician, not verified",
 
   // For the doctor, signed out
-  "doctor.open.title": "Shared by a patient",
+  "doctor.open.title": "From a patient",
   "doctor.open.intro":
     "A patient wants to show you some of their health records. Ask them for the 6 digit code.",
   "doctor.open.code": "Code",

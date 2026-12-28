@@ -19,7 +19,7 @@ import { Said } from "@/lib/said";
 import { whyNotSaved } from "@/lib/why-failed";
 
 /** What doctors wrote, to check. Only what the person accepts becomes a record. */
-export default function DoctorInboxPage() {
+export default function DoctorNotesPage() {
   const { area, refocus } = useRefocus<HTMLElement>();
   const [notes, setNotes] = useState<DoctorNote[] | null>(null);
   const [failed, setFailed] = useState(false);

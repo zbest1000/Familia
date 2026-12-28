@@ -89,11 +89,13 @@ for (const width of [375, 320]) {
 /** Every form and dialog in the source. The test below opens each of them. */
 const FORMS = {
   "app/(app)/checkin/page.tsx": 1,
+  "app/(app)/me/doctor/new/page.tsx": 1,
   "app/(app)/me/security/page.tsx": 1,
   "app/(app)/me/profile/page.tsx": 1,
   "app/(app)/packet/page.tsx": 1,
   "app/(auth)/signin/page.tsx": 2,
   "app/(auth)/signup/page.tsx": 2,
+  "app/d/page.tsx": 1,
   "lib/account-closed.tsx": 1,
   "lib/alert-form.tsx": 1,
   "lib/agree-form.tsx": 1,
@@ -104,6 +106,7 @@ const FORMS = {
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
+  "lib/doctor/write.tsx": 1,
   "lib/doses/set-page.tsx": 2,
   "lib/emergency/edit-card.tsx": 1,
   "lib/family-link.tsx": 1,
@@ -494,6 +497,37 @@ for (const width of [375, 320]) {
     await button("Turn the code on").click();
     await expect(button("Save as a picture")).toBeVisible();
     await check("the code of the emergency card");
+    // What a doctor sees, and writes.
+    await page.goto("/me/doctor/new");
+    await button("Make the link").click();
+    await expect(alert).toBeVisible();
+    await check("something for a doctor, with nothing chosen");
+    await page.getByLabel("Conditions", { exact: true }).check();
+    await button("Make the link").click();
+    await expect(page.getByTestId("doctor-code")).toBeVisible();
+    await check("the link and the code for a doctor");
+    const doctor = await browser.newPage({ viewport: { width, height: 800 } });
+    await doctor.goto(await page.getByLabel("The same as a link").inputValue());
+    await button("Open", doctor).click();
+    await expect(doctor.getByRole("main").getByRole("alert")).toBeVisible();
+    await check("the doctor's page, with a mistake in the code", doctor);
+    await doctor
+      .getByLabel("Code", { exact: true })
+      .fill((await page.getByTestId("doctor-code").textContent()) ?? "");
+    await button("Open", doctor).click();
+    await expect(doctor.getByTestId("doctor-view")).toBeVisible();
+    await button("Send to the patient", doctor).click();
+    await expect(doctor.getByRole("main").getByRole("alert").first()).toBeVisible();
+    await check("the doctor's page, with a mistake in a note", doctor);
+    await doctor.getByLabel("Your name").fill("Wolfeschlegelsteinhausen".repeat(4));
+    await doctor.getByLabel("Your note").fill("Levothyroxinesodiummonohydrate".repeat(4));
+    await button("Send to the patient", doctor).click();
+    await expect(doctor.getByText(/^Sent\./)).toBeVisible();
+    await check("the doctor's page, after a note", doctor);
+    await doctor.close();
+    await page.goto("/me/doctor/notes");
+    await expect(button("Dismiss")).toBeVisible();
+    await check("what a doctor wrote");
     await page.goto("/me/profile");
     await page.getByLabel("Date of birth").fill("2019-03-04");
     await button("Save").click();
