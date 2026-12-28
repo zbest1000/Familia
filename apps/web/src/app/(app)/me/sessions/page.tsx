@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { useDates } from "@/lib/dates";
+import { hasCopyToLeave, LeaveCopy } from "@/lib/emergency/leave-copy";
 import { LoadFailed } from "@/lib/load-failed";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
@@ -30,6 +31,8 @@ export default function SessionsPage() {
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Whether to leave the copy of the emergency card, before this device is signed out. */
+  const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const { area, refocus } = useRefocus<HTMLElement>();
@@ -44,6 +47,13 @@ export default function SessionsPage() {
   }, []);
 
   useEffect(() => void load(), [load]);
+
+  function onPress(session: SessionSummary) {
+    if (!session.current || !hasCopyToLeave()) return void onSignOut(session);
+    setMessage(null);
+    setAsking(true);
+    refocus();
+  }
 
   async function onSignOut(session: SessionSummary) {
     setBusy(true);
@@ -65,6 +75,7 @@ export default function SessionsPage() {
       }
     }
     setBusy(false);
+    setAsking(false);
     refocus();
   }
 
@@ -101,21 +112,25 @@ export default function SessionsPage() {
                     {timesOf(s)}
                   </Text>
                 </div>
-                <button
-                  disabled={busy}
-                  onClick={() => void onSignOut(s)}
-                  aria-label={t(
-                    "en",
-                    s.current ? "sessions.signOutThis" : "sessions.signOutDevice",
-                    {
-                      device: deviceLabel(s),
-                      times: timesOf(s),
-                    },
-                  )}
-                  className="min-h-11 shrink-0 rounded-md border border-ink-300 px-3 py-1.5 text-sm disabled:opacity-50"
-                >
-                  {t("en", "action.signOut")}
-                </button>
+                {s.current && asking ? (
+                  <LeaveCopy busy={busy} onSignOut={() => void onSignOut(s)} />
+                ) : (
+                  <button
+                    disabled={busy}
+                    onClick={() => onPress(s)}
+                    aria-label={t(
+                      "en",
+                      s.current ? "sessions.signOutThis" : "sessions.signOutDevice",
+                      {
+                        device: deviceLabel(s),
+                        times: timesOf(s),
+                      },
+                    )}
+                    className="min-h-11 shrink-0 rounded-md border border-ink-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                  >
+                    {t("en", "action.signOut")}
+                  </button>
+                )}
               </Card>
             </li>
           ))}

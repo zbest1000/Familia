@@ -38,6 +38,29 @@ export function deviceCopy(): Copy | null {
   }
 }
 
+/** Removes the copy of anyone but this person. For wherever a signed-in person becomes known. */
+export function deviceCopyIsFor(userId: string): void {
+  const copy = deviceCopy();
+  if (copy && copy.owner !== userId) removeDeviceCopy();
+}
+
+/**
+ * Asks the browser not to clear the site's storage by itself. It can say no, and Safari may
+ * remove everything after a week without a visit whatever it said, so the page never promises
+ * that the copy stays. Firefox asks the person.
+ */
+export function askToKeepStorage(): void {
+  void (async () => navigator.storage?.persist?.())().catch(() => undefined);
+}
+
+/**
+ * An iPhone or iPad. There, a page on the home screen has storage of its own, without the copy.
+ * An iPad says that it is a Mac, but no Mac has a touch screen.
+ */
+export const isAppleMobile = (): boolean =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
+
 /** False if the browser allows no storage, or has no room left. */
 export function putDeviceCopy(copy: Copy): boolean {
   try {

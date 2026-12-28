@@ -40,6 +40,11 @@ export const emergency = {
   "emergency.call.title": "Emergency number",
   "emergency.call": "Call {number}",
   "emergency.call.in": "This is the number in {country}.",
+  "emergency.call.source": "Source: {source}",
+  "emergency.call.notReviewed": "Not yet reviewed by a doctor.",
+  "emergency.source.eu": "European Commission",
+  "emergency.source.ukForeignOffice": "UK Foreign Office",
+  "emergency.source.londonAmbulance": "London Ambulance Service",
   "emergency.call.unknown": "We don't know the emergency number there. Ask someone near you.",
   "emergency.call.noCountry": "Choose the country you are in to see its number.",
   "emergency.call.country": "Country you are in",
@@ -50,6 +55,8 @@ export const emergency = {
   "emergency.edit.title": "What is on your card",
   "emergency.edit.intro":
     "Choose what a stranger may read when they help you. Leave out what you don't want them to know.",
+  "emergency.edit.country":
+    "The page also shows the country you live in and its emergency number, if we know it. You can't leave out the country.",
   "emergency.edit.about": "About you",
   "emergency.edit.name": "My name",
   "emergency.edit.birthDate": "My date of birth",
@@ -151,14 +158,20 @@ export const emergency = {
   "emergency.device.kept": "A copy of your card is on this device.",
   "emergency.device.open": "Open it as others would",
   "emergency.device.homeScreen":
-    "Add that page to your home screen, so that it opens with one tap. The copy is brought up to date when you use the app here.",
+    "Add that page to your home screen, so that it opens with one tap.",
+  "emergency.device.notHomeScreen":
+    "On an iPhone or iPad, open that page in the browser where you kept the copy. If you add it to your home screen, the card may be missing there.",
+  "emergency.device.upToDate": "The copy is brought up to date when you use the app here.",
+  "emergency.device.mayGo":
+    "Your phone or browser may remove the copy without telling you, above all if you don't open it for a week. Open it now and then to check that it is there. Don't rely on it alone. Also fill in the medical card of your phone, or carry the printed code.",
   "emergency.device.remove": "Remove it from this device",
   "emergency.device.removed": "The copy is gone from this device.",
   "emergency.device.failed": "We couldn't keep a copy here. Try again.",
   "emergency.device.noOffline":
     "In this browser the page still needs a network. The copy opens only while you are online.",
   "emergency.device.none": "There is no emergency card on this device",
-  "emergency.device.noneWhy": "To have it here, sign in, open your emergency card and keep a copy.",
+  "emergency.device.noneWhy":
+    "Nobody kept one here, or the phone or browser removed it. To have it here, sign in, open your emergency card and keep a copy.",
   "emergency.device.toCard": "Go to my emergency card",
   "emergency.signOut.title": "Your emergency card is on this device",
   "emergency.signOut.about": "It opens here without signing in. Do you want to leave it here?",

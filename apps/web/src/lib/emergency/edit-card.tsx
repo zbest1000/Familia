@@ -26,6 +26,7 @@ import { AskFirst } from "@/lib/ask-first";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { dateInWords } from "@/lib/details-form";
 import { useDraft } from "@/lib/drafts";
+import { CallNumber } from "@/lib/emergency/call-number";
 import { CardView } from "@/lib/emergency/card-view";
 import { deviceCopy, putDeviceCopy } from "@/lib/emergency/device";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
@@ -73,10 +74,10 @@ const withItem = (choice: EmergencyChoice, { kind, id }: EmergencyCandidate, on:
 export function EditCard({ data }: { data: EmergencyCard }) {
   const { user } = useSession();
   const router = useRouter();
-  const { choice: stored, savedAt, candidates } = data;
+  const { choice: stored, savedAt, candidates, bloodType } = data;
   const start = useMemo(
-    () => onlyWithCandidates(stored ?? firstChoice(candidates), candidates),
-    [stored, candidates],
+    () => onlyWithCandidates(stored ?? firstChoice(candidates, bloodType), candidates),
+    [stored, candidates, bloodType],
   );
   const [draft, setDraft, forget] = useDraft("emergency", start);
   // A draft can be older than the records.
@@ -157,7 +158,9 @@ export function EditCard({ data }: { data: EmergencyCard }) {
           </Heading>
           <Text className="mt-1">{t("en", "emergency.preview.intro")}</Text>
         </div>
+        {/* All that the page behind the code has, in the same order (app/e/page.tsx). */}
         <CardView card={preview} />
+        <CallNumber country={preview.country} />
         {failure}
         <div className="flex flex-wrap items-end gap-3">
           <button
@@ -191,6 +194,7 @@ export function EditCard({ data }: { data: EmergencyCard }) {
       <Text data-focus tabIndex={-1} className="mt-2 outline-none">
         {t("en", "emergency.edit.intro")}
       </Text>
+      <Text className="mt-2">{t("en", "emergency.edit.country")}</Text>
       {/* noValidate: the browser would say what is missing in its own words. */}
       <form noValidate onSubmit={(e) => void onPreview(e)} className="mt-6">
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">

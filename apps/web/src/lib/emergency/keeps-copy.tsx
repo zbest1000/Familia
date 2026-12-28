@@ -4,21 +4,25 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 import { api } from "@/lib/api";
-import { deviceCopy, putDeviceCopy, removeDeviceCopy } from "@/lib/emergency/device";
+import {
+  deviceCopy,
+  deviceCopyIsFor,
+  putDeviceCopy,
+  removeDeviceCopy,
+} from "@/lib/emergency/device";
 import { useSession } from "@/lib/session";
 
 /**
  * While the person uses the app on a device that has a copy of their card, brings it up to date
- * with each page. A copy of someone else goes as soon as another person signs in. Without a
- * copy it asks for nothing.
+ * with each page. A copy of someone else is gone already (lib/session.tsx). Without a copy it
+ * asks for nothing.
  */
 export function KeepsEmergencyCopy() {
   const { user } = useSession();
   const pathname = usePathname();
   useEffect(() => {
-    const copy = deviceCopy();
-    if (!copy) return;
-    if (copy.owner !== user.id) return removeDeviceCopy();
+    deviceCopyIsFor(user.id);
+    if (!deviceCopy()) return;
     void api.shownEmergencyCard().then(
       ({ card }) => {
         // It may have been removed meanwhile, here or in another tab.

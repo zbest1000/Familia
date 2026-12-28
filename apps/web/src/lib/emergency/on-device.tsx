@@ -6,7 +6,14 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON, SECOND_LINK } from "@/lib/buttons";
-import { deviceCopy, keepPage, putDeviceCopy, removeDeviceCopy } from "@/lib/emergency/device";
+import {
+  askToKeepStorage,
+  deviceCopy,
+  isAppleMobile,
+  keepPage,
+  putDeviceCopy,
+  removeDeviceCopy,
+} from "@/lib/emergency/device";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { NewPageLink } from "@/lib/new-page-link";
 import { useRefocus } from "@/lib/refocus";
@@ -37,6 +44,7 @@ export function OnThisDevice() {
         const isStored = putDeviceCopy({ owner: user.id, card: kept.result.card });
         if (!isStored) setError(t("en", "emergency.device.failed"));
         else {
+          askToKeepStorage();
           // Only then: before that, it would not open without a network yet.
           const works = await keepPage();
           setSaid(t("en", works ? "emergency.device.kept" : "emergency.device.noOffline"));
@@ -72,8 +80,13 @@ export function OnThisDevice() {
           <>
             {said ? null : <Text>{t("en", "emergency.device.kept")}</Text>}
             <Text emphasis="secondary" className="text-sm">
-              {t("en", "emergency.device.homeScreen")}
+              {t(
+                "en",
+                isAppleMobile() ? "emergency.device.notHomeScreen" : "emergency.device.homeScreen",
+              )}{" "}
+              {t("en", "emergency.device.upToDate")}
             </Text>
+            <Text className="text-sm">{t("en", "emergency.device.mayGo")}</Text>
             <div className="flex flex-wrap gap-3">
               <NewPageLink href="/sos" className={SECOND_LINK}>
                 {t("en", "emergency.device.open")}
@@ -88,6 +101,9 @@ export function OnThisDevice() {
             <Text>{t("en", "emergency.device.about")}</Text>
             <Text emphasis="secondary" className="text-sm">
               {t("en", "emergency.device.warning")}
+            </Text>
+            <Text emphasis="secondary" className="text-sm">
+              {t("en", "emergency.device.mayGo")}
             </Text>
             <button
               type="button"
