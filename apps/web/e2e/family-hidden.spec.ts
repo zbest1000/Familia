@@ -66,7 +66,7 @@ test.describe("off", () => {
   test.use({ baseURL: NO_FAMILY_WEB });
 
   test("no page says anything about family, sharing or an inbox", async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(180_000 /* every page, and there are many */);
     const check = async (path: string) => {
       await page.goto(path);
       await page.waitForLoadState("networkidle");

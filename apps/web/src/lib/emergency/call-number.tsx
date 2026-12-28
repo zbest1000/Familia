@@ -37,17 +37,15 @@ export function CallNumber({ country: home }: { country: string | null }) {
             {found.isReviewed ? null : (
               <Text className="text-sm font-medium">{t("en", "emergency.call.notReviewed")}</Text>
             )}
-            <a
-              // eslint-disable-next-line no-restricted-syntax -- not a page of ours
-              href={found.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center text-sm underline"
-            >
+            {/* Not a link: no page of ours points at another site. */}
+            <Text className="text-sm">
               {t("en", "emergency.call.source", {
                 source: t("en", `emergency.source.${found.source}`),
               })}
-            </a>
+              <span className="block break-all text-ink-600">
+                {found.url.replace("https://", "")}
+              </span>
+            </Text>
           </>
         ) : (
           <Text>{t("en", country ? "emergency.call.unknown" : "emergency.call.noCountry")}</Text>

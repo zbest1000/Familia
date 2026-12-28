@@ -222,10 +222,11 @@ test("a stranger opens it with the code, until it is switched off", async ({
   await expect(stranger.getByText(email)).toHaveCount(0);
   await expect(stranger.getByRole("link", { name: "Call 911" })).toBeVisible();
   await expect(stranger.getByText("Not yet reviewed by a doctor.")).toBeVisible();
-  await expect(stranger.getByRole("link", { name: "Source: UK Foreign Office" })).toHaveAttribute(
-    "href",
-    "https://www.gov.uk/foreign-travel-advice/usa/getting-help",
+  // As text: no page points at another site.
+  await expect(stranger.locator("body")).toContainText(
+    /Source: UK Foreign Office\s*www\.gov\.uk\/foreign-travel-advice\/usa\/getting-help/,
   );
+  await expect(stranger.getByRole("link", { name: /Source/ })).toHaveCount(0);
   expect(asked.filter((address) => address.includes(token))).toEqual([]);
   expect(await elsewhere.cookies()).toEqual([]);
   await look(stranger, "emergency-open", (file) => info.outputPath(file));

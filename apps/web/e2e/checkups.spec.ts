@@ -43,10 +43,9 @@ test("from Me to a checkup that is due, and its date", async ({ page }) => {
   ]);
   await expect(eyes).toContainText(en["checkups.noDate"]);
   await expect(eyes).toContainText("Not yet reviewed by a doctor.");
-  await expect(eyes.getByRole("link", { name: /^Source: American Academy/ })).toHaveAttribute(
-    "href",
-    /^https:\/\/aao\.org\//,
-  );
+  // As text: no page points at another site.
+  await expect(eyes).toContainText(/Source: American Academy[^.]*aao\.org\//);
+  await expect(eyes.getByRole("link", { name: /Source/ })).toHaveCount(0);
   await eyes.getByText("Why am I seeing this?").click();
   await expect(eyes.getByText("You are 41. This is for ages 18 and older.")).toBeVisible();
   await expect(eyes.getByText("How often: every 2 to 4 years.")).toBeVisible();

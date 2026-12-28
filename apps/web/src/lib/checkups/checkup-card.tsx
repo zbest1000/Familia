@@ -213,16 +213,10 @@ function Why({ checkup, name }: { checkup: Checkup; name: string }) {
       <div className="mt-3 text-sm">
         {checkup.sources.map(({ organization, url, date }) => (
           <p key={url}>
-            <a
-              // The address is one of ours, and always starts with it.
-              href={`https://${url.replace("https://", "")}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-block min-h-11 py-3 underline"
-            >
-              {t("en", "checkups.source", { organization, year: date.slice(0, 4) })}
-              <span className="sr-only">: {name}</span>
-            </a>
+            {/* Not a link: no page of ours points at another site. */}
+            {t("en", "checkups.source", { organization, year: date.slice(0, 4) })}
+            <span className="sr-only">: {name}</span>
+            <span className="block break-all text-ink-600">{url.replace("https://", "")}</span>
           </p>
         ))}
         {checkup.isReviewed ? null : (

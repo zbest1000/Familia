@@ -1,5 +1,6 @@
 // What a page about families shows and says when things changed while it was open.
 
+import { en } from "@familia/copy";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { ask, familyOf, idOf, join, makeFamily, send, someone, type Family } from "./families";
@@ -233,7 +234,11 @@ test("a new alert: told on Home and Family and in the bar, without what it is ab
     await ben.goto(path);
     await expect(lines).toHaveText([/^You have 2 new alerts\./, /You're now in Alerted\./]);
     await expect(count(3)).toBeVisible();
-    expect(await ben.locator("body").innerText()).not.toMatch(/zebra|urgent|emergency|Ada shared/i);
+    // Home has a link to the person's own emergency information, which is not about an alert.
+    const shown = (await ben.locator("body").innerText()).replace(en["emergency.title"], "");
+    expect(shown.replace(en["emergency.about"], "")).not.toMatch(
+      /zebra|urgent|emergency|Ada shared/i,
+    );
   }
 
   await lines.first().getByRole("link", { name: "Open your inbox" }).click();
