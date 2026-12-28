@@ -66,6 +66,7 @@ const ALLOWED = [
   "auth/signin/start",
   "auth/signup/start",
   "auth/totp", // with auth/totp/undo, which works signed out
+  "connections",
   "exports",
   "family-history",
   "health-profile",

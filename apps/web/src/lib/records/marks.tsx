@@ -32,6 +32,9 @@ export function marksOf(
     if (mark === "confirmationNotStated") {
       return onItsPage ? ["record.confirmationNotKnown"] : [];
     }
+    if (mark === "notChecked" && record.source === "fhir_import_pending") {
+      return ["connect.notChecked"];
+    }
     return [mark === "statusNotStated" ? `record.notKnown.${kind}` : `record.${mark}`];
   });
   // eslint-disable-next-line security/detect-object-injection -- one of five names

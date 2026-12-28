@@ -34,6 +34,7 @@ const KNOWN: Record<string, string[]> = {
   "/records/x/x/edit": [`/records/visits/${NO_ID}/edit`],
   "/setup/health/x": [1, 2, 3, 4, 5, 6, 7].map((screen) => `/setup/health/${screen}`),
   "/records/documents/x": [`/records/documents/${NO_ID}`],
+  "/records/connect/check/x/x": [`/records/connect/check/allergies/${NO_ID}`],
 };
 
 /** What can be read on a page, apart from the banner that every page has. */

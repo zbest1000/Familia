@@ -81,7 +81,10 @@ export default defineConfig({
   // TRUSTED_PROXY_HOPS is 1 as behind an Ingress. See `test` in e2e/people.ts.
   webServer: [
     apiServer(PORTS.api, PORTS.control, WEB),
-    apiServer(PORTS.noFamilyApi, PORTS.noFamilyControl, NO_FAMILY_WEB, { FAMILY_ENABLED: "0" }),
+    apiServer(PORTS.noFamilyApi, PORTS.noFamilyControl, NO_FAMILY_WEB, {
+      FAMILY_ENABLED: "0",
+      CONNECT_SYSTEMS: "",
+    }),
     webServer(PORTS.web, `http://localhost:${PORTS.api}`, { TRUSTED_PROXY_HOPS: "1" }),
     webServer(PORTS.otherWeb, `http://localhost:${PORTS.otherApi}/base/`, {
       TRUSTED_PROXY_HOPS: "0",
