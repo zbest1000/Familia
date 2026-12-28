@@ -78,7 +78,6 @@ Found while building step 1. On 2026-12-28 the owner accepted that people use th
 - **Before a FHIR export leaves the app:** a clinician or a FHIR expert checks three codes: SNOMED CT 781382000 (cancer of colon or rectum) and 1003774007 (latex), and LOINC 67741-9 (years of smoking).
 - **Before an import route:** an answer that has only a day shows the day before in the doctor PDF for people west of UTC (`saidOn` in `apps/api/src/exports/packet-dates.ts`). And decide what "confirmed" means after the person changes such a record: the PDF then leaves it out, and the export keeps it.
 - Ask whether two cancers were found in the same relative. Two sisters are another risk than one with two. Until then, the PDF and the export say only that several lines can be about the same relative, and not that nobody asked.
-- Step 3: let people see, correct and delete the check-ins that they saved.
 - A new version of the text about sharing name and age does not ask again those who agreed to the old one (`apps/api/src/account/account-state.ts`). Build that before changing the text.
 - Phone: when the answer to a renewal of the session is lost, the person has to sign in again.
 - Phone, once it can make the doctor PDF: tell the person what was left out (`leftOut`), and that a name has to be written by hand (`nameByHand`).
