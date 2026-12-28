@@ -201,16 +201,16 @@ jobs:
             -version 4.0.1 -ig "hl7.fhir.us.core#$US_CORE_VERSION" -tx n/a
 
   browser-tests:
-    name: Browser tests (${{ matrix.part }} of 3)
+    name: Browser tests (${{ matrix.part }} of 5)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The tests run one at a time on one API, so they are split by file over
-    # three machines, each with its own database. "3" is in the name, the list
+    # five machines, each with its own database. "5" is in the name, the list
     # and the command below.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
 
     services:
       postgres:
@@ -264,4 +264,4 @@ jobs:
           # They make and remove their own database, users and secrets.
           MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
-        run: pnpm --filter @familia/web exec playwright test --trace off --shard=${{ matrix.part }}/3
+        run: pnpm --filter @familia/web exec playwright test --trace off --shard=${{ matrix.part }}/5
