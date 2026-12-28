@@ -18,9 +18,12 @@ import type {
   HealthAnswersInput,
   HealthProfile,
   Immunization,
+  InsurancePlan,
+  ListedPlan,
   Medication,
   NoneStatement,
   NoticeKind,
+  PlanSide,
   PacketChoices,
   PacketInput,
   RelationshipAnswer,
@@ -133,6 +136,11 @@ export type NewRecord<T> = Partial<T> & { draftId?: string };
  * looked at: if it was changed since, nothing is saved. See `changedSince`.
  */
 export type RecordChange<T> = Partial<T> & { ifUpdatedAt?: string };
+
+/** What a form says about an insurance plan. `isPrimary` can only be given to another plan. */
+export type InsurancePlanInput = Partial<
+  Omit<InsurancePlan, "id" | "profileId" | "isPrimary" | "source" | "createdAt" | "updatedAt">
+> & { isPrimary?: true };
 
 /** The version of the text about showing a name and age, as the person was shown it. */
 export type FamilyAgreement = { family_name_age: string };
@@ -667,6 +675,40 @@ export class FamiliaClient {
     return this.http.delete(`health/allergies/${id}`, FOR_GOOD).json();
   }
 
+  // ---- Insurance ----
+  /** The main plan of each type first. Only the end of each member ID. */
+  async listInsurancePlans(): Promise<ListedPlan[]> {
+    return this.http.get("health/insurance-plans").json();
+  }
+
+  /** With the whole member ID. Never log it. */
+  async getInsurancePlan(id: string): Promise<InsurancePlan> {
+    return this.http.get(`health/insurance-plans/${id}`).json();
+  }
+
+  /** A side of the card, if the plan has a photo of it: `frontPhotoId` or `backPhotoId`. */
+  async insurancePhoto(id: string, side: PlanSide): Promise<Blob> {
+    const timeout = UPLOAD_TIMEOUT_MS;
+    return this.http.get(`health/insurance-plans/${id}/photos/${side}`, { timeout }).blob();
+  }
+
+  /** As with other records, `savedAlready` tells what became of a draft that was sent before. */
+  async addInsurancePlan(input: InsurancePlanInput & { draftId?: string }): Promise<InsurancePlan> {
+    return this.http.post("health/insurance-plans", { json: input }).json();
+  }
+
+  async updateInsurancePlan(
+    id: string,
+    input: InsurancePlanInput & { ifUpdatedAt?: string },
+  ): Promise<InsurancePlan> {
+    return this.http.patch(`health/insurance-plans/${id}`, { json: input }).json();
+  }
+
+  /** For good. The photos stay in the vault. */
+  async deleteInsurancePlan(id: string): Promise<{ ok: true }> {
+    return this.http.delete(`health/insurance-plans/${id}`, FOR_GOOD).json();
+  }
+
   // ---- Vaccines ----
   async listImmunizations(userId?: string): Promise<Listed<Immunization>[]> {
     const path = userId
@@ -1019,6 +1061,8 @@ export class FamiliaClient {
     kind?: string;
     title?: string;
     sensitivity?: "standard" | "sensitive";
+    /** "no": the server never reads the text in it. */
+    read?: "no";
   }): Promise<{
     id: string;
     kind: string;
@@ -1034,6 +1078,7 @@ export class FamiliaClient {
     if (args.kind) fd.append("kind", args.kind);
     if (args.title) fd.append("title", args.title);
     if (args.sensitivity) fd.append("sensitivity", args.sensitivity);
+    if (args.read) fd.append("read", args.read);
     // On a slow connection this takes minutes. The server gives up on uploads that
     // stop moving.
     return this.http.post("vault/documents", { body: fd, timeout: UPLOAD_TIMEOUT_MS }).json();
@@ -1358,6 +1403,15 @@ export async function changedSince(err: unknown): Promise<unknown> {
   if (!hasStatus(err, 409)) return null;
   const body = await errorBody(err.response);
   return body?.error === "changed_since" ? (body.current ?? null) : null;
+}
+
+/** Why the API refused an insurance plan, if it is one of these. */
+export async function insurancePlanProblem(
+  err: unknown,
+): Promise<"photo_not_found" | "too_many_entries" | null> {
+  if (!hasStatus(err, 400) && !hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return code === "photo_not_found" || code === "too_many_entries" ? code : null;
 }
 
 /**
