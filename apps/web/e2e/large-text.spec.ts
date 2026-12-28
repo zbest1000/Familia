@@ -97,6 +97,7 @@ const FORMS = {
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
+  "lib/doses/set-page.tsx": 2,
   "lib/family-link.tsx": 1,
   "lib/family-person.tsx": 1,
   "lib/fresh-auth.tsx": 2,
@@ -213,6 +214,7 @@ for (const width of [375, 320]) {
     await check("allergies, with none added");
 
     // What is written down.
+    let medication = "";
     for (const kind of ["conditions", "medications", "allergies", "vaccines", "visits"]) {
       await page.goto(`/records/${kind}/new`);
       await button("Save").click();
@@ -234,6 +236,7 @@ for (const width of [375, 320]) {
       await expect(button("Remove")).toBeVisible();
       await check(`${kind}: one of them`);
       if (kind === "medications") {
+        medication = page.url().split("/").at(-1) ?? "";
         await button("Mark as completed").click();
         await settled(page);
         await page.getByLabel("Year", { exact: true }).fill("2018");
@@ -247,6 +250,28 @@ for (const width of [375, 320]) {
       await expect(button("Keep it")).toBeVisible();
       await check(`${kind}: removing it`);
     }
+    // When one of them is taken.
+    await page.goto(`/records/doses/${medication}`);
+    await page.getByLabel("Every few hours or days").check();
+    await button("Save dose times").click();
+    await expect(alert).toBeVisible();
+    await check("doses every few hours, with a mistake");
+    await page.getByLabel("At set times").check();
+    await button("Add another time").click();
+    await button("Save dose times").click();
+    await expect(alert).toBeVisible();
+    await check("dose times, with one missing");
+    await page.getByLabel("Time 1", { exact: true }).fill("08:00");
+    await page.getByLabel("Time 2", { exact: true }).fill("22:30");
+    await button("Save dose times").click();
+    await expect(page.getByText("The dose times are saved.")).toBeVisible();
+    await page.getByLabel("How many I have").check();
+    await button("Save refill").click();
+    await expect(alert).toBeVisible();
+    await check("the refill, with a mistake");
+    await page.goto("/records/doses");
+    await expect(page.getByRole("button", { name: /^Taken: / })).toHaveCount(2);
+    await check("the doses of today");
     // The health questions, with what they open and what can go wrong.
     await page.goto("/setup/health/1");
     await settled(page);
