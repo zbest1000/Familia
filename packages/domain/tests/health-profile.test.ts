@@ -6,6 +6,7 @@ import {
   HealthAnswers,
   HealthAnswersInput,
   MEASURE_LIMITS,
+  bmiOf,
   inUnit,
 } from "../src/index.js";
 
@@ -137,6 +138,14 @@ describe("height and weight", () => {
       if (inUnit({ value: lb, unit: "lb" }, "lb") !== lb) throw new Error(String(lb));
     }
     expect(() => inUnit({ value: 70, unit: "in" }, "kg")).toThrow(RangeError);
+  });
+});
+
+describe("the body mass index", () => {
+  it("is the same in both kinds of unit", () => {
+    expect(bmiOf({ value: 170, unit: "cm" }, { value: 70, unit: "kg" })).toBe(24.2);
+    expect(bmiOf({ value: 70, unit: "in" }, { value: 150, unit: "lb" })).toBe(21.5);
+    expect(bmiOf({ value: 70, unit: "in" }, { value: 70, unit: "kg" })).toBe(22.1);
   });
 });
 

@@ -36,6 +36,8 @@ Steps run in order, except that 3 and 5 can run side by side after 2.
 
 Phone app, then hospital import (part 2, see the [notes from step 1](../research/2026-12-26-hospital-import-notes.md)), then cycle and pregnancy (part 3), including the flow calendar and daily pregnancy check-in on the step 4 journal.
 
+**Weight over time** (owner, 2026-12-28): weights with their dates and a chart, on the step 4 journal, next to pain and mood. Until then the app keeps the latest height and weight, and works out the BMI from them, on the health page in Me and in the doctor PDF. The FHIR export has height and weight, and not yet the BMI.
+
 ## Before launch
 
 Found while building step 1. On 2026-12-28 the owner accepted that people use the test version with their own data before these are done. The [follow-up list](../research/2026-12-28-follow-ups.md) says which come first. All of them come before the app stops calling itself a test version.

@@ -90,6 +90,11 @@ test("signing up goes on with the seven screens, and all of them are saved", asy
   await expect(page.getByRole("link", { name: "Medications 1 now" })).toBeVisible();
   await expect(page.getByText("Finish setting up")).toHaveCount(0);
 
+  await page.goto("/me/health");
+  await expect(page.getByRole("region", { name: "The basics" })).toContainText(
+    "Body mass index (BMI)23.1Worked out from your height and weight.",
+  );
+
   const saved = await inDatabase(email);
   expect(saved.sexAtBirth).toBe("female");
   expect(saved.answers).toMatchObject({

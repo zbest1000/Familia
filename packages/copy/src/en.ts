@@ -1404,6 +1404,7 @@ export const en = {
   "pdf.organ.prostate": "prostate",
   "pdf.heightCm": "Height",
   "pdf.weightKg": "Weight",
+  "pdf.bmi": "BMI, worked out from this height and weight",
   "pdf.feet": "{feet} ft {inches} in",
   "pdf.bloodType": "Blood type",
 
@@ -1675,6 +1676,9 @@ export const en = {
   "health.height.inValue": "{feet} ft {inches} in",
   "health.weight.kgValue": "{value} kg",
   "health.weight.lbValue": "{value} lb",
+  "health.bmi": "Body mass index (BMI)",
+  "health.bmi.about":
+    "Worked out from your height and weight. From age 20, 18.5 to 24.9 is called a healthy weight. That doesn't fit everyone, for example during pregnancy or with a lot of muscle.",
   "health.measure.number": "Write a number, with at most two decimals.",
   "health.height.cmRange": "Write a height from {min} to {max} centimeters.",
   "health.height.inRange": "Write a height from {min} to {max}.",

@@ -484,7 +484,8 @@ describe("the other sections", () => {
     expect(await about()).toBe(
       `About the patient Sex at birth: female, said by the patient Organs: has cervix, ovaries${on} ` +
         "The patient was asked about cervix, uterus, ovaries, breasts and prostate only. " +
-        `Height: 5 ft 10.5 in (179.07 cm)${on} Weight: 81.5 kg (179.68 lb)${on} `,
+        `Height: 5 ft 10.5 in (179.07 cm)${on} Weight: 81.5 kg (179.68 lb)${on} ` +
+        "BMI, worked out from this height and weight: 25.4 ",
     );
     await answer(user, {
       sexAtBirth: { state: "declined" },
@@ -497,6 +498,7 @@ describe("the other sections", () => {
     expect(text).toContain("Organs: has none of those asked about");
     expect(text).toContain("Height: the patient doesn't know");
     expect(text).toContain("Weight: the patient prefers not to say");
+    expect(text).not.toContain("BMI");
   });
 });
 

@@ -3,6 +3,7 @@
 import { type CopyKey, t } from "@familia/copy";
 import {
   type AnswerKey,
+  bmiOf,
   isPartialDateValue,
   type HealthAnswers,
   type NoneStatement,
@@ -67,6 +68,15 @@ export function basicsRows(answers: HealthAnswers, dates: Dates): Row[] {
     ),
     row("health.height", heightCm, ({ typed }) => measureInWords(typed), dates),
     row("health.weight", weightKg, ({ typed }) => measureInWords(typed), dates),
+    ...(heightCm?.state === "answered" && weightKg?.state === "answered"
+      ? [
+          {
+            label: "health.bmi" as const,
+            value: bmiOf(heightCm.typed, weightKg.typed).toLocaleString(dates.locale),
+            about: t("en", "health.bmi.about"),
+          },
+        ]
+      : []),
   ];
 }
 

@@ -36,7 +36,15 @@ export function Field({ id, label, value, onChange, problem, hint, rows, ...rest
           onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
             onChange(e.target.value),
         };
-        return rows ? <textarea rows={rows} {...shared} /> : <input {...rest} {...shared} />;
+        if (!rows) return <input {...rest} {...shared} />;
+        return (
+          <textarea
+            rows={rows}
+            {...shared}
+            // The browser brings only its first line into view, and the bar can cover the rest.
+            onFocus={(e) => e.currentTarget.scrollIntoView({ block: "nearest" })}
+          />
+        );
       }}
     </Labelled>
   );

@@ -3,7 +3,7 @@
 // a doctor may want to call them. Nobody else has a name here, relatives least of all.
 
 import { type CopyKey, doseOf, t } from "@familia/copy";
-import { codeSystemName, inUnit, isDenied, recordMarks } from "@familia/domain";
+import { bmiOf, codeSystemName, inUnit, isDenied, recordMarks } from "@familia/domain";
 
 import type { Dates } from "./packet-dates";
 import type { Say } from "./printable";
@@ -317,6 +317,9 @@ export function basicsText(
         weightKg?.state === "answered" ? weightOf(weightKg.typed) : "",
       ),
     },
+    ...(heightCm?.state === "answered" && weightKg?.state === "answered"
+      ? [{ line: labelled("pdf.bmi", String(bmiOf(heightCm.typed, weightKg.typed))) }]
+      : []),
     ...(bloodType ? [{ line: said(labelled("pdf.bloodType", bloodType), undefined, dates) }] : []),
   ];
 }
