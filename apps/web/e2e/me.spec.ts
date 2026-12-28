@@ -6,6 +6,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { question } from "./check-in";
 import { control, settled, signUp, test } from "./people";
 
 const SUPPORT = "support@example.com";
@@ -378,7 +379,7 @@ test("withdrawing says first what happens, and closes the health pages", async (
   await signUp(page, email);
   const other = await context.newPage();
   await other.goto("/checkin");
-  await expect(other.getByLabel("Pain")).toBeVisible();
+  await expect(question(other, "Pain")).toBeVisible();
   await page.bringToFront();
   await place(page, "Me").click();
   await main(page)

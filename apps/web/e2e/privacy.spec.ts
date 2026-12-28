@@ -9,6 +9,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { NO_FAMILY_WEB, PORTS, WEB } from "../playwright.config";
 
+import { tap } from "./check-in";
 import { inGroups, PAGES } from "./pages";
 import { signUp, test } from "./people";
 import { strangers, watch } from "./watch";
@@ -267,7 +268,7 @@ test.describe("the policy", () => {
     await expect(page.getByRole("heading", { name: "Levothyroxine" })).toBeVisible();
 
     await page.goto("/checkin");
-    await page.getByLabel("Pain").selectOption("0");
+    await tap(page, "Pain", 0);
     await page.getByRole("button", { name: "Save check-in" }).click();
     await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 

@@ -6,6 +6,7 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 
 import { WEB } from "../playwright.config";
 
+import { tap } from "./check-in";
 import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
 import { connect, control, settled, signIn, signUp, signUpOnPages, test } from "./people";
 
@@ -51,7 +52,7 @@ for (const hears of [true, false]) {
       await signUp(page, ada);
       if (!hears) await makeDeaf(page);
       await page.goto("/checkin");
-      await page.getByLabel("Pain").selectOption("7");
+      await tap(page, "Pain", 7);
       await page.locator("textarea").fill("Ada's private note");
       const save = page.getByRole("button", { name: "Save check-in" });
 

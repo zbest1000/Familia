@@ -6,6 +6,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { answer, isNotAnswered, tap } from "./check-in";
 import { at } from "./health";
 import { control, signIn, signUp, signUpOnPages, test } from "./people";
 
@@ -41,8 +42,8 @@ const packet = async (page: Page) => {
 /** Types into both forms, going from one to the other. */
 async function typeBoth(page: Page): Promise<void> {
   await checkIn(page);
-  await page.getByLabel("Pain").selectOption("7");
-  await button(page, "headache").click();
+  await tap(page, "Pain", 7);
+  await button(page, "Headache").click();
   await note(page).fill(NOTE);
   await packet(page);
   await reason(page).fill(REASON);
@@ -101,8 +102,8 @@ test("typed text is still there after Home and back, and stored nowhere", async 
 
   await checkIn(page);
   await expect(note(page)).toHaveValue(NOTE);
-  await expect(page.getByLabel("Pain")).toHaveValue("7");
-  await expect(button(page, "headache")).toHaveAttribute("aria-pressed", "true");
+  await expect(answer(page, "Pain", 7)).toBeChecked();
+  await expect(button(page, "Headache")).toHaveAttribute("aria-pressed", "true");
   await packet(page);
   await expect(reason(page)).toHaveValue(REASON);
   await expect(page.getByLabel("Medications", { exact: true })).not.toBeChecked();
@@ -130,8 +131,8 @@ test("what was saved is not there again", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Saved" })).toBeFocused();
   await checkIn(page);
   await expect(note(page)).toHaveValue("");
-  await expect(page.getByLabel("Pain")).toHaveValue("");
-  await expect(button(page, "headache")).toHaveAttribute("aria-pressed", "false");
+  await isNotAnswered(page, "Pain");
+  await expect(button(page, "Headache")).toHaveAttribute("aria-pressed", "false");
   // Nothing is left to lose, so the browser doesn't ask.
   const { asked } = answerWith(page, true);
   await page.reload();

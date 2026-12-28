@@ -3,6 +3,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
+import { answer, tap } from "./check-in";
 import { withoutBanner } from "./pages";
 import { control, signIn, signUp, signUpOnPages, test } from "./people";
 
@@ -106,7 +107,7 @@ test.describe("when someone signs in in another tab", () => {
     await page.setViewportSize({ width: 800, height: 300 });
     await signUp(page, ada);
     await page.goto("/checkin");
-    await page.getByLabel("Pain").selectOption("7");
+    await tap(page, "Pain", 7);
     await note(page).fill("Ada's private note");
     await note(page).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 3));
     const scrolled = await page.evaluate(() => window.scrollY);
@@ -139,7 +140,7 @@ test.describe("when someone signs in in another tab", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
     await page.keyboard.type("!");
     await expect(note(page)).toHaveValue("Ada!'s private note");
-    await expect(page.getByLabel("Pain")).toHaveValue("7");
+    await expect(answer(page, "Pain", 7)).toBeChecked();
     await save(page).click();
     await expect.poll(() => notes(ada)).toEqual(["Ada!'s private note"]);
   });

@@ -2,6 +2,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
+import { answer, clear, isNotAnswered, question, tap } from "./check-in";
 import { fromPage, signUp, test } from "./people";
 
 /** The record that the API stored, as it answers. */
@@ -81,18 +82,20 @@ test("a condition, without saying how severe it is", async ({ page }) => {
 test("a check-in with only some answers", async ({ page }) => {
   await signUp(page, "not-said-check-in@example.com");
   await page.goto("/checkin");
-  for (const label of ["Physical", "Mental", "Energy", "Pain"]) {
-    await expect(page.getByLabel(label)).toHaveValue("");
-  }
+  for (const name of ["Pain", "Mood", "Energy"] as const) await isNotAnswered(page, name);
+  // It is asked no more. One that has an answer to it still shows it: see journal.spec.ts.
+  await expect(question(page, "Physical")).toHaveCount(0);
   // With no answer at all there is nothing to save.
   await page.getByRole("button", { name: "Save check-in" }).click();
   const ask = page.getByText("Answer at least one question, or write a note.");
   await expect(ask).toBeVisible();
   await expect(page.getByRole("heading", { name: "Saved" })).toHaveCount(0);
-  await page.getByLabel("Pain").selectOption("3");
+  await tap(page, "Pain", 3);
   await expect(ask).toHaveCount(0);
-  await page.getByLabel("Energy").selectOption("8/10");
-  await page.getByLabel("Energy").selectOption("Not answered");
+  await tap(page, "Energy", 8);
+  await clear(page, "Energy");
+  await expect(answer(page, "Energy", 1)).toBeFocused();
+  await isNotAnswered(page, "Energy");
   const record = await saved(page, "/health/check-ins", async () => {
     await page.getByRole("button", { name: "Save check-in" }).click();
   });
@@ -117,7 +120,7 @@ test("the check-in fits a phone at twice the text size", async ({ page }) => {
     return (box?.x ?? 0) + (box?.width ?? 0);
   };
   const form = await right("main form");
-  for (const id of ["physical", "mental", "energy", "pain"]) {
+  for (const id of ["pain", "mental", "energy"]) {
     expect(await right(`#${id}`), id).toBeLessThanOrEqual(form + 0.5);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
@@ -126,21 +129,20 @@ test("the check-in fits a phone at twice the text size", async ({ page }) => {
 test("a pain scale from 0 to 10, where 0 is an answer", async ({ page }) => {
   await signUp(page, "not-said-pain@example.com");
   await page.goto("/checkin");
-  const pain = page.getByLabel("Pain");
+  const pain = question(page, "Pain");
   const ends = "0 means no pain. 10 means the worst pain imaginable.";
   await expect(page.getByText(ends)).toBeVisible();
   await expect(pain).toHaveAccessibleDescription(ends);
-  expect(await pain.locator("option").allInnerTexts()).toEqual([
-    "Not answered",
-    "0 – No pain",
+  expect(await pain.locator("label").allInnerTexts()).toEqual([
+    "0 No pain",
     ...["1", "2", "3", "4", "5", "6", "7", "8", "9"],
-    "10 – Worst pain imaginable",
+    "10 Worst pain imaginable",
   ]);
-  await expect(page.getByLabel("Energy").locator("option").nth(1)).toHaveText("1/10");
+  await expect(question(page, "Energy").locator("label").first()).toHaveText("1 Very low");
 
   // It is enough on its own.
-  await pain.selectOption("0 – No pain");
-  await expect(pain).toHaveValue("0");
+  await tap(page, "Pain", 0);
+  await expect(answer(page, "Pain", 0)).toBeChecked();
   const record = await saved(page, "/health/check-ins", async () => {
     await page.getByRole("button", { name: "Save check-in" }).click();
   });

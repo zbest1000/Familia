@@ -5,6 +5,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { question, tap } from "./check-in";
 import { hardToRead } from "./contrast";
 import {
   agree,
@@ -990,7 +991,7 @@ test.describe("a new version of a text", () => {
     const email = "asks-again@example.com";
     await signUp(page, email);
     await page.goto("/checkin");
-    await page.getByLabel("Pain").selectOption("1");
+    await tap(page, "Pain", 1);
     // Or a request of the page itself is the next one.
     await page.waitForLoadState("networkidle");
     await control("older-text", email, { kind: "health_data" });
@@ -1058,7 +1059,7 @@ test("someone who withdrew can agree again, or write to support", async ({ page,
   const email = "withdrew@example.com";
   await signUp(page, email);
   await page.goto("/checkin");
-  await page.getByLabel("Pain").selectOption("1");
+  await tap(page, "Pain", 1);
   const other = await context.newPage();
   await other.goto("/home");
   await other.evaluate(
@@ -1069,7 +1070,7 @@ test("someone who withdrew can agree again, or write to support", async ({ page,
   );
   await button(page, "Save check-in").click();
   await expect(heading(page, "You withdrew your agreement")).toBeFocused();
-  await expect(page.getByLabel("Pain")).toHaveCount(0);
+  await expect(question(page, "Pain")).toHaveCount(0);
   await expect(page.getByRole("link", { name: SUPPORT })).toBeVisible();
   await expect(button(page, "Sign out")).toBeVisible();
   expect(await hardToRead(page)).toEqual([]);

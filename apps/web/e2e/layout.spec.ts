@@ -77,6 +77,7 @@ test("every place opens, and says which one it is", async ({ page }) => {
     ["/records/visits", "Records"],
     ["/records/visits/new", "Records"],
     ["/records/documents", "Records"],
+    ["/records/check-ins", "Records"],
     ["/packet", "Records"],
     ["/checkin", "Add"],
     ["/inbox", "Family"],
@@ -129,11 +130,12 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Vaccines/, "/records/vaccines"],
     [/^Visits/, "/records/visits"],
     [/^Documents/, "/records/documents"],
+    [/^Past check-ins/, "/records/check-ins"],
     [/^Doctor packet/, "/packet"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
-  await expect(main.getByRole("link")).toHaveCount(7);
+  await expect(main.getByRole("link")).toHaveCount(8);
 
   await goTo(page, "Add");
   await expect(main.getByRole("link")).toHaveCount(7);
