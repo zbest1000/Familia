@@ -2,6 +2,8 @@ import { type CopyKey, t } from "@familia/copy";
 import { Card } from "@familia/ui-web";
 import Link from "next/link";
 
+import { GO_ON, Icon } from "@/lib/record-looks";
+
 import type { Route } from "next";
 
 export type LinkListItem = { href: Route; name: CopyKey; about: CopyKey };
@@ -13,11 +15,15 @@ export function LinkList({ items }: { items: LinkListItem[] }) {
       <ul className="divide-y divide-ink-200">
         {items.map(({ href, name, about }) => (
           <li key={href}>
-            <Link href={href} className="flex min-h-11 flex-col px-4 py-3 hover:bg-ink-100">
-              <span className="font-title text-lg font-semibold underline decoration-ink-300 underline-offset-4">
-                {t("en", name)}
+            <Link
+              href={href}
+              className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 hover:bg-ink-50"
+            >
+              <span className="min-w-0">
+                <span className="block text-lg font-medium">{t("en", name)}</span>
+                <span className="block text-sm text-ink-600">{t("en", about)}</span>
               </span>
-              <span className="text-sm text-ink-600">{t("en", about)}</span>
+              <Icon lines={GO_ON} className="text-ink-400" />
             </Link>
           </li>
         ))}

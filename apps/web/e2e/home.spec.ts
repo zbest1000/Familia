@@ -8,7 +8,7 @@ import { NO_FAMILY_WEB } from "../playwright.config";
 import { fromPage, signUp, test } from "./people";
 import { addRecords } from "./records";
 
-const folder = (page: Page, name: string) =>
+const row = (page: Page, name: string) =>
   page.getByRole("region", { name: en["home.myHealth"] }).getByRole("link", { name });
 
 async function addVisits(page: Page, visits: object[]): Promise<void> {
@@ -37,38 +37,21 @@ test("the first page says that there are families, where there are", async ({ pa
   await expect(page.getByText(en["landing.family"])).toHaveCount(0);
 });
 
-test("Home says in words what is in each folder", async ({ page }) => {
-  await signUp(page, "home-folders@example.com");
+test("Home says in words what is in each list", async ({ page }) => {
+  await signUp(page, "home-lists@example.com");
   await page.goto("/home");
   // Nobody told us that there are none, so it doesn't say so.
   for (const name of ["Conditions", "Medications", "Allergies", "Vaccines", "Visits"]) {
-    await expect(folder(page, name)).toContainText(en["home.nothingYet"]);
+    await expect(row(page, name)).toContainText(en["home.nothingYet"]);
   }
   await expect(page.getByText(en["home.nextVisit"])).toHaveCount(0);
 
   await addRecords(page);
   await addVisits(page, [{ type: "dental", startTime: "2100-02-01T00:00:00.000Z" }]);
   await page.reload();
-  await expect(folder(page, "Medications")).toContainText("1 now");
-  await expect(folder(page, "Visits")).toContainText("1 coming up");
-  await folder(page, "Medications").click();
-  await expect(page).toHaveURL(/\/records\/medications$/);
-});
-
-test("a folder opens where it can be seen, not where another one shows", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signUp(page, "home-press@example.com");
-  await page.goto("/records");
-  // Beside the tab of the second folder, the first one can be seen.
-  const second = await page
-    .locator('main a[href="/records/medications"] .folder-tab')
-    .boundingBox();
-  if (!second) throw new Error("no tab");
-  await page.mouse.click(second.x + second.width + 40, second.y + second.height / 4);
-  await expect(page).toHaveURL(/\/records\/conditions$/);
-
-  await page.goto("/records");
-  await page.locator('main a[href="/records/medications"] .folder-tab').click();
+  await expect(row(page, "Medications")).toContainText("1 now");
+  await expect(row(page, "Visits")).toContainText("1 coming up");
+  await row(page, "Medications").click();
   await expect(page).toHaveURL(/\/records\/medications$/);
 });
 
@@ -93,4 +76,19 @@ test("Home shows the next visit, and of a sensitive one only that there is one",
   await page.reload();
   await expect(main.getByText(en["home.nextVisit.sensitive"])).toBeVisible();
   expect(await page.content()).not.toMatch(/psychiatr|January 1, 2100|1 January 2100/i);
+});
+
+test("the sky on Home follows the time where the person is", async ({ page }) => {
+  await signUp(page, "home-sky@example.com");
+  for (const [hour, sky] of [
+    [4, "night"],
+    [5, "morning"],
+    [10, "day"],
+    [17, "evening"],
+    [21, "night"],
+  ] as const) {
+    await page.clock.setFixedTime(new Date(2027, 5, 1, hour));
+    await page.goto("/home");
+    await expect(page.locator(".sky"), `${hour}`).toHaveClass(new RegExp(`sky-${sky}\\b`));
+  }
 });

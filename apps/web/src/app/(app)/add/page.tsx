@@ -4,7 +4,7 @@ import { t } from "@familia/copy";
 import { Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 
-import { type Form, NewSheets } from "@/lib/folders";
+import { type Form, FormTiles } from "@/lib/record-looks";
 
 const FORMS: Form[] = [
   {
@@ -47,13 +47,14 @@ export default function AddPage() {
       <Text emphasis="secondary" className="mt-1">
         {t("en", "add.intro")}
       </Text>
-      <Link href="/checkin" className="group my-6 block rounded-xl bg-ink-900 p-4 text-white">
-        <span className="block font-title text-xl font-semibold group-hover:underline">
-          {t("en", "add.checkIn")}
-        </span>
+      <Link
+        href="/checkin"
+        className="my-6 block rounded-2xl bg-ink-900 p-5 text-white hover:bg-ink-800"
+      >
+        <span className="block text-xl font-medium">{t("en", "add.checkIn")}</span>
         {t("en", "add.checkIn.about")}
       </Link>
-      <NewSheets items={FORMS} />
+      <FormTiles items={FORMS} />
     </main>
   );
 }

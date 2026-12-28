@@ -23,8 +23,8 @@ import {
 } from "@/lib/documents";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
-import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
+import { KindHead } from "@/lib/record-looks";
 import { SensitiveSwitch } from "@/lib/records/sensitive-switch";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
@@ -52,10 +52,12 @@ export function DocumentList() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <FolderHead kind="documents">
+      <KindHead kind="documents">
         <Heading level={1}>{t("en", "nav.documents")}</Heading>
-        <Text className="mt-2">{t("en", "vault.intro")}</Text>
-      </FolderHead>
+        <Text emphasis="secondary" className="mt-2">
+          {t("en", "vault.intro")}
+        </Text>
+      </KindHead>
       <Upload onUploaded={load} />
       <div className="mt-6">
         {failed ? (
@@ -86,7 +88,7 @@ function Item({ document }: { document: StoredDocument }) {
   const { id, title, createdAt } = document;
   const { state, isPartial } = readingOf(document);
   return (
-    <Link href={documentPage(id)} className="flex min-h-11 flex-col px-4 py-3 hover:bg-ink-100">
+    <Link href={documentPage(id)} className="flex min-h-11 flex-col px-4 py-3 hover:bg-ink-50">
       <span className="font-semibold underline [overflow-wrap:anywhere]">
         {isSensitive(document) ? t("en", "vault.sensitive") : title}
       </span>

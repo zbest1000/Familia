@@ -52,31 +52,30 @@ export const color = {
 
 /** The website's own colors. Every text on them has a contrast of at least 4.5 to 1. */
 export const ink = {
-  50: "#F7F4F8",
-  100: "#EFEAF1",
-  200: "#DFD7E2",
-  300: "#C3B7C8",
-  400: "#8E8095",
-  500: "#6F6275",
-  600: "#594C5F",
-  700: "#46394C",
-  800: "#46264F",
-  900: "#2E1436",
+  50: "#F5F8F8",
+  100: "#ECF1F2",
+  200: "#DAE2E4",
+  300: "#B9C6CA",
+  400: "#7F949B",
+  500: "#566D75",
+  600: "#4B646D",
+  700: "#34505A",
+  800: "#1D414D",
+  900: "#0F2A33",
 } as const;
 
 /**
- * One color for each kind of record, as the colored tabs on paper charts in a clinic. The
- * same on every page, and never alone: its icon and its name are always there too. Only for
- * areas behind text of ink 700 to 900.
+ * One soft color for each kind of record, with a deep one for the icon on it. The same on every
+ * page, and never alone: the name is always there too.
  */
-export const tab = {
-  conditions: "#F6B4C0",
-  medications: "#AECBF6",
-  allergies: "#F8BE86",
-  /** As the yellow vaccination booklet that people travel with. */
-  vaccines: "#F4DA6B",
-  visits: "#A6DAB7",
-  documents: "#D3C9E8",
+export const kind = {
+  conditions: { soft: "#FBE6E4", deep: "#A03A4A" },
+  medications: { soft: "#E1ECFA", deep: "#2A5A9C" },
+  allergies: { soft: "#FCEBD6", deep: "#8F4E0B" },
+  /** Yellow, as the vaccination booklet that people travel with. */
+  vaccines: { soft: "#F6F0CF", deep: "#6B5A0A" },
+  visits: { soft: "#DFF2E8", deep: "#1F6B4B" },
+  documents: { soft: "#ECE7F7", deep: "#5C478F" },
 } as const;
 
 export const space = {

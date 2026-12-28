@@ -26,15 +26,16 @@ Looked at on 2026-12-28: the [medical category](https://mobbin.com/explore/mobil
 
 ## What we built from it (2026-12-28)
 
-Proposals 1, 4, 7, 8 and 9, in a look of our own: **the colored tabs on paper charts in a clinic**.
+Proposals 1, 4, 7, 8 and 9, in a look of our own. The first try, colored folders with tabs, was too playful. The second is calm:
 
-- Each kind of record is a folder with a tab. It has one color and one icon, the same on Home, Records, Add, its list, its forms and its pages. The word is always there too, so nobody needs the color.
-- Home and Records show the folders in a drawer. Home says in words what is in each: "2 now", "None that you know of" (only if they told us so) or "Nothing yet".
+- Home opens on **a quiet landscape whose sky follows the day**: sunrise, daylight, dusk or the moon, by the clock where the person is. The daily check-in stands on its nearest hill. The front page has the evening sky.
+- Everything below is white, with fine lines, one deep ink color, and round buttons.
+- Each kind of record has its own icon in its own soft color, the same on Home, Records, Add, its list, its forms and its pages. The word is always there too, so nobody needs the color.
+- Home says in words what is in each list: "2 now", "None that you know of" (only if they told us so) or "Nothing yet".
 - Home shows the next visit, with a link to the summary for the doctor. Of a sensitive visit it says only that there is one.
-- Dark aubergine for everything that can be pressed first. White pages, and quiet cards without lines or shadows.
-- Headings in Familjen Grotesk, texts in Atkinson Hyperlegible Next, which was made for people with low vision. Both are served by us, so no other company learns who reads a page.
+- One font, Mona Sans, served by us, so no other company learns who reads a page.
 
-The colors are in `packages/tokens`, the folders in `apps/web/src/lib/folders.tsx`. The phone app gets the same look when it is built.
+The colors are in `packages/tokens`, the sky in `apps/web/src/lib/sky.tsx`, the kinds in `apps/web/src/lib/record-looks.tsx`. The phone app gets the same look when it is built.
 
 ## Still to do
 

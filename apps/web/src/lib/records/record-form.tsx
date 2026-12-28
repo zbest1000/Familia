@@ -13,8 +13,8 @@ import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
 import { Field, type FieldProblem, goToProblem, Labelled } from "@/lib/field";
 import { FocusedTitle } from "@/lib/focused-title";
-import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
+import { KindHead } from "@/lib/record-looks";
 import { CALLS } from "@/lib/records/calls";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
 import {
@@ -197,9 +197,9 @@ function Frame({
 }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
-      <FolderHead kind={kind}>
+      <KindHead kind={kind}>
         <Heading level={1}>{t("en", label(kind, title))}</Heading>
-      </FolderHead>
+      </KindHead>
       {children}
       <Link href={listPage(kind)} className="mt-4 inline-flex min-h-11 items-center underline">
         {allOf(kind)}

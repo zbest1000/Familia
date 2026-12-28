@@ -10,11 +10,10 @@ type HeadingProps = HTMLAttributes<HTMLHeadingElement> & {
 
 export function Heading({ level = 1, children, className, ...rest }: HeadingProps) {
   const cls = clsx(
-    "font-title",
     {
-      "text-4xl font-bold leading-tight tracking-tight": level === 1,
-      "text-2xl font-semibold leading-snug": level === 2,
-      "text-xl font-semibold leading-snug": level === 3,
+      "text-4xl font-medium leading-tight tracking-tight": level === 1,
+      "text-2xl font-medium leading-snug tracking-tight": level === 2,
+      "text-xl font-medium leading-snug": level === 3,
     },
     className,
   );

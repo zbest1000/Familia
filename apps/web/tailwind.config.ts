@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-import { color, fontSize, ink, radius, space, tab } from "@familia/tokens";
+import { color, fontSize, ink, kind, radius, space } from "@familia/tokens";
 
 const config: Config = {
   // The site is light only for now. Nothing has this class, so `dark:` never applies.
@@ -20,14 +20,12 @@ const config: Config = {
         statusWarning: color.light.statusWarning,
         statusCritical: color.light.statusCritical,
         ink,
-        tab,
+        kind,
       },
       spacing: Object.fromEntries(Object.entries(space).map(([k, v]) => [k, `${v}px`])),
       borderRadius: Object.fromEntries(Object.entries(radius).map(([k, v]) => [k, `${v}px`])),
       fontFamily: {
-        // Easy to read for people with low vision: its letters are hard to mix up.
-        sans: ["Atkinson Hyperlegible Next Variable", "system-ui", "sans-serif"],
-        title: ["Familjen Grotesk Variable", "system-ui", "sans-serif"],
+        sans: ["Mona Sans Variable", "system-ui", "sans-serif"],
       },
       fontSize: Object.fromEntries(Object.entries(fontSize).map(([k, v]) => [k, `${v}px`])),
     },

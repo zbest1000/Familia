@@ -7,14 +7,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
-import { MAIN_LINK, SECOND_LINK } from "@/lib/buttons";
+import { LIGHT_LINK, SECOND_LINK } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { FamilyNews } from "@/lib/family-news";
-import { Folders } from "@/lib/folders";
 import { SetUpCard } from "@/lib/health/set-up-card";
 import { STATEMENT_OF } from "@/lib/health/use-health";
 import { LoadFailed } from "@/lib/load-failed";
 import { shownName } from "@/lib/names";
+import { KindList } from "@/lib/record-looks";
 import { CALLS } from "@/lib/records/calls";
 import { visitInWords } from "@/lib/records/dates";
 import {
@@ -29,6 +29,8 @@ import {
 } from "@/lib/records/kinds";
 import { nameOf } from "@/lib/records/show";
 import { useSession } from "@/lib/session";
+import { SignOutButton } from "@/lib/sign-out-button";
+import { Sky, timeAt } from "@/lib/sky";
 
 import type { HealthProfile } from "@familia/domain";
 
@@ -70,7 +72,6 @@ export default function HomePage() {
   const [lists, setLists] = useState<Lists | null>(null);
   const [profile, setProfile] = useState<HealthProfile | null>(null);
   const [failed, setFailed] = useState(false);
-  const [signOutFailed, setSignOutFailed] = useState(false);
 
   useEffect(() => {
     void load();
@@ -87,65 +88,49 @@ export default function HomePage() {
     }
   }
 
-  async function onSignout() {
-    setSignOutFailed(false);
-    if (!(await signOut())) setSignOutFailed(true);
-  }
-
   const visit = lists && nextVisit(lists.visits);
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <Heading level={1} className="min-w-0 break-words">
-          {t("en", "home.hello", { name: shownName(me.firstName) })}
-        </Heading>
-        <button
-          onClick={() => void onSignout()}
-          className="min-h-11 text-sm text-ink-600 underline"
-        >
-          {t("en", "action.signOut")}
-        </button>
-      </div>
-      {signOutFailed ? (
-        <Text role="alert" emphasis="error" className="mt-1 text-right text-sm">
-          {t("en", "auth.signOutFailed")}
-        </Text>
-      ) : null}
-      <Text emphasis="secondary" className="mt-1">
-        {t("en", "home.intro")}
-      </Text>
+      <Sky
+        time={timeAt(new Date().getHours())}
+        className="-mx-4 -mt-8 rounded-b-3xl md:mx-0 md:mt-0 md:rounded-3xl"
+      >
+        <div className="px-4 pb-8 md:px-8">
+          <Heading level={1} className="break-words">
+            {t("en", "home.hello", { name: shownName(me.firstName) })}
+          </Heading>
+          <p className="mt-2 text-lg">
+            <span className="block">{t("en", "home.checkIn")}</span>
+            {t("en", "home.checkInIntro")}
+          </p>
+          <Link href="/checkin" className={`mt-5 ${LIGHT_LINK}`}>
+            {t("en", "home.startCheckIn")}
+          </Link>
+        </div>
+      </Sky>
 
       <div className="mt-6 space-y-4">
         {lists && profile ? (
           <SetUpCard records={lists} profile={profile} onChange={setProfile} />
         ) : null}
         {visit ? <NextVisit visit={visit} /> : null}
-        <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <div className="min-w-0">
-            <Heading level={2} className="!text-xl">
-              {t("en", "home.checkIn")}
-            </Heading>
-            <Text emphasis="secondary">{t("en", "home.checkInIntro")}</Text>
-          </div>
-          <Link href="/checkin" className={MAIN_LINK}>
-            {t("en", "home.startCheckIn")}
-          </Link>
-        </Card>
       </div>
 
       <section aria-labelledby="my-health" className="mt-8">
         <Heading level={2} id="my-health">
           {t("en", "home.myHealth")}
         </Heading>
+        <Text emphasis="secondary" className="mb-4">
+          {t("en", "home.intro")}
+        </Text>
         {failed ? (
           <LoadFailed
-            className="mt-3"
+            className="mb-4"
             message={t("en", "home.loadFailed")}
             onRetry={() => void load()}
           />
         ) : null}
-        <Folders
-          className="mt-3"
+        <KindList
           items={RECORD_KINDS.map((kind) => ({
             kind,
             name: label(kind, "title"),
@@ -173,6 +158,10 @@ export default function HomePage() {
           </Card>
         </section>
       ) : null}
+
+      <div className="mt-8">
+        <SignOutButton signOut={signOut} />
+      </div>
     </main>
   );
 }

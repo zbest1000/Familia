@@ -11,8 +11,8 @@ import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { DOCUMENTS, fileOf, kindOf, readingOf } from "@/lib/documents";
-import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
+import { KindHead } from "@/lib/record-looks";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { whyFailed } from "@/lib/why-failed";
@@ -41,11 +41,11 @@ export function DocumentPage({ id }: { id: string }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       {/* The same one before and after loading, because it has the focus. */}
-      <FolderHead kind="documents">
+      <KindHead kind="documents">
         <Heading level={1} className="[overflow-wrap:anywhere]">
           {loaded.is === "here" ? loaded.document.title : t("en", "vault.oneTitle")}
         </Heading>
-      </FolderHead>
+      </KindHead>
       {loaded.is === "here" ? (
         <Details
           document={loaded.document}

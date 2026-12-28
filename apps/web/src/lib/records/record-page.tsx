@@ -13,8 +13,8 @@ import { MAIN_BUTTON, MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { useDraft } from "@/lib/drafts";
 import { type FieldProblem, goToProblem } from "@/lib/field";
-import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
+import { KindHead } from "@/lib/record-looks";
 import { CALLS } from "@/lib/records/calls";
 import {
   type DateParts,
@@ -52,11 +52,11 @@ export function RecordPage({ kind, id }: { kind: RecordKind; id: string }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       {/* The same one before and after loading, because it has the focus. */}
-      <FolderHead kind={kind}>
+      <KindHead kind={kind}>
         <Heading level={1} className="[overflow-wrap:anywhere]">
           {loaded.is === "here" ? nameOf(kind, loaded.record) : t("en", label(kind, "one"))}
         </Heading>
-      </FolderHead>
+      </KindHead>
       {loaded.is === "here" ? (
         <Details kind={kind} record={loaded.record} reload={load} />
       ) : (

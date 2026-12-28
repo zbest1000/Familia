@@ -8,8 +8,8 @@ import { useCallback, useEffect, useId, useState } from "react";
 
 import { MAIN_LINK } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
-import { FolderHead } from "@/lib/folders";
 import { LoadFailed } from "@/lib/load-failed";
+import { KindHead } from "@/lib/record-looks";
 import { CALLS } from "@/lib/records/calls";
 import {
   label,
@@ -44,12 +44,12 @@ export function RecordList({ kind }: { kind: RecordKind }) {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <FolderHead kind={kind}>
+      <KindHead kind={kind}>
         <Heading level={1}>{t("en", label(kind, "title"))}</Heading>
         <Link href={newPage(kind)} className={`mt-4 ${MAIN_LINK}`}>
           {t("en", label(kind, "add"))}
         </Link>
-      </FolderHead>
+      </KindHead>
 
       {failed ? (
         <LoadFailed
@@ -141,7 +141,7 @@ function Item({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   return (
     <Link
       href={recordPage(kind, record.id)}
-      className="flex min-h-11 flex-col px-4 py-3 hover:bg-ink-100"
+      className="flex min-h-11 flex-col px-4 py-3 hover:bg-ink-50"
     >
       <span className="font-semibold underline [overflow-wrap:anywhere]">
         {hidden ? t("en", label(kind, "sensitive")) : nameOf(kind, record)}
