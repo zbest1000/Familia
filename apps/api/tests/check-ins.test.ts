@@ -57,7 +57,8 @@ describe("correcting a check-in", () => {
       .send({ pain: 0, mental: null, symptoms: [], ifUpdatedAt: before.updatedAt })
       .expect(200);
     const { updatedAt } = body;
-    expect(body).toEqual({ ...before, pain: 0, mental: null, symptoms: [], updatedAt });
+    const now = { pain: 0, mental: null, symptoms: [], corrected: true, updatedAt };
+    expect(body).toEqual({ ...before, ...now });
     expect(Date.parse(updatedAt)).toBeGreaterThan(Date.parse(before.updatedAt));
     expect((await as(me, "get", `/${before.id}`).expect(200)).body).toEqual(body);
 
@@ -112,15 +113,38 @@ describe("correcting a check-in", () => {
     await as(me, "patch", `/${id}`).send({ pain: null, freeText: "Better" }).expect(200);
   });
 
-  it("is not undone by a try to save it that arrives late, but by a later one", async () => {
-    const draft = { draftId: randomUUID(), freeText: "First" };
+  it("is not undone by the form that made it, whichever try it sends", async () => {
+    const draft = { draftId: randomUUID(), pain: 7, freeText: "First" };
+    const { id } = await add({ ...draft, draftTry: 2 });
+    const { body: corrected } = await as(me, "patch", `/${id}`).send({ pain: 5 }).expect(200);
+    const events = (await entriesOf(me)).length;
+    for (const again of [
+      { ...draft, draftTry: 1 },
+      { ...draft, draftTry: 2 },
+      { ...draft, draftTry: 3 },
+      { ...draft, draftTry: 4, freeText: "Written again" },
+      draft,
+    ]) {
+      const { body } = await as(me, "post").send(again).expect(409);
+      expect(body).toMatchObject({ error: "already_saved", id, current: corrected });
+    }
+    expect((await entriesOf(me)).length).toBe(events);
+    // The same answers are no question, and are the same version.
+    expect(await add({ ...draft, pain: 5, draftTry: 5 })).toEqual({ ...corrected, draftTry: 5 });
+    await as(me, "post")
+      .send({ ...draft, draftTry: 6 })
+      .expect(409);
+    expect((await as(me, "get").expect(200)).body).toEqual([{ ...corrected, draftTry: 5 }]);
+    // Whoever chooses what they had entered says over which version.
+    const over = { pain: 7, ifUpdatedAt: corrected.updatedAt };
+    expect((await as(me, "patch", `/${id}`).send(over).expect(200)).body.pain).toBe(7);
+  });
+
+  it("does not stop the form when nothing was corrected", async () => {
+    const draft = { draftId: randomUUID(), pain: 7 };
     const { id } = await add({ ...draft, draftTry: 1 });
-    await as(me, "patch", `/${id}`).send({ freeText: "Corrected" }).expect(200);
-    const saved = async () => (await as(me, "get", `/${id}`).expect(200)).body.freeText;
-    await add({ ...draft, draftTry: 1 });
-    expect(await saved()).toBe("Corrected");
-    await add({ ...draft, freeText: "Written again", draftTry: 2 });
-    expect(await saved()).toBe("Written again");
+    await as(me, "patch", `/${id}`).send({ pain: 7 }).expect(200);
+    expect(await add({ ...draft, pain: 4, draftTry: 2 })).toMatchObject({ id, pain: 4 });
   });
 });
 

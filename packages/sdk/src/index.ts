@@ -733,7 +733,10 @@ export class FamiliaClient {
     pain?: number;
     symptoms?: string[];
     freeText?: string;
-    /** A random UUID. Sending the same one again changes that check-in instead of adding one. */
+    /**
+     * A random UUID. Sending the same one again changes that check-in instead of adding one. If
+     * it was corrected by its ID, it is refused instead: see `changedSince`.
+     */
     draftId?: string;
     /**
      * Which try with this `draftId` it is, from 1. An earlier one that arrives after a later
@@ -1374,13 +1377,14 @@ export async function savedAlready(err: unknown): Promise<string | null> {
 }
 
 /**
- * The record as it is now, if a change was refused because it was made from an older version.
- * Null for any other failure.
+ * The record as it is now, if a change was refused because it was made from an older version, or
+ * a check-in because the saved one was corrected. Null for any other failure.
  */
 export async function changedSince(err: unknown): Promise<unknown> {
   if (!hasStatus(err, 409)) return null;
   const body = await errorBody(err.response);
-  return body?.error === "changed_since" ? (body.current ?? null) : null;
+  const isOther = body?.error === "changed_since" || body?.error === "already_saved";
+  return isOther ? (body.current ?? null) : null;
 }
 
 /**

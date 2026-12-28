@@ -781,6 +781,8 @@ model CheckIn {
   draftId   String?  @db.Uuid
   /// Which try to save it these answers are from, counted by the form.
   draftTry  Int?
+  /// By its ID. Then the form that made it no longer replaces its answers.
+  corrected Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 

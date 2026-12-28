@@ -121,13 +121,19 @@ export class CheckInsService {
       const before = await tx.checkIn.findFirstOrThrow({
         where: { userId, draftId: dto.draftId ?? null },
       });
+      const isSame = isDeepStrictEqual({ ...before, ...answers }, before);
+      // They corrected it on its own page, which this form may not know. Only they can say which
+      // one they want to keep.
+      if (before.corrected && !isSame) {
+        throw new ConflictException({ error: "already_saved", id: before.id, current: before });
+      }
       // This one was on its way for longer than a later try, which has what they want.
       if (draftTry !== null && before.draftTry !== null && draftTry < before.draftTry) {
         return before;
       }
       const where = { id: before.id };
       const latestTry = { draftTry: draftTry ?? before.draftTry };
-      if (isDeepStrictEqual({ ...before, ...answers }, before)) {
+      if (isSame) {
         // Nothing that they said is new, so it is the same version.
         return tx.checkIn.update({ where, data: { ...latestTry, updatedAt: before.updatedAt } });
       }
@@ -176,12 +182,8 @@ export class CheckInsService {
       await this.write(tx, "record.updated", id, userId, meta, { changedKeys });
       return tx.checkIn.update({
         where: { id },
-        data: {
-          ...data,
-          updatedAt: nextVersion(before),
-          // The form's last try may still be on its way, and must not undo this.
-          ...(before.draftTry !== null && { draftTry: before.draftTry + 1 }),
-        },
+        // The form that made it may still send its answers, and must not undo this.
+        data: { ...data, corrected: true, updatedAt: nextVersion(before) },
       });
     });
   }
