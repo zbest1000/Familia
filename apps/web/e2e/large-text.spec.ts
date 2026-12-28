@@ -8,8 +8,8 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
-import { clear, tap } from "./check-in";
 import { CARD_PHOTO } from "./card";
+import { clear, tap } from "./check-in";
 import { ask, makeFamily } from "./families";
 import { APP, PAGES } from "./pages";
 import {
@@ -97,9 +97,9 @@ const FORMS = {
   "lib/account-closed.tsx": 1,
   "lib/alert-form.tsx": 1,
   "lib/agree-form.tsx": 1,
+  "lib/care-team/form.tsx": 1,
   "lib/check-ins/edit-page.tsx": 1,
   "lib/check-ins/summary.tsx": 1,
-  "lib/care-team/form.tsx": 1,
   "lib/checkups/forms.tsx": 1, // used by three forms
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
@@ -228,7 +228,6 @@ for (const width of [375, 320]) {
 
     // What is written down.
     let medication = "";
-    for (const kind of ["conditions", "medications", "allergies", "vaccines", "visits"]) {
     for (const kind of [
       "conditions",
       "medications",

@@ -11,6 +11,7 @@ import { MAIN_LINK, SECOND_LINK } from "@/lib/buttons";
 import { CallNumber } from "@/lib/emergency/call-number";
 import { CardView } from "@/lib/emergency/card-view";
 import { OnThisDevice } from "@/lib/emergency/on-device";
+import { ToCheck } from "@/lib/emergency/to-check";
 import { LinkList } from "@/lib/link-list";
 import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
@@ -47,6 +48,7 @@ export default function EmergencyPage() {
         />
       ) : null}
       {!data && !failed ? <Text className="mt-4">{t("en", "state.loading")}</Text> : null}
+      {data ? <ToCheck {...data.toCheck} /> : null}
       {data?.card ? <Saved data={data} /> : null}
       {data && !data.card ? (
         <Card className="mt-4">

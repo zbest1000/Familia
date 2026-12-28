@@ -1,6 +1,8 @@
 // What the daily journal says about a period. It counts and quotes, and never interprets: no
 // averages, no trends, and no word on whether an answer is good or bad.
 
+import { addDays, daysBetween } from "./days.js";
+
 import type { CheckIn } from "./health.js";
 
 /** The questions with a number for an answer. Pain first: it is the one people are asked about. */
@@ -51,14 +53,8 @@ export function summarizeCheckIns(
   };
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-// In UTC, where every day has 24 hours.
-const midnight = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
-
 /** How many calendar days there are from one to the other, with both. Less than 1 if they are swapped. */
-export const countDays = (first: string, last: string): number =>
-  Math.round((midnight(last) - midnight(first)) / DAY_MS) + 1;
+export const countDays = (first: string, last: string): number => daysBetween(first, last) + 1;
 
 /** The calendar day that is `count` days before this one. */
-export const daysBefore = (day: string, count: number): string =>
-  new Date(midnight(day) - count * DAY_MS).toISOString().slice(0, 10);
+export const daysBefore = (day: string, count: number): string => addDays(day, -count);

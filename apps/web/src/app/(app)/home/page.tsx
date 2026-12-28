@@ -118,9 +118,9 @@ export default function HomePage() {
           <SetUpCard records={lists} profile={profile} onChange={setProfile} />
         ) : null}
         {visit ? <NextVisit visit={visit} /> : null}
-        <CycleCard />
         <DosesCard />
         <PregnancyHomeCard />
+        <CycleCard />
       </div>
 
       <section aria-labelledby="my-health" className="mt-8">

@@ -7,12 +7,6 @@ import Link from "next/link";
 
 import { SECOND_LINK } from "@/lib/buttons";
 import { useToday } from "@/lib/doses/use-doses";
-import { LinkList } from "@/lib/link-list";
-
-/** On the Records page. */
-export const DosesLink = () => (
-  <LinkList items={[{ href: "/records/doses", name: "doses.title", about: "doses.about" }]} />
-);
 
 /** On the page of a medication that they take now. */
 export const DoseTimesLink = ({ id }: { id: string }) => (

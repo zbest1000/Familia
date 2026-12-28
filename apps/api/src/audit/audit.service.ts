@@ -61,14 +61,14 @@ export class AuditService {
         | "document_list"
         | "health_profile"
         | "packet_choices"
-        | "measurement";
-        | "medication_day";
-        | "care_team";
+        | "measurement"
+        | "medication_day"
+        | "care_team"
         | "insurance_plan"
-        | "insurance_photo";
-        | "checkups";
-        | "personal_log";
-        | "emergency_card";
+        | "insurance_photo"
+        | "checkups"
+        | "personal_log"
+        | "emergency_card"
         | "to_check";
       subjectId?: string;
     },

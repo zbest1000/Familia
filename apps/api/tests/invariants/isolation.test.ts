@@ -147,6 +147,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const [at, markedAt] = ["2026-03-01T08:00", new Date()];
     const data = { userId: u.userId, medicationId: await F.Medication(u), state: "taken" };
     return (await owner.doseMark.create({ data: { ...data, at, dueAt: at, markedAt } })).id;
+  },
   Checkup: async (u) => {
     const next = { nextOn: new Date("2030-01-01"), nextSetOn: new Date("2026-01-01") };
     const data = { userId: u.userId, name: secretOf(u), ...next };
@@ -230,12 +231,14 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   Measurement: async (u) => {
     const data = { ...ownedBy(u), kind: "weight", value: 70, unit: "kg", notes: secretOf(u) };
     return (await owner.measurement.create({ data: { ...data, measuredOn: new Date() } })).id;
+  },
   InsurancePlan: async (u) => {
     const photo = { id: await createDocument(u), contentType: "image/png" };
     await owner.vaultDocument.update({ where: { id: photo.id }, data: photo });
     // Not the main one: a person has only one of those, and some tests make several.
     const data = { ...ownedBy(u), type: "medical", insurer: secretOf(u), frontPhotoId: photo.id };
     return (await owner.insurancePlan.create({ data })).id;
+  },
   LabResult: async (u) => {
     const data = { ...ownedBy(u), name: secretOf(u), status: "final" };
     return (await owner.labResult.create({ data })).id;
@@ -312,6 +315,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
   CycleDay: async (u) => {
     const data = { userId: u.userId, date: new Date("2026-12-03"), bleeding: "medium", pain: 7 };
     return (await owner.cycleDay.create({ data })).id;
+  },
   Pregnancy: async ({ userId }) => {
     // Only one can be current. This one leaves room for another.
     const data = { userId, basis: "due_date", basisDate: new Date(), endedAt: new Date() };
@@ -321,6 +325,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const pregnancyId = await createPregnancy(u);
     const data = { pregnancyId, userId: u.userId, day: new Date(), note: secretOf(u) };
     return (await owner.pregnancyCheckIn.create({ data })).id;
+  },
   EmergencyCard: async (u) => {
     const data = { userId: u.userId, choice: { bloodType: secretOf(u) } };
     return (await owner.emergencyCard.create({ data })).id;
@@ -789,6 +794,10 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   MedicationRefill: { takesAll: BY_GRANT, givesAway: BY_GRANT, updates: BY_GRANT },
   MedicationSchedule: {
     updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
   // Nor can a checkup or its dates move, and the choices also go only with the account.
   Checkup: {
     takesAll: BY_GRANT,
@@ -969,6 +978,8 @@ const insurancePhoto = async (u: TestUser) => {
   const stored = { stream: Readable.from("a picture"), contentType: null };
   vi.spyOn(app.get(StorageService, { strict: false }), "get").mockResolvedValueOnce(stored);
   return { params: { id: await F.InsurancePlan(u), side: "front" } };
+};
+
 /** The system has nothing for the person. The answer to anyone else comes before that. */
 const connectionToRead = async (u: TestUser) => {
   const id = await F.HealthConnection(u);
@@ -1445,8 +1456,7 @@ describe("routes", () => {
       typeof target === "string" ? { params: { id: target }, body: undefined } : target;
     const [method = "", path = ""] = route.split(" ");
     // Deleting a record cannot be undone, so the request has to say that it is meant.
-    const query = /^DELETE \/(health|cycle)\//.test(route) ? "?permanent=true" : "";
-    const query = /^DELETE \/(health|weeks)\//.test(route) ? "?permanent=true" : "";
+    const query = /^DELETE \/(health|cycle|weeks)\//.test(route) ? "?permanent=true" : "";
     const filled = Object.entries(params).reduce((p, [k, id]) => p.replace(`:${k}`, id), path);
     const send = (user: TestUser) =>
       as(user, method.toLowerCase() as Method, filled + query).send(

@@ -3,9 +3,11 @@ import {
   type EmergencyCandidate,
   type EmergencyCardInput,
   EmergencyChoice,
+  type EmergencyToCheck,
   type EmergencyView,
   isSensitive,
   onlyWithCandidates,
+  UNCHECKED_SOURCES,
 } from "@familia/domain";
 import { ConflictException, Injectable } from "@nestjs/common";
 
@@ -41,6 +43,7 @@ export class EmergencyService {
         choice: saved ? EmergencyChoice.parse(saved.choice) : null,
         savedAt: saved?.updatedAt.toISOString() ?? null,
         candidates,
+        toCheck: await toCheckOf(tx, userId, saved ? EmergencyChoice.parse(saved.choice) : null),
         bloodType: person?.bloodType ?? null,
         card: await shownOf(tx, userId),
       };
@@ -113,7 +116,10 @@ export class EmergencyService {
 
 const changedSince = () => new ConflictException({ error: "changed_since" });
 
-/** Someone else's record, one that is gone or over, and one that is sensitive without a yes. */
+/**
+ * Someone else's record, one that is gone, over or not checked, and one that is sensitive
+ * without a yes.
+ */
 function requireAll(choice: EmergencyChoice, candidates: EmergencyCandidate[]): void {
   if (onlyWithCandidates(choice, candidates).items.length < choice.items.length) {
     throw changedSince();
@@ -132,29 +138,52 @@ async function shownOf(
   return row?.card ?? null;
 }
 
+const CURRENT = { in: ["active", "unknown", "paused", "in_remission"] };
+const NOT_WRONG = { notIn: ["refuted", "entered_in_error"] };
+
 /**
- * The records that are current: the same rule as in app.is_against_none(), so that nothing can
- * be chosen that would then not be shown.
+ * How many current records can't be on the card because the person has not checked them, and
+ * how many of those they had chosen. So the page can say why something is missing.
+ */
+async function toCheckOf(
+  tx: Pick<ReadTx, "allergy" | "medication" | "condition">,
+  userId: string,
+  choice: EmergencyChoice | null,
+): Promise<EmergencyToCheck> {
+  const where = { userId, status: CURRENT, source: { in: [...UNCHECKED_SOURCES] } };
+  const notWrong = { ...where, verificationStatus: NOT_WRONG };
+  const select = { id: true };
+  const rows = [
+    ...(await tx.allergy.findMany({ where: notWrong, select })),
+    ...(await tx.medication.findMany({ where, select })),
+    ...(await tx.condition.findMany({ where: notWrong, select })),
+  ];
+  const chosen = new Set(choice?.items.map(({ id }) => id));
+  return { total: rows.length, chosen: rows.filter(({ id }) => chosen.has(id)).length };
+}
+
+/**
+ * The records that are current and checked: the same rules as in app.emergency_card_view(), so
+ * that nothing can be chosen that would then not be shown.
  */
 async function candidatesOf(
   tx: Pick<ReadTx, "allergy" | "medication" | "condition">,
   userId: string,
 ): Promise<EmergencyCandidate[]> {
-  const status = { in: ["active", "unknown", "paused", "in_remission"] };
-  const verificationStatus = { notIn: ["refuted", "entered_in_error"] };
+  const where = { userId, status: CURRENT, source: { notIn: [...UNCHECKED_SOURCES] } };
   const shared = { id: true, status: true, sensitivity: true, createdAt: true } as const;
   const allergies = await tx.allergy.findMany({
-    where: { userId, status, verificationStatus },
+    where: { ...where, verificationStatus: NOT_WRONG },
     orderBy: [{ allergen: "asc" }, { id: "asc" }],
     select: { ...shared, allergen: true, severity: true },
   });
   const medications = await tx.medication.findMany({
-    where: { userId, status },
+    where,
     orderBy: [{ name: "asc" }, { id: "asc" }],
     select: { ...shared, name: true },
   });
   const conditions = await tx.condition.findMany({
-    where: { userId, status, verificationStatus },
+    where: { ...where, verificationStatus: NOT_WRONG },
     orderBy: [{ name: "asc" }, { id: "asc" }],
     select: { ...shared, name: true },
   });

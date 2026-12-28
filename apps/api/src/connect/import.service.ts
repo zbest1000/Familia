@@ -406,9 +406,10 @@ function change(name: KindName, row: SavedRow, item: ReadItem) {
 /** Never throws for one kind that fails, because the others may work. */
 async function search(reader: FhirReader, name: KindName, patientId: string): Promise<Found> {
   const found: Found = { name, resources: [], cutOff: false, answered: false, failed: false };
-  for (const type of importKind(name).searches) {
+  const { searches, filter } = importKind(name);
+  for (const type of searches) {
     try {
-      const { resources, cutOff } = await reader.search(type, patientId);
+      const { resources, cutOff } = await reader.search(type, patientId, filter);
       Object.assign(found, { resources, cutOff, answered: true });
       if (resources.length > 0 || cutOff) break;
     } catch (err) {

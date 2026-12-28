@@ -1,3 +1,4 @@
+import { addDays, daysBetween } from "./days.js";
 import { z } from "./zod.js";
 
 // The period calendar: what a day can say, and the rules for the estimates. Nothing here
@@ -57,14 +58,8 @@ export const inCycleOrder = ({ bleeding, body, mood, pain }: CycleAnswers): Cycl
   pain,
 });
 
-const MS_PER_DAY = 86_400_000;
-const numberOf = (day: string): number => Date.parse(`${day}T00:00:00.000Z`) / MS_PER_DAY;
-
 /** The day that is `days` later, or earlier for a number below 0. */
-export const shiftCycleDay = (day: string, days: number): string =>
-  new Date((numberOf(day) + days) * MS_PER_DAY).toISOString().slice(0, 10);
-
-const daysFrom = (from: string, to: string): number => numberOf(to) - numberOf(from);
+export const shiftCycleDay = addDays;
 
 /**
  * Bleeding belongs to the same period until there were this many days without any. So a day that
@@ -97,9 +92,9 @@ export function periodsOf(days: readonly DayOfBleeding[]): Period[] {
   const dates = days.filter(isPeriodDay).map(({ date }) => date);
   for (const date of dates.sort()) {
     const last = periods.at(-1);
-    if (last && daysFrom(last.end, date) <= DAYS_BETWEEN_PERIODS) {
+    if (last && daysBetween(last.end, date) <= DAYS_BETWEEN_PERIODS) {
       last.end = date;
-      last.days = daysFrom(last.start, date) + 1;
+      last.days = daysBetween(last.start, date) + 1;
     } else {
       periods.push({ start: date, end: date, days: 1 });
     }
@@ -126,7 +121,7 @@ export function cyclesOf(periods: readonly Period[]): Cycle[] {
   for (const [i, next] of periods.slice(1).entries()) {
     const period = periods.at(i);
     if (!period) continue;
-    const days = daysFrom(period.start, next.start);
+    const days = daysBetween(period.start, next.start);
     cycles.push({
       start: period.start,
       end: shiftCycleDay(next.start, -1),
@@ -235,7 +230,7 @@ export const isWithinDays = (day: string, days: Days | null): boolean =>
 export function weeksOfMonth(month: string, weekStart: number): (string | null)[][] {
   const first = `${month}-01`;
   const before = (new Date(`${first}T00:00:00.000Z`).getUTCDay() - weekStart + 7) % 7;
-  const count = daysFrom(first, `${shiftMonth(month, 1)}-01`);
+  const count = daysBetween(first, `${shiftMonth(month, 1)}-01`);
   const cells = Array.from({ length: Math.ceil((before + count) / 7) * 7 }, (_, i) =>
     i < before || i >= before + count ? null : shiftCycleDay(first, i - before),
   );

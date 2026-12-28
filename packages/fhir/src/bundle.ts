@@ -9,8 +9,8 @@ import { toFhirEncounter } from "./encounter.js";
 import { toFhirFamilyHistory } from "./family-history.js";
 import { toFhirHealthAnswers } from "./health-answers.js";
 import { toFhirImmunization } from "./immunization.js";
-import { toFhirMeasurement } from "./measurement.js";
 import { toFhirLabReports, toFhirLabResult } from "./lab-result.js";
+import { toFhirMeasurement } from "./measurement.js";
 import { toFhirMedication } from "./medication.js";
 import { toFhirPatient } from "./patient.js";
 

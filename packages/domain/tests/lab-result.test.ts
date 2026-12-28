@@ -30,6 +30,7 @@ describe("quantityOf", () => {
 
   it("knows that a number from another system has a decimal point", () => {
     expect(quantityOf("12.345", "fhir_import")).toEqual({ number: 12.345 });
+    expect(quantityOf("12.345", "fhir_import_pending")).toEqual({ number: 12.345 });
     expect(quantityOf("12,345", "fhir_import")).toBeNull();
     expect(quantityOf("12.345", "ocr_extracted_reviewed")).toBeNull();
   });
@@ -86,6 +87,7 @@ describe("trendOf", () => {
       result("2", "2020-01-01", { status: "entered_in_error" }),
       result("3", "2020-01-01", { status: "cancelled" }),
       result("4", "2020-01-01", { source: "ocr_extracted_pending" }),
+      result("4", "2020-01-02", { source: "fhir_import_pending" }),
     ];
     const trend = trendOf(a, [a, b, ...others, ...wrong]);
     expect(trend?.points.map(({ number }) => number)).toEqual([90.5, 100]);

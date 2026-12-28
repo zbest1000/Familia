@@ -4,9 +4,10 @@ People can sign in at a hospital or a laboratory and let its records come into t
 
 ## What works today
 
-- Allergies, medications, conditions, vaccines and visits come in. Each is marked as not checked, and is left out of the doctor packet until the person says that it is right.
+- Allergies, medications, conditions, vaccines, visits and laboratory results come in. Each is marked as not checked, and is left out of the doctor packet until the person says that it is right.
 - If some records can't be read, the page says which kinds, with allergies first. This stays on the page until they come in.
-- **Lab results do not come in yet.** That needs the lab results feature first. The place for them is marked in `apps/api/src/connect/import-kinds.ts`. So a connection to Labcorp or Quest brings little of use before that.
+- Laboratory results come in one by one, with the value, unit, range and flag as the lab wrote them. One without a value is counted as not read. The name of a panel, such as "Lipid panel", does not come in.
+- **No hospital or laboratory is registered yet**, and this was tested only against a stand-in with made-up records.
 
 ## What you have to do for each company
 
@@ -22,7 +23,7 @@ Tell each of them:
 
 - the app is a website that patients use themselves (a "standalone patient launch" with PKCE);
 - people come back to `https://<address of the website>/records/connect/return`, which has to be registered exactly;
-- it reads these, and writes nothing: `Patient`, `AllergyIntolerance`, `Condition`, `Medication`, `MedicationRequest`, `MedicationStatement`, `Immunization`, `Encounter`.
+- it reads these, and writes nothing: `Patient`, `AllergyIntolerance`, `Condition`, `Medication`, `MedicationRequest`, `MedicationStatement`, `Immunization`, `Encounter`, and `Observation` of the category `laboratory`.
 
 They give you a client ID, perhaps a client secret, and three addresses: of the FHIR server, for signing in ("authorize") and for tokens.
 

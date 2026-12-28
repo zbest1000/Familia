@@ -15,9 +15,17 @@ import type {
   Checkups,
   Condition,
   CountryCode,
+  CycleAnswers,
+  CycleCalendar,
+  CycleDay,
+  CycleSettings,
+  DoseHistory,
+  DoseSchedule,
+  DoseState,
   EmergencyCandidate,
   EmergencyCardInput,
   EmergencyChoice,
+  EmergencyToCheck,
   EmergencyView,
   Encounter,
   EndsAnswers,
@@ -26,36 +34,29 @@ import type {
   HealthAnswersInput,
   HealthProfile,
   Immunization,
-  Measurement,
   InsurancePlan,
-  ListedPlan,
   LabResult,
+  ListedPlan,
+  Measurement,
   Medication,
+  MedicationDay,
   NewCheckup,
   NewCheckupDate,
   NoneStatement,
   NoticeKind,
-  PlanSide,
   PacketChoices,
   PacketInput,
+  PlanSide,
   Pregnancy,
   PregnancyBasis,
   PregnancyCheckIn,
   PregnancyCheckInInput,
   PregnancyEndReason,
+  RefillInput,
   RelationshipAnswer,
   SexualHealthChanges,
   UnprintablePlace,
   User,
-  CycleAnswers,
-  CycleCalendar,
-  CycleDay,
-  CycleSettings,
-  DoseHistory,
-  DoseSchedule,
-  DoseState,
-  MedicationDay,
-  RefillInput,
 } from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
@@ -326,7 +327,13 @@ export type SigninVerifyInput = {
 };
 
 /** The names of the kinds of record that come from other systems, as the website's pages. */
-export type ConnectKind = "allergies" | "medications" | "conditions" | "vaccines" | "visits";
+export type ConnectKind =
+  | "allergies"
+  | "medications"
+  | "conditions"
+  | "vaccines"
+  | "visits"
+  | "results";
 
 /** Allergies are always the first. */
 export type ConnectKindCounts = { kind: ConnectKind; count: number }[];
@@ -824,6 +831,8 @@ export class FamiliaClient {
   /** For good. */
   async deleteMeasurement(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/measurements/${id}`, FOR_GOOD).json();
+  }
+
   // ---- Insurance ----
   /** The main plan of each type first. Only the end of each member ID. */
   async listInsurancePlans(): Promise<ListedPlan[]> {
@@ -1407,6 +1416,8 @@ export class FamiliaClient {
   /** For good. Visits and medicines keep the name. */
   async deleteCareTeamMember(id: string): Promise<{ ok: true }> {
     return this.http.delete(`health/care-team/${id}`, FOR_GOOD).json();
+  }
+
   // ---- Checkups ----
   /** Which are due and why, and what the person said about each. Every change returns it too. */
   async getCheckups(): Promise<Checkups> {
@@ -1505,6 +1516,8 @@ export class FamiliaClient {
 
   async deleteAllCycleDays(): Promise<void> {
     await this.http.delete("cycle/days", FOR_GOOD);
+  }
+
   // ---- Doses ----
   // `timeZone` is where the person is now, such as "America/New_York". Dose times are what the
   // clock shows there.
@@ -1553,6 +1566,8 @@ export class FamiliaClient {
     timeZone: string;
   }): Promise<void> {
     await this.http.post("medication-day/refill", { json: input });
+  }
+
   // ---- Pregnancy. Its addresses don't say so: addresses end up in logs. ----
   /** The one that is tracked now first, then those that ended. */
   async listPregnancies(): Promise<Pregnancy[]> {
@@ -1606,6 +1621,7 @@ export class FamiliaClient {
   async deletePregnancyCheckIn(id: string, checkInId: string): Promise<{ ok: true }> {
     return this.http.delete(`weeks/${id}/check-ins/${checkInId}?permanent=true`).json();
   }
+
   // ---- Emergency card ----
   /** What is on it, and the records that could be, with the names of sensitive ones. */
   async emergencyCard(): Promise<EmergencyCard> {
@@ -1655,7 +1671,9 @@ export type EmergencyCard = {
   /** Null until a card was saved. */
   choice: EmergencyChoice | null;
   savedAt: string | null;
+  /** Without those that the person has yet to check. */
   candidates: EmergencyCandidate[];
+  toCheck: EmergencyToCheck;
   /** The one in their profile, for a first card. The card then has its own. */
   bloodType: string | null;
   card: EmergencyView | null;

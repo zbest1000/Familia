@@ -1,6 +1,7 @@
 // The emergency card: made by its person, read by a stranger with its code, and opened on the
 // device without a network.
 
+import { en } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { control, fromPage, look, settled, signIn, signUp, test } from "./people";
@@ -118,6 +119,62 @@ test("someone makes a card, and sees first what a stranger will see", async ({ p
   await page.getByLabel("Country you are in").selectOption("Germany");
   await expect(page.getByRole("link", { name: "Call 112" })).toBeVisible();
   await look(page, "emergency", (file) => info.outputPath(file));
+});
+
+test("what is not checked yet is not on the card, and both pages say so", async ({ page }) => {
+  const email = "emergency-check@example.com";
+  await signUp(page, email);
+  await page.goto(PAGE);
+  await expect(page.getByRole("link", { name: "Make your card" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Check th/ })).toHaveCount(0);
+  await addHealth(page, email);
+  await makeCard(page);
+  await saveCard(page);
+  await expect(card(page)).toContainText("Penicillin");
+
+  // The severe allergy on the card is now one that changed at the system it came from.
+  const id = await page.evaluate(
+    async (headers) => {
+      const res = await fetch("/api/health/allergies", { headers });
+      const [one] = (await res.json()) as { id: string }[];
+      await fetch(`/api/health/allergies/${one?.id}?permanent=true`, { method: "DELETE", headers });
+      return one?.id;
+    },
+    await fromPage(page),
+  );
+  const pending = { source: "fhir_import_pending", severity: "severe" };
+  await control("import", email, {
+    kind: "allergy",
+    fields: JSON.stringify({ ...pending, id, allergen: "Penicillin" }),
+  });
+  await page.goto(PAGE);
+  await expect(card(page)).toBeVisible();
+  await expect(card(page)).not.toContainText("Penicillin");
+  await expect(page.getByText(en["emergency.toCheck.one"])).toBeVisible();
+  await expect(page.getByText(en["emergency.toCheck.chosen"])).toBeVisible();
+  await page.getByRole("link", { name: "Change the card" }).click();
+  await expect(page.getByLabel(/^Metformin/)).toBeVisible();
+  await expect(page.getByText(en["emergency.toCheck.chosen"])).toBeVisible();
+  await expect(page.getByLabel(/^Penicillin/)).toHaveCount(0);
+
+  // Another one, which was never on it. They count together.
+  await control("import", email, {
+    kind: "medication",
+    fields: JSON.stringify({ source: "fhir_import_pending", name: "Zebramycin" }),
+  });
+  await page.goto(PAGE);
+  await expect(page.getByText(en["emergency.toCheck.many"].replace("{count}", "2"))).toBeVisible();
+  await page.getByRole("link", { name: "Check them" }).click();
+  await page.getByRole("link", { name: "Penicillin" }).click();
+  await settled(page);
+  await page.getByRole("button", { name: "This is right" }).click();
+  await expect(page.getByTestId("news")).toContainText("Saved. Here is the next one.");
+
+  // Checked, so it is on the card again, without doing anything there.
+  await page.goto(PAGE);
+  await expect(card(page)).toContainText("Penicillin");
+  await expect(page.getByText(en["emergency.toCheck.one"])).toBeVisible();
+  await expect(page.getByText(en["emergency.toCheck.chosen"])).toHaveCount(0);
 });
 
 test("a stranger opens it with the code, until it is switched off", async ({

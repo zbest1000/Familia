@@ -4,13 +4,14 @@ import { type CopyKey, t } from "@familia/copy";
 import { Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 
-import { CheckInsLink } from "@/lib/check-ins/link";
-import { DosesLink } from "@/lib/doses/links";
-import { LIST } from "@/lib/care-team/pages";
-import { ConnectLink } from "@/lib/connect/links";
+import { LIST as CARE_TEAM } from "@/lib/care-team/pages";
+import { LIST as CHECK_INS } from "@/lib/check-ins/answers";
+import { CONNECT_PAGE } from "@/lib/connect/pages";
+import { PLANS } from "@/lib/insurance/pages";
+import { LinkList } from "@/lib/link-list";
+import { LIST as MEASUREMENTS } from "@/lib/measurements/words";
 import { KindList } from "@/lib/record-looks";
 import { label, listPage, RECORD_KINDS } from "@/lib/records/kinds";
-import { TimelineLink } from "@/lib/timeline/link";
 
 export default function RecordsPage() {
   return (
@@ -29,32 +30,51 @@ export default function RecordsPage() {
               href: listPage(kind),
             })),
             {
+              kind: "measurements",
+              name: "measurements.title",
+              note: t("en", "measurements.about"),
+              href: MEASUREMENTS,
+            },
+            {
+              kind: "checkIns",
+              name: "journal.title",
+              note: t("en", "journal.about"),
+              href: CHECK_INS,
+            },
+            {
               kind: "documents",
               name: "nav.documents",
               note: t("en", "records.documents.about"),
               href: "/records/documents",
             },
+          ]}
+        />
+      </div>
+      <div className="mt-6">
+        <KindList
+          items={[
             {
-              kind: "measurements",
-              name: "measurements.title",
-              note: t("en", "measurements.about"),
-              href: "/records/measurements",
               kind: "careTeam",
               name: "careTeam.title",
               note: t("en", "careTeam.about"),
-              href: LIST,
+              href: CARE_TEAM,
+            },
+            {
               kind: "insurance",
               name: "insurance.title",
               note: t("en", "insurance.about"),
-              href: "/records/insurance",
+              href: PLANS,
             },
           ]}
         />
       </div>
-      <CheckInsLink />
-      <DosesLink />
-      <TimelineLink />
-      <ConnectLink />
+      <LinkList
+        items={[
+          { href: "/records/timeline", name: "timeline.title", about: "timeline.about" },
+          { href: "/records/doses", name: "doses.title", about: "doses.about" },
+          { href: CONNECT_PAGE, name: "connect.title", about: "connect.link.about" },
+        ]}
+      />
       <Link
         href="/packet"
         className="mt-6 block rounded-2xl bg-ink-900 p-5 text-white hover:bg-ink-800"

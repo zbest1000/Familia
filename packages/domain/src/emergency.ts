@@ -200,6 +200,12 @@ export type EmergencyCandidate = {
   createdAt: string;
 };
 
+/**
+ * Current records that came from elsewhere and that the person has not checked. None of them can
+ * be on the card. `chosen`: those that were on it, and changed there since.
+ */
+export type EmergencyToCheck = { total: number; chosen: number };
+
 /** Exactly what a stranger gets who opens the card. No IDs, no notes, no email address. */
 export type EmergencyView = {
   name: string | null;

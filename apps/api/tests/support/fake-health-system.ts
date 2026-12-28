@@ -23,7 +23,7 @@ const coded = (system: string, code: string) => ({
   coding: [{ system: `http://terminology.hl7.org/CodeSystem/${system}`, code }],
 });
 
-/** One record of each kind, for a person who was born on 1980-02-03. */
+/** One record of each kind but lab results, for a person who was born on 1980-02-03. */
 export const sampleRecords = (): Resource[] => [
   {
     resourceType: "AllergyIntolerance",
@@ -67,6 +67,42 @@ export const sampleRecords = (): Resource[] => [
     class: { system: "http://terminology.hl7.org/CodeSystem/v3-ActCode", code: "AMB" },
     period: { start: "2024-03-02T09:30:00+02:00" },
     subject: about,
+  },
+];
+
+const labTest = { category: [coded("observation-category", "laboratory")], subject: about };
+
+/**
+ * Laboratory results: a number with its unit and range, one below what the lab can measure, and
+ * one without a value. And a weight, which is none, as if the system ignored what it was asked.
+ */
+export const sampleLabResults = (): Resource[] => [
+  {
+    ...{ resourceType: "Observation", id: "ob-1", status: "final", ...labTest },
+    code: { coding: [{ system: "http://loinc.org", code: "2823-3" }], text: "Zebra potassium" },
+    effectiveDateTime: "2024-05-06",
+    valueQuantity: {
+      ...{ value: 4.2, unit: "mmol/L" },
+      ...{ system: "http://unitsofmeasure.org", code: "mmol/L" },
+    },
+    referenceRange: [{ low: { value: 3.5, unit: "mmol/L" }, high: { value: 5.1, unit: "mmol/L" } }],
+    performer: [{ display: "Zebra laboratory" }],
+  },
+  {
+    ...{ resourceType: "Observation", id: "ob-2", status: "final", ...labTest },
+    code: { text: "Zebra protein" },
+    effectiveDateTime: "2024-05-06",
+    valueQuantity: { value: 5, comparator: "<", unit: "mg/L" },
+  },
+  {
+    ...{ resourceType: "Observation", id: "ob-3", status: "final", ...labTest },
+    code: { text: "Zebra culture" },
+  },
+  {
+    ...{ resourceType: "Observation", id: "ob-4", status: "final", subject: about },
+    category: [coded("observation-category", "vital-signs")],
+    code: { text: "Zebra weight" },
+    valueQuantity: { value: 70, unit: "kg" },
   },
 ];
 

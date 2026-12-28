@@ -5,7 +5,7 @@ export const cycle = {
   // In the tab and the history of the browser, which others can see.
   "cycle.tab": "Calendar",
   "cycle.past.tab": "Calendar history",
-  "cycle.private": "Only you see this. Your family can't.",
+  "cycle.private": "Only you see this.",
   "cycle.loadFailed": "We couldn't load your calendar. Try again in a moment.",
 
   // Turning it on and off

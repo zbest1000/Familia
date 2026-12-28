@@ -50,7 +50,10 @@ const upload = async (page: Page, title: string, sensitivity: string) =>
     [await fromPage(page), title, sensitivity] as const,
   );
 
-const day = (value: string) => ({ value, precision: "day" });
+const day = (value: string) => ({
+  value,
+  precision: value.length === 7 ? "month" : "day",
+});
 const VISIT = { type: "dental", status: "finished", startTimePrecision: "day" };
 
 test("everything is there, newest first, and can be filtered and searched", async ({ page }) => {
@@ -72,7 +75,7 @@ test("everything is there, newest first, and can be filtered and searched", asyn
       "immunizations",
       {
         ...{ name: "Tetanus", status: "completed" },
-        administeredAt: { value: "2019-03", precision: "month" },
+        administeredAt: day("2019-03"),
       },
     ],
     ["visits", { ...VISIT, startTime: "2021-05-20T00:00:00.000Z", reason: "Broken tooth" }],
@@ -145,6 +148,79 @@ test("everything is there, newest first, and can be filtered and searched", asyn
 
   await row(page).getByRole("link").click();
   await expect(page.getByRole("heading", { level: 1, name: "Dentist" })).toBeVisible();
+});
+
+test("measurements, lab results and check-ins are there too", async ({ page }) => {
+  await signUp(page, "timeline-more@example.com");
+  await add(page, [
+    [
+      "measurements",
+      {
+        reading: { kind: "blood_pressure", systolic: 121, diastolic: 79 },
+        ...{ measuredOn: "2021-05-06", notes: "After a walk" },
+      },
+    ],
+    [
+      "lab-results",
+      {
+        ...{ name: "Testosol", value: "5.1", unit: "mmol/L", status: "final" },
+        takenOn: day("2020-02"),
+      },
+    ],
+    [
+      "lab-results",
+      {
+        ...{ name: "Zebra-test", value: "9", status: "final", sensitivity: "sensitive" },
+        takenOn: day("2012-03-04"),
+      },
+    ],
+    ["check-ins", { pain: 7, symptoms: ["headache"], freeText: "Slept badly" }],
+  ]);
+  await page.goto(PATH);
+  await expect(row(page)).toHaveCount(4);
+  await expect(year(page, "2021").getByRole("listitem")).toContainText(
+    "Measurement · May 6, 2021 · Blood pressure",
+  );
+  await expect(year(page, "2020").getByRole("listitem")).toContainText("Testosol");
+  const now = year(page, String(new Date().getFullYear()));
+  await expect(now).toContainText("Pain 7 of 10 · Headache");
+  await expect(now).toContainText("Sensitive lab result");
+  // A note is only on its own page. The search says that it is there.
+  expect(await page.content()).not.toMatch(/Zebra|2012|Slept|walk/);
+  await show(page).selectOption("Measurements");
+  await expect(row(page)).toHaveCount(1);
+  await show(page).selectOption("Everything");
+  await search(page).fill("slept");
+  await expect(row(page)).toHaveCount(1);
+  await expect(row(page)).toContainText(`Found in: ${en["journal.note"]}`);
+  await row(page).getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Check-in" })).toBeVisible();
+  await expect(main(page)).toContainText("Slept badly");
+});
+
+test("all check-ins are there, however many they are", async ({ page }) => {
+  await signUp(page, "timeline-many@example.com");
+  await add(page, [["check-ins", { pain: 7 }]]);
+  // As the API does it: 200 at once, the newest first, and `until` counts itself.
+  const asked: (string | null)[] = [];
+  let one: object | undefined;
+  await page.route("**/api/health/check-ins?*", async (route) => {
+    const res = await route.fetch();
+    one ??= ((await res.json()) as object[])[0];
+    const until = new URL(route.request().url()).searchParams.get("until");
+    asked.push(until);
+    const all = Array.from({ length: 450 }, (_, i) => ({
+      ...one,
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      scoredAt: new Date(Date.UTC(2024, 0, 450 - i, 12)).toISOString(),
+    }));
+    const found = all.filter(({ scoredAt }) => !until || scoredAt <= until).slice(0, 200);
+    await route.fulfill({ response: res, json: found });
+  });
+  await page.goto(PATH);
+  await search(page).fill("check-in");
+  await expect(page.getByRole("status").filter({ hasText: "450 found" })).toBeVisible();
+  expect(asked).toHaveLength(3);
 });
 
 test("a sensitive record shows only its kind, on the day it was added", async ({ page }) => {

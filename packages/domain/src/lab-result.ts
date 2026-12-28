@@ -1,7 +1,14 @@
 // One result of a laboratory test, as the report says it. Nothing here says whether a value is
 // good: the range and the flag are the lab's own words, and are only repeated.
 
-import { Iso8601, PartialDate, RecordSource, SensitivityTier, Uuid } from "./common.js";
+import {
+  Iso8601,
+  isUncheckedSource,
+  PartialDate,
+  RecordSource,
+  SensitivityTier,
+  Uuid,
+} from "./common.js";
 import { z } from "./zod.js";
 
 export const LabResultStatus = z.enum([
@@ -84,7 +91,8 @@ export function quantityOf(
   // Fifteen digits are what a number can hold exactly.
   if (written.length > 16 || !/^[-−]?\d+([.,]\d+)?$/.test(written)) return null;
   if (/^[-−]?[1-9]\d{0,2},\d{3}$/.test(written)) return null;
-  if (source !== "fhir_import" && /^[-−]?[1-9](\d{1,2}\.\d{3}|\.\d00)$/.test(written)) return null;
+  const isFromSystem = source === "fhir_import" || source === "fhir_import_pending";
+  if (!isFromSystem && /^[-−]?[1-9](\d{1,2}\.\d{3}|\.\d00)$/.test(written)) return null;
   const number = Number(written.replace("−", "-").replace(",", "."));
   const comparator = COMPARATORS.get(sign);
   return comparator ? { number, comparator } : { number };
@@ -189,7 +197,7 @@ export type LabTrend<T> = {
  */
 export function trendOf<T extends Compared>(of: T, all: T[]): LabTrend<T> | null {
   const named = all
-    .filter((one) => isSameTest(of, one) && !isOver(one) && one.source !== "ocr_extracted_pending")
+    .filter((one) => isSameTest(of, one) && !isOver(one) && !isUncheckedSource(one.source))
     .filter((one) => of.sensitivity !== "standard" || one.sensitivity === "standard")
     .sort((a, b) => {
       const [first, second] = [a.takenOn?.value ?? "", b.takenOn?.value ?? ""];

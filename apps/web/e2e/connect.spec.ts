@@ -7,7 +7,7 @@ import { expect, type Page } from "@playwright/test";
 import { NO_FAMILY_WEB } from "../playwright.config";
 
 import { hardToRead } from "./contrast";
-import { settled, signUp, test } from "./people";
+import { control, settled, signUp, test } from "./people";
 
 const LAB = "Zebra Test Lab";
 
@@ -112,6 +112,30 @@ test("someone connects a laboratory, brings in records and checks them", async (
   expect(addresses.filter((one) => one.includes(code))).toEqual([
     expect.stringContaining("/records/connect/return?"),
   ]);
+});
+
+test("a lab result that came in can be checked", async ({ page }) => {
+  const email = "connect-results@example.com";
+  await signUp(page, email);
+  const fields = {
+    ...{ name: "Zebra potassium", value: "4.2", unit: "mmol/L", referenceRange: "3.5 to 5.1" },
+    source: "fhir_import_pending",
+  };
+  await control("import", email, { kind: "labResult", fields: JSON.stringify(fields) });
+  await page.goto("/records/connect/check");
+  await page.getByRole("link", { name: "Zebra potassium" }).click();
+  await expect(title(page, "Zebra potassium")).toBeVisible();
+  await expect(page).toHaveURL(/\/records\/connect\/check\/results\//);
+  await expect(page.getByRole("main")).toContainText("4.2 mmol/L");
+  await followsTheLook(page);
+  await settled(page);
+  await button(page, "This is right").click();
+  await expect(page).toHaveURL(/\/records\/connect\/check$/);
+  await expect(page.getByText("You have nothing to check.")).toBeVisible();
+
+  await page.goto("/records/results");
+  await expect(page.getByRole("link", { name: "Zebra potassium" })).toBeVisible();
+  await expect(page.getByText("from another health system, not checked")).toHaveCount(0);
 });
 
 test("what could not come in stays on the card, by kind, and allergies come first", async ({

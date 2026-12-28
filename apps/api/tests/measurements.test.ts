@@ -194,7 +194,11 @@ it("writes each look and change down, without what was measured", async () => {
     ],
     ["record.deleted", { kind: "measurement" }],
   ]);
-  expect(JSON.stringify(entries)).not.toMatch(/zebra|154|weight/);
+  // Without the random IDs and the times, which can have any digits in them.
+  const said = JSON.stringify(entries)
+    .replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g, "")
+    .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "");
+  expect(said).not.toMatch(/zebra|154|weight/);
 });
 
 it("the database refuses a reading that makes no sense", async () => {

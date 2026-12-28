@@ -109,7 +109,7 @@ it("deletes and changes no record, also not one that somebody had removed", asyn
 
   const added = {
     ...{ originalValues: null, changedByUserAt: null, sensitivityChosen: false },
-    draftId: null, // of a later migration
+    ...{ draftId: null, hasImportDoubts: null }, // of later migrations
   };
   const offsets = { startOffsetMinutes: null, endOffsetMinutes: null };
   const expected = [...before].map(([table, rows]): [string, Row[]] => {

@@ -6,7 +6,7 @@ export const connect = {
   "connect.intro":
     "Some hospitals and laboratories can send your records here. You sign in on their page, so we never see your password for it.",
   "connect.kinds":
-    "We can bring in allergies, medications, conditions, vaccines and visits. Lab results can't come in yet.",
+    "We can bring in allergies, medications, conditions, vaccines, visits and lab results, if the system has them.",
   "connect.none": "No system can be connected yet.",
   "connect.none.about": "You can add your records yourself, or upload a document.",
   "connect.none.add": "Add a record",

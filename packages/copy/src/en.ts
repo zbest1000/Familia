@@ -3,19 +3,19 @@
 // only as ${APP_NAME}.
 
 import { APP_NAME, APP_NAME_IN_FILES } from "./app-name.js";
-import { cycle } from "./features/cycle.js";
-import { measurements } from "./features/measurements.js";
-import { journal } from "./features/journal.js";
-import { medicationDay } from "./features/medication-day.js";
 import { careTeam } from "./features/care-team.js";
-import { insurance } from "./features/insurance.js";
-import { labResults } from "./features/lab-results.js";
 import { checkups } from "./features/checkups.js";
-import { pregnancy } from "./features/pregnancy.js";
+import { connect } from "./features/connect.js";
+import { cycle } from "./features/cycle.js";
 import { emergency } from "./features/emergency.js";
 import { familyTreeTexts } from "./features/family-tree.js";
+import { insurance } from "./features/insurance.js";
+import { journal } from "./features/journal.js";
+import { labResults } from "./features/lab-results.js";
+import { measurements } from "./features/measurements.js";
+import { medicationDay } from "./features/medication-day.js";
+import { pregnancy } from "./features/pregnancy.js";
 import { timeline } from "./features/timeline.js";
-import { connect } from "./features/connect.js";
 
 export const en = {
   // Generic
@@ -2029,22 +2029,19 @@ export const en = {
   "promise.title": "What we promise",
   "promise.line1": "You decide who sees your records.",
   "promise.line2": "We don't sell your health data, and we don't use it for ads.",
-  ...cycle,
 
+  // Each of these features has its own file
+  ...cycle,
   ...measurements,
   ...journal,
   ...medicationDay,
   ...careTeam,
-
   ...insurance,
-
   ...labResults,
   ...checkups,
-
   ...pregnancy,
   ...emergency,
   ...familyTreeTexts,
   ...timeline,
-
   ...connect,
 } as const;

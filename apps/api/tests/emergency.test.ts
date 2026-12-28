@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import { sha256 } from "@familia/crypto";
+import { UNCHECKED_SOURCES } from "@familia/domain";
 import { Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -207,6 +208,50 @@ describe("the card", () => {
     expect(body.card.conditions).toEqual([{ name: "D", status: "active" }]);
   });
 
+  it.each(UNCHECKED_SOURCES)("has nothing that nobody checked: %s", async (source) => {
+    const pending = { source, severity: "severe" };
+    const [a, m, c] = [
+      await allergy({ ...pending, allergen: "Zebra nuts" }),
+      await medication({ source, name: "Zebramycin" }),
+      await condition({ source, name: "Zebra asthma" }),
+    ];
+    await condition({ source, name: "Over", status: "resolved" });
+    expect(await read()).toMatchObject({ candidates: [], toCheck: { total: 3, chosen: 0 } });
+    const items = [item("allergy", a), item("medication", m), item("condition", c, true)];
+    for (const one of items) {
+      const choice = { ...EMPTY, items: [one] };
+      await save(choice).expect(409, { error: "changed_since" });
+      await send(me, "post", `${CARD}/preview`, { choice }).expect(409);
+    }
+
+    // Once the person has said that they are right, they are like any other.
+    const all = (to: string) =>
+      Promise.all([
+        owner.allergy.update({ where: { id: a }, data: { source: to } }),
+        owner.medication.update({ where: { id: m }, data: { source: to } }),
+        owner.condition.update({ where: { id: c }, data: { source: to } }),
+      ]);
+    await all("fhir_import");
+    await saved({ showName: true, items });
+    const token = await turnOn();
+    const shown = async () => (await open(token).expect(200)).text;
+    expect((await shown()).match(/Zebra/g)).toHaveLength(3);
+
+    // They changed there, so they wait again. The card has them back after the next yes.
+    const before = (await read()).card.updatedAt;
+    await new Promise((done) => setTimeout(done, 5));
+    await all(source);
+    const now = await read();
+    expect(now).toMatchObject({ candidates: [], toCheck: { total: 3, chosen: 3 } });
+    expect(Date.parse(now.card.updatedAt)).toBeGreaterThan(Date.parse(before));
+    const own = await send(me, "get", "/emergency/shown").expect(200);
+    for (const text of [await shown(), own.text, JSON.stringify(now.card)]) {
+      expect(text).not.toContain("Zebra");
+    }
+    await all("fhir_import");
+    expect((await shown()).match(/Zebra/g)).toHaveLength(3);
+  });
+
   it("says when it last changed, and that time never goes back", async () => {
     const [a, b, c, d] = [
       await condition({ name: "A" }),
@@ -307,6 +352,7 @@ describe("someone else", () => {
       choice: null,
       savedAt: null,
       candidates: [],
+      toCheck: { total: 0, chosen: 0 },
       bloodType: null,
       card: null,
     });

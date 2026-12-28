@@ -1,8 +1,9 @@
 // Days as "YYYY-MM-DD", without a time or a time zone.
 
-const DAY_MS = 86_400_000;
 const at = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const written = (date: Date) => date.toISOString().slice(0, 10);
+
+export { daysBetween } from "@familia/domain";
 
 /** The same day some months later, or the last day of that month if it has no such day. */
 export function addMonths(day: string, months: number): string {
@@ -13,10 +14,6 @@ export function addMonths(day: string, months: number): string {
   date.setUTCDate(Math.min(wanted, date.getUTCDate()));
   return written(date);
 }
-
-/** How many days `to` is after `from`. */
-export const daysBetween = (from: string, to: string): number =>
-  Math.round((at(to).getTime() - at(from).getTime()) / DAY_MS);
 
 /** The first day that "2019", "2019-03" or "2019-03-04" can be. */
 export const firstDayOf = (known: string): string => `${known}-01-01`.slice(0, 10);

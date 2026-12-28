@@ -1,3 +1,4 @@
+import { addDays, daysBetween } from "./days.js";
 import { z } from "./zod.js";
 
 import type { PartialDate, SensitivityTier, Uuid } from "./common.js";
@@ -112,12 +113,10 @@ export function doseTimeAt(moment: Date, timeZone: string): string {
 
 export const dayOfDose = (local: string): string => local.slice(0, DAY_LENGTH);
 
-export const shiftDoseDay = (day: string, days: number): string =>
-  dayOfDose(fromUtc(asUtc(`${day}T00:00`) + days * 86_400_000));
+export const shiftDoseDay = addDays;
 
 /** How many days from one to the other. Less than nothing if the other is before it. */
-export const doseDaysBetween = (from: string, to: string): number =>
-  Math.round((asUtc(`${to}T00:00`) - asUtc(`${from}T00:00`)) / 86_400_000);
+export const doseDaysBetween = daysBetween;
 
 /** From 1 for Monday to 7 for Sunday. */
 const weekdayOf = (day: string): number => new Date(asUtc(`${day}T00:00`)).getUTCDay() || 7;

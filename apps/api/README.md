@@ -28,7 +28,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/weeks/*`                                                                                    | a pregnancy that a person follows, and its daily check-ins                  |
 | `/health/live`, `/health/ready`, `/health/startup`                                            | checks for the platform                                                     |
 
-Not built: export of all data, a way in the app to delete an account, push notifications, FHIR import and export.
+Not built: export of all data (also as FHIR), a way in the app to delete an account, push notifications. FHIR records come in only from a connected health system, and none is registered yet: see [Connected health systems](#connected-health-systems).
 
 ## Family features
 
@@ -172,6 +172,16 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `HealthProfileService.importAnswers` keeps the dates that answers have elsewhere, and never replaces a newer one. A day stays a day (`at: "2020-05-04"`), and what the person typed on that day, anywhere on earth, wins over it. What was not saved is in `skipped`, with the reason `older`, `unclear` (a day that can be the same one or the next), `future`, `no_date`, `impossible` or `has_records`. Heights and weights keep all their decimals; two is the limit for typing only. It is for an importer. Never offer a date in a public route.
 - The FHIR form is in `packages/fhir/README.md`.
 
+## Connected health systems
+
+`src/connect`: the person signs in at a hospital or laboratory (SMART on FHIR), and we read their records there. What to ask each company for is in `docs/connecting-health-systems.md`. Without `CONNECT_SYSTEMS` nothing is offered.
+
+- Allergies, medications, conditions, vaccines, visits and laboratory results come in. `import-kinds.ts` has one entry for each kind. A new kind also needs its scope in `DEFAULT_SCOPES`.
+- Each record is saved as `fhir_import_pending` until the person says that it is right. Anything that uses records must ask `isUncheckedSource`, and leave these out or mark them. One that changes there afterwards waits again.
+- Whatever could not be read is counted by kind, and the page says so. Only what we did not ask for is left out without a word: an Observation of another category than `laboratory`.
+- A laboratory result without a value can't be read, unless it was cancelled or taken back. The panel is not read, because only a DiagnosticReport has it.
+- A connection from before a scope was added doesn't have it. That kind is then in `notRead` until the person signs in there again.
+
 ## Doses
 
 `src/medication-day`, with the rules in `medication-day.ts` of `@familia/domain`.
@@ -185,11 +195,13 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - The refill date is what the person entered, or an estimate from how many there were when they counted. In the estimate each dose counts as taken unless it is marked as skipped.
 - Marks are of the daily journal, like check-ins: only the person sees them, and they are not in the doctor packet or in FHIR.
 - Nothing here sends a notification, and nothing checks medications against each other.
+
 ## Care team
 
 - Visits and medications name people and places as text. Nothing in the database links them to `CareTeamMember`: the website shows those that say the same name, apart from spaces and capital letters. So removing someone changes no record.
 - At most one is the primary one, by an index. Saving another one as that takes it from the first, in the same transaction. Adding and changing use `runWithAccount`, so two at once wait for each other.
 - `portalUrl` becomes a link, so only `webAddress` in `@familia/domain` may make it, and the database refuses anything but `http` and `https`.
+
 ## Checkups
 
 - The rules and the schedule are in `packages/checkups`. Nothing about what is due is saved: `GET /checkups` works it out each time from the health answers, the family history, the country and what the person said about each checkup.
@@ -198,6 +210,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `POST /checkups` and `POST /checkups/done` take a `draftId`. Sent again with the same content, they add nothing. With other content the answer is 409 `already_saved`.
 - Sexual health checkups are only in the list after `PATCH /checkups/choices` with `isOn`. Turned off, their dates are kept.
 - The audit trail gets the same entry for every change, `record.updated` with the kind `checkups`. It never says which checkup it was, or that the choice about sexual health changed.
+
 ## Pregnancy
 
 `src/pregnancy` keeps the dates of a pregnancy and one check-in for each day. Only the person can
@@ -227,7 +240,7 @@ A doctor may decide by it. So it must never look as if there were nothing where 
 
 ## Emergency card
 
-- `emergency_cards` has what a person chose (`choice`), and only the IDs of their records. What the card shows is read anew each time, by `app.emergency_card_view` for its person and for a stranger alike. A record that became sensitive stays off until its person adds it again. The time "last updated" is the later of `updatedAt` (the person saved the card) and `contentChangedAt` (triggers set it when a chosen record, or the name, birth date or country on it, changes or goes). It never goes back.
+- `emergency_cards` has what a person chose (`choice`), and only the IDs of their records. What the card shows is read anew each time, by `app.emergency_card_view` for its person and for a stranger alike. A record that became sensitive stays off until its person adds it again. One that is unchecked can't be chosen, and one that was chosen and has changed at the system that it came from is off until its person has checked it. `toCheck` counts both. The time "last updated" is the later of `updatedAt` (the person saved the card) and `contentChangedAt` (triggers set it when a chosen record, or the name, birth date or country on it, changes or goes). It never goes back.
 - `POST /emergency/open` is public and answers everyone alike. The token comes in the body, never in an address, and we keep only its hash. `app.open_emergency_card` is the only way in: it checks the token and the person's agreements, and writes the opening to their activity in the same step. A token that is wrong, off or replaced always gives the same 404.
 - `UserDbService.asNobody` runs a query without a person, so row-level security shows it nothing. It is for that function.
 - `GET /emergency/shown` is not in the activity log. A device that has a copy asks for it with each page, and that would bury everything else. `POST /emergency/device`, which begins it, is in the log.

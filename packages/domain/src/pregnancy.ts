@@ -1,3 +1,4 @@
+import { addDays, daysBetween, isCalendarDay } from "./days.js";
 import { z } from "./zod.js";
 
 // A pregnancy that a person tracks: its dates, the daily check-ins, and the list of what is
@@ -52,7 +53,6 @@ export type PregnancyCheckInInput = Omit<PregnancyCheckIn, "id" | "updatedAt"> &
   ifUpdatedAt: string | null;
 };
 
-const MS_PER_DAY = 86_400_000;
 const DAYS_PER_WEEK = 7;
 
 /** From the first day of the last period to the due date: 40 weeks (ACOG). */
@@ -68,25 +68,6 @@ export function calendarDay(moment: Date): string {
   const year = String(moment.getFullYear()).padStart(4, "0");
   return `${year}-${twoDigits(moment.getMonth() + 1)}-${twoDigits(moment.getDate())}`;
 }
-
-/** Whether there is such a day. "2027-02-29" is none. */
-export function isCalendarDay(text: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  const time = Date.parse(`${text}T00:00:00.000Z`);
-  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(text);
-}
-
-/** In UTC, where every day has 24 hours. */
-const timeOf = (day: string): number => {
-  if (!isCalendarDay(day)) throw new RangeError("not a calendar day");
-  return Date.parse(`${day}T00:00:00.000Z`);
-};
-
-export const addDays = (day: string, days: number): string =>
-  new Date(timeOf(day) + days * MS_PER_DAY).toISOString().slice(0, 10);
-
-export const daysBetween = (from: string, to: string): number =>
-  (timeOf(to) - timeOf(from)) / MS_PER_DAY;
 
 export const dueDateFrom = (basis: PregnancyBasis, date: string): string =>
   basis === "last_period" ? addDays(date, PREGNANCY_DAYS) : addDays(date, 0);

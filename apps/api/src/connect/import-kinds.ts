@@ -1,17 +1,11 @@
 // What is brought in from a connected system, one entry for each kind of record.
-//
-// LABORATORY RESULTS GO HERE. Labcorp, Quest and most hospitals give them as `Observation`
-// resources with the category "laboratory". Once there is a table for lab results, add an
-// entry to IMPORT_KINDS: which resources to ask for (`searches`), the mapper from
-// @familia/fhir, and how to save it. Also add "patient/Observation.read" to DEFAULT_SCOPES in
-// systems.ts, and the page of that kind to the check page of the website. The search needs
-// `category=laboratory` too: see `FhirReader.search`. Nothing else has to change.
 
 import {
   Allergy,
   Condition,
   Encounter,
   Immunization,
+  LabResult,
   looksSensitive,
   Medication,
 } from "@familia/domain";
@@ -22,9 +16,11 @@ import {
   fromFhirEncounter,
   fromFhirHealthAnswer,
   fromFhirImmunization,
+  fromFhirLabResult,
   fromFhirMedication,
   fromFhirPrescription,
   type Imported,
+  isLabObservation,
   isNoKnownAllergy,
 } from "@familia/fhir";
 
@@ -33,11 +29,13 @@ import {
   CONDITION_SELECT,
   ENCOUNTER_SELECT,
   IMMUNIZATION_SELECT,
+  LAB_RESULT_SELECT,
   MEDICATION_SELECT,
   toAllergy,
   toCondition,
   toEncounter,
   toImmunization,
+  toLabResult,
   toMedication,
 } from "../health-records/record-rows";
 import { offsetOf, toStoredDate } from "../health-records/stored-date";
@@ -46,7 +44,14 @@ import type { RecordKind } from "../health-records/record-changes";
 import type { Prisma } from "@prisma/client";
 
 /** What the website calls the kinds, in the order in which people are asked to check them. */
-export const KIND_NAMES = ["allergies", "medications", "conditions", "vaccines", "visits"] as const;
+export const KIND_NAMES = [
+  "allergies",
+  "medications",
+  "conditions",
+  "vaccines",
+  "visits",
+  "results",
+] as const;
 export type KindName = (typeof KIND_NAMES)[number];
 
 /** In the order of KIND_NAMES, so allergies are first. */
@@ -60,6 +65,12 @@ export type Missing = {
   /** There are more of these than we read. */
   cutOff: KindName[];
 };
+
+/** Only these come from another system. The other kinds of record are the person's own. */
+type ImportedKind = Extract<
+  RecordKind,
+  "allergy" | "medication" | "condition" | "immunization" | "encounter" | "labResult"
+>;
 
 type Row = Record<string, unknown> & { id: string };
 type Args = {
@@ -83,9 +94,13 @@ type Mapped = Imported<object>;
 
 export type ImportKind = {
   /** In the database and the activity log. */
-  kind: RecordKind;
+  kind: ImportedKind;
   /** The types to ask for. The second is asked for only if the first gives nothing. */
   searches: readonly [Fhir.FhirResource["resourceType"], ...Fhir.FhirResource["resourceType"][]];
+  /** What to ask for besides the patient, if one type has more than what we read. */
+  filter?: Record<string, string>;
+  /** Of that type and yet something else, if the system ignores the filter. It is left out. */
+  isOther?: (resource: Fhir.FhirResource) => boolean;
   read: (resource: Fhir.FhirResource, medication?: Fhir.Medication) => Mapped;
   /** The columns to save. Throws for a value that a record can't have. */
   toColumns: (mapped: Mapped) => Record<string, unknown> & { sensitivity: string };
@@ -115,6 +130,7 @@ const MedicationFields = Medication.omit(SET_HERE);
 const AllergyFields = Allergy.omit(SET_HERE);
 const VaccineFields = Immunization.omit(SET_HERE);
 const VisitFields = Encounter.omit(SET_HERE);
+const LabResultFields = LabResult.omit(SET_HERE);
 
 /** Kept from others' eyes if its words suggest it. The person can switch it off. */
 const tier = (given: string, texts: (string | null | undefined)[]) =>
@@ -223,13 +239,45 @@ export const IMPORT_KINDS: Record<KindName, ImportKind> = {
     select: ENCOUNTER_SELECT,
     toRecord: toEncounter,
   },
+  results: {
+    kind: "labResult",
+    searches: ["Observation"],
+    filter: { category: "laboratory" },
+    isOther: (resource) => {
+      const { category = [] } = resource as Fhir.Observation;
+      const codes = category.flatMap(({ coding = [] }) => coding.map(({ code }) => code));
+      return codes.length > 0 && !codes.includes("laboratory");
+    },
+    read: (resource) => {
+      // It doesn't say what it is, so the person is told that something could not be read.
+      if (!isLabObservation(resource as Fhir.Observation)) throw new Error("no category");
+      return fromFhirLabResult(resource as Fhir.Observation);
+    },
+    toColumns: (mapped) => {
+      const { takenOn, ...fields } = LabResultFields.parse(mapped);
+      const { date, precision } = toStoredDate(takenOn);
+      const { name, value, status, performedBy, panel, notes } = fields;
+      // Nobody could check it. Only one that the lab has taken back or never did says enough.
+      if (!value?.trim() && !["cancelled", "entered_in_error"].includes(status)) {
+        throw new Error("no value");
+      }
+      return {
+        ...fields,
+        ...{ takenOn: date, takenOnPrecision: precision },
+        sensitivity: tier(fields.sensitivity, [name, value, performedBy, panel, notes]),
+      };
+    },
+    nameOf: (row) => String(row.name),
+    select: LAB_RESULT_SELECT,
+    toRecord: toLabResult,
+  },
 };
 
 // eslint-disable-next-line security/detect-object-injection -- one of the names above
 export const importKind = (name: KindName): ImportKind => IMPORT_KINDS[name];
 
-/** The table of a kind. The types of the five differ too much for one function. */
-export const tableOf = (tx: Pick<Prisma.TransactionClient, RecordKind>, name: KindName) =>
+/** The table of a kind. Their types differ too much for one function. */
+export const tableOf = (tx: Pick<Prisma.TransactionClient, ImportedKind>, name: KindName) =>
   Reflect.get(tx, importKind(name).kind) as unknown as RecordTable;
 
 type NoAllergies = "said" | "withdrawn" | "unsure";

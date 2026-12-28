@@ -17,7 +17,7 @@ import { ConditionsService } from "../src/health-records/conditions.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/db";
-import { startFakeHealthSystem, SYSTEM_ID } from "./support/fake-health-system";
+import { sampleLabResults, startFakeHealthSystem, SYSTEM_ID } from "./support/fake-health-system";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
 import { appCode, FROM_PAGE, sessionCookie, signUpWith } from "./support/sign-in";
 
@@ -705,8 +705,11 @@ it("keeps the period calendar out of logs, audit entries, addresses and refusals
   }
   // The trail is permanent, so it does not even say that this person has a period calendar.
   expect(JSON.stringify(audit).toLowerCase()).not.toMatch(/cycle(?!@)|period/);
+});
+
 it("keeps the tokens, names and records of another health system out of logs and audit entries", async () => {
   const lab = await startFakeHealthSystem();
+  lab.records.push(...sampleLabResults());
   lab.tokenAnswer = { refresh_token: true };
   const user = await createUser(db, "zebra-patient@example.com");
   let state = "";

@@ -7,7 +7,7 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 import { WEB } from "../playwright.config";
 
 import { tap } from "./check-in";
-import { SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
+import { inGroups, SIGNED_IN, SIGNED_IN_FAMILY } from "./pages";
 import { connect, control, settled, signIn, signUp, signUpOnPages, test } from "./people";
 
 const NOBODY = {
@@ -151,18 +151,23 @@ test("no kind of request reaches the other person's record", async ({ page, cont
   await other.close();
 });
 
-test("every open page is empty as soon as someone signs out", async ({ page, context }) => {
-  test.setTimeout(90_000);
-  await signUp(page, "ada-tabs@example.com", "Zebra");
-  const tabs = [];
-  for (const path of [...SIGNED_IN, ...SIGNED_IN_FAMILY].filter((p) => p !== "/home")) {
-    const tab = await openSecondTab(context, path);
-    await expect(tab.getByRole("heading", { level: 1 })).toBeVisible();
-    tabs.push(tab);
-  }
-  await page.getByRole("button", { name: "Sign out" }).click();
-  for (const tab of tabs) await expect(tab).toHaveURL(/\/signin\?next=.*reason=signed-out/);
-});
+const OPEN = [...SIGNED_IN, ...SIGNED_IN_FAMILY].filter((path) => path !== "/home");
+for (const [i, group] of inGroups(OPEN).entries()) {
+  test(`every open page is empty as soon as someone signs out: ${group[0]} to ${group.at(-1)}`, async ({
+    page,
+    context,
+  }) => {
+    await signUp(page, `ada-tabs-${i}@example.com`, "Zebra");
+    const tabs = [];
+    for (const path of group) {
+      const tab = await openSecondTab(context, path);
+      await expect(tab.getByRole("heading", { level: 1 })).toBeVisible();
+      tabs.push(tab);
+    }
+    await page.getByRole("button", { name: "Sign out" }).click();
+    for (const tab of tabs) await expect(tab).toHaveURL(/\/signin\?next=.*reason=signed-out/);
+  });
+}
 
 test("a tab that is looked at again checks who is signed in", async ({ page, context }) => {
   await makeDeaf(page);

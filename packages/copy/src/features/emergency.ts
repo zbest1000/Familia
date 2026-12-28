@@ -21,6 +21,13 @@ export const emergency = {
   "emergency.hidden":
     "Something on your card was marked as sensitive later, so the card doesn't show it now. You can add it again.",
 
+  "emergency.toCheck.one":
+    "1 record from another health system can't be on your card until you have checked it.",
+  "emergency.toCheck.many":
+    "{count} records from another health system can't be on your card until you have checked them.",
+  "emergency.toCheck.chosen":
+    "Something on your card has changed at the health system that it came from. The card doesn't show it until you have checked it.",
+
   // The card itself, as everyone sees it
   "emergency.card.title": "Emergency card",
   "emergency.card.noName": "No name on this card",

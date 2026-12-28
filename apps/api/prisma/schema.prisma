@@ -1090,6 +1090,7 @@ model DoseMark {
   @@unique([userId, draftId])
   @@index([userId, at])
 }
+
 // ─── Care team ─────────────────────────────────────────────────────────────
 
 /// A person or a place that cares for them. Visits and medicines say a name as text, and are
@@ -1163,6 +1164,7 @@ model InsurancePlan {
   @@index([frontPhotoId])
   @@index([backPhotoId])
 }
+
 // ─── Lab results ───────────────────────────────────────────────────────────
 
 /// One result of a laboratory test, as the report says it. See @familia/domain.
@@ -1203,6 +1205,8 @@ model LabResult {
   fhirOriginal      Json?
   originalValues    Json?
   changedByUserAt   DateTime?
+  /// As in Allergy.
+  hasImportDoubts   Boolean?
   draftId           String?   @db.Uuid
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

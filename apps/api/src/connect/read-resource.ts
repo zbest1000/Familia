@@ -27,7 +27,7 @@ export type ReadItem = {
 
 export type Reading =
   | { outcome: "read"; item: ReadItem }
-  | { outcome: "other_person" | "unreadable" | "no_allergies" | "withdrawn" };
+  | { outcome: "other_person" | "unreadable" | "no_allergies" | "withdrawn" | "other_kind" };
 
 /**
  * Whose it is comes first: nothing of another patient may be read any further. One that does
@@ -48,6 +48,8 @@ export function readResource(
     if (subject !== null && idInReference(from, "Patient", subject) !== from.patientId) {
       return { outcome: "other_person" };
     }
+    const spec = importKind(name);
+    if (spec.isOther?.(resource)) return { outcome: "other_kind" };
     const id: unknown = resource.id;
     if (typeof id !== "string" || !/^[A-Za-z0-9.-]{1,64}$/.test(id)) {
       return { outcome: "unreadable" };
@@ -58,7 +60,6 @@ export function readResource(
     }
     // If it is unsure, a name in it counts as an allergy. Without one it can't be read.
     if (none === "said" && subject !== null) return { outcome: "no_allergies" };
-    const spec = importKind(name);
     const mapped = spec.read(resource, medication);
     const columns = spec.toColumns(mapped);
     if (!spec.nameOf(columns).trim()) return { outcome: "unreadable" };
@@ -264,7 +265,10 @@ function characterOf(name: string): string | null {
 function inWords(field: string): string {
   if (["code", "vaccineCode"].includes(field)) return t("en", "connect.originalName");
   const words = field
-    .replace(/([a-z])(DateTime|Boolean|CodeableConcept|Reference|Period|String|Code)$/, "$1")
+    .replace(
+      /([a-z])(DateTime|Boolean|CodeableConcept|Reference|Period|String|Code|Quantity|Integer|Ratio)$/,
+      "$1",
+    )
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -286,7 +290,8 @@ function textsIn(value: unknown): string[] {
       item.forEach((one) => collect(one, key));
     } else if (typeof item === "object" && item !== null) {
       const { value: amount, unit, code, display, text } = item as Record<string, unknown>;
-      if (typeof amount === "number" && ("unit" in item || "code" in item)) {
+      const isQuantity = ["unit", "code", "comparator"].some((key) => key in item);
+      if (typeof amount === "number" && isQuantity) {
         const { comparator } = item as { comparator?: unknown };
         found.add([comparator, amount, unit ?? code].filter(Boolean).join(" "));
         return;

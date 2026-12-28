@@ -35,16 +35,18 @@ const FORMS: Form[] = [
   { kind: "visits", href: "/records/visits/new", name: "add.visit", about: "add.visit.about" },
   { kind: "results", href: "/records/results/new", name: "add.result", about: "add.result.about" },
   {
+    kind: "measurements",
+    href: "/records/measurements/new",
+    name: "measurements.add.short",
+    about: "measurements.add.about",
+  },
+  {
     kind: "documents",
     href: "/records/documents",
     name: "add.document",
     about: "add.document.about",
   },
   {
-    kind: "measurements",
-    href: "/records/measurements/new",
-    name: "measurements.add.short",
-    about: "measurements.add.about",
     kind: "insurance",
     href: "/records/insurance/new",
     name: "insurance.add.short",

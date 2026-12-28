@@ -15,7 +15,7 @@ import { useDates } from "@/lib/dates";
 import { LoadFailed } from "@/lib/load-failed";
 import { KindHead } from "@/lib/record-looks";
 import { CALLS } from "@/lib/records/calls";
-import { editPage, label, type RecordKind } from "@/lib/records/kinds";
+import { editPage, label } from "@/lib/records/kinds";
 import { marksOf } from "@/lib/records/marks";
 import { nameOf, rowsOf } from "@/lib/records/show";
 import { useRefocus } from "@/lib/refocus";
@@ -24,12 +24,12 @@ import { useSaving } from "@/lib/saving";
 import { Settled } from "@/lib/settled";
 import { whyNotSaved } from "@/lib/why-failed";
 
-import type { OpenedToCheck } from "@familia/sdk";
+import type { ConnectKind, OpenedToCheck } from "@familia/sdk";
 
 type Loaded = { is: "loading" | "failed" | "gone" } | { is: "here"; opened: OpenedToCheck };
 
 /** What we understood beside what the other system sent, and whether it is right. */
-export function CheckOne({ kind, id }: { kind: RecordKind; id: string }) {
+export function CheckOne({ kind, id }: { kind: ConnectKind; id: string }) {
   const [loaded, setLoaded] = useState<Loaded>({ is: "loading" });
 
   const load = useCallback(async () => {
@@ -211,7 +211,7 @@ function Answer({ opened, reload }: { opened: OpenedToCheck; reload: () => Promi
             no={t("en", "record.removeNo")}
             failed={t("en", "record.removeFailed")}
             onYes={async () => {
-              // eslint-disable-next-line security/detect-object-injection -- one of five names
+              // eslint-disable-next-line security/detect-object-injection -- one of six names
               await CALLS[kind].remove(record.id).catch((err: unknown) => {
                 if (!isNotFound(err)) throw err;
               });

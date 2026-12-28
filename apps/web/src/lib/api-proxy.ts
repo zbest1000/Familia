@@ -67,27 +67,27 @@ const ALLOWED = [
   "auth/signup/start",
   "auth/totp", // with auth/totp/undo, which works signed out
   "checkups",
-  "emergency", // with emergency/open, for whoever scans the code of a card
   "connections",
+  "cycle",
+  "emergency", // with emergency/open, for whoever scans the code of a card
   "exports",
   "family-history",
   "health-profile",
   "health/allergies",
+  "health/care-team",
   "health/check-ins",
   "health/conditions",
   "health/immunizations",
-  "health/measurements",
   "health/insurance-plans",
   "health/lab-results",
+  "health/measurements",
   "health/medications",
   "health/visits",
+  "medication-day",
   "users",
   "vault",
   "wearables",
   "web/auth",
-  "cycle",
-  "medication-day",
-  "health/care-team",
   "weeks",
 ];
 

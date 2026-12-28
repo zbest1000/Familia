@@ -5,7 +5,9 @@
 import { type CopyKey, t } from "@familia/copy";
 
 import { api } from "@/lib/api";
+import { onePage as checkInPage, scoresInWords, symptomInWords } from "@/lib/check-ins/answers";
 import { documentPage, kindOf } from "@/lib/documents";
+import { dayInWords, editPage as measurementPage, valueInWords } from "@/lib/measurements/words";
 import { CALLS } from "@/lib/records/calls";
 import { dateInWords, knownOf, visitInWords } from "@/lib/records/dates";
 import { RECORD_FIELDS } from "@/lib/records/fields";
@@ -21,7 +23,7 @@ import { marksOf } from "@/lib/records/marks";
 import { nameOf, rowsOf, summaryOf } from "@/lib/records/show";
 import { momentHere, source, type TimelineKind, type When } from "@/lib/timeline/source";
 
-import type { PartialDate } from "@familia/domain";
+import type { CheckIn, PartialDate } from "@familia/domain";
 
 /** The dates of each kind that are on the timeline, in the order in which they come. */
 const DATES: Record<Exclude<RecordKind, "visits">, [field: string, words: CopyKey | null][]> = {
@@ -35,6 +37,7 @@ const DATES: Record<Exclude<RecordKind, "visits">, [field: string, words: CopyKe
   ],
   allergies: [["firstObserved", "timeline.firstNoticed"]],
   vaccines: [["administeredAt", null]],
+  results: [["takenOn", null]],
 };
 
 /** A visit is on the timeline once, also a long one. */
@@ -50,7 +53,7 @@ function whenOfVisit(record: SavedRecord, locale: string): When[] {
 
 function whenOf(kind: RecordKind, record: SavedRecord, locale: string): When[] {
   if (kind === "visits") return whenOfVisit(record, locale);
-  // eslint-disable-next-line security/detect-object-injection -- one of four names
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
   return DATES[kind].flatMap(([field, words]) => {
     const known = valueOf(record, field) as PartialDate | undefined;
     if (!known) return [];
@@ -90,12 +93,63 @@ const records = (kind: RecordKind): TimelineKind =>
     },
   });
 
+/** Nobody can mark one of these as sensitive: their own list shows what they say, too. */
+const neverSensitive = <T extends object>(one: T) => ({ ...one, sensitivity: "standard" });
+
+/** As many as the API gives at once. */
+const AT_ONCE = 200;
+
+async function allCheckIns(): Promise<CheckIn[]> {
+  const all = new Map<string, CheckIn>();
+  for (;;) {
+    const [before, last] = [all.size, [...all.values()].at(-1)];
+    // With the last one again, because another can be of the same moment.
+    const found = await api.listCheckIns(AT_ONCE, last && { until: last.scoredAt });
+    for (const one of found) all.set(one.id, one);
+    if (found.length < AT_ONCE || all.size === before) return [...all.values()];
+  }
+}
+
 export const TIMELINE: TimelineKind[] = [
   records("conditions"),
   records("medications"),
   records("allergies"),
   records("vaccines"),
   records("visits"),
+  records("results"),
+  source({
+    kind: "measurements",
+    title: "measurements.title",
+    one: "measurements.add.short",
+    sensitive: "measurements.add.short",
+    list: async () => (await api.listMeasurements()).map(neverSensitive),
+    hrefOf: measurementPage,
+    show: ({ reading, measuredOn, notes }, { locale }) => ({
+      name: valueInWords(reading),
+      when: [{ at: measuredOn, words: dayInWords(locale, measuredOn) }],
+      more: [t("en", `measurements.kind.${reading.kind}`)],
+      marks: [],
+      details: notes ? [{ label: t("en", "journal.note"), text: notes }] : [],
+    }),
+  }),
+  source({
+    kind: "checkIns",
+    title: "journal.title",
+    one: "journal.one",
+    sensitive: "journal.one",
+    list: async () => (await allCheckIns()).map(neverSensitive),
+    hrefOf: checkInPage,
+    show: (checkIn, { day }) => ({
+      // One with neither has a note.
+      name:
+        [...scoresInWords(checkIn), ...checkIn.symptoms.map(symptomInWords)].join(" · ") ||
+        t("en", "journal.hasNote"),
+      when: [{ at: momentHere(checkIn.scoredAt), words: day(checkIn.scoredAt) }],
+      more: [],
+      marks: [],
+      details: checkIn.freeText ? [{ label: t("en", "journal.note"), text: checkIn.freeText }] : [],
+    }),
+  }),
   source({
     kind: "documents",
     title: "nav.documents",

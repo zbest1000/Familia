@@ -9,6 +9,7 @@ import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
 import {
   type FakeHealthSystem,
+  sampleLabResults,
   sampleRecords,
   startFakeHealthSystem,
   SYSTEM_ID,
@@ -251,7 +252,7 @@ describe("bringing in", () => {
     }
     // Only what belongs to this patient was asked for.
     const searches = lab.requests.filter((one) => one.includes("?patient="));
-    expect(searches).toHaveLength(5);
+    expect(searches).toHaveLength(6);
     for (const one of searches) expect(one).toContain("?patient=pat-1&");
   });
 
@@ -542,6 +543,111 @@ describe("bringing in", () => {
   });
 });
 
+describe("laboratory results", () => {
+  /** They came at the same moment, so the list has them in any order. */
+  const waiting = async () => {
+    const items = await toCheck();
+    const named = (name: string) =>
+      items.find(({ record }) => Reflect.get(record, "name") === name);
+    return [named("Zebra potassium"), named("Zebra protein")];
+  };
+  const RESULTS = { ...NOTHING, unreadable: [{ kind: "results", count: 1 }] };
+  beforeEach(() => {
+    lab.records = sampleLabResults();
+  });
+
+  it("come in as the lab wrote them, and those that can't be read are counted", async () => {
+    const id = await connect();
+    const { body } = await bringIn(id).expect(200);
+    // The one without a value is not read. The weight is no lab result, so nobody misses it.
+    expect(body).toEqual({ ...RESULTS, added: 2 });
+    expect((await list()).connections[0]?.missing).toEqual({
+      ...{ unreadable: RESULTS.unreadable, notRead: [], cutOff: [] },
+    });
+    const asked = lab.requests.find((one) => one.includes("/fhir/Observation"));
+    expect(asked).toContain("?patient=pat-1&category=laboratory&");
+
+    const items = await waiting();
+    const pending = { source: "fhir_import_pending", takenOn: expect.anything() as unknown };
+    expect(items).toEqual([
+      expect.objectContaining({
+        ...{ kind: "results", system: SYSTEM_NAME, hasDoubts: false },
+        record: expect.objectContaining({
+          ...{ ...pending, name: "Zebra potassium", value: "4.2", unit: "mmol/L" },
+          ...{ code: "2823-3", unitCode: "mmol/L", referenceRange: "3.5 to 5.1 mmol/L" },
+          ...{ performedBy: "Zebra laboratory", status: "final" },
+          takenOn: { value: "2024-05-06", precision: "day" },
+        }),
+      }),
+      expect.objectContaining({
+        kind: "results",
+        record: expect.objectContaining({ ...pending, name: "Zebra protein", value: "<5" }),
+      }),
+    ]);
+    expect((await list()).toCheck).toBe(2);
+    expect((await bringIn(id).expect(200)).body).toEqual({ ...RESULTS, unchanged: 2 });
+  });
+
+  it("wait for the person's yes, and what changes there waits again", async () => {
+    const id = await connect();
+    await bringIn(id).expect(200);
+    const [first, second] = await waiting();
+    const path = `/connections/to-check/results/${first?.record.id}`;
+    const opened = (await call("get", path).expect(200)).body as { lines: object[]; next: object };
+    expect(opened.next).toEqual({ kind: "results", id: second?.record.id });
+    expect(opened.lines).toContainEqual({
+      label: "Value",
+      texts: ["4.2 mmol/L"],
+      isDoubtful: false,
+    });
+    await call("post", path, { body: { ifUpdatedAt: first?.record.updatedAt } }).expect(200);
+    const record = `/health/lab-results/${first?.record.id}`;
+    expect((await call("get", record).expect(200)).body).toMatchObject({ source: "fhir_import" });
+    const entries = await owner.auditEntry.findMany({ where: { subjectId: first?.record.id } });
+    expect(entries.map((one) => [one.eventType, one.metadata])).toContainEqual([
+      "record.updated",
+      expect.objectContaining({ kind: "labResult" }),
+    ]);
+    expect(JSON.stringify(entries)).not.toContain("Zebra");
+
+    changeThere("ob-1", { status: "corrected", valueQuantity: { value: 4.8, unit: "mmol/L" } });
+    expect((await bringIn(id).expect(200)).body).toMatchObject({ changed: 1, unchanged: 1 });
+    expect((await call("get", record).expect(200)).body).toMatchObject({
+      ...{ source: "fhir_import_pending", status: "corrected", value: "4.8" },
+    });
+  });
+
+  it("don't come back once removed, and one that the lab takes back can't be confirmed", async () => {
+    const id = await connect();
+    await bringIn(id).expect(200);
+    const [first, second] = await waiting();
+    await call("delete", `/health/lab-results/${first?.record.id}?permanent=true`).expect(200);
+    // Many labs then send no value either.
+    changeThere("ob-2", { status: "entered-in-error", valueQuantity: undefined });
+    const { body } = await bringIn(id).expect(200);
+    expect(body).toMatchObject({ added: 0, changed: 1, removedBefore: 1 });
+    const [left] = await toCheck();
+    expect(left?.record.id).toBe(second?.record.id);
+    const confirm = { body: { ifUpdatedAt: left?.record.updatedAt } };
+    const res = await call("post", `/connections/to-check/results/${left?.record.id}`, confirm);
+    expect(errorOf(res)).toEqual([409, "withdrawn"]);
+  });
+
+  it("of someone else are left out", async () => {
+    changeThere("ob-1", { subject: { reference: "Patient/pat-9" } });
+    const { body } = await bringIn(await connect()).expect(200);
+    const otherPerson = [{ kind: "results", count: 1 }];
+    expect(body).toEqual({ ...RESULTS, added: 1, otherPerson });
+  });
+
+  it("are named as not read if the permission is without them", async () => {
+    lab.records = sampleRecords();
+    lab.failing.set("/fhir/Observation", 403);
+    const { body } = await bringIn(await connect()).expect(200);
+    expect(body).toEqual({ ...NOTHING, added: 5, notRead: ["results"] });
+  });
+});
+
 describe("checking", () => {
   it("goes through them in the order of the list, the doubtful ones first", async () => {
     changeThere("en-1", { implicitRules: "https://example.org/rules" });
@@ -616,10 +722,13 @@ describe("checking", () => {
     expect(text).not.toContain("Zebramycin");
   });
 
-  it("gives another signed-in person nothing", async () => {
+  it.each(["allergies", "results"])("gives another signed-in person nothing: %s", async (kind) => {
+    lab.records.push(...sampleLabResults());
     const id = await connect();
     await bringIn(id).expect(200);
-    const [item] = await toCheck();
+    const mine = await toCheck();
+    const item = mine.find((one) => one.kind === kind);
+    expect(item).toBeDefined();
     const other = await createUser(db, `connect-stranger-${people}@example.com`);
     expect(await list(other)).toMatchObject({ connections: [], toCheck: 0 });
     expect(await toCheck(other)).toEqual([]);
@@ -628,13 +737,16 @@ describe("checking", () => {
     const tries = [
       () => call("get", path, { as: other }),
       () => call("post", path, { as: other, body }),
+      ...(kind === "results"
+        ? [() => call("get", `/health/lab-results/${item?.record.id}`, { as: other })]
+        : []),
       () => call("post", `/connections/${id}/person`, { as: other }),
       () => call("post", `/connections/${id}/import`, { as: other }),
       () => call("delete", `/connections/${id}`, { as: other }),
     ];
     for (const one of tries) expect((await one()).status).toBe(404);
     expect((await list()).connections).toHaveLength(1);
-    expect((await toCheck())[0]?.record.id).toBe(item?.record.id);
+    expect(await toCheck()).toEqual(mine);
   });
 });
 

@@ -8,7 +8,12 @@ import { doubtsOf, isSameOriginal, readResource } from "../src/connect/read-reso
 import { authorizeUrl, idInReference, newPkce } from "../src/connect/smart-client";
 import { DEFAULT_SCOPES, readSystems } from "../src/connect/systems";
 
-import { connectEnv, PATIENT_ID, sampleRecords } from "./support/fake-health-system";
+import {
+  connectEnv,
+  PATIENT_ID,
+  sampleLabResults,
+  sampleRecords,
+} from "./support/fake-health-system";
 
 import type { Fhir } from "@familia/fhir";
 
@@ -260,6 +265,58 @@ describe("a resource from another system", () => {
     expect(isSameOriginal(before, condition())).toBe(true);
     expect(isSameOriginal(before, condition({ code: { text: "Other" } }))).toBe(false);
     expect(isSameOriginal(null, condition())).toBe(false);
+  });
+});
+
+describe("an observation", () => {
+  const observation = (changes: object = {}) =>
+    ({ ...sampleLabResults()[0], ...changes }) as Fhir.Observation;
+  const reading = (changes: object) => readResource("results", observation(changes), from);
+  const CANCELLED = { status: "cancelled", valueQuantity: undefined };
+  const coded = (code: string, system?: string) => [{ coding: [{ code, system }] }];
+
+  it("is asked for with a permission of its own", () => {
+    expect(DEFAULT_SCOPES.split(" ")).toContain("patient/Observation.read");
+  });
+
+  it.each([
+    ["is left out if it is of another category", { category: coded("vital-signs") }, "other_kind"],
+    ["can't be read without a category", { category: undefined }, "unreadable"],
+    [
+      "can't be read if the category is from an unknown list",
+      { category: coded("laboratory", "https://lab.example.org/kinds") },
+      "unreadable",
+    ],
+    ["can't be read without a value", { valueQuantity: undefined }, "unreadable"],
+    ["can't be read with an empty value", { valueQuantity: {} }, "unreadable"],
+    ["can't be read without a name", { code: undefined }, "unreadable"],
+    ["is read without a value if it was cancelled", CANCELLED, "read"],
+    [
+      "is someone else's first",
+      { subject: { reference: "Patient/x" }, category: 1 },
+      "other_person",
+    ],
+  ])("%s", (_, changes, outcome) => {
+    expect(reading(changes).outcome).toBe(outcome);
+  });
+
+  it("is private if its words suggest it", () => {
+    const one = reading({ code: { text: "HIV antibodies" } });
+    expect(one.outcome === "read" && one.item.columns.sensitivity).toBe("sensitive");
+  });
+
+  it("asks the person to look if it has parts that we have no place for", () => {
+    const component = [{ code: { text: "Part" }, valueString: "Zebra" }];
+    expect(doubtsOf("results", observation()).hasDoubts).toBe(false);
+    expect(doubtsOf("results", observation({ component })).hasDoubts).toBe(true);
+  });
+
+  it("shows the sign of a value also without a unit", () => {
+    const { lines } = doubtsOf(
+      "results",
+      observation({ valueQuantity: { value: 5, comparator: "<" } }),
+    );
+    expect(lines).toContainEqual({ label: "Value", texts: ["< 5"], isDoubtful: false });
   });
 });
 

@@ -11,7 +11,7 @@ export const pregnancy = {
   "pregnancy.title": "Week by week",
   "pregnancy.link.about": "Follow a pregnancy, if you want to",
   "pregnancy.private":
-    "Only you can see this page. It isn't shown to your family, it isn't in the PDF for your doctor, and it isn't on Home unless you turn that on.",
+    "Only you can see this page. It isn't in the PDF for your doctor, and it isn't on Home unless you turn that on.",
   "pregnancy.loadFailed": "We couldn't load this page.",
 
   "pregnancy.start.title": "Follow a pregnancy",
@@ -194,7 +194,7 @@ export const pregnancy = {
   "pregnancy.offered.flu.source": "CDC, Vaccines During Pregnancy",
   "pregnancy.offered.firstVisit": "First visit",
   "pregnancy.offered.firstVisit.about":
-    "Best before week 10. You talk about your health, your medicines and your family's health.",
+    "Best before week 10. You talk about your health, your medicines and the health of your relatives.",
   "pregnancy.offered.firstVisit.source": "ACOG, Prenatal Care",
   "pregnancy.offered.bloodTests": "Blood tests",
   "pregnancy.offered.bloodTests.about":

@@ -1,3 +1,4 @@
+import { phoneLink } from "./care-team.js";
 import { Iso8601, isPartialDateValue, RecordSource, Uuid } from "./common.js";
 import { z } from "./zod.js";
 
@@ -104,15 +105,8 @@ export const endsBeforeStart = ({ startsOn, endsOn }: PlanDates): boolean =>
   !!startsOn && !!endsOn && endsOn < startsOn;
 
 /**
- * The number that a phone can dial, from what is printed on a card. Null if it isn't one plain
- * number, such as "1-800-HEALTH" or two numbers, also with a slash. An extension at the end is
- * left out, and so is the "(0)" after a country code, which is only for calls inside the country.
+ * The number that a phone can dial, from what is printed on a card. Null if it isn't clear which
+ * one that is, as for `phoneLink`. An extension at the end is left out, here also one after "#".
  */
-export function dialable(phone: string): string | null {
-  const printed = phone.trim().replace(/[\s,;]*(ext\.?|extension|x|#)\s*\d{1,6}$/i, "");
-  const main = printed.startsWith("+") ? printed.replace(/\(\s*0\s*\)/, "") : printed;
-  if (!/^\+?[\d\s().\-\u2010-\u2015]+$/.test(main)) return null;
-  const digits = main.replace(/\D/g, "");
-  if (digits.length < 3 || digits.length > 15) return null;
-  return `${main.startsWith("+") ? "+" : ""}${digits}`;
-}
+export const dialable = (phone: string): string | null =>
+  phoneLink(phone.trim().replace(/[\s,;]*#\s*\d{1,6}$/, ""))?.slice("tel:".length) ?? null;

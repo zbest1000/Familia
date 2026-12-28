@@ -17,7 +17,7 @@ export const careTeam = {
   "careTeam.name": "Name of the person or place",
   "careTeam.name.needed": "Write a name.",
   "careTeam.role": "What they do",
-  "careTeam.role.hint": "For example: family doctor, dentist, heart doctor or pharmacy.",
+  "careTeam.role.hint": "For example: main doctor, dentist, heart doctor or pharmacy.",
   "careTeam.practice": "Clinic or practice",
   "careTeam.phone": "Phone",
   "careTeam.phone.call": "Call {phone}",

@@ -19,7 +19,7 @@ it("says that a record is to be deleted for good", async () => {
   await client.deleteVisit("e");
   await client.deleteMeasurement("f");
   await client.deleteInsurancePlan("g");
-  await client.deleteLabResult("f");
+  await client.deleteLabResult("h");
   expect(sent).toEqual([
     "DELETE /v1/health/conditions/a?permanent=true",
     "DELETE /v1/health/medications/b?permanent=true",
@@ -28,7 +28,7 @@ it("says that a record is to be deleted for good", async () => {
     "DELETE /v1/health/visits/e?permanent=true",
     "DELETE /v1/health/measurements/f?permanent=true",
     "DELETE /v1/health/insurance-plans/g?permanent=true",
-    "DELETE /v1/health/lab-results/f?permanent=true",
+    "DELETE /v1/health/lab-results/h?permanent=true",
   ]);
 });
 
@@ -50,10 +50,9 @@ it("reads what is saved from a refusal, and only from the right one", async () =
   expect(await refusal(409, { error: "already_saved", id: "a" })).toEqual(["a", null, false]);
   expect(await refusal(409, { error: "changed_since", current })).toEqual([null, current, false]);
   expect(await refusal(409, { error: "cycle_off" })).toEqual([null, null, true]);
-  expect(await refusal(409, { error: "already_saved", id: "a" })).toEqual(["a", null]);
-  expect(await refusal(409, { error: "changed_since", current })).toEqual([null, current]);
   // A check-in that was corrected.
-  expect(await refusal(409, { error: "already_saved", id: "a", current })).toEqual(["a", current]);
+  const corrected = { error: "already_saved", id: "a", current };
+  expect(await refusal(409, corrected)).toEqual(["a", current, false]);
   // The other uses of 409, and an answer that is not from the API.
   expect(await refusal(409, { error: "other_person" })).toEqual([null, null, false]);
   expect(await refusal(409, "Conflict")).toEqual([null, null, false]);

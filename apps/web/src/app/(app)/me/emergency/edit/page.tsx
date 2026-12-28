@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { EditCard } from "@/lib/emergency/edit-card";
+import { ToCheck } from "@/lib/emergency/to-check";
 import { LoadFailed } from "@/lib/load-failed";
 
 import type { EmergencyCard } from "@familia/sdk";
@@ -28,7 +29,10 @@ export default function EditEmergencyPage() {
     <main className="mx-auto max-w-2xl px-4 py-8">
       <Heading level={1}>{t("en", "emergency.edit.title")}</Heading>
       {data ? (
-        <EditCard data={data} />
+        <>
+          <ToCheck {...data.toCheck} />
+          <EditCard data={data} />
+        </>
       ) : failed ? (
         <LoadFailed
           className="mt-6"

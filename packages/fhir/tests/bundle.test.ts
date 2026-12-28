@@ -77,8 +77,7 @@ describe("toBundle", () => {
 
   it("has unique fullUrls, and references that resolve inside the bundle", () => {
     const urls = bundle.entry?.map((e) => e.fullUrl) ?? [];
-    expect(new Set(urls).size).toBe(10);
-    expect(new Set(urls).size).toBe(11);
+    expect(new Set(urls).size).toBe(12);
     for (const entry of bundle.entry ?? []) {
       const contained = (entry.resource as { contained?: Array<{ id: string }> }).contained ?? [];
       const known = [...urls, ...contained.map((r) => `#${r.id}`)];
@@ -140,11 +139,10 @@ describe("the bundles for the HL7 validator", () => {
         isNoKnownAllergy(r) ? fromFhirHealthAnswer(r) : fromFhirAllergy(r),
       // A weight can be either. A height and smoking are only ever answers.
       Observation: (r: Observation) => {
+        if (isLabObservation(r)) return fromFhirLabResult(r);
         const measured = fromFhirMeasurement(r);
         return measured.reading ? measured : fromFhirHealthAnswer(r);
       },
-      Observation: (r: Observation) =>
-        isLabObservation(r) ? fromFhirLabResult(r) : fromFhirHealthAnswer(r),
       DiagnosticReport: fromFhirLabReport,
       QuestionnaireResponse: (r: QuestionnaireResponse) =>
         AnswerKey.safeParse(r.item?.[0]?.linkId).success

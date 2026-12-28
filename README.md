@@ -35,16 +35,15 @@ Family features are on: people in one family can send each other alerts, which a
 - Conditions, allergies, vaccines, visits, the health questions and the summary for a doctor in the phone app.
 - Changing or deleting a document.
 - Seeing, correcting and deleting your check-ins in the phone app.
-- Lab results in the phone app and in the summary for a doctor, and getting them from a lab such as Labcorp or Quest. Nothing connects to a lab: people type each result in. See "Results from a lab" in the [roadmap](docs/superpowers/plans/2026-12-26-personal-health-core-roadmap.md).
-- Changing or deleting a check-in or a document.
-- Seeing your check-ins after you save them.
+- Lab results in the phone app and in the summary for a doctor.
+- A connection to a real hospital or laboratory. The website can connect to one and bring in records, also lab results, but no company has registered this app yet, and it was tested only with a stand-in. See [Connecting hospitals and laboratories](docs/connecting-health-systems.md).
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
 - Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.
 - Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.
-- A family tree.
 - Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.
-- Importing from hospitals, Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton. `packages/fhir` converts records to and from FHIR and has no screen.
-- Summaries, insights and reminders.
+- Importing from Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton.
+- Reminders that are sent, such as for a dose, a refill or a checkup. The website only shows what is due when someone opens it.
+- Insights. The website counts and draws what someone entered, and never says what it means.
 - Languages other than English.
 
 ## Repo layout

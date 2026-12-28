@@ -124,13 +124,18 @@ export class FhirReader {
     return resource as unknown as Fhir.Patient;
   }
 
-  /** All that the system lists of one type. `cutOff`: there is more than we read. */
+  /**
+   * All that the system lists of one type. `filter`: other parameters of the search, which a
+   * system may ignore. `cutOff`: there is more than we read.
+   */
   async search(
     type: string,
     patientId: string,
+    filter: Record<string, string> = {},
   ): Promise<{ resources: Fhir.FhirResource[]; cutOff: boolean }> {
     const first = new URL(`${this.system.fhirUrl}/${type}`);
     first.searchParams.set("patient", patientId);
+    for (const [key, value] of Object.entries(filter)) first.searchParams.set(key, value);
     first.searchParams.set("_count", "100");
     const resources: Fhir.FhirResource[] = [];
     let next: URL | null = first;

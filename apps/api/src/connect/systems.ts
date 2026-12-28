@@ -28,7 +28,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const DEFAULT_SCOPES = [
   "launch/patient",
   ...["Patient", "AllergyIntolerance", "Condition", "Medication", "MedicationRequest"],
-  ...["MedicationStatement", "Immunization", "Encounter"],
+  ...["MedicationStatement", "Immunization", "Encounter", "Observation"],
 ]
   .map((name) => (name.includes("/") ? name : `patient/${name}.read`))
   .join(" ");

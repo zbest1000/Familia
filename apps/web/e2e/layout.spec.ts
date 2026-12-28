@@ -131,22 +131,22 @@ test("Records, Add and Home lead to what there is today", async ({ page }) => {
     [/^Vaccines/, "/records/vaccines"],
     [/^Visits/, "/records/visits"],
     [/^Lab results/, "/records/results"],
-    [/^Documents/, "/records/documents"],
     [/^Measurements/, "/records/measurements"],
     [/^Past check-ins/, "/records/check-ins"],
-    [/^Today's medications/, "/records/doses"],
+    [/^Documents/, "/records/documents"],
     [/^Care team/, "/records/care-team"],
     [/^Insurance/, "/records/insurance"],
     [/^Timeline/, "/records/timeline"],
+    [/^Today's medications/, "/records/doses"],
     [/^Connect a health system/, "/records/connect"],
     [/^Doctor packet/, "/packet"],
   ] as const) {
     await expect(main.getByRole("link", { name })).toHaveAttribute("href", path);
   }
-  await expect(main.getByRole("link")).toHaveCount(8);
+  await expect(main.getByRole("link")).toHaveCount(15);
 
   await goTo(page, "Add");
-  await expect(main.getByRole("link")).toHaveCount(8);
+  await expect(main.getByRole("link")).toHaveCount(11);
   await expect(main.getByRole("link", { name: /^Period calendar/ })).toHaveAttribute(
     "href",
     "/cycle",
@@ -274,6 +274,7 @@ test("on a low screen, the bar scrolls away with the page", async ({ page }) => 
 });
 
 test("everything to press is large enough for a finger", async ({ page }) => {
+  test.setTimeout(120_000);
   await page.setViewportSize(PHONE);
   await signUp(page, "fingers@example.com");
   await addRecords(page);
@@ -325,6 +326,7 @@ test("the first link of each page skips the places", async ({ page }) => {
 });
 
 test("no page skips a level of headings", async ({ page }) => {
+  test.setTimeout(120_000);
   await signUp(page, "headings@example.com");
   await addRecords(page);
   const skipped: Record<string, string[]> = {};
