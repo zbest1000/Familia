@@ -74,7 +74,7 @@ const later = () => vi.setSystemTime(Date.now() + 1000);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   api.getMedicationDay.mockResolvedValue(today());
-  api.markDose.mockResolvedValue({});
+  api.markDose.mockResolvedValue({ id: "mark" });
   api.undoDoseMark.mockResolvedValue(undefined);
 });
 afterEach(async () => {
@@ -154,6 +154,85 @@ describe("today's doses", () => {
       ({ type, props }) => String(type) === "Text" && /^We don't know/.test(props.children),
     );
     expect(message?.props.style.color).toBe(colors.text);
+  });
+
+  /** A mark fails, and the page asks again for so long that it doesn't follow by itself any more. */
+  async function failSlowly(answer: () => MedicationDay) {
+    await show(<TodayScreen />);
+    let finish = () => {};
+    api.markDose.mockRejectedValue(new Error("offline"));
+    api.getMedicationDay.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return answer();
+    });
+    moved.y = 700;
+    await press("I took it: Metformin, 08:00");
+    expect(moved.scrolledTo).toEqual([676]);
+    vi.setSystemTime(Date.now() + 5000);
+    return async () => {
+      moved.y = 800;
+      await act(async () => finish());
+      await vi.waitFor(() =>
+        expect(button("I took it: Metformin, 08:00").props.disabled).toBeFalsy(),
+      );
+      expect(words()).toContain("We don't know if this was saved.");
+    };
+  }
+
+  it("don't move the page under their thumb if they touched it since a mark failed", async () => {
+    const finish = await failSlowly(() => {
+      throw new Error("offline");
+    });
+    // A drag begins with a touch, wherever it is on the screen: this is around all that scrolls.
+    const touched = root().find(
+      ({ type, props }) => String(type) === "View" && Boolean(props.onTouchStart),
+    );
+    expect(touched.findAll(({ type }) => String(type) === "ScrollView")).toHaveLength(1);
+    await act(async () => touched.props.onTouchStart());
+    await finish();
+    expect(words()).toContain("This may be out of date.");
+    expect(moved.scrolledTo).toEqual([676]);
+  });
+
+  it("don't move the page a second time if no line came above them", async () => {
+    const finish = await failSlowly(() => today());
+    await finish();
+    expect(words()).not.toContain("This may be out of date.");
+    expect(moved.scrolledTo).toEqual([676]);
+  });
+
+  it("show what was saved, and that it was undone, also if they can't be loaded again", async () => {
+    await show(<TodayScreen />);
+    api.getMedicationDay.mockRejectedValue(new Error("offline"));
+    await press("I took it: Metformin, 08:00");
+    expect(words()).toContain("This may be out of date.");
+    expect(words()).toContain("1 of 1 marked");
+    expect(words()).toContain("500 mg\nTaken\nUndo");
+    expect(words()).not.toContain("I took it");
+    later();
+    await press("Undo: Metformin, 08:00");
+    expect(api.undoDoseMark).toHaveBeenCalledExactlyOnceWith("mark");
+    expect(words()).toContain("0 of 1 marked");
+    expect(words()).toContain("500 mg\nI took it\nI skipped it");
+    later();
+    await press("I skipped it: Metformin, 08:00");
+    expect(words()).toContain("500 mg\nSkipped\nUndo");
+    // The next answer counts again: it was undone on another phone.
+    api.getMedicationDay.mockResolvedValue(today());
+    await comeBack();
+    expect(words()).toContain("500 mg\nI took it\nI skipped it");
+    expect(words()).not.toContain("out of date");
+  });
+
+  it("don't show one as needed any more once it is undone, also without a new answer", async () => {
+    const doses = [dose(), dose({ asNeeded: true, state: "taken", markId: "extra" })];
+    api.getMedicationDay.mockResolvedValue(today({ doses }));
+    await show(<TodayScreen />);
+    expect(words()).toContain("Taken as needed");
+    api.getMedicationDay.mockRejectedValue(new Error("offline"));
+    await press("Undo: Metformin, 08:00");
+    expect(words()).not.toContain("Taken as needed");
+    expect(words()).toContain("I took it\nI skipped it");
   });
 
   it("say it in red if the mark was refused, and don't move the page if it was saved", async () => {
@@ -396,6 +475,29 @@ describe("past doses", () => {
     expect(api.markDose).toHaveBeenCalledWith(
       expect.objectContaining({ dueAt: "2026-05-13T08:00" }),
     );
+  });
+
+  it("show what was saved also if they can't be loaded again, and in a fold", async () => {
+    api.getDoseHistory.mockResolvedValue(history("2026-05-13"));
+    await show(<PastDosesScreen />);
+    api.getDoseHistory.mockRejectedValue(new Error("offline"));
+    await press("I took it: Metformin, 08:00");
+    expect(words()).toContain("This may be out of date.");
+    expect(words()).toContain("1 of 1 marked\n08:00\nMetformin\nTaken\nUndo");
+    // Closed and opened again.
+    const fold = () =>
+      root().find(
+        ({ type, props }) =>
+          String(type) === "Pressable" && /marked$/.test(props.accessibilityLabel),
+      );
+    await act(async () => fold().props.onPress());
+    expect(words()).not.toContain("Undo");
+    await act(async () => fold().props.onPress());
+    expect(words()).toContain("Metformin\nTaken\nUndo");
+    // Its day is over, so it is not open again.
+    later();
+    await press("Undo: Metformin, 08:00");
+    expect(words()).toContain("Metformin\nNot recorded\nI took it\nI skipped it");
   });
 
   it("never name a sensitive one, also not in what a screen reader says", async () => {

@@ -2,10 +2,11 @@ import { t } from "@familia/copy";
 import { useState } from "react";
 
 import { api } from "../../lib/api";
-import { Button, Empty, Fold, Screen, useBack, useDayInWords, useLoad, WhenLoaded } from "../../ui";
+import { Button, Empty, Fold, Screen, useBack, useDayInWords, WhenLoaded } from "../../ui";
 
 import { DoseList, WhichOne } from "./DoseList";
-import { useReload } from "./use-send";
+import { Touched } from "./Said";
+import { useDoses } from "./use-doses";
 import { markedInWords, zoneHere } from "./words";
 
 /**
@@ -43,41 +44,54 @@ function Days({
   onNewest: () => void;
 }) {
   const inWords = useDayInWords();
-  const loaded = useLoad(
+  const loaded = useDoses(
     () => api.getDoseHistory(zoneHere(), until),
     t("en", "phone.day.pastDosesFailed"),
+    (history, change) => ({
+      ...history,
+      days: history.days
+        .map((one) => ({ ...one, doses: change(one.doses) }))
+        // The only one of a day, as needed, may have been undone.
+        .filter(({ doses }) => doses.length > 0),
+    }),
   );
-  const reload = useReload(loaded.refresh);
+  const { page } = loaded;
   const older = loaded.data?.olderUntil;
   return (
-    <Screen intro={t("en", "doses.past.intro")} refresh={loaded.refresh}>
-      <WhenLoaded of={loaded}>
-        {({ days, medications }) =>
-          days.length === 0 ? (
-            <Empty kind="medications" text={t("en", "doses.past.none")} />
-          ) : (
-            <>
-              {days.map(({ day, doses }, at) => (
-                <Fold
-                  key={day}
-                  title={inWords(day)}
-                  state={markedInWords(doses)}
-                  startsOpen={at === 0}
-                >
-                  <DoseList {...{ doses, medications, reload }} isInFold />
-                </Fold>
-              ))}
-              <WhichOne medications={medications} />
-            </>
-          )
-        }
-      </WhenLoaded>
-      {older ? (
-        <Button look="second" label={t("en", "doses.past.older")} onPress={() => onOlder(older)} />
-      ) : null}
-      {until ? (
-        <Button look="quiet" label={t("en", "doses.past.newest")} onPress={onNewest} />
-      ) : null}
-    </Screen>
+    <Touched page={page}>
+      <Screen intro={t("en", "doses.past.intro")} refresh={loaded.refresh}>
+        <WhenLoaded of={loaded}>
+          {({ days, medications }) =>
+            days.length === 0 ? (
+              <Empty kind="medications" text={t("en", "doses.past.none")} />
+            ) : (
+              <>
+                {days.map(({ day, doses }, at) => (
+                  <Fold
+                    key={day}
+                    title={inWords(day)}
+                    state={markedInWords(doses)}
+                    startsOpen={at === 0}
+                  >
+                    <DoseList {...{ doses, medications, page }} isInFold />
+                  </Fold>
+                ))}
+                <WhichOne medications={medications} />
+              </>
+            )
+          }
+        </WhenLoaded>
+        {older ? (
+          <Button
+            look="second"
+            label={t("en", "doses.past.older")}
+            onPress={() => onOlder(older)}
+          />
+        ) : null}
+        {until ? (
+          <Button look="quiet" label={t("en", "doses.past.newest")} onPress={onNewest} />
+        ) : null}
+      </Screen>
+    </Touched>
   );
 }

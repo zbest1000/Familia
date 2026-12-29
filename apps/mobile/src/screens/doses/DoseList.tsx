@@ -31,6 +31,7 @@ import { Said, ToWhatFailed } from "./Said";
 import { useSend } from "./use-send";
 import { shownIn, zoneHere } from "./words";
 
+import type { DosePage } from "./use-doses";
 import type { DayDose, DayMedication, DoseMedication, DoseState } from "@familia/domain";
 
 const STATES = {
@@ -44,7 +45,7 @@ type Listed = DoseMedication & Partial<DayMedication>;
 type Props = {
   doses: DayDose[];
   medications: Listed[];
-  reload: () => Promise<void>;
+  page: DosePage;
 };
 
 /** The doses of one day by their time. With a `clock`, such as "14:05", the sun stands at now. */
@@ -85,7 +86,7 @@ export function DoseList({
   );
 }
 
-function AtOneTime({ doses, medications, reload, isInFold }: Props & { isInFold: boolean }) {
+function AtOneTime({ doses, medications, page, isInFold }: Props & { isInFold: boolean }) {
   const locale = useLocale();
   const [first] = doses;
   const byId = new Map(medications.map((one) => [one.id, one]));
@@ -94,7 +95,7 @@ function AtOneTime({ doses, medications, reload, isInFold }: Props & { isInFold:
     // Several can be taken as needed in one minute.
     const key = `${dose.medicationId} ${dose.at} ${dose.asNeeded ? dose.markId : ""}`;
     return medication ? (
-      <Dose key={key} {...{ dose, medication, reload, isInFold }} name={`dose:${key}`} />
+      <Dose key={key} {...{ dose, medication, page, isInFold }} name={`dose:${key}`} />
     ) : null;
   });
   if (!first) return null;
@@ -123,17 +124,17 @@ function Dose({
   dose,
   medication,
   name,
-  reload,
+  page,
   isInFold,
 }: {
   dose: DayDose;
   medication: Listed;
   name: string;
-  reload: () => Promise<void>;
+  page: DosePage;
   isInFold: boolean;
 }) {
   const locale = useLocale();
-  const { busy, said, send } = useSend(name, reload);
+  const { busy, said, send } = useSend(name, page);
   const { medicationId, at, asNeeded, state, markId } = dose;
   const shown = shownIn(medication, locale);
   const label = { name: shown.label, time: clockInWords(locale, at) };
@@ -147,16 +148,23 @@ function Dose({
   useReadAfterTap(words, markId, busy);
 
   const mark = (to: DoseState) =>
-    void send(() => api.markDose({ medicationId, dueAt: at, state: to, timeZone: zoneHere() }), {
-      done: t("en", `doses.${to}.label`, label),
-    });
+    void send(
+      async () => {
+        const mark = { medicationId, dueAt: at, state: to, timeZone: zoneHere() };
+        const { id } = await api.markDose(mark);
+        page.onSaved({ is: "marked", medicationId, at, state: to, markId: id });
+      },
+      { done: t("en", `doses.${to}.label`, label) },
+    );
   const undo = (id: string) =>
     void send(
-      () =>
-        api.undoDoseMark(id).catch((err: unknown) => {
+      async () => {
+        await api.undoDoseMark(id).catch((err: unknown) => {
           // Undone already is what they asked for.
           if (!isNotFound(err)) throw err;
-        }),
+        });
+        page.onSaved({ is: "undone", markId: id });
+      },
       { done: t("en", "state.saved") },
     );
 
