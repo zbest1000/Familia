@@ -80,6 +80,7 @@ beforeEach(() => {
     }
     if (path === "/auth/signout") return new Response(null, { status: 204 });
     if (state !== "ready") return json(403, { error: "account_not_ready", state });
+    if (path === "/medication-day") return json(200, { doses: [], medications: [] });
     const about = { status: "active", source: "manual", sensitivity: "standard" };
     return json(200, [{ id: "1", name: "Levothyroxine", ...about }]);
   });
@@ -276,6 +277,7 @@ it("coming back asks again for a finished account, and changes nothing without a
       "GET /health/visits",
       "GET /health/lab-results",
       "GET /health-profile",
+      "GET /medication-day",
     ]),
   );
 });
