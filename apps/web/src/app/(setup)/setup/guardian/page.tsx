@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Card, Heading, Text } from "@familia/ui-web";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
@@ -18,11 +19,22 @@ import { GuardianNotices } from "@/lib/teen/news";
 
 import type { GuardianInvite, Guardians } from "@familia/sdk";
 
+/** As in lib/session.tsx. */
+const OPEN_PAGES = [
+  ["/me/privacy", "privacy.title"],
+  ["/me/security", "secondStep.title"],
+  ["/me/sessions", "sessions.title"],
+] as const;
+
 type Loaded = { link: GuardianInvite | null; notices: Guardians["notices"] };
 
 /** Nobody has confirmed this teen's account. RequireSession leads on as soon as someone has. */
 export default function WaitForGuardianPage() {
-  const { refresh, signOut } = useSession();
+  const { user, familyEnabled, refresh, signOut } = useSession();
+  // Nobody is in a family without it.
+  const mayBeInFamily =
+    familyEnabled &&
+    user.consents.some(({ kind, withdrawnAt }) => kind === "family_name_age" && !withdrawnAt);
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,6 +71,7 @@ export default function WaitForGuardianPage() {
       ) : null}
       <Text className="mt-4">{t("en", "teen.wait.why")}</Text>
       <Text className="mt-3">{t("en", "teen.wait.kept")}</Text>
+      {mayBeInFamily ? <Text className="mt-3">{t("en", "teen.wait.families")}</Text> : null}
 
       {data ? (
         <InviteGuardian link={data.link} onChange={(link) => setData({ ...data, link })} />
@@ -95,6 +108,17 @@ export default function WaitForGuardianPage() {
         <Text emphasis="secondary" className="text-sm">
           {t("en", "teen.notReviewed")}
         </Text>
+      </Card>
+      <Card className="mt-6 flex flex-col items-start">
+        <Heading level={2} className="!text-xl">
+          {t("en", "teen.wait.yours")}
+        </Heading>
+        <Text className="mt-2">{t("en", "teen.wait.yours.list")}</Text>
+        {OPEN_PAGES.map(([href, name]) => (
+          <Link key={href} href={href} className="inline-flex min-h-11 items-center underline">
+            {t("en", name)}
+          </Link>
+        ))}
       </Card>
       <div className="mt-8 flex flex-col items-start gap-6">
         <div className="max-w-full space-y-1">

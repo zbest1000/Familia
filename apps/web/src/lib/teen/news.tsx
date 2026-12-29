@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { SECOND_BUTTON, SECOND_LINK } from "@/lib/buttons";
 import { dateInWords } from "@/lib/details-form";
+import { useSession } from "@/lib/session";
 import { GUARDIAN_PAGE } from "@/lib/teen/pages";
 import { whyFailed } from "@/lib/why-failed";
 
@@ -22,6 +23,7 @@ const textOf = ({ kind, name }: Notice): string =>
 
 /** What the other person did, or a birthday, until they close it. Nothing if there is nothing. */
 export function GuardianNotices({ notices, onSeen }: { notices: Notice[]; onSeen: () => void }) {
+  const { familyEnabled } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (notices.length === 0) return null;
@@ -47,6 +49,9 @@ export function GuardianNotices({ notices, onSeen }: { notices: Notice[]; onSeen
         {notices.map((notice) => (
           <li key={notice.id}>
             <Text className="[overflow-wrap:anywhere]">{textOf(notice)}</Text>
+            {notice.familyProposed && familyEnabled ? (
+              <Text>{t("en", "teen.notice.familyProposed")}</Text>
+            ) : null}
             <Text emphasis="secondary" className="text-sm">
               {dateInWords(notice.createdAt)}
             </Text>

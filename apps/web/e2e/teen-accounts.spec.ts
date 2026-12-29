@@ -1,12 +1,13 @@
 // Teen accounts: someone of 15 signs up, a parent confirms them through their link, sees no
 // more than the emergency card, and ends it again.
 
-import { en } from "@familia/copy";
+import { en, LEGAL } from "@familia/copy";
 import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
 import { hardToRead } from "./contrast";
+import { join, makeFamily } from "./families";
 import {
   agree,
   confirmEmail,
@@ -15,6 +16,7 @@ import {
   finishLater,
   fromPage,
   look,
+  settled,
   signUp,
   skipFamily,
   test,
@@ -126,6 +128,56 @@ test("a teen waits, a parent confirms and later ends it", async ({ page, browser
     subject: string;
   }[];
   expect(sent.map(({ subject }) => subject)).toContain(en["email.guardianEnded.subject"]);
+  await parent.close();
+});
+
+test("a paused teen leaves their families, looks after signing in, and withdraws", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  await signUpAsTeen(page, "teen-paused@example.com", "Mona");
+  // Nobody has seen them yet, so nothing is said about it.
+  await expect(page.getByText(en["teen.wait.families"])).toHaveCount(0);
+  const parent = await browser.newPage({ baseURL: WEB });
+  await signUp(parent, "teen-paused-parent@example.com", "Pia");
+  await parent.goto(await makeLink(page));
+  await confirm(parent, "Mona");
+  await page.goto("/home");
+  const family = await makeFamily(parent, "Paused");
+  await join(parent, page, family);
+  await parent.goto("/me/guardian");
+  await press(parent, fill(en["teen.mine.end.of"], { name: "Mona" }));
+  await press(parent, en["teen.mine.end"]);
+
+  await page.goto("/home");
+  await expect(heading(page, en["teen.wait.title"])).toBeVisible();
+  await expect(page.getByText(en["teen.wait.families"])).toBeVisible();
+  expect(await hardToRead(page)).toEqual([]);
+  await main(page).getByRole("link", { name: en["secondStep.title"] }).click();
+  await expect(heading(page, en["secondStep.title"])).toBeVisible();
+  await page.goto("/me/sessions");
+  await expect(heading(page, en["sessions.title"])).toBeVisible();
+  // The way back, and nothing else, is open.
+  await page.getByRole("link", { name: en["action.back"] }).click();
+  await expect(heading(page, en["teen.wait.title"])).toBeVisible();
+
+  await main(page).getByRole("link", { name: en["privacy.title"] }).click();
+  await expect(heading(page, en["privacy.title"])).toBeVisible();
+  const names = page.getByRole("region", { name: LEGAL.family_name_age.title });
+  await settled(page);
+  await names.getByRole("button", { name: en["privacy.withdraw"] }).click();
+  await press(page, en["privacy.withdraw.yes"]);
+  await expect(page.getByText(en["privacy.leftFamilies"])).toBeVisible();
+  await expect(names).toHaveCount(0);
+
+  await settled(page);
+  await page
+    .getByRole("region", { name: LEGAL.health_data.title })
+    .getByRole("button", { name: en["privacy.withdraw"] })
+    .click();
+  await press(page, en["privacy.withdraw.yes"]);
+  await expect(heading(page, en["closed.withdrawn.title"])).toBeVisible();
   await parent.close();
 });
 

@@ -72,7 +72,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const { user, familyEnabled } = useSession();
   const pathname = usePathname();
 
-  // Only the pages about signing in are open to them, so the places lead nowhere.
+  // Only a few pages are open to them (lib/session.tsx), so the places lead nowhere.
   if (user.accountState !== "ready") {
     return (
       <>

@@ -107,10 +107,12 @@ export default function PrivacyPage() {
  * ends it for the other person too. False only if there is none for sure.
  */
 function useMayEndProposed(): boolean {
-  const { familyEnabled } = useSession();
+  const { user, familyEnabled } = useSession();
+  // The API answers this only then. A teen who waits for a guardian can be here too.
+  const canAsk = familyEnabled && user.accountState === "ready";
   const [mayEnd, setMayEnd] = useState(familyEnabled);
   useEffect(() => {
-    if (!familyEnabled) return;
+    if (!canAsk) return;
     let here = true;
     api.proposedFamilies().then(
       (proposed) => here && setMayEnd(proposed.length > 0),
@@ -119,7 +121,7 @@ function useMayEndProposed(): boolean {
     return () => {
       here = false;
     };
-  }, [familyEnabled]);
+  }, [canAsk]);
   return mayEnd;
 }
 

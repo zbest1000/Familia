@@ -249,13 +249,20 @@ const SETUP = "/setup/account";
 const GUARDIAN = "/setup/guardian";
 /** How someone signs in is theirs to look after, whatever state their account is in. */
 const ABOUT_SIGNING_IN = ["/me/security", "/me/sessions"];
+/** A teen can't end the wait alone, and must be able to withdraw and leave families meanwhile. */
+const OPEN_WHILE_WAITING = [...ABOUT_SIGNING_IN, "/me/privacy"];
 
 const person = (user: Me) => ({ is: "person", user, hidden: null }) as const;
 const isHidden = (view: View) => view.is === "person" && view.hidden !== null;
 
-/** What a closed account gets on a page. */
-const closedOn = (pathname: string, user: Me): View =>
-  ABOUT_SIGNING_IN.includes(pathname) ? person(user) : { is: "closed", user };
+const waits = (user: Me) => user.accountState === "needs_guardian";
+
+/** What a closed account gets on a page, or a teen who waits: they are on their way elsewhere. */
+function closedOn(pathname: string, user: Me): View {
+  const open = waits(user) ? OPEN_WHILE_WAITING : ABOUT_SIGNING_IN;
+  if (open.includes(pathname)) return person(user);
+  return waits(user) ? { is: "loading" } : { is: "closed", user };
+}
 
 /** The page that finishes the account, or null if it is finished or closed. */
 function pageToFinish({ accountState }: Me): string | null {
@@ -266,6 +273,7 @@ function pageToFinish({ accountState }: Me): string | null {
 function onlyReady(user: Me): View {
   const { pathname, search } = window.location;
   if (user.accountState === "ready") return person(user);
+  if (waits(user) && OPEN_WHILE_WAITING.includes(pathname)) return person(user);
   const finish = pageToFinish(user);
   if (finish) return { is: "leaving", to: withNext(finish, pathname + search) };
   return closedOn(pathname, user);
@@ -294,7 +302,8 @@ function onlyUnfinished(user: Me): View {
  *
  * - Nobody is signed in: to the sign-in page once, and back here afterwards.
  * - Something is missing for the account: to /setup/account, and back here afterwards. For
- *   a teen without a guardian, to /setup/guardian.
+ *   a teen without a guardian, to /setup/guardian, but for the pages about signing in and
+ *   about what they agreed to.
  * - The account is closed, or the agreement withdrawn: a page that says so, in place of
  *   this one.
  *
