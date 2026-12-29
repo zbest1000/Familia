@@ -3,6 +3,8 @@ import { RECORD_KINDS, shownName } from "@familia/domain";
 import { isTeen } from "@familia/sdk";
 import { useIsFocused } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
+import { useRef, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
@@ -12,13 +14,15 @@ import { useMe } from "../lib/signed-in";
 import { useGo } from "../navigation/go";
 import {
   Button,
+  clockOver,
   Heading,
-  isDarkSky,
   LoadFailed,
   Rows,
   Row,
   Screen,
   Sky,
+  skyPartAt,
+  type SkyPart,
   Text,
   timeAt,
   useLoad,
@@ -42,11 +46,17 @@ export function HomeScreen() {
   const profile = useLoad(() => api.getHealthProfile());
 
   const time = timeAt(new Date().getHours());
+  const insets = useSafeAreaInsets();
+  const skyHeight = useRef(0);
+  const [behindClock, setBehindClock] = useState<SkyPart>("picture");
+  const { signs, ground } = clockOver(time, behindClock);
   return (
     <Screen
       is="tab"
+      clockGround={ground}
+      onScroll={(scrolled) => setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top))}
       top={
-        <Sky time={time}>
+        <Sky time={time} onHeight={(height) => (skyHeight.current = height)}>
           <Heading level={1} style={looks.light}>
             {t("en", "home.hello", { name: shownName(me.firstName) })}
           </Heading>
@@ -60,7 +70,7 @@ export function HomeScreen() {
         </Sky>
       }
     >
-      {isHere ? <StatusBar style={isDarkSky(time) ? "light" : "dark"} /> : null}
+      {isHere ? <StatusBar style={signs} /> : null}
       {CARDS.map(({ key, HomeCard }) => (
         <HomeCard key={key} />
       ))}

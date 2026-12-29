@@ -15,7 +15,34 @@ export function timeAt(hour: number): TimeOfDay {
 }
 
 /** The clock and the battery of the phone are over the sky: white on a dark one. */
-export const isDarkSky = (time: TimeOfDay) => time === "evening" || time === "night";
+const isDarkSky = (time: TimeOfDay) => time === "evening" || time === "night";
+
+/** What of the sky is behind the clock of the phone, as the page moves up. */
+export type SkyPart = "picture" | "hills" | "words" | "gone";
+
+/** `height` is that of all of the sky, with the words, and `clock` that of the bar with the clock. */
+export function skyPartAt(scrolled: number, height: number, clock: number): SkyPart {
+  // Not measured yet.
+  if (height === 0) return "picture";
+  if (scrolled >= height - clock) return "gone";
+  if (scrolled >= HEIGHT) return "words";
+  return scrolled >= HEIGHT - 60 ? "hills" : "picture";
+}
+
+/**
+ * How the clock stays readable: white or dark signs, and a ground behind them as soon as there are
+ * words that would move through them.
+ */
+export function clockOver(
+  time: TimeOfDay,
+  part: SkyPart,
+): { signs: "light" | "dark"; ground?: string } {
+  if (part === "gone") return { signs: "dark", ground: "#FFFFFF" };
+  // eslint-disable-next-line security/detect-object-injection -- one of four names
+  if (part === "words") return { signs: "light", ground: SKIES[time].near };
+  // The hills in front are dark at every time of day.
+  return { signs: part === "hills" || isDarkSky(time) ? "light" : "dark" };
+}
 
 /** `x` is a part of the width, `y` counts from the top of the picture. */
 const SKIES: Record<
@@ -66,13 +93,25 @@ const HILLS = 120;
  * is dark at every time of day, so write in white. It is only a picture: nothing is said by it
  * alone. It goes up to the edge of the phone, so give it to a `Screen` as `top`.
  */
-export function Sky({ time, children }: { time: TimeOfDay; children: ReactNode }) {
+export function Sky({
+  time,
+  onHeight,
+  children,
+}: {
+  time: TimeOfDay;
+  /** Says how high it is, with the words. */
+  onHeight?: (height: number) => void;
+  children: ReactNode;
+}) {
   const { top } = useSafeAreaInsets();
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { high, low, far, middle, near, sun } = SKIES[time];
   const height = HEIGHT + top;
   return (
-    <View style={[styles.sky, { backgroundColor: near }]}>
+    <View
+      onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
+      style={[styles.sky, { backgroundColor: near }]}
+    >
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"

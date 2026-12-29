@@ -12,7 +12,7 @@ import {
   Button,
   DateField,
   Empty,
-  isDarkSky,
+  clockOver,
   ManyChoices,
   OneChoice,
   SaveButton,
@@ -467,7 +467,10 @@ it("keeps clear of the bars of the phone, where nothing else does", async () => 
   const room = async (is: "opened" | "tab" | "alone") => {
     await show(<Screen is={is}>{null}</Screen>);
     const { style, contentContainerStyle } = root().findByType("ScrollView" as never).props;
-    return [style.paddingTop, contentContainerStyle[1].paddingBottom - 32];
+    // On what scrolls itself, the text would move behind the clock.
+    expect(style).toBeUndefined();
+    const frame = root().findByType("KeyboardAvoidingView" as never).parent;
+    return [frame?.props.style[1].paddingTop, contentContainerStyle[1].paddingBottom - 32];
   };
   // 47 at the top and 34 at the bottom. The bar with the title and the five places have theirs.
   expect(await room("opened")).toEqual([0, 34]);
@@ -486,12 +489,10 @@ it("the sky follows the clock, as on the website", () => {
     "evening",
     "night",
   ]);
-  expect((["morning", "day", "evening", "night"] as const).map(isDarkSky)).toEqual([
-    false,
-    false,
-    true,
-    true,
-  ]);
+  const signs = (["morning", "day", "evening", "night"] as const).map(
+    (time) => clockOver(time, "picture").signs,
+  );
+  expect(signs).toEqual(["dark", "dark", "light", "light"]);
 });
 
 describe("the address of the computer in development", () => {

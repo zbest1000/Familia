@@ -29,6 +29,13 @@ export function SignInScreen() {
     ? t("en", "auth.secondStep.label")
     : t("en", "auth.codeSentTo", { email });
 
+  // With the code on its way, the field says where it went. That is all there is to know.
+  const intro = secondStep
+    ? t("en", "auth.secondStep.hint")
+    : mode === "email"
+      ? t("en", "phone.signin.intro")
+      : null;
+
   function startAgain() {
     setMode("email");
     setCode("");
@@ -108,11 +115,7 @@ export function SignInScreen() {
   }
 
   return (
-    <Screen
-      is="alone"
-      title={t("en", "phone.signin.title")}
-      intro={secondStep ? t("en", "auth.secondStep.hint") : t("en", "phone.signin.intro")}
-    >
+    <Screen is="alone" title={t("en", "phone.signin.title")} {...(intro && { intro })}>
       {mode === "email" ? (
         <Card style={styles.card}>
           <TextField

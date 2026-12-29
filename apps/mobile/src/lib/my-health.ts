@@ -61,6 +61,10 @@ export function countInWords(
         ? t("en", "home.comingUp", { count: current })
         : t("en", "home.listed", { count: length });
     default:
+      // Those count too, but nobody said that they have or take them now.
+      if (records.some(({ status }) => status === "unknown")) {
+        return t("en", "home.listed", { count: length });
+      }
       return current > 0 ? t("en", "home.current", { count: current }) : t("en", "home.noneNow");
   }
 }

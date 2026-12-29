@@ -70,6 +70,10 @@ function noteOf(kind: RecordKind, lists: Lists, profile: HealthProfile | null): 
     return t("en", "home.listed", { count: records.length });
   }
   if (kind === "visits") return t("en", "home.comingUp", { count: current });
+  // Those count too, but nobody said that they have or take them now.
+  if (records.some(({ status }) => status === "unknown")) {
+    return t("en", "home.listed", { count: records.length });
+  }
   return current === 0 ? t("en", "home.noneNow") : t("en", "home.current", { count: current });
 }
 

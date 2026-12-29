@@ -104,6 +104,13 @@ const withOptionalCamera = (config) =>
     return context;
   });
 
+const nameOf = ({ $ }) => $["android:name"];
+/** Adds to a list of the manifest, once: `expo prebuild` can run again on its own result. */
+const addTo = (there = [], ...added) => [
+  ...there.filter((one) => !added.some((other) => nameOf(other) === nameOf(one))),
+  ...added,
+];
+
 /**
  * The phone shows reminders itself. expo-notifications could also receive them from the servers
  * of Google and Apple, and brings what that needs. None of it stays: nothing of the app starts
@@ -117,8 +124,8 @@ const withoutPush = (config) =>
       manifest.$["xmlns:tools"] = "http://schemas.android.com/tools";
       const [application] = manifest.application;
       const gone = { "tools:node": "remove" };
-      application.service = [
-        ...(application.service ?? []),
+      application.service = addTo(
+        application.service,
         {
           $: {
             "android:name": "expo.modules.notifications.service.ExpoFirebaseMessagingService",
@@ -128,21 +135,17 @@ const withoutPush = (config) =>
         {
           $: { "android:name": "com.google.firebase.messaging.FirebaseMessagingService", ...gone },
         },
-      ];
-      application.provider = [
-        ...(application.provider ?? []),
-        {
-          $: {
-            "android:name": "com.google.firebase.provider.FirebaseInitProvider",
-            "android:authorities": "${applicationId}.firebaseinitprovider",
-            ...gone,
-          },
+      );
+      application.provider = addTo(application.provider, {
+        $: {
+          "android:name": "com.google.firebase.provider.FirebaseInitProvider",
+          "android:authorities": "${applicationId}.firebaseinitprovider",
+          ...gone,
         },
-      ];
-      application.receiver = [
-        ...(application.receiver ?? []),
-        { $: { "android:name": "com.google.firebase.iid.FirebaseInstanceIdReceiver", ...gone } },
-      ];
+      });
+      application.receiver = addTo(application.receiver, {
+        $: { "android:name": "com.google.firebase.iid.FirebaseInstanceIdReceiver", ...gone },
+      });
       return context;
     }),
     (context) => {
@@ -162,16 +165,13 @@ const withZoneChanges = (config) =>
   withDangerousMod(
     withAndroidManifest(config, (context) => {
       const [application] = context.modResults.manifest.application;
-      application.receiver = [
-        ...(application.receiver ?? []),
-        {
-          // Only Android itself can tell it.
-          $: { "android:name": `com.familia.reminders.${RECEIVER}`, "android:exported": "false" },
-          "intent-filter": [
-            { action: [{ $: { "android:name": "android.intent.action.TIMEZONE_CHANGED" } }] },
-          ],
-        },
-      ];
+      application.receiver = addTo(application.receiver, {
+        // Only Android itself can tell it.
+        $: { "android:name": `com.familia.reminders.${RECEIVER}`, "android:exported": "false" },
+        "intent-filter": [
+          { action: [{ $: { "android:name": "android.intent.action.TIMEZONE_CHANGED" } }] },
+        ],
+      });
       return context;
     }),
     [

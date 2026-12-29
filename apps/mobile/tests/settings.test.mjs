@@ -233,7 +233,9 @@ it("the reminders on Android move to another time zone while the app is closed",
   const options = { projectRoot: root, introspect: true, platforms: ["android"] };
   const { _internal } = await compileModsAsync(config, options);
   const [{ receiver: receivers }] = _internal.modResults.android.manifest.manifest.application;
-  expect(receivers).toEqual([
+  // Beside others, if this computer has made an Android project already.
+  const ours = receivers.filter(({ $ }) => $["android:name"].startsWith("com.familia."));
+  expect(ours).toEqual([
     {
       $: {
         "android:name": "com.familia.reminders.ZoneChangedReceiver",

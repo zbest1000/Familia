@@ -12,6 +12,6 @@ export { Icon, ICONS, KindIcon, type Kind } from "./Icon";
 export { Row, Rows } from "./Row";
 export { SaveButton } from "./SaveButton";
 export { Screen } from "./Screen";
-export { isDarkSky, Sky, timeAt } from "./Sky";
+export { clockOver, Sky, skyPartAt, timeAt, type SkyPart } from "./Sky";
 export { Empty, Loading, LoadFailed, Problem, WhenLoaded } from "./states";
 export { TextField } from "./TextField";

@@ -71,15 +71,40 @@ describe("the home screen", () => {
 
   it("only counts the records, because others can see it", async () => {
     api.listConditions.mockResolvedValue([record("active"), record("resolved")]);
-    api.listMedications.mockResolvedValue([record("unknown"), record("paused")]);
+    api.listMedications.mockResolvedValue([record("stopped"), record("paused")]);
     api.listImmunizations.mockResolvedValue([record("completed"), record("not_done")]);
     api.listVisits.mockResolvedValue([{ ...record("planned"), startTime: "2999-01-01T09:00Z" }]);
     api.listLabResults.mockResolvedValue([record("final")]);
     await show(<HomeScreen />);
     expect(words()).toMatch(
-      /Conditions\n1 now\nMedications\n2 now\nAllergies\nNothing yet\nVaccines\n1 on your list\nVisits\n1 coming up\nLab results\n1 on your list/,
+      /Conditions\n1 now\nMedications\n1 now\nAllergies\nNothing yet\nVaccines\n1 on your list\nVisits\n1 coming up\nLab results\n1 on your list/,
     );
     expect(words()).not.toMatch(/Secretol|sensitive/i);
+  });
+
+  it("doesn't say of a record that it is so now, if nobody said that", async () => {
+    api.listAllergies.mockResolvedValue([record("active"), record("unknown")]);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Allergies\n2 on your list");
+  });
+
+  it("keeps the clock of the phone readable while the page moves", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1, 12) });
+    await show(<HomeScreen />);
+    const all = (type: string) => root().findAllByType(type as never);
+    const sky = all("View").find(({ props }) => props.onLayout && props.style[1]?.backgroundColor);
+    act(() => sky?.props.onLayout({ nativeEvent: { layout: { height: 460 } } }));
+    const look = (y: number) => {
+      act(() => all("ScrollView")[0]?.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+      const strip = all("View").find(({ props }) => props.pointerEvents === "none");
+      return [all("StatusBar")[0]?.props.style, strip?.props.style[1].backgroundColor];
+    };
+    expect(look(0)).toEqual(["dark", undefined]);
+    expect(look(150)).toEqual(["light", undefined]);
+    expect(look(200)).toEqual(["light", "#17474f"]);
+    expect(look(413)).toEqual(["dark", "#FFFFFF"]);
+    expect(look(0)).toEqual(["dark", undefined]);
+    vi.useRealTimers();
   });
 
   it("tells a teen what their parent or guardian can open", async () => {
