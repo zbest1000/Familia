@@ -73,10 +73,13 @@ describe("on Android", () => {
 
   it("asks for nothing that the app doesn't use, besides the health data to come", () => {
     // Health Connect's are declared already. Unlocking adds its own (expo-local-authentication).
-    expect(android.permissions.filter((one) => !one.includes(".permission.health.READ_"))).toEqual(
-      [],
-    );
-    expect(android.permissions).toHaveLength(4);
+    // Reminders are shown by the phone, also after it was turned off and on. They may come a few
+    // minutes late, so the app doesn't ask for exact alarms, which Google allows few apps.
+    expect(android.permissions.filter((one) => !one.includes(".permission.health.READ_"))).toEqual([
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+    ]);
+    expect(android.permissions).toHaveLength(6);
     expect(android.blockedPermissions).toEqual([
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -90,15 +93,17 @@ describe("on Android", () => {
 
   it("has all its pictures", () => {
     const { foregroundImage, monochromeImage } = android.adaptiveIcon;
-    const splash = expo.plugins.find(([name]) => name === "expo-splash-screen")[1].image;
-    for (const file of [expo.icon, foregroundImage, monochromeImage, splash]) {
+    const pictureOf = (plugin, key) => expo.plugins.find(([name]) => name === plugin)[1][key];
+    const splash = pictureOf("expo-splash-screen", "image");
+    const notification = pictureOf("expo-notifications", "icon");
+    for (const file of [expo.icon, foregroundImage, monochromeImage, splash, notification]) {
       expect(existsSync(fileURLToPath(new URL(`../${file}`, import.meta.url))), file).toBe(true);
     }
   });
 
   it("sends things without https only in development", () => {
     const plain = () =>
-      configFor({ config: expo }).plugins.filter((plugin) => typeof plugin === "function");
+      configFor({ config: expo }).plugins.filter(({ name }) => name === "withPlainHttp");
     expect(plain()).toHaveLength(1);
     stubReal();
     for (const profile of ["preview", "production"]) {
@@ -112,4 +117,38 @@ describe("on Android", () => {
     expect(build.preview.android.buildType).toBe("apk");
     expect(build.production.android.buildType).toBe("app-bundle");
   });
+});
+
+it("no build can get notifications from the servers of Google or Apple", async () => {
+  const { compileModsAsync } = require("expo/config-plugins");
+  const plugins = require("expo-notifications/app.plugin.js");
+  const [withoutPush, ...rest] = configFor({ config: expo }).plugins;
+  expect(withoutPush.name).toBe("withoutPush");
+  expect(rest.some((plugin) => plugin.name === "withoutPush")).toBe(false);
+  const bare = () => ({
+    ...{ name: "a", slug: "a", ios: { bundleIdentifier: "a.b" }, android: { package: "a.b" } },
+  });
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const made = async (config) => {
+    const { _internal } = await compileModsAsync(config, { projectRoot: root, introspect: true });
+    return _internal.modResults;
+  };
+  const withNotifications = (config) => (plugins.default ?? plugins)(config, {});
+  // What it would be otherwise, so that this can't pass for nothing.
+  expect((await made(withNotifications(bare()))).ios.entitlements).toHaveProperty([
+    "aps-environment",
+  ]);
+  const { ios, android } = await made(withNotifications(withoutPush(bare())));
+  expect(ios.entitlements).not.toHaveProperty(["aps-environment"]);
+  const [application] = android.manifest.manifest.application;
+  const removed = [application.service, application.provider, application.receiver]
+    .flat()
+    .filter(({ $ }) => $["tools:node"] === "remove")
+    .map(({ $ }) => $["android:name"].split(".").at(-1));
+  expect(removed).toEqual([
+    "ExpoFirebaseMessagingService",
+    "FirebaseMessagingService",
+    "FirebaseInitProvider",
+    "FirebaseInstanceIdReceiver",
+  ]);
 });

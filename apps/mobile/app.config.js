@@ -3,7 +3,7 @@
 
 const { APP_NAME, t } = require("@familia/copy");
 const { supportEmail } = require("@familia/domain");
-const { withAndroidManifest } = require("expo/config-plugins");
+const { withAndroidManifest, withEntitlementsPlist } = require("expo/config-plugins");
 
 /** The names in eas.json until someone writes the real ones there. Nothing is behind them. */
 const PLACEHOLDERS = ["example.com", "example.org", "example.net"];
@@ -76,6 +76,53 @@ const withPlainHttp = (config) =>
     return context;
   });
 
+/**
+ * The phone shows reminders itself. expo-notifications could also receive them from the servers
+ * of Google and Apple, and brings what that needs. None of it stays: nothing of the app starts
+ * Google's Firebase, and Apple doesn't have to allow the app to receive anything.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+const withoutPush = (config) =>
+  withEntitlementsPlist(
+    withAndroidManifest(config, (context) => {
+      const { manifest } = context.modResults;
+      manifest.$["xmlns:tools"] = "http://schemas.android.com/tools";
+      const [application] = manifest.application;
+      const gone = { "tools:node": "remove" };
+      application.service = [
+        ...(application.service ?? []),
+        {
+          $: {
+            "android:name": "expo.modules.notifications.service.ExpoFirebaseMessagingService",
+            ...gone,
+          },
+        },
+        {
+          $: { "android:name": "com.google.firebase.messaging.FirebaseMessagingService", ...gone },
+        },
+      ];
+      application.provider = [
+        ...(application.provider ?? []),
+        {
+          $: {
+            "android:name": "com.google.firebase.provider.FirebaseInitProvider",
+            "android:authorities": "${applicationId}.firebaseinitprovider",
+            ...gone,
+          },
+        },
+      ];
+      application.receiver = [
+        ...(application.receiver ?? []),
+        { $: { "android:name": "com.google.firebase.iid.FirebaseInstanceIdReceiver", ...gone } },
+      ];
+      return context;
+    }),
+    (context) => {
+      delete context.modResults["aps-environment"];
+      return context;
+    },
+  );
+
 const isDevelopment = () =>
   !process.env.EXPO_PUBLIC_ENV || process.env.EXPO_PUBLIC_ENV === "development";
 
@@ -100,6 +147,8 @@ module.exports = ({ config }) => ({
     },
   },
   plugins: [
+    // Before expo-notifications: what comes first here has the last word.
+    withoutPush,
     ...config.plugins,
     ["expo-local-authentication", { faceIDPermission: t("en", "permission.faceId") }],
     ...(isDevelopment() ? [withPlainHttp] : []),

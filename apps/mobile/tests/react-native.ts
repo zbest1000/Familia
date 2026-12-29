@@ -10,7 +10,7 @@ export const View = "View";
 export const Alert = { alert: () => {} };
 export const AccessibilityInfo = { announceForAccessibility: (_words: string) => {} };
 export const AppState = { addEventListener: () => ({ remove: () => {} }) };
-export const Linking = { openURL: async () => true };
+export const Linking = { openURL: async () => true, openSettings: async () => {} };
 /** A test for the other one changes `OS`. */
 export const Platform = { OS: "ios" };
 export const useWindowDimensions = () => ({ width: 390, height: 844, scale: 3, fontScale: 1 });

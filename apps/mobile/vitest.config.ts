@@ -14,6 +14,7 @@ export default defineConfig({
       "react-native-svg": standIn("svg.tsx"),
       "expo-crypto": standIn("crypto.ts"),
       "expo-status-bar": standIn("status-bar.ts"),
+      "expo-notifications": standIn("notifications.ts"),
       "@react-navigation/native": standIn("navigation.tsx"),
       "@react-navigation/native-stack": standIn("navigation.tsx"),
       "@react-navigation/bottom-tabs": standIn("navigation.tsx"),
