@@ -14,6 +14,7 @@ import { journal } from "./features/journal.js";
 import { labResults } from "./features/lab-results.js";
 import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
+import { mobileReminders } from "./features/mobile-reminders.js";
 import { mobileShell } from "./features/mobile-shell.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
@@ -2048,4 +2049,5 @@ export const en = {
   ...connect,
   ...mobileShell,
   ...reminders,
+  ...mobileReminders,
 } as const;

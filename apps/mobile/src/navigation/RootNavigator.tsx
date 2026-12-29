@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
+import { KeepReminders, useForgetReminders } from "../lib/reminders/KeepReminders";
 import { SignedInAs } from "../lib/signed-in";
 import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
 import { Loading } from "../ui/states";
@@ -15,6 +16,7 @@ import { MainNavigator } from "./MainNavigator";
  */
 function SignedIn() {
   const { view, check } = useAccount();
+  useForgetReminders(view.is === "known" && view.me.accountState !== "ready");
   if (view.is === "loading") return <Loading />;
   if (view.is === "failed") return <AccountUnknownScreen why={view.why} check={check} />;
   const { me } = view;
@@ -24,6 +26,8 @@ function SignedIn() {
   return (
     <SignedInAs me={me}>
       <MainNavigator />
+      {/* After the screens, so that a notification can open one of them. */}
+      <KeepReminders />
     </SignedInAs>
   );
 }
@@ -31,6 +35,8 @@ function SignedIn() {
 export function RootNavigator() {
   const [hydrated, setHydrated] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  // When they sign out or the session ends, and at a start without anyone, if that failed.
+  useForgetReminders(hydrated && !signedIn);
 
   useEffect(() => {
     void (async () => {
