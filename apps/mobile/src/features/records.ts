@@ -41,7 +41,8 @@ export const vaccines = listOf("vaccines");
 export const visits = listOf("visits");
 
 export const addCondition = addTo("conditions", "add.condition", "add.condition.about");
-export const addMedication = addTo("medications", "add.medication", "add.medication.about");
+// The website has room for a longer line.
+export const addMedication = addTo("medications", "add.medication", "phone.home.medication.add");
 export const addAllergy = addTo("allergies", "add.allergy", "add.allergy.about");
 export const addVaccine = addTo("vaccines", "add.vaccine", "add.vaccine.about");
 export const addVisit = addTo("visits", "add.visit", "add.visit.about");

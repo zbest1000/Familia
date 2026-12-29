@@ -37,6 +37,8 @@ export {
   focusInput,
   useClockFade,
   useKeyboard,
+  useBoxWidth,
+  useGrown,
   useLargeText,
   useMove,
   useReduceMotion,
@@ -44,17 +46,18 @@ export {
   useSignScale,
 } from "./phone";
 export { Notices } from "./Notices";
-export { InRows, Row, Rows } from "./Row";
+export { InRows, LEAST_WORDS, Row, Rows } from "./Row";
 export { SaveButton, SavedAlready, SaveFoot, SaysInFoot, useSave } from "./SaveFoot";
 export { Scale } from "./Scale";
 export { Foot, Screen } from "./Screen";
 export { AskSheet, Sheet } from "./Sheet";
 export {
+  BehindClock,
   clockOver,
-  isUnderClock,
   Sky,
   SKY_HEIGHT,
   skyPartAt,
+  useClockOverSky,
   useSkyHeight,
   SkyStrip,
   timeAt,

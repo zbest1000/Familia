@@ -1,17 +1,12 @@
 import { space } from "@familia/tokens";
 import { FONTS, LETTERS, Text } from "@familia/ui-mobile";
 import { useRef } from "react";
-import {
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-  type TextInputProps,
-} from "react-native";
+import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 
 import { fieldLook, Question, useFocus } from "./field-parts";
 import { cursor } from "./looks";
 import { usePage } from "./page";
+import { useGrown } from "./phone";
 
 type Props = Pick<
   TextInputProps,
@@ -73,8 +68,8 @@ export function TextField({
   const input = useRef<TextInput>(null);
   const { isFocused, ...focus } = useFocus();
   const { focusField } = usePage();
-  const { fontScale } = useWindowDimensions();
-  const highOf = (count: number) => count * LETTERS.body.lineHeight * fontScale + 2 * space.s3;
+  const grown = useGrown();
+  const highOf = (count: number) => count * grown(LETTERS.body.lineHeight) + 2 * space.s3;
   return (
     <Question {...{ label, hint, problem, name, hidesLabel, input }} isLong={lines > 1}>
       <View style={styles.line}>

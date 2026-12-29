@@ -10,7 +10,7 @@ import { Heading } from "./Heading";
 import { ICONS } from "./Icon";
 import { IntoView } from "./IntoView";
 import { colors } from "./looks";
-import { usePage } from "./page";
+import { useIsFieldSeen, usePage } from "./page";
 import { useKeyboard, useLargeText } from "./phone";
 import { Foot } from "./Screen";
 import { Problem } from "./states";
@@ -68,13 +68,14 @@ export function SaveFoot({
   const isTyping = useKeyboard();
   const isLarge = useLargeText();
   const { busy, savedAlready, wrong, isUnsure } = form;
+  const isSeen = useIsFieldSeen(wrong?.name);
   if (savedAlready) return null;
-  // The field says all of it. While they type, the page keeps that field in sight, and the keyboard
-  // leaves no room to say it twice. With large text the end of a sentence would be cut off, so there
-  // is only which field it is.
+  // The field says all of it, so it is not said twice while that is in sight. If nobody knows, the
+  // page keeps it in sight while they type. With large text the end of a sentence would be cut off, so
+  // there is only which field it is.
   const words = !wrong
     ? problem
-    : isTyping
+    : (isSeen ?? isTyping)
       ? null
       : isLarge && field
         ? t("en", "phone.ui.lookAt", { field })

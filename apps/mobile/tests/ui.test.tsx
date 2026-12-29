@@ -3,15 +3,17 @@
 import { addDays, NO_DATE, todayHere, type DateParts } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { useState } from "react";
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, Animated, Platform, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { reachable } from "../src/lib/address";
 import {
+  BehindClock,
   Button,
   DateField,
   Empty,
+  Fade,
   clockOver,
   skyPartAt,
   ManyChoices,
@@ -37,6 +39,7 @@ import {
   press,
   pressablesWithoutNameOrRoom,
   root,
+  setPhone,
   show,
   turnOn,
   type,
@@ -604,6 +607,60 @@ describe("the clock over the sky, as the page moves", () => {
     }
     expect([...parts].slice(-3)).toEqual(["words", "edge", "gone"]);
   });
+});
+
+/** Where something is that is moved between two ends, as the phone would do it. */
+type Moving = { of: number; inputRange: [number, number]; outputRange: [number, number] };
+const placeOf = ({ of, inputRange: [from, to], outputRange: [start, end] }: Moving) =>
+  start + (Math.min(1, Math.max(0, (of - from) / (to - from))) || 0) * (end - start);
+
+it("the ground behind the clock ends with the round lower end of the sky", async () => {
+  const [clock, fades, corner] = [47, 12, 24];
+  for (const ends of [500, 90, 83, 70, 59, 50, 47]) {
+    await show(<BehindClock color="#17474f" fades ends={new Animated.Value(ends)} />);
+    const [foot, inside] = root()
+      .findAll(({ type }) => String(type) === "Animated.View")
+      .map(({ props }) => StyleSheet.flatten(props.style) as Record<string, never>);
+    const by = (style: Record<string, never> | undefined) =>
+      placeOf((style?.transform as unknown as { translateY: Moving }[])[0]!.translateY);
+    expect(foot).toMatchObject({ overflow: "hidden", borderBottomLeftRadius: corner });
+    expect(foot).toMatchObject({ borderBottomRightRadius: corner });
+    // Its lower end is that of the sky, or is not seen at all.
+    const lowerEnd = Number(foot?.height) + by(foot);
+    expect(lowerEnd).toBeCloseTo(Math.min(ends, clock + fades + corner));
+    // The ground in it stays where it is.
+    expect(by(foot) + by(inside)).toBeCloseTo(0);
+  }
+});
+
+it("every page without a header fades out below the clock once it has moved", async () => {
+  const scrollTo = (y: number) =>
+    act(async () =>
+      root()
+        .findByType("ScrollView" as never)
+        .props.onScroll({ nativeEvent: { contentOffset: { y } } }),
+    );
+  const atTop = () =>
+    root()
+      .findAllByType(Fade)
+      .map(({ props }) => props)
+      .filter(({ edge }) => edge === "top");
+  for (const [fontScale, fades] of [
+    [1, 12],
+    [2, 19.2],
+  ] as const) {
+    for (const is of ["tab", "alone"] as const) {
+      await show(<Screen is={is}>{null}</Screen>);
+      await setPhone({ fontScale });
+      expect(atTop()).toEqual([]);
+      await scrollTo(30);
+      expect(atTop()).toEqual([{ edge: "top", solid: 47, fades: expect.closeTo(fades) }]);
+    }
+    // One with a header has its line there.
+    await show(<Screen>{null}</Screen>);
+    await scrollTo(30);
+    expect(atTop()).toEqual([]);
+  }
 });
 
 it("has neither the sun nor the moon behind the button in its corner", async () => {

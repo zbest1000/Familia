@@ -14,7 +14,17 @@ import { hasNote, looksOf, marksOf, placeOf, weekStartIn } from "../src/screens/
 import { fitsWeek, Meaning, MonthHead, Text, Week, Weeks } from "../src/ui";
 import { colors } from "../src/ui/looks";
 
-import { button, close, press, pressablesWithoutNameOrRoom, root, show, words } from "./helpers";
+import {
+  button,
+  close,
+  moved,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  show,
+  turnOn,
+  words,
+} from "./helpers";
 
 import type { CycleAnswers, CycleCalendar, CycleDay } from "@familia/domain";
 import type { ReactTestInstance } from "react-test-renderer";
@@ -510,6 +520,109 @@ describe("the month", () => {
     const days = top + Number(flat(weeks?.props.style).marginTop) + 18 + 4;
     // A phone 808 high, without the button and the line for going back.
     expect(days + 5 * 52).toBeLessThanOrEqual(808 - 101);
+  });
+
+  describe("when it opens, and when they come back from a day", () => {
+    /** Draws it on a phone that shows so much of it, and says how far it moved by itself. */
+    async function place(
+      { week, legend, head = 100 }: { week: number; legend: number; head?: number },
+      seen: number,
+    ) {
+      const inFront = (type: string) =>
+        root()
+          .findAll((node) => String(node.type) === type)
+          .filter(({ props }) => props.onLayout);
+      const nameOf = ({ children }: Record<string, unknown>) =>
+        (children as { type?: { name?: string } } | undefined)?.type?.name;
+      moved.placeOf = (props) =>
+        nameOf(props) === "Legend" ? [legend - 60, 60] : nameOf(props) ? [week - 52, 52] : [16, 34];
+      moved.scrolledTo = [];
+      await act(async () => {
+        const page = root().findByType(MonthHead);
+        let at = page.parent;
+        while (at && String(at.type) !== "ScrollView") at = at.parent;
+        const heads = at?.findAll(
+          (node) => String(node.type) === "View" && node.props.style?.[0]?.marginBottom === 20,
+        );
+        heads?.[0]?.props.onLayout({ nativeEvent: { layout: { y: 0, height: head } } });
+        at?.props.onLayout({ nativeEvent: { layout: { height: seen } } });
+        at?.props.onContentSizeChange();
+      });
+      expect(inFront("ScrollView").length).toBeGreaterThan(0);
+      return moved.scrolledTo.at(-1) ?? 0;
+    }
+
+    it("has the week of today in sight, with what the signs mean if there is room", async () => {
+      THREE_PERIODS.forEach(put);
+      await open();
+      // Everything has room.
+      expect(await place({ week: 500, legend: 580 }, 600)).toBe(0);
+      // It has if the title goes, all of it. The header says it then.
+      expect(await place({ week: 570, legend: 640 }, 600)).toBe(100);
+      // What the signs mean would take too much. The week is in sight already.
+      expect(await place({ week: 570, legend: 800 }, 600)).toBe(0);
+      // The title isn't enough: no further than to the end of the week.
+      expect(await place({ week: 900, legend: 1000 }, 600)).toBe(900 + 8 - 600);
+    });
+
+    it("stays where they moved it", async () => {
+      await open();
+      await act(async () => {
+        for (const { props } of root().findAll((node) => String(node.type) === "ScrollView")) {
+          props.onScrollBeginDrag?.();
+        }
+      });
+      expect(await place({ week: 900, legend: 1000 }, 600)).toBe(0);
+    });
+
+    it("stays at its title for someone who listens", async () => {
+      await open();
+      await turnOn("screenReaderChanged");
+      expect(await place({ week: 900, legend: 1000 }, 600)).toBe(0);
+    });
+
+    it("goes there again after a day is saved", async () => {
+      await open();
+      await place({ week: 570, legend: 640 }, 600);
+      // Long after it opened.
+      vi.setSystemTime(Date.now() + 60_000);
+      await press("Saturday, December 19, 2026");
+      await press("Light");
+      moved.scrolledTo = [];
+      await press("Save this day");
+      expect(words()).toContain("December 19 is saved.");
+      expect(moved.scrolledTo.at(-1)).toBe(100);
+    });
+  });
+
+  it("has what the signs mean close below the last week, and the empty room after it", async () => {
+    await open();
+    const [room] = root()
+      .findByType(Weeks)
+      .findAll((node) => typeof node.type === "string");
+    const parts = () =>
+      (room?.children ?? []).filter((one): one is ReactTestInstance => typeof one !== "string");
+    const has = (one: ReactTestInstance | undefined, type: unknown) =>
+      (one?.findAllByType(type as never).length ?? 0) > 0;
+    // December 2026 has five weeks: then the signs, and the room of one week.
+    expect(
+      parts().map((one) => (has(one, Week) ? "week" : has(one, Meaning) ? "signs" : "")),
+    ).toEqual([...Array<string>(5).fill("week"), "signs", ""]);
+    const high = Number(flat(room?.props.style).minHeight) / 6;
+    expect(flat(parts().at(-1)?.props.style).height).toBe(high);
+  });
+
+  it("the disc of today never touches the edge of a period, with any size of text", async () => {
+    put(day("2026-12-20", { bleeding: "medium" }));
+    for (const fontScale of [1, 1.3, 2]) {
+      Object.assign(window, { width: 360, fontScale });
+      await open();
+      const { width } = sunIn("Sunday, December 20, 2026, today, period") ?? {};
+      // The block has 1 dp less at its ends than the day.
+      expect(Number(width)).toBeLessThanOrEqual((360 - 16) / 7 - 1 - 2 * 3);
+      expect(Number(width)).toBeGreaterThanOrEqual(30);
+      await close();
+    }
   });
 
   it("explains only the signs of this month", async () => {

@@ -2,7 +2,7 @@ import { t, type CopyKey } from "@familia/copy";
 import { NO_DATE, type DateParts } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { useContext, useRef, type RefObject } from "react";
-import { Keyboard, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, StyleSheet, TextInput, View } from "react-native";
 
 import {
   Checkbox,
@@ -17,6 +17,7 @@ import {
   usePage,
   Whole,
   WholeContext,
+  useBoxWidth,
   Wrong,
   cursor,
 } from "../ui";
@@ -163,9 +164,9 @@ function Box({
   disabled: boolean;
 }) {
   const { isFocused, ...focus } = useFocus();
-  const { fontScale } = useWindowDimensions();
+  const width = useBoxWidth(WIDTH, 2, title);
   return (
-    <View style={[styles.part, { width: WIDTH * Math.max(1, fontScale) }]}>
+    <View style={[styles.part, { width }]}>
       <Text variant="label" emphasis="secondary">
         {title}
       </Text>

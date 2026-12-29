@@ -1,5 +1,5 @@
-import { motion, space } from "@familia/tokens";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { space } from "@familia/tokens";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { Animated, AppState, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, {
@@ -12,8 +12,9 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
+import { Fade } from "./Fade";
 import { corners } from "./looks";
-import { useMove, useScreenReader } from "./phone";
+import { useClockFade } from "./phone";
 
 export type TimeOfDay = "morning" | "day" | "evening" | "night";
 
@@ -76,15 +77,13 @@ export function skyPartAt(
   return signs >= clock + picture - NEAREST * (picture / SKY_HEIGHT) ? "hills" : "picture";
 }
 
-/**
- * Whether the button in the corner of the sky has moved up to the signs of the phone. They stand in the
- * middle half of the bar, and there is nothing behind them that would hide it.
- */
-export const isUnderClock = (scrolled: number, clock: number): boolean =>
-  scrolled > space.s2 + clock / 4;
-
 /** What is behind the clock, and whether it fades out below it. */
-export type ClockGround = { color: string; fades: boolean };
+export type ClockGround = {
+  color: string;
+  fades: boolean;
+  /** Where the sky ends that it belongs to, from the top of the phone: see `useClockOverSky`. */
+  ends?: Animated.Value;
+};
 
 /**
  * How the clock stays readable: white or dark signs, and a ground behind them as soon as there are
@@ -104,7 +103,55 @@ export function clockOver(
   return { signs: part === "hills" || isDarkSky(time) ? "light" : "dark" };
 }
 
-/** `x` is a part of the width, `y` counts from the top of the picture. None is behind the `corner`. */
+/**
+ * The clock over a sky that moves with the page: the color of its signs, and what is behind it.
+ * Call `moved` with how much of the sky is above the edge of the phone, and with its whole height.
+ */
+export function useClockOverSky(time: TimeOfDay, picture: number) {
+  const { top } = useSafeAreaInsets();
+  const fades = useClockFade();
+  const [part, setPart] = useState<SkyPart>("picture");
+  const [ends] = useState(() => new Animated.Value(0));
+  const moved = useCallback(
+    (above: number, height: number) => {
+      setPart(skyPartAt(above, height, top, picture, fades));
+      ends.setValue(Math.max(0, height - above));
+    },
+    [top, picture, fades, ends],
+  );
+  const { signs, ground } = clockOver(time, part);
+  // Once the sky is gone, the ground belongs to the page.
+  return { signs, moved, ground: ground && part !== "gone" ? { ...ground, ends } : ground };
+}
+
+/**
+ * The ground behind the clock. That of a sky goes up with its lower end, round corners and all, so it
+ * never stands beside them on the white page.
+ */
+export function BehindClock({ color, fades, ends }: ClockGround) {
+  const { top } = useSafeAreaInsets();
+  const below = useClockFade();
+  const fade = <Fade edge="top" solid={top} fades={fades ? below : 0} color={color} />;
+  if (!ends) return fade;
+  // Its corners are below what is seen of it, until the end of the sky comes.
+  const high = top + below + corners.sheet;
+  const along = (outputRange: [number, number]) =>
+    ends.interpolate({ inputRange: [0, high], outputRange, extrapolate: "clamp" });
+  return (
+    <View pointerEvents="none" style={[styles.behindClock, { height: top + below }]}>
+      <Animated.View
+        style={[styles.foot, { height: high, transform: [{ translateY: along([-high, 0]) }] }]}
+      >
+        {/* The other way, so that the ground itself stays below the clock. */}
+        <Animated.View style={{ height: high, transform: [{ translateY: along([high, 0]) }] }}>
+          {fade}
+        </Animated.View>
+      </Animated.View>
+    </View>
+  );
+}
+
+/** `x` is a part of the width, `y` counts from the top of the picture. None is behind what is `pinned`. */
 const SKIES: Record<
   TimeOfDay,
   Record<"high" | "low" | "far" | "middle" | "near", string> & {
@@ -147,7 +194,7 @@ const SKIES: Record<
 
 /** How high the sky above the words is, below the clock of the phone. */
 export const SKY_HEIGHT = 200;
-/** Any lower, and the button in the corner would stand on the hills. */
+/** Any lower, and the button that is `pinned` would stand on the hills. */
 const LOWEST = 120;
 /**
  * What else has to fit on Home, so that "Open today's medications" is seen without moving the page:
@@ -187,8 +234,6 @@ export function Sky({
   time,
   height = SKY_HEIGHT,
   onHeight,
-  corner,
-  hidesCorner = false,
   children,
 }: {
   time: TimeOfDay;
@@ -196,33 +241,17 @@ export function Sky({
   height?: number;
   /** Says how high it is, with the words. */
   onHeight?: (height: number) => void;
-  /** One thing to press, at the right in the top corner. */
-  corner?: ReactNode;
-  /** It is among the signs of the phone now: see `isUnderClock`. */
-  hidesCorner?: boolean;
   children: ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { near } = SKIES[time];
-  // Whoever listens finds it wherever the page is.
-  const isHeard = useScreenReader();
-  const isHidden = hidesCorner && !isHeard;
-  const opacity = useMove(!isHidden, motion.default.duration);
   return (
     <View
       onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
       style={[styles.sky, { backgroundColor: near }]}
     >
       <Picture time={time} height={height} top={top} />
-      {corner ? (
-        <Animated.View
-          pointerEvents={isHidden ? "none" : "auto"}
-          style={[styles.corner, { top: top + space.s2, opacity }]}
-        >
-          {corner}
-        </Animated.View>
-      ) : null}
       <View style={[styles.words, height < SKY_HEIGHT && styles.lower]}>{children}</View>
     </View>
   );
@@ -304,7 +333,12 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: corners.sheet,
   },
   hills: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  corner: { position: "absolute", right: space.s4 },
+  behindClock: { position: "absolute", top: 0, left: 0, right: 0, overflow: "hidden" },
+  foot: {
+    overflow: "hidden",
+    borderBottomLeftRadius: corners.sheet,
+    borderBottomRightRadius: corners.sheet,
+  },
   words: { paddingHorizontal: space.s4, paddingBottom: space.s7, gap: space.s2 },
   lower: { paddingBottom: space.s5 },
 });

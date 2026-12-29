@@ -16,7 +16,6 @@ import { useIsFocused } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
@@ -39,10 +38,8 @@ import {
   Card,
   Cell,
   Cells,
-  clockOver,
   Heading,
   ICONS,
-  isUnderClock,
   Loading,
   LoadFailed,
   MaybeOld,
@@ -52,11 +49,9 @@ import {
   Row,
   Screen,
   Sky,
-  skyPartAt,
-  type SkyPart,
   Text,
   timeAt,
-  useClockFade,
+  useClockOverSky,
   useSkyHeight,
 } from "../ui";
 import { looks } from "../ui/looks";
@@ -138,15 +133,12 @@ function Page({ children }: { children: ReactNode }) {
   const go = useGo();
   const locale = useLocale();
   const isHere = useIsFocused();
-  const insets = useSafeAreaInsets();
   const now = useNow();
   const time = timeAt(now.getHours());
   const picture = useSkyHeight();
-  const fades = useClockFade();
   const skyHeight = useRef(0);
-  const [behindClock, setBehindClock] = useState<SkyPart>("picture");
-  const [hidesCorner, setHidesCorner] = useState(false);
-  const { signs, ground } = clockOver(time, behindClock);
+  const [isAtTop, setAtTop] = useState(true);
+  const { signs, ground, moved } = useClockOverSky(time, picture);
   return (
     <Screen
       is="tab"
@@ -154,24 +146,21 @@ function Page({ children }: { children: ReactNode }) {
       parts
       clockGround={ground}
       onScroll={(scrolled) => {
-        setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top, picture, fades));
-        setHidesCorner(isUnderClock(scrolled, insets.top));
+        moved(scrolled, skyHeight.current);
+        setAtTop(scrolled <= space.s2);
       }}
+      // Help is always in reach, wherever the page is.
+      pinned={
+        <RoundButton
+          onPicture
+          isOver={!isAtTop}
+          icon={ICONS.emergency}
+          label={t("en", "phone.home.emergency")}
+          onPress={() => go.open(entryAt("me", "emergency"))}
+        />
+      }
       top={
-        <Sky
-          time={time}
-          height={picture}
-          onHeight={(height) => (skyHeight.current = height)}
-          hidesCorner={hidesCorner}
-          corner={
-            <RoundButton
-              onPicture
-              icon={ICONS.emergency}
-              label={t("en", "phone.home.emergency")}
-              onPress={() => go.open(entryAt("me", "emergency"))}
-            />
-          }
-        >
+        <Sky time={time} height={picture} onHeight={(height) => (skyHeight.current = height)}>
           <View>
             <Text variant="bodySmall" style={looks.light}>
               {todayInWords(locale, now)}

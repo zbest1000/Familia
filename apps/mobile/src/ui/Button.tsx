@@ -248,6 +248,7 @@ export function RoundButton({
   disabled = false,
   hasEdge = true,
   onPicture = false,
+  isOver = false,
 }: {
   /** One of `ICONS`. */
   icon: string;
@@ -259,6 +260,8 @@ export function RoundButton({
   hasEdge?: boolean;
   /** White on dark, so that it can be seen on any part of the sky. */
   onPicture?: boolean;
+  /** With `onPicture`: other things move under it, dark or white, and none of them shines through. */
+  isOver?: boolean;
 }) {
   return (
     <Pressable
@@ -272,6 +275,7 @@ export function RoundButton({
         styles.round,
         hasEdge && !onPicture && styles.roundEdge,
         onPicture && styles.roundOnPicture,
+        isOver && styles.roundOver,
         pressed && pressedOf(onPicture ? "main" : "second"),
       ]}
     >
@@ -346,5 +350,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   roundOnPicture: { backgroundColor: colors.overPicture },
+  // The white edge is only seen on what is dark.
+  roundOver: { backgroundColor: colors.act, borderWidth: 1.5, borderColor: colors.page },
   roundEdge: { borderWidth: 1.5, borderColor: colors.edge, backgroundColor: colors.page },
 });

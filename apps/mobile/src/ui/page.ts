@@ -1,7 +1,7 @@
 // How the parts of a page find each other: the navigator, `Screen`, its title, its fields and the
 // button that saves them.
 
-import { createContext, useContext, useEffect, useRef, type RefObject } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, type HostInstance, type View } from "react-native";
 
 import type { Kind } from "./Icon";
@@ -53,6 +53,16 @@ export type PageParts = {
   /** They type in this field now. All of it stays in sight above the keyboard, as far as it fits. */
   typesIn: (field: Pick<Findable, "box" | "whole" | "isLong">) => void;
   labelOf: (name: string) => string | undefined;
+  /**
+   * Says whether the lower end of a field is in sight, where it says what is wrong with it: now, and
+   * whenever the page moves. Null: nobody knows.
+   */
+  watchField: (name: string, heard: (isSeen: boolean | null) => void) => () => void;
+  /**
+   * While the page opens, and when it says what was just done: the first of these comes in sight,
+   * and all down to the last one if there is room. Not once they have moved the page.
+   */
+  opensWith: (...parts: RefObject<HostInstance | null>[]) => () => void;
   setTitle: (title: RefObject<HostInstance | null>) => () => void;
   /** The title has its place, or another one. */
   onTitle: () => void;
@@ -71,6 +81,8 @@ const nowhere: PageParts = {
   showField: (_name, otherwise) => AccessibilityInfo.announceForAccessibility(otherwise),
   typesIn: () => {},
   labelOf: () => undefined,
+  watchField: () => () => {},
+  opensWith: () => () => {},
   setTitle: () => () => {},
   onTitle: () => {},
   setFoot: () => {},
@@ -83,6 +95,21 @@ export const usePage = (): PageParts => useContext(PageContext);
 
 /** Whether there is no `Screen` around it, so that it needs margins of its own. */
 export const useIsAlone = (): boolean => usePage() === nowhere;
+
+/** Whether the lower end of a field is in sight. Null without a name, or if nobody knows. */
+export function useIsFieldSeen(name: string | undefined): boolean | null {
+  const { watchField } = usePage();
+  const [isSeen, setSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (name === undefined) return undefined;
+    const stop = watchField(name, setSeen);
+    return () => {
+      stop();
+      setSeen(null);
+    };
+  }, [name, watchField]);
+  return isSeen;
+}
 
 /** Moves a screen reader there. Without one, nothing happens. */
 export function readFrom(ref: RefObject<HostInstance | null>): void {

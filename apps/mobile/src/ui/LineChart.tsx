@@ -8,7 +8,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { useDayInWords } from "../lib/dates";
 
 import { colors } from "./looks";
-import { useLargeText } from "./phone";
+import { useGrown, useLargeText } from "./phone";
 
 /** One moment: its calendar day, or the time of it, and one number for each line. */
 export type ChartPoint = { at: string; values: readonly number[] };
@@ -93,8 +93,9 @@ export function LineChart({
   leastSpan?: number;
 }) {
   const nearness = useDayInWords();
-  const { width: ofPhone, fontScale } = useWindowDimensions();
+  const { width: ofPhone } = useWindowDimensions();
   const isLarge = useLargeText();
+  const grown = useGrown();
   // Known once it is on the screen. Until then about as wide as it will be.
   const [width, setWidth] = useState(Math.max(0, ofPhone - 2 * space.s4 - 40));
   if (points.length < 2) return null;
@@ -102,7 +103,7 @@ export function LineChart({
   const dayOf = dayInWords ?? ((at: string) => nearness(at.length === 10 ? at : new Date(at)));
   const high = isLarge ? 240 : 200;
   // Half of a number stands above the upper line, and half of one below the lower.
-  const edge = Math.max(EDGE, (LETTERS.label.lineHeight * fontScale) / 2);
+  const edge = Math.max(EDGE, grown(LETTERS.label.lineHeight) / 2);
   const ticks = threeTicks(
     points.flatMap(({ values }) => values),
     leastSpan,

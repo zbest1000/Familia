@@ -15,7 +15,6 @@ import { openWebsite } from "../lib/website";
 import { whyFailed, whyNotSent, whyRefused } from "../lib/why-failed";
 import {
   Button,
-  clockOver,
   Foot,
   Heading,
   Problem,
@@ -23,12 +22,11 @@ import {
   Screen,
   Sky,
   SKY_HEIGHT,
-  type SkyPart,
-  skyPartAt,
-  useClockFade,
   Text,
   TextField,
   useBack,
+  useClockOverSky,
+  useGrown,
   useKeyboard,
   useLargeText,
   usePage,
@@ -373,30 +371,25 @@ const lessBelow = (isLow: boolean) => (isLow ? space.s5 : space.s7) - BELOW_NAME
 function useSky(isLow: boolean) {
   const time = useTimeOfDay();
   const { top } = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
-  const fades = useClockFade();
+  const grown = useGrown();
   const [all, setAll] = useState(0);
   const scrolled = useRef(0);
-  const [part, setPart] = useState<SkyPart>("picture");
 
   const shown = (isLow ? LOW : HIGH) + top;
-  const name = LETTERS.h2.lineHeight * fontScale + BELOW_NAME;
+  const name = grown(LETTERS.h2.lineHeight) + BELOW_NAME;
   const picture = isLow ? Math.max(LOWEST_PICTURE, Math.round(LOW - name)) : SKY_HEIGHT;
   const height = Math.max(0, all - lessBelow(isLow));
-  const partNow = () => {
-    const hidden = Math.max(0, height - shown);
-    return skyPartAt(scrolled.current + hidden, height, top, picture, fades);
-  };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `partNow` is made of these
-  useEffect(() => setPart(partNow()), [isLow, height, picture, top, fades]);
+  const { signs, ground, moved } = useClockOverSky(time, picture);
+  /** Its upper part is cut away. */
+  const hidden = Math.max(0, height - shown);
+  useEffect(() => moved(scrolled.current + hidden, height), [moved, hidden, height]);
 
-  const { signs, ground } = clockOver(time, part);
   return {
     signs,
     clockGround: ground,
     onScroll: (y: number) => {
       scrolled.current = y;
-      setPart(partNow());
+      moved(y + hidden, height);
     },
     picture: (
       <View style={[styles.sky, { height: shown }]}>

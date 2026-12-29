@@ -1,6 +1,7 @@
 import { t, type CopyKey } from "@familia/copy";
 import { shiftMonth, weeksOfMonth, type CycleDay, type CycleEstimate } from "@familia/domain";
 import { space } from "@familia/tokens";
+import { useEffect, useRef } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { useLocale, useMe } from "../../lib/signed-in";
@@ -15,6 +16,7 @@ import {
   Text,
   ToToday,
   useLargeText,
+  usePage as useParts,
   Week,
   Weekdays,
   Weeks,
@@ -88,6 +90,12 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
     say(titleOf(next));
   }
 
+  // On a small phone, what stands above the days would leave today below the button.
+  const weekOfToday = useRef<View>(null);
+  const legend = useRef<View>(null);
+  const { opensWith } = useParts();
+  useEffect(() => opensWith(weekOfToday, legend), [opensWith]);
+
   const thisMonth = today.slice(0, 7);
   const isHere = month === thisMonth;
   const start = weekStartIn(country);
@@ -112,14 +120,25 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
         <View style={styles.month}>
           <View style={styles.grid}>
             <Weekdays names={weekdayNames(start, inUtc({ weekday: "narrow" }))} />
-            <Weeks>
+            <Weeks
+              below={
+                <View ref={legend} collapsable={false}>
+                  <Legend days={shown} isHere={isHere} />
+                </View>
+              }
+            >
               {weeks.map((week, at) => (
-                <Days key={at} days={week} {...{ today, onOpen }} />
+                <View
+                  key={at}
+                  collapsable={false}
+                  {...(week.some((one) => one && one.day === today) && { ref: weekOfToday })}
+                >
+                  <Days days={week} {...{ today, onOpen }} />
+                </View>
               ))}
             </Weeks>
           </View>
           <ToToday today={back} />
-          <Legend days={shown} isHere={isHere} />
           {isHere && isLarge ? (
             <Text variant="bodySmall" emphasis="secondary" style={styles.hint}>
               {t("en", "phone.body.tapDay")}

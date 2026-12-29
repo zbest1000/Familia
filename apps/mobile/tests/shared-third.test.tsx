@@ -3,11 +3,12 @@
 
 import { NO_DATE } from "@familia/domain";
 import { useRef } from "react";
-import { Keyboard, StyleSheet, View, type TextInput } from "react-native";
+import { Keyboard, Platform, StyleSheet, View, type TextInput } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { keepNumber } from "../src/lib/one-line";
+import { TimeField } from "../src/records/TimeField";
 import { CountryField } from "../src/screens/me/parts";
 import {
   AskSheet,
@@ -37,6 +38,7 @@ import {
   Whole,
 } from "../src/ui";
 import { colors } from "../src/ui/looks";
+import { grownBy } from "../src/ui/phone";
 
 import {
   button,
@@ -106,6 +108,65 @@ describe("words that need two lines", () => {
     ["", ""],
   ])("only a phone number is kept together: %s", (text, kept) => {
     expect(keepNumber(text)).toBe(kept);
+  });
+});
+
+describe("letters that Android makes larger", () => {
+  afterEach(() => Object.assign(Platform, { OS: "ios", Version: 26 }));
+
+  it("grow less the larger they are, from Android 14 on", () => {
+    // The numbers of Android itself.
+    Object.assign(Platform, { OS: "android", Version: 34 });
+    expect([14, 16, 24, 30].map((sp) => grownBy(2, sp))).toEqual([26, 28, 36, 38]);
+    expect(grownBy(1.3, 24)).toBeCloseTo(26.4);
+    // Between two sizes of text that it has numbers for.
+    expect(grownBy(1.9, 24)).toBeCloseTo((32.8 + 36) / 2);
+    expect(grownBy(1, 24)).toBe(24);
+    expect(grownBy(0.85, 24)).toBeCloseTo(20.4);
+    Object.assign(Platform, { Version: 33 });
+    expect(grownBy(2, 24)).toBe(48);
+    Object.assign(Platform, { OS: "ios", Version: 26 });
+    expect(grownBy(3, 24)).toBe(72);
+  });
+
+  it("the tick of what was done is as high as the first line beside it", async () => {
+    const tick = () =>
+      ofType("View").find(
+        (one) =>
+          one.findAllByType("Svg" as never).length > 0 &&
+          !one.props.accessible &&
+          styleOf(one).height,
+      )?.props.style[1].height;
+    await show(<Said text="Saved." />);
+    await setPhone({ fontScale: 2 });
+    expect(tick()).toBe(48);
+    await close();
+    Object.assign(Platform, { OS: "android", Version: 36 });
+    await show(<Said text="Saved." />);
+    await setPhone({ fontScale: 2 });
+    // Any higher, and the box would be higher than its one line, with the words at its top.
+    expect(tick()).toBe(36);
+  });
+
+  it("leave room for a whole date in one line of a small phone", async () => {
+    for (const phone of [
+      { OS: "ios", Version: 26 },
+      { OS: "android", Version: 36 },
+    ]) {
+      Object.assign(Platform, phone);
+      await show(<DateField label="When" value={NO_DATE} onChange={nothing} />);
+      const boxes = () =>
+        ofType("TextInput").map((one) => Number(styleOf(one.parent?.parent as never).width));
+      expect(boxes().sort()).toEqual([64, 64, 88]);
+      await setPhone({ width: 360, fontScale: 2 });
+      const all = boxes();
+      // With 16 at both sides and 8 between them.
+      expect(all.reduce((sum, one) => sum + one, 2 * 8)).toBeLessThanOrEqual(360 - 2 * 16);
+      // Four digits, and the sides of the box.
+      expect(Math.max(...all)).toBeGreaterThan(4 * 0.6 * grownBy(2, 16) + 2 * 12);
+      await setPhone({});
+      await close();
+    }
   });
 });
 
@@ -315,6 +376,30 @@ describe("a page that goes to something", () => {
     expect(moved.scrolledTo).toEqual([]);
   });
 
+  it("keeps the hour and the minute in sight too, with what is wrong with them", async () => {
+    await show(
+      <Screen head="own">
+        <TimeField
+          name="when"
+          label="When"
+          value={NO_DATE}
+          onChange={nothing}
+          problem="Check the time."
+          wrongPart="minute"
+          hasHalves={false}
+          disabled={false}
+        />
+      </Screen>,
+    );
+    const [, time] = ofType("View").filter(({ props }) => isQuestion(props));
+    // The date is a question of its own, above the line with the time. Both are higher than the room.
+    moved.placeOf = (props) => (props.onFocus === time?.props.onFocus ? [700, 120] : [400, 420]);
+    await seen(320);
+    sayTyping(true);
+    await act(async () => time?.props.onFocus());
+    expect(moved.scrolledTo).toEqual([700 + 120 + 8 - 320]);
+  });
+
   it("doesn't move for a field that they left", async () => {
     await show(<Page />);
     moved.placeOf = () => [900, 120];
@@ -432,6 +517,39 @@ describe("the end of a form", () => {
     await keyboard("gone");
     await setPhone({ fontScale: 2 });
     expect(saying("Look at: Kind").props.numberOfLines).toBeUndefined();
+  });
+
+  it("says the reason once: in the field while that is in sight, and else in the foot", async () => {
+    const scroll = () => ofType("ScrollView")[0]?.props;
+    const see = (height: number) =>
+      act(async () => scroll()?.onLayout({ nativeEvent: { layout: { height } } }));
+    const moveTo = (y: number) =>
+      act(async () => scroll()?.onScroll({ nativeEvent: { contentOffset: { y } } }));
+    const inFoot = () => saying(`Kind: ${PROBLEM}`) !== undefined;
+    await show(<Form />);
+    moved.placeOf = () => [900, 200];
+    await see(600);
+    await press("Save");
+    // The page is on its way there.
+    expect(moved.scrolledTo.at(-1)).toBe(900 - 12);
+    expect(inFoot()).toBe(false);
+    await moveTo(888);
+    expect(inFoot()).toBe(false);
+    // They look at something else, with the keyboard and without it.
+    await act(async () => scroll()?.onScrollBeginDrag());
+    await moveTo(300);
+    expect(inFoot()).toBe(true);
+    await keyboard("there");
+    expect(inFoot()).toBe(true);
+    await moveTo(520);
+    expect(inFoot()).toBe(false);
+    // Its lower end is under the clock.
+    await moveTo(1095);
+    expect(inFoot()).toBe(true);
+    await setPhone({ fontScale: 2 });
+    expect(saying("Look at: Kind")).toBeDefined();
+    await moveTo(888);
+    expect(saying("Look at: Kind")).toBeUndefined();
   });
 
   it("isn't red when nobody knows whether it was saved", async () => {

@@ -9,6 +9,7 @@ import {
   AppState,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
   type Text as RNText,
 } from "react-native";
@@ -21,6 +22,7 @@ import {
   Icon,
   type Kind,
   KindIcon,
+  LEAST_WORDS,
   readFrom,
   Said,
   Tag,
@@ -95,6 +97,7 @@ export function CareFold({
   const isLarge = useLargeText();
   // As in `Fold`.
   const isVeryLarge = useLargeText(VERY_LARGE);
+  const { fontScale } = useWindowDimensions();
   const scale = useSignScale();
   const arrow = 24 * (isVeryLarge ? scale : 1);
   const turn = useMove(isOpen, motion.default.duration);
@@ -119,25 +122,30 @@ export function CareFold({
             ]}
           >
             {kind ? <KindIcon kind={kind} size={isVeryLarge ? 36 : 44} /> : null}
-            <View style={styles.words}>
-              <Text strong>{title}</Text>
-              {tag && isLarge ? <Tag {...tag} /> : null}
-              {shown ? (
-                <Text
-                  variant="bodySmall"
-                  emphasis="secondary"
-                  {...(!isLarge && !kind && { numberOfLines: 2 })}
-                >
-                  {shown}
-                </Text>
+            <View style={styles.middle}>
+              <View
+                style={[styles.words, { flexBasis: isLarge ? "100%" : LEAST_WORDS * fontScale }]}
+              >
+                <Text strong>{title}</Text>
+                {tag && isLarge ? <Tag {...tag} /> : null}
+                {shown ? (
+                  <Text
+                    variant="bodySmall"
+                    emphasis="secondary"
+                    {...(!isLarge && !kind && { numberOfLines: 2 })}
+                  >
+                    {shown}
+                  </Text>
+                ) : null}
+              </View>
+              {/* In the middle, as the arrow, however many lines the name has. A whole date stays on
+                one line: if the name would have too little room beside it, it goes below. */}
+              {tag && !isLarge ? (
+                <View style={styles.tag}>
+                  <Tag {...tag} />
+                </View>
               ) : null}
             </View>
-            {/* In the middle, as the arrow, however many lines the name has. */}
-            {tag && !isLarge ? (
-              <View style={styles.tag}>
-                <Tag {...tag} />
-              </View>
-            ) : null}
             {isBeside ? null : (
               <Animated.View
                 style={{
@@ -366,8 +374,16 @@ const styles = StyleSheet.create({
   close: { gap: space.s2, paddingHorizontal: space.s3 },
   closeSides: { paddingHorizontal: space.s3 },
   pressed: { backgroundColor: colors.soft },
-  words: { flex: 1, gap: 2 },
-  tag: { maxWidth: "45%" },
+  middle: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: space.s3,
+    rowGap: space.s1,
+  },
+  words: { flexGrow: 1, flexShrink: 1, gap: 2 },
+  tag: { flexShrink: 0, maxWidth: "100%" },
   inside: { gap: space.s4, paddingHorizontal: space.s4, paddingBottom: space.s5 },
   flush: { borderTopWidth: 1, borderTopColor: colors.hairline, backgroundColor: colors.page },
   line: { borderTopWidth: 1, borderTopColor: colors.hairline },

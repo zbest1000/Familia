@@ -6,7 +6,7 @@ import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "reac
 
 import { Icon, ICONS, KindIcon, type Kind } from "./Icon";
 import { colors, corners, VERY_LARGE } from "./looks";
-import { useLargeText, useSignScale } from "./phone";
+import { useGrown, useLargeText, useSignScale } from "./phone";
 import { Tag, type TagLook } from "./Tag";
 
 /** Whether something is one of `Rows`, which draw the frame. */
@@ -49,7 +49,7 @@ const SMALL_TILE = 36;
 /** How much room the arrow takes with very large text. Most of it is empty. */
 const ARROW = 12;
 /** What a name and its note need at least beside a value. Any less, and long words would break. */
-const LEAST_WORDS = 124;
+export const LEAST_WORDS = 124;
 /** With more lines than this, the icon and the arrow stand beside the first ones. */
 const TALL = 3.5;
 
@@ -90,6 +90,7 @@ function Pressed({
   const isLarge = useLargeText();
   const isVeryLarge = useLargeText(VERY_LARGE);
   const { fontScale } = useWindowDimensions();
+  const grown = useGrown();
   const scale = useSignScale();
   const [isTall, setTall] = useState(false);
   const [isValueBelow, setValueBelow] = useState(false);
@@ -99,7 +100,7 @@ function Pressed({
   // Both stand beside the first line: with very large text always, so that all rows of a list are
   // alike, and else beside many lines. Beside a tag, which is in the middle, the arrow is there too.
   const isAtTop = Boolean(kind) && (isVeryLarge || (isTall && (isLarge || !tag)));
-  const firstLine = LETTERS.body.lineHeight * fontScale;
+  const firstLine = grown(LETTERS.body.lineHeight);
   const middleOf = (size: number) => ({ paddingTop: Math.max(0, (firstLine - size) / 2) });
   const tile = isVeryLarge ? SMALL_TILE : TILE;
   const arrow = 24 * (isVeryLarge && !opensWebsite ? scale : 1);

@@ -29,11 +29,10 @@ import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
 import { Around, PageContext, readFrom, usePage, type Findable, type PageParts } from "./page";
-import { useClockFade, useKeyboard, useMove, useReduceMotion } from "./phone";
+import { useClockFade, useKeyboard, useMove, useReduceMotion, useScreenReader } from "./phone";
+import { BehindClock, type ClockGround } from "./Sky";
 import { Said } from "./states";
 import { TitleLine } from "./TitleLine";
-
-import type { ClockGround } from "./Sky";
 
 /**
  * How far below the header a field stands that the page goes to. No more than there is between two
@@ -94,6 +93,11 @@ type Props = {
   top?: ReactNode;
   /** With a `top`: what is behind the clock, once what is there would be hard to read: `clockOver`. */
   clockGround?: ClockGround | undefined;
+  /**
+   * With a `top`: one thing to press that is always there, below the clock at the right. What scrolls
+   * goes under it, so it has a ground of its own.
+   */
+  pinned?: ReactNode;
   /** How far it has moved up. */
   onScroll?: (scrolled: number) => void;
   children: ReactNode;
@@ -124,6 +128,7 @@ export function Screen({
   narrow = false,
   top,
   clockGround,
+  pinned,
   onScroll,
   children,
 }: Props) {
@@ -139,13 +144,18 @@ export function Screen({
   // What goes up to the top edge moves behind the clock. An opened page is below its header.
   const clock = top && is !== "opened" ? insets.top : 0;
   const kindInHead = head === "page" ? (kind ?? around.kind) : undefined;
-  const page = usePageParts(scroll, all, { setFoot, setOffers }, clock, kindInHead);
+  const page = usePageParts(scroll, all, { setFoot, setOffers }, kindInHead, {
+    clock,
+    // Clear of what fades out below the clock. Below a header nothing does.
+    above: is === "opened" ? ABOVE_FIELD : Math.max(ABOVE_FIELD, fades),
+  });
   useReset(resetOn, scroll, page.title);
   const said = (ofHere === undefined ? around.said : ofHere) ?? null;
   // It stands at the top, and they may have been further down in the list.
+  const { onOpened } = page;
   useEffect(() => {
-    if (said) scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [said]);
+    if (said) onOpened();
+  }, [said, onOpened]);
 
   const hasTitle = head === "page" || head === "compact";
   const named = title ?? around.title;
@@ -164,6 +174,14 @@ export function Screen({
   return (
     <PageContext value={page.value}>
       <View ref={frame} onLayout={measure} style={[styles.frame, room]}>
+        {/* First, so that a screen reader finds it wherever the page is. */}
+        {pinned ? (
+          <View
+            style={[styles.pinned, { top: insets.top + space.s2, right: insets.right + space.s4 }]}
+          >
+            {pinned}
+          </View>
+        ) : null}
         {/* An app of today reaches under the keyboard on Android too, so it makes room on both.
           Where the phone has made room already, there is nothing left to add. */}
         <KeyboardAvoidingView
@@ -216,18 +234,14 @@ export function Screen({
           </ScrollView>
           {foot}
         </KeyboardAvoidingView>
-        {/* Under the clock on the sky there is no edge. */}
-        {top && is !== "opened" ? null : (
-          <UnderHeader isThere={watch.isUnder} top={room.paddingTop} />
-        )}
-        {/* What moves up fades out below the clock, or its letters would touch those of the clock. */}
-        {clockGround ? (
-          <Fade
-            edge="top"
-            solid={insets.top}
-            fades={clockGround.fades ? fades : 0}
-            color={clockGround.color}
-          />
+        {/* A header has a line below it. Without one, what moves up fades out below the clock, or its
+          letters would touch those of the clock. */}
+        {is === "opened" ? (
+          <UnderHeader isThere={watch.isUnder} />
+        ) : top ? (
+          clockGround && <BehindClock {...clockGround} />
+        ) : watch.isUnder ? (
+          <Fade edge="top" solid={insets.top} fades={fades} />
         ) : null}
         {/* The same at the lower edge, where the phone has its line for going back. The bar with the
           five places has its own, and a foot covers it. */}
@@ -239,10 +253,10 @@ export function Screen({
   );
 }
 
-/** The line below the header, or below the clock, once something of the page is under it. */
-function UnderHeader({ isThere, top }: { isThere: boolean; top: number }) {
+/** The line below the header, once something of the page is under it. */
+function UnderHeader({ isThere }: { isThere: boolean }) {
   const opacity = useMove(isThere, motion.default.duration);
-  return <Animated.View pointerEvents="none" style={[styles.under, { top, opacity }]} />;
+  return <Animated.View pointerEvents="none" style={[styles.under, { opacity }]} />;
 }
 
 function roomBelow(is: Props["is"], hasFoot: boolean, edge: number, bar = 0): number {
@@ -366,6 +380,9 @@ type Place = { top: number; bottom: number };
 /** What has to be known of the field where they type. */
 type TypedIn = Pick<Findable, "box" | "whole" | "isLong" | "isTyped">;
 
+/** Something on the page, once it is drawn. */
+type Part = RefObject<HostInstance | null>;
+
 /** Tells `then` where something is, or null if it is nowhere. */
 function placeOf(
   what: RefObject<HostInstance | null> | null | undefined,
@@ -385,10 +402,12 @@ function usePageParts(
   scroll: RefObject<ScrollView | null>,
   all: RefObject<View | null>,
   { setFoot, setOffers }: Pick<PageParts, "setFoot" | "setOffers">,
-  clock: number,
   kind: Kind | undefined,
+  /** What is behind the clock, and how far below that a field stands that the page goes to. */
+  { clock, above }: { clock: number; above: number },
 ) {
   const isStill = useReduceMotion();
+  const isHeard = useScreenReader();
   const fields = useRef(new Map<string, Findable>());
   const folds = useRef(new Set<(name: string) => boolean>());
   const title = useRef<RefObject<HostInstance | null>>(null);
@@ -402,7 +421,38 @@ function usePageParts(
   const scrolled = useRef(0);
   /** The field that they type in. Null once they move the page themselves. */
   const typed = useRef<TypedIn>(null);
-  useEffect(() => () => clearTimeout(waiting.current), []);
+  /** What should be in sight when the page opens, and until when it is brought there. */
+  const opens = useRef<{ parts: readonly Part[]; until: number }>({ parts: [], until: 0 });
+  /** Where the page moves by itself, until it is there or they move it. */
+  const moves = useRef<{ to: number; ends: ReturnType<typeof setTimeout> }>(null);
+  /** Who wants to know whether a field is in sight. */
+  const watching = useRef(new Set<() => void>());
+  const stopMoving = useCallback(() => {
+    clearTimeout(moves.current?.ends);
+    moves.current = null;
+  }, []);
+  useEffect(
+    () => () => {
+      clearTimeout(waiting.current);
+      stopMoving();
+    },
+    [stopMoving],
+  );
+  const lookAgain = useCallback(() => watching.current.forEach((look) => look()), []);
+  const moveTo = useCallback(
+    (to: number, animated: boolean) => {
+      stopMoving();
+      // It may not get there, at the end of a page. Then what counts is where it is.
+      const ends = setTimeout(() => {
+        moves.current = null;
+        lookAgain();
+      }, FOLLOWS);
+      moves.current = { to, ends };
+      scroll.current?.scrollTo({ y: to, animated });
+      lookAgain();
+    },
+    [lookAgain, scroll, stopMoving],
+  );
 
   /**
    * Goes to the beginning of something, or of the `whole` that it is in if both have room. Of a field
@@ -411,31 +461,30 @@ function usePageParts(
    */
   const goToGoal = useCallback(
     (at: Place, whole: Place | null, isTyped: boolean) => {
-      const most = seen.current - clock - ABOVE_FIELD - BELOW_FIELD;
+      const most = seen.current - clock - above - BELOW_FIELD;
       if (isTyped && seen.current > 0 && at.bottom - at.top > most) {
         const y = Math.max(0, at.bottom + BELOW_FIELD - seen.current);
-        scroll.current?.scrollTo({ y, animated: !isStill });
-        return;
+        return moveTo(y, !isStill);
       }
       const { title, headEnds } = places.current;
       const headTop = title?.top ?? headEnds;
       const ends = Math.max(title?.bottom ?? 0, headEnds);
-      const room = seen.current - clock - ABOVE_FIELD;
+      const room = seen.current - clock - above;
       const y = whole && at.bottom - whole.top <= room ? whole.top : at.top;
-      let to = Math.max(0, y - ABOVE_FIELD - clock);
+      let to = Math.max(0, y - above - clock);
       // Never half of a title: all of it if there is room for both, and else none of it.
       if (to > 0 && to + clock > headTop && to + clock < ends && y >= ends) {
         to = at.bottom + space.s4 <= seen.current ? 0 : ends - clock;
       }
-      scroll.current?.scrollTo({ y: to, animated: !isStill });
+      moveTo(to, !isStill);
     },
-    [clock, isStill, scroll],
+    [above, clock, isStill, moveTo],
   );
   /** Moves only as far as it has to, so that all of the field where they type is in sight. */
   const keepInSight = useCallback(
     (at: Place, whole: Place | null, isLong: boolean) => {
       if (seen.current === 0) return;
-      const room = seen.current - clock - ABOVE_FIELD - BELOW_FIELD;
+      const room = seen.current - clock - above - BELOW_FIELD;
       const fits = (from: Place, to: Place) => to.bottom - from.top <= room;
       const [from, to] =
         whole && fits(whole, whole)
@@ -447,21 +496,43 @@ function usePageParts(
       // With large text not even one field may fit. Then what they type and what is wrong with it
       // count more than the question. In many lines the phone finds the one where they are.
       if (isHigher && isLong) return;
-      const highest = from.top - ABOVE_FIELD - clock;
+      const highest = from.top - above - clock;
       const lowest = to.bottom + BELOW_FIELD - seen.current;
       const now = scrolled.current;
       const y = Math.max(0, isHigher ? lowest : Math.min(highest, Math.max(lowest, now)));
-      if (Math.abs(y - now) > 1) scroll.current?.scrollTo({ y, animated: !isStill });
+      if (Math.abs(y - now) > 1) moveTo(y, !isStill);
     },
-    [clock, isStill, scroll],
+    [above, clock, isStill, moveTo],
   );
+  /**
+   * Opens the page with something in sight that is far down, such as the week of today. The page stays
+   * at its top if that has room, and else it moves no further than it has to: just past the whole
+   * head, so that there is never half of a title.
+   */
+  const open = useCallback(() => {
+    const [first, last] = opens.current.parts;
+    // Someone who listens begins at the title.
+    if (Date.now() > opens.current.until || seen.current === 0 || isHeard) return;
+    placeOf(first, all, (at) =>
+      placeOf(last, all, (end) => {
+        if (!at) return;
+        const { headEnds } = places.current;
+        const needs = (to: Place) => to.bottom + BELOW_FIELD - seen.current;
+        const fits = (to: Place) => needs(to) <= headEnds && headEnds + clock <= at.top;
+        const part = end && fits(end) ? end : at;
+        const y = needs(part) <= 0 ? 0 : fits(part) ? headEnds : needs(part);
+        // At once: they have not begun to read.
+        if (Math.abs(y - (moves.current?.to ?? scrolled.current)) > 1) moveTo(y, false);
+      }),
+    );
+  }, [all, clock, isHeard, moveTo]);
 
   const follow = useCallback(() => {
     const isOnItsWay = goal.current !== null && Date.now() <= goal.current.until;
     // Once they type nowhere, nothing has to be kept in sight.
     const now = TextInput.State.currentlyFocusedInput() ? typed.current : null;
     const field: TypedIn | null | undefined = isOnItsWay ? goal.current?.field : now;
-    if (!field) return;
+    if (!field) return open();
     placeOf(field.box, all, (at) =>
       placeOf(field.whole, all, (whole) => {
         if (!at) return;
@@ -469,7 +540,7 @@ function usePageParts(
         else keepInSight(at, whole, field.isLong ?? false);
       }),
     );
-  }, [all, goToGoal, keepInSight]);
+  }, [all, goToGoal, keepInSight, open]);
 
   const goTo = useCallback(
     (field: Findable) => {
@@ -478,6 +549,7 @@ function usePageParts(
       // It may have had the focus already, and then the phone doesn't say so again.
       if (field.isTyped) typed.current = field;
       goal.current = { field, until: Date.now() + FOLLOWS };
+      opens.current.until = 0;
       follow();
     },
     [follow],
@@ -524,11 +596,34 @@ function usePageParts(
       },
       typesIn: (field: TypedIn) => {
         typed.current = field;
+        opens.current.until = 0;
         // They chose another one than the page was on its way to.
         if (goal.current && goal.current.field.box !== field.box) goal.current = null;
         follow();
       },
       labelOf: (name: string) => fields.current.get(name)?.label,
+      watchField: (name: string, heard: (isSeen: boolean | null) => void) => {
+        const look = () => {
+          if (seen.current === 0) return heard(null);
+          placeOf(fields.current.get(name)?.box, all, (at) => {
+            if (!at) return heard(null);
+            const from = moves.current?.to ?? scrolled.current;
+            // What is wrong stands at its lower end.
+            const isBelowClock = at.bottom > from + clock + above;
+            heard(isBelowClock && at.bottom <= from + seen.current + 1);
+          });
+        };
+        watching.current.add(look);
+        look();
+        return () => void watching.current.delete(look);
+      },
+      opensWith: (...parts: Part[]) => {
+        opens.current = { parts, until: Date.now() + FOLLOWS };
+        open();
+        return () => {
+          opens.current = { parts: [], until: 0 };
+        };
+      },
       setTitle: (heading: RefObject<HostInstance | null>) => {
         title.current = heading;
         return () => {
@@ -542,7 +637,7 @@ function usePageParts(
       setFoot,
       setOffers,
     }),
-    [follow, goTo, onTitle, kind, setFoot, setOffers],
+    [above, all, clock, follow, goTo, onTitle, open, kind, setFoot, setOffers],
   );
   return {
     value,
@@ -556,18 +651,33 @@ function usePageParts(
       if (height === seen.current) return;
       seen.current = height;
       follow();
+      lookAgain();
     },
     onGrown: () => {
       onTitle();
       follow();
+      lookAgain();
     },
     onMoved: (to: number) => {
       scrolled.current = to;
+      if (moves.current && Math.abs(moves.current.to - to) <= 1) stopMoving();
+      if (!moves.current) lookAgain();
     },
+    /** The page is as if it had just opened: it says at its top what was done. */
+    onOpened: useCallback(() => {
+      stopMoving();
+      // The phone says so only later.
+      scrolled.current = 0;
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      opens.current.until = Date.now() + FOLLOWS;
+      open();
+    }, [open, scroll, stopMoving]),
     /** They move it themselves now. */
     onTheirs: () => {
       goal.current = null;
       typed.current = null;
+      opens.current.until = 0;
+      stopMoving();
     },
   };
 }
@@ -611,8 +721,10 @@ const styles = StyleSheet.create({
   parts: { gap: space.s7 },
   head: { gap: space.s2, marginBottom: space.s5 },
   compact: { marginBottom: space.s3 },
+  pinned: { position: "absolute", zIndex: 1 },
   under: {
     position: "absolute",
+    top: 0,
     left: 0,
     right: 0,
     height: 1,

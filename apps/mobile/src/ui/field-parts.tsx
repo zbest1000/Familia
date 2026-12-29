@@ -7,7 +7,6 @@ import {
   Keyboard,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
   type Text as RNText,
   type TextInput,
@@ -16,7 +15,7 @@ import {
 import { Icon, ICONS } from "./Icon";
 import { colors, looks, MIN_TARGET } from "./looks";
 import { readFrom, useFindable, usePage, WholeContext } from "./page";
-import { focusInput, useSignScale } from "./phone";
+import { focusInput, useGrown, useSignScale } from "./phone";
 
 export type Asked = {
   /** The question. */
@@ -58,12 +57,12 @@ export function Signed({
   /** At most so many lines. Only for what is said as a whole somewhere else. */
   most?: number | undefined;
 }) {
-  const { fontScale } = useWindowDimensions();
+  const grown = useGrown();
   // eslint-disable-next-line security/detect-object-injection -- one of two names
   const { lineHeight } = LETTERS[variant];
   return (
     <View style={styles.signed}>
-      <View style={[styles.sign, { height: lineHeight * fontScale }]}>
+      <View style={[styles.sign, { height: grown(lineHeight) }]}>
         <Icon grows lines={lines} color={color} size={variant === "body" ? 20 : 16} />
       </View>
       <Text

@@ -9,6 +9,7 @@ import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
 import { Fade } from "../src/ui";
+import { colors } from "../src/ui/looks";
 
 import {
   moved,
@@ -21,9 +22,9 @@ import {
   root,
   setPhone,
   show,
-  turnOn,
   words,
 } from "./helpers";
+import { alone } from "./navigation";
 
 const { api, signOut } = vi.hoisted(() => ({
   api: {
@@ -101,23 +102,45 @@ describe("the home screen", () => {
     expect(words()).toContain("Allergies\n2 on your list");
   });
 
-  it("hides the button in the corner before it runs through the signs of the phone", async () => {
-    await show(<HomeScreen />);
-    const page = root().findAllByType("ScrollView" as never)[0];
-    const look = (y: number) => {
-      act(() => page?.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
-      const corner = root()
-        .findAll((node) => String(node.type) === "Animated.View")
-        .find((node) => node.findAll((one) => one.props.label === "Emergency card").length > 0);
-      return corner?.props.pointerEvents;
-    };
-    expect(look(8)).toBe("auto");
-    expect(look(40)).toBe("none");
-    expect(look(0)).toBe("auto");
-    // Whoever listens finds it at every place of the page.
-    await turnOn("screenReaderChanged");
-    expect(look(40)).toBe("auto");
-  });
+  it.each([5, 9, 12, 18, 23])(
+    "has the emergency card in reach wherever the page is, below the clock (%s o'clock)",
+    async (hour) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1, hour, 30) });
+      const go = vi.spyOn(alone, "navigate");
+      await show(<HomeScreen />);
+      const page = root().findByType("ScrollView" as never);
+      for (const fontScale of [1, 2]) {
+        await setPhone({ width: 360, fontScale });
+        for (const y of [0, 8, 14, 40, 200, 413, 5000, 0]) {
+          act(() => page.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+          const help = button("Emergency card");
+          // It doesn't move with the page, and nothing around it hides it or stops a press.
+          let top = 0;
+          for (let at = help.parent; at; at = at.parent) {
+            expect(at).not.toBe(page);
+            if (typeof at.type !== "string") continue;
+            const style = StyleSheet.flatten(at.props.style) as Record<string, unknown>;
+            expect(at.props.pointerEvents).toBeUndefined();
+            expect(style.opacity).toBeUndefined();
+            top += Number(style.top ?? 0);
+          }
+          // 47 is the bar with the clock and the battery.
+          expect(top).toBe(47 + 8);
+          // Over the page nothing shines through it, and its edge is seen on a dark sky.
+          const look = StyleSheet.flatten(help.props.style({ pressed: false }));
+          expect(look).toMatchObject(
+            y <= 8
+              ? { backgroundColor: colors.overPicture }
+              : { backgroundColor: colors.act, borderColor: colors.page },
+          );
+          expect(look.width).toBe(48);
+        }
+      }
+      await press("Emergency card");
+      expect(go).toHaveBeenCalledWith("Emergency", undefined);
+      vi.useRealTimers();
+    },
+  );
 
   it("keeps the clock of the phone readable while the page moves", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1, 12) });
@@ -145,6 +168,17 @@ describe("the home screen", () => {
     expect(look(413)).toEqual(["dark", "#FFFFFF", 12]);
     expect(look(0)).toEqual(["dark", undefined, undefined]);
     vi.useRealTimers();
+  });
+
+  it("has one short line below Medication in Add, with no word alone below it", async () => {
+    await show(<MainNavigator />);
+    await press("Add");
+    expect(button("Medication, Prescribed or not")).toBeTruthy();
+    expect(t("en", "phone.home.medication.add")).toBe("Prescribed or\u00a0not");
+    expect(words()).not.toContain("What you take, also");
+    // All tiles of a line are as high as the highest one.
+    const tile = button("Condition");
+    expect(StyleSheet.flatten(tile.props.style({ pressed: false }))).toMatchObject({ flexGrow: 1 });
   });
 
   it("tells a teen what their parent or guardian can open", async () => {

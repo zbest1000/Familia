@@ -29,6 +29,7 @@ import { DETAILS, offline, refuse } from "./me";
 import { alone } from "./navigation";
 
 import type { Checkup, Checkups } from "@familia/domain";
+import type { ReactTestInstance } from "react-test-renderer";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -290,6 +291,30 @@ describe("the checkups", () => {
       ...["Not suggested for you (1)", "Test e", "Hidden by you (1)", "Test f"],
     ]);
     expect(tags().map(([, look]) => look)).not.toContain("severe");
+  });
+
+  it("have a whole date on one line, below the name where that needs the room", async () => {
+    const LATER = { next: "2090-12-29", status: "upcoming" as const, ownNextOn: "2090-12-29" };
+    api.getCheckups.mockResolvedValue(all([checkup({ name: "Blood pressure check", ...LATER })]));
+    await show(<CheckupsScreen />, DETAILS);
+    await setPhone({ width: 360 });
+    const flat = (one: ReactTestInstance | null | undefined) =>
+      StyleSheet.flatten(one?.props.style) as Record<string, unknown>;
+    const isView = (one: ReactTestInstance) => String(one.type) === "View";
+    /** What is around it on the phone, from the inside. */
+    const around = (one: ReactTestInstance | undefined) => {
+      const found: ReactTestInstance[] = [];
+      for (let at = one?.parent; at; at = at.parent) if (isView(at)) found.push(at);
+      return found;
+    };
+    const tag = root().findAllByType(Tag)[0];
+    const [beside, line] = around(tag);
+    // It takes all the room it needs, and the line goes on below.
+    expect(flat(beside)).toMatchObject({ flexShrink: 0, maxWidth: "100%" });
+    expect(flat(line)).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
+    const [name] = (line?.children ?? []) as ReactTestInstance[];
+    // The name has room for its longest word at least.
+    expect(flat(name)).toMatchObject({ flexGrow: 1, flexBasis: 124 });
   });
 
   it("say that they don't know, and not that someone can wait, while an answer is missing", async () => {

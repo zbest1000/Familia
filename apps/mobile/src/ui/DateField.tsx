@@ -13,7 +13,7 @@ import {
 import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
 import { useRef } from "react";
-import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 
 import { orderOfDate, wholeDayInWords, type DatePart } from "../lib/dates";
 import { useLocale } from "../lib/signed-in";
@@ -21,7 +21,7 @@ import { useLocale } from "../lib/signed-in";
 import { OneChoice } from "./Chips";
 import { Checkbox, fieldLook, Question, useFocus } from "./field-parts";
 import { cursor } from "./looks";
-import { useScreenReader } from "./phone";
+import { useBoxWidth, useScreenReader } from "./phone";
 
 import type { RefObject } from "react";
 
@@ -211,11 +211,11 @@ function Part({
   disabled: boolean;
 }) {
   const { isFocused, ...focus } = useFocus();
-  const { fontScale } = useWindowDimensions();
   // eslint-disable-next-line security/detect-object-injection -- one of three names
-  const { name, length, width } = PARTS[part];
+  const { name, length, width: least } = PARTS[part];
+  const width = useBoxWidth(least, length, t("en", name));
   return (
-    <View style={[styles.part, { width: width * Math.max(1, fontScale) }]}>
+    <View style={[styles.part, { width }]}>
       <Text variant="label" emphasis="secondary">
         {t("en", name)}
       </Text>
