@@ -67,7 +67,12 @@ function Pressed({
     accessibilityLabel ?? [title, ...notes, value, tag?.text, mark].filter(Boolean).join(", ");
   const inside = (
     <>
-      {kind ? <KindIcon kind={kind} /> : null}
+      {kind ? (
+        // Beside the first words of a long note, not somewhere in the middle of it.
+        <View style={Array.isArray(note) && styles.top}>
+          <KindIcon kind={kind} />
+        </View>
+      ) : null}
       <View style={[styles.middle, isLarge && styles.below]}>
         <View style={isLarge ? undefined : [styles.words, notes.length > 0 && styles.withNote]}>
           <Text strong>{title}</Text>
@@ -163,6 +168,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.s3,
   },
   pressed: { backgroundColor: colors.soft },
+  top: { alignSelf: "flex-start" },
   middle: {
     flex: 1,
     minWidth: 0,

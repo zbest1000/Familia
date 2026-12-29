@@ -568,6 +568,20 @@ it("the sky follows the clock, as on the website", () => {
   expect(signs).toEqual(["dark", "dark", "light", "light"]);
 });
 
+it("has neither the sun nor the moon behind the button in its corner", async () => {
+  // The button is 48 wide, 16 from the side and 8 from the top, on a phone 360 wide.
+  const [left, bottom] = [360 - 16 - 48, 8 + 48];
+  for (const time of ["morning", "day", "evening", "night"] as const) {
+    await show(<Sky time={time}>{null}</Sky>);
+    const discs = root().findAll(({ props }) => typeof props.cx === "string" && props.r > 2);
+    // The disc. The glow around it is bigger, and soft.
+    const { cx, cy, r } = discs.map(({ props }) => props).sort((a, b) => a.r - b.r)[0]!;
+    const isBeside = (parseFloat(cx) / 100) * 360 + r < left;
+    // 47 is the bar of the phone.
+    expect(isBeside || cy - 47 - r > bottom).toBe(true);
+  }
+});
+
 describe("the address of the computer in development", () => {
   afterEach(() => {
     Platform.OS = "ios";

@@ -141,6 +141,8 @@ const styles = StyleSheet.create({
     borderRadius: corners.pill,
     alignItems: "center",
     justifyContent: "center",
+    // Always one. Android forgets the round corners if the first ground only comes later.
+    backgroundColor: colors.page,
   },
   here: { backgroundColor: colors.waiting },
 });

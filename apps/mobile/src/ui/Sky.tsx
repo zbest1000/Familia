@@ -75,7 +75,7 @@ export function clockOver(
   return { signs: part === "hills" || isDarkSky(time) ? "light" : "dark" };
 }
 
-/** `x` is a part of the width, `y` counts from the top of the picture. */
+/** `x` is a part of the width, `y` counts from the top of the picture. None is behind the `corner`. */
 const SKIES: Record<
   TimeOfDay,
   Record<"high" | "low" | "far" | "middle" | "near", string> & {
@@ -112,7 +112,7 @@ const SKIES: Record<
     far: "#35467a",
     middle: "#202f5c",
     near: "#121c3c",
-    sun: { color: "#f1f3f8", glow: "#beccf0", x: "80%", y: 54, size: 24 },
+    sun: { color: "#f1f3f8", glow: "#beccf0", x: "60%", y: 58, size: 24 },
   },
 };
 
@@ -126,9 +126,9 @@ const STARS: { x: `${number}%`; y: number; size: number }[] = [
   { x: "22%", y: 0.34, size: 0.75 },
   { x: "34%", y: 0.11, size: 0.75 },
   { x: "47%", y: 0.26, size: 1 },
-  { x: "60%", y: 0.09, size: 0.5 },
-  { x: "66%", y: 0.36, size: 0.75 },
-  { x: "93%", y: 0.13, size: 0.5 },
+  { x: "72%", y: 0.09, size: 0.5 },
+  { x: "81%", y: 0.4, size: 0.75 },
+  { x: "95%", y: 0.36, size: 0.5 },
 ];
 
 /**

@@ -101,7 +101,11 @@ export function Button({
       ) : null}
       <Text
         variant={look === "call" ? "h2" : "body"}
-        style={StyleSheet.flatten([styles.words, { color }, look === "quiet" && styles.link])}
+        style={StyleSheet.flatten([
+          styles.words,
+          { color },
+          look === "quiet" && { ...styles.link, borderBottomColor: color },
+        ])}
       >
         {busy && busyLabel ? busyLabel : label}
       </Text>
@@ -244,7 +248,8 @@ const styles = StyleSheet.create({
   quiet: { paddingHorizontal: 0, borderRadius: 0 },
   compact: { minHeight: MIN_TARGET, alignSelf: "flex-start" },
   words: { flexShrink: 1, fontFamily: FONTS.medium, textAlign: "center" },
-  link: { fontFamily: FONTS.regular, textDecorationLine: "underline" },
+  // The line that the typeface itself brings is as thick as a bar.
+  link: { fontFamily: FONTS.regular, borderBottomWidth: 1 },
   beside: { width: 0, height: 20, marginRight: -space.s2 },
   spinner: { position: "absolute", right: 4, width: 20, height: 20 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
