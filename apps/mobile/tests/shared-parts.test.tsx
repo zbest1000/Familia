@@ -451,8 +451,8 @@ it("a record page goes to a field below its header, where no clock is in the way
     );
   };
   for (const [is, to] of [
-    ["opened", 900 - 24],
-    ["tab", 900 - 24 - 47],
+    ["opened", 900 - 12],
+    ["tab", 900 - 12 - 47],
   ] as const) {
     await show(<Form is={is} />);
     moved.y = 900;

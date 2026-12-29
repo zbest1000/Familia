@@ -62,16 +62,19 @@ export function Removal({
   const [problem, setProblem] = useState<string | null>(null);
   /** The answer was lost, so it may be gone, or still go. */
   const [isUnsure, setUnsure] = useState(false);
+  /** It was there when they looked last. */
+  const [isStillThere, setStillThere] = useState(false);
   const isHere = useHere();
 
   function ask(now: boolean) {
     setAsking(now);
     setProblem(null);
     setUnsure(false);
+    setStillThere(false);
     onAsk?.();
   }
 
-  function tell(text: string, unsure: boolean, err?: unknown) {
+  function tell(text: string, unsure: boolean, err?: unknown, isThere = false) {
     if (!isHere()) {
       // Someone else may look at the phone by now, if they are signed out.
       if (isUnauthorized(err)) return;
@@ -79,6 +82,7 @@ export function Removal({
     }
     setProblem(text);
     setUnsure(unsure);
+    setStillThere(isThere);
     setBusy(false);
     AccessibilityInfo.announceForAccessibility(text);
   }
@@ -98,7 +102,7 @@ export function Removal({
     setProblem(null);
     try {
       await look();
-      tell(t("en", words.notYet), true);
+      tell(t("en", words.notYet), true, undefined, true);
     } catch (err) {
       if (isNotFound(err)) finish();
       else tell(t("en", words.unsure), true, err);
@@ -136,7 +140,11 @@ export function Removal({
         no={t("en", words.no)}
         again={
           isUnsure
-            ? { label: t("en", "record.lookAgain"), onPress: () => void lookAgain() }
+            ? {
+                label: t("en", "record.lookAgain"),
+                onPress: () => void lookAgain(),
+                isStillThere,
+              }
             : undefined
         }
         busy={busy}

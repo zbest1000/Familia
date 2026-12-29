@@ -184,7 +184,9 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title, still) => {
     offline = true;
     await press("Check again");
     expect(words()).toContain(title);
-    expect(words()).toContain("We couldn't check your account.");
+    expect(words()).toContain(
+      "We couldn't reach our server. Check your internet connection, and try again.",
+    );
     offline = false;
     state = "ready";
     await press("Check again");
@@ -316,7 +318,9 @@ it("coming back asks again for a finished account, and changes nothing without a
 it("says so when the account can't be asked for at the start, and each time after", async () => {
   offline = true;
   await start();
-  expect(words()).toContain("We couldn't check your account.");
+  expect(words()).toContain(
+    "We couldn't reach our server. Check your internet connection, and try again.",
+  );
   expect(button("Sign out")).toBeTruthy();
   for (const _ of [1, 2]) {
     announced.mockClear();
@@ -327,6 +331,23 @@ it("says so when the account can't be asked for at the start, and each time afte
   offline = false;
   await press("Try again");
   expect(words()).toContain(COUNT);
+});
+
+it("asks again by itself until it knows, without a word", async () => {
+  offline = true;
+  await start();
+  offline = false;
+  announced.mockClear();
+  await wait(5_100);
+  expect(words()).toContain(COUNT);
+  expect(announced).not.toHaveBeenCalledWith("We tried again, and it didn't work.");
+}, 15_000);
+
+it("doesn't call it a missing connection when our server answers that it is broken", async () => {
+  nextMe = () => json(400, { error: "bad" });
+  await start();
+  expect(words()).toContain("We couldn't check your account.");
+  expect(words()).not.toContain("internet connection");
 });
 
 describe("the reminders of a phone that is in another time zone now", () => {
@@ -351,7 +372,9 @@ describe("the reminders of a phone that is in another time zone now", () => {
   it("move with it when the app starts and comes back without a connection", async () => {
     offline = true;
     await start();
-    expect(words()).toContain("We couldn't check your account.");
+    expect(words()).toContain(
+      "We couldn't reach our server. Check your internet connection, and try again.",
+    );
     expect(whenPlanned()).toBe("2998-12-31T23:00:00.000Z");
     goTo("Europe/Berlin");
     await comeBack();

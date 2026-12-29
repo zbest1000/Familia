@@ -1,6 +1,6 @@
-import { space } from "@familia/tokens";
+import { motion, space } from "@familia/tokens";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, AppState, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, {
   Circle,
@@ -13,6 +13,7 @@ import Svg, {
 } from "react-native-svg";
 
 import { corners } from "./looks";
+import { useMove, useScreenReader } from "./phone";
 
 export type TimeOfDay = "morning" | "day" | "evening" | "night";
 
@@ -71,6 +72,13 @@ export function skyPartAt(
   const signs = scrolled + clock / 4;
   return signs >= clock + picture - NEAREST * (picture / SKY_HEIGHT) ? "hills" : "picture";
 }
+
+/**
+ * Whether the button in the corner of the sky has moved up to the signs of the phone. They stand in the
+ * middle half of the bar, and there is nothing behind them that would hide it.
+ */
+export const isUnderClock = (scrolled: number, clock: number): boolean =>
+  scrolled > space.s2 + clock / 4;
 
 /**
  * How the clock stays readable: white or dark signs, and a ground behind them as soon as there are
@@ -171,6 +179,7 @@ export function Sky({
   height = SKY_HEIGHT,
   onHeight,
   corner,
+  hidesCorner = false,
   children,
 }: {
   time: TimeOfDay;
@@ -180,18 +189,31 @@ export function Sky({
   onHeight?: (height: number) => void;
   /** One thing to press, at the right in the top corner. */
   corner?: ReactNode;
+  /** It is among the signs of the phone now: see `isUnderClock`. */
+  hidesCorner?: boolean;
   children: ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { near } = SKIES[time];
+  // Whoever listens finds it wherever the page is.
+  const isHeard = useScreenReader();
+  const isHidden = hidesCorner && !isHeard;
+  const opacity = useMove(!isHidden, motion.default.duration);
   return (
     <View
       onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
       style={[styles.sky, { backgroundColor: near }]}
     >
       <Picture time={time} height={height} top={top} />
-      {corner ? <View style={[styles.corner, { top: top + space.s2 }]}>{corner}</View> : null}
+      {corner ? (
+        <Animated.View
+          pointerEvents={isHidden ? "none" : "auto"}
+          style={[styles.corner, { top: top + space.s2, opacity }]}
+        >
+          {corner}
+        </Animated.View>
+      ) : null}
       <View style={[styles.words, height < SKY_HEIGHT && styles.lower]}>{children}</View>
     </View>
   );

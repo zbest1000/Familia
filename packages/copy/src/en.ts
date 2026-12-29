@@ -423,6 +423,8 @@ export const en = {
   "phone.openWebsite": "Open the website",
   "phone.checkAgain": "Check again",
   "phone.checkFailed": "We couldn't check your account. Try again in a moment.",
+  "phone.checkNoAnswer":
+    "We couldn't reach our server. Check your internet connection, and try again.",
   "phone.stillFailed": "We tried again, and it didn't work.",
   "phone.signingOut": "Signing out…",
   "phone.notOpened": "That didn't open",

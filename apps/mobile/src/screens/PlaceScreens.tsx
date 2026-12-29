@@ -30,8 +30,10 @@ import {
   Rows,
   Screen,
   Text,
+  useLargeText,
 } from "../ui";
 import { MIN_TARGET } from "../ui/looks";
+import { VERY_LARGE } from "../ui/Row";
 
 import { SignOutButton } from "./SignOutButton";
 
@@ -79,6 +81,10 @@ function Records() {
   return (
     <Screen is="tab" title={t("en", "nav.records")} intro={t("en", "records.intro")} parts>
       {lists.data && lists.isOld ? <MaybeOld onRetry={() => reloadFailed()} /> : null}
+      {/* Without a number, a list would seem to be empty, or the page not to be done. */}
+      {!lists.data && lists.failed ? (
+        <MaybeOld says={t("en", "phone.home.countsFailed")} onRetry={() => reloadFailed()} />
+      ) : null}
       {RECORDS.map((group) => (
         <Group key={group.entries[0]?.key} group={group} countOf={countOf} />
       ))}
@@ -191,11 +197,13 @@ export function MeScreen() {
 function EmergencyCard() {
   const go = useGo();
   const entry = entryAt("me", "emergency");
+  // As a `Row`: beside many lines, the icon stands at the first one.
+  const isVeryLarge = useLargeText(VERY_LARGE);
   const title = t("en", entry.title);
   return (
     <Card style={styles.card}>
-      <View style={styles.line}>
-        <KindIcon kind="emergency" />
+      <View style={[styles.line, isVeryLarge && styles.fromTop]}>
+        <KindIcon kind="emergency" size={isVeryLarge ? 36 : 44} />
         <View style={styles.words}>
           <Heading>{title}</Heading>
           {entry.about ? <Text emphasis="secondary">{t("en", entry.about)}</Text> : null}
@@ -227,4 +235,5 @@ const styles = StyleSheet.create({
   name: { gap: space.s1 },
   card: { gap: space.s4 },
   line: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  fromTop: { alignItems: "flex-start" },
 });

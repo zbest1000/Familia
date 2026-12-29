@@ -19,6 +19,15 @@ export const whyNotSurelySaved = (
   { failed, unsure }: { failed: string; unsure: string },
 ): string => (mayHaveWorked(err) ? unsure : whyFailed(err, failed));
 
+/** In place of `whyFailed` where no answer came at all: it is their connection, and not our server. */
+export const whyNoAnswer = (
+  err: unknown,
+  { failed, offline }: { failed: string; offline: string },
+) =>
+  mayHaveWorked(err) && !(err instanceof Error && "response" in err)
+    ? offline
+    : whyFailed(err, failed);
+
 /** When a code couldn't be sent. `again`: they are at the code already. */
 export async function whyNotSent(
   err: unknown,

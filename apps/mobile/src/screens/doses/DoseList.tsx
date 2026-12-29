@@ -19,6 +19,7 @@ import {
   Rows,
   Tag,
   Text,
+  useLargeText,
   useMove,
 } from "../../ui";
 import { tagColors } from "../../ui/looks";
@@ -134,6 +135,7 @@ function Dose({
   isInFold: boolean;
 }) {
   const locale = useLocale();
+  const isLarge = useLargeText();
   const { busy, said, send } = useSend(name, page);
   const { medicationId, at, asNeeded, state, markId } = dose;
   const shown = shownIn(medication, locale);
@@ -182,7 +184,7 @@ function Dose({
             accessibilityLabel={t("en", "doses.undo.label", label)}
             busy={busy}
             onPress={() => undo(markId)}
-            style={styles.undo}
+            style={isLarge ? styles.undo : styles.undoAtEnd}
           />
         ) : null}
       </Medicine>
@@ -235,7 +237,7 @@ function Mark({ text, state, isNew }: MarkProps) {
     >
       {state === "not_recorded" ? null : (
         // eslint-disable-next-line security/detect-object-injection -- one of two names
-        <Icon lines={ICONS.tick} color={tagColors[look].text} size={16} />
+        <Icon grows lines={ICONS.tick} color={tagColors[look].text} size={16} />
       )}
       <View style={styles.tag}>
         <Tag text={text} look={look} />
@@ -273,7 +275,10 @@ const styles = StyleSheet.create({
   oneInFold: { minHeight: 36 },
   // It can be pressed over 48 dp, but the line is only as high as the tag beside it. So a marked
   // dose begins as close below its time as one that isn't marked.
-  undo: { marginVertical: -11 },
+  // Without `alignSelf` it begins at the top of the line, and hangs 11 dp below the tag.
+  undo: { marginVertical: -11, alignSelf: "center" },
+  // Beside the name it ends where the buttons of the other doses end.
+  undoAtEnd: { marginVertical: -11, alignSelf: "center", justifyContent: "flex-end" },
   mark: { flexDirection: "row", alignItems: "center", gap: space.s1, maxWidth: "100%" },
   tag: { flexShrink: 1 },
 });

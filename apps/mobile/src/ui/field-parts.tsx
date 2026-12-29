@@ -15,8 +15,8 @@ import {
 
 import { Icon, ICONS } from "./Icon";
 import { colors, looks, MIN_TARGET } from "./looks";
-import { readFrom, useFindable } from "./page";
-import { useSignScale } from "./phone";
+import { readFrom, useFindable, usePage, WholeContext } from "./page";
+import { focusInput, useSignScale } from "./phone";
 
 export type Asked = {
   /** The question. */
@@ -86,11 +86,14 @@ export function Question({
   name,
   hidesLabel = false,
   input,
+  isLong = false,
   beside,
   after,
   children,
 }: Asked & {
   input?: RefObject<TextInput | null> | undefined;
+  /** They can write many lines. */
+  isLong?: boolean;
   /** At the right end of the question. Its line is then as high with it as without: give null. */
   beside?: ReactNode;
   /** Another way to answer, below what is wrong, such as "I don't know". */
@@ -100,14 +103,23 @@ export function Question({
   const isInCard = useContext(InCard);
   const asked = useRef<RNText>(null);
   const wrong = useRef<View>(null);
+  const { typesIn } = usePage();
+  const whole = useContext(WholeContext);
   const box = useFindable(name, label, () => {
-    if (input) return input.current?.focus();
+    if (input) return focusInput(input);
     // The keyboard of the field before is only in the way of the answers.
     Keyboard.dismiss();
     readFrom(hidesLabel ? wrong : asked);
   });
   return (
-    <View ref={box} collapsable={false} style={styles.question}>
+    <View
+      ref={box}
+      collapsable={false}
+      // From any field in it. The phone itself only moves the line where they write above the
+      // keyboard, and not what is wrong with it.
+      onFocus={() => typesIn({ box, whole, isLong })}
+      style={styles.question}
+    >
       {hidesLabel ? null : (
         <View style={[styles.line, beside !== undefined && styles.lineWithMore]}>
           <Text
@@ -205,7 +217,7 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1, flexGrow: 1 },
   answer: { paddingTop: space.s1 },
   wrong: { paddingTop: space.s1 },
-  signed: { flexDirection: "row", gap: space.s2 },
+  signed: { flexDirection: "row", gap: space.s2, maxWidth: "100%" },
   sign: { justifyContent: "center" },
   signedWords: { flexShrink: 1 },
   checkbox: {

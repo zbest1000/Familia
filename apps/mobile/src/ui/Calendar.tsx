@@ -355,7 +355,14 @@ const styles = StyleSheet.create({
   monthHead: { flexDirection: "row", alignItems: "center", gap: space.s2 },
   monthPlace: { flex: 1 },
   monthName: { textAlign: "center" },
-  toToday: { alignItems: "center", justifyContent: "center" },
+  // The words are lower than the room. So the empty part of it lies under the name of the month and
+  // the names of the days, which can't be pressed.
+  toToday: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: -space.s2,
+    marginBottom: -space.s1,
+  },
   note: { textAlign: "center" },
   center: { alignSelf: "center" },
   // At most as wide as the page, so that long words go on below.

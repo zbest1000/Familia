@@ -1,11 +1,11 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { LETTERS, Text } from "@familia/ui-mobile";
-import { useId, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
+import { Fade } from "../ui/Fade";
 import { Icon, ICONS } from "../ui/Icon";
 import { colors, corners, looks, MIN_TARGET } from "../ui/looks";
 import { Around } from "../ui/page";
@@ -134,35 +134,14 @@ export function PlacesBar({ state, descriptors, navigation }: BottomTabBarProps)
   return (
     // What is beside the bar can still be pressed.
     <View pointerEvents="box-none" style={[styles.over, { height: fromEdge + HEIGHT + FADE }]}>
-      <Fade solid={fromEdge + HEIGHT / 2} />
+      {/* So no line of the page stands in the strip below the bar, where nobody could read all of it. */}
+      <Fade edge="bottom" solid={fromEdge + HEIGHT / 2} fades={HEIGHT / 2 + FADE} />
       <View
         accessibilityRole="tablist"
         style={[styles.pill, looks.floats, { marginBottom: fromEdge }]}
       >
         {places}
       </View>
-    </View>
-  );
-}
-
-/**
- * Behind the bar the page fades out, over the whole width. So no line of it stands in the strip
- * below the bar, where nobody could read it as a whole. `solid` is where nothing is seen any more.
- */
-function Fade({ solid }: { solid: number }) {
-  const id = useId();
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" style={styles.fade}>
-        <Defs>
-          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.page} stopOpacity={0} />
-            <Stop offset="1" stopColor={colors.page} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-      <View style={{ height: solid, backgroundColor: colors.page }} />
     </View>
   );
 }
@@ -177,7 +156,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "flex-end",
   },
-  fade: { flex: 1 },
   pill: {
     flexDirection: "row",
     width: "100%",

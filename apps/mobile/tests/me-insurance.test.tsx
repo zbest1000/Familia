@@ -129,13 +129,13 @@ describe("insurance", () => {
     await press("Save");
     expect(words()).toContain(t("en", "form.savedAlready.title"));
     expect(() => button("Save")).toThrow();
-    expect(moved.scrolledTo).toEqual([1476]);
+    expect(moved.scrolledTo).toEqual([1488]);
     // Typing on takes the question away, and the page stays where it is.
     await type("Insurer", "Made Up M");
     expect(words()).not.toContain(t("en", "form.savedAlready.title"));
     expect(moved.scrolledTo).toHaveLength(1);
     await press("Save");
-    expect(moved.scrolledTo).toEqual([1476, 1476]);
+    expect(moved.scrolledTo).toEqual([1488, 1488]);
     await press("Change that one");
     expect(on("updateInsurancePlan").mock.lastCall?.[1]).toMatchObject({ insurer: "Made Up M" });
   });
@@ -195,7 +195,7 @@ describe("insurance", () => {
     expect(words()).toContain("Choose the kind of plan.");
     // Also beside the button, with the field, and the page goes there.
     expect(words().split("Choose the kind of plan.")).toHaveLength(3);
-    expect(moved.scrolledTo).toEqual([276]);
+    expect(moved.scrolledTo).toEqual([288]);
     await press("Kind of plan: Medical");
     await press("Save");
     expect(words()).toContain("Write the name of the insurer.");

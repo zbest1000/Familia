@@ -8,6 +8,7 @@ import { MainNavigator } from "../src/navigation/MainNavigator";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
+import { Fade } from "../src/ui";
 
 import {
   moved,
@@ -20,6 +21,7 @@ import {
   root,
   setPhone,
   show,
+  turnOn,
   words,
 } from "./helpers";
 
@@ -99,6 +101,24 @@ describe("the home screen", () => {
     expect(words()).toContain("Allergies\n2 on your list");
   });
 
+  it("hides the button in the corner before it runs through the signs of the phone", async () => {
+    await show(<HomeScreen />);
+    const page = root().findAllByType("ScrollView" as never)[0];
+    const look = (y: number) => {
+      act(() => page?.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+      const corner = root()
+        .findAll((node) => String(node.type) === "Animated.View")
+        .find((node) => node.findAll((one) => one.props.label === "Emergency card").length > 0);
+      return corner?.props.pointerEvents;
+    };
+    expect(look(8)).toBe("auto");
+    expect(look(40)).toBe("none");
+    expect(look(0)).toBe("auto");
+    // Whoever listens finds it at every place of the page.
+    await turnOn("screenReaderChanged");
+    expect(look(40)).toBe("auto");
+  });
+
   it("keeps the clock of the phone readable while the page moves", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1, 12) });
     await show(<HomeScreen />);
@@ -109,8 +129,8 @@ describe("the home screen", () => {
     act(() => sky?.props.onLayout({ nativeEvent: { layout: { height: 460 } } }));
     const look = (y: number) => {
       act(() => all("ScrollView")[0]?.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
-      const strip = all("View").find(({ props }) => props.pointerEvents === "none");
-      return [all("StatusBar")[0]?.props.style, strip?.props.style[1].backgroundColor];
+      const [ground] = root().findAllByType(Fade);
+      return [all("StatusBar")[0]?.props.style, ground?.props.color];
     };
     expect(look(0)).toEqual(["dark", undefined]);
     // The hill at the back is pale by day, and here it is still behind the clock.
@@ -387,6 +407,12 @@ describe("Records, Add and Me", () => {
     await show(<MainNavigator />);
     await press("Records");
     expect(button("Conditions").props.accessibilityLabel).toBe("Conditions");
+    // Else no number could be read as nothing in the list.
+    expect(words()).toContain("We couldn't load how many there are.");
+    api.listConditions.mockResolvedValue([record("active")]);
+    await press("Try again");
+    expect(button("Conditions, 1 now")).toBeTruthy();
+    expect(words()).not.toContain("We couldn't load how many there are.");
   });
 
   it("load the lists once for all of them", async () => {

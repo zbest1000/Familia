@@ -65,6 +65,8 @@ export function Scale({
           accessibilityLabel={sayClear ?? t("en", "journal.clear.about", { question: asked.label })}
           disabled={disabled}
           onPress={() => onChange(undefined)}
+          // It ends where the numbers below it end.
+          {...(!isLarge && { style: styles.atEnd })}
         />
       </View>
     );
@@ -129,6 +131,7 @@ export function Scale({
 
 const styles = StyleSheet.create({
   answer: { flexDirection: "row", alignItems: "center", columnGap: space.s3 },
+  atEnd: { justifyContent: "flex-end" },
   lines: { gap: 6 },
   line: { flexDirection: "row", gap: space.s1 },
   cell: {

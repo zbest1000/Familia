@@ -9,7 +9,12 @@ import {
 } from "react";
 
 /** Why a form was not saved. `field` is the one that it is about, if it is one. */
-export type FormProblem = { field: string | null; message: string };
+export type FormProblem = {
+  field: string | null;
+  message: string;
+  /** No answer came, or one that says nothing: nobody knows whether it was saved. */
+  isUnsure?: boolean;
+};
 
 /** One form, also while its screen is not there. */
 export type Draft = {

@@ -9,9 +9,19 @@ export const RefreshControl = "RefreshControl";
 export const ScrollView = "ScrollView";
 export const Switch = "Switch";
 export const Text = "Text";
-export const TextInput = "TextInput";
 export const View = "View";
 export const Alert = { alert: () => {} };
+
+/** Whether they type somewhere. */
+let isTyping = false;
+export const TextInput = Object.assign(
+  (props: object) => createElement("TextInput" as "input", props),
+  { State: { currentlyFocusedInput: () => (isTyping ? {} : null) } },
+);
+/** Only here: a field has the focus now, or none. */
+export function sayTyping(is: boolean): void {
+  isTyping = is;
+}
 
 const nobodyHears = () => ({ remove: () => {} });
 const settings = new Map<string, Set<(is: boolean) => void>>();

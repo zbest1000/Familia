@@ -42,6 +42,7 @@ import {
   clockOver,
   Heading,
   ICONS,
+  isUnderClock,
   Loading,
   LoadFailed,
   MaybeOld,
@@ -87,6 +88,7 @@ function Home() {
   useFreshHealth();
   const isEmpty = lists.data !== null && isNew(lists.data, profile);
   const failed = lists.data ? null : lists.failed;
+  const isLoading = !lists.data && !failed;
   return (
     <Page>
       {TODAY.map(({ key, HomeCard }) => (
@@ -102,7 +104,10 @@ function Home() {
       ))}
 
       {isEmpty ? <GoodStart /> : null}
-      {isEmpty ? null : (
+      {/* Its name comes with it, and with the next visit above it. Else both would jump down just when
+        they reach for them. */}
+      {isLoading ? <Loading as="cells" /> : null}
+      {isEmpty || isLoading ? null : (
         <Part title={t("en", "home.myHealth")}>
           {failed ? (
             <LoadFailed message={failed} onRetry={() => reloadFailed()} />
@@ -111,9 +116,7 @@ function Home() {
               {lists.isOld ? <MaybeOld onRetry={() => reloadFailed()} /> : null}
               <Counts lists={lists.data} profile={profile} />
             </>
-          ) : (
-            <Loading as="cells" bare />
-          )}
+          ) : null}
         </Part>
       )}
 
@@ -140,6 +143,7 @@ function Page({ children }: { children: ReactNode }) {
   const picture = useSkyHeight();
   const skyHeight = useRef(0);
   const [behindClock, setBehindClock] = useState<SkyPart>("picture");
+  const [hidesCorner, setHidesCorner] = useState(false);
   const { signs, ground } = clockOver(time, behindClock);
   return (
     <Screen
@@ -147,14 +151,16 @@ function Page({ children }: { children: ReactNode }) {
       head="none"
       parts
       clockGround={ground}
-      onScroll={(scrolled) =>
-        setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top, picture))
-      }
+      onScroll={(scrolled) => {
+        setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top, picture));
+        setHidesCorner(isUnderClock(scrolled, insets.top));
+      }}
       top={
         <Sky
           time={time}
           height={picture}
           onHeight={(height) => (skyHeight.current = height)}
+          hidesCorner={hidesCorner}
           corner={
             <RoundButton
               onPicture

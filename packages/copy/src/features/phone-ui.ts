@@ -19,6 +19,8 @@ export const phoneUi = {
   "phone.ui.end": "{score}: {words}",
   // Above the button that saves, if the field is a question: "Do you take it? Choose one."
   "phone.ui.fixQuestion": "{field} {problem}",
+  // The same with very large text, where the sentence would be cut off. The field says it.
+  "phone.ui.lookAt": "Look at: {field}",
   // The way back from choosing another one: "Keep Mexico".
   "phone.ui.keep": "Keep {name}",
   // The row in Me and its page: there is nothing to choose there.
@@ -37,6 +39,8 @@ export const phoneUi = {
   "phone.home.noTimes": "No dose times today.",
   "phone.home.dosesFailed": "We couldn't load today's medications.",
   "phone.home.listsFailed": "We couldn't load your health records.",
+  // In Records, where the lists can still be opened.
+  "phone.home.countsFailed": "We couldn't load how many there are.",
   "phone.home.support": "Write to support",
   "phone.home.noEstimate": "No estimate yet.",
   "phone.home.start": "A good start",
@@ -51,5 +55,7 @@ export const phoneUi = {
   "phone.home.group.health": "Your health",
   "phone.home.group.account": "Account",
   "phone.home.insurance.add": "Your plan and member ID",
+  // Below "Medication" in Add, where there is room for one short line.
+  "phone.home.medication.add": "Prescribed or not",
   "phone.home.family.open": "Open on the website",
 } as const;

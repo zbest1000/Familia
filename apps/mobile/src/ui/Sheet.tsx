@@ -17,8 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { notice } from "../lib/notice";
 
-import { Button, InButtons } from "./Button";
-import { colors, corners, looks, MIN_TARGET, MOST_WIDE, MOST_WIDE_BUTTON } from "./looks";
+import { Button, FillsWidth, InButtons } from "./Button";
+import { colors, corners, looks, MIN_TARGET, MOST_WIDE } from "./looks";
 import { readFrom } from "./page";
 import { useMove } from "./phone";
 import { Problem } from "./states";
@@ -32,7 +32,7 @@ type Props = {
   busy?: boolean;
   /** Never move on emergency pages. */
   still?: boolean;
-  /** Its buttons. They stay in sight, whatever is above them and however large the text is. */
+  /** Its buttons, all as wide as each other. They stay in sight, whatever is above them and however large the text is. */
   foot?: ReactNode;
   children?: ReactNode;
 };
@@ -115,7 +115,9 @@ function Open({
           </ScrollView>
           {foot ? (
             <InButtons value={false}>
-              <View style={[styles.foot, { paddingBottom: bottom + space.s5 }]}>{foot}</View>
+              <FillsWidth value={true}>
+                <View style={[styles.foot, { paddingBottom: bottom + space.s5 }]}>{foot}</View>
+              </FillsWidth>
             </InButtons>
           ) : null}
         </Animated.View>
@@ -123,6 +125,13 @@ function Open({
     </Modal>
   );
 }
+
+export type AskAgain = {
+  label: string;
+  onPress: () => void;
+  /** They looked, and it is still there. Then `text` counts again: it warns of what is not done yet. */
+  isStillThere?: boolean;
+};
 
 /**
  * The question before something that can't be undone. If nobody knows whether it worked, it stays,
@@ -145,6 +154,7 @@ export function AskSheet({
 }: {
   isOpen: boolean;
   title: string;
+  /** What happens. Not shown while nobody knows whether it has happened already. */
   text?: string | undefined;
   yes: string;
   /** Such as "Keep it". While nobody knows whether it is gone, it says "Not now" in place of that. */
@@ -154,12 +164,12 @@ export function AskSheet({
   busy?: boolean;
   problem?: string | null;
   /** Only when nobody knows whether it worked. Then it is the first thing to do. */
-  again?: { label: string; onPress: () => void } | undefined;
+  again?: AskAgain | undefined;
   still?: boolean;
   onYes: () => void;
   onNo: () => void;
 }) {
-  const others = { look: "second", disabled: busy, style: styles.wide } as const;
+  const others = { look: "second", disabled: busy } as const;
   const foot = (
     <>
       {again ? (
@@ -176,7 +186,7 @@ export function AskSheet({
   );
   return (
     <Sheet {...{ isOpen, title, busy, still, foot }} onClose={onNo}>
-      {text ? <Text>{text}</Text> : null}
+      {text && (!again || again.isStillThere) ? <Text>{text}</Text> : null}
       <Problem text={problem} isUnsure={again !== undefined} />
     </Sheet>
   );
@@ -197,5 +207,4 @@ const styles = StyleSheet.create({
   inside: { gap: space.s3, paddingTop: space.s6, paddingHorizontal: space.s5 },
   scrolls: { flexShrink: 1 },
   foot: { gap: space.s3, paddingTop: space.s2, paddingHorizontal: space.s5 },
-  wide: { alignSelf: "stretch", minHeight: 52, maxWidth: MOST_WIDE_BUTTON },
 });

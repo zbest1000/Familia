@@ -86,6 +86,19 @@ afterEach(async () => {
 });
 
 describe("today's doses", () => {
+  it.each([1, 2])("have Undo at the height of the tag, with text of %s", async (fontScale) => {
+    const marked = dose({ state: "taken", markId: "mark" });
+    api.getMedicationDay.mockResolvedValue(today({ doses: [marked] }));
+    await show(<TodayScreen />);
+    await setPhone({ fontScale });
+    const { style } = button("Undo: Metformin, 08:00").props;
+    // It is 48 dp high and the tag 26, so it reaches as far above it as below. Else it hangs lower.
+    expect(StyleSheet.flatten(typeof style === "function" ? style({}) : style)).toMatchObject({
+      ...{ alignSelf: "center", marginVertical: -11 },
+      justifyContent: fontScale === 1 ? "flex-end" : "flex-start",
+    });
+  });
+
   it("are marked as taken with one tap, and that can be undone", async () => {
     await show(<TodayScreen />);
     expect(words()).toContain("Thursday, 14 May 2026\n0 of 1 marked");
@@ -145,7 +158,7 @@ describe("today's doses", () => {
     await press("I took it: Metformin, 08:00");
     await vi.waitFor(() => expect(moved.scrolledTo).toHaveLength(2));
     // To the dose, 24 dp below the header, and again once the line above has pushed it down.
-    expect(moved.scrolledTo).toEqual([676, 776]);
+    expect(moved.scrolledTo).toEqual([688, 788]);
     expect(words()).toMatch(/I skipped it\nWe don't know if this was saved\./);
     expect(words()).toContain("This may be out of date.\nTry again");
     expect(words()).not.toContain("couldn't load");
@@ -167,7 +180,7 @@ describe("today's doses", () => {
     });
     moved.y = 700;
     await press("I took it: Metformin, 08:00");
-    expect(moved.scrolledTo).toEqual([676]);
+    expect(moved.scrolledTo).toEqual([688]);
     vi.setSystemTime(Date.now() + 5000);
     return async () => {
       moved.y = 800;
@@ -191,14 +204,14 @@ describe("today's doses", () => {
     await act(async () => touched.props.onTouchStart());
     await finish();
     expect(words()).toContain("This may be out of date.");
-    expect(moved.scrolledTo).toEqual([676]);
+    expect(moved.scrolledTo).toEqual([688]);
   });
 
   it("don't move the page a second time if no line came above them", async () => {
     const finish = await failSlowly(() => today());
     await finish();
     expect(words()).not.toContain("This may be out of date.");
-    expect(moved.scrolledTo).toEqual([676]);
+    expect(moved.scrolledTo).toEqual([688]);
   });
 
   it("show what was saved, and that it was undone, also if they can't be loaded again", async () => {

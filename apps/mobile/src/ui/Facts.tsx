@@ -2,7 +2,7 @@
 
 import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { Children, isValidElement, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Heading } from "./Heading";
@@ -60,18 +60,35 @@ export function Lead({
 const isNothing = (child: ReactNode) =>
   isValidElement<{ value?: unknown }>(child) && child.type === Fact && !child.props.value;
 
-/** Names and values, with a line between them. A `Fact` without a value is not there. */
-export function Facts({ children }: { children: ReactNode }) {
+/** Whether all values stand below their names, because one of them has no room beside it. */
+const AllBelow = createContext(false);
+
+/**
+ * Names and values, with a line between them. A `Fact` without a value is not there. `alike`: a few
+ * that belong together, such as three numbers. If one of the values has no room beside its name, all
+ * of them stand below theirs.
+ */
+export function Facts({ alike = false, children }: { alike?: boolean; children: ReactNode }) {
+  const isLong = useIsLong();
+  const facts = Children.toArray(children).filter((child) => !isNothing(child));
+  const isBelow =
+    alike &&
+    facts.some(
+      (fact) =>
+        isValidElement<{ name: string; value: string }>(fact) &&
+        fact.type === Fact &&
+        isLong(fact.props.name, fact.props.value),
+    );
   return (
-    <View>
-      {Children.toArray(children)
-        .filter((child) => !isNothing(child))
-        .map((fact, at) => (
+    <AllBelow value={isBelow}>
+      <View>
+        {facts.map((fact, at) => (
           <View key={at} style={[styles.one, at > 0 && styles.under]}>
             {fact}
           </View>
         ))}
-    </View>
+      </View>
+    </AllBelow>
   );
 }
 
@@ -79,6 +96,14 @@ export function Facts({ children }: { children: ReactNode }) {
 const LONG = 24;
 /** How wide a letter is on average. */
 const LETTER = 8.6;
+
+/** Says whether a value has no room beside its name. */
+function useIsLong() {
+  const { width, fontScale } = useWindowDimensions();
+  const room = Math.min(width, MOST_WIDE) - 2 * space.s4 - space.s4;
+  return (name: string, value: string) =>
+    value.length > LONG || (name.length + value.length) * LETTER * Math.max(1, fontScale) > room;
+}
 
 /** One name and its value, in `Facts`. */
 export function Fact({
@@ -95,13 +120,10 @@ export function Fact({
   copies?: boolean;
 }) {
   const isLarge = useLargeText();
-  const { width, fontScale } = useWindowDimensions();
+  const isLong = useIsLong();
+  const areAllBelow = useContext(AllBelow);
   if (!value) return null;
-  const room = Math.min(width, MOST_WIDE) - 2 * space.s4 - space.s4;
-  const isBelow =
-    isLarge ||
-    value.length > LONG ||
-    (name.length + value.length) * LETTER * Math.max(1, fontScale) > room;
+  const isBelow = isLarge || areAllBelow || isLong(name, value);
   return (
     <View accessible={!copies} style={styles.fact}>
       <View style={isBelow ? styles.stacked : styles.beside}>

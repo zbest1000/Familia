@@ -78,7 +78,7 @@ export const AREAS: Record<Place, Group[]> = {
           ...area(
             "medications",
             "add.medication",
-            "add.medication.about",
+            "phone.home.medication.add",
             "/records/medications/new",
           ),
           explains: true,
@@ -88,16 +88,13 @@ export const AREAS: Record<Place, Group[]> = {
         area("visits", "add.visit", "add.visit.about", "/records/visits/new"),
         area("results", "add.result", "add.result.about", "/records/results/new"),
         area("documents", "add.document", "add.document.about", "/records/documents"),
-        {
-          ...area(
-            "insurance",
-            "insurance.add.short",
-            // Not the photo of the card, which is only on the website.
-            "phone.home.insurance.add",
-            "/records/insurance/new",
-          ),
-          explains: true,
-        },
+        area(
+          "insurance",
+          "insurance.add.short",
+          // Not the photo of the card, which is only on the website.
+          "phone.home.insurance.add",
+          "/records/insurance/new",
+        ),
       ],
     },
     {

@@ -131,6 +131,7 @@ function Chip<V>({
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
+        { paddingHorizontal: freeSideOf(tick) },
         isStacked && styles.stacked,
         pressed && styles.pressed,
         isOn && (isStacked ? styles.stackedOn : [styles.on, { paddingHorizontal: sideOf(tick) }]),
@@ -234,6 +235,7 @@ export function Filters<V extends string | number>({
             style={({ pressed }) => [
               styles.chip,
               styles.filter,
+              { paddingHorizontal: freeSideOf(tick) },
               { maxWidth: width - 2 * space.s6 },
               pressed && styles.pressed,
               isOn && [styles.on, { paddingHorizontal: sideOf(tick) }],
@@ -256,8 +258,10 @@ export function Filters<V extends string | number>({
 // take their room from both sides.
 const TICK = 16;
 const BESIDE_TICK = space.s1;
-const SIDE = 22;
-const sideOf = (tick: number) => Math.max(space.s1, SIDE - 1 - (tick + BESIDE_TICK) / 2);
+/** Beside the tick. With large text a little more, or it would stand in the round edge. */
+const sideOf = (tick: number) => 11 + Math.min(3, tick - TICK);
+/** And without a tick. */
+const freeSideOf = (tick: number) => sideOf(tick) + 1 + (tick + BESIDE_TICK) / 2;
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
@@ -269,7 +273,6 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: SIDE,
     paddingVertical: space.s2,
     borderRadius: corners.answer,
     borderWidth: 1,

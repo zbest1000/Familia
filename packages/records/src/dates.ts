@@ -20,8 +20,9 @@ export function visitInWords(locale: string, visit: VisitTime): string {
   if (visit.precision !== "time") return date;
   const clock = new Date(`2000-01-01T${visit.time.slice(11, 16)}:00.000Z`);
   const format = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" });
-  // Some browsers put a narrow space before AM and PM, which some fonts lack.
-  const time = format.format(clock).replace(/\s/g, " ");
+  // Some browsers put a narrow space before AM and PM, which some fonts lack. This one keeps both in
+  // one line too.
+  const time = format.format(clock).replace(/\s/g, "\u00a0");
   const said = t("en", "date.at", { date, time });
   const offset = offsetOf(visit.time);
   const isHere = offset === offsetHere(visit.time.slice(0, 16));

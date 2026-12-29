@@ -190,6 +190,7 @@ export function CountryField({
   value,
   onChange,
   onSearch,
+  startsInField = false,
   disabled = false,
 }: {
   label: string;
@@ -198,17 +199,22 @@ export function CountryField({
   onChange: (code: CountryCode) => void;
   /** They look for another one now. In a form: its `moveOn`. */
   onSearch?: () => void;
+  /** They pressed something to look for one, so they type next. Not where the field is there anyway. */
+  startsInField?: boolean;
   disabled?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(value === null);
   const [text, setText] = useState("");
   const found = findCountries(text);
-  const { focusField } = usePage();
+  const { showField } = usePage();
   // They asked for another one, so the next thing they do is type.
-  const isAsked = isOpen && value !== null;
+  const isAsked = isOpen && (value !== null || startsInField);
+  // The field goes to the top of the page, also once something is found: there is the most room for
+  // that between it and the keyboard.
+  const isFound = text.trim() !== "";
   useEffect(() => {
-    if (isAsked) focusField(FIND);
-  }, [isAsked, focusField]);
+    if (isAsked || isFound) showField(FIND, "");
+  }, [isAsked, isFound, showField]);
   if (!isOpen && value) {
     return (
       <View style={styles.line}>

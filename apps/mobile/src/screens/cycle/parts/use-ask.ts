@@ -44,6 +44,7 @@ export function useAsk({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [isUnsure, setUnsure] = useState(false);
+  const [isStillThere, setStillThere] = useState(false);
 
   /** `work` says whether it is done. */
   async function run(work: () => Promise<boolean>, otherwise: (err: unknown) => string) {
@@ -55,8 +56,10 @@ export function useAsk({
         setOpen(false);
       } else {
         setProblem(say(notYet));
+        setStillThere(true);
       }
     } catch (err) {
+      setStillThere(false);
       setProblem(say(otherwise(err)));
     }
     setBusy(false);
@@ -66,6 +69,7 @@ export function useAsk({
     setOpen(isAsking);
     setProblem(null);
     setUnsure(false);
+    setStillThere(false);
   }
 
   return {
@@ -94,6 +98,7 @@ export function useAsk({
     again: isUnsure
       ? {
           label: t("en", "record.lookAgain"),
+          isStillThere,
           onPress: () => void run(isDone, (err) => whyFailed(err, unsure)),
         }
       : undefined,

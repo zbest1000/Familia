@@ -18,26 +18,35 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
   type HostInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Fade } from "./Fade";
 import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
 import { Around, PageContext, readFrom, usePage, type Findable, type PageParts } from "./page";
-import { useKeyboard, useMove, useReduceMotion } from "./phone";
+import { useKeyboard, useMove, useReduceMotion, useSignScale } from "./phone";
 import { Said } from "./states";
 import { TitleLine } from "./TitleLine";
 
-/** How far below the header a field stands that the page goes to. */
-const ABOVE_FIELD = space.s6;
+/**
+ * How far below the header a field stands that the page goes to. No more than there is between two
+ * parts of a page, or a piece of the one above would be seen.
+ */
+const ABOVE_FIELD = space.s3;
+/** And how far above the foot or the keyboard, the field where they type. */
+const BELOW_FIELD = space.s2;
 /**
  * How long a page still follows what it goes to, in milliseconds: the keyboard comes, the foot gets
  * another height, or a question is drawn. Before that, there may be no room to scroll that far.
  */
 const FOLLOWS = 1500;
+/** How far below the clock of the phone the page fades out. It grows with the text. */
+const BELOW_CLOCK = space.s3;
 /** How long a fold needs at most to show what is in it, in milliseconds. */
 const OPENS = 50;
 
@@ -59,6 +68,8 @@ type Props = {
   /** With `head="page"`: the icon above the title. */
   kind?: Kind | undefined;
   intro?: string | undefined;
+  /** What they must know before they do anything here, below the intro and stronger than it. */
+  mustKnow?: string | undefined;
   /**
    * One thing at the right end of the title, such as `Add`. Give it before the list is there. While
    * an `Empty` of the page has a button, it is not shown.
@@ -103,6 +114,7 @@ export function Screen({
   head = "page",
   kind,
   intro,
+  mustKnow,
   action,
   said: ofHere,
   foot,
@@ -122,6 +134,7 @@ export function Screen({
   const [hasFoot, setFoot] = useState(false);
   const [offers, setOffers] = useState(false);
   const insets = useSafeAreaInsets();
+  const scale = useSignScale();
   const around = useContext(Around);
   // What goes up to the top edge moves behind the clock. An opened page is below its header.
   const clock = top && is !== "opened" ? insets.top : 0;
@@ -168,6 +181,7 @@ export function Screen({
             onContentSizeChange={page.onGrown}
             onScrollBeginDrag={page.onTheirs}
             onScroll={({ nativeEvent }) => {
+              page.onMoved(nativeEvent.contentOffset.y);
               watch.onScroll(nativeEvent.contentOffset.y);
               onScroll?.(nativeEvent.contentOffset.y);
             }}
@@ -184,6 +198,7 @@ export function Screen({
                   isNarrow={narrow}
                   onBottom={page.onHead}
                   intro={intro}
+                  mustKnow={mustKnow}
                   action={offers ? undefined : action}
                 />
                 <View
@@ -205,11 +220,14 @@ export function Screen({
         {top && is !== "opened" ? null : (
           <UnderHeader isThere={watch.isUnder} top={room.paddingTop} />
         )}
+        {/* What moves up fades out below the clock, or its letters would touch those of the clock. */}
         {clockGround ? (
-          <View
-            pointerEvents="none"
-            style={[styles.clock, { height: insets.top, backgroundColor: clockGround }]}
-          />
+          <Fade edge="top" solid={insets.top} fades={BELOW_CLOCK * scale} color={clockGround} />
+        ) : null}
+        {/* The same at the lower edge, where the phone has its line for going back. The bar with the
+          five places has its own, and a foot covers it. */}
+        {is !== "tab" && !hasFoot && insets.bottom > 0 ? (
+          <Fade edge="bottom" solid={insets.bottom} fades={space.s4} />
         ) : null}
       </View>
     </PageContext>
@@ -232,24 +250,30 @@ function Head({
   title,
   kind,
   intro,
+  mustKnow,
   action,
   isCompact,
   isNarrow,
   onBottom,
-}: Pick<Props, "title" | "kind" | "intro" | "action"> & {
+}: Pick<Props, "title" | "kind" | "intro" | "mustKnow" | "action"> & {
   isCompact: boolean;
   isNarrow: boolean;
   onBottom: (bottom: number) => void;
 }) {
-  if (!title && !intro && !action) return null;
+  if (!title && !intro && !mustKnow && !action) return null;
   return (
     <View
       onLayout={({ nativeEvent: { layout } }) => onBottom(layout.y + layout.height)}
-      style={[styles.head, isCompact && !intro && styles.compact, isNarrow && styles.headOfNarrow]}
+      style={[
+        styles.head,
+        isCompact && !intro && !mustKnow && styles.compact,
+        isNarrow && styles.headOfNarrow,
+      ]}
     >
       {kind ? <KindIcon kind={kind} /> : null}
       <TitleLine title={title ? <Heading level={1}>{title}</Heading> : null} action={action} />
       {intro ? <Text emphasis="secondary">{intro}</Text> : null}
+      {mustKnow ? <Text strong>{mustKnow}</Text> : null}
     </View>
   );
 }
@@ -331,6 +355,23 @@ function useReset(
   }, [resetOn, scroll, title]);
 }
 
+/** Where something is, from the top of the page. */
+type Place = { top: number; bottom: number };
+
+/** Tells `then` where something is, or null if it is nowhere. */
+function placeOf(
+  what: RefObject<HostInstance | null> | null | undefined,
+  all: RefObject<View | null>,
+  then: (place: Place | null) => void,
+): void {
+  if (!what?.current || !all.current) return then(null);
+  what.current.measureLayout(
+    all.current,
+    (_x, y, _width, height) => then({ top: y, bottom: y + height }),
+    () => then(null),
+  );
+}
+
 /** Lets the fields, the folds, the title and the foot of a page find each other. */
 function usePageParts(
   scroll: RefObject<ScrollView | null>,
@@ -348,34 +389,75 @@ function usePageParts(
   /** How much of the page is seen at once. 0: not known yet. */
   const seen = useRef(0);
   /** What the page is on its way to, and until when. */
-  const goal = useRef<{ box: Findable["box"]; until: number }>(null);
+  const goal = useRef<{ field: Findable; until: number }>(null);
+  /** How far it has moved. */
+  const scrolled = useRef(0);
+  /** The field that they type in. Null once they move the page themselves. */
+  const typed = useRef<Pick<Findable, "box" | "whole" | "isLong">>(null);
   useEffect(() => () => clearTimeout(waiting.current), []);
 
+  /** Goes to the beginning of something, or of the `whole` that it is in if both have room. */
+  const goToGoal = useCallback(
+    (at: Place, whole: Place | null) => {
+      const { title, headEnds } = places.current;
+      const headTop = title?.top ?? headEnds;
+      const ends = Math.max(title?.bottom ?? 0, headEnds);
+      const room = seen.current - clock - ABOVE_FIELD;
+      const y = whole && at.bottom - whole.top <= room ? whole.top : at.top;
+      let to = Math.max(0, y - ABOVE_FIELD - clock);
+      // Never half of a title: all of it if there is room for both, and else none of it.
+      if (to > 0 && to + clock > headTop && to + clock < ends && y >= ends) {
+        to = at.bottom + space.s4 <= seen.current ? 0 : ends - clock;
+      }
+      scroll.current?.scrollTo({ y: to, animated: !isStill });
+    },
+    [clock, isStill, scroll],
+  );
+  /** Moves only as far as it has to, so that all of the field where they type is in sight. */
+  const keepInSight = useCallback(
+    (at: Place, whole: Place | null, isLong: boolean) => {
+      if (seen.current === 0) return;
+      const room = seen.current - clock - ABOVE_FIELD - BELOW_FIELD;
+      const fits = (from: Place, to: Place) => to.bottom - from.top <= room;
+      const [from, to] =
+        whole && fits(whole, whole)
+          ? [whole, whole]
+          : whole && fits(at, whole)
+            ? [at, whole]
+            : [at, at];
+      const isHigher = !fits(from, to);
+      // With large text not even one field may fit. Then what they type and what is wrong with it
+      // count more than the question. In many lines the phone finds the one where they are.
+      if (isHigher && isLong) return;
+      const highest = from.top - ABOVE_FIELD - clock;
+      const lowest = to.bottom + BELOW_FIELD - seen.current;
+      const now = scrolled.current;
+      const y = Math.max(0, isHigher ? lowest : Math.min(highest, Math.max(lowest, now)));
+      if (Math.abs(y - now) > 1) scroll.current?.scrollTo({ y, animated: !isStill });
+    },
+    [clock, isStill, scroll],
+  );
+
   const follow = useCallback(() => {
-    const { current } = goal;
-    if (!current || Date.now() > current.until || !current.box.current || !all.current) return;
-    current.box.current.measureLayout(
-      all.current,
-      (_x, y, _width, height) => {
-        const { title, headEnds } = places.current;
-        const headTop = title?.top ?? headEnds;
-        const ends = Math.max(title?.bottom ?? 0, headEnds);
-        let to = Math.max(0, y - ABOVE_FIELD - clock);
-        // Never half of a title: all of it if there is room for both, and else none of it.
-        if (to > 0 && to + clock > headTop && to + clock < ends && y >= ends) {
-          to = y + height + space.s4 <= seen.current ? 0 : ends - clock;
-        }
-        scroll.current?.scrollTo({ y: to, animated: !isStill });
-      },
-      () => {},
+    const isOnItsWay = goal.current !== null && Date.now() <= goal.current.until;
+    // Once they type nowhere, nothing has to be kept in sight.
+    const now = TextInput.State.currentlyFocusedInput() ? typed.current : null;
+    const field = isOnItsWay ? goal.current?.field : now;
+    if (!field) return;
+    placeOf(field.box, all, (at) =>
+      placeOf(field.whole, all, (whole) => {
+        if (!at) return;
+        if (isOnItsWay) goToGoal(at, whole);
+        else keepInSight(at, whole, field.isLong ?? false);
+      }),
     );
-  }, [all, clock, isStill, scroll]);
+  }, [all, goToGoal, keepInSight]);
 
   const goTo = useCallback(
-    ({ box, focus }: Findable) => {
+    (field: Findable) => {
       // First: a phone moves by itself to where they type, and less far.
-      focus();
-      goal.current = { box, until: Date.now() + FOLLOWS };
+      field.focus();
+      goal.current = { field, until: Date.now() + FOLLOWS };
       follow();
     },
     [follow],
@@ -420,6 +502,12 @@ function usePageParts(
           else say();
         }, OPENS);
       },
+      typesIn: (field: Pick<Findable, "box" | "whole" | "isLong">) => {
+        typed.current = field;
+        // They chose another one than the page was on its way to.
+        if (goal.current && goal.current.field.box !== field.box) goal.current = null;
+        follow();
+      },
       labelOf: (name: string) => fields.current.get(name)?.label,
       setTitle: (heading: RefObject<HostInstance | null>) => {
         title.current = heading;
@@ -434,7 +522,7 @@ function usePageParts(
       setFoot,
       setOffers,
     }),
-    [goTo, onTitle, kind, setFoot, setOffers],
+    [follow, goTo, onTitle, kind, setFoot, setOffers],
   );
   return {
     value,
@@ -453,9 +541,13 @@ function usePageParts(
       onTitle();
       follow();
     },
+    onMoved: (to: number) => {
+      scrolled.current = to;
+    },
     /** They move it themselves now. */
     onTheirs: () => {
       goal.current = null;
+      typed.current = null;
     },
   };
 }
@@ -506,7 +598,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: colors.hairline,
   },
-  clock: { position: "absolute", top: 0, left: 0, right: 0 },
   foot: {
     borderTopWidth: 1,
     borderTopColor: colors.hairline,

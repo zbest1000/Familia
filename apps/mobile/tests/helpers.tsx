@@ -7,7 +7,7 @@ import { vi } from "vitest";
 
 import { SignedInAs, type ReadyMe } from "../src/lib/signed-in";
 
-import { AccessibilityInfo, changePhone, Keyboard } from "./react-native";
+import { AccessibilityInfo, changePhone, Keyboard, sayTyping } from "./react-native";
 
 import type { ReactElement } from "react";
 
@@ -39,6 +39,8 @@ vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: () =>
 export const moved = {
   /** How far from the top of the page anything is that is measured. */
   y: 0,
+  /** For a test with more than one place: where the part with these props is, and how high. */
+  placeOf: null as ((props: Record<string, unknown>) => [y: number, high: number]) | null,
   scrolledTo: [] as number[],
   /** The names of the fields that got the keyboard. */
   focused: [] as string[],
@@ -47,14 +49,19 @@ export const moved = {
 /** What a `ref` gets, in place of a part of a phone. */
 function createNodeMock({ type, props }: ReactElement) {
   const { accessibilityLabel, children } = props as Record<string, unknown>;
+  const place = () => moved.placeOf?.(props as Record<string, unknown>) ?? [moved.y, 48];
   return {
     type,
     /** What it says, for `AccessibilityInfo.sendAccessibilityEvent`. */
     says: accessibilityLabel ?? children,
     focus: () => void moved.focused.push(String(accessibilityLabel)),
     blur: () => {},
+    isFocused: () => false,
     scrollTo: ({ x, y }: { x?: number; y?: number }) => void moved.scrolledTo.push(y ?? x ?? 0),
-    measureLayout: (_to: object, done: (...box: number[]) => void) => done(0, moved.y, 300, 48),
+    measureLayout: (_to: object, done: (...box: number[]) => void) => {
+      const [y, high] = place();
+      done(0, y, 300, high);
+    },
     measureInWindow: (done: (...box: number[]) => void) => done(0, moved.y, 300, 48),
   };
 }
@@ -93,8 +100,9 @@ export async function show(screen: ReactElement, me: Partial<ReadyMe> = {}): Pro
 async function takeAway(): Promise<void> {
   await act(async () => shown?.unmount());
   shown = undefined;
-  Object.assign(moved, { y: 0, scrolledTo: [], focused: [] });
+  Object.assign(moved, { y: 0, placeOf: null, scrolledTo: [], focused: [] });
   Keyboard.say("keyboardDidHide");
+  sayTyping(false);
 }
 
 /** Call it after each test. */

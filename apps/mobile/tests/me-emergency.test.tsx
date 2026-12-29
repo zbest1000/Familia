@@ -658,7 +658,7 @@ describe("changing the card", () => {
     await press("Show the list");
     moved.y = 700;
     await press("Add Secretol to the card");
-    expect(moved.scrolledTo.at(-1)).toBe(676);
+    expect(moved.scrolledTo.at(-1)).toBe(688);
     expect(() => button("See the card")).toThrow();
     await press("Leave it out");
     expect(button("See the card")).toBeTruthy();

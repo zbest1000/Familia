@@ -229,6 +229,16 @@ it("one Try again asks for all that failed, not only for the part it stands in",
   expect(words()).toContain("0 of 1 marked");
 });
 
+it("keeps the place of the lists while they load, and names nothing that would move", async () => {
+  let arrive = (_: unknown) => {};
+  api.listVisits.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+  await show(<HomeScreen />);
+  // The next visit comes above "My health", so neither is there before both are.
+  expect(words()).not.toContain("My health");
+  await act(async () => arrive([]));
+  expect(words()).toContain("My health\n");
+});
+
 describe("for someone new", () => {
   beforeEach(() => {
     api.listMedications.mockResolvedValue([]);

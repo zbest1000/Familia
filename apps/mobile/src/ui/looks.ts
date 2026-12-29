@@ -127,3 +127,9 @@ export const looks = StyleSheet.create({
   /** What floats: the tab bar, a sheet and the insurance card. Around it, if it hides its edges. */
   floats: { boxShadow: "0px 8px 24px rgba(15,42,51,0.12)" },
 });
+
+/**
+ * The header of an opened page, for one that draws its own. The title in it grows with the text of the
+ * phone only up to `largest`: the page says it larger.
+ */
+export const HEADER = { fontSize: 17, largest: 1.35, height: { ios: 44, android: 64 } } as const;

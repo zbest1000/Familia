@@ -23,23 +23,32 @@ export { Filters, ManyChoices, OneChoice, type Choice } from "./Chips";
 export { DateField, wholeDay, whyWrongDate } from "./DateField";
 export { Closing, Fact, Facts, Lead, Part } from "./Facts";
 export { Checkbox, fieldLook, Question, Signed, useFocus, Wrong } from "./field-parts";
+export { Fade } from "./Fade";
 export { Fold } from "./Fold";
 export { Heading } from "./Heading";
 export { IntoView } from "./IntoView";
 export { colorsOf, Icon, ICONS, KindIcon, type Kind } from "./Icon";
 export { LineChart, type ChartPoint } from "./LineChart";
-export { colors, corners, cursor, looks } from "./looks";
+export { colors, corners, cursor, HEADER, looks } from "./looks";
 export { plainLabel, readFrom, useFindable, usePage } from "./page";
 export { whichField } from "./which-field";
-export { useKeyboard, useLargeText, useMove, useReduceMotion, useScreenReader } from "./phone";
+export {
+  focusInput,
+  useKeyboard,
+  useLargeText,
+  useMove,
+  useReduceMotion,
+  useScreenReader,
+} from "./phone";
 export { Notices } from "./Notices";
 export { InRows, Row, Rows } from "./Row";
-export { SaveButton, SavedAlready, SaveFoot, useSave } from "./SaveFoot";
+export { SaveButton, SavedAlready, SaveFoot, SaysInFoot, useSave } from "./SaveFoot";
 export { Scale } from "./Scale";
 export { Foot, Screen } from "./Screen";
 export { AskSheet, Sheet } from "./Sheet";
 export {
   clockOver,
+  isUnderClock,
   Sky,
   SKY_HEIGHT,
   skyPartAt,
@@ -52,6 +61,7 @@ export {
 } from "./Sky";
 export {
   Empty,
+  KeepsPlace,
   Loading,
   LoadFailed,
   MaybeOld,
@@ -64,6 +74,7 @@ export {
   WhenLoaded,
 } from "./states";
 export { Switch } from "./Switch";
+export { Whole } from "./Whole";
 export { TitleLine } from "./TitleLine";
 export { Tag, type TagLook } from "./Tag";
 export { TextField } from "./TextField";

@@ -661,8 +661,8 @@ describe("a form that is wrong", () => {
     await show(<Form />);
     moved.y = 900;
     await press("Save");
-    // 24 dp below the header.
-    expect(moved.scrolledTo).toEqual([876]);
+    // 12 dp below the header: less than there is between two questions.
+    expect(moved.scrolledTo).toEqual([888]);
     expect(moved.focused).toEqual(["Name (optional)"]);
     // Said at the field and at the button, which doesn't say the name twice.
     expect(words().split("\nWrite a name.")).toHaveLength(3);
@@ -684,7 +684,7 @@ describe("a form that is wrong", () => {
     await type("Name (optional)", "A");
     moved.y = 500;
     await press("Save");
-    expect(moved.scrolledTo).toEqual([476]);
+    expect(moved.scrolledTo).toEqual([488]);
     expect(moved.focused).toEqual([]);
     expect(readAt.mock.calls).toEqual([[expect.objectContaining({ says: "Which?" }), "focus"]]);
     // And it says there what is wrong.
@@ -914,9 +914,11 @@ describe("a chart", () => {
   });
 
   it("has lines close to the numbers, at the first round ones that have room for all", () => {
-    expect(threeTicks([150.8, 159.4], 20)).toEqual([150, 160, 170]);
+    // Also those at half of a step, so that the line lies in the middle.
+    expect(threeTicks([150.8, 159.4], 20)).toEqual([145, 155, 165]);
+    expect(threeTicks([149.6, 159.4], 20)).toEqual([145, 155, 165]);
     expect(threeTicks([67, 76], 20)).toEqual([60, 70, 80]);
-    expect(threeTicks([118, 142])).toEqual([100, 125, 150]);
+    expect(threeTicks([118, 142])).toEqual([110, 130, 150]);
   });
 
   it("has numbers beside it that can be read if all values are 0", async () => {

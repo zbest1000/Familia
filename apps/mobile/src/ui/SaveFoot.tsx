@@ -11,6 +11,7 @@ import { ICONS } from "./Icon";
 import { IntoView } from "./IntoView";
 import { colors } from "./looks";
 import { usePage } from "./page";
+import { useKeyboard, useLargeText } from "./phone";
 import { Foot } from "./Screen";
 import { Problem } from "./states";
 import { whichField } from "./which-field";
@@ -19,7 +20,7 @@ import type { Form } from "../lib/use-form";
 
 /** What they need of a form. An older one doesn't say yet which field is wrong. */
 export type Saving = Pick<Form<object>, "busy" | "problem" | "savedAlready" | "submit"> &
-  Partial<Pick<Form<object>, "wrong">>;
+  Partial<Pick<Form<object>, "wrong" | "isUnsure">>;
 
 /**
  * Saves a form with a button that is neither `SaveFoot` nor `SaveButton`, and does what they do. If
@@ -39,6 +40,8 @@ export function useSave({ submit, wrong, problem }: Pick<Saving, "submit" | "wro
   return {
     // Also if nobody knows what the field is called: Save would seem to do nothing.
     problem: wrong ? (field ? whichField(field, wrong.problem) : wrong.problem) : problem,
+    /** What the field that is wrong is called. */
+    field: field ?? null,
     save: async () => {
       if (!(await submit({ quietly: true }))) setTried((times) => times + 1);
     },
@@ -58,20 +61,25 @@ export function SaveFoot({
   label: string;
   disabled?: boolean;
 }) {
-  const { save, problem: words } = useSave(form);
-  const { busy, savedAlready, wrong } = form;
+  const { save, problem, field } = useSave(form);
+  const isTyping = useKeyboard();
+  const isLarge = useLargeText();
+  const { busy, savedAlready, wrong, isUnsure = false } = form;
   if (savedAlready) return null;
+  // The field says all of it. While they type, the page keeps that field in sight, and the keyboard
+  // leaves no room to say it twice. With large text the end of a sentence would be cut off, so there
+  // is only which field it is.
+  const words = !wrong
+    ? problem
+    : isTyping
+      ? null
+      : isLarge && field
+        ? t("en", "phone.ui.lookAt", { field })
+        : problem;
   return (
     <Foot>
       {words ? (
-        // The field says all of it, so two lines are enough here.
-        <Signed
-          variant="bodySmall"
-          lines={ICONS.wrong}
-          color={colors.alarm}
-          text={words}
-          most={wrong ? 2 : undefined}
-        />
+        <SaysInFoot text={words} isUnsure={isUnsure} most={wrong && !isLarge ? 2 : undefined} />
       ) : null}
       <Button
         label={label}
@@ -83,6 +91,34 @@ export function SaveFoot({
         onPress={() => void save()}
       />
     </Foot>
+  );
+}
+
+/**
+ * A line above the button of a `Foot`, with its sign. Only a mistake or a clear no is red, as with
+ * `Problem`. `isQuiet`: nothing is wrong at all. `most`: at most so many lines, only for what a field
+ * says as a whole.
+ */
+export function SaysInFoot({
+  text,
+  isUnsure = false,
+  isQuiet = false,
+  most,
+}: {
+  text: string;
+  isUnsure?: boolean;
+  isQuiet?: boolean;
+  most?: number | undefined;
+}) {
+  const isWrong = !isUnsure && !isQuiet;
+  return (
+    <Signed
+      variant="bodySmall"
+      lines={ICONS.wrong}
+      color={isWrong ? colors.alarm : isQuiet ? colors.textSoft : colors.text}
+      text={text}
+      most={most}
+    />
   );
 }
 
@@ -104,7 +140,7 @@ export function SaveButton({
   if (form.savedAlready) return <SavedAlready form={form} />;
   return (
     <>
-      <Problem text={form.problem} />
+      <Problem text={form.problem} isUnsure={form.isUnsure ?? false} />
       <Button look={look} label={label} busy={form.busy} onPress={() => void save()} />
     </>
   );
@@ -115,7 +151,11 @@ export function SaveButton({
  * another one. For the page of a form with a `SaveFoot`, which is away meanwhile. So the page goes to
  * the question. The form itself reads it aloud.
  */
-export function SavedAlready({ form: { busy, problem, savedAlready } }: { form: Saving }) {
+export function SavedAlready({
+  form: { busy, problem, savedAlready, isUnsure = false },
+}: {
+  form: Saving;
+}) {
   if (!savedAlready) return null;
   const { change, another } = savedAlready;
   const question = t("en", "form.savedAlready");
@@ -124,7 +164,7 @@ export function SavedAlready({ form: { busy, problem, savedAlready } }: { form: 
       <Card style={styles.card}>
         <Heading>{t("en", "form.savedAlready.title")}</Heading>
         <Text>{question}</Text>
-        {problem === question ? null : <Problem text={problem} />}
+        {problem === question ? null : <Problem text={problem} isUnsure={isUnsure} />}
         {change ? (
           <Button
             label={t("en", "form.savedAlready.change")}

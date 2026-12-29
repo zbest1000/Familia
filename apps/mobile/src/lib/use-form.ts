@@ -1,5 +1,5 @@
 import { t } from "@familia/copy";
-import { checkupProblem, isNotFound, savedAlready } from "@familia/sdk";
+import { checkupProblem, isNotFound, mayHaveWorked, savedAlready } from "@familia/sdk";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
@@ -50,6 +50,8 @@ export type Form<V extends object> = {
   isChanged: boolean;
   /** What is wrong, for `Problem` near the button. Null if a field already says it. */
   problem: string | null;
+  /** Whether nobody knows if it was saved. Then `problem` is not shown as a mistake, in red. */
+  isUnsure: boolean;
   /**
    * The field that is wrong, or null. With `SaveFoot` or `SaveButton` the page goes to it, if the
    * field has the same `name`.
@@ -139,7 +141,7 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
   async function tellWhy(err: unknown): Promise<false> {
     const says = { failed: t("en", "form.failed"), unsure: t("en", "form.unsure") };
     const why = (await now.current.explain?.(err)) ?? whyNotSurelySaved(err, says);
-    tell({ field: null, message: why });
+    tell({ field: null, message: why, isUnsure: mayHaveWorked(err) });
     return false;
   }
 
@@ -214,6 +216,7 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
     busy,
     isChanged: typed !== undefined && JSON.stringify(typed) !== JSON.stringify(start),
     problem: problem && problem.field === null ? problem.message : null,
+    isUnsure: problem?.isUnsure ?? false,
     wrong:
       problem?.field == null
         ? null

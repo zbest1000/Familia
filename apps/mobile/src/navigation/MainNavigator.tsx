@@ -11,7 +11,7 @@ import { useMe } from "../lib/signed-in";
 import { FamilyScreen } from "../screens/FamilyScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { AddScreen, MeScreen, RecordsScreen } from "../screens/PlaceScreens";
-import { colors } from "../ui/looks";
+import { colors, HEADER } from "../ui/looks";
 import { Around } from "../ui/page";
 
 import { AboveBar, PlacesBar } from "./PlacesBar";
@@ -36,9 +36,6 @@ const PLACES: PlaceTab[] = [
   { name: "Family", title: "nav.family", screen: FamilyScreen, onlyWithFamily: true },
   { name: "Me", title: "nav.me", screen: MeScreen },
 ];
-
-/** The title in the header grows with the text of the phone up to this. The page says it larger. */
-const LARGEST_TITLE = 1.35;
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -108,13 +105,13 @@ function Page({ title, kind, children }: { title: string; kind?: Kind; children:
 export function MainNavigator() {
   const { fontScale } = useWindowDimensions();
   // An iPhone keeps it at one size. Android lets it grow until it doesn't fit any more.
-  const grown = Platform.OS === "android" ? Math.max(1, fontScale / LARGEST_TITLE) : 1;
+  const grown = Platform.OS === "android" ? Math.max(1, fontScale / HEADER.largest) : 1;
   return (
     <Stack.Navigator
       screenOptions={{
         headerTitle: "",
         headerTintColor: colors.text,
-        headerTitleStyle: { ...theme.fonts.medium, fontSize: 17 / grown },
+        headerTitleStyle: { ...theme.fonts.medium, fontSize: HEADER.fontSize / grown },
         headerBackButtonDisplayMode: "minimal",
         // The list of pages that an iPhone shows there would have no names.
         headerBackButtonMenuEnabled: false,

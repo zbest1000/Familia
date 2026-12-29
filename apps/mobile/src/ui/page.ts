@@ -29,6 +29,10 @@ export type Findable = {
   label: string;
   /** All of the field, with its question. */
   box: RefObject<HostInstance | null>;
+  /** What it belongs to, such as a card with a name above its fields: see `Whole`. */
+  whole?: RefObject<HostInstance | null> | null;
+  /** They can write many lines, so its end may be far from where they write. */
+  isLong?: boolean;
   /** Puts the line for typing there, or a screen reader. */
   focus: () => void;
 };
@@ -44,6 +48,8 @@ export type PageParts = {
    * waited for. If it doesn't come, `otherwise` is read aloud.
    */
   showField: (name: string, otherwise: string) => void;
+  /** They type in this field now. All of it stays in sight above the keyboard, as far as it fits. */
+  typesIn: (field: Pick<Findable, "box" | "whole" | "isLong">) => void;
   labelOf: (name: string) => string | undefined;
   setTitle: (title: RefObject<HostInstance | null>) => () => void;
   /** The title has its place, or another one. */
@@ -61,6 +67,7 @@ const nowhere: PageParts = {
   addFold: () => () => {},
   focusField: () => {},
   showField: (_name, otherwise) => AccessibilityInfo.announceForAccessibility(otherwise),
+  typesIn: () => {},
   labelOf: () => undefined,
   setTitle: () => () => {},
   onTitle: () => {},
@@ -83,12 +90,16 @@ export function readFrom(ref: RefObject<HostInstance | null>): void {
 /** Without "(optional)", for a sentence. */
 export const plainLabel = (label: string): string => label.replace(/ \(.*\)$/, "");
 
+/** The nearest `Whole` around a part. */
+export const WholeContext = createContext<RefObject<HostInstance | null> | null>(null);
+
 /** Lets the page find a field by its name. Put `box` around all of it. */
 export function useFindable(
   name: string | undefined,
   label: string,
   focus: () => void,
 ): RefObject<View | null> {
+  const whole = useContext(WholeContext);
   const box = useRef<View>(null);
   const now = useRef(focus);
   now.current = focus;
@@ -97,8 +108,8 @@ export function useFindable(
     () =>
       name === undefined
         ? undefined
-        : addField(name, { label: plainLabel(label), box, focus: () => now.current() }),
-    [name, label, addField],
+        : addField(name, { label: plainLabel(label), box, whole, focus: () => now.current() }),
+    [name, label, whole, addField],
   );
   return box;
 }

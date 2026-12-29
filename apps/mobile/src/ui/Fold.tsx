@@ -6,8 +6,8 @@ import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Icon, KindIcon, type Kind } from "./Icon";
 import { colors, corners } from "./looks";
 import { usePage } from "./page";
-import { useMove } from "./phone";
-import { InRows } from "./Row";
+import { useLargeText, useMove, useSignScale } from "./phone";
+import { InRows, VERY_LARGE } from "./Row";
 
 /** Down, and up when it is open. */
 const ARROW = "M6 9l6 6 6-6";
@@ -50,6 +50,10 @@ export function Fold({
   const [isOpenInside, setOpen] = useState(startsOpen || mustOpen);
   const isOpen = isOpenOutside ?? isOpenInside;
   const isInRows = useContext(InRows);
+  // As a `Row`, so that both begin at the same place in one list.
+  const isVeryLarge = useLargeText(VERY_LARGE);
+  const scale = useSignScale();
+  const arrow = 24 * (isVeryLarge ? scale : 1);
   const { addFold } = usePage();
   const turn = useMove(isOpen, motion.default.duration);
 
@@ -85,11 +89,12 @@ export function Fold({
         android_ripple={{ color: colors.hairline }}
         style={({ pressed }) => [
           styles.head,
+          isVeryLarge && styles.close,
           !isOpen && !isInRows && styles.closed,
           pressed && styles.pressed,
         ]}
       >
-        {kind ? <KindIcon kind={kind} /> : null}
+        {kind ? <KindIcon kind={kind} size={isVeryLarge ? 36 : 44} /> : null}
         <View style={styles.words}>
           <Text strong style={styles.title}>
             {title}
@@ -102,16 +107,22 @@ export function Fold({
         </View>
         <Animated.View
           style={{
+            // Most of it is empty.
+            marginHorizontal: isVeryLarge ? -arrow / 6 : 0,
             transform: [
               { rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) },
             ],
           }}
         >
-          <Icon lines={ARROW} color={colors.textFaint} />
+          <Icon lines={ARROW} color={colors.textFaint} size={arrow} />
         </Animated.View>
       </Pressable>
       {isOpen ? (
-        <Animated.View style={[styles.inside, { opacity: turn }]}>{children}</Animated.View>
+        <Animated.View
+          style={[styles.inside, isVeryLarge && styles.insideClose, { opacity: turn }]}
+        >
+          {children}
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -133,6 +144,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s4,
     paddingVertical: space.s3,
   },
+  close: { gap: space.s2, paddingHorizontal: space.s3 },
+  insideClose: { paddingHorizontal: space.s3 },
   closed: { backgroundColor: colors.soft },
   pressed: { backgroundColor: colors.waiting },
   words: {

@@ -4,7 +4,14 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { Card, InCard, Text } from "@familia/ui-mobile";
-import { useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -116,12 +123,15 @@ export function LoadFailed({ message, onRetry }: { message: string; onRetry: () 
  */
 export function MaybeOld({
   failed = null,
+  says,
   onRetry,
 }: {
   failed?: string | null;
+  /** In place of that, for a small part of a page that is not there at all, such as how many. */
+  says?: string;
   onRetry: () => void;
 }) {
-  const old = t("en", "phone.ui.maybeOld");
+  const old = says ?? t("en", "phone.ui.maybeOld");
   return (
     <View style={styles.old}>
       <View
@@ -135,7 +145,43 @@ export function MaybeOld({
           text={failed ? `${failed} ${old}` : old}
         />
       </View>
-      <Button look="quiet" label={t("en", "page.tryAgain")} onPress={onRetry} />
+      <Button
+        look="quiet"
+        label={t("en", "page.tryAgain")}
+        onPress={onRetry}
+        style={styles.center}
+      />
+    </View>
+  );
+}
+
+/**
+ * For something that is loaded anew each time that they come, such as a card on Home: while it is,
+ * its place stays empty and as high as it was, so that nothing below it jumps. `last` is a ref of
+ * whoever stays there. Without `children` there is nothing, and no place is kept the next time.
+ */
+export function KeepsPlace({
+  last,
+  isLoading,
+  children,
+}: {
+  last: RefObject<number>;
+  isLoading: boolean;
+  children: ReactNode;
+}) {
+  const isThere = Boolean(children);
+  useEffect(() => {
+    if (!isLoading && !isThere) last.current = 0;
+  }, [isLoading, isThere, last]);
+  if (isLoading) return last.current > 0 ? <View style={{ height: last.current }} /> : null;
+  if (!isThere) return null;
+  return (
+    <View
+      onLayout={({ nativeEvent }) => {
+        last.current = nativeEvent.layout.height;
+      }}
+    >
+      {children}
     </View>
   );
 }
@@ -286,7 +332,8 @@ export function SettledLine({
       ) : (
         <View style={styles.settledWords} />
       )}
-      {children}
+      {/* A button begins at the top of its line by itself. Here it stands beside the middle. */}
+      {children ? <View>{children}</View> : null}
     </View>
   );
 }
@@ -307,16 +354,21 @@ const styles = StyleSheet.create({
   daysShape: { height: 16, width: "100%", marginTop: -space.s1 },
   asNumber: { minHeight: 414 },
   asLines: { minHeight: 264, gap: 0, marginTop: -space.s2 },
-  asCells: { minHeight: 312 },
+  asCells: { minHeight: 393 },
   // With the room around it, as high as one time of the day.
   lineShape: { height: 24, marginVertical: space.s3 },
   buttonShape: { height: 48, width: 220, marginTop: space.s3, borderRadius: corners.pill },
   cells: { flexDirection: "row", gap: space.s3 },
-  cellShape: { flex: 1, height: 96, borderRadius: corners.card },
-  old: { gap: space.s1 },
-  oldWords: { flexShrink: 1 },
+  // As high as a `Cell` with its icon, its name and how many.
+  cellShape: { flex: 1, height: 123, borderRadius: corners.card },
+  // The button goes below the words only if both don't fit.
+  old: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.s4 },
+  oldWords: { flexShrink: 1, maxWidth: "100%" },
+  center: { alignSelf: "center" },
   said: {
     alignSelf: "flex-start",
+    // Else a long one is as wide as its words in one line, and runs off the phone.
+    maxWidth: "100%",
     paddingVertical: space.s2,
     paddingHorizontal: space.s3,
     borderRadius: corners.answer,

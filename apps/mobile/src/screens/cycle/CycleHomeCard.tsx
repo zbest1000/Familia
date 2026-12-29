@@ -1,21 +1,22 @@
 import { t } from "@familia/copy";
 import { summarizeCycles, todayHere, type CycleDay, type CycleSummary } from "@familia/domain";
 import { useIsFocused } from "@react-navigation/native";
+import { useRef, type RefObject } from "react";
 
 import { api } from "../../lib/api";
 import { nearDayInWords } from "../../lib/dates";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Row, Rows, useLoad } from "../../ui";
+import { KeepsPlace, Row, Rows, useLoad } from "../../ui";
 
 /** The days, only if the person wants to see it on Home. Any failure is a no. */
-async function loadShown(): Promise<CycleDay[] | null> {
+async function loadShown(): Promise<{ days?: CycleDay[] }> {
   try {
-    if (!(await api.getCycleSettings()).showOnHome) return null;
+    if (!(await api.getCycleSettings()).showOnHome) return {};
     const { on, days } = await api.getCycle();
-    return on ? days : null;
+    return on ? { days } : {};
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -24,7 +25,11 @@ async function loadShown(): Promise<CycleDay[] | null> {
  * can't be loaded: nobody should learn from Home that there is such a calendar. It is a new one
  * each time that they come to Home, so that nothing old shows after they turned it off.
  */
-export const CycleHomeCard = () => (useIsFocused() ? <Shown /> : null);
+export function CycleHomeCard() {
+  // Only how high it was, for as long as it loads.
+  const last = useRef(0);
+  return useIsFocused() ? <Shown last={last} /> : null;
+}
 
 /** What the calendar says, without the word "late", which could frighten someone. */
 function estimateInWords(locale: string, estimate: CycleSummary["estimate"]): string {
@@ -36,24 +41,28 @@ function estimateInWords(locale: string, estimate: CycleSummary["estimate"]): st
   return `${t("en", "phone.body.next", { date })}.`;
 }
 
-function Shown() {
+function Shown({ last }: { last: RefObject<number> }) {
   const locale = useLocale();
   const go = useGo();
-  const { data: days } = useLoad(loadShown);
-  if (!days) return null;
-  const { estimate } = summarizeCycles(days, todayHere());
+  const { data } = useLoad(loadShown);
+  const days = data?.days;
+  const estimate = days && summarizeCycles(days, todayHere()).estimate;
   return (
-    <Rows>
-      <Row
-        kind="period"
-        title={t("en", "cycle.title")}
-        note={[
-          estimateInWords(locale, estimate),
-          // Never without this next to an estimate.
-          ...(estimate ? [t("en", "cycle.estimates.warning")] : []),
-        ]}
-        onPress={() => go.to("Cycle")}
-      />
-    </Rows>
+    <KeepsPlace last={last} isLoading={data === null}>
+      {estimate === undefined ? null : (
+        <Rows>
+          <Row
+            kind="period"
+            title={t("en", "cycle.title")}
+            note={[
+              estimateInWords(locale, estimate),
+              // Never without this next to an estimate.
+              ...(estimate ? [t("en", "cycle.estimates.warning")] : []),
+            ]}
+            onPress={() => go.to("Cycle")}
+          />
+        </Rows>
+      )}
+    </KeepsPlace>
   );
 }

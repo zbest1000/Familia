@@ -96,6 +96,13 @@ export function partsOnClock(parts: DateParts, hasHalves: boolean): DateParts {
 
 /** What can't be right in the fields of a time that has something in it. */
 function problemOfTime(parts: DateParts): { part: DatePart; message: DateProblem } | null {
+  // First what is there and can't be right: whoever wrote 25 has not only forgotten the rest.
+  const { hour, minute, clock } = parts;
+  const isHalf = clock !== "" && clock !== "24";
+  if (hour && numberIn(hour, isHalf ? 1 : 0, isHalf ? 12 : 23) === null)
+    return { part: "hour", message: "date.timeWrong" };
+  if (minute && numberIn(minute, 0, 59) === null)
+    return { part: "minute", message: "date.timeWrong" };
   const missing = (["hour", "minute", "clock"] as const).find(
     (part) => Reflect.get(parts, part) === "",
   );

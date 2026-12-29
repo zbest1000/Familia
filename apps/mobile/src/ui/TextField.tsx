@@ -76,7 +76,7 @@ export function TextField({
   const { fontScale } = useWindowDimensions();
   const highOf = (count: number) => count * LETTERS.body.lineHeight * fontScale + 2 * space.s3;
   return (
-    <Question {...{ label, hint, problem, name, hidesLabel, input }}>
+    <Question {...{ label, hint, problem, name, hidesLabel, input }} isLong={lines > 1}>
       <View style={styles.line}>
         <TextInput
           {...(next !== undefined && {

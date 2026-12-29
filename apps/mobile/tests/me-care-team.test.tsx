@@ -112,7 +112,7 @@ describe("the care team", () => {
     await press("Save");
     // Beside the button it says which field, and the page goes there.
     expect(words()).toContain("Name of the person or place: Write a name.");
-    expect(moved.scrolledTo).toEqual([476]);
+    expect(moved.scrolledTo).toEqual([488]);
     expect(moved.focused).toEqual(["Name of the person or place"]);
     await type("Name of the person or place", " Dr. New ");
     await type("Website where you sign in", "not a website");
@@ -142,7 +142,7 @@ describe("the care team", () => {
     moved.y = 900;
     await press("Save");
     expect(() => button("Save")).toThrow();
-    expect(moved.scrolledTo).toEqual([876]);
+    expect(moved.scrolledTo).toEqual([888]);
     await press("Change that one");
     expect(on("updateCareTeamMember")).toHaveBeenLastCalledWith(
       "d",

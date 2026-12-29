@@ -22,6 +22,8 @@ const EDGE = 7;
 const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10];
 /** One more digit than the others, so only for numbers from 1 on. */
 const LONGER = [1.5, 7.5];
+/** These steps can also begin at half of one, which is as round: 145, 155 and 165. */
+const EVEN_HALVES = [1, 2];
 /** Without what a computer adds to 0.1 + 0.2. */
 const clean = (number: number) => Number(number.toPrecision(12));
 
@@ -35,15 +37,23 @@ export function threeTicks(values: readonly number[], leastSpan = 0): [number, n
     const steps = STEPS.filter((one) => power >= 0 || !LONGER.includes(one));
     for (const step of steps.map((one) => one * 10 ** power)) {
       if (2 * step < span - step * 1e-9) continue;
-      // The first line is one of these times the step: all of the values must be between the lines,
+      // The first line is one of these times the part: all of the values must be between the lines,
       // and they stand as near to the middle of the drawing as they can.
-      const lowest = Math.ceil(clean(most / step)) - 2;
-      const highest = Math.floor(clean(least / step));
-      const nearest = Math.max(lowest, Math.min(highest, Math.round(clean(middle / step)) - 1));
+      const isEven = EVEN_HALVES.includes(clean(step / 10 ** power)) && step >= 2;
+      const part = isEven ? step / 2 : step;
+      const lines = clean(step / part);
+      const lowest = Math.ceil(clean(most / part)) - 2 * lines;
+      const highest = Math.floor(clean(least / part));
+      const wanted = Math.round(clean(middle / part)) - lines;
+      const nearest = Math.max(lowest, Math.min(highest, wanted));
       // No number is below nothing if no value is.
       const first = least >= 0 ? Math.max(0, nearest) : nearest;
       if (first > highest) continue;
-      return [clean(first * step), clean((first + 1) * step), clean((first + 2) * step)];
+      return [0, 1, 2].map((line) => clean((first + line * lines) * part)) as [
+        number,
+        number,
+        number,
+      ];
     }
   }
 }

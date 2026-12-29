@@ -1,6 +1,6 @@
 // What the person set on their phone, which changes how the app moves and what it does by itself.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -8,6 +8,7 @@ import {
   Keyboard,
   Platform,
   useWindowDimensions,
+  type TextInput,
 } from "react-native";
 
 import { LARGE_TEXT, LARGEST_SIGN } from "./looks";
@@ -56,6 +57,17 @@ export const useLargeText = (from: number = LARGE_TEXT): boolean =>
 export function useSignScale(): number {
   const { fontScale } = useWindowDimensions();
   return Math.min(LARGEST_SIGN, Math.max(1, fontScale));
+}
+
+/**
+ * Lets them type in a field. One that has the focus already, while they closed the keyboard, would
+ * else do nothing: the phone only brings the keyboard for a field that gets the focus.
+ */
+export function focusInput(input: RefObject<TextInput | null> | undefined): void {
+  const field = input?.current;
+  if (!field) return;
+  if (!Keyboard.isVisible() && field.isFocused()) field.blur();
+  field.focus();
 }
 
 /** Whether the keyboard of the phone is there. */

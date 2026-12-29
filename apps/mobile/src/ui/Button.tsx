@@ -11,8 +11,11 @@ import {
   type ViewStyle,
 } from "react-native";
 
+import { keepNumber } from "../lib/one-line";
+
 import { Icon, ICONS } from "./Icon";
 import { colors, corners, MIN_TARGET, MOST_WIDE_BUTTON } from "./looks";
+import { useLargeText } from "./phone";
 
 /**
  * `main` is what the page is for, and there is at most one. `second` stands beside or below it,
@@ -46,6 +49,9 @@ type Props = {
   style?: ViewStyle;
 };
 
+/** From this size of text on, not every phone number has room in one line of a button. */
+const VERY_LARGE = 1.45;
+
 /** What a press looks like: Android draws its own wave. */
 const WAVE = {
   main: colors.actPressed,
@@ -71,11 +77,14 @@ export function Button({
   style,
 }: Props) {
   const isBeside = useContext(InButtons);
+  const fills = useContext(FillsWidth) && !compact && look === "second";
+  const isVeryLarge = useLargeText(VERY_LARGE);
   const isOff = busy || disabled;
   const color = colorOf(look, isOff);
   const isWide = WIDE.includes(look) && !compact && !isBeside;
   const lines = look === "call" ? ICONS.phone : icon;
-  const words = keepTogether(busy && busyLabel && isWide ? busyLabel : label);
+  // A phone number stands in one line as long as it has room in one.
+  const words = keepNumber(busy && busyLabel && isWide ? busyLabel : label, !isVeryLarge);
   return (
     <Pressable
       accessibilityRole={role}
@@ -91,11 +100,12 @@ export function Button({
         // eslint-disable-next-line security/detect-object-injection -- one of our own names
         styles[look],
         (compact || isBeside) && styles.compact,
+        fills && styles.fills,
         pressed && pressedOf(look),
         isOff && offOf(look),
         style,
         // The spinner takes its room from both sides, so the button stays as wide as it was.
-        busy && !lines && !isWide && look !== "quiet" && styles.busy,
+        busy && !lines && !isWide && !fills && look !== "quiet" && styles.busy,
       ]}
     >
       {busy ? (
@@ -152,10 +162,6 @@ function Underlined({ color, children }: { color: string; children: string }) {
   );
 }
 
-/** The end of a phone number never stands half in one line and half in the next. */
-const keepTogether = (words: string): string =>
-  words.replace(/(\+?\d[\d ()-]{5,}) (\d+)(?!\d)/g, "$1\u00a0$2");
-
 /** As wide as the page, unless they are `compact`. */
 const WIDE: readonly ButtonLook[] = ["main", "danger", "call"];
 
@@ -176,6 +182,9 @@ const offOf = (look: ButtonLook): ViewStyle | undefined =>
 
 /** Whether it is one of `Buttons`. Beside each other, they are all as high as each other and as wide as their words. */
 export const InButtons = createContext(false);
+
+/** Whether it stands in the foot of a `Sheet`, where all of them are as wide as each other. */
+export const FillsWidth = createContext(false);
 
 /** Two buttons, or some more. They go below each other if they don't fit. The main one is first. */
 export function Buttons({ children }: { children: ReactNode }) {
@@ -291,6 +300,7 @@ const styles = StyleSheet.create({
     gap: space.s3,
     backgroundColor: colors.alarm,
   },
+  fills: { minHeight: 52, alignSelf: "stretch", maxWidth: MOST_WIDE_BUTTON },
   second: { backgroundColor: colors.page, borderWidth: 1.5, borderColor: colors.edge },
   light: { backgroundColor: colors.page },
   quiet: { paddingHorizontal: 0, borderRadius: 0, justifyContent: "flex-start" },

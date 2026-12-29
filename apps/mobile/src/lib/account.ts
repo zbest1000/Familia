@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { onNotReady, whoIsSignedIn } from "./api";
-import { whyFailed } from "./why-failed";
+import { whyNoAnswer } from "./why-failed";
 
 import type { Me } from "@familia/sdk";
 
@@ -23,6 +23,9 @@ const STILL = {
   consent_withdrawn: "phone.acct.still.withdrawn",
   restricted: "phone.acct.still.restricted",
 } as const satisfies Record<Exclude<AccountState, "ready">, CopyKey>;
+
+/** After how long it asks again by itself while nobody knows, in milliseconds. The last one repeats. */
+const AGAIN = [5_000, 15_000, 30_000];
 
 let checkNow: (() => Promise<string | null>) | null = null;
 
@@ -60,8 +63,15 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
     } catch (err) {
       // A newer question may tell yet.
       if (mine !== asked.current || mine <= known.current) return null;
-      const why = whyFailed(err, t("en", "phone.checkFailed"));
-      setView((before) => (before.is === "known" ? before : { is: "failed", why }));
+      const why = whyNoAnswer(err, {
+        failed: t("en", "phone.checkFailed"),
+        offline: t("en", "phone.checkNoAnswer"),
+      });
+      setView((before) =>
+        before.is === "known" || (before.is === "failed" && before.why === why)
+          ? before
+          : { is: "failed", why },
+      );
       return why;
     }
   }, []);
@@ -99,6 +109,34 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
       forgetQuestions();
     };
   }, [check]);
+
+  // The connection often comes back by itself. So it asks again without being told to, less and less
+  // often, and only while they look at it.
+  const isFailed = view.is === "failed";
+  useEffect(() => {
+    if (!isFailed) return undefined;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    let isInFront = true;
+    let times = 0;
+    const next = () => {
+      wait = setTimeout(
+        () => {
+          times++;
+          if (isInFront && !running.current) void check();
+          next();
+        },
+        AGAIN[Math.min(times, AGAIN.length - 1)],
+      );
+    };
+    next();
+    const front = AppState.addEventListener("change", (state) => {
+      isInFront = state === "active";
+    });
+    return () => {
+      clearTimeout(wait);
+      front.remove();
+    };
+  }, [isFailed, check]);
 
   return { view, check };
 }
