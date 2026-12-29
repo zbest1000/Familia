@@ -337,6 +337,14 @@ describe("deploy/k8s", () => {
     );
   });
 
+  it("passes every setting of docs/wallet-cards.md on to the API in docker-compose.app.yml", () => {
+    const guide = readFileSync(join(ROOT, "docs/wallet-cards.md"), "utf8");
+    const names = new Set(guide.match(/(?:GOOGLE|APPLE)_WALLET_[A-Z_]+/g));
+    expect(names.size).toBe(7);
+    const api = compose.slice(compose.indexOf("\n  api:"), compose.indexOf("\n  web:"));
+    for (const name of names) expect(api).toContain(`\n      ${name}: \${${name}:-}\n`);
+  });
+
   it("notices steps in the wrong order", () => {
     const lines = readme.split("\n");
     const migration = lines.findIndex((line) =>

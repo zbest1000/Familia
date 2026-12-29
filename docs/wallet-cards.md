@@ -86,7 +86,7 @@ base64 -w0 pass.key          # Linux
 base64 -i pass.key           # Mac
 ```
 
-`GOOGLE_WALLET_SERVICE_ACCOUNT_KEY` and `APPLE_WALLET_KEY` are secrets. Keep them where the other secrets are, never in the code or in a message. On Kubernetes, add all of these to your secret backend and to `familia-secrets` in `deploy/k8s/02-external-secrets.yaml`. They are not in that file yet, because a secret that is missing there stops all of the others.
+`GOOGLE_WALLET_SERVICE_ACCOUNT_KEY` and `APPLE_WALLET_KEY` are secrets. Keep them where the other secrets are, never in the code or in a message. With `docker-compose.app.yml`, `export` them like the other settings listed at its top, or write them into a file `.env` next to it, one `NAME=value` in each line, and start it again. Git ignores that file. On Kubernetes, add all of these to your secret backend and to `familia-secrets` in `deploy/k8s/02-external-secrets.yaml`. They are not in that file yet, because a secret that is missing there stops all of the others.
 
 The API checks the settings at its start. If one is missing or wrong, that wallet is not offered, and the log has the name of the setting and never what is in it: `a wallet card is not offered: check APPLE_WALLET_KEY`. It also checks that the key fits the certificate, that the certificate is for that ID and team, and that Apple's certificate issued it.
 
