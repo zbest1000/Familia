@@ -67,16 +67,24 @@ function useCheckupForm(
   },
 ) {
   const answer = useRef<Checkups | null>(null);
-  const form = useForm<Values>({
+  const start: Values = {
+    ...{ on: NO_DATE, test: null, interval: "", nextOn: NO_DATE, name: "" },
+    ...options.start,
+  };
+  const whole = (typed: Partial<Values>): Values => ({ ...start, ...typed });
+  // Only what they typed, so that a draft never brings back something older.
+  const typed = useForm<Partial<Values>>({
     name,
-    start: { on: NO_DATE, test: null, interval: "", nextOn: NO_DATE, name: "", ...options.start },
-    check: options.check,
-    save: async (values, { draftId }) => {
-      answer.current = await options.save(values, draftId);
+    start: {},
+    isEmpty: (some) => JSON.stringify(whole(some)) === JSON.stringify(start),
+    check: (some) => options.check(whole(some)),
+    save: async (some, { draftId }) => {
+      answer.current = await options.save(whole(some), draftId);
     },
     onSaved: () => answer.current && onSaved(answer.current),
     explain: whyRefused,
   });
+  const form: Form<Values> = { ...typed, values: whole(typed.values) };
   function onClose() {
     form.discard();
     onCancel();

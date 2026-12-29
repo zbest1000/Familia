@@ -5,7 +5,17 @@ import { everyInWords, timesInWords } from "../src/lib/me/checkups";
 import { datesIn } from "../src/lib/me/dates";
 import { CheckupsScreen } from "../src/screens/me/CheckupsScreen";
 
-import { close, press, pressablesWithoutNameOrRoom, root, show, type, words } from "./helpers";
+import {
+  close,
+  comeBack,
+  field,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  show,
+  type,
+  words,
+} from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
 import { alone } from "./navigation";
 
@@ -141,6 +151,20 @@ describe("a date", () => {
     expect(words()).toContain(t("en", "checkups.done.already"));
     expect(words()).toContain("I had this done");
   });
+});
+
+it("a next date that changes elsewhere stays while they type how often", async () => {
+  await show(<CheckupsScreen />, DETAILS);
+  await press("More: Eye test, Show");
+  await press("Change: Eye test");
+  await type("Every how many months?", "6");
+  const newer = checkup({ ownNextOn: "2090-01-02" });
+  api.getCheckups.mockResolvedValue(all([newer]));
+  await comeBack();
+  expect(field("Every how many months?").props.value).toBe("6");
+  api.changeCheckup.mockResolvedValue(all([{ ...newer, ownIntervalMonths: 6 }]));
+  await press("Save");
+  expect(api.changeCheckup).toHaveBeenCalledExactlyOnceWith({ checkup: "own", intervalMonths: 6 });
 });
 
 it("one of their own can be added, and only its name is needed", async () => {
