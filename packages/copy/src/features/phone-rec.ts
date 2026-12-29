@@ -47,6 +47,8 @@ export const phoneRec = {
 
   // Documents
   "phone.rec.document.add": "Add a document",
+  // Lets go of the one that they chose
+  "phone.rec.document.dontUse": "Don't use this file",
   "phone.rec.document.isSensitive": "Yes. Lists don't show its title.",
   "phone.rec.document.sensitive": "Lists don't show its title. You see it only on its own page.",
   "phone.rec.document.marked": "It's marked as sensitive.",

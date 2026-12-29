@@ -85,7 +85,10 @@ export function noteOf(
   { isLarge = false } = {},
 ): string | string[] | undefined {
   // The day of a visit is what they look for, so its reason is not in the same line.
-  if (kind === "visits") return linesOf([...visitOf(record, locale), inOneLine(marks)]);
+  if (kind === "visits") {
+    const [visit, below] = [visitOf(record, locale), isLarge ? marks : [inOneLine(marks)]];
+    return linesOf(isDenied ? [...below, ...visit] : [...visit, ...below]);
+  }
   const words = summaryOf(kind, record, locale);
   // How severe an allergy is comes first there, and the tag says it.
   const known = kind === "allergies" && tag ? words.slice(1) : words;
@@ -179,17 +182,16 @@ function withoutExample(row: Row): Row {
 }
 
 /**
- * The form asks "When you stopped, or will stop". A page knows which of the two it is, by the
- * status and the date. If neither says it, it keeps the words of the form or says less.
+ * The form asks "When you stopped, or will stop". Only the status says that they have stopped: a
+ * day that is over may only have been planned. If it isn't known which, the words of the form stay.
  */
 function nameOfFact(kind: RecordKind, record: SavedRecord, label: CopyKey): CopyKey {
   if (kind === "medications" && label === "field.stopDate") {
     const day = (valueOf(record, "stopDate") as PartialDate | null | undefined)?.value;
     const isToCome = day !== undefined && isBefore(todayHere(), day);
     const hasEnded = ["completed", "stopped"].includes(record.status);
-    if (isToCome) return hasEnded ? label : "phone.rec.fact.willStop";
-    const isOver = hasEnded || (day !== undefined && isBefore(day, todayHere()));
-    return isOver ? "phone.rec.fact.stopped" : label;
+    if (hasEnded) return isToCome ? label : "phone.rec.fact.stopped";
+    return isToCome ? "phone.rec.fact.willStop" : label;
   }
   if (kind === "vaccines" && label === "field.administeredAt") {
     return record.status === "completed" ? "phone.rec.fact.had" : label;

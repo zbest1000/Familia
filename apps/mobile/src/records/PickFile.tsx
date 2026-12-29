@@ -64,7 +64,7 @@ export function PickFile({
             </View>
             <Button
               look="quiet"
-              label={t("en", "phone.documents.takeBack")}
+              label={t("en", "phone.rec.document.dontUse")}
               disabled={isOff}
               onPress={() => onPick(null)}
             />

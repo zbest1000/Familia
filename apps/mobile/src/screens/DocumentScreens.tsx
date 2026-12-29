@@ -53,6 +53,7 @@ import {
   Text,
   TextField,
   useForm,
+  useLargeText,
   useLoad,
   WhenLoaded,
 } from "../ui";
@@ -100,15 +101,19 @@ export function DocumentListScreen() {
 function Item({ document }: { document: StoredDocument }) {
   const go = useGo();
   const { day } = useDates();
+  const isLarge = useLargeText();
   const { id, title, createdAt } = document;
   const added = t("en", "records.addedOn", { date: day(createdAt) });
   const onPress = () => go.to(DOCUMENTS.one, { id });
   if (isSensitive(document)) {
     return <Row kind="covered" title={t("en", "vault.sensitive")} note={added} onPress={onPress} />;
   }
-  const line = inOneLine([kindOf(document) ?? [], added].flat());
+  const known = [kindOf(document) ?? [], added].flat();
   const missing = missingOf(document);
-  return <Row title={title} note={missing ? [line, ...missing] : line} onPress={onPress} />;
+  // With large text a dot would be lost at the end of a line, as in the lists of records.
+  const lines = isLarge ? known : [inOneLine(known)];
+  const note = isLarge || missing ? [...lines, ...(missing ?? [])] : lines[0];
+  return <Row title={title} note={note} onPress={onPress} />;
 }
 
 /**

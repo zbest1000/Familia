@@ -1,6 +1,6 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useContext, useState, type ComponentProps, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import {
@@ -8,16 +8,15 @@ import {
   colorsOf,
   Foot,
   Heading,
-  IntoView,
   ICONS,
   KindIcon,
-  Said,
   Screen,
   Tag,
   Text,
   type Kind,
 } from "../ui";
 import { colors, corners, MOST_WIDE, tagColors } from "../ui/looks";
+import { Around } from "../ui/page";
 
 import { inOneLine } from "./about";
 import { Cover } from "./Cover";
@@ -40,19 +39,33 @@ type About = {
  * head, and at the lower edge once the head has moved away.
  */
 export function OnePage({
+  done = null,
+  ...page
+}: ComponentProps<typeof Page> & {
+  /** What was just done here and changed the head: the page goes to its top, and says it there. */
+  done?: string | null;
+}) {
+  const around = useContext(Around);
+  // `Screen` says it as it does what was done on the page before, with all of the head in view.
+  const said = (page.shown.isShown ? done : null) ?? around.said ?? null;
+  return (
+    <Around value={{ ...around, said }}>
+      <Page {...page} />
+    </Around>
+  );
+}
+
+function Page({
   about,
   cover,
   isSensitive,
   shown: { isShown, show, hide },
-  done = null,
   children,
 }: {
   about: About;
   cover: Omit<ComponentProps<typeof Cover>, "onShow">;
   isSensitive: boolean;
   shown: ReturnType<typeof useShown>;
-  /** What was just done here and changed the head: the page goes up to it, and it is said below. */
-  done?: string | null;
   children: ReactNode;
 }) {
   const [headEnds, setHeadEnds] = useState(Infinity);
@@ -85,11 +98,6 @@ export function OnePage({
         ) : undefined
       }
     >
-      {done ? (
-        <IntoView key={done}>
-          <Said text={done} />
-        </IntoView>
-      ) : null}
       {children}
     </Screen>
   );

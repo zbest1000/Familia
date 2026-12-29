@@ -135,14 +135,18 @@ describe("a row of the list", () => {
 
 describe("on a small phone with text twice as large", () => {
   it("the list, a document and the upload can all be used", async () => {
-    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    // Each time that the app is opened, the phone is one with text as usual again.
+    const large = () => setPhone({ width: 360, height: 740, fontScale: 2 });
     has(stored());
     await open();
+    await large();
+    expect(words()).toContain("Blood test\nLab report\nAdded 2 January 2026\n");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await press("Blood test");
     expect(words()).toMatch(/Lab report · Added 2 January 2026/);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await open();
+    await large();
     await press("Add a document");
     expect(isThere("Choose a file")).toBe(true);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);

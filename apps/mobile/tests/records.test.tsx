@@ -679,6 +679,8 @@ describe("a medication", () => {
     await open(MEDICATIONS);
     await press("Ibuprofen");
     await press("Mark as completed");
+    // Where the message is, below the head: going to it would leave the head out of view.
+    moved.y = 260;
     answers("PATCH health/medications/1", (body) => {
       has("medications", ibuprofen({ ...body, updatedAt: LATER }));
       return [200, ibuprofen(body)];
@@ -705,7 +707,12 @@ describe("a medication", () => {
       return words();
     };
     expect(await page("active", "2999-01-01", "day")).toContain("\nWhen you will stop\n");
-    expect(await page("active", "2020", "year")).toContain("\nWhen you stopped\n");
+    // Nobody said that they stopped. The day may only have been planned.
+    for (const status of ["active", "unknown", "paused"]) {
+      const over = await page(status, "2020", "year");
+      expect(over).toContain("\nWhen you stopped, or will stop\n");
+    }
+    expect(await page("completed", "2020", "year")).toContain("\nWhen you stopped\n");
     const thisYear = todayHere().slice(0, 4);
     expect(await page("active", thisYear, "year")).toContain("\nWhen you stopped, or will stop\n");
     expect(await page("stopped", thisYear, "year")).toContain("\nWhen you stopped\n");
@@ -827,6 +834,13 @@ describe("a visit", () => {
     expect(words()).toMatch(/Specialist[^]*Dentist[^]*Eye care[^]*Therapy[^]*Something else/);
     expect(words()).toContain(`Specialist\n12 January 2999\n${reason}\nPlanned`);
     expect(words()).toContain("1 May 2019\nCanceled");
+  });
+
+  it("that was entered by mistake says so before all else", async () => {
+    const wrong = { status: "entered_in_error", startTime: "2020-05-01T00:00:00.000Z" };
+    has("visits", visit({ ...wrong, reason: "Cleaning" }));
+    await open(VISITS);
+    expect(words()).toContain("Dentist\nEntered by mistake\n1 May 2020\nCleaning\n");
   });
 
   it("cuts a long reason at a word in the list, and has all of it on its page", async () => {
@@ -1120,6 +1134,28 @@ describe("a covered record leaks nothing", () => {
     expect(everything()).not.toMatch(HUSH);
     await press("Show");
     expect(hides()).toHaveLength(1);
+  });
+
+  it("and has Hide in view after it was marked as completed", async () => {
+    await openOne("medications", "medications", SECRET);
+    await press("Show");
+    await press("Mark as completed");
+    moved.y = 260;
+    const completed = { ...SECRET, status: "completed", updatedAt: LATER };
+    answers("PATCH health/medications/1", () => {
+      has("medications", completed);
+      return [200, completed];
+    });
+    await press("Save");
+    expect(words()).toContain("Hide\nSecretitis\n");
+    expect(words()).toContain("Completed\nIt's marked as completed.\n");
+    // All of the head is there, with Hide in it.
+    expect(moved.scrolledTo.at(-1)).toBe(0);
+    // After it was covered, that is long ago.
+    await press("Hide");
+    expect(words()).not.toContain("It's marked as completed.");
+    await press("Show");
+    expect(words()).not.toContain("It's marked as completed.");
   });
   const hasHide = (node: ReactTestInstance) =>
     node.findAll(({ props }) => props.accessibilityLabel === "Hide").length > 0;
