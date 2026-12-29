@@ -221,7 +221,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - Every change returns the whole list. The audit trail says that a reminder changed, and never which kind it was.
 - Times are what the clock shows, like dose times. For the emails they become moments in the time zone of `ReminderSettings`, which comes from the browser with the first reminder. After that only `PATCH /reminders/settings` changes it. When the clocks change, a time that is skipped comes an hour later, and one that comes twice counts once.
 - The other parts of the API don't know of the reminders: when one is due is worked out from the records each time. So a change of a dose time or a visit needs nothing here.
-- Each checkup that is due or overdue comes once, at 9:00 on the first morning on which it is due, or on the next morning if it is due already. As it stays due, `checkupDays` in `ReminderSettings` keeps on which day each comes. The emails and the plan for the phone save it, the page doesn't. A checkup with a new date comes again, and turning the reminder on, or its email, begins anew.
+- Each checkup that is due or overdue comes once, at 9:00 on the first morning on which it is due, or on the next morning if it is due already. As it stays due, `checkupDays` in `ReminderSettings` keeps on which day each comes. The emails and the plan for the phone save it, for the checkups that are in the plan. The page doesn't. A checkup with a new date comes again, and turning the reminder on, or its email, begins anew.
 
 ### Emails
 
@@ -255,7 +255,8 @@ const plan: ReminderPlan = await api.getReminderPlan({ timeZone: "America/New_Yo
 }
 ```
 
-- `planned` is in order and has at most 64, which is all that iOS keeps. Nothing else is due before `until`, so ask again before that. `days` is 1 to 14, and 7 without it.
+- `planned` is in order and has at most 64, which is all that iOS keeps. Nothing else is due before `until`, so ask again before that. `days` is 1 to 14, and 7 without it. `until` is null if no reminder is on.
+- Checkups and visits are few and can be far ahead: `onceDays`, 1 to 365, is for them, and is `days` without it. Up to 20 of the 64 are kept for them, so they can be there for after `until`.
 - Replace all that was planned with the answer. Ask when the app opens, when the time zone of the phone changes, and after any change of a reminder, a dose, a medication, a checkup or a visit.
 - It has every reminder that is on, whether or not it is also emailed. Doses that are marked are not in it. It never says which medicine, checkup or visit it is.
 - `text` can be about the person's health. Show it on a locked phone only if they chose that.

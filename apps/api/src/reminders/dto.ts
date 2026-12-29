@@ -1,5 +1,6 @@
 import {
   AutomaticReminderKind,
+  MOST_ONCE_PLAN_DAYS,
   MOST_PLAN_DAYS,
   ReminderInput,
   ReminderSwitches,
@@ -16,6 +17,8 @@ export const RemindersQuery = z.object({ timeZone });
 export const PlanQuery = z.object({
   timeZone,
   days: z.coerce.number().int().min(1).max(MOST_PLAN_DAYS).default(7),
+  /** For checkups and visits, which come once. As many as `days` if it isn't there. */
+  onceDays: z.coerce.number().int().min(1).max(MOST_ONCE_PLAN_DAYS).optional(),
 });
 
 /** `timeZone` counts only for the first reminder. After that, only a change of the settings does. */
