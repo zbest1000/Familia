@@ -54,49 +54,42 @@ export const AboutMovement = () => (
 );
 
 /**
- * All of them, open, with a line in red at the left. `closed`: once nothing is followed any more. `isOver`: without the signs of a pregnancy that
- * goes on. Only if the person said that it ended: who just stops here may still be pregnant.
+ * All of them, always open, with a line in red at the left. `isEnded`: nothing is followed here any
+ * more. They matter up to a year after, so they stay as they are, and why comes first. `isOver`:
+ * without the signs of a pregnancy that goes on. Only if the person said that it ended: who just
+ * stops here may still be pregnant.
  */
 export function WarningSigns({
-  closed = false,
+  isEnded = false,
   isOver = false,
 }: {
-  closed?: boolean;
+  isEnded?: boolean;
   isOver?: boolean;
 }) {
   const signs = PREGNANCY_WARNING_SIGNS.filter(({ when }) => !isOver || when !== "during");
-  const list = (
-    <View style={styles.few}>
-      <NotReviewed />
-      <Text>{t("en", "pregnancy.signs.about")}</Text>
-      <View style={styles.signs}>
-        {signs.map(({ id }) => (
-          <View key={id} accessible style={styles.sign}>
-            <Text>{"\u2022"}</Text>
-            <Text style={styles.words}>{t("en", `pregnancy.sign.${id}`)}</Text>
-          </View>
-        ))}
-      </View>
-      <Text>{t("en", "pregnancy.signs.notAll")}</Text>
-      <Text>{t("en", "pregnancy.signs.after")}</Text>
-      <Text variant="bodySmall" emphasis="secondary">
-        {t("en", "pregnancy.info.general")}
-      </Text>
-      <Source of="pregnancy.source.signs" />
-    </View>
-  );
-  const title = t("en", "pregnancy.signs.title");
+  const after = <Text>{t("en", "pregnancy.signs.after")}</Text>;
   return (
     <Unreviewed>
-      {closed ? (
-        // So that it is there and nobody has to read it.
-        <Fold title={title}>{list}</Fold>
-      ) : (
-        <View style={styles.now}>
-          <Heading>{title}</Heading>
-          {list}
+      <View style={styles.now}>
+        <Heading>{t("en", "pregnancy.signs.title")}</Heading>
+        <NotReviewed />
+        {isEnded ? after : null}
+        <Text>{t("en", "pregnancy.signs.about")}</Text>
+        <View style={styles.signs}>
+          {signs.map(({ id }) => (
+            <View key={id} accessible style={styles.sign}>
+              <Text>{"\u2022"}</Text>
+              <Text style={styles.words}>{t("en", `pregnancy.sign.${id}`)}</Text>
+            </View>
+          ))}
         </View>
-      )}
+        <Text>{t("en", "pregnancy.signs.notAll")}</Text>
+        {isEnded ? null : after}
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "pregnancy.info.general")}
+        </Text>
+        <Source of="pregnancy.source.signs" />
+      </View>
     </Unreviewed>
   );
 }

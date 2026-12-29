@@ -9,8 +9,9 @@ import {
   type PregnancyCheckIn,
 } from "@familia/domain";
 import { changedSince, isConflict, isNotFound } from "@familia/sdk";
+import { space } from "@familia/tokens";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
@@ -20,16 +21,18 @@ import {
   Button,
   Checkbox,
   Empty,
+  Heading,
   ManyChoices,
   OneChoice,
-  Saved,
   SaveFoot,
   Scale,
   Screen,
+  SkyStrip,
   Text,
   TextField,
   useForm,
   useLoad,
+  useTimeOfDay,
   WhenLoaded,
 } from "../../ui";
 import { Clash } from "../cycle/parts/Clash";
@@ -37,7 +40,7 @@ import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say } from "../cycle/parts/use-page";
 import { useStart } from "../cycle/parts/use-start";
 
-import { answersInWords } from "./CheckIns";
+import { answersInWords, inShort, onOneLine } from "./CheckIns";
 import { checkInDraft, savingCheckIn } from "./drafts";
 import { AboutMovement, IfSomethingWorriesYou } from "./Information";
 import { useDateInWords } from "./words";
@@ -80,9 +83,9 @@ const draftOf = (day: string, saved?: PregnancyCheckIn): Draft => ({
   theirs: null,
 });
 
-type Today = { pregnancy: Pregnancy; today: Draft };
+type Found = { pregnancy: Pregnancy; today: Draft };
 
-async function loadToday(): Promise<Today | "none"> {
+async function loadToday(): Promise<Found | "none"> {
   const pregnancy = (await api.listPregnancies()).find(({ endedAt }) => !endedAt);
   if (!pregnancy) return "none";
   const today = calendarDay(new Date());
@@ -91,35 +94,67 @@ async function loadToday(): Promise<Today | "none"> {
 }
 
 export function PregnancyCheckInScreen() {
+  // What they said, in a few words. Null for one that was saved after they had left the form.
+  const [done, setDone] = useState<{ says: string[] | null } | null>(null);
+  // A new one each time, which begins with what is saved now.
+  const [turn, setTurn] = useState(0);
+  useEarlierSave(() => setDone({ says: null }));
+  if (!done) return <Today key={turn} onSaved={(says) => setDone({ says })} />;
+  return (
+    <SavedToday
+      says={done.says}
+      onCorrect={() => {
+        setTurn(turn + 1);
+        setDone(null);
+      }}
+    />
+  );
+}
+
+function Today({ onSaved }: { onSaved: (says: string[]) => void }) {
   const go = useGo();
-  const loaded = useLoad(loadToday, t("en", "pregnancy.loadFailed"));
-  const [done, setDone] = useState(false);
-  useEarlierSave(() => setDone(true));
-  const back = <Button label={t("en", "pregnancy.checkIn.back")} onPress={go.back} />;
-  if (done) {
-    return (
-      // Another one than the form, so that it begins at the top.
-      <Screen key="done" head="own" parts>
-        <Saved text={t("en", "checkin.saved")}>{back}</Saved>
-        <IfSomethingWorriesYou />
-      </Screen>
-    );
-  }
+  const loaded = useLoad(loadToday, t("en", "phone.body.loadFailed"));
   if (loaded.data && loaded.data !== "none") {
     const { pregnancy, today } = loaded.data;
-    return (
-      <CheckInForm
-        key={pregnancy.id}
-        {...{ pregnancy, today, loaded }}
-        onSaved={() => setDone(true)}
-      />
-    );
+    return <CheckInForm key={pregnancy.id} {...{ pregnancy, today, loaded, onSaved }} />;
   }
   return (
     <Screen head="compact">
       <WhenLoaded of={loaded}>
-        {() => <Empty text={t("en", "pregnancy.checkIn.nobody")}>{back}</Empty>}
+        {() => (
+          <Empty text={t("en", "pregnancy.checkIn.nobody")}>
+            <Button label={t("en", "pregnancy.checkIn.back")} onPress={go.back} />
+          </Empty>
+        )}
       </WhenLoaded>
+      {/* Known without a connection too. */}
+      {loaded.data === null && loaded.failed !== null ? <IfSomethingWorriesYou /> : null}
+    </Screen>
+  );
+}
+
+/** The same page as after the check-in of every day. What to do if something worries them stays. */
+function SavedToday({ says, onCorrect }: { says: string[] | null; onCorrect: () => void }) {
+  const go = useGo();
+  const time = useTimeOfDay();
+  const title = t("en", "checkin.saved");
+  return (
+    // Another one than the form, so that it begins at the top.
+    <Screen key="done" head="own" title={title}>
+      <SkyStrip time={time} />
+      <View style={styles.words}>
+        <Heading level={1}>{title}</Heading>
+        {says?.length ? (
+          <Text emphasis="secondary" accessibilityLabel={says.join(", ")}>
+            {onOneLine(says)}
+          </Text>
+        ) : null}
+      </View>
+      <View style={styles.next}>
+        <Button label={t("en", "phone.day.done")} onPress={go.back} />
+        <Button look="quiet" label={t("en", "phone.day.correct")} onPress={onCorrect} />
+      </View>
+      <IfSomethingWorriesYou />
     </Screen>
   );
 }
@@ -147,7 +182,8 @@ function CheckInForm({
   today: found,
   loaded,
   onSaved,
-}: Today & { loaded: Loaded<unknown>; onSaved: () => void }) {
+}: Found & { loaded: Loaded<unknown>; onSaved: (says: string[]) => void }) {
+  const sent = useRef<string[]>([]);
   const { day: inWords } = useDateInWords();
   const { change } = useDrafts();
   const name = checkInDraft(pregnancy.id);
@@ -162,15 +198,18 @@ function CheckInForm({
       const tooLong = whyTooLong(noteLabel, answers.note, "checkInNote");
       return tooLong ? { field: "note", message: tooLong } : null;
     },
-    save: ({ note, theirs: there, ifUpdatedAt, ...rest }) =>
-      api.savePregnancyCheckIn(pregnancy.id, {
+    save: ({ note: typed, theirs: there, ifUpdatedAt, ...rest }) => {
+      const note = typed.trim() || null;
+      sent.current = inShort({ ...rest, note }, true);
+      return api.savePregnancyCheckIn(pregnancy.id, {
         ...rest,
-        note: note.trim() || null,
+        note,
         // With the card on the screen, they have seen that one and replace it on purpose.
         ifUpdatedAt: there?.updatedAt ?? ifUpdatedAt,
-      }),
+      });
+    },
     explain,
-    onSaved,
+    onSaved: () => onSaved(sent.current),
   });
   const { values, busy } = form;
   const { theirs } = values;
@@ -298,3 +337,8 @@ function CheckInForm({
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  words: { gap: space.s2, paddingTop: space.s2 },
+  next: { gap: space.s2, paddingTop: space.s2 },
+});
