@@ -5,20 +5,20 @@ import { space } from "@familia/tokens";
 import { LETTERS } from "@familia/ui-mobile";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, setSession } from "../lib/api";
+import { CodeField, sayWrong, SentTo } from "../lib/me/code-field";
+import { failureOf, looksLike, type Failure } from "../lib/me/no-answer";
 import { openWebsite } from "../lib/website";
 import { whyFailed, whyNotSent, whyRefused } from "../lib/why-failed";
 import {
   Button,
   clockOver,
-  fieldLook,
   Foot,
   Heading,
   Problem,
-  Question,
   Said,
   Screen,
   Sky,
@@ -27,19 +27,18 @@ import {
   skyPartAt,
   Text,
   TextField,
-  type TimeOfDay,
   useBack,
-  useFocus,
   useKeyboard,
+  useLargeText,
   usePage,
   useScreenReader,
   useTimeOfDay,
 } from "../ui";
-import { corners, cursor, looks, MOST_WIDE } from "../ui/looks";
+import { corners, looks } from "../ui/looks";
 
 type Mode = "email" | "code" | "secondStep";
-/** `isField`: it is about what they typed, and not about the connection or our server. */
-type Wrong = { text: string; isField: boolean };
+/** `field`: it is about what they typed, and not about the connection or our server. */
+type Wrong = { text: string; is: "field" | Failure };
 
 const isComplete = (mode: Mode, code: string) =>
   (mode === "secondStep" ? SecondStepCode : SignInCode).safeParse(code).success;
@@ -56,6 +55,10 @@ export function SignInScreen() {
   const wasWrong = useRef(false);
   const isTyping = useKeyboard();
   const sky = useSky(isTyping);
+  const { height, fontScale } = useWindowDimensions();
+  const isLarge = useLargeText();
+  /** The page moves up to the field then, and its title is out of sight. */
+  const isMoved = isTyping && height < HIGH_ENOUGH * Math.max(1, fontScale);
 
   function startAgain() {
     wasWrong.current = false;
@@ -73,13 +76,12 @@ export function SignInScreen() {
     return true;
   });
 
-  function tell(text: string, isField: boolean) {
-    setWrong({ text, isField });
+  function tell(text: string, is: Wrong["is"]) {
+    setWrong({ text, is });
     if (mode !== "email") wasWrong.current = true;
-    // A screen reader doesn't notice it by itself, nor the same one again. But when the field gets
-    // the focus now, it is read with the field, and once is enough.
-    const isReadWithField = isField && !TextInput.State.currentlyFocusedInput();
-    if (!isReadWithField) AccessibilityInfo.announceForAccessibility(text);
+    // A screen reader doesn't notice it by itself, nor the same one again.
+    if (is === "field") sayWrong(text);
+    else AccessibilityInfo.announceForAccessibility(text);
   }
 
   const finish = (tokens: SessionTokens) =>
@@ -107,7 +109,7 @@ export function SignInScreen() {
   async function onStart(again = false) {
     if (!email || busy) return;
     // As the API would say it, without asking it.
-    if (!EmailAddress.safeParse(email).success) return tell(t("en", "auth.checkEmail"), true);
+    if (!EmailAddress.safeParse(email).success) return tell(t("en", "auth.checkEmail"), "field");
     await attempt(
       async () => {
         const res = await api.startSignin(email);
@@ -117,11 +119,15 @@ export function SignInScreen() {
         setMode("code");
         if (again) setSaid(t("en", "phone.acct.code.newSent"));
       },
-      async (err) =>
+      async (err) => {
+        const failure = failureOf(err);
+        const otherwise = failure === "offline" ? "phone.acct.noServer" : "auth.startFailed";
+        const isEmail = !again && (await codeProblem(err)) === "refused";
         tell(
-          await whyNotSent(err, { again, otherwise: t("en", "auth.startFailed") }),
-          !again && (await codeProblem(err)) === "refused",
-        ),
+          await whyNotSent(err, { again, otherwise: t("en", otherwise) }),
+          isEmail ? "field" : failure,
+        );
+      },
     );
   }
 
@@ -137,7 +143,8 @@ export function SignInScreen() {
       },
       async (err) => {
         const problem = await codeProblem(err);
-        tell(await whyRefused(err), problem === "wrong_code" || problem === "refused");
+        const isCode = problem === "wrong_code" || problem === "refused";
+        tell(await whyRefused(err), isCode ? "field" : failureOf(err));
       },
     );
 
@@ -151,7 +158,7 @@ export function SignInScreen() {
         else setCode("");
         tell(
           whyFailed(err, t("en", `secondStep.problem.${problem}`)),
-          !isOver && problem !== "unknown",
+          isOver || problem === "unknown" ? failureOf(err) : "field",
         );
       },
     );
@@ -187,7 +194,12 @@ export function SignInScreen() {
       busy={busy}
     />
   );
-  const problem = wrong?.isField ? wrong.text : null;
+  const problem = wrong?.is === "field" ? wrong.text : null;
+  const failure =
+    wrong && wrong.is !== "field" ? <Problem text={wrong.text} {...looksLike(wrong.is)} /> : null;
+  // It stands above the button, wherever that is. Only with large text it would leave no room for the
+  // field there.
+  const isFailureInFoot = isTyping && !isLarge;
 
   return (
     <Screen
@@ -198,7 +210,14 @@ export function SignInScreen() {
       clockGround={sky.clockGround}
       onScroll={sky.onScroll}
       // While they type, it stands on the keyboard, also on a small phone with large text.
-      foot={isTyping ? <Foot>{button}</Foot> : null}
+      foot={
+        isTyping ? (
+          <Foot>
+            {isFailureInFoot ? failure : null}
+            {button}
+          </Foot>
+        ) : null
+      }
     >
       <StatusBar style={sky.signs} />
       <Title mode={mode} email={email} />
@@ -225,8 +244,9 @@ export function SignInScreen() {
           />
         ) : (
           <CodeField
-            // The title says it already. The other one can be of two kinds, so it is named.
-            hidesLabel={mode === "code"}
+            // The title says it already, as long as it is seen. The other one can be of two kinds, so
+            // it is always named.
+            hidesLabel={mode === "code" && !isMoved}
             label={t("en", mode === "code" ? "phone.acct.code.label" : "auth.secondStep.label")}
             value={code}
             onChange={onCode}
@@ -234,8 +254,8 @@ export function SignInScreen() {
             problem={problem}
           />
         )}
-        <Problem text={wrong && !wrong.isField ? wrong.text : null} />
         <Said text={said} />
+        {isFailureInFoot ? null : failure}
         {isTyping ? null : button}
         {mode === "email" ? null : (
           <View style={styles.ways}>
@@ -258,24 +278,30 @@ export function SignInScreen() {
       </View>
       {/* Also below the code: it never comes for someone who has no account yet. */}
       {mode === "secondStep" ? null : <SignUp />}
-      <Follows mode={mode} isTyping={isTyping} wrong={wrong} />
+      <Follows mode={mode} isMoved={isMoved} wrong={wrong} />
     </Screen>
   );
 }
 
 function Title({ mode, email }: { mode: Mode; email: string }) {
-  const [title, about] =
-    mode === "email"
-      ? [t("en", "phone.signin.title"), t("en", "phone.signin.intro")]
-      : mode === "code"
-        ? [t("en", "phone.acct.code.title"), t("en", "phone.acct.code.sentTo", { email })]
-        : [t("en", "phone.acct.second.title"), t("en", "auth.secondStep.hint")];
+  const title = {
+    email: "phone.signin.title",
+    code: "phone.acct.code.title",
+    secondStep: "phone.acct.second.title",
+  } as const;
   return (
     <View style={styles.title}>
       <Heading level={1} isGreeting>
-        {title}
+        {/* eslint-disable-next-line security/detect-object-injection -- one of three names */}
+        {t("en", title[mode])}
       </Heading>
-      <Text emphasis="secondary">{about}</Text>
+      {mode === "code" ? (
+        <SentTo words={t("en", "phone.acct.code.sentTo")} email={email} />
+      ) : (
+        <Text emphasis="secondary">
+          {t("en", mode === "email" ? "phone.signin.intro" : "auth.secondStep.hint")}
+        </Text>
+      )}
     </View>
   );
 }
@@ -296,81 +322,6 @@ function SignUp() {
   );
 }
 
-/** The sizes for a code, the largest first. Those for many wrong guesses are longer than others. */
-const SIZES = [
-  { ...LETTERS.number, letterSpacing: 6 },
-  { ...LETTERS.h1, letterSpacing: 4 },
-  { ...LETTERS.h2, letterSpacing: 2 },
-  { ...LETTERS.body, letterSpacing: 0 },
-] as const;
-/** How wide a letter is at most, as a part of its size. */
-const WIDTH_OF_LETTER = 0.72;
-/** Every code of eight digits fits into it, so that the letters don't change with each digit. */
-const USUAL = 8;
-
-/** The largest letters that a code has room for. */
-export function sizeOfCode(length: number, width: number, fontScale: number) {
-  const count = Math.max(length, USUAL);
-  const fits = ({ fontSize, letterSpacing }: (typeof SIZES)[number]) =>
-    count * (fontSize * fontScale * WIDTH_OF_LETTER + letterSpacing) <= width;
-  return SIZES.find(fits) ?? SIZES[SIZES.length - 1];
-}
-
-/**
- * One wide field for a code. It never says how long a code is, and its keyboard has letters: there
- * are codes of digits and codes of both.
- */
-function CodeField({
-  label,
-  hidesLabel,
-  value,
-  onChange,
-  onReturn,
-  problem,
-}: {
-  label: string;
-  hidesLabel: boolean;
-  value: string;
-  onChange: (text: string) => void;
-  onReturn: () => void;
-  problem: string | null;
-}) {
-  const input = useRef<TextInput>(null);
-  const { isFocused, ...focus } = useFocus();
-  const { width, fontScale } = useWindowDimensions();
-  // Without the sides of the page and of the field.
-  const room = Math.min(width, MOST_WIDE) - 4 * space.s4;
-  const { fontFamily, fontSize, letterSpacing } = sizeOfCode(value.length, room, fontScale);
-  return (
-    <Question {...{ label, hidesLabel, problem, input }} name="code">
-      <TextInput
-        {...cursor}
-        {...focus}
-        ref={input}
-        accessibilityLabel={label}
-        accessibilityHint={problem ?? undefined}
-        value={value}
-        onChangeText={onChange}
-        autoComplete="one-time-code"
-        textContentType="oneTimeCode"
-        autoCapitalize="characters"
-        autoCorrect={false}
-        spellCheck={false}
-        maxLength={60}
-        returnKeyType="go"
-        // The keyboard stays, in case it is wrong.
-        submitBehavior="submit"
-        onSubmitEditing={onReturn}
-        style={[
-          ...fieldLook({ focused: isFocused, wrong: !!problem, disabled: false }),
-          styles.code,
-          { fontFamily, fontSize, letterSpacing },
-        ]}
-      />
-    </Question>
-  );
-}
-
 /** From this height on, all of it fits above the keyboard, with the usual size of text. */
 const HIGH_ENOUGH = 760;
 /** How long the page needs to make room for the keyboard, in milliseconds. */
@@ -380,20 +331,10 @@ const MAKES_ROOM = 120;
  * Goes along with what they do: the keyboard comes with the code, the field that is wrong gets it
  * back, and on a small phone or with large text the page moves up to the field.
  */
-function Follows({
-  mode,
-  isTyping,
-  wrong,
-}: {
-  mode: Mode;
-  isTyping: boolean;
-  wrong: Wrong | null;
-}) {
+function Follows({ mode, isMoved, wrong }: { mode: Mode; isMoved: boolean; wrong: Wrong | null }) {
   const { focusField, showField } = usePage();
-  const { height, fontScale } = useWindowDimensions();
   const isHeard = useScreenReader();
   const name = mode === "email" ? "email" : "code";
-  const isLow = height < HIGH_ENOUGH * Math.max(1, fontScale);
 
   useEffect(() => {
     // Whoever listens begins at the title, which says that this is another step.
@@ -401,14 +342,14 @@ function Follows({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for each new step
   }, [mode]);
   useEffect(() => {
-    if (wrong?.isField) focusField(name);
+    if (wrong?.is === "field") focusField(name);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, each time that it is wrong
   }, [wrong]);
   useEffect(() => {
-    if (!isTyping || !isLow) return undefined;
+    if (!isMoved) return undefined;
     const wait = setTimeout(() => showField(name, ""), MAKES_ROOM);
     return () => clearTimeout(wait);
-  }, [isTyping, isLow, name, wrong, showField]);
+  }, [isMoved, name, wrong, showField]);
   return null;
 }
 
@@ -416,27 +357,36 @@ function Follows({
 const HIGH = SKY_HEIGHT;
 /** And while they type. */
 const LOW = 96;
-/** The sky has room for more words below than the name of the app needs. */
-const LESS_BELOW = space.s4;
+/** The room below the name of the app. */
+const BELOW_NAME = space.s4;
+/** Any lower, and nothing of the picture could be told. */
+const LOWEST_PICTURE = 48;
+
+/** The sky has room for more words below than the name of the app needs: this much is cut away. */
+const lessBelow = (isLow: boolean) => (isLow ? space.s5 : space.s7) - BELOW_NAME;
 
 /**
- * The sky of this hour. It is cut at its upper end, and the keyboard pushes it up further, so that
- * only its hills and the name are left.
+ * The sky of this hour. While they type it is drawn smaller, all of it, with its sun, and not cut to
+ * the tops of its hills.
  */
 function useSky(isLow: boolean) {
   const time = useTimeOfDay();
   const { top } = useSafeAreaInsets();
-  const [height, setHeight] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const [all, setAll] = useState(0);
   const scrolled = useRef(0);
   const [part, setPart] = useState<SkyPart>("picture");
 
   const shown = (isLow ? LOW : HIGH) + top;
+  const name = LETTERS.h2.lineHeight * fontScale + BELOW_NAME;
+  const picture = isLow ? Math.max(LOWEST_PICTURE, Math.round(LOW - name)) : SKY_HEIGHT;
+  const height = Math.max(0, all - lessBelow(isLow));
   const partNow = () => {
     const hidden = Math.max(0, height - shown);
-    return skyPartAt(scrolled.current + hidden, height, top, SKY_HEIGHT);
+    return skyPartAt(scrolled.current + hidden, height, top, picture);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `partNow` is made of these
-  useEffect(() => setPart(partNow()), [isLow, height, top]);
+  useEffect(() => setPart(partNow()), [isLow, height, picture, top]);
 
   const { signs, ground } = clockOver(time, part);
   return {
@@ -446,37 +396,24 @@ function useSky(isLow: boolean) {
       scrolled.current = y;
       setPart(partNow());
     },
-    picture: <Picture time={time} height={shown} onHeight={(all) => setHeight(all - LESS_BELOW)} />,
-  };
-}
-
-function Picture({
-  time,
-  height,
-  onHeight,
-}: {
-  time: TimeOfDay;
-  /** How much of it is seen: its lower end. */
-  height: number;
-  onHeight: (height: number) => void;
-}) {
-  return (
-    <View style={[styles.sky, { height }]}>
-      <View style={styles.lowerEnd}>
-        <Sky time={time} onHeight={onHeight}>
-          <Text variant="h2" style={looks.light}>
-            {APP_NAME}
-          </Text>
-        </Sky>
+    picture: (
+      <View style={[styles.sky, { height: shown }]}>
+        {/* At its lower end, so that the name is there with any size of text. */}
+        <View style={[styles.lowerEnd, { bottom: -lessBelow(isLow) }]}>
+          <Sky time={time} height={picture} onHeight={setAll}>
+            <Text variant="h2" style={looks.light}>
+              {APP_NAME}
+            </Text>
+          </Sky>
+        </View>
       </View>
-    </View>
-  );
+    ),
+  };
 }
 
 const styles = StyleSheet.create({
   title: { gap: space.s2, paddingTop: space.s2 },
   form: { gap: space.s4, paddingTop: space.s1 },
-  code: { minHeight: 72 },
   ways: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s6 },
   signUp: { paddingTop: space.s4 },
   sky: {
@@ -484,5 +421,5 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: corners.sheet,
     borderBottomRightRadius: corners.sheet,
   },
-  lowerEnd: { position: "absolute", left: 0, right: 0, bottom: -LESS_BELOW },
+  lowerEnd: { position: "absolute", left: 0, right: 0 },
 });

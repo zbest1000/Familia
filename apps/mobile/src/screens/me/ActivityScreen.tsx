@@ -144,6 +144,20 @@ export function inDays<E extends { createdAt: string }>(
   return [...days].map(([day, groups]) => ({ day, groups: [...groups.values()] }));
 }
 
+/**
+ * With the seconds: several can be within a minute. Those within the same second are one line that
+ * says how many, so that nothing is left out.
+ */
+export function bySecond(times: string[]): { time: string; count: number }[] {
+  const lines: { time: string; count: number }[] = [];
+  for (const time of times) {
+    const last = lines.at(-1);
+    if (last?.time === time) last.count += 1;
+    else lines.push({ time, count: 1 });
+  }
+  return lines;
+}
+
 function Group({ activity, entries }: Omit<SameKind<Entry>, "key">) {
   const locale = useLocale();
   const timeOf = ({ createdAt }: Entry, timeStyle: "short" | "medium") =>
@@ -155,10 +169,9 @@ function Group({ activity, entries }: Omit<SameKind<Entry>, "key">) {
   return (
     <Fold title={title} summary={`${newest} · ${again}`}>
       <View style={styles.times}>
-        {entries.map((one) => (
-          // With the seconds: several can be within a minute.
-          <Text key={one.eventId} variant="bodySmall" emphasis="secondary">
-            {timeOf(one, "medium")}
+        {bySecond(entries.map((one) => timeOf(one, "medium"))).map(({ time, count }, at) => (
+          <Text key={at} variant="bodySmall" emphasis="secondary">
+            {count === 1 ? time : `${time} · ${t("en", "phone.acct.times", { count })}`}
           </Text>
         ))}
       </View>

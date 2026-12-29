@@ -1,14 +1,18 @@
 import { t } from "@familia/copy";
 import { SecondStepCode, SignInCode } from "@familia/domain";
 import { freshAuthMethod, secondStepProblem, type FreshAuthMethod } from "@familia/sdk";
+import { space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
-import { Button, Heading, Problem, TextField, useBack } from "../../ui";
+import { Button, Heading, Problem, Said, useBack, usePage, useScreenReader } from "../../ui";
 import { api } from "../api";
 import { useMe } from "../signed-in";
 import { whyFailed, whyNotSent } from "../why-failed";
+
+import { CODE, CodeField, SentTo, useWrongCode } from "./code-field";
+import { failureOf, looksLike, type Failure } from "./no-answer";
 
 type Question = { method: FreshAuthMethod; answer: (confirmed: boolean) => void };
 
@@ -24,6 +28,8 @@ export function useFreshAuth(): {
   freshAuth: ReactNode;
 } {
   const [question, setQuestion] = useState<Question | null>(null);
+  // From here, so that it is known before there is a question.
+  const isHeard = useScreenReader();
   const isHere = useRef(false);
   const cancel = useRef<(() => void) | null>(null);
 
@@ -55,16 +61,20 @@ export function useFreshAuth(): {
     }
   }, []);
 
-  return { withFreshAuth, freshAuth: question ? <Ask {...question} /> : null };
+  return { withFreshAuth, freshAuth: question ? <Ask {...question} isHeard={isHeard} /> : null };
 }
 
-function Ask({ method: firstMethod, answer }: Question) {
+type Wrong = { text: string; is: "code" | Failure };
+
+function Ask({ method: firstMethod, answer, isHeard }: Question & { isHeard: boolean }) {
   const email = useMe().email ?? "";
+  const { showField } = usePage();
   const [method, setMethod] = useState(firstMethod);
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [wrong, setWrong] = useState<Wrong | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
 
   // The Back button of Android closes the question, not the screen.
   useBack(() => {
@@ -75,10 +85,19 @@ function Ask({ method: firstMethod, answer }: Question) {
 
   const needsEmail = method === "email" && !challengeId;
   const isComplete = (method === "totp" ? SecondStepCode : SignInCode).safeParse(code).success;
+  const wrongCode = wrong?.is === "code" ? wrong.text : null;
+  useWrongCode(wrongCode);
+  // As when they sign in: the keyboard comes with the field, but not for someone who listens.
+  useEffect(() => {
+    if (!needsEmail && !isHeard) showField(CODE, "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for each new field
+  }, [needsEmail, method]);
 
-  async function attempt(run: () => Promise<void>, explain: (err: unknown) => Promise<string>) {
+  async function attempt(run: () => Promise<void>, explain: (err: unknown) => Promise<Wrong>) {
+    if (busy) return;
     setBusy(true);
-    setProblem(null);
+    setWrong(null);
+    setSaid(null);
     try {
       await run();
     } catch (err) {
@@ -90,8 +109,9 @@ function Ask({ method: firstMethod, answer }: Question) {
       }
       const why = other ? null : await explain(err);
       setCode("");
-      setProblem(why);
-      if (why) AccessibilityInfo.announceForAccessibility(why);
+      setWrong(why);
+      // A wrong code is said with its field.
+      if (why && why.is !== "code") AccessibilityInfo.announceForAccessibility(why.text);
     }
     setBusy(false);
   }
@@ -99,11 +119,19 @@ function Ask({ method: firstMethod, answer }: Question) {
   const sendCode = () =>
     attempt(
       async () => {
+        const again = challengeId !== null;
         setChallengeId((await api.startFreshAuth()).challengeId);
         setCode("");
+        if (again) setSaid(t("en", "phone.acct.code.newSent"));
+        else AccessibilityInfo.announceForAccessibility(t("en", "auth.codeSentTo", { email }));
       },
-      (err) =>
-        whyNotSent(err, { again: challengeId !== null, otherwise: t("en", "fresh.email.unknown") }),
+      async (err) => ({
+        text: await whyNotSent(err, {
+          again: challengeId !== null,
+          otherwise: t("en", "fresh.email.unknown"),
+        }),
+        is: failureOf(err),
+      }),
     );
 
   const confirm = () =>
@@ -120,42 +148,62 @@ function Ask({ method: firstMethod, answer }: Question) {
           method === "email" && found !== "unknown"
             ? ("fresh.email.wrongCode" as const)
             : (`secondStep.problem.${found}` as const);
-        return whyFailed(err, t("en", key));
+        return {
+          text: whyFailed(err, t("en", key)),
+          is: found === "unknown" ? failureOf(err) : "code",
+        };
       },
     );
 
+  const problem =
+    wrong && wrong.is !== "code" ? <Problem text={wrong.text} {...looksLike(wrong.is)} /> : null;
+  const cancel = (
+    <Button
+      look="quiet"
+      label={t("en", "action.cancel")}
+      disabled={busy}
+      onPress={() => answer(false)}
+    />
+  );
   return (
-    <Card style={{ gap: 16 }}>
+    <Card style={styles.card}>
       <Heading>{t("en", "fresh.title")}</Heading>
       <Text>{t("en", "fresh.why")}</Text>
       {needsEmail ? (
         <>
-          <Text>{t("en", "fresh.email.intro", { email })}</Text>
-          <Problem text={problem} />
+          <SentTo words={t("en", "phone.acct.confirm.emailTo")} email={email} />
+          {problem}
           <Button
             label={t("en", "fresh.email.send")}
             busy={busy}
             busyLabel={t("en", "fresh.sending")}
             onPress={() => void sendCode()}
           />
+          {cancel}
         </>
       ) : (
         <>
-          {method === "totp" ? <Text>{t("en", "auth.secondStep.hint")}</Text> : null}
-          <TextField
-            label={
-              method === "totp"
-                ? t("en", "auth.secondStep.label")
-                : t("en", "auth.codeSentTo", { email })
-            }
+          {method === "totp" ? (
+            <Text>{t("en", "auth.secondStep.hint")}</Text>
+          ) : (
+            <SentTo words={t("en", "phone.acct.code.sentTo")} email={email} />
+          )}
+          <CodeField
+            label={t("en", method === "totp" ? "auth.secondStep.label" : "phone.acct.code.label")}
             value={code}
-            onChange={setCode}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoComplete="one-time-code"
-            disabled={busy}
+            onChange={(text) => {
+              // It stays as it was sent.
+              if (busy) return;
+              setCode(text);
+              setWrong(null);
+            }}
+            onReturn={() => {
+              if (isComplete) void confirm();
+            }}
+            problem={wrongCode}
           />
-          <Problem text={problem} />
+          {problem}
+          <Said text={said} />
           <Button
             label={t("en", "action.confirm")}
             busy={busy}
@@ -163,22 +211,24 @@ function Ask({ method: firstMethod, answer }: Question) {
             disabled={!isComplete}
             onPress={() => void confirm()}
           />
-          {method === "email" ? (
-            <Button
-              look="quiet"
-              label={t("en", "fresh.email.again")}
-              disabled={busy}
-              onPress={() => void sendCode()}
-            />
-          ) : null}
+          <View style={styles.ways}>
+            {method === "email" ? (
+              <Button
+                look="quiet"
+                label={t("en", "fresh.email.again")}
+                disabled={busy}
+                onPress={() => void sendCode()}
+              />
+            ) : null}
+            {cancel}
+          </View>
         </>
       )}
-      <Button
-        look="quiet"
-        label={t("en", "action.cancel")}
-        disabled={busy}
-        onPress={() => answer(false)}
-      />
     </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  card: { gap: space.s4 },
+  ways: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s6 },
+});

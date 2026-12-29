@@ -3,9 +3,11 @@ import { space } from "@familia/tokens";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, BackHandler, StyleSheet, View } from "react-native";
 
+import { emailToRead } from "../lib/email";
 import { openWebsite, SUPPORT_EMAIL, writeToSupport } from "../lib/website";
-import { Button, colors, Icon, ICONS, Part, Row, Rows, Screen, Text } from "../ui";
+import { Button, ICONS, Part, Row, Rows, Screen, Signed, Text } from "../ui";
 
+import { CallNumber } from "./me/CallNumber";
 import { Copy, useKeptCard } from "./me/KeptCard";
 import { SignOutButton } from "./SignOutButton";
 
@@ -31,7 +33,7 @@ export function AccountNotReadyScreen({
         {...again}
         title={t("en", "closed.restricted.title")}
         texts={[t("en", "closed.restricted"), t("en", "closed.restricted.kept")]}
-        asksSupport
+        needsSupport
       />
     );
   }
@@ -71,12 +73,7 @@ export function AccountUnknownScreen({ why, check }: { why: string; check: Check
   return (
     <Instead
       title={t("en", "phone.acct.title")}
-      texts={[
-        <View key="why" style={styles.why}>
-          <Icon lines={ICONS.noConnection} color={colors.textSoft} />
-          <Text style={styles.words}>{why}</Text>
-        </View>,
-      ]}
+      texts={[<Signed key="why" lines={ICONS.noConnection} text={why} />]}
       checkLabel={t("en", "page.tryAgain")}
       // Why is above already.
       check={async () => ((await check()) ? t("en", "phone.stillFailed") : null)}
@@ -92,10 +89,13 @@ type Props = {
   check: Check;
   /** Where on the website it goes on. */
   page?: "/setup/account" | "/setup/guardian" | "/home";
+  /** Support can help too. */
   asksSupport?: boolean;
+  /** Only support can help, so that is the main button. */
+  needsSupport?: boolean;
 };
 
-function Instead({ title, texts, checkLabel, check, page, asksSupport = false }: Props) {
+function Instead({ title, texts, checkLabel, check, page, asksSupport, needsSupport }: Props) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
   const kept = useKeptCard();
@@ -123,16 +123,29 @@ function Instead({ title, texts, checkLabel, check, page, asksSupport = false }:
     if (words) AccessibilityInfo.announceForAccessibility(words);
   }
 
-  // Alone on the page: whoever opens it needs nothing else now.
+  // Alone on the page: whoever opens it needs nothing else now. The number to call comes first, as
+  // on every page with this card: a call can still work when nothing else does.
   if (kept && showsCard) {
+    const close = { look: "second", onPress: () => setShowsCard(false) } as const;
     return (
-      <Screen is="alone" title={t("en", "phone.home.emergency")} resetOn="card">
+      <Screen
+        is="alone"
+        title={t("en", "phone.home.emergency")}
+        resetOn="card"
+        // There is no arrow, so the way out is at the top too, and not only below all of the card.
+        action={
+          <Button
+            {...close}
+            compact
+            label={t("en", "phone.acct.card.close")}
+            accessibilityLabel={t("en", "phone.card.close")}
+          />
+        }
+        parts
+      >
+        <CallNumber country={kept.card.country} />
         <Copy copy={kept} />
-        <Button
-          look="second"
-          label={t("en", "phone.card.close")}
-          onPress={() => setShowsCard(false)}
-        />
+        <Button {...close} label={t("en", "phone.card.close")} />
       </Screen>
     );
   }
@@ -148,15 +161,22 @@ function Instead({ title, texts, checkLabel, check, page, asksSupport = false }:
               onPress={() => void openWebsite(page)}
             />
           ) : null}
+          {needsSupport ? (
+            <Button
+              role="link"
+              label={t("en", "phone.acct.support")}
+              onPress={() => void writeToSupport()}
+            />
+          ) : null}
           <Button
-            look={page ? "second" : "main"}
+            look={page || needsSupport ? "second" : "main"}
             busy={busy}
             busyLabel={t("en", "action.checking")}
             label={checkLabel}
             onPress={() => void onCheck()}
           />
         </View>
-        {answer ? <Text emphasis="secondary">{answer}</Text> : null}
+        {answer ? <Text strong>{answer}</Text> : null}
       </View>
       {kept ? (
         <Rows>
@@ -167,17 +187,15 @@ function Instead({ title, texts, checkLabel, check, page, asksSupport = false }:
           />
         </Rows>
       ) : null}
-      {asksSupport ? (
+      {asksSupport || needsSupport ? (
         <Part title={t("en", "support.title")}>
-          <View>
-            <Text>{t("en", "support.write")}</Text>
-            <Button
-              look="quiet"
-              role="link"
-              label={SUPPORT_EMAIL}
-              onPress={() => void writeToSupport()}
-            />
-          </View>
+          <Button
+            look="quiet"
+            role="link"
+            label={t("en", "phone.acct.support.to", { email: emailToRead(SUPPORT_EMAIL) })}
+            accessibilityLabel={t("en", "phone.acct.support.to", { email: SUPPORT_EMAIL })}
+            onPress={() => void writeToSupport()}
+          />
         </Part>
       ) : null}
       <SignOutButton />
@@ -188,6 +206,4 @@ function Instead({ title, texts, checkLabel, check, page, asksSupport = false }:
 const styles = StyleSheet.create({
   near: { gap: space.s4 },
   ways: { gap: space.s3, paddingTop: space.s1 },
-  why: { flexDirection: "row", gap: space.s3 },
-  words: { flexShrink: 1 },
 });

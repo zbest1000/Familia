@@ -8,9 +8,10 @@ import {
 } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { Linking, Share, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Linking, Share, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
+import { CodeField, useWrongCode } from "../../lib/me/code-field";
 import { useDates } from "../../lib/me/dates";
 import { useFreshAuth } from "../../lib/me/fresh-auth";
 import {
@@ -23,12 +24,12 @@ import {
   Facts,
   Lead,
   Loading,
+  LoadFailed,
   Part,
   Problem,
   Said,
   Screen,
   Text,
-  TextField,
   useBack,
 } from "../../ui";
 
@@ -52,16 +53,15 @@ type Unsure = "page" | "change" | Made;
 /** What a status means for someone who has these codes. */
 export function howItIs(now: SecondStepStatus, made: Made): CopyKey {
   if (made.kind === "setup") {
-    if (!now.on) return "secondStep.setupUnused";
-    return now.codeSetId === made.id ? "secondStep.nowOn" : "secondStep.onElsewhere";
+    if (!now.on) return "phone.acct.step.setupUnused";
+    return now.codeSetId === made.id ? "phone.acct.step.nowOn" : "secondStep.onElsewhere";
   }
   if (!now.on) return "secondStep.codesOff";
   if (now.codeSetId === made.id) return "secondStep.codesChanged";
   return now.codeSetId === made.before ? "secondStep.oldCodesKept" : "secondStep.codesElsewhere";
 }
 
-function unsureText(unsure: Unsure): CopyKey {
-  if (unsure === "page") return "secondStep.loadFailed";
+function unsureText(unsure: Exclude<Unsure, "page">): CopyKey {
   if (unsure === "change") return "secondStep.unsure";
   return unsure.kind === "setup" ? "secondStep.unsureSetup" : "secondStep.unsureCodes";
 }
@@ -92,9 +92,11 @@ export function SecurityScreen() {
     setStatus(now);
     return now;
   }, []);
-  useEffect(() => {
-    void load().then((now) => setUnsure(now ? null : "page"));
+  const loadPage = useCallback(async () => {
+    setUnsure(null);
+    setUnsure((await load()) ? null : "page");
   }, [load]);
+  useEffect(() => void loadPage(), [loadPage]);
 
   /**
    * Runs one action. `failed` says how things are after one that got no good answer.
@@ -154,10 +156,10 @@ export function SecurityScreen() {
       () => api.turnOffSecondStep(),
       () => {
         setStatus({ on: false, turnedOnAt: null, recoveryCodesLeft: 0, codeSetId: null });
-        setOutcome({ text: "secondStep.nowOff", at: "top" });
+        setOutcome({ text: "phone.acct.step.nowOff", at: "top" });
       },
       (now, replaced) => {
-        if (!now.on) return "secondStep.nowOff";
+        if (!now.on) return "phone.acct.step.nowOff";
         return replaced ? "secondStep.stillOnNewCodes" : "secondStep.stillOn";
       },
     );
@@ -195,7 +197,7 @@ export function SecurityScreen() {
 
   const view = { load, onInUse, onLeave };
   const { head, content } = ((): { head: Head; content: ReactNode } => {
-    const plain: Head = { title: t("en", "secondStep.title") };
+    const plain: Head = { title: t("en", "me.security") };
     if (freshAuth) return { head: { ...plain, resetOn: "code" }, content: freshAuth };
     if (newCodes) {
       return {
@@ -229,6 +231,14 @@ export function SecurityScreen() {
       };
     }
     if (!unsure) return { head: plain, content: <Loading /> };
+    // Nothing was tried, so there is nothing to be unsure about: only the page is not there.
+    if (unsure === "page") {
+      const message = t("en", "secondStep.loadFailed");
+      return {
+        head: plain,
+        content: <LoadFailed message={message} onRetry={() => void loadPage()} />,
+      };
+    }
     return {
       head: { ...plain, resetOn: "unsure" },
       content: (
@@ -240,7 +250,7 @@ export function SecurityScreen() {
             busyLabel={t("en", "action.checking")}
             onPress={() => void onCheckAgain()}
           />
-          <Said text={stillNone ? t("en", "action.stillNoAnswer") : null} />
+          <Aloud text={stillNone ? t("en", "action.stillNoAnswer") : null} isOffline />
         </View>
       ),
     };
@@ -256,16 +266,48 @@ type Head = Pick<ComponentProps<typeof Screen>, "title" | "head" | "resetOn">;
 
 type Acts = { working: Action | null; outcome: Outcome | null };
 
+/** What they wanted, and it is so. Only that has a tick. */
+const DONE: readonly CopyKey[] = [
+  "phone.acct.step.nowOn",
+  "phone.acct.step.nowOff",
+  "secondStep.codesChanged",
+  "secondStep.oldCodesKept",
+];
+/** A clear no. The rest is something that they should know, such as a change on another device. */
+const REFUSED: readonly CopyKey[] = [
+  "secondStep.failed",
+  "secondStep.stillOn",
+  "secondStep.stillOnNewCodes",
+  "secondStep.problem.setup_ended",
+  "secondStep.codesEnded",
+];
+
 /** What became of something, if this is its place. */
 const saidAt = (outcome: Outcome | null, at: Outcome["at"]): string | null =>
   outcome?.at === at ? t("en", outcome.text) : null;
+
+function Became({ outcome, at }: { outcome: Outcome | null; at: Outcome["at"] }) {
+  const text = saidAt(outcome, at);
+  if (!outcome || !text) return null;
+  if (DONE.includes(outcome.text)) return <Said text={text} />;
+  return <Aloud text={text} isUnsure={!REFUSED.includes(outcome.text)} />;
+}
+
+/** A `Problem` that is read aloud once, when it comes. */
+function Aloud(props: ComponentProps<typeof Problem>) {
+  const { text } = props;
+  useEffect(() => {
+    if (text) AccessibilityInfo.announceForAccessibility(text);
+  }, [text]);
+  return <Problem {...props} />;
+}
 
 function TurnedOff({ working, outcome, onSetUp }: Acts & { onSetUp: () => Promise<void> }) {
   return (
     <>
       <View style={styles.part}>
         <Lead name={t("en", "phone.acct.step.off")} />
-        <Said text={saidAt(outcome, "top")} />
+        <Became outcome={outcome} at="top" />
         <Text>{t("en", "secondStep.intro")}</Text>
         <Text>{t("en", "secondStep.need")}</Text>
       </View>
@@ -275,7 +317,7 @@ function TurnedOff({ working, outcome, onSetUp }: Acts & { onSetUp: () => Promis
         <Text>{t("en", "secondStep.undoNote")}</Text>
       </Part>
       <View style={styles.part}>
-        <Said text={saidAt(outcome, "setUp")} />
+        <Became outcome={outcome} at="setUp" />
         <Button
           label={t("en", "secondStep.setUp")}
           busy={working === "setUp"}
@@ -313,7 +355,7 @@ function TurnedOn({
             turnedOnAt ? t("en", "phone.acct.step.since", { date: day(turnedOnAt) }) : undefined
           }
         />
-        <Said text={saidAt(outcome, "top")} />
+        <Became outcome={outcome} at="top" />
       </View>
       <View style={styles.part}>
         <Facts>
@@ -323,7 +365,7 @@ function TurnedOn({
             about={recoveryCodesLeft <= FEW_CODES ? t("en", "secondStep.fewCodes") : null}
           />
         </Facts>
-        <Said text={saidAt(outcome, "newCodes")} />
+        <Became outcome={outcome} at="newCodes" />
         <Button
           look="second"
           label={t("en", "secondStep.newCodes")}
@@ -335,7 +377,7 @@ function TurnedOn({
       <View style={styles.turnOff}>
         <Text emphasis="secondary">{t("en", "secondStep.newPhone")}</Text>
         {/* It is read aloud from here, once, and stays when the question is closed. */}
-        <Said text={notTurnedOff} />
+        <Became outcome={outcome} at="turnOff" />
         <Button
           look="quiet"
           label={t("en", "secondStep.turnOff")}
@@ -394,6 +436,8 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
   const [error, setError] = useState<CopyKey | null>(null);
   const [notOpened, setNotOpened] = useState(false);
   const entered = SecondStepCode.safeParse(code);
+  const wrongCode = error === "secondStep.problem.wrong_code" ? t("en", error) : null;
+  useWrongCode(wrongCode);
   const isAppCode = entered.success && secondStepCodeKind(entered.data) !== "recovery";
 
   function onCancel() {
@@ -415,6 +459,7 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
   }
 
   async function onConfirm() {
+    if (busy || !saved || !isAppCode) return;
     setBusy(true);
     setError(null);
     try {
@@ -461,21 +506,29 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
         <SaveCodes codes={setup.recoveryCodes} saved={saved} onSaved={setSaved} />
       </Part>
       <Part title={t("en", "secondStep.codeTitle")}>
-        <TextField
-          big
+        <CodeField
+          onlyDigits
           label={t("en", "secondStep.codeLabel")}
           value={code}
-          onChange={setCode}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          disabled={busy}
+          onChange={(text) => {
+            // It stays as it was sent.
+            if (busy) return;
+            setCode(text);
+            // It was about the code before. That nobody knows how it is stays true.
+            if (error !== "secondStep.noAnswer") setError(null);
+          }}
+          onReturn={() => void onConfirm()}
+          problem={wrongCode}
         />
         {saved ? null : (
           <Text variant="bodySmall" emphasis="secondary">
             {t("en", "secondStep.saveFirst")}
           </Text>
         )}
-        <Problem text={error && t("en", error)} />
+        <Aloud
+          text={error && !wrongCode ? t("en", error) : null}
+          isUnsure={error === "secondStep.noAnswer"}
+        />
         <Button
           label={t("en", "secondStep.turnOn")}
           busy={busy}
@@ -527,7 +580,7 @@ function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
         <Text>{t("en", "secondStep.oldCodesWork")}</Text>
       )}
       <SaveCodes codes={recoveryCodes} saved={saved} onSaved={setSaved} />
-      <Problem text={error && t("en", error)} />
+      <Aloud text={error && t("en", error)} isUnsure={error === "secondStep.noAnswerCodes"} />
       <Button
         label={t("en", "secondStep.useCodes")}
         busy={busy}

@@ -2,13 +2,13 @@
 
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useState, type ReactElement } from "react";
-import { AccessibilityInfo, Linking, Share, StyleSheet } from "react-native";
+import { createElement, useState, type ComponentProps, type ReactElement } from "react";
+import { AccessibilityInfo, BackHandler, Linking, Share, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { numberIn } from "../src/lib/me/health";
-import { ActivityScreen, inDays, withNewest } from "../src/screens/me/ActivityScreen";
+import { ActivityScreen, bySecond, inDays, withNewest } from "../src/screens/me/ActivityScreen";
 import { DevicesScreen } from "../src/screens/me/DevicesScreen";
 import { HealthScreen } from "../src/screens/me/HealthScreen";
 import { PrivacyScreen } from "../src/screens/me/PrivacyScreen";
@@ -57,6 +57,14 @@ const { api, askAgain } = vi.hoisted(() => ({
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }));
 vi.mock("../src/lib/account", () => ({ askAgain }));
+// Which field has the focus, as the phone would say it.
+vi.mock("react-native", async (original) => ({
+  ...(await original<object>()),
+  TextInput: Object.assign(
+    (props: ComponentProps<"input">) => createElement("TextInput" as "input", props),
+    { State: { currentlyFocusedInput: () => moved.focused.at(-1) ?? null } },
+  ),
+}));
 const opened = vi.spyOn(Linking, "openURL");
 
 afterEach(async () => {
@@ -108,6 +116,37 @@ describe("the profile", () => {
     expect(() => field("First name")).toThrow();
     await press("Other page");
     expect(field("First name").props.value).toBe("Grace");
+  });
+
+  it("says on the form that they change it, and Back closes that first", async () => {
+    const back = async () => {
+      let handled = false;
+      await act(async () => {
+        handled = (BackHandler as unknown as { press: () => boolean }).press();
+      });
+      return handled;
+    };
+    await show(<ProfileScreen />, DETAILS);
+    expect(await back()).toBe(false);
+    await press(CHANGE);
+    expect(words()).toMatch(/^Change your profile\n/);
+    expect(await back()).toBe(true);
+    expect(() => button("Save")).toThrow();
+    // What they typed is never thrown away by it.
+    await press(CHANGE);
+    await type("First name", "Grace");
+    expect(await back()).toBe(false);
+    expect(field("First name").props.value).toBe("Grace");
+  });
+
+  it("no longer says that nothing was changed once they look for a country", async () => {
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    await press("Save");
+    expect(words()).toContain(t("en", "profile.nothingChanged"));
+    await press(`Choose another country, ${t("en", "details.country")}: United Kingdom`);
+    expect(words()).not.toContain(t("en", "profile.nothingChanged"));
+    expect(button("Keep United Kingdom")).toBeTruthy();
   });
 
   it("goes to the field that is wrong", async () => {
@@ -291,7 +330,9 @@ describe("the second sign-in step", () => {
     await press(`${t("en", "secondStep.saveTitle")}: I saved these`);
     await press("Turn on");
     expect(api.confirmSecondStep).toHaveBeenCalledWith({ setupId: "set", code: "123456" });
-    expect(words()).toContain(t("en", "secondStep.nowOn"));
+    // The title says that it is on, and the line below it only what else is new.
+    expect(words()).toContain(t("en", "phone.acct.step.nowOn"));
+    expect(words().match(/The second step is on/g)).toHaveLength(1);
     expect(words()).not.toContain("AAAA-BBBB");
   });
 
@@ -312,8 +353,8 @@ describe("the second sign-in step", () => {
     await type(t("en", "auth.secondStep.label"), "123456");
     await press("Confirm");
     expect(api.turnOffSecondStep).toHaveBeenCalledTimes(2);
-    expect(words()).toContain("The second step is off\n");
-    expect(words()).toContain("The second step is off.");
+    expect(words().match(/The second step is off/g)).toHaveLength(1);
+    expect(words()).toContain(t("en", "phone.acct.step.nowOff"));
   });
 
   /** Where the text of this key is, among all that can be read. */
@@ -404,7 +445,9 @@ describe("the second sign-in step", () => {
     expect(words()).toContain(t("en", "secondStep.loadFailed"));
     expect(words()).not.toMatch(/The second step is (on|off)/);
     api.secondStepStatus.mockResolvedValue(ON);
-    await press(t("en", "action.checkAgain"));
+    // As every page that couldn't be loaded.
+    expect(() => button(t("en", "action.checkAgain"))).toThrow();
+    await press("Try again");
     expect(words()).toContain("2 January 2026");
   });
 
@@ -417,6 +460,95 @@ describe("the second sign-in step", () => {
     await press("Turn off");
     expect(words()).toContain(t("en", "secondStep.unsure"));
     expect(words()).not.toMatch(/The second step is (on|off)/);
+    await press(t("en", "action.checkAgain"));
+    expect(words()).toContain(t("en", "action.stillNoAnswer"));
+  });
+
+  /** The color of a line, which is red only for a mistake or a clear no. */
+  const colorOf = (text: string) => {
+    const [line] = root().findAll(
+      (node) => String(node.type) === "Text" && node.props.children === text,
+    );
+    return (StyleSheet.flatten(line?.props.style) as { color?: string }).color;
+  };
+
+  it("says a wrong code of the setup at its field, until they type the next one", async () => {
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockResolvedValue(SETUP);
+    api.confirmSecondStep.mockImplementation(() => refuse(401, { error: "wrong_code" }));
+    await show(<SecurityScreen />, DETAILS);
+    await press("Set up the second step");
+    await press(`${t("en", "secondStep.saveTitle")}: I saved these`);
+    await type("Six-digit code", "123456");
+    await press("Turn on");
+    const why = t("en", "secondStep.problem.wrong_code");
+    expect(field("Six-digit code").props.accessibilityHint).toBe(why);
+    expect(field("Six-digit code").props.inputMode).toBe("numeric");
+    expect(moved.focused).toEqual(["Six-digit code"]);
+    await type("Six-digit code", "654321");
+    expect(words()).not.toContain(why);
+    // Without an answer nobody knows, so that is not red, and stays while they type.
+    api.confirmSecondStep.mockImplementation(offline);
+    api.secondStepStatus.mockImplementation(offline);
+    await press("Turn on");
+    const unsure = t("en", "secondStep.noAnswer");
+    expect(colorOf(unsure)).toBe(colors.text);
+    await type("Six-digit code", "111111");
+    expect(words()).toContain(unsure);
+  });
+
+  it("what didn't work has no tick, and is red", async () => {
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockImplementation(() => refuse(500));
+    await show(<SecurityScreen />, DETAILS);
+    await press("Set up the second step");
+    expect(colorOf(t("en", "secondStep.failed"))).toBe(colors.alarm);
+  });
+
+  describe("confirming that it's them with an emailed code", () => {
+    const FIELD = "Code from the email";
+    beforeEach(async () => {
+      api.secondStepStatus.mockResolvedValue(OFF);
+      api.setUpSecondStep.mockImplementationOnce(() =>
+        refuse(403, { error: "fresh_auth_required", methods: ["email"] }),
+      );
+      api.setUpSecondStep.mockResolvedValue(SETUP);
+      api.startFreshAuth.mockResolvedValue({ challengeId: "c" });
+      await show(<SecurityScreen />, DETAILS);
+      await press("Set up the second step");
+    });
+
+    it("has the address on a line of its own, and the keyboard comes with the field", async () => {
+      expect(words()).toContain("We'll email a code to\nada@example.com\n");
+      expect(moved.focused).toEqual([]);
+      await press("Email me a code");
+      expect(words()).toContain("We sent it to\nada@example.com\n");
+      expect(moved.focused).toEqual([FIELD]);
+      await type(FIELD, "1234");
+      await press("Send a new code");
+      expect(words()).toContain("New code sent.");
+      expect(field(FIELD).props.value).toBe("");
+      expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    });
+
+    it("says a wrong code at the field, until they type the next one", async () => {
+      await press("Email me a code");
+      api.confirmFreshAuth.mockImplementation(() => refuse(401, { error: "wrong_code" }));
+      await type(FIELD, "12345678");
+      await press("Confirm");
+      const why = t("en", "fresh.email.wrongCode");
+      expect(field(FIELD).props.accessibilityHint).toBe(why);
+      expect(moved.focused.at(-1)).toBe(FIELD);
+      await type(FIELD, "8");
+      expect(words()).not.toContain(why);
+      // A lost answer is not the fault of the code.
+      await type(FIELD, "87654321");
+      api.confirmFreshAuth.mockImplementation(offline);
+      await press("Confirm");
+      const unsure = t("en", "secondStep.problem.unknown");
+      expect(colorOf(unsure)).toBe(colors.text);
+      expect(field(FIELD).props.accessibilityHint).toBeUndefined();
+    });
   });
 
   it("the key can be selected, in groups of four", async () => {
@@ -443,7 +575,11 @@ describe("the second sign-in step", () => {
 
 describe("the lists that are only read", () => {
   it("privacy: what they agreed to, and the website to take it back", async () => {
-    const consent = { version: "3", acceptedAt: "2026-01-02T12:00:00.000Z", withdrawnAt: null };
+    const consent = {
+      version: "2026-01-01-2",
+      acceptedAt: "2026-01-02T12:00:00.000Z",
+      withdrawnAt: null,
+    };
     await show(<PrivacyScreen />, {
       ...DETAILS,
       consents: [
@@ -452,7 +588,8 @@ describe("the lists that are only read", () => {
       ],
     } as never);
     expect(words()).toContain("2 January 2026");
-    expect(words().match(/Version 3/g)).toHaveLength(1);
+    expect(words().match(/Text of 1 January 2026\n/g)).toHaveLength(1);
+    expect(words()).not.toContain("2026-01-01");
     await press("Open the website");
     expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/me/privacy");
   });
@@ -499,13 +636,14 @@ describe("the lists that are only read", () => {
     expect(gaps.slice(0, 2)).toEqual([space.s3, space.s7]);
     // The same again within the hour is one row, with all of them in it.
     expect(words().match(/Something else happened in your account/g)).toHaveLength(1);
-    expect(words()).toContain("2 times in this hour");
+    expect(words()).toContain("2 times in that hour");
     const [fold] = root().findAll(
       (node) =>
         String(node.type) === "Pressable" && node.props.accessibilityState?.expanded === false,
     );
     await act(async () => fold?.props.onPress());
-    expect(words().match(/\d\d:00:00/g)).toHaveLength(2);
+    // Both were in the same second, which is one line that says so.
+    expect(words()).toMatch(/\d\d:00:00 · 2 times\n/);
     expect(() => button("Load more")).toThrow();
     expect(words()).not.toMatch(/family/i);
     api.listAudit.mockResolvedValue({ items: [], nextCursor: null });
@@ -528,6 +666,15 @@ describe("the lists that are only read", () => {
     expect(ids).toEqual([[["a", "b"], ["c"]], [["d"]]]);
     const kinds = inDays(all.slice(0, 2), ({ id }) => id as never);
     expect(kinds[0]?.groups).toHaveLength(2);
+  });
+
+  it("the activity log counts those of the same second, and leaves none out", () => {
+    expect(bySecond(["10:03", "10:02", "10:02", "10:02", "10:01"])).toEqual([
+      { time: "10:03", count: 1 },
+      { time: "10:02", count: 3 },
+      { time: "10:01", count: 1 },
+    ]);
+    expect(bySecond([])).toEqual([]);
   });
 
   it("the activity log puts newer ones in front, and begins anew if some may be missing", () => {

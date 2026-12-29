@@ -8,11 +8,13 @@ import { AccessibilityInfo, BackHandler, Linking, StyleSheet } from "react-nativ
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { sizeOfCode } from "../src/lib/me/code-field";
 import { notice } from "../src/lib/notice";
 import { CheckInScreen } from "../src/screens/check-ins/CheckInScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
-import { SignInScreen, sizeOfCode } from "../src/screens/SignInScreen";
+import { SignInScreen } from "../src/screens/SignInScreen";
+import { colors } from "../src/ui";
 
 import {
   button,
@@ -135,7 +137,7 @@ it("signing in blames the code only when it is the code, on the page and not in 
 
 it("signing in can send a new code, and says so aloud", async () => {
   await askForCode();
-  expect(words()).toContain("Enter the code\nWe sent it to ada@example.com.");
+  expect(words()).toContain("Enter the code\nWe sent it to\nada@example.com\n");
   await typeOut(FIELD, "2222");
   reply = () => json(200, { challengeId: "newer" });
   await press("Send a new code");
@@ -182,7 +184,8 @@ it("signing in blames the email only when it is the email", async () => {
   const offline = () => Promise.reject(new TypeError("offline"));
   reply = offline;
   await press("Send code");
-  expect(words()).toContain("We couldn't start sign-in. Try again.");
+  expect(words()).toContain("We couldn't reach our server. Check your connection and try again.");
+  expect(words()).not.toContain("Check the email address");
   expect(field("Email").props.accessibilityHint).toBeUndefined();
   reply = () => json(400);
   await press("Send code");
@@ -345,6 +348,64 @@ describe("with the keyboard open on a small phone", () => {
       // Without the line with the name, which is more in any size of text.
       const drawn = Number(picture?.height) + Number(words?.paddingBottom);
       expect(drawn + Number(lowerEnd?.bottom)).toBeGreaterThanOrEqual(Number(skyHeight()));
+    },
+  );
+
+  const isShown = (text: string) =>
+    root().findAll((node) => String(node.type) === "Text" && node.props.children === text).length >
+    0;
+
+  it("the code field has its name in sight once the page has moved up to it", async () => {
+    await setPhone({ width: 360, height: 640 });
+    await askForCode();
+    await setPhone({ width: 360, height: 640 });
+    expect(isShown(FIELD)).toBe(false);
+    await keyboard("there");
+    expect(isShown(FIELD)).toBe(true);
+    // Where all of it fits, the title is there and says it.
+    await setPhone({ width: 390, height: 844 });
+    expect(isShown(FIELD)).toBe(false);
+    await setPhone({ width: 390, height: 844, fontScale: 2 });
+    expect(isShown(FIELD)).toBe(true);
+  });
+
+  it("the sky is drawn smaller, with its sun, and not cut to the tops of its hills", async () => {
+    await show(signIn);
+    await keyboard("there");
+    const views = root()
+      .findAll((node) => String(node.type) === "View")
+      .map(styleOf);
+    const lowerEnd = views.find(
+      ({ position, bottom }) => position === "absolute" && Number(bottom) < 0,
+    );
+    const name = 27 + 20;
+    const picture = views.find(({ height }) => Number(height) > 47 && Number(height) < 96 + 47);
+    // The picture, the name and the room below it are as high as the frame: nothing is cut above.
+    expect(Number(picture?.height) + name + Number(lowerEnd?.bottom)).toBe(skyHeight());
+    expect(Number(picture?.height)).toBeGreaterThanOrEqual(47 + 48);
+  });
+
+  it.each([
+    [1, true],
+    [2, false],
+  ])(
+    "without a connection it says so near the button, and not in red, with text of size %s",
+    async (fontScale, isAtButton) => {
+      await show(signIn);
+      await setPhone({ width: 390, height: 844, fontScale });
+      await keyboard("there");
+      await type("Email", "ada@example.com");
+      reply = () => Promise.reject(new TypeError("offline"));
+      await press("Send code");
+      const text = "We couldn't reach our server. Check your connection and try again.";
+      const [line] = root().findAll(
+        (node) => String(node.type) === "Text" && node.props.children === text,
+      );
+      expect(styleOf(line as never).color).toBe(colors.text);
+      let node = line?.parent ?? null;
+      while (node && String(node.type) !== "ScrollView") node = node.parent;
+      // With large text it is in what scrolls, or the field would have no room.
+      expect(node === null).toBe(isAtButton);
     },
   );
 
