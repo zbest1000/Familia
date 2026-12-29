@@ -3,6 +3,7 @@
 import { TEXT_LIMITS } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { color } from "@familia/tokens";
+import { createElement, type ComponentProps } from "react";
 import { AccessibilityInfo, Alert, BackHandler, Linking, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,6 +40,15 @@ vi.mock("../src/lib/api", () => ({
 
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { extra: { webBaseUrl: "https://www.example.com" } } },
+}));
+
+// Which field has the focus, as the phone would say it.
+vi.mock("react-native", async (original) => ({
+  ...(await original<object>()),
+  TextInput: Object.assign(
+    (props: ComponentProps<"input">) => createElement("TextInput" as "input", props),
+    { State: { currentlyFocusedInput: () => moved.focused.at(-1) ?? null } },
+  ),
 }));
 
 let sent: { path: string; body: Record<string, unknown> }[];
@@ -161,6 +171,11 @@ it("signing in blames the email only when it is the email", async () => {
   expect(sent).toEqual([]);
   expect(field("Email").props.accessibilityHint).toBe("Check the email address and try again.");
   expect(moved.focused).toEqual(["Email"]);
+  // It gets the focus and says it with that, so it is not said a second time.
+  expect(announced).not.toHaveBeenCalled();
+  // Now it has the focus already, and a screen reader would say nothing.
+  await press("Send code");
+  expect(announced.mock.calls).toEqual([["Check the email address and try again."]]);
   await type("Email", "ada@example.com");
   expect(words()).not.toContain("Check the email address");
   const offline = () => Promise.reject(new TypeError("offline"));
@@ -309,7 +324,7 @@ describe("with the keyboard open on a small phone", () => {
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await keyboard("gone");
     expect(isInFoot("Verify and sign in")).toBe(false);
-    expect(skyHeight()).toBeUndefined();
+    expect(skyHeight()).toBe(200 + 47);
   });
 
   it("moves up to the field where not all of it fits", async () => {

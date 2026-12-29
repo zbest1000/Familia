@@ -1,8 +1,9 @@
 // The profile, the health answers, sign-in security, and the three lists that are only read.
 
 import { t } from "@familia/copy";
+import { space } from "@familia/tokens";
 import { useState, type ReactElement } from "react";
-import { Linking, Share, StyleSheet } from "react-native";
+import { AccessibilityInfo, Linking, Share, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -315,6 +316,88 @@ describe("the second sign-in step", () => {
     expect(words()).toContain("The second step is off.");
   });
 
+  /** Where the text of this key is, among all that can be read. */
+  const placeOf = (key: Parameters<typeof t>[1]) => words().indexOf(t("en", key));
+  const isBusy = (label: string) => button(label).props.accessibilityState.busy;
+
+  it("says beside the button that setting it up didn't work", async () => {
+    const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockImplementation(() => refuse(500));
+    await show(<SecurityScreen />, DETAILS);
+    const before = moved.scrolledTo.length;
+    await press("Set up the second step");
+    // Below all there is to read, and right above the button. The page doesn't move.
+    expect(placeOf("secondStep.failed")).toBeGreaterThan(placeOf("secondStep.undoNote"));
+    expect(words()).toContain(`${t("en", "secondStep.failed")}\nSet up the second step`);
+    expect(moved.scrolledTo).toHaveLength(before);
+    expect(announced.mock.calls).toEqual([[t("en", "secondStep.failed")]]);
+    expect(button("Set up the second step").props.disabled).toBe(false);
+  });
+
+  it("says it at the top when the page began anew after the question for a code", async () => {
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockImplementationOnce(() =>
+      refuse(403, { error: "fresh_auth_required", methods: ["totp"] }),
+    );
+    api.setUpSecondStep.mockImplementation(() => refuse(500));
+    api.confirmFreshAuth.mockResolvedValue({});
+    await show(<SecurityScreen />, DETAILS);
+    await press("Set up the second step");
+    await type(t("en", "auth.secondStep.label"), "123456");
+    await press("Confirm");
+    expect(placeOf("secondStep.failed")).toBeGreaterThan(-1);
+    expect(placeOf("secondStep.failed")).toBeLessThan(placeOf("secondStep.intro"));
+    expect(moved.scrolledTo.at(-1)).toBe(0);
+  });
+
+  it("says beside the button that there are no new codes, which is busy until then", async () => {
+    const NEW = "Get new recovery codes";
+    let fail = () => {};
+    api.secondStepStatus.mockResolvedValue(ON);
+    api.newRecoveryCodes.mockImplementation(
+      () => new Promise((_, no) => (fail = () => no(new TypeError("offline")))),
+    );
+    await show(<SecurityScreen />, DETAILS);
+    await press(NEW);
+    expect(isBusy(NEW)).toBe(true);
+    expect(isBusy("Turn off the second step")).toBe(false);
+    expect(button("Turn off the second step").props.disabled).toBe(true);
+    await act(async () => fail());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(isBusy(NEW)).toBe(false);
+    expect(words()).toContain(`${t("en", "secondStep.failed")}\n${NEW}`);
+  });
+
+  it("asks in a sheet that is busy while it turns off, and says there that it didn't", async () => {
+    const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const sheet = () => root().findAll((node) => String(node.type) === "Modal");
+    let fail = () => {};
+    api.secondStepStatus.mockResolvedValue(ON);
+    api.turnOffSecondStep.mockImplementation(
+      () => new Promise((_, no) => (fail = () => no(new TypeError("offline")))),
+    );
+    await show(<SecurityScreen />, DETAILS);
+    await press("Turn off the second step");
+    await press("Turn off");
+    expect(isBusy("Turn off")).toBe(true);
+    expect(button("Keep it on").props.disabled).toBe(true);
+    await act(async () => fail());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    const why = t("en", "secondStep.stillOn");
+    const isInSheet = () =>
+      sheet()[0]?.findAll((node) => String(node.type) === "Text" && node.props.children === why);
+    expect(isInSheet()).toHaveLength(1);
+    expect(announced.mock.calls.filter(([text]) => text === why)).toHaveLength(1);
+    expect(isBusy("Turn off")).toBe(false);
+    // It stays beside the button, until they ask for it again.
+    await press("Keep it on");
+    expect(sheet()).toEqual([]);
+    expect(words()).toContain(`${why}\nTurn off the second step`);
+    await press("Turn off the second step");
+    expect(words()).not.toContain(why);
+  });
+
   it("says nothing about how it is when it doesn't know", async () => {
     api.secondStepStatus.mockImplementation(offline);
     await show(<SecurityScreen />, DETAILS);
@@ -403,6 +486,17 @@ describe("the lists that are only read", () => {
     api.listAudit.mockResolvedValueOnce({ items: [entry("2")], nextCursor: null });
     await show(<ActivityScreen />, DETAILS);
     await press("Load more");
+    // Each day is a part of the page: its title, the part, and then all of them, as far from each
+    // other as the parts of the other pages.
+    const gaps: unknown[] = [];
+    let node = root().findAll(
+      ({ type: is, props }) => String(is) === "Text" && /2 January 2026/.test(props.children),
+    )[0]?.parent;
+    for (; node; node = node.parent) {
+      const gap = String(node.type) === "View" && StyleSheet.flatten(node.props.style)?.gap;
+      if (gap) gaps.push(gap);
+    }
+    expect(gaps.slice(0, 2)).toEqual([space.s3, space.s7]);
     // The same again within the hour is one row, with all of them in it.
     expect(words().match(/Something else happened in your account/g)).toHaveLength(1);
     expect(words()).toContain("2 times in this hour");

@@ -66,6 +66,11 @@ function unsureText(unsure: Unsure): CopyKey {
   return unsure.kind === "setup" ? "secondStep.unsureSetup" : "secondStep.unsureCodes";
 }
 
+/** The buttons that start something. */
+type Action = "setUp" | "newCodes" | "turnOff";
+/** What became of something: beside its button, or at the top of a page that begins anew. */
+type Outcome = { text: CopyKey; at: Action | "top" };
+
 const FEW_CODES = 3;
 
 export function SecurityScreen() {
@@ -76,7 +81,8 @@ export function SecurityScreen() {
   const [setup, setSetup] = useState<SecondStepSetup | null>(null);
   const [newCodes, setNewCodes] = useState<Codes | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<CopyKey | null>(null);
+  const [working, setWorking] = useState<Action | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   /** "Check again" got no answer either. */
   const [stillNone, setStillNone] = useState(false);
 
@@ -94,37 +100,49 @@ export function SecurityScreen() {
    * Runs one action. `failed` says how things are after one that got no good answer.
    * `replaced`: the recovery codes are no longer those from before.
    */
-  async function act(
-    action: () => Promise<void>,
+  async function act<T>(
+    is: Action,
+    request: () => Promise<T>,
+    done: (result: T) => void,
     failed: (now: SecondStepStatus, replaced: boolean) => CopyKey,
   ) {
     const shown = status;
-    setBusy(true);
-    setMessage(null);
+    let tries = 0;
+    setWorking(is);
+    setOutcome(null);
     try {
-      await action();
+      const made = await withFreshAuth(() => {
+        tries += 1;
+        return request();
+      });
+      if (made) done(made.result);
     } catch {
       const now = await load();
       if (!now) setUnsure("change");
-      else setMessage(failed(now, now.codeSetId !== shown?.codeSetId));
+      else {
+        // After the question for a code, or as the other page, it begins at the top.
+        const isAnew = tries > 1 || now.on !== shown?.on;
+        setOutcome({
+          text: failed(now, now.codeSetId !== shown?.codeSetId),
+          at: isAnew ? "top" : is,
+        });
+      }
     }
-    setBusy(false);
+    setWorking(null);
   }
 
   const onSetUp = () =>
     act(
-      async () => {
-        const made = await withFreshAuth(() => api.setUpSecondStep());
-        if (made) setSetup(made.result);
-      },
+      "setUp",
+      () => api.setUpSecondStep(),
+      setSetup,
       (now) => (now.on ? "secondStep.changed" : "secondStep.failed"),
     );
   const onNewCodes = () =>
     act(
-      async () => {
-        const made = await withFreshAuth(() => api.newRecoveryCodes());
-        if (made) setNewCodes({ ...made.result, before: status?.codeSetId ?? null });
-      },
+      "newCodes",
+      () => api.newRecoveryCodes(),
+      (made) => setNewCodes({ ...made, before: status?.codeSetId ?? null }),
       (now, replaced) => {
         if (!now.on) return "secondStep.changed";
         return replaced ? "secondStep.codesElsewhere" : "secondStep.failed";
@@ -132,10 +150,11 @@ export function SecurityScreen() {
     );
   const onTurnOff = () =>
     act(
-      async () => {
-        if (!(await withFreshAuth(() => api.turnOffSecondStep()))) return;
+      "turnOff",
+      () => api.turnOffSecondStep(),
+      () => {
         setStatus({ on: false, turnedOnAt: null, recoveryCodesLeft: 0, codeSetId: null });
-        setMessage("secondStep.nowOff");
+        setOutcome({ text: "secondStep.nowOff", at: "top" });
       },
       (now, replaced) => {
         if (!now.on) return "secondStep.nowOff";
@@ -147,7 +166,7 @@ export function SecurityScreen() {
   function onLeave(why: CopyKey | null, stillUnsure: Unsure | null = null) {
     setSetup(null);
     setNewCodes(null);
-    setMessage(why);
+    setOutcome(why && { text: why, at: "top" });
     setUnsure(stillUnsure);
     setStillNone(false);
   }
@@ -190,18 +209,23 @@ export function SecurityScreen() {
         content: <SetUp {...view} setup={setup} />,
       };
     }
-    const said = <Said text={message && t("en", message)} />;
+    const acts = { working, outcome };
     if (status?.on) {
-      const acts = { busy, onNewCodes, onTurnOff };
       return {
         head: { head: "own", resetOn: "on" },
-        content: <TurnedOn {...acts} status={status} said={said} />,
+        content: (
+          <TurnedOn
+            {...acts}
+            {...{ status, onNewCodes, onTurnOff }}
+            onAsk={() => setOutcome(null)}
+          />
+        ),
       };
     }
     if (status) {
       return {
         head: { head: "own", resetOn: "off" },
-        content: <TurnedOff busy={busy} onSetUp={onSetUp} said={said} />,
+        content: <TurnedOff {...acts} onSetUp={onSetUp} />,
       };
     }
     if (!unsure) return { head: plain, content: <Loading /> };
@@ -230,20 +254,18 @@ export function SecurityScreen() {
 
 type Head = Pick<ComponentProps<typeof Screen>, "title" | "head" | "resetOn">;
 
-function TurnedOff({
-  busy,
-  said,
-  onSetUp,
-}: {
-  busy: boolean;
-  said: ReactNode;
-  onSetUp: () => Promise<void>;
-}) {
+type Acts = { working: Action | null; outcome: Outcome | null };
+
+/** What became of something, if this is its place. */
+const saidAt = (outcome: Outcome | null, at: Outcome["at"]): string | null =>
+  outcome?.at === at ? t("en", outcome.text) : null;
+
+function TurnedOff({ working, outcome, onSetUp }: Acts & { onSetUp: () => Promise<void> }) {
   return (
     <>
       <View style={styles.part}>
         <Lead name={t("en", "phone.acct.step.off")} />
-        {said}
+        <Said text={saidAt(outcome, "top")} />
         <Text>{t("en", "secondStep.intro")}</Text>
         <Text>{t("en", "secondStep.need")}</Text>
       </View>
@@ -252,27 +274,36 @@ function TurnedOff({
         <Text>{t("en", "secondStep.othersOut")}</Text>
         <Text>{t("en", "secondStep.undoNote")}</Text>
       </Part>
-      <Button label={t("en", "secondStep.setUp")} busy={busy} onPress={() => void onSetUp()} />
+      <View style={styles.part}>
+        <Said text={saidAt(outcome, "setUp")} />
+        <Button
+          label={t("en", "secondStep.setUp")}
+          busy={working === "setUp"}
+          onPress={() => void onSetUp()}
+        />
+      </View>
     </>
   );
 }
 
 function TurnedOn({
   status,
-  busy,
-  said,
+  working,
+  outcome,
+  onAsk,
   onNewCodes,
   onTurnOff,
-}: {
+}: Acts & {
   status: SecondStepStatus;
-  busy: boolean;
-  said: ReactNode;
+  /** They look at the question again, so what was wrong the last time goes away. */
+  onAsk: () => void;
   onNewCodes: () => Promise<void>;
   onTurnOff: () => Promise<void>;
 }) {
   const [asking, setAsking] = useState(false);
   const { day } = useDates();
   const { turnedOnAt, recoveryCodesLeft } = status;
+  const notTurnedOff = saidAt(outcome, "turnOff");
   return (
     <>
       <View style={styles.part}>
@@ -282,7 +313,7 @@ function TurnedOn({
             turnedOnAt ? t("en", "phone.acct.step.since", { date: day(turnedOnAt) }) : undefined
           }
         />
-        {said}
+        <Said text={saidAt(outcome, "top")} />
       </View>
       <View style={styles.part}>
         <Facts>
@@ -292,20 +323,28 @@ function TurnedOn({
             about={recoveryCodesLeft <= FEW_CODES ? t("en", "secondStep.fewCodes") : null}
           />
         </Facts>
+        <Said text={saidAt(outcome, "newCodes")} />
         <Button
           look="second"
           label={t("en", "secondStep.newCodes")}
-          disabled={busy}
+          busy={working === "newCodes"}
+          disabled={working !== null}
           onPress={() => void onNewCodes()}
         />
       </View>
-      <View>
+      <View style={styles.turnOff}>
         <Text emphasis="secondary">{t("en", "secondStep.newPhone")}</Text>
+        {/* It is read aloud from here, once, and stays when the question is closed. */}
+        <Said text={notTurnedOff} />
         <Button
           look="quiet"
           label={t("en", "secondStep.turnOff")}
-          disabled={busy}
-          onPress={() => setAsking(true)}
+          busy={working === "turnOff"}
+          disabled={working !== null}
+          onPress={() => {
+            onAsk();
+            setAsking(true);
+          }}
         />
       </View>
       <AskSheet
@@ -316,11 +355,11 @@ function TurnedOn({
         no={t("en", "secondStep.keepOn")}
         // They can set it up again.
         look="main"
-        onYes={() => {
-          // It may ask for a code first, and that can't stand behind this.
-          setAsking(false);
-          void onTurnOff();
-        }}
+        // It stays while it works and if it failed. It goes away with this page: when the step is
+        // off, when nobody knows, or when a code is asked for first.
+        busy={working === "turnOff"}
+        problem={notTurnedOff}
+        onYes={() => void onTurnOff()}
         onNo={() => setAsking(false)}
       />
     </>
@@ -552,5 +591,6 @@ function SaveCodes({
 
 const styles = StyleSheet.create({
   part: { gap: space.s4 },
+  turnOff: { gap: space.s2 },
   codes: { padding: space.s4, borderRadius: corners.answer, backgroundColor: colors.soft },
 });

@@ -167,6 +167,6 @@ function Group({ activity, entries }: Omit<SameKind<Entry>, "key">) {
 }
 
 const styles = StyleSheet.create({
-  days: { gap: space.s6, paddingTop: space.s2 },
+  days: { gap: space.s7, paddingTop: space.s2 },
   times: { gap: space.s1 },
 });

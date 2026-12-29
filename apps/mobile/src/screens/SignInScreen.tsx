@@ -72,8 +72,10 @@ export function SignInScreen() {
   function tell(text: string, isField: boolean) {
     setWrong({ text, isField });
     if (mode !== "email") wasWrong.current = true;
-    // A screen reader doesn't notice it by itself, nor the same one again.
-    AccessibilityInfo.announceForAccessibility(text);
+    // A screen reader doesn't notice it by itself, nor the same one again. But when the field gets
+    // the focus now, it is read with the field, and once is enough.
+    const isReadWithField = isField && !TextInput.State.currentlyFocusedInput();
+    if (!isReadWithField) AccessibilityInfo.announceForAccessibility(text);
   }
 
   const finish = (tokens: SessionTokens) =>
@@ -415,12 +417,17 @@ function Follows({
   return null;
 }
 
-/** How high the sky is while they type, below the clock of the phone. */
+/** How high the sky is, below the clock of the phone. */
+const HIGH = 200;
+/** And while they type. */
 const LOW = 96;
 /** The sky has room for more words below than the name of the app needs. */
 const LESS_BELOW = space.s4;
 
-/** The sky of this hour. The keyboard pushes it up, so that only its hills and the name are left. */
+/**
+ * The sky of this hour. It is cut at its upper end, and the keyboard pushes it up further, so that
+ * only its hills and the name are left.
+ */
 function useSky(isLow: boolean) {
   const time = useTimeOfDay();
   const { top } = useSafeAreaInsets();
@@ -428,8 +435,9 @@ function useSky(isLow: boolean) {
   const scrolled = useRef(0);
   const [part, setPart] = useState<SkyPart>("picture");
 
+  const shown = (isLow ? LOW : HIGH) + top;
   const partNow = () => {
-    const hidden = isLow && height > 0 ? height - LOW - top : 0;
+    const hidden = Math.max(0, height - shown);
     return skyPartAt(scrolled.current + hidden, height, top);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `partNow` is made of these
@@ -443,13 +451,7 @@ function useSky(isLow: boolean) {
       scrolled.current = y;
       setPart(partNow());
     },
-    picture: (
-      <Picture
-        time={time}
-        height={isLow ? LOW + top : null}
-        onHeight={(all) => setHeight(all - LESS_BELOW)}
-      />
-    ),
+    picture: <Picture time={time} height={shown} onHeight={(all) => setHeight(all - LESS_BELOW)} />,
   };
 }
 
@@ -459,13 +461,13 @@ function Picture({
   onHeight,
 }: {
   time: TimeOfDay;
-  /** Null: as high as it is. */
-  height: number | null;
+  /** How much of it is seen: its lower end. */
+  height: number;
   onHeight: (height: number) => void;
 }) {
   return (
-    <View style={[styles.sky, height !== null && { height }]}>
-      <View style={height === null ? styles.whole : styles.lowerEnd}>
+    <View style={[styles.sky, { height }]}>
+      <View style={styles.lowerEnd}>
         <Sky time={time} onHeight={onHeight}>
           <Text variant="h2" style={looks.light}>
             {APP_NAME}
@@ -495,6 +497,5 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: corners.sheet,
     borderBottomRightRadius: corners.sheet,
   },
-  whole: { marginBottom: -LESS_BELOW },
   lowerEnd: { position: "absolute", left: 0, right: 0, bottom: -LESS_BELOW },
 });
