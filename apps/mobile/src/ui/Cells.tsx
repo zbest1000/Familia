@@ -6,6 +6,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, corners, MIN_TARGET } from "./looks";
 import { useLargeText } from "./phone";
+import { Row, Rows } from "./Row";
 
 /** One of several kinds, to open or to add. Put it in `Cells`. */
 export function Cell({
@@ -20,20 +21,17 @@ export function Cell({
   onPress: () => void;
 }) {
   const isLarge = useLargeText();
+  if (isLarge) return <Row {...{ kind, title, note, onPress }} />;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[title, note].filter(Boolean).join(", ")}
       onPress={onPress}
       android_ripple={{ color: colors.hairline }}
-      style={({ pressed }) => [
-        styles.cell,
-        isLarge && styles.wide,
-        pressed && Platform.OS === "ios" && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.cell, pressed && Platform.OS === "ios" && styles.pressed]}
     >
       <KindIcon kind={kind} size={36} />
-      <View style={isLarge && styles.words}>
+      <View>
         <Text strong>{title}</Text>
         {note ? (
           <Text variant="bodySmall" emphasis="secondary">
@@ -45,11 +43,11 @@ export function Cell({
   );
 }
 
-/** Two beside each other, and both as high as the higher one. With large text only one. */
+/** Two beside each other, and both as high as the higher one. With large text they are `Rows`. */
 export function Cells({ children }: { children: ReactNode }) {
   const isLarge = useLargeText();
   const cells = Children.toArray(children);
-  if (isLarge) return <View style={styles.cells}>{cells}</View>;
+  if (isLarge) return <Rows>{cells}</Rows>;
   const lines = cells.flatMap((_, at) => (at % 2 === 0 ? [cells.slice(at, at + 2)] : []));
   return (
     <View style={styles.cells}>
@@ -82,8 +80,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.page,
     overflow: "hidden",
   },
-  // The tile stands in front of the words, as in a row.
-  wide: { flexDirection: "row", alignItems: "center" },
-  words: { flex: 1 },
   pressed: { backgroundColor: colors.soft },
 });

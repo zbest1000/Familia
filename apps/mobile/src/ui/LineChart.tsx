@@ -1,13 +1,14 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { Text } from "@familia/ui-mobile";
+import { LETTERS, Text } from "@familia/ui-mobile";
 import { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import { useDayInWords } from "../lib/dates";
 
-import { colors, LARGE_TEXT } from "./looks";
+import { colors } from "./looks";
+import { useLargeText } from "./phone";
 
 /** One moment: its calendar day, or the time of it, and one number for each line. */
 export type ChartPoint = { at: string; values: readonly number[] };
@@ -17,8 +18,10 @@ const MOST_POINTS = 60;
 /** Room for half of the largest point. */
 const EDGE = 7;
 
-/** The steps between the lines across, times 1, 10, 100, 0.1 and so on. */
-const STEPS = [1, 2, 2.5, 5, 10];
+/** The steps between the lines across, times 1, 10, 100, 0.1 and so on. The first that fits. */
+const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10];
+/** One more digit than the others, so only for numbers from 1 on. */
+const LONGER = [1.5, 7.5];
 /** Without what a computer adds to 0.1 + 0.2. */
 const clean = (number: number) => Number(number.toPrecision(12));
 
@@ -32,7 +35,8 @@ export function threeTicks(values: readonly number[], leastSpan = 0): [number, n
   const from = least >= 0 ? Math.max(0, middle - span / 2) : middle - span / 2;
   const to = Math.max(from + span, most);
   for (let power = Math.floor(Math.log10(span / 2)); ; power++) {
-    for (const step of STEPS.map((one) => one * 10 ** power)) {
+    const steps = STEPS.filter((one) => power >= 0 || !LONGER.includes(one));
+    for (const step of steps.map((one) => one * 10 ** power)) {
       const first = Math.floor(clean(from / step)) * step;
       if (first + 2 * step >= to - step * 1e-9) {
         return [clean(first), clean(first + step), clean(first + 2 * step)];
@@ -77,18 +81,21 @@ export function LineChart({
 }) {
   const nearness = useDayInWords();
   const { width: ofPhone, fontScale } = useWindowDimensions();
+  const isLarge = useLargeText();
   // Known once it is on the screen. Until then about as wide as it will be.
   const [width, setWidth] = useState(Math.max(0, ofPhone - 2 * space.s4 - 40));
   if (points.length < 2) return null;
 
   const dayOf = dayInWords ?? ((at: string) => nearness(at.length === 10 ? at : new Date(at)));
-  const high = fontScale >= LARGE_TEXT ? 240 : 200;
+  const high = isLarge ? 240 : 200;
+  // Half of a number stands above the upper line, and half of one below the lower.
+  const edge = Math.max(EDGE, (LETTERS.label.lineHeight * fontScale) / 2);
   const ticks = threeTicks(
     points.flatMap(({ values }) => values),
     leastSpan,
   );
   const down = (value: number) =>
-    EDGE + (1 - (value - ticks[0]) / (ticks[2] - ticks[0])) * (high - 2 * EDGE);
+    edge + (1 - (value - ticks[0]) / (ticks[2] - ticks[0])) * (high - 2 * edge);
   const across = acrossOf(points).map((part) => EDGE + part * Math.max(0, width - 2 * EDGE));
   const lines = (names ?? [""]).map((name, line) => ({
     name,
@@ -114,11 +121,9 @@ export function LineChart({
         {/* The numbers are beside the drawing and not in it, so they grow with the text size. */}
         <View style={[styles.ticks, { height: high }]}>
           {[...ticks].reverse().map((tick) => (
-            <View key={tick} style={styles.tick}>
-              <Text variant="label" emphasis="tertiary">
-                {format(tick)}
-              </Text>
-            </View>
+            <Text key={tick} variant="label" emphasis="tertiary">
+              {format(tick)}
+            </Text>
           ))}
         </View>
         <View
@@ -151,7 +156,8 @@ export function LineChart({
           {from}
         </Text>
         {from === to ? null : (
-          <Text variant="label" emphasis="tertiary">
+          // At the right also if it needs a line of its own: there the line of the chart ends.
+          <Text variant="label" emphasis="tertiary" style={styles.end}>
             {to}
           </Text>
         )}
@@ -240,8 +246,6 @@ const styles = StyleSheet.create({
   all: { gap: space.s2 },
   row: { flexDirection: "row", gap: space.s2 },
   ticks: { justifyContent: "space-between", alignItems: "flex-end" },
-  // As high as the room for a point, so that the middle of each number is on its line.
-  tick: { height: 2 * EDGE, justifyContent: "center", overflow: "visible" },
   drawing: { flex: 1 },
   ends: {
     flexDirection: "row",
@@ -249,6 +253,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     columnGap: space.s4,
   },
+  end: { marginLeft: "auto", textAlign: "right" },
   names: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s6, rowGap: space.s1 },
   name: { flexDirection: "row", alignItems: "center", gap: space.s2 },
 });

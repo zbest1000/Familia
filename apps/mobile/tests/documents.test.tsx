@@ -348,7 +348,7 @@ describe("uploading", () => {
     await press("Upload");
     expect(words()).toContain("Choose a file.");
     // Next to the button too, with the name of what is missing, and the page goes there.
-    expect(words()).toMatch(/\nFile: Choose a file\./);
+    expect(words().split("\nChoose a file.")).toHaveLength(3);
     expect(moved.scrolledTo).toHaveLength(1);
     person.picks = { ...PDF, size: MAX_DOCUMENT_BYTES + 1 };
     await press("Choose a file");

@@ -3,8 +3,11 @@
 
 import { knownInWords } from "@familia/domain";
 
-/** Some phones put a narrow space before AM and PM, which some fonts lack. */
-const plainSpaces = (text: string) => text.replace(/\s/g, " ");
+/**
+ * Some phones put a narrow space before AM and PM, which some fonts lack. It is one that keeps both
+ * in one line.
+ */
+const plainSpaces = (text: string) => text.replace(/\s/g, " ").replace(/ (?=[AP]M\b)/gi, "\u00a0");
 
 /** "2026-05-14" as "14 May 2026". */
 export const dayInWords = (locale: string, day: string): string => knownInWords(locale, day);

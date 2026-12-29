@@ -9,7 +9,8 @@ import {
   type HealthProfile,
   type RecordKind,
 } from "@familia/domain";
-import { createContext, useContext, type ReactNode } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { api } from "./api";
 import { useLoad, type Loaded } from "./use-load";
@@ -37,12 +38,24 @@ export async function loadLists(): Promise<Lists> {
 
 type MyHealth = {
   lists: Pick<Loaded<Lists>, "data" | "failed" | "reload" | "isOld">;
+  /**
+   * For "Try again" on Home: one lost connection is one problem, so it asks again for every part of
+   * the page that failed, whichever button they press. `mine` is one that asks again itself.
+   */
+  reloadFailed: (mine?: () => void) => void;
+  /** Another part of Home that may fail. `again` asks again, if it did. */
+  alsoReload: (again: () => void) => () => void;
+  /** Asks again, unless that was just done. */
+  freshen: () => void;
   /** What they answered. Null if that isn't known: Me always has it, so nothing is said then. */
   profile: HealthProfile | null;
 };
 /** Without anything around it, nothing is known. */
 const NOTHING: MyHealth = {
   lists: { data: null, failed: null, reload: async () => {}, isOld: false },
+  reloadFailed: () => {},
+  alsoReload: () => () => {},
+  freshen: () => {},
   profile: null,
 };
 const MyHealthContext = createContext<MyHealth>(NOTHING);
@@ -56,9 +69,64 @@ export function KnowsMyHealth({ children }: { children: ReactNode }) {
 }
 
 function Loads({ children }: { children: ReactNode }) {
-  const lists = useLoad(loadLists, t("en", "home.loadFailed"));
-  const { data: profile } = useLoad(() => api.getHealthProfile());
-  return <MyHealthContext value={{ lists, profile }}>{children}</MyHealthContext>;
+  const askedAt = useRef(0);
+  const others = useRef(new Set<() => void>());
+  const lists = useLoad(
+    () => {
+      askedAt.current = Date.now();
+      return loadLists();
+    },
+    t("en", "phone.home.listsFailed"),
+  );
+  const about = useLoad(() => api.getHealthProfile());
+  const now = useRef({ lists, about });
+  now.current = { lists, about };
+  const ways = useMemo(
+    () => ({
+      reloadFailed: (mine?: () => void) => {
+        const { lists, about } = now.current;
+        if (lists.failed || lists.isOld) void lists.reload();
+        if (about.failed || about.isOld) void about.reload();
+        others.current.forEach((again) => again !== mine && again());
+      },
+      alsoReload: (again: () => void) => {
+        others.current.add(again);
+        return () => void others.current.delete(again);
+      },
+      freshen: () => {
+        if (Date.now() - askedAt.current < JUST_NOW) return;
+        void now.current.lists.refresh();
+        void now.current.about.refresh();
+      },
+    }),
+    [],
+  );
+  return (
+    <MyHealthContext value={{ lists, profile: about.data, ...ways }}>{children}</MyHealthContext>
+  );
+}
+
+/** In milliseconds. */
+const JUST_NOW = 1000;
+
+/**
+ * For one of the five places. What is around them hears when they come back from another screen, but
+ * not when they go from one place to another, and by then the counts may be old.
+ */
+export function useFreshHealth(): void {
+  const { freshen } = useMyHealth();
+  const navigation = useNavigation();
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    // After what is around them, which asks first if both hear it.
+    const stop = navigation.addListener("focus", () => {
+      wait = setTimeout(freshen, 0);
+    });
+    return () => {
+      clearTimeout(wait);
+      stop();
+    };
+  }, [freshen, navigation]);
 }
 
 export const useMyHealth = (): MyHealth => useContext(MyHealthContext);

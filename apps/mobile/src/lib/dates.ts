@@ -24,12 +24,22 @@ export function dayInWords(locale: string, day: string, today: string): string {
   if (day === addDays(today, 1)) return t("en", "phone.ui.tomorrow");
   if (day === addDays(today, -1)) return t("en", "phone.ui.yesterday");
   if (day.slice(0, 4) !== today.slice(0, 4)) return knownInWords(locale, day);
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${day}T00:00:00.000Z`));
+  return withoutYear(locale, day);
 }
+
+/**
+ * The day and the month of a day that is near, such as "January 25" at the end of December. The year
+ * only if it could be another one.
+ */
+export function nearDayInWords(locale: string, day: string, today: string): string {
+  const isNear = day <= addDays(today, 180) && day >= addDays(today, -180);
+  return isNear ? withoutYear(locale, day) : knownInWords(locale, day);
+}
+
+const withoutYear = (locale: string, day: string): string =>
+  new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" }).format(
+    new Date(`${day}T00:00:00.000Z`),
+  );
 
 /** `dayInWords` for a calendar day such as "2027-03-04", or for a moment, by the clock of the phone. */
 export function useDayInWords(): (day: string | Date) => string {

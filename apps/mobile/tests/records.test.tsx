@@ -27,7 +27,6 @@ import { AccessibilityInfo, BackHandler, Linking } from "./react-native";
 import { answers, forgetAll, sentTo } from "./server";
 
 import type { ReactElement } from "react";
-import type { TextProps } from "react-native";
 
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", async () => ({
@@ -328,10 +327,10 @@ describe("adding a record", () => {
   it("says what is missing next to the button too, and sends nothing", async () => {
     await openForm();
     await press("Save");
-    expect(words()).toMatch(/\nName: .+/);
+    expect(words().split("\nWrite a name.")).toHaveLength(3);
     expect(sentTo("POST health/conditions")).toEqual([]);
     await type("Name", "Hay fever");
-    expect(words()).not.toMatch(/\nName: .+/);
+    expect(words()).not.toContain("\nWrite a name.");
   });
 
   it("turns the switch on for a word that others may not see, and they can turn it off", async () => {
@@ -1020,7 +1019,7 @@ describe("a form", () => {
   it("names the field that is wrong at the button, and goes to it", async () => {
     await add("conditions");
     await press("Save");
-    expect(words()).toMatch(/\nName: .+/);
+    expect(words().split("\nWrite a name.")).toHaveLength(3);
     expect(moved.focused).toEqual(["Name"]);
     expect(moved.scrolledTo).toHaveLength(1);
   });
@@ -1084,9 +1083,8 @@ describe("a form", () => {
       await fill(WHEN, { Month: "3", Day: "4", Hour: "14", Minute: "30" });
       moved.focused = [];
       await press("Save");
-      expect(moved.focused).toHaveLength(1);
-      expect(moved.focused[0]).toMatch(/: (Day|Month|Year)$/);
-      expect(redOf(WHEN)).toEqual(["Year", "Month", "Day"]);
+      expect(moved.focused).toEqual([`${WHEN}: Year`]);
+      expect(redOf(WHEN)).toEqual(["Year"]);
     });
 
     it("reads aloud that AM or PM is missing, which nobody types", async () => {
@@ -1099,8 +1097,10 @@ describe("a form", () => {
       expect(moved.focused).toEqual([]);
       expect(moved.scrolledTo).toHaveLength(1);
       expect(read).toHaveBeenCalledOnce();
-      const { says } = read.mock.calls[0]?.[0] as unknown as { says: ReactElement<TextProps>[] };
-      expect(says.map(({ props }) => props.children)).toContain(NOT_WHOLE);
+      const { says } = read.mock.calls[0]?.[0] as unknown as {
+        says: ReactElement<{ text: string }>;
+      };
+      expect(says.props.text).toBe(NOT_WHOLE);
       expect(redOf(WHEN)).toEqual([]);
     });
 

@@ -282,7 +282,7 @@ export const en = {
   "auth.signedOut": "You've been signed out. If you typed something and didn't save it, it's gone.",
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
   "auth.signedOutHereOnly":
-    "You're signed out on this phone, but we couldn't reach our server. This phone stays in \"Signed-in devices\" on our website. You can remove it there from another device.",
+    "We couldn't reach our server, so this phone may still be in your list of devices. To remove it, sign in on any device and open Devices.",
   "auth.signin.title": "Sign-in",
   "auth.secondStep.label": "Code from your authenticator app",
   "auth.secondStep.hint":

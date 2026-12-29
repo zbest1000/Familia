@@ -7,7 +7,8 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { entryAt, groupsOf, type EntryGroup, type Entry } from "../features";
 import { EntryRows } from "../features/EntryRows";
-import { countInWords, KnowsMyHealth, useMyHealth } from "../lib/my-health";
+import { emailToRead } from "../lib/email";
+import { countInWords, KnowsMyHealth, useFreshHealth, useMyHealth } from "../lib/my-health";
 import { useMe } from "../lib/signed-in";
 import { SUPPORT_EMAIL, writeToSupport } from "../lib/website";
 import { useGo } from "../navigation/go";
@@ -23,7 +24,10 @@ import {
   ICONS,
   KindIcon,
   looks,
+  MaybeOld,
   Part,
+  Row,
+  Rows,
   Screen,
   Text,
 } from "../ui";
@@ -64,7 +68,8 @@ export const RecordsScreen = () => (
 );
 
 function Records() {
-  const { lists, profile } = useMyHealth();
+  const { lists, profile, reloadFailed } = useMyHealth();
+  useFreshHealth();
   /** What Home says too. Until it has loaded, and if it can't be, there is only the name. */
   function countOf({ key }: Entry) {
     const kind = RECORD_KINDS.find((one) => one === key);
@@ -73,6 +78,7 @@ function Records() {
   }
   return (
     <Screen is="tab" title={t("en", "nav.records")} intro={t("en", "records.intro")} parts>
+      {lists.data && lists.isOld ? <MaybeOld onRetry={() => reloadFailed()} /> : null}
       {RECORDS.map((group) => (
         <Group key={group.entries[0]?.key} group={group} countOf={countOf} />
       ))}
@@ -151,7 +157,11 @@ export function MeScreen() {
     <Screen is="tab" head="own" parts>
       <View style={styles.name}>
         <Heading level={1}>{[me.firstName, me.lastName].filter(Boolean).join(" ")}</Heading>
-        <Text emphasis="secondary">{me.email}</Text>
+        {me.email ? (
+          <Text variant="bodySmall" emphasis="secondary" accessibilityLabel={me.email}>
+            {emailToRead(me.email)}
+          </Text>
+        ) : null}
       </View>
       <EmergencyCard />
       {ME.map((group) => (
@@ -159,16 +169,18 @@ export function MeScreen() {
       ))}
       <AboutWebsite groups={ME} />
       {SUPPORT_EMAIL ? (
-        <View>
-          <Heading>{t("en", "support.title")}</Heading>
-          <Text>{t("en", "support.write")}</Text>
-          <Button
-            look="quiet"
-            role="link"
-            label={SUPPORT_EMAIL}
-            onPress={() => void writeToSupport()}
-          />
-        </View>
+        <Part title={t("en", "support.title")}>
+          <Rows>
+            <Row
+              kind="support"
+              role="link"
+              title={t("en", "phone.home.support")}
+              note={emailToRead(SUPPORT_EMAIL)}
+              accessibilityLabel={`${t("en", "phone.home.support")}, ${SUPPORT_EMAIL}`}
+              onPress={() => void writeToSupport()}
+            />
+          </Rows>
+        </Part>
       ) : null}
       <SignOutButton />
     </Screen>

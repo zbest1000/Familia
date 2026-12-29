@@ -4,10 +4,11 @@ import { TEXT_LIMITS } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { color } from "@familia/tokens";
 import { createElement, type ComponentProps } from "react";
-import { AccessibilityInfo, Alert, BackHandler, Linking, StyleSheet } from "react-native";
+import { AccessibilityInfo, BackHandler, Linking, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notice } from "../src/lib/notice";
 import { CheckInScreen } from "../src/screens/check-ins/CheckInScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
@@ -53,7 +54,7 @@ vi.mock("react-native", async (original) => ({
 
 let sent: { path: string; body: Record<string, unknown> }[];
 let reply: (path: string) => Response | Promise<Response>;
-const said = vi.spyOn(Alert, "alert");
+const said = vi.spyOn(notice, "show");
 const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
 
 const json = (status: number, body: object = {}, headers: Record<string, string> = {}) =>

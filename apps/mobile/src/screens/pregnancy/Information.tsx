@@ -137,7 +137,7 @@ export const CommonlyOffered = ({ progress }: { progress: PregnancyProgress | nu
             <Fold
               key={title}
               title={t("en", title)}
-              summary={isNow ? t("en", "pregnancy.offered.now") : undefined}
+              state={isNow ? t("en", "pregnancy.offered.now") : undefined}
               startsOpen={isNow || (progress !== null && trimester === progress.trimester)}
             >
               <NotReviewed />

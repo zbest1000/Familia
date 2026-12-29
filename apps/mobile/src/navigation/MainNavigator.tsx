@@ -3,6 +3,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useNavigation } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useMemo, type ComponentType, type ReactNode } from "react";
+import { Platform, useWindowDimensions } from "react-native";
 
 import { features, kindOf } from "../features";
 import { KnowsMyHealth } from "../lib/my-health";
@@ -34,6 +35,9 @@ const PLACES: PlaceTab[] = [
   { name: "Family", title: "nav.family", screen: FamilyScreen, onlyWithFamily: true },
   { name: "Me", title: "nav.me", screen: MeScreen },
 ];
+
+/** The title in the header grows with the text of the phone up to this. The page says it larger. */
+const LARGEST_TITLE = 1.35;
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -78,7 +82,8 @@ const SCREENS = features.flatMap((feature) => {
 
 /**
  * Gives a page its title, which it writes itself. Only once that has moved away, it is in the
- * header. It is always the one of the route, so the name of a record never gets there.
+ * header, in the same words. A page that has a name for a title, of a record or a doctor, doesn't
+ * give that, and the header says the title of the route.
  */
 function Page({ title, kind, children }: { title: string; kind?: Kind; children: ReactNode }) {
   const navigation = useNavigation();
@@ -86,7 +91,7 @@ function Page({ title, kind, children }: { title: string; kind?: Kind; children:
     () => ({
       title,
       kind,
-      onUnderHeader: (is: boolean) => navigation.setOptions({ headerTitle: is ? title : "" }),
+      onUnderHeader: (gone: string | null) => navigation.setOptions({ headerTitle: gone ?? "" }),
     }),
     [title, kind, navigation],
   );
@@ -98,12 +103,15 @@ function Page({ title, kind, children }: { title: string; kind?: Kind; children:
  * so that any of them can be opened from anywhere, and Back leads to where the person was.
  */
 export function MainNavigator() {
+  const { fontScale } = useWindowDimensions();
+  // An iPhone keeps it at one size. Android lets it grow until it doesn't fit any more.
+  const grown = Platform.OS === "android" ? Math.max(1, fontScale / LARGEST_TITLE) : 1;
   return (
     <Stack.Navigator
       screenOptions={{
         headerTitle: "",
         headerTintColor: colors.text,
-        headerTitleStyle: { ...theme.fonts.medium, fontSize: 17 },
+        headerTitleStyle: { ...theme.fonts.medium, fontSize: 17 / grown },
         headerBackButtonDisplayMode: "minimal",
         // The list of pages that an iPhone shows there would have no names.
         headerBackButtonMenuEnabled: false,

@@ -1,5 +1,5 @@
 import { motion, space } from "@familia/tokens";
-import { Text } from "@familia/ui-mobile";
+import { LETTERS, Text } from "@familia/ui-mobile";
 import {
   useCallback,
   useContext,
@@ -27,17 +27,28 @@ import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
 import { Around, PageContext, readFrom, usePage, type Findable } from "./page";
-import { useKeyboard, useLargeText, useMove, useReduceMotion } from "./phone";
+import { useKeyboard, useMove, useReduceMotion } from "./phone";
+import { TitleLine } from "./TitleLine";
 
 /** How far below the header a field stands that the page goes to. */
 const ABOVE_FIELD = space.s6;
+/**
+ * How long a page still follows what it goes to, in milliseconds: the keyboard comes, the foot gets
+ * another height, or a question is drawn. Before that, there may be no room to scroll that far.
+ */
+const FOLLOWS = 1500;
 /** How long a fold needs at most to show what is in it, in milliseconds. */
 const OPENS = 50;
 
 type Props = {
   /** What is around it: `tab` has the five places below it, and `alone` has nothing. */
   is?: "opened" | "tab" | "alone";
-  title?: string;
+  /**
+   * What the page is called. Once its title has moved under the header, the header says the same.
+   * With `head="own"` only the header says it, such as the day or the name of a plan: **never the
+   * name of a sensitive record**. Without it, the header says the title of the route.
+   */
+  title?: string | undefined;
   /**
    * `page` has the title of the page. `compact` is for forms, with the first question close below.
    * `own`: the page writes its own `Heading` of level 1, for one record or one day. `none`: it
@@ -73,6 +84,9 @@ type Props = {
  * the keyboard, and has the same margins everywhere.
  *
  * The title is the one that is given here, or the one of the route, if the navigator says it.
+ *
+ * What the page goes to by itself, see `showField` and `IntoView`, stands below the header with all
+ * of its words, and never half of the title above it.
  */
 export function Screen({
   is = "opened",
@@ -98,12 +112,14 @@ export function Screen({
   const [hasFoot, setFoot] = useState(false);
   const insets = useSafeAreaInsets();
   const around = useContext(Around);
-  const page = usePageParts(scroll, all, setFoot);
+  // What goes up to the top edge moves behind the clock.
+  const kindInHead = head === "page" ? (kind ?? around.kind) : undefined;
+  const page = usePageParts(scroll, all, setFoot, top ? insets.top : 0, kindInHead);
   useReset(resetOn, scroll, page.title);
 
   const hasTitle = head === "page" || head === "compact";
-  const named = hasTitle ? (title ?? around.title) : undefined;
-  const watch = useTitleGone(hasTitle && named !== undefined);
+  const named = title ?? around.title;
+  const watch = useTitleGone(head === "none" ? undefined : named, page.places);
   // Around what scrolls, not on it: that would move through its own padding, behind the clock.
   const room = {
     paddingTop: is === "opened" || top ? 0 : insets.top,
@@ -131,6 +147,9 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={[styles.content, { paddingBottom }]}
+            onLayout={({ nativeEvent }) => page.onSeen(nativeEvent.layout.height)}
+            onContentSizeChange={page.onGrown}
+            onScrollBeginDrag={page.onTheirs}
             onScroll={({ nativeEvent }) => {
               watch.onScroll(nativeEvent.contentOffset.y);
               onScroll?.(nativeEvent.contentOffset.y);
@@ -142,11 +161,11 @@ export function Screen({
               {top}
               <View style={[styles.body, narrow && styles.narrow]}>
                 <Head
-                  title={named}
-                  kind={head === "page" ? (kind ?? around.kind) : undefined}
+                  title={hasTitle ? named : undefined}
+                  kind={kindInHead}
                   isCompact={head === "compact"}
                   isNarrow={narrow}
-                  onBottom={watch.onBottom}
+                  onBottom={page.onHead}
                   {...{ intro, action }}
                 />
                 <View
@@ -163,7 +182,10 @@ export function Screen({
           </ScrollView>
           {foot}
         </KeyboardAvoidingView>
-        {top ? null : <UnderHeader isThere={watch.isUnder} top={room.paddingTop} />}
+        {/* Under the clock on the sky there is no edge. */}
+        {top && is !== "opened" ? null : (
+          <UnderHeader isThere={watch.isUnder} top={room.paddingTop} />
+        )}
         {clockGround ? (
           <View
             pointerEvents="none"
@@ -200,20 +222,14 @@ function Head({
   isNarrow: boolean;
   onBottom: (bottom: number) => void;
 }) {
-  const isLarge = useLargeText();
   if (!title && !intro && !action) return null;
   return (
     <View
       onLayout={({ nativeEvent: { layout } }) => onBottom(layout.y + layout.height)}
-      style={[styles.head, isCompact && styles.compact, isNarrow && styles.headOfNarrow]}
+      style={[styles.head, isCompact && !intro && styles.compact, isNarrow && styles.headOfNarrow]}
     >
       {kind ? <KindIcon kind={kind} /> : null}
-      <View style={styles.line}>
-        <View style={[styles.title, isLarge && styles.wholeLine]}>
-          {title ? <Heading level={1}>{title}</Heading> : null}
-        </View>
-        {action}
-      </View>
+      <TitleLine title={title ? <Heading level={1}>{title}</Heading> : null} action={action} />
       {intro ? <Text emphasis="secondary">{intro}</Text> : null}
     </View>
   );
@@ -237,33 +253,47 @@ function Pull({ refresh, ...rest }: { refresh: () => Promise<unknown> }) {
   );
 }
 
-/** Whether the page has moved, and tells the navigator once its title is no longer seen or is again. */
-function useTitleGone(hasTitle: boolean) {
+/** Where the title is, and the whole head with it, from the top of the page. */
+type Places = {
+  title: { top: number; bottom: number } | null;
+  /** Where the head ends. 0: `Screen` drew none. */
+  headEnds: number;
+};
+
+/**
+ * Whether the page has moved, and tells the navigator what its header says as soon as half of the
+ * first line of the title is under it. Without `name` it says nothing.
+ */
+function useTitleGone(name: string | undefined, places: RefObject<Places>) {
   const { onUnderHeader } = useContext(Around);
-  const bottom = useRef(0);
-  const isGone = useRef(false);
+  const said = useRef<string | null>(null);
+  const scrolled = useRef(0);
   const [isUnder, setUnder] = useState(false);
-  // The header outlives a page that begins anew with another `key`, and one that loses its title.
+  const look = useCallback(() => {
+    const { title } = places.current;
+    const isGone = title !== null && scrolled.current > title.top + LETTERS.h1.lineHeight / 2;
+    const says = isGone && name ? name : null;
+    if (says === said.current) return;
+    said.current = says;
+    onUnderHeader?.(says);
+  }, [name, onUnderHeader, places]);
+  // The page can get another name meanwhile, as when a record is covered, or lose its title.
+  useEffect(look);
+  // The header outlives a page that begins anew with another `key`.
   useEffect(
     () => () => {
-      if (!isGone.current) return;
-      isGone.current = false;
-      onUnderHeader?.(false);
+      if (said.current === null) return;
+      said.current = null;
+      onUnderHeader?.(null);
     },
-    [hasTitle, onUnderHeader],
+    [onUnderHeader],
   );
   return {
     isUnder,
-    onBottom: (y: number) => {
-      bottom.current = y;
-    },
-    onScroll: (scrolled: number) => {
-      setUnder(scrolled > 0);
-      if (!hasTitle) return;
-      const is = scrolled > bottom.current;
-      if (is === isGone.current) return;
-      isGone.current = is;
-      onUnderHeader?.(is);
+    onScroll: (to: number) => {
+      scrolled.current = to;
+      setUnder(to > 0);
+      look();
     },
   };
 }
@@ -287,29 +317,62 @@ function usePageParts(
   scroll: RefObject<ScrollView | null>,
   all: RefObject<View | null>,
   setFoot: (isThere: boolean) => void,
+  clock: number,
+  kind: Kind | undefined,
 ) {
   const isStill = useReduceMotion();
   const fields = useRef(new Map<string, Findable>());
   const folds = useRef(new Set<(name: string) => boolean>());
   const title = useRef<RefObject<HostInstance | null>>(null);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const places = useRef<Places>({ title: null, headEnds: 0 });
+  /** How much of the page is seen at once. 0: not known yet. */
+  const seen = useRef(0);
+  /** What the page is on its way to, and until when. */
+  const goal = useRef<{ box: Findable["box"]; until: number }>(null);
   useEffect(() => () => clearTimeout(waiting.current), []);
+
+  const follow = useCallback(() => {
+    const { current } = goal;
+    if (!current || Date.now() > current.until || !current.box.current || !all.current) return;
+    current.box.current.measureLayout(
+      all.current,
+      (_x, y, _width, height) => {
+        const { title, headEnds } = places.current;
+        const headTop = title?.top ?? headEnds;
+        const ends = Math.max(title?.bottom ?? 0, headEnds);
+        let to = Math.max(0, y - ABOVE_FIELD - clock);
+        // Never half of a title: all of it if there is room for both, and else none of it.
+        if (to > 0 && to + clock > headTop && to + clock < ends && y >= ends) {
+          to = y + height + space.s4 <= seen.current ? 0 : ends - clock;
+        }
+        scroll.current?.scrollTo({ y: to, animated: !isStill });
+      },
+      () => {},
+    );
+  }, [all, clock, isStill, scroll]);
 
   const goTo = useCallback(
     ({ box, focus }: Findable) => {
-      if (!box.current || !all.current) return focus();
-      box.current.measureLayout(
-        all.current,
-        (_x, y) => {
-          scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_FIELD), animated: !isStill });
-          focus();
-        },
-        // Then it is at least there to type in.
-        focus,
-      );
+      // First: a phone moves by itself to where they type, and less far.
+      focus();
+      goal.current = { box, until: Date.now() + FOLLOWS };
+      follow();
     },
-    [all, isStill, scroll],
+    [follow],
   );
+
+  const onTitle = useCallback(() => {
+    const heading = title.current?.current;
+    if (!heading || !all.current) return;
+    heading.measureLayout(
+      all.current,
+      (_x, y, _width, height) => {
+        places.current.title = { top: y, bottom: y + height };
+      },
+      () => {},
+    );
+  }, [all]);
 
   const value = useMemo(
     () => ({
@@ -342,15 +405,41 @@ function usePageParts(
       setTitle: (heading: RefObject<HostInstance | null>) => {
         title.current = heading;
         return () => {
-          if (title.current === heading) title.current = null;
+          if (title.current !== heading) return;
+          title.current = null;
+          places.current.title = null;
         };
       },
+      onTitle,
+      kind,
       setFoot,
     }),
-    [goTo, setFoot],
+    [goTo, onTitle, kind, setFoot],
   );
-  return { value, title };
+  return {
+    value,
+    title,
+    places,
+    onHead: (bottom: number) => {
+      places.current.headEnds = bottom;
+    },
+    /** The keyboard or the foot takes more or less of the page. */
+    onSeen: (height: number) => {
+      if (height === seen.current) return;
+      seen.current = height;
+      follow();
+    },
+    onGrown: () => {
+      onTitle();
+      follow();
+    },
+    /** They move it themselves now. */
+    onTheirs: () => {
+      goal.current = null;
+    },
+  };
 }
+
 /**
  * What stays at the lower edge of a page: see `foot` of `Screen`. It is only there while something
  * is in it, so a part that has nothing to say gives null and no `Foot`.
@@ -390,17 +479,6 @@ const styles = StyleSheet.create({
   parts: { gap: space.s7 },
   head: { gap: space.s2, marginBottom: space.s5 },
   compact: { marginBottom: space.s3 },
-  line: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: space.s3,
-    rowGap: space.s2,
-  },
-  // The button at the end goes below the title if both are long.
-  title: { flexGrow: 1, flexShrink: 1, flexBasis: "50%" },
-  // With large text it always does, so that no long word is broken.
-  wholeLine: { flexBasis: "100%" },
   under: {
     position: "absolute",
     left: 0,

@@ -1,10 +1,11 @@
 // What someone gets on the phone in each state of their account, with the real session
 // code on a pretend phone and API.
 
-import { AccessibilityInfo, Alert, AppState, Linking } from "react-native";
+import { AccessibilityInfo, AppState, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notice } from "../src/lib/notice";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
 import { phone } from "./notifications";
@@ -54,7 +55,7 @@ let shown: ReactTestRenderer;
 /** Who hears that the app goes away or comes back. */
 const hearing = new Set<(state: string) => void>();
 const hear = (now: string) => hearing.forEach((heard) => heard(now));
-const said = vi.spyOn(Alert, "alert");
+const said = vi.spyOn(notice, "show");
 const open = vi.spyOn(Linking, "openURL");
 const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
 
@@ -284,6 +285,8 @@ it("coming back asks again for a finished account, and changes nothing without a
       // Whether they want to see these two on Home.
       "GET /cycle/settings",
       "GET /weeks/home",
+      // Whether there is one of today.
+      "GET /health/check-ins",
       "GET /health/conditions",
       "GET /health/medications",
       "GET /health/allergies",

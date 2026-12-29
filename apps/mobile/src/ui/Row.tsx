@@ -1,8 +1,8 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { Text } from "@familia/ui-mobile";
-import { Children, createContext, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { LETTERS, Text } from "@familia/ui-mobile";
+import { Children, createContext, useState, type ReactNode } from "react";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon, ICONS, KindIcon, type Kind } from "./Icon";
 import { colors, corners } from "./looks";
@@ -28,6 +28,8 @@ type Props = {
   tag?: { text: string; look?: TagLook } | undefined;
   /** Without one it is only read. */
   onPress?: (() => void) | undefined;
+  /** `link` for what opens another app. */
+  role?: "button" | "link";
   /** Says so, because it leaves the app. */
   opensWebsite?: boolean;
   /** Something else to press, such as a switch. It is not a part of what the row opens. */
@@ -36,15 +38,24 @@ type Props = {
   accessibilityLabel?: string;
 };
 
-/** A row that can be pressed all over. Put it in `Rows`. */
+/** From this size of text on, a long word needs nearly all of a narrow phone. */
+const VERY_LARGE = 1.6;
+/** With more lines than this, the icon and the arrow stand beside the first ones. */
+const TALL = 3.5;
+
+/**
+ * A row that can be pressed all over. Put it in `Rows`. With large text, what is `beside` it stands
+ * below its words, at the right.
+ */
 export function Row({ beside, ...row }: Props) {
+  const isLarge = useLargeText();
   if (!beside) return <Pressed {...row} />;
   return (
-    <View style={styles.two}>
-      <View style={styles.first}>
-        <Pressed {...row} />
+    <View style={!isLarge && styles.two}>
+      <View style={!isLarge && styles.first}>
+        <Pressed {...row} hidesArrow={isLarge} />
       </View>
-      <View style={styles.beside}>{beside}</View>
+      <View style={[styles.beside, isLarge && styles.besideBelow]}>{beside}</View>
     </View>
   );
 }
@@ -58,9 +69,14 @@ function Pressed({
   tag,
   onPress,
   opensWebsite = false,
+  role = "button",
   accessibilityLabel,
-}: Omit<Props, "beside">) {
+  hidesArrow = false,
+}: Omit<Props, "beside"> & { hidesArrow?: boolean }) {
   const isLarge = useLargeText();
+  const isVeryLarge = useLargeText(VERY_LARGE);
+  const { fontScale } = useWindowDimensions();
+  const [isTall, setTall] = useState(false);
   const mark = opensWebsite ? t("en", "phone.onWebsite") : null;
   const notes = [note ?? []].flat();
   const name =
@@ -68,12 +84,16 @@ function Pressed({
   const inside = (
     <>
       {kind ? (
-        // Beside the first words of a long note, not somewhere in the middle of it.
-        <View style={Array.isArray(note) && styles.top}>
-          <KindIcon kind={kind} />
+        <View style={isTall && styles.top}>
+          <KindIcon kind={kind} size={isVeryLarge ? 36 : 44} />
         </View>
       ) : null}
-      <View style={[styles.middle, isLarge && styles.below]}>
+      <View
+        onLayout={({ nativeEvent: { layout } }) =>
+          setTall(layout.height > TALL * LETTERS.body.lineHeight * fontScale)
+        }
+        style={[styles.middle, isLarge && styles.below]}
+      >
         <View style={isLarge ? undefined : [styles.words, notes.length > 0 && styles.withNote]}>
           <Text strong>{title}</Text>
           {notes.map((one) => (
@@ -109,24 +129,33 @@ function Pressed({
       </View>
     </>
   );
+  const look = [styles.row, isVeryLarge && styles.close];
   if (!onPress) {
     return (
-      <View accessible accessibilityLabel={name} style={styles.row}>
+      <View accessible accessibilityLabel={name} style={look}>
         {inside}
       </View>
     );
   }
   return (
     <Pressable
-      accessibilityRole={opensWebsite ? "link" : "button"}
+      accessibilityRole={opensWebsite ? "link" : role}
       accessibilityLabel={name}
       accessibilityHint={opensWebsite ? t("en", "phone.onWebsite.hint") : undefined}
       onPress={onPress}
       android_ripple={{ color: colors.hairline }}
-      style={({ pressed }) => [styles.row, pressed && Platform.OS === "ios" && styles.pressed]}
+      style={({ pressed }) => [look, pressed && Platform.OS === "ios" && styles.pressed]}
     >
       {inside}
-      <Icon lines={opensWebsite ? ICONS.website : ICONS.goOn} color={colors.chevron} />
+      {hidesArrow ? null : (
+        <View style={[isTall && styles.arrowAtTop, isVeryLarge && styles.arrowClose]}>
+          <Icon
+            lines={opensWebsite ? ICONS.website : ICONS.goOn}
+            color={colors.chevron}
+            size={isVeryLarge ? 20 : 24}
+          />
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -167,8 +196,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s4,
     paddingVertical: space.s3,
   },
+  // At its lower edge, so that it belongs to the words and can be reached.
+  besideBelow: { alignSelf: "flex-end", paddingBottom: space.s2 },
+  close: { gap: space.s2, paddingHorizontal: space.s3 },
   pressed: { backgroundColor: colors.soft },
   top: { alignSelf: "flex-start" },
+  // In the middle of the icon beside it.
+  arrowAtTop: { alignSelf: "flex-start", paddingTop: 10 },
+  // Most of it is empty.
+  arrowClose: { marginHorizontal: -space.s1 },
   middle: {
     flex: 1,
     minWidth: 0,

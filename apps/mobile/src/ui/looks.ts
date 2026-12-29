@@ -82,6 +82,8 @@ export const MOST_WIDE_BUTTON = 480;
 
 /** From this size of text on, what stood beside each other stands below each other. */
 export const LARGE_TEXT = 1.3;
+/** The signs beside words grow with the text, up to this. */
+export const LARGEST_SIGN = 1.6;
 
 /** The name that it had before `colors`. */
 export const PROBLEM_COLOR = colors.alarm;

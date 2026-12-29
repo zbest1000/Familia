@@ -139,7 +139,7 @@ describe("the profile", () => {
     await press(CHANGE);
     const change = `Choose another country, ${t("en", "details.country")}: `;
     await press(`${change}United Kingdom`);
-    await type("Find a country", "united st");
+    await type("Country", "united st");
     await press("United States");
     await press("Save");
     expect(api.changeAccount).toHaveBeenLastCalledWith({

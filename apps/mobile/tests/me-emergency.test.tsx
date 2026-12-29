@@ -1,12 +1,13 @@
 // The emergency card: on the screen, on the phone without a connection, and behind its code.
 
 import { t } from "@familia/copy";
-import { AccessibilityInfo, Alert, BackHandler, Linking, Share } from "react-native";
+import { AccessibilityInfo, BackHandler, Linking, Share } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readCardCopy, removeCardCopy, writeCardCopy } from "../src/lib/me/card-copy";
 import { followCard, KeepsCardCopy, takeTurn } from "../src/lib/me/follow-card";
+import { notice } from "../src/lib/notice";
 import { CallNumber } from "../src/screens/me/CallNumber";
 import { EmergencyCodeScreen } from "../src/screens/me/EmergencyCodeScreen";
 import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
@@ -115,7 +116,7 @@ describe("the number to call", () => {
   it("is that of another country for someone who travels", async () => {
     await show(<CallNumber country="GB" />);
     await press("Another country, Country you are in: United Kingdom");
-    await type("Find a country", "germ");
+    await type("Country you are in", "germ");
     await press("Germany");
     await press("Call 112");
     expect(opened).toHaveBeenLastCalledWith("tel:112");
@@ -123,7 +124,7 @@ describe("the number to call", () => {
 
   it("can be read where the phone can't make calls", async () => {
     opened.mockRejectedValueOnce(new Error("no phone"));
-    const said = vi.spyOn(Alert, "alert");
+    const said = vi.spyOn(notice, "show");
     await show(<CallNumber country="GB" />);
     await press("Call 999");
     expect(said).toHaveBeenCalledWith(expect.any(String), "The number is 999.");
@@ -175,7 +176,7 @@ describe("the page in an emergency", () => {
   it("says that it knows no number, and lets them choose the country at once", async () => {
     await show(<CallNumber country={null} />);
     expect(words()).toContain(t("en", "emergency.call.noCountry"));
-    await type("Find a country", "germ");
+    await type("Country you are in", "germ");
     await press("Germany");
     expect(words()).toContain("Call 112");
   });
@@ -363,7 +364,7 @@ describe("the copy on this phone", () => {
   it("is not said to be there when the newer card can't be kept", async () => {
     await keepIt();
     api.emergencyCard.mockResolvedValue({ ...SAVED, card: { ...CARD, bloodType: "A+" } });
-    const told = vi.spyOn(Alert, "alert");
+    const told = vi.spyOn(notice, "show");
     const full = vi.spyOn(store, "setItemAsync").mockRejectedValue(new Error("full"));
     await show(<EmergencyScreen />, DETAILS);
     full.mockRestore();

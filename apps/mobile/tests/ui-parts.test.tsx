@@ -44,6 +44,7 @@ import {
   Sheet,
   Sky,
   SkyStrip,
+  TitleLine,
   Switch,
   Tag,
   TextField,
@@ -360,8 +361,17 @@ describe("a scale", () => {
 
   it("has as many lines as it needs with very large text", async () => {
     await show(<Pain />);
-    await setPhone({ fontScale: 1.6 });
-    expect(lines()).toEqual([11]);
+    await setPhone({ width: 360, fontScale: 1.6 });
+    // Four of the same width in each, also in the last one.
+    const wide = () =>
+      ofType("View").filter(
+        ({ children }) =>
+          children.length === 4 &&
+          (children[0] as ReactTestInstance).props.accessibilityRole === "radio",
+      );
+    expect(wide()).toHaveLength(3);
+    await setPhone({ width: 600, fontScale: 1.6 });
+    expect(lines()[0]).toBe(6);
   });
 });
 
@@ -629,7 +639,8 @@ describe("a form that is wrong", () => {
     // 24 dp below the header.
     expect(moved.scrolledTo).toEqual([876]);
     expect(moved.focused).toEqual(["Name (optional)"]);
-    expect(words()).toContain("Name: Write a name.");
+    // Said at the field and at the button, which doesn't say the name twice.
+    expect(words().split("\nWrite a name.")).toHaveLength(3);
     // The field says it itself when it gets the focus.
     expect(field("Name (optional)").props.accessibilityHint).toBe("Write a name.");
     expect(announced).not.toHaveBeenCalled();
@@ -664,7 +675,7 @@ describe("a form that is wrong", () => {
     await press("Save");
     await wait();
     expect(moved.focused).toEqual(["Note"]);
-    expect(words()).toContain("The note: Write a note.");
+    expect(words().split("\nWrite a note.")).toHaveLength(3);
   });
 
   it("goes from field to field with Return", async () => {
@@ -751,10 +762,16 @@ describe("the head of a page", () => {
         {null}
       </Screen>,
     );
-    const basis = () => ofType("View").map((view) => styleOf(view)?.flexBasis);
-    expect(basis()).not.toContain("100%");
-    await setPhone({ fontScale: 1.5 });
-    expect(basis()).toContain("100%");
+    const line = () =>
+      styleOf(
+        root()
+          .findByType(TitleLine)
+          .findAllByType("View" as never)[0] as never,
+      );
+    // Beside it, or below if the title needs all of it: a word is never broken for a button.
+    expect(line()).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
+    await setPhone({ fontScale: 1.29999995 });
+    expect(line().flexDirection).toBeUndefined();
   });
 
   it("says when the title is under the header, once", async () => {
@@ -765,10 +782,11 @@ describe("the head of a page", () => {
       </Around>,
     );
     const { onScroll } = root().findByType("ScrollView" as never).props;
-    const [head] = ofType("View").filter(({ props }) => props.onLayout && props.style[0]?.gap);
-    await act(async () => head?.props.onLayout({ nativeEvent: { layout: { y: 16, height: 40 } } }));
-    for (const y of [0, 50, 60, 70, 10]) onScroll({ nativeEvent: { contentOffset: { y } } });
-    expect(onUnderHeader.mock.calls).toEqual([[true], [false]]);
+    moved.y = 16;
+    await act(async () => root().findByProps({ accessibilityRole: "header" }).props.onLayout({}));
+    // As soon as half of its first line is gone, or there would be neither of them.
+    for (const y of [0, 20, 40, 60, 10]) onScroll({ nativeEvent: { contentOffset: { y } } });
+    expect(onUnderHeader.mock.calls).toEqual([["Medications"], [null]]);
   });
 
   it("takes the title out of the header if the page begins anew, or loses its title", async () => {
@@ -776,7 +794,7 @@ describe("the head of a page", () => {
     let headerTitle = "";
     const around = {
       title: "Medications",
-      onUnderHeader: (is: boolean) => void (headerTitle = is ? "Medications" : ""),
+      onUnderHeader: (gone: string | null) => void (headerTitle = gone ?? ""),
     };
     const page = (key: string, head: "page" | "own" = "page") => (
       <Around value={around}>
@@ -793,7 +811,8 @@ describe("the head of a page", () => {
     }
     const scrollDown = () =>
       act(async () => {
-        const { onScroll } = root().findByType("ScrollView" as never).props;
+        const { onScroll, onContentSizeChange } = root().findByType("ScrollView" as never).props;
+        onContentSizeChange();
         onScroll({ nativeEvent: { contentOffset: { y: 100 } } });
       });
     await show(<Pages />);

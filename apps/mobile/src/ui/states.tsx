@@ -9,9 +9,11 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "./Button";
+import { Signed } from "./field-parts";
 import { Icon, ICONS, KindIcon, type Kind } from "./Icon";
-import { colors, corners, looks } from "./looks";
-import { useIsAlone } from "./page";
+import { colors, corners, tagColors } from "./looks";
+import { useIsAlone, usePage } from "./page";
+import { useLargeText } from "./phone";
 import { Tag, type TagLook } from "./Tag";
 
 import type { Loaded } from "../lib/use-load";
@@ -21,32 +23,59 @@ const SOON = 300;
 
 /**
  * Nothing at first, and then still, gray shapes as high as what comes: a list, or a `number` with
- * its chart. They don't move.
+ * its chart, `cells` two beside each other, or `lines` with a button below. `bare`: without the shape of a title above, where that
+ * is there already. They don't move.
  */
-export function Loading({ as = "list" }: { as?: "list" | "number" }) {
+export function Loading({
+  as = "list",
+  bare = false,
+}: {
+  as?: "list" | "number" | "cells" | "lines";
+  bare?: boolean;
+}) {
   const [isSlow, setSlow] = useState(false);
+  const isLarge = useLargeText();
   // As while the app starts, when no page is there yet.
   const { top } = useSafeAreaInsets();
   const room = useIsAlone() && { padding: space.s4, paddingTop: top + space.s4 };
   useEffect(() => {
     const wait = setTimeout(() => {
       setSlow(true);
-      AccessibilityInfo.announceForAccessibility(t("en", "phone.ui.loading"));
+      // The lines are one part of a page of which the others say it.
+      if (as !== "lines") AccessibilityInfo.announceForAccessibility(t("en", "phone.ui.loading"));
     }, SOON);
     return () => clearTimeout(wait);
-  }, []);
-  if (!isSlow) return <View style={[styles.wait, room]} />;
+  }, [as]);
+  // As high as what comes, or the page would jump under their thumb.
+  const high = as === "lines" ? styles.asLines : as === "cells" && styles.asCells;
+  if (!isSlow) return <View style={[styles.wait, high, room]} />;
   return (
     <View
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={t("en", "phone.ui.loading")}
       accessibilityState={{ busy: true }}
-      style={[styles.wait, room]}
+      style={[styles.wait, high, room]}
     >
-      <View style={[styles.shape, as === "number" ? styles.numberShape : styles.headShape]} />
+      {bare ? null : (
+        <View style={[styles.shape, as === "number" ? styles.numberShape : styles.headShape]} />
+      )}
       {as === "number" ? (
         <View style={[styles.shape, styles.chartShape]} />
+      ) : as === "cells" && !isLarge ? (
+        [0, 1, 2].map((line) => (
+          <View key={line} style={styles.cells}>
+            <View style={[styles.shape, styles.cellShape]} />
+            <View style={[styles.shape, styles.cellShape]} />
+          </View>
+        ))
+      ) : as === "lines" ? (
+        <>
+          {[0, 1, 2, 3].map((line) => (
+            <View key={line} style={[styles.shape, styles.lineShape]} />
+          ))}
+          <View style={[styles.shape, styles.buttonShape]} />
+        </>
       ) : (
         [0, 1, 2].map((row) => <View key={row} style={[styles.shape, styles.rowShape]} />)
       )}
@@ -69,8 +98,39 @@ export function LoadFailed({ message, onRetry }: { message: string; onRetry: () 
 }
 
 /**
+ * What is there stays, but the last time that we asked, nobody knew. So it may be old, and this says
+ * why, on one quiet line above it. `failed` is there if they asked for it themselves.
+ */
+export function MaybeOld({
+  failed = null,
+  onRetry,
+}: {
+  failed?: string | null;
+  onRetry: () => void;
+}) {
+  const old = t("en", "phone.ui.maybeOld");
+  return (
+    <View style={styles.old}>
+      <View
+        accessible
+        {...(failed && { accessibilityRole: "alert", accessibilityLiveRegion: "polite" })}
+        style={styles.oldWords}
+      >
+        <Signed
+          variant="bodySmall"
+          lines={ICONS.noConnection}
+          text={failed ? `${failed} ${old}` : old}
+        />
+      </View>
+      <Button look="quiet" label={t("en", "page.tryAgain")} onPress={onRetry} />
+    </View>
+  );
+}
+
+/**
  * When there is nothing, and we know that. `children` is what they can do, such as a button. With
- * a `kind` it is for a whole page. Inside of a part it is only the sentence.
+ * a `kind` it is for a whole page. Inside of a part it is only the sentence. If the head of the page
+ * shows the same icon already, it isn't there twice.
  */
 export function Empty({
   text,
@@ -81,9 +141,10 @@ export function Empty({
   kind?: Kind | undefined;
   children?: ReactNode;
 }) {
+  const { kind: kindOfPage } = usePage();
   return (
     <View style={styles.empty}>
-      {kind ? <KindIcon kind={kind} size={64} /> : null}
+      {kind && kind !== kindOfPage ? <KindIcon kind={kind} size={64} /> : null}
       <Text emphasis={kind ? "primary" : "secondary"}>{text}</Text>
       {children}
     </View>
@@ -103,16 +164,14 @@ export function WhenLoaded<T>({
   loading?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
-  if (data === null && !failed) return <>{loading}</>;
+  const again = () => void reload();
+  if (data === null) {
+    return failed ? <LoadFailed message={failed} onRetry={again} /> : <>{loading}</>;
+  }
   return (
     <>
-      {failed ? <LoadFailed message={failed} onRetry={() => void reload()} /> : null}
-      {data !== null && (failed || isOld) ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "phone.ui.maybeOld")}
-        </Text>
-      ) : null}
-      {data === null ? null : children(data)}
+      {failed || isOld ? <MaybeOld failed={failed} onRetry={again} /> : null}
+      {children(data)}
     </>
   );
 }
@@ -126,12 +185,28 @@ export function Note({ children }: { children: ReactNode }) {
   );
 }
 
-/** What went wrong with a whole form, near its button. Nothing if there is no text. */
-export function Problem({ text }: { text: string | null }) {
+/**
+ * What went wrong with a whole form, near its button. Nothing if there is no text. Only a mistake or
+ * a clear no is red. `isUnsure`: nobody knows whether it worked. `isOffline`: no answer came.
+ */
+export function Problem({
+  text,
+  isUnsure = false,
+  isOffline = false,
+}: {
+  text: string | null;
+  isUnsure?: boolean;
+  isOffline?: boolean;
+}) {
   if (!text) return null;
+  const isWrong = !isUnsure && !isOffline;
   return (
-    <View accessibilityRole="alert">
-      <Text style={looks.problem}>{text}</Text>
+    <View accessible accessibilityRole="alert">
+      <Signed
+        lines={isOffline ? ICONS.noConnection : ICONS.wrong}
+        color={isWrong ? colors.alarm : colors.text}
+        text={text}
+      />
     </View>
   );
 }
@@ -150,14 +225,20 @@ export function Saved({ text, children }: { text: string; children?: ReactNode }
 }
 
 /**
- * What became of something, which is read aloud once. Never the only place for something that they
- * must know.
+ * That something was done, which is read aloud once: "Saved." It looks the same everywhere, and stands
+ * where they pressed. Never the only place for something that they must know, and never for what went
+ * wrong: that is a `Problem`.
  */
 export function Said({ text }: { text: string | null }) {
   useEffect(() => {
     if (text) AccessibilityInfo.announceForAccessibility(text);
   }, [text]);
-  return text ? <Text strong>{text}</Text> : null;
+  if (!text) return null;
+  return (
+    <View accessible style={styles.said}>
+      <Signed strong lines={ICONS.tick} color={tagColors.done.text} text={text} />
+    </View>
+  );
 }
 
 /**
@@ -198,6 +279,22 @@ const styles = StyleSheet.create({
   rowShape: { height: 64, borderRadius: corners.card },
   numberShape: { height: 42, width: "35%" },
   chartShape: { height: 200, borderRadius: corners.card },
+  asLines: { minHeight: 264, gap: 0 },
+  asCells: { minHeight: 312 },
+  // With the room around it, as high as one time of the day.
+  lineShape: { height: 24, marginVertical: space.s3 },
+  buttonShape: { height: 48, width: 220, marginTop: space.s3, borderRadius: corners.pill },
+  cells: { flexDirection: "row", gap: space.s3 },
+  cellShape: { flex: 1, height: 96, borderRadius: corners.card },
+  old: { gap: space.s1 },
+  oldWords: { flexShrink: 1 },
+  said: {
+    alignSelf: "flex-start",
+    paddingVertical: space.s2,
+    paddingHorizontal: space.s3,
+    borderRadius: corners.answer,
+    backgroundColor: tagColors.done.ground,
+  },
   failed: { gap: space.s3 },
   block: { padding: space.s4, borderRadius: corners.card, backgroundColor: colors.soft },
   note: { gap: space.s3 },

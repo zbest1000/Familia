@@ -192,11 +192,11 @@ describe("insurance", () => {
     await press("Save");
     expect(words()).toContain("Choose the kind of plan.");
     // Also beside the button, with the field, and the page goes there.
-    expect(words()).toContain("Kind of plan: Choose the kind of plan.");
+    expect(words().split("Choose the kind of plan.")).toHaveLength(3);
     expect(moved.scrolledTo).toEqual([276]);
     await press("Kind of plan: Medical");
     await press("Save");
-    expect(words()).toContain("Insurer: Write the name of the insurer.");
+    expect(words()).toContain("Write the name of the insurer.");
     expect(moved.focused).toEqual(["Insurer"]);
     expect(on("addInsurancePlan")).not.toHaveBeenCalled();
     await type("Insurer", "Made Up Mutual");
@@ -227,7 +227,7 @@ describe("insurance", () => {
     await press("What you pay, 1 filled in");
     expect(() => field("Copays")).toThrow();
     await press("Save");
-    expect(words()).toMatch(/Copays: /);
+    expect(words()).toMatch(/"Copays" is too long/);
     await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
     expect(moved.focused).toEqual(["Copays"]);
     expect(on("updateInsurancePlan")).not.toHaveBeenCalled();

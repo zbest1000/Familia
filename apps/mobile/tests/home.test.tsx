@@ -35,6 +35,7 @@ const { api } = vi.hoisted(() => ({
     pregnancyOnHome: vi.fn(),
     getCycleSettings: vi.fn(),
     getCycle: vi.fn(),
+    listCheckIns: vi.fn(),
   },
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
@@ -84,6 +85,7 @@ beforeEach(() => {
   for (const list of LISTS) list.mockResolvedValue([]);
   api.listMedications.mockResolvedValue([record()]);
   api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
+  api.listCheckIns.mockResolvedValue([]);
   api.pregnancyOnHome.mockResolvedValue(null);
   api.getCycleSettings.mockResolvedValue({ on: false, showOnHome: false });
   setDay([dose("08:00", { state: "taken" }), dose("08:00", { state: "skipped" }), dose("11:00")]);
@@ -241,7 +243,7 @@ it("says of the period calendar in a few words that there is no estimate", async
   api.getCycle.mockResolvedValue({ on: true, days: [] });
   await show(<HomeScreen />);
   // What it needs for one stands in the calendar.
-  expect(button("Your period calendar, No estimate yet.")).toBeTruthy();
+  expect(button("Period calendar, No estimate yet.")).toBeTruthy();
   expect(words()).not.toContain("full cycles");
 });
 
@@ -259,7 +261,7 @@ it("each part fails for itself, and says nothing of the calendar or a pregnancy"
   expect(words()).toContain("Hello, Ada");
   expect(button("Start a check-in")).toBeTruthy();
   expect(words()).toContain("We couldn't load today's medications.");
-  expect(words()).toContain("We couldn't load your data.");
+  expect(words()).toContain("We couldn't load your health records.");
   expect(words()).not.toMatch(/period|week|pregnan|Nothing yet|\d marked/i);
 });
 

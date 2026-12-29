@@ -3,10 +3,11 @@
 import { t } from "@familia/copy";
 import { addDays, partsOfDate, todayHere, type Measurement } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import { Alert, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notice } from "../src/lib/notice";
 import { AddMeasurementScreen } from "../src/screens/measurements/AddMeasurementScreen";
 import { ChangeMeasurementScreen } from "../src/screens/measurements/ChangeMeasurementScreen";
 import {
@@ -274,9 +275,8 @@ describe("the numbers beside the chart", () => {
   type Box = { height: number; lineHeight: number; fontSize: number; gap: number };
   const styleOf = (node: ReactTestInstance | undefined) =>
     StyleSheet.flatten(node?.props.style) as unknown as Box;
-  const partsOf = (node: ReactTestInstance | undefined) =>
-    node?.findAll(({ type, parent }) => String(type) === "View" && hostAbove(parent) === node) ??
-    [];
+  const partsOf = (node: ReactTestInstance | undefined, kind = "View") =>
+    node?.findAll(({ type, parent }) => String(type) === kind && hostAbove(parent) === node) ?? [];
   const hostAbove = (node: ReactTestInstance | null): ReactTestInstance | null =>
     !node || typeof node.type === "string" ? node : hostAbove(node.parent);
   const textIn = (node: ReactTestInstance | undefined) =>
@@ -297,28 +297,27 @@ describe("the numbers beside the chart", () => {
     const lines = (drawing?.findAll(({ type }) => String(type) === "Path") ?? []).flatMap(
       ({ props }) => /^M0 ([\d.]+)H/.exec(String(props.d))?.[1] ?? [],
     );
-    const boxes = partsOf(column);
+    const boxes = partsOf(column, "Text");
     expect(lines).toHaveLength(3);
     expect(boxes).toHaveLength(3);
     const { height } = styleOf(column);
     expect(height).toBe(styleOf(drawing).height);
 
-    // Each number is in the middle of its box, and the boxes are spread from the top to the bottom.
+    // Each number stands in its own line of text, and they are spread from the top to the bottom.
     expect(styleOf(column)).toMatchObject({ justifyContent: "space-between" });
-    const centers = boxes.map((box, i) => {
-      const { height: high } = styleOf(box);
-      expect(styleOf(box)).toMatchObject({ justifyContent: "center", overflow: "visible" });
-      return high / 2 + (i * (height - high)) / 2;
-    });
+    const high = styleOf(boxes[0]).lineHeight * fontScale;
+    const centers = boxes.map((_, i) => high / 2 + (i * (height - high)) / 2);
     const ofLines = lines.map(Number).sort((a, b) => a - b);
     centers.forEach((center, i) => expect(center).toBeCloseTo(ofLines.at(i) ?? NaN, 0));
+    // None is cut by a box around it.
+    boxes.forEach((box) => expect(styleOf(box).height).toBeUndefined());
 
     // Letters are at most as high as their size, and in the middle of a line. The phone makes both
     // larger with the text.
     const halfOf = (text: Box) => (text.fontSize * fontScale) / 2;
     const roomIn = (text: Box) => ((text.lineHeight - text.fontSize) * fontScale) / 2;
     const [first = NaN, second = NaN, last = NaN] = centers;
-    const half = halfOf(textIn(boxes[0]));
+    const half = halfOf(styleOf(boxes[0]));
     expect(2 * half).toBeLessThan(Math.min(second - first, last - second));
     const { gap } = styleOf(chart);
     expect(first - half).toBeGreaterThan(-gap - roomIn(textIn(names)));
@@ -500,7 +499,7 @@ describe("changing one", () => {
   });
 
   it("says so if it could not be removed and they left the screen meanwhile", async () => {
-    const said = vi.spyOn(Alert, "alert");
+    const said = vi.spyOn(notice, "show");
     async function leaveAndFail(err: unknown) {
       let fail = (_: unknown) => {};
       api.deleteMeasurement.mockReturnValue(new Promise((_, reject) => (fail = reject)));

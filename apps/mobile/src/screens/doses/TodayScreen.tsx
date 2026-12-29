@@ -137,7 +137,7 @@ function Day({
         <View style={styles.mine}>
           <Fold
             title={t("en", "doses.mine")}
-            summary={String(current.length)}
+            state={String(current.length)}
             // One without dose times is not in the day above, and they may wonder where it is.
             mustOpen={current.some(({ schedule }) => !schedule)}
           >

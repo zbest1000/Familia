@@ -2,9 +2,10 @@ import { t } from "@familia/copy";
 import { isUnauthorized } from "@familia/sdk";
 import { randomUUID } from "expo-crypto";
 import { useRef, useState } from "react";
-import { AccessibilityInfo, Alert } from "react-native";
+import { AccessibilityInfo } from "react-native";
 
 import { useDrafts } from "../../lib/drafts";
+import { notice } from "../../lib/notice";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useHere } from "../daily/use-here";
 
@@ -48,7 +49,7 @@ export function useSend(name: string, reload: () => Promise<void>) {
     if (isHere()) return say(why(t("en", "doses.failed"), t("en", "doses.unsure")), true);
     // Someone else may look at the phone by now, so it says nothing about health.
     if (isUnauthorized(err)) return;
-    Alert.alert(why(t("en", "doses.left.failed"), t("en", "doses.left.unsure")));
+    notice.show(why(t("en", "doses.left.failed"), t("en", "doses.left.unsure")));
   }
 
   /**

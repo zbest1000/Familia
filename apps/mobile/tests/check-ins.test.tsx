@@ -3,10 +3,11 @@
 import { daysBefore, todayHere } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { useState } from "react";
-import { AccessibilityInfo, Alert, BackHandler, StyleSheet } from "react-native";
+import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notice } from "../src/lib/notice";
 import { CheckInScreen } from "../src/screens/check-ins/CheckInScreen";
 import { CorrectCheckInScreen } from "../src/screens/check-ins/CorrectCheckInScreen";
 import { loadPeriod } from "../src/screens/check-ins/load";
@@ -180,15 +181,18 @@ describe("the check-in", () => {
     expect(styleOf(cell).minHeight).toBeGreaterThanOrEqual(48);
   });
 
-  it("lets the numbers and an answer wrap when the text is large", async () => {
+  it("gives every number the same room when the text is large, and the answer a line of its own", async () => {
     await show(<CheckIn />);
     await setPhone({ width: 360, fontScale: 2 });
     await press("Pain: 3");
-    expect(linesOf("Pain")).toHaveLength(1);
-    expect(styleOf(button("Pain: 3").parent as never).flexWrap).toBe("wrap");
-    expect(styleOf(button("Clear your answer about Pain").parent?.parent as never).flexWrap).toBe(
-      "wrap",
-    );
+    expect(linesOf("Pain")).toEqual([
+      ["0", "1", "2", "3"],
+      ["4", "5", "6", "7"],
+      ["8", "9", "10"],
+    ]);
+    const all = words();
+    expect(all.indexOf("3 of 10")).toBeGreaterThan(all.indexOf("Worst pain imaginable"));
+    expect(all).toContain("0: No pain\n10: Worst pain imaginable\n");
   });
 
   it("has answers that are easy to press, and says which one is chosen", async () => {
@@ -650,7 +654,7 @@ describe("one check-in", () => {
 
 describe("deleting one, when they left the screen meanwhile", () => {
   async function leaveAndFail(err: unknown) {
-    const said = vi.spyOn(Alert, "alert").mockClear();
+    const said = vi.spyOn(notice, "show").mockClear();
     let fail = (_: unknown) => {};
     api.deleteCheckIn.mockReturnValue(new Promise((_, reject) => (fail = reject)));
     await show(<OneCheckInScreen {...one} />);

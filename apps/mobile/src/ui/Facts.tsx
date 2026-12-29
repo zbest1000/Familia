@@ -3,11 +3,12 @@
 import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
 import { Children, isValidElement, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Heading } from "./Heading";
-import { colors, MIN_TARGET } from "./looks";
+import { colors, MIN_TARGET, MOST_WIDE } from "./looks";
 import { useLargeText } from "./phone";
+import { TitleLine } from "./TitleLine";
 
 /**
  * The one thing that a page is about: a number with its unit, or a name. A page has one. If the
@@ -74,8 +75,10 @@ export function Facts({ children }: { children: ReactNode }) {
   );
 }
 
-/** A longer one goes below its name. */
+/** A longer one goes below its name, and so does one that has no room beside it. */
 const LONG = 24;
+/** How wide a letter is on average. */
+const LETTER = 8.6;
 
 /** One name and its value, in `Facts`. */
 export function Fact({
@@ -92,8 +95,13 @@ export function Fact({
   copies?: boolean;
 }) {
   const isLarge = useLargeText();
+  const { width, fontScale } = useWindowDimensions();
   if (!value) return null;
-  const isBelow = isLarge || value.length > LONG;
+  const room = Math.min(width, MOST_WIDE) - 2 * space.s4 - space.s4;
+  const isBelow =
+    isLarge ||
+    value.length > LONG ||
+    (name.length + value.length) * LETTER * Math.max(1, fontScale) > room;
   return (
     <View accessible={!copies} style={styles.fact}>
       <View style={isBelow ? styles.stacked : styles.beside}>
@@ -135,12 +143,7 @@ export function Part({
 }) {
   return (
     <View style={styles.part}>
-      <View style={styles.partHead}>
-        <View style={styles.partTitle}>
-          <Heading>{title}</Heading>
-        </View>
-        {action}
-      </View>
+      <TitleLine title={<Heading>{title}</Heading>} action={action} />
       {children}
     </View>
   );
@@ -157,12 +160,4 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1 },
   value: { flexShrink: 1, textAlign: "right" },
   part: { gap: space.s3 },
-  partHead: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: space.s3,
-    rowGap: space.s2,
-  },
-  partTitle: { flexGrow: 1, flexShrink: 1, flexBasis: "50%" },
 });

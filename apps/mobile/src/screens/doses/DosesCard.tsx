@@ -1,7 +1,7 @@
 import { t } from "@familia/copy";
 import { needsRefillSoon } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { dayOf, useNow } from "../../lib/dates";
@@ -18,7 +18,19 @@ import { useMyHealth } from "../../lib/my-health";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
-import { Button, Buttons, colors, Icon, ICONS, LoadFailed, Part, Tag, Text } from "../../ui";
+import {
+  Button,
+  Buttons,
+  colors,
+  Icon,
+  ICONS,
+  LoadFailed,
+  Loading,
+  MaybeOld,
+  Part,
+  Tag,
+  Text,
+} from "../../ui";
 import { MIN_TARGET } from "../../ui/looks";
 import { clockInWords } from "../daily/words";
 
@@ -40,14 +52,30 @@ const VISITS = recordRoutes("visits");
 export function DosesCard() {
   const go = useGo();
   const now = useNow();
-  const { lists } = useMyHealth();
+  const { lists, reloadFailed, alsoReload } = useMyHealth();
   const { day, failed, isOld, reload } = useDosesOf(dayOf(now));
+  const isLost = failed || isOld;
+  const mine = useCallback(() => void reload(), [reload]);
+  useEffect(() => (isLost ? alsoReload(mine) : undefined), [isLost, alsoReload, mine]);
+  const again = () => {
+    mine();
+    reloadFailed(mine);
+  };
   const visits = useMemo(() => visitsToday(lists.data?.visits ?? [], now), [lists.data, now]);
 
   const doses = day ? dueDoses(day.doses) : [];
   const hasMedications = day?.medications.some(({ isCurrent }) => isCurrent) ?? false;
   const isRefillSoon = day?.medications.some(needsRefillSoon) ?? false;
   const isAboutDoses = doses.length > 0 || hasMedications || isRefillSoon;
+  // Nothing is said yet of someone who has no medications: then this part won't come.
+  const mayCome = !lists.data || lists.data.medications.length > 0;
+  if (!day && !failed && mayCome) {
+    return (
+      <Part title={t("en", "phone.home.today")}>
+        <Loading as="lines" bare />
+      </Part>
+    );
+  }
   if (!failed && !isAboutDoses && visits.length === 0) return null;
 
   const clock = clockFor(now, day?.now);
@@ -64,15 +92,11 @@ export function DosesCard() {
         ) : undefined
       }
     >
-      {failed ? (
-        <LoadFailed message={t("en", "phone.home.dosesFailed")} onRetry={() => void reload()} />
+      {failed ? <LoadFailed message={t("en", "phone.home.dosesFailed")} onRetry={again} /> : null}
+      {isOld ? <MaybeOld onRetry={again} /> : null}
+      {lines.length > 0 ? (
+        <Day {...{ lines, clock }} onPress={isAboutDoses ? () => go.to("Doses") : undefined} />
       ) : null}
-      {isOld ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "phone.ui.maybeOld")}
-        </Text>
-      ) : null}
-      {lines.length > 0 ? <Day lines={lines} clock={clock} /> : null}
       {day && doses.length === 0 && hasMedications ? (
         <Text emphasis="secondary">{t("en", "phone.home.noTimes")}</Text>
       ) : null}
@@ -80,22 +104,28 @@ export function DosesCard() {
         <Left count={doses.length - countMarked(doses)} />
       ) : null}
       {isRefillSoon ? <Tag look="soon" text={t("en", "doses.home.refill")} /> : null}
-      <Buttons>
-        {isAboutDoses ? (
-          <Button look="second" label={t("en", "doses.home.open")} onPress={() => go.to("Doses")} />
-        ) : null}
-        {visit ? (
-          <Button
-            look="quiet"
-            label={t("en", "home.nextVisit.open")}
-            onPress={() =>
-              visits.length === 1
-                ? go.to(VISITS.one, { kind: "visits", id: visit.id })
-                : go.to(VISITS.list, { kind: "visits" })
-            }
-          />
-        ) : null}
-      </Buttons>
+      {isAboutDoses || visit ? (
+        <Buttons>
+          {isAboutDoses ? (
+            <Button
+              look="second"
+              label={t("en", "doses.home.open")}
+              onPress={() => go.to("Doses")}
+            />
+          ) : null}
+          {visit ? (
+            <Button
+              look="quiet"
+              label={t("en", "home.nextVisit.open")}
+              onPress={() =>
+                visits.length === 1
+                  ? go.to(VISITS.one, { kind: "visits", id: visit.id })
+                  : go.to(VISITS.list, { kind: "visits" })
+              }
+            />
+          ) : null}
+        </Buttons>
+      ) : null}
     </Part>
   );
 }
@@ -135,8 +165,19 @@ function useDosesOf(today: string) {
   };
 }
 
-/** From morning to night. The sun is where they are. */
-function Day({ lines, clock }: { lines: DayLine[]; clock: string }) {
+/**
+ * From morning to night. The sun is where they are. All of it can be pressed. A screen reader reads
+ * each line, and has the button below for that.
+ */
+function Day({
+  lines,
+  clock,
+  onPress,
+}: {
+  lines: DayLine[];
+  clock: string;
+  onPress?: (() => void) | undefined;
+}) {
   const [showsAll, setShowsAll] = useState(false);
   const [before, after] = splitAtNow(lines, clock);
   const isOver = before.filter(({ at }) => at !== null);
@@ -149,22 +190,41 @@ function Day({ lines, clock }: { lines: DayLine[]; clock: string }) {
       {folds ? (
         <Earlier lines={isOver} isOpen={showsAll} onPress={() => setShowsAll(!showsAll)} />
       ) : null}
-      {shown.map((line, at) => (
-        <Line key={at} line={line} isFirst={!folds && at === 0} />
-      ))}
-      <NowLine
-        clock={clock}
-        rail={(sun) => (
-          <Rail isFirst={isFirst} isLast={after.length === 0}>
-            {sun}
-          </Rail>
-        )}
-        style={styles.line}
-      />
-      {after.map((line, at) => (
-        <Line key={at} line={line} isLast={at === after.length - 1} />
-      ))}
+      <Opens onPress={onPress}>
+        {shown.map((line, at) => (
+          <Line key={at} line={line} isFirst={!folds && at === 0} />
+        ))}
+        <NowLine
+          clock={clock}
+          rail={(sun) => (
+            <Rail isFirst={isFirst} isLast={after.length === 0}>
+              {sun}
+            </Rail>
+          )}
+          style={styles.line}
+        />
+        {after.map((line, at) => (
+          <Line key={at} line={line} isLast={at === after.length - 1} />
+        ))}
+      </Opens>
     </View>
+  );
+}
+
+function Opens({ onPress, children }: { onPress: (() => void) | undefined; children: ReactNode }) {
+  if (!onPress) return children;
+  return (
+    <Pressable
+      accessible={false}
+      importantForAccessibility="no"
+      accessibilityRole="button"
+      accessibilityLabel={t("en", "doses.home.open")}
+      onPress={onPress}
+      android_ripple={{ color: colors.hairline }}
+      style={({ pressed }) => [styles.opens, pressed && Platform.OS === "ios" && styles.pressed]}
+    >
+      {children}
+    </Pressable>
   );
 }
 
@@ -284,6 +344,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     columnGap: space.s3,
   },
+  opens: { minHeight: MIN_TARGET },
   rail: { width: 16, alignSelf: "stretch", alignItems: "center", justifyContent: "center" },
   joins: {
     position: "absolute",

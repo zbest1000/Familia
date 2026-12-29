@@ -48,6 +48,18 @@ it("the next visit is the first one that is still coming", () => {
   expect(nextVisit([over])).toBeNull();
 });
 
+it("the next visit is the first of its day by the clock, and one without a time comes last", () => {
+  const day = visit("planned", "2026-06-16T00:00:00Z");
+  const late = visit("planned", "2026-06-16T09:30:00+02:00", "time");
+  const early = visit("planned", "2026-06-16T08:00:00+02:00", "time");
+  expect(nextVisit([day, late, early])?.record).toBe(early);
+  expect(nextVisit([early, late, day])?.record).toBe(early);
+  expect(nextVisit([day, late])?.record).toBe(late);
+  // Eleven by a clock in the east is before nine by one in the west.
+  const east = visit("planned", "2026-06-16T11:00:00+09:00", "time");
+  expect(nextVisit([early, east])?.record).toBe(east);
+});
+
 it("a date keeps what is known of it, and no more", () => {
   const march = { value: "2019-03", precision: "month" } as const;
   expect(partsOfDate(march)).toEqual({ ...NO_DATE, year: "2019", month: "3" });

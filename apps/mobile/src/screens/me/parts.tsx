@@ -3,11 +3,24 @@
 import { t, type CopyKey } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { FONTS } from "@familia/ui-mobile";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { findCountries, countryName } from "../../lib/me/countries";
-import { AskSheet, Button, Card, colors, Fact, Fold, Heading, Text, TextField } from "../../ui";
+import {
+  AskSheet,
+  Button,
+  Card,
+  colors,
+  Fact,
+  Fold,
+  Heading,
+  Row,
+  Rows,
+  Text,
+  TextField,
+  usePage,
+} from "../../ui";
 
 import type { CountryCode } from "@familia/domain";
 
@@ -162,6 +175,8 @@ export function Folded({
   );
 }
 
+/** The name of the field, for the page. */
+const FIND = "findCountry";
 /** How many are shown for what was typed. */
 const MOST_FOUND = 8;
 
@@ -182,6 +197,12 @@ export function CountryField({
   const [isOpen, setIsOpen] = useState(value === null);
   const [text, setText] = useState("");
   const found = findCountries(text);
+  const { focusField } = usePage();
+  // They asked for another one, so the next thing they do is type.
+  const isAsked = isOpen && value !== null;
+  useEffect(() => {
+    if (isAsked) focusField(FIND);
+  }, [isAsked, focusField]);
   if (!isOpen && value) {
     return (
       <View style={styles.line}>
@@ -204,33 +225,41 @@ export function CountryField({
   }
   return (
     <View style={styles.gap}>
-      <Text strong>{label}</Text>
       <TextField
-        label={t("en", "phone.country.find")}
+        label={label}
         hint={t("en", "phone.country.find.hint")}
         value={text}
         onChange={setText}
+        name={FIND}
         autoCorrect={false}
         disabled={disabled}
       />
       {text.trim() && found.length === 0 ? <Text>{t("en", "phone.country.none")}</Text> : null}
-      <View style={styles.buttons}>
-        {found.slice(0, MOST_FOUND).map(({ code, name }) => (
-          <Button
-            key={code}
-            look="second"
-            label={name}
-            disabled={disabled}
-            onPress={() => {
-              onChange(code);
-              setText("");
-              setIsOpen(false);
-            }}
-          />
-        ))}
-      </View>
+      {found.length > 0 ? (
+        <Rows>
+          {found.slice(0, MOST_FOUND).map(({ code, name }) => (
+            <Row
+              key={code}
+              title={name}
+              onPress={() => {
+                if (disabled) return;
+                onChange(code);
+                setText("");
+                setIsOpen(false);
+              }}
+            />
+          ))}
+        </Rows>
+      ) : null}
       {value ? (
-        <Button look="quiet" label={t("en", "action.cancel")} onPress={() => setIsOpen(false)} />
+        <Button
+          look="quiet"
+          label={t("en", "phone.ui.keep", { name: countryName(value) })}
+          onPress={() => {
+            setText("");
+            setIsOpen(false);
+          }}
+        />
       ) : null}
     </View>
   );

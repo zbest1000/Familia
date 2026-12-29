@@ -1,14 +1,16 @@
 import { t } from "@familia/copy";
-import { Alert, BackHandler, Linking, StyleSheet } from "react-native";
+import { BackHandler, Linking, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notice } from "../src/lib/notice";
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
 
 import {
+  moved,
   button,
   close,
   comeBack,
@@ -109,7 +111,9 @@ describe("the home screen", () => {
       return [all("StatusBar")[0]?.props.style, strip?.props.style[1].backgroundColor];
     };
     expect(look(0)).toEqual(["dark", undefined]);
-    expect(look(150)).toEqual(["light", undefined]);
+    // The far hills are pale by day. Only the one in front is dark.
+    expect(look(150)).toEqual(["dark", undefined]);
+    expect(look(180)).toEqual(["light", undefined]);
     expect(look(200)).toEqual(["light", "#17474f"]);
     expect(look(413)).toEqual(["dark", "#FFFFFF"]);
     expect(look(0)).toEqual(["dark", undefined]);
@@ -155,14 +159,14 @@ describe("the home screen", () => {
   it("doesn't look empty when something can't be loaded, and can try again", async () => {
     api.listAllergies.mockRejectedValue(new Error("offline"));
     await show(<HomeScreen />);
-    expect(words()).toContain("We couldn't load your data.");
+    expect(words()).toContain("We couldn't load your health records.");
     expect(words()).not.toMatch(/Nothing yet|None/);
     // Still offline.
     await press("Try again");
-    expect(words()).toContain("We couldn't load your data.");
+    expect(words()).toContain("We couldn't load your health records.");
     api.listAllergies.mockResolvedValue([record("active")]);
     await press("Try again");
-    expect(words()).not.toContain("We couldn't load your data.");
+    expect(words()).not.toContain("We couldn't load your health records.");
     expect(words()).toContain("Allergies\n1 now");
   });
 
@@ -174,13 +178,13 @@ describe("the home screen", () => {
     api.listMedications.mockRejectedValue(new Error("offline"));
     await comeBack();
     expect(words()).toContain("Medications\n1 now");
-    expect(words()).not.toContain("We couldn't load your data.");
+    expect(words()).not.toContain("We couldn't load your health records.");
   });
 });
 
 describe("Me", () => {
   it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
-    const said = vi.spyOn(Alert, "alert");
+    const said = vi.spyOn(notice, "show");
     await show(<MeScreen />);
     let done = (_: boolean) => {};
     signOut.mockReturnValue(new Promise<boolean>((resolve) => (done = resolve)));
@@ -191,7 +195,10 @@ describe("Me", () => {
     expect(said).not.toHaveBeenCalled();
     signOut.mockResolvedValue(false);
     await press("Sign out");
-    expect(said).toHaveBeenCalledWith("Sign out", expect.stringMatching(/"Signed-in devices"/));
+    expect(said).toHaveBeenCalledWith(
+      "You're signed out on this phone",
+      expect.stringMatching(/may still be in your list of devices/),
+    );
   });
 });
 
@@ -342,12 +349,12 @@ describe("the header", () => {
       const pages = root().findAll((node) => String(node.type) === "ScrollView");
       pages.at(-1)?.props.onScroll({ nativeEvent: { contentOffset: { y } } });
     });
-  const titleAt = (bottom: number) =>
+  /** The page has drawn its title there. */
+  const titleAt = (y: number) =>
     act(async () => {
-      const heads = root().findAll(
-        (node) => String(node.type) === "View" && node.props.onLayout && node.props.style[0]?.gap,
-      );
-      heads.at(-1)?.props.onLayout({ nativeEvent: { layout: { y: 0, height: bottom } } });
+      moved.y = y;
+      const pages = root().findAll((node) => String(node.type) === "ScrollView");
+      pages.at(-1)?.props.onContentSizeChange();
     });
 
   it("has no title until the one of the page is gone, and then the one of the route", async () => {

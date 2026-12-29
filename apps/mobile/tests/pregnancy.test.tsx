@@ -518,7 +518,7 @@ describe("the check-in", () => {
     expect(api.savePregnancyCheckIn).toHaveBeenCalledTimes(sent);
     // Beside the button, with the name of the field.
     const [card] = words().split("How do you feel?");
-    expect(card).toMatch(/Anything else: .*5000/);
+    expect(card).toMatch(/"Anything else" is too long.*5000/);
     expect(moved.focused.at(-1)).toBe("Anything else (optional)");
   });
 
@@ -764,9 +764,7 @@ describe("on Home", () => {
     expect(isOn("Show on Home")).toBe(true);
     await back();
     await press("Home");
-    expect(words()).toContain(
-      "Week by week\n12 weeks and 3 days\nEstimated due date: July 9, 2027",
-    );
+    expect(words()).toContain("Week by week\nWeek 12\nEstimated due date: July 9, 2027");
     await press("Week by week");
     await press("Show on Home");
     // The API does not answer any more. The old card must not be there meanwhile.

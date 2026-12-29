@@ -117,6 +117,9 @@ function textOf(node: Node | Node[] | null | undefined): string {
 /** All that can be read now, one text on each line. Not what is under another screen. */
 export const words = (): string =>
   textOf(shown?.toJSON() as Node)
+    // What nobody sees: where a line may end, and where it may not.
+    .replace(/[\u200b\u2060]/g, "")
+    .replace(/\u00a0/g, " ")
     .replace(/\n+/g, "\n")
     .replace(/^\n/, "");
 
@@ -130,13 +133,16 @@ const reachable = (): ReactTestInstance =>
     .findAll((node) => String(node.type) === "Modal" && node.props.visible !== false)
     .at(-1) ?? root();
 
+/** Without the spaces that only keep two words in one line. */
+const plain = (label: unknown) => String(label).replace(/\u00a0/g, " ");
+
 /** What can be pressed, by its accessibility label or by the text in it. */
 export function button(label: string): ReactTestInstance {
   const [found] = reachable().findAll(
     (node) =>
       String(node.type) === "Pressable" &&
       !isUnder(node) &&
-      (node.props.accessibilityLabel === label ||
+      (plain(node.props.accessibilityLabel) === label ||
         node.findAll((inner) => inner.props.children === label).length > 0),
   );
   if (!found) throw new Error(`no button "${label}" in:\n${words()}`);

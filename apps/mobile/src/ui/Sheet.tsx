@@ -1,7 +1,7 @@
 import { t } from "@familia/copy";
 import { motion, space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   Animated,
   KeyboardAvoidingView,
@@ -14,6 +14,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { notice } from "../lib/notice";
 
 import { Button, InButtons } from "./Button";
 import { colors, corners, looks, MIN_TARGET, MOST_WIDE, MOST_WIDE_BUTTON } from "./looks";
@@ -30,7 +32,11 @@ type Props = {
   busy?: boolean;
   /** Never move on emergency pages. */
   still?: boolean;
-  children: ReactNode;
+  /** Only for `Notices`, which wait for every other sheet. */
+  isNotice?: boolean;
+  /** Its buttons. They stay in sight, whatever is above them and however large the text is. */
+  foot?: ReactNode;
+  children?: ReactNode;
 };
 
 /** Something small over the page, from its lower edge. */
@@ -38,11 +44,20 @@ export function Sheet({ isOpen, ...rest }: Props) {
   return isOpen ? <Open {...rest} /> : null;
 }
 
-function Open({ title, onClose, busy = false, still = false, children }: Omit<Props, "isOpen">) {
+function Open({
+  title,
+  onClose,
+  busy = false,
+  still = false,
+  isNotice = false,
+  foot,
+  children,
+}: Omit<Props, "isOpen">) {
   const { height } = useWindowDimensions();
   const { bottom, left, right } = useSafeAreaInsets();
   const move = useMove(true, motion.sensitive.duration, { arrives: !still });
   const heading = useRef<RNText>(null);
+  useEffect(() => (isNotice ? undefined : notice.sheetOpens()), [isNotice]);
   const close = () => {
     if (!busy) onClose();
   };
@@ -89,7 +104,11 @@ function Open({ title, onClose, busy = false, still = false, children }: Omit<Pr
           <ScrollView
             keyboardShouldPersistTaps="handled"
             alwaysBounceVertical={false}
-            contentContainerStyle={[styles.inside, { paddingBottom: bottom + space.s5 }]}
+            style={styles.scrolls}
+            contentContainerStyle={[
+              styles.inside,
+              { paddingBottom: foot ? space.s3 : bottom + space.s5 },
+            ]}
           >
             <Text ref={heading} variant="h2" accessibilityRole="header">
               {title}
@@ -97,6 +116,11 @@ function Open({ title, onClose, busy = false, still = false, children }: Omit<Pr
             {/* What asks may be one of `Buttons`, but these stand below each other. */}
             <InButtons value={false}>{children}</InButtons>
           </ScrollView>
+          {foot ? (
+            <InButtons value={false}>
+              <View style={[styles.foot, { paddingBottom: bottom + space.s5 }]}>{foot}</View>
+            </InButtons>
+          ) : null}
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -131,21 +155,30 @@ export function AskSheet({
   look?: "danger" | "main";
   busy?: boolean;
   problem?: string | null;
-  /** Only when nobody knows whether it worked. */
+  /** Only when nobody knows whether it worked. Then it is the first thing to do. */
   again?: { label: string; onPress: () => void } | undefined;
   still?: boolean;
   onYes: () => void;
   onNo: () => void;
 }) {
-  return (
-    <Sheet {...{ isOpen, title, busy, still }} onClose={onNo}>
-      {text ? <Text>{text}</Text> : null}
-      <Problem text={problem} />
-      <View style={styles.buttons}>
+  const others = { look: "second", disabled: busy, style: styles.wide } as const;
+  const foot = (
+    <>
+      {again ? (
+        <>
+          <Button label={again.label} busy={busy} onPress={again.onPress} />
+          <Button {...others} label={yes} onPress={onYes} />
+        </>
+      ) : (
         <Button look={look} label={yes} busy={busy} onPress={onYes} />
-        {again ? <Button look="second" disabled={busy} {...again} style={styles.wide} /> : null}
-        <Button look="second" label={no} disabled={busy} onPress={onNo} style={styles.wide} />
-      </View>
+      )}
+      <Button {...others} label={no} onPress={onNo} />
+    </>
+  );
+  return (
+    <Sheet {...{ isOpen, title, busy, still, foot }} onClose={onNo}>
+      {text ? <Text>{text}</Text> : null}
+      <Problem text={problem} isUnsure={again !== undefined} />
     </Sheet>
   );
 }
@@ -163,6 +196,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: corners.sheet,
   },
   inside: { gap: space.s3, paddingTop: space.s6, paddingHorizontal: space.s5 },
-  buttons: { gap: space.s3, paddingTop: space.s2 },
+  scrolls: { flexShrink: 1 },
+  foot: { gap: space.s3, paddingTop: space.s2, paddingHorizontal: space.s5 },
   wide: { alignSelf: "stretch", minHeight: 52, maxWidth: MOST_WIDE_BUTTON },
 });

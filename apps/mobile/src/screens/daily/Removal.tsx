@@ -1,8 +1,9 @@
 import { t, type CopyKey } from "@familia/copy";
 import { isNotFound, isUnauthorized, mayHaveWorked } from "@familia/sdk";
 import { useState } from "react";
-import { AccessibilityInfo, Alert } from "react-native";
+import { AccessibilityInfo } from "react-native";
 
+import { notice } from "../../lib/notice";
 import { whyFailed } from "../../lib/why-failed";
 import { AskSheet, Button } from "../../ui";
 
@@ -50,7 +51,7 @@ export function Removal({
     if (!isHere()) {
       // Someone else may look at the phone by now, if they are signed out.
       if (isUnauthorized(err)) return;
-      return Alert.alert(t("en", unsure ? words.leftUnsure : words.leftFailed));
+      return notice.show(t("en", unsure ? words.leftUnsure : words.leftFailed));
     }
     setProblem(text);
     setUnsure(unsure);

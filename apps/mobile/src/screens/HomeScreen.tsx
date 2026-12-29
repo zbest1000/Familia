@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
+import { api } from "../lib/api";
 import { dayInWords, todayInWords, useNow, dayOf } from "../lib/dates";
 import { visitAfterToday } from "../lib/home-day";
 import {
@@ -26,6 +27,7 @@ import {
   countInWords,
   isNew,
   KnowsMyHealth,
+  useFreshHealth,
   useMyHealth,
   type Lists,
 } from "../lib/my-health";
@@ -42,6 +44,7 @@ import {
   ICONS,
   Loading,
   LoadFailed,
+  MaybeOld,
   Part,
   RoundButton,
   Rows,
@@ -52,8 +55,12 @@ import {
   type SkyPart,
   Text,
   timeAt,
+  useLoad,
+  useSkyHeight,
 } from "../ui";
 import { looks } from "../ui/looks";
+
+import { timeInWords } from "./daily/words";
 
 import type { HealthProfile } from "@familia/domain";
 
@@ -81,7 +88,8 @@ export const HomeScreen = () => (
 
 function Home() {
   const me = useMe();
-  const { lists, profile } = useMyHealth();
+  const { lists, profile, reloadFailed } = useMyHealth();
+  useFreshHealth();
   const isEmpty = lists.data !== null && isNew(lists.data, profile);
   const failed = lists.data ? null : lists.failed;
   return (
@@ -89,7 +97,7 @@ function Home() {
       {TODAY.map(({ key, HomeCard }) => (
         <HomeCard key={key} />
       ))}
-      {lists.data ? <NextVisit lists={lists.data} /> : null}
+      {lists.data ? <NextVisit lists={lists.data} isOld={lists.isOld} /> : null}
       {/* Also one that shows nothing and brings in numbers from the health app of the phone. */}
       {OTHERS.map(({ key, HomeCard }) => (
         <HomeCard key={key} />
@@ -102,11 +110,14 @@ function Home() {
       {isEmpty ? null : (
         <Part title={t("en", "home.myHealth")}>
           {failed ? (
-            <LoadFailed message={failed} onRetry={() => void lists.reload()} />
+            <LoadFailed message={failed} onRetry={() => reloadFailed()} />
           ) : lists.data ? (
-            <Counts lists={lists.data} profile={profile} isOld={lists.isOld} />
+            <>
+              {lists.isOld ? <MaybeOld onRetry={() => reloadFailed()} /> : null}
+              <Counts lists={lists.data} profile={profile} />
+            </>
           ) : (
-            <Loading />
+            <Loading as="cells" bare />
           )}
         </Part>
       )}
@@ -131,6 +142,7 @@ function Page({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const now = useNow();
   const time = timeAt(now.getHours());
+  const picture = useSkyHeight();
   const skyHeight = useRef(0);
   const [behindClock, setBehindClock] = useState<SkyPart>("picture");
   const { signs, ground } = clockOver(time, behindClock);
@@ -140,7 +152,9 @@ function Page({ children }: { children: ReactNode }) {
       head="none"
       parts
       clockGround={ground}
-      onScroll={(scrolled) => setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top))}
+      onScroll={(scrolled) =>
+        setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top, picture))
+      }
       top={
         <Sky
           time={time}
@@ -162,13 +176,7 @@ function Page({ children }: { children: ReactNode }) {
               {t("en", "home.hello", { name: shownName(me.firstName) })}
             </Heading>
           </View>
-          <Text style={looks.light}>{t("en", "home.checkIn")}</Text>
-          <Button
-            look="light"
-            label={t("en", "home.startCheckIn")}
-            onPress={() => go.open(entryAt("add", "checkIns"))}
-            style={styles.checkIn}
-          />
+          <CheckIn today={dayOf(now)} />
         </Sky>
       }
     >
@@ -178,8 +186,37 @@ function Page({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The question of the day, until they have answered it. After that it says when, and opens what they
+ * said: a question that comes again after each answer seems not to have heard it. Another check-in
+ * can still be started from Add. If nobody knows whether there is one, it asks.
+ */
+function CheckIn({ today }: { today: string }) {
+  const go = useGo();
+  const locale = useLocale();
+  const { data } = useLoad(async () => (await api.listCheckIns(1))[0] ?? null);
+  const at = data && dayOf(new Date(data.scoredAt)) === today ? data : null;
+  return (
+    <>
+      <Text style={looks.light}>
+        {at
+          ? t("en", "phone.home.checkIn.done", { time: timeInWords(locale, at.scoredAt) })
+          : t("en", "home.checkIn")}
+      </Text>
+      <Button
+        look="light"
+        label={t("en", at ? "phone.home.checkIn.open" : "home.startCheckIn")}
+        onPress={() =>
+          at ? go.to("OneCheckIn", { id: at.id }) : go.open(entryAt("add", "checkIns"))
+        }
+        style={styles.button}
+      />
+    </>
+  );
+}
+
 /** When it is, and never with whom. Of a sensitive one only that there is one. */
-function NextVisit({ lists }: { lists: Lists }) {
+function NextVisit({ lists, isOld }: { lists: Lists; isOld: boolean }) {
   const go = useGo();
   const locale = useLocale();
   const now = useNow();
@@ -195,10 +232,16 @@ function NextVisit({ lists }: { lists: Lists }) {
           ? t("en", "home.nextVisit.sensitive")
           : nearInWords(locale, start, dayOf(now))}
       </Text>
+      {isOld ? (
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "phone.ui.maybeOld")}
+        </Text>
+      ) : null}
       <Button
         look="second"
         compact
         label={open}
+        style={styles.button}
         onPress={() => go.to(VISITS.one, { kind: "visits", id: record.id })}
       />
     </Card>
@@ -214,36 +257,21 @@ function nearInWords(locale: string, start: VisitTime, today: string): string {
   return whole.replace(knownInWords(locale, known), dayInWords(locale, known, today));
 }
 
-function Counts({
-  lists,
-  profile,
-  isOld,
-}: {
-  lists: Lists;
-  profile: HealthProfile | null;
-  isOld: boolean;
-}) {
+function Counts({ lists, profile }: { lists: Lists; profile: HealthProfile | null }) {
   const go = useGo();
   return (
-    <>
-      {isOld ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "phone.ui.maybeOld")}
-        </Text>
-      ) : null}
-      <Cells>
-        {KINDS.map(({ kind, entry }) => (
-          <Cell
-            key={kind}
-            kind={kind}
-            title={t("en", entry.title)}
-            // eslint-disable-next-line security/detect-object-injection -- one of six names
-            note={countInWords(kind, lists[kind], profile)}
-            onPress={() => go.open(entry)}
-          />
-        ))}
-      </Cells>
-    </>
+    <Cells>
+      {KINDS.map(({ kind, entry }) => (
+        <Cell
+          key={kind}
+          kind={kind}
+          title={t("en", entry.title)}
+          // eslint-disable-next-line security/detect-object-injection -- one of six names
+          note={countInWords(kind, lists[kind], profile)}
+          onPress={() => go.open(entry)}
+        />
+      ))}
+    </Cells>
   );
 }
 
@@ -316,7 +344,7 @@ function useAnswered(): number | null {
 }
 
 const styles = StyleSheet.create({
-  // Further from the question than the question from the greeting.
-  checkIn: { marginTop: space.s2 },
+  // Further from what is above it than that is from its title.
+  button: { marginTop: space.s2 },
   card: { gap: space.s2 },
 });

@@ -348,22 +348,40 @@ describe("the month", () => {
     expect(numberOf("Sunday, December 20, 2026, today")).not.toBe(colors.textSoft);
   });
 
-  it.each([1, 1.29, 2])("has the same room for the way back in each month (%s)", async (scale) => {
-    Object.assign(window, { width: 360, fontScale: scale });
+  it.each([0.85, 1, 1.25])(
+    "has the same room for the way back in each month (%s)",
+    async (scale) => {
+      Object.assign(window, { width: 360, fontScale: scale });
+      await open();
+      const room = () =>
+        root()
+          .findByType(MonthHead)
+          .findAll((node) => typeof node.type === "string")
+          .map((node) => flat(node.props.style))
+          // The arrows have a height, and no least one.
+          .find(({ minHeight }) => minHeight !== undefined)?.minHeight;
+      const here = room();
+      // The words of the button, the room above and below them, and the line under them.
+      expect(here).toBeGreaterThanOrEqual(Math.max(48, 24 * scale + 17));
+      await press("Month before");
+      expect(button("Go to today")).toBeTruthy();
+      expect(room()).toBe(here);
+    },
+  );
+
+  it("has the way back below the days with large text, where it moves none of them", async () => {
+    Object.assign(window, { width: 360, fontScale: 1.29999995 });
     await open();
-    const room = () =>
+    const head = () =>
       root()
         .findByType(MonthHead)
-        .findAll((node) => typeof node.type === "string")
-        .map((node) => flat(node.props.style))
-        // The arrows have a height, and no least one.
-        .find(({ minHeight }) => minHeight !== undefined)?.minHeight;
-    const here = room();
-    // The words of the button, the room above and below them, and the line under them.
-    expect(here).toBeGreaterThanOrEqual(Math.max(48, 24 * scale + 17));
+        .findAllByType("Pressable" as never);
+    expect(head()).toHaveLength(2);
     await press("Month before");
-    expect(button("Go to today")).toBeTruthy();
-    expect(room()).toBe(here);
+    expect(head()).toHaveLength(2);
+    expect(words().indexOf("Go to today")).toBeGreaterThan(words().indexOf("30"));
+    await press("Go to today");
+    expect(() => button("Go to today")).toThrow();
   });
 
   it("is always six weeks high, so that nothing moves from month to month", async () => {
@@ -783,11 +801,11 @@ describe("on Home", () => {
     THREE_PERIODS.forEach(put);
     there.showOnHome = true;
     await show(<MainNavigator />, { country: "US", testersOnly: true });
-    expect(words()).toContain("Your next period may be from January 9, 2027 to January 13, 2027.");
+    expect(words()).toContain("Your next period may start around January 9.");
     expect(words()).toContain("Don't use them as birth control.");
     expect(words()).not.toContain("pregnant");
     // The whole sentence can be read, and is what a screen reader says of the row.
-    const [row] = labels().filter((label) => label.startsWith("Your period calendar, "));
+    const [row] = labels().filter((label) => label.startsWith("Period calendar, "));
     expect(row).toContain("birth control");
     await press(String(row));
     await press("Settings");

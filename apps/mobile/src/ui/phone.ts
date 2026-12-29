@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 
-import { LARGE_TEXT } from "./looks";
+import { LARGE_TEXT, LARGEST_SIGN } from "./looks";
 
 /** One answer of the phone, asked once for the whole app. */
 function answer(event: "reduceMotionChanged" | "screenReaderChanged", ask: () => Promise<boolean>) {
@@ -45,9 +45,18 @@ export const useScreenReader = answer("screenReaderChanged", () =>
   AccessibilityInfo.isScreenReaderEnabled(),
 );
 
+/** Android says 1.29999995 for 130 %. */
+const A_HAIR = 0.01;
+
 /** Whether the text of the phone is so large that things go below each other. */
 export const useLargeText = (from: number = LARGE_TEXT): boolean =>
-  useWindowDimensions().fontScale >= from;
+  useWindowDimensions().fontScale >= from - A_HAIR;
+
+/** How much larger a sign gets that stands beside words, so that both still belong together. */
+export function useSignScale(): number {
+  const { fontScale } = useWindowDimensions();
+  return Math.min(LARGEST_SIGN, Math.max(1, fontScale));
+}
 
 /** Whether the keyboard of the phone is there. */
 export function useKeyboard(): boolean {

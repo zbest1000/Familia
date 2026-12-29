@@ -55,7 +55,7 @@ function Days({
                 <Fold
                   key={day}
                   title={inWords(day)}
-                  summary={markedInWords(doses)}
+                  state={markedInWords(doses)}
                   startsOpen={at === 0}
                 >
                   <DoseList {...{ doses, medications, reload }} isInFold />

@@ -1,12 +1,13 @@
 import { space } from "@familia/tokens";
 import { FONTS, Text } from "@familia/ui-mobile";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
   Pressable,
   StyleSheet,
   View,
+  type TextLayoutLine,
   type ViewStyle,
 } from "react-native";
 
@@ -30,7 +31,10 @@ type Props = {
   icon?: string;
   /** It works on it. Then it can't be pressed. */
   busy?: boolean;
-  /** What it says meanwhile. Without it the words stay. */
+  /**
+   * What it says meanwhile, if it is as wide as the page. One that is as wide as its words keeps
+   * them, and only a screen reader hears this: it would get wider under their thumb.
+   */
   busyLabel?: string;
   /** If there is a reason, write it above the button. */
   disabled?: boolean;
@@ -69,7 +73,9 @@ export function Button({
   const isBeside = useContext(InButtons);
   const isOff = busy || disabled;
   const color = colorOf(look, isOff);
+  const isWide = WIDE.includes(look) && !compact && !isBeside;
   const lines = look === "call" ? ICONS.phone : icon;
+  const words = keepTogether(busy && busyLabel && isWide ? busyLabel : label);
   return (
     <Pressable
       accessibilityRole={role}
@@ -88,30 +94,70 @@ export function Button({
         pressed && pressedOf(look),
         isOff && offOf(look),
         style,
+        // The spinner takes its room from both sides, so the button stays as wide as it was.
+        busy && !lines && !isWide && look !== "quiet" && styles.busy,
       ]}
     >
-      {/* It takes no room, so that the words stay where they are. */}
       {busy ? (
-        <View style={styles.beside}>
-          <ActivityIndicator size="small" color={color} style={styles.spinner} />
-        </View>
+        <ActivityIndicator size="small" color={color} style={styles.spinner} />
+      ) : lines ? (
+        <Icon grows lines={lines} color={color} size={look === "call" ? 28 : 20} />
       ) : null}
-      {lines && !busy ? (
-        <Icon lines={lines} color={color} size={look === "call" ? 28 : 20} />
-      ) : null}
-      <Text
-        variant={look === "call" ? "h2" : "body"}
-        style={StyleSheet.flatten([
-          styles.words,
-          { color },
-          look === "quiet" && { ...styles.link, borderBottomColor: color },
-        ])}
-      >
-        {busy && busyLabel ? busyLabel : label}
-      </Text>
+      {look === "quiet" ? (
+        <Underlined color={color}>{words}</Underlined>
+      ) : (
+        <Text
+          variant={look === "call" ? "h2" : "body"}
+          style={StyleSheet.flatten([styles.words, (lines || busy) && styles.behind, { color }])}
+        >
+          {words}
+        </Text>
+      )}
     </Pressable>
   );
 }
+
+/**
+ * Words with a thin line below each line of them. The one that the typeface brings is as thick as a
+ * bar, and an edge below all of them would look like a rule across the page.
+ */
+function Underlined({ color, children }: { color: string; children: string }) {
+  const [lines, setLines] = useState<Pick<TextLayoutLine, "x" | "y" | "width" | "height">[]>([]);
+  const isOne = lines.length < 2;
+  return (
+    <View style={styles.underlined}>
+      <Text
+        onTextLayout={({ nativeEvent }) => setLines(nativeEvent.lines)}
+        style={{
+          ...styles.link,
+          color,
+          // Always as high, so that nothing moves once the lines are known.
+          borderBottomColor: isOne ? color : "transparent",
+        }}
+      >
+        {children}
+      </Text>
+      {isOne
+        ? null
+        : lines.map(({ x, y, width, height }, at) => (
+            <View
+              key={at}
+              style={[
+                styles.under,
+                { left: x, top: y + height - 1, width, backgroundColor: color },
+              ]}
+            />
+          ))}
+    </View>
+  );
+}
+
+/** The end of a phone number never stands half in one line and half in the next. */
+const keepTogether = (words: string): string =>
+  words.replace(/(\+?\d[\d ()-]{5,}) (\d+)(?!\d)/g, "$1\u00a0$2");
+
+/** As wide as the page, unless they are `compact`. */
+const WIDE: readonly ButtonLook[] = ["main", "danger", "call"];
 
 function colorOf(look: ButtonLook, isOff: boolean): string {
   if (isOff) return colors.offText;
@@ -208,6 +254,8 @@ export function RoundButton({
   );
 }
 
+const SPINNER = 20;
+
 const styles = StyleSheet.create({
   button: {
     minHeight: MIN_TARGET,
@@ -245,13 +293,16 @@ const styles = StyleSheet.create({
   },
   second: { backgroundColor: colors.page, borderWidth: 1.5, borderColor: colors.edge },
   light: { backgroundColor: colors.page },
-  quiet: { paddingHorizontal: 0, borderRadius: 0 },
+  quiet: { paddingHorizontal: 0, borderRadius: 0, justifyContent: "flex-start" },
   compact: { minHeight: MIN_TARGET, alignSelf: "flex-start" },
   words: { flexShrink: 1, fontFamily: FONTS.medium, textAlign: "center" },
-  // The line that the typeface itself brings is as thick as a bar.
+  // Close to its sign, also in two lines.
+  behind: { textAlign: "left" },
+  underlined: { flexShrink: 1 },
   link: { fontFamily: FONTS.regular, borderBottomWidth: 1 },
-  beside: { width: 0, height: 20, marginRight: -space.s2 },
-  spinner: { position: "absolute", right: 4, width: 20, height: 20 },
+  under: { position: "absolute", height: 1 },
+  busy: { paddingHorizontal: space.s6 - (SPINNER + space.s2) / 2 },
+  spinner: { width: SPINNER, height: SPINNER },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
   add: { paddingLeft: space.s3, paddingRight: space.s4, gap: space.s1 },
   round: {

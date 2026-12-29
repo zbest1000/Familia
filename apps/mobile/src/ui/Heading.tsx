@@ -22,7 +22,7 @@ export function Heading({
   style?: TextStyle;
 }) {
   const ref = useRef<RNText>(null);
-  const { setTitle } = usePage();
+  const { setTitle, onTitle } = usePage();
   // When the page changes below it, a screen reader goes on from here.
   useEffect(() => (level === 1 ? setTitle(ref) : undefined), [level, setTitle]);
   return (
@@ -30,6 +30,7 @@ export function Heading({
       ref={ref}
       variant={isGreeting ? "display" : level === 1 ? "h1" : level === 2 ? "h2" : "h3"}
       accessibilityRole="header"
+      {...(level === 1 && { onLayout: onTitle })}
       {...(style && { style })}
     >
       {children}

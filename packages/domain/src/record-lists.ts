@@ -53,6 +53,16 @@ export function partOf(
   }
 }
 
+/** One of which the time is known comes before one of the same day that says only the day. */
+function byStart(a: VisitTime, b: VisitTime): number {
+  const [one, other] = [knownOf(a), knownOf(b)];
+  if (one !== other) return one.localeCompare(other);
+  if (a.precision !== "time" || b.precision !== "time") {
+    return Number(b.precision === "time") - Number(a.precision === "time");
+  }
+  return Date.parse(a.time) - Date.parse(b.time);
+}
+
 /** The first of the visits that are coming, or on now, with the time that is known of it. */
 export function nextVisit<T extends { status: string }>(visits: T[]) {
   const coming = visits.flatMap((record) => {
@@ -60,5 +70,5 @@ export function nextVisit<T extends { status: string }>(visits: T[]) {
     return start && partOf("visits", record) === "current" ? [{ record, start }] : [];
   });
   // One that says only the year or the month can be before or after the others.
-  return coming.sort((a, b) => knownOf(a.start).localeCompare(knownOf(b.start)))[0] ?? null;
+  return coming.sort((a, b) => byStart(a.start, b.start))[0] ?? null;
 }

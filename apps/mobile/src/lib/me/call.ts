@@ -1,5 +1,7 @@
 import { t } from "@familia/copy";
-import { Alert, Linking } from "react-native";
+import { Linking } from "react-native";
+
+import { notice } from "../notice";
 
 /**
  * Opens the phone's own page for a call, with the number in it. The person presses the green
@@ -10,6 +12,6 @@ export async function callNumber(number: string): Promise<void> {
     await Linking.openURL(`tel:${number}`);
   } catch {
     // A tablet, for example. They can still read the number and use another phone.
-    Alert.alert(t("en", "phone.call.failed"), t("en", "phone.call.number", { number }));
+    notice.show(t("en", "phone.call.failed"), t("en", "phone.call.number", { number }));
   }
 }

@@ -2,9 +2,10 @@
 
 import { t } from "@familia/copy";
 import Constants from "expo-constants";
-import { Alert, Linking } from "react-native";
+import { Linking } from "react-native";
 
 import { reachable } from "./address";
+import { notice } from "./notice";
 
 import type { RecordKind } from "@familia/domain";
 
@@ -48,6 +49,6 @@ async function open(address: string, otherwise: string): Promise<void> {
   try {
     await Linking.openURL(address);
   } catch {
-    Alert.alert(t("en", "phone.notOpened"), otherwise);
+    notice.show(t("en", "phone.notOpened"), otherwise);
   }
 }

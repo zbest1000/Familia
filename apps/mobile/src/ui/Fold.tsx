@@ -13,12 +13,12 @@ import { InRows } from "./Row";
 const ARROW = "M6 9l6 6 6-6";
 
 /**
- * A title that shows and hides what is below it. It says at the right what is in it. Give it
- * `mustOpen` as long as something in it needs them: a draft, a problem or a clash.
+ * A title that shows and hides what is below it. Give it `mustOpen` as long as something in it needs them: a draft, a problem or a clash.
  */
 export function Fold({
   title,
   summary,
+  state,
   kind,
   accessibilityLabel,
   isOpen: isOpenOutside,
@@ -29,8 +29,13 @@ export function Fold({
   children,
 }: {
   title: string;
-  /** What is in it, in a few words. Never what a sensitive record says. */
+  /**
+   * What is in it, in a few words. Never what a sensitive record says. Only while it is closed: once
+   * it is open, all of that can be read below.
+   */
   summary?: string | undefined;
+  /** In its place, for what is not said below, such as "Around now" or how many. It always stays. */
+  state?: string | undefined;
   kind?: Kind;
   accessibilityLabel?: string;
   /** To open and close it from outside, together with `onOpen`. */
@@ -67,11 +72,14 @@ export function Fold({
     [addFold],
   );
 
+  const says = state ?? (isOpen ? undefined : summary);
   return (
     <View style={isInRows ? undefined : styles.frame}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? [title, summary].filter(Boolean).join(", ")}
+        accessibilityLabel={
+          accessibilityLabel ?? [title, state ?? summary].filter(Boolean).join(", ")
+        }
         accessibilityState={{ expanded: isOpen }}
         onPress={() => open(!isOpen)}
         android_ripple={{ color: colors.hairline }}
@@ -86,9 +94,9 @@ export function Fold({
           <Text strong style={styles.title}>
             {title}
           </Text>
-          {summary ? (
+          {says ? (
             <Text variant="bodySmall" emphasis="secondary" style={styles.summary}>
-              {summary}
+              {says}
             </Text>
           ) : null}
         </View>
@@ -134,7 +142,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     columnGap: space.s3,
   },
-  title: { flexGrow: 1, flexShrink: 1 },
-  summary: { flexShrink: 1 },
+  // Neither is squeezed: a long summary goes below.
+  title: { flexGrow: 1, maxWidth: "100%" },
+  summary: { maxWidth: "100%" },
   inside: { gap: space.s4, paddingHorizontal: space.s4, paddingBottom: space.s4 },
 });

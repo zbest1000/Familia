@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { colors, corners } from "./looks";
+import { useSignScale } from "./phone";
 
 import type { RecordKind } from "@familia/domain";
 
@@ -53,12 +54,17 @@ export const ICONS = {
 export function Icon({
   lines,
   color = colors.text,
-  size = 24,
+  size: at100 = 24,
+  grows = false,
 }: {
   lines: string;
   color?: string;
   size?: number;
+  /** With the text of the phone, for a sign that belongs to the words beside it. */
+  grows?: boolean;
 }) {
+  const scale = useSignScale();
+  const size = grows ? at100 * scale : at100;
   return (
     <Svg
       width={size}
@@ -104,6 +110,7 @@ export type Kind =
   | "doctor"
   | "connect"
   | "packet"
+  | "support"
   /** Something sensitive that is covered. It says nothing but that. */
   | "covered"
   /** Something was done, on the page after a form. */
@@ -161,6 +168,10 @@ const LOOKS: Record<Kind, { soft: string; deep: string; icon: string }> = {
   weeks: {
     ...kindColor.period,
     icon: "M8 2v3M16 2v3M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-14a2 2 0 0 1 2-2zM3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01",
+  },
+  support: {
+    ...PLAIN,
+    icon: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M22 7l-8.991 5.727a2 2 0 0 1-2.009 0L2 7",
   },
   timeline: {
     ...PLAIN,

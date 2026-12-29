@@ -1,14 +1,9 @@
 import { t } from "@familia/copy";
-import {
-  knownInWords,
-  summarizeCycles,
-  todayHere,
-  type CycleDay,
-  type CycleSummary,
-} from "@familia/domain";
+import { summarizeCycles, todayHere, type CycleDay, type CycleSummary } from "@familia/domain";
 import { useIsFocused } from "@react-navigation/native";
 
 import { api } from "../../lib/api";
+import { nearDayInWords } from "../../lib/dates";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import { Row, Rows, useLoad } from "../../ui";
@@ -36,12 +31,9 @@ function estimateInWords(locale: string, estimate: CycleSummary["estimate"]): st
   // What it needs for one stands in the calendar. Here that would be longer than the day itself.
   if (!estimate) return t("en", "phone.home.noEstimate");
   if (estimate.isOver) return t("en", "cycle.estimates.over");
-  const [start, end] = [estimate.period.start, estimate.period.end].map((day) =>
-    knownInWords(locale, day),
-  ) as [string, string];
-  return start === end
-    ? t("en", "cycle.estimates.periodOneDay", { start })
-    : t("en", "cycle.estimates.period", { start, end });
+  // The same sentence as in the calendar. How long it may last stands there.
+  const date = nearDayInWords(locale, estimate.period.start, todayHere());
+  return `${t("en", "phone.body.next", { date })}.`;
 }
 
 function Shown() {
@@ -54,7 +46,7 @@ function Shown() {
     <Rows>
       <Row
         kind="period"
-        title={t("en", "cycle.home.title")}
+        title={t("en", "cycle.title")}
         note={[
           estimateInWords(locale, estimate),
           // Never without this next to an estimate.

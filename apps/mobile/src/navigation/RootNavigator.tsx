@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
 import { KeepsCardCopy } from "../lib/me/follow-card";
+import { notice } from "../lib/notice";
 import { KeepReminders, useForgetReminders, useZoneOfPhone } from "../lib/reminders/KeepReminders";
 import { SignedInAs } from "../lib/signed-in";
 import { keepNoCopies } from "../records/picked";
 import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
 import { LoadingOrCard } from "../screens/me/KeptCard";
-import { Loading } from "../ui";
+import { Loading, Notices } from "../ui";
 
 import { AuthStack } from "./AuthStack";
 import { MainNavigator } from "./MainNavigator";
@@ -52,10 +53,18 @@ export function RootNavigator() {
       setSignedIn(Boolean(accessToken));
       setHydrated(true);
     })();
-    const unsub = onAuthChange((token) => setSignedIn(Boolean(token)));
+    const unsub = onAuthChange((token) => {
+      notice.clear();
+      setSignedIn(Boolean(token));
+    });
     return () => unsub();
   }, []);
 
   if (!hydrated) return <Loading />;
-  return signedIn ? <SignedIn /> : <AuthStack />;
+  return (
+    <>
+      {signedIn ? <SignedIn /> : <AuthStack />}
+      <Notices />
+    </>
+  );
 }

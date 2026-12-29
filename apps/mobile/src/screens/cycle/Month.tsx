@@ -13,6 +13,7 @@ import {
   Row,
   Rows,
   Text,
+  ToToday,
   useLargeText,
   Week,
   Weekdays,
@@ -77,6 +78,9 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
   const start = weekStartIn(country);
   const weeks = weeksOfMonth(month, start).map((week) => week.map((day) => day && shownAs(day)));
   const shown = weeks.flat().filter((day): day is Shown => !!day);
+  const back = isHere
+    ? null
+    : { label: t("en", "phone.body.goToday"), onPress: () => goTo(thisMonth) };
   return (
     <View style={styles.month}>
       <MonthHead
@@ -86,9 +90,7 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
           onPress: () => goTo(shiftMonth(month, -1)),
         }}
         after={{ label: t("en", "cycle.month.after"), onPress: () => goTo(shiftMonth(month, 1)) }}
-        today={
-          isHere ? null : { label: t("en", "phone.body.goToday"), onPress: () => goTo(thisMonth) }
-        }
+        today={back}
         note={t("en", "phone.cycle.tapDay")}
       />
       {fitsWeek(width, fontScale) ? (
@@ -101,6 +103,7 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
               ))}
             </Weeks>
           </View>
+          <ToToday today={back} />
           <Legend days={shown} isHere={isHere} />
           {isHere && isLarge ? (
             <Text variant="bodySmall" emphasis="secondary" style={styles.hint}>

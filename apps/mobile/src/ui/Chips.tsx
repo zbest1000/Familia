@@ -1,12 +1,12 @@
 import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Question, type Asked } from "./field-parts";
 import { Icon, ICONS } from "./Icon";
 import { colors, corners, MIN_TARGET } from "./looks";
-
-import type { ReactNode } from "react";
+import { useReduceMotion, useSignScale } from "./phone";
 
 export type Choice<V> = { value: V; label: string };
 
@@ -114,6 +114,7 @@ function Chip<V>({
   disabled?: boolean | undefined;
   onPress: () => void;
 }) {
+  const tick = TICK * useSignScale();
   return (
     <Pressable
       accessibilityRole={role}
@@ -125,21 +126,28 @@ function Chip<V>({
         styles.chip,
         isStacked && styles.stacked,
         pressed && styles.pressed,
-        isOn && (isStacked ? styles.stackedOn : styles.on),
+        isOn && (isStacked ? styles.stackedOn : [styles.on, { paddingHorizontal: sideOf(tick) }]),
         disabled && styles.off,
       ]}
     >
       {isStacked || isOn ? (
-        <View style={styles.tick}>
+        <View style={[styles.tick, { width: tick }]}>
           {isOn ? (
             <Icon
+              grows
               lines={ICONS.tick}
               color={disabled ? colors.offText : colors.chosenEdge}
-              size={16}
+              size={TICK}
             />
           ) : (
             // Only where they stand below each other: there it has a place of its own.
-            <View style={[styles.mark, role === "checkbox" && styles.markOfMany]} />
+            <View
+              style={[
+                styles.mark,
+                { width: tick, height: tick },
+                role === "checkbox" && styles.markOfMany,
+              ]}
+            />
           )}
         </View>
       ) : null}
@@ -151,6 +159,7 @@ function Chip<V>({
 /**
  * What a list shows, in one line that moves sideways. Only for that, and not for an answer. It
  * goes to the edges of the page, so that the last one is cut off and it is clear that there is more.
+ * The chosen one is always seen as a whole, also if something else on the page chose it.
  */
 export function Filters<V extends string | number>({
   label,
@@ -164,9 +173,38 @@ export function Filters<V extends string | number>({
   value: V;
   onChange: (value: V) => void;
 }) {
+  const tick = TICK * useSignScale();
+  const { width } = useWindowDimensions();
+  const isStill = useReduceMotion();
+  const line = useRef<ScrollView>(null);
+  const places = useRef(new Map<V, { x: number; width: number }>());
+  const seen = useRef({ from: 0, width: 0 });
+  const show = useCallback(
+    (animated: boolean) => {
+      const place = places.current.get(value);
+      const { from, width: wide } = seen.current;
+      if (!place || wide === 0) return;
+      const [least, most] = [place.x + place.width + space.s4 - wide, place.x - space.s4];
+      // The nearest place where all of it is seen, with the side of the page beside it.
+      const x = Math.max(0, Math.min(most, Math.max(least, from)));
+      if (Math.abs(x - from) > 1) line.current?.scrollTo({ x, animated });
+    },
+    [value],
+  );
+  useEffect(() => show(!isStill), [show, isStill]);
   return (
     <ScrollView
+      ref={line}
       horizontal
+      onLayout={({ nativeEvent }) => {
+        seen.current.width = nativeEvent.layout.width;
+        show(false);
+      }}
+      onContentSizeChange={() => show(false)}
+      onScroll={({ nativeEvent }) => {
+        seen.current.from = nativeEvent.contentOffset.x;
+      }}
+      scrollEventThrottle={16}
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       style={styles.filters}
@@ -181,16 +219,21 @@ export function Filters<V extends string | number>({
             accessibilityLabel={`${label}: ${choice.label}`}
             accessibilityState={{ checked: isOn }}
             onPress={() => onChange(choice.value)}
+            onLayout={({ nativeEvent: { layout } }) => {
+              places.current.set(choice.value, { x: layout.x, width: layout.width });
+              if (isOn) show(false);
+            }}
             style={({ pressed }) => [
               styles.chip,
               styles.filter,
+              { maxWidth: width - 2 * space.s6 },
               pressed && styles.pressed,
-              isOn && styles.on,
+              isOn && [styles.on, { paddingHorizontal: sideOf(tick) }],
             ]}
           >
             {isOn ? (
-              <View style={styles.tick}>
-                <Icon lines={ICONS.tick} color={colors.chosenEdge} size={16} />
+              <View style={[styles.tick, { width: tick }]}>
+                <Icon grows lines={ICONS.tick} color={colors.chosenEdge} size={TICK} />
               </View>
             ) : null}
             <Text style={styles.words}>{choice.label}</Text>
@@ -206,6 +249,7 @@ export function Filters<V extends string | number>({
 const TICK = 16;
 const BESIDE_TICK = space.s1;
 const SIDE = 22;
+const sideOf = (tick: number) => Math.max(space.s1, SIDE - 1 - (tick + BESIDE_TICK) / 2);
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
@@ -225,7 +269,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.page,
   },
   on: {
-    paddingHorizontal: SIDE - 1 - (TICK + BESIDE_TICK) / 2,
     paddingVertical: space.s2 - 1,
     borderWidth: 2,
     borderColor: colors.chosenEdge,
@@ -242,11 +285,9 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.soft },
   off: { backgroundColor: colors.off, borderColor: colors.off },
-  tick: { width: TICK, marginRight: BESIDE_TICK },
+  tick: { marginRight: BESIDE_TICK },
   mark: {
-    width: TICK,
-    height: TICK,
-    borderRadius: TICK / 2,
+    borderRadius: corners.pill,
     borderWidth: 1,
     borderColor: colors.edge,
   },

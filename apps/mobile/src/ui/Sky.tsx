@@ -1,6 +1,6 @@
 import { space } from "@familia/tokens";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { AppState, StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, {
   Circle,
@@ -51,13 +51,21 @@ const isDarkSky = (time: TimeOfDay) => time === "evening" || time === "night";
 /** What of the sky is behind the clock of the phone, as the page moves up. */
 export type SkyPart = "picture" | "hills" | "words" | "gone";
 
-/** `height` is that of all of the sky, with the words, and `clock` that of the bar with the clock. */
-export function skyPartAt(scrolled: number, height: number, clock: number): SkyPart {
+/**
+ * `height` is that of all of the sky, with the words, `clock` that of the bar with the clock, and
+ * `picture` that of the sky above the words: see `useSkyHeight`.
+ */
+export function skyPartAt(
+  scrolled: number,
+  height: number,
+  clock: number,
+  picture: number,
+): SkyPart {
   // Not measured yet.
   if (height === 0) return "picture";
   if (scrolled >= height - clock) return "gone";
-  if (scrolled >= HEIGHT) return "words";
-  return scrolled >= HEIGHT - 60 ? "hills" : "picture";
+  if (scrolled >= picture) return "words";
+  return scrolled >= picture - NEAREST ? "hills" : "picture";
 }
 
 /**
@@ -71,7 +79,7 @@ export function clockOver(
   if (part === "gone") return { signs: "dark", ground: "#FFFFFF" };
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   if (part === "words") return { signs: "light", ground: SKIES[time].near };
-  // The hills in front are dark at every time of day.
+  // The hill in front is dark at every time of day. Those behind it are pale by day.
   return { signs: part === "hills" || isDarkSky(time) ? "light" : "dark" };
 }
 
@@ -117,6 +125,11 @@ const SKIES: Record<
 };
 
 const HEIGHT = 200;
+/** On a low phone there is less sky, so that the next thing to do is seen without moving the page. */
+const LOWER = 150;
+const LOW_PHONE = 830;
+/** The hill in front, at its lowest. */
+const NEAREST = 24;
 const HILLS = 120;
 const STRIP = 96;
 
@@ -130,6 +143,10 @@ const STARS: { x: `${number}%`; y: number; size: number }[] = [
   { x: "81%", y: 0.4, size: 0.75 },
   { x: "95%", y: 0.36, size: 0.5 },
 ];
+
+/** How high the sky above the words is, below the clock of the phone. */
+export const useSkyHeight = (): number =>
+  useWindowDimensions().height < LOW_PHONE ? LOWER : HEIGHT;
 
 /**
  * A quiet view that follows the day, with something to read below it, on the nearest hill. That
@@ -150,6 +167,7 @@ export function Sky({
   children: ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
+  const height = useSkyHeight();
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { near } = SKIES[time];
   return (
@@ -157,9 +175,9 @@ export function Sky({
       onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
       style={[styles.sky, { backgroundColor: near }]}
     >
-      <Picture time={time} height={HEIGHT} top={top} />
+      <Picture time={time} height={height} top={top} />
       {corner ? <View style={[styles.corner, { top: top + space.s2 }]}>{corner}</View> : null}
-      <View style={styles.words}>{children}</View>
+      <View style={[styles.words, height === LOWER && styles.lower]}>{children}</View>
     </View>
   );
 }
@@ -242,4 +260,5 @@ const styles = StyleSheet.create({
   hills: { position: "absolute", left: 0, right: 0, bottom: 0 },
   corner: { position: "absolute", right: space.s4 },
   words: { paddingHorizontal: space.s4, paddingBottom: space.s7, gap: space.s2 },
+  lower: { paddingBottom: space.s5 },
 });

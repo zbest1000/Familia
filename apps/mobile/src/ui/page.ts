@@ -14,8 +14,8 @@ export type PageAround = {
   kind?: Kind | undefined;
   /** How much a bar that floats over the page takes from its lower end. */
   roomBelow?: number;
-  /** Whether the title that `Screen` drew is no longer seen. Not for a page with its own title. */
-  onUnderHeader?: (is: boolean) => void;
+  /** What the header says, once the title of the page moves under it. Null: nothing any more. */
+  onUnderHeader?: (title: string | null) => void;
 };
 
 /** The navigator puts it around each screen. Without it a page has the title that it gives. */
@@ -44,6 +44,10 @@ type Page = {
   showField: (name: string, otherwise: string) => void;
   labelOf: (name: string) => string | undefined;
   setTitle: (title: RefObject<HostInstance | null>) => () => void;
+  /** The title has its place, or another one. */
+  onTitle: () => void;
+  /** The icon that stands above the title. */
+  kind?: Kind | undefined;
   /** A `Foot` is there, and keeps clear of the lower edge of the phone. */
   setFoot: (isThere: boolean) => void;
 };
@@ -55,6 +59,7 @@ const nowhere: Page = {
   showField: (_name, otherwise) => AccessibilityInfo.announceForAccessibility(otherwise),
   labelOf: () => undefined,
   setTitle: () => () => {},
+  onTitle: () => {},
   setFoot: () => {},
 };
 

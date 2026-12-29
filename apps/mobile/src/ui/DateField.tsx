@@ -78,6 +78,7 @@ export function DateField({
   const isFresh = useRef(false);
   const help = hint ?? (needsDay ? undefined : t("en", "date.hint"));
   const inWords = dateSoFar(locale, value);
+  const wrong = problem ? wrongParts(value, order, needsDay) : [];
 
   function onType(part: DatePart, at: number, typed: string) {
     const text = typed.replace(/\D/g, "");
@@ -93,8 +94,23 @@ export function DateField({
     if (text.length === PARTS[part].length && !value[next]) inputs.at(at + 1)?.current?.focus();
   }
 
+  const after = canBeUnknown ? (
+    <Checkbox
+      label={t("en", "date.dontKnow")}
+      accessibilityLabel={`${label}: ${t("en", "date.dontKnow")}`}
+      isOn={value.unknown}
+      disabled={disabled}
+      onChange={(unknown) => onChange({ ...NO_DATE, unknown })}
+    />
+  ) : null;
+
   return (
-    <Question {...{ label, problem, name, hidesLabel }} hint={help} input={first}>
+    <Question
+      {...{ label, problem, name, hidesLabel }}
+      hint={help}
+      input={inputs[wrong[0] ? order.indexOf(wrong[0]) : 0]}
+      after={after}
+    >
       <View style={styles.answer}>
         {quick ? <Quick {...{ label, value, onChange, disabled }} /> : null}
         <View style={styles.parts}>
@@ -110,7 +126,7 @@ export function DateField({
               onNext={() => inputs.at(at + 1)?.current?.focus()}
               isLast={at === order.length - 1}
               help={problem ?? help}
-              isWrong={!!problem}
+              isWrong={wrong.includes(part)}
               disabled={disabled}
             />
           ))}
@@ -121,18 +137,23 @@ export function DateField({
             {inWords}
           </Text>
         ) : null}
-        {canBeUnknown ? (
-          <Checkbox
-            label={t("en", "date.dontKnow")}
-            accessibilityLabel={`${label}: ${t("en", "date.dontKnow")}`}
-            isOn={value.unknown}
-            disabled={disabled}
-            onChange={(unknown) => onChange({ ...NO_DATE, unknown })}
-          />
-        ) : null}
       </View>
     </Question>
   );
+}
+
+/**
+ * Which of the three are wrong: the one that can't be right, or those that are missing. If what is
+ * wrong is the whole date, such as one that is still to come, it is all of them.
+ */
+function wrongParts(value: DateParts, order: readonly DatePart[], needsDay: boolean): DatePart[] {
+  const part = problemOfParts(value)?.part;
+  const one = order.filter((name) => name === part);
+  if (one.length > 0) return one;
+  // eslint-disable-next-line security/detect-object-injection -- one of three names
+  const missing = order.filter((name) => !value[name]);
+  if (missing.length === order.length && !needsDay) return ["year"];
+  return needsDay && missing.length > 0 ? missing : [...order];
 }
 
 /** Null for the year alone: that says already what it says. */
@@ -205,6 +226,7 @@ function Part({
         accessibilityLabel={`${question}: ${t("en", name)}`}
         accessibilityHint={help}
         editable={!disabled}
+        keyboardType="number-pad"
         inputMode="numeric"
         maxLength={length}
         value={value}

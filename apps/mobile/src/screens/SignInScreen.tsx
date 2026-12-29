@@ -24,6 +24,7 @@ import {
   Sky,
   type SkyPart,
   skyPartAt,
+  useSkyHeight,
   Text,
   TextField,
   type TimeOfDay,
@@ -425,6 +426,7 @@ const LESS_BELOW = space.s4;
 function useSky(isLow: boolean) {
   const time = useTimeOfDay();
   const { top } = useSafeAreaInsets();
+  const picture = useSkyHeight();
   const [height, setHeight] = useState(0);
   const scrolled = useRef(0);
   const [part, setPart] = useState<SkyPart>("picture");
@@ -432,10 +434,10 @@ function useSky(isLow: boolean) {
   const shown = (isLow ? LOW : HIGH) + top;
   const partNow = () => {
     const hidden = Math.max(0, height - shown);
-    return skyPartAt(scrolled.current + hidden, height, top);
+    return skyPartAt(scrolled.current + hidden, height, top, picture);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `partNow` is made of these
-  useEffect(() => setPart(partNow()), [isLow, height, top]);
+  useEffect(() => setPart(partNow()), [isLow, height, top, picture]);
 
   const { signs, ground } = clockOver(time, part);
   return {

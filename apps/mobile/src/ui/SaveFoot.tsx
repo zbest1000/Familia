@@ -5,13 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 
 import { Button, type ButtonLook } from "./Button";
+import { Signed } from "./field-parts";
 import { Heading } from "./Heading";
+import { ICONS } from "./Icon";
 import { IntoView } from "./IntoView";
-import { looks } from "./looks";
+import { colors } from "./looks";
 import { usePage } from "./page";
-import { useLargeText } from "./phone";
 import { Foot } from "./Screen";
 import { Problem } from "./states";
+import { whichField } from "./which-field";
 
 import type { Form } from "../lib/use-form";
 
@@ -35,8 +37,7 @@ export function useSave({ submit, wrong, problem }: Pick<Saving, "submit" | "wro
   }, [tried, showField]);
   const field = wrong && (wrong.label ?? labelOf(wrong.name));
   return {
-    problem:
-      wrong && field ? t("en", "phone.records.fix", { field, problem: wrong.problem }) : problem,
+    problem: wrong && field ? whichField(field, wrong.problem) : problem,
     save: async () => {
       if (!(await submit({ quietly: true }))) setTried((times) => times + 1);
     },
@@ -57,20 +58,19 @@ export function SaveFoot({
   disabled?: boolean;
 }) {
   const { save, problem: words } = useSave(form);
-  const isLarge = useLargeText();
   const { busy, savedAlready, wrong } = form;
   if (savedAlready) return null;
   return (
     <Foot>
       {words ? (
         // The field says all of it, so two lines are enough here.
-        <Text
+        <Signed
           variant="bodySmall"
-          style={looks.problem}
-          {...(wrong && !isLarge && { numberOfLines: 2 })}
-        >
-          {words}
-        </Text>
+          lines={ICONS.wrong}
+          color={colors.alarm}
+          text={words}
+          most={wrong ? 2 : undefined}
+        />
       ) : null}
       <Button
         label={label}

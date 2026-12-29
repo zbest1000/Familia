@@ -1,8 +1,9 @@
 import { t } from "@familia/copy";
 import { useEffect } from "react";
-import { Alert, AppState } from "react-native";
+import { AppState } from "react-native";
 
 import { api, getUserId } from "../api";
+import { notice } from "../notice";
 import { useMe } from "../signed-in";
 
 import { readCardCopy, removeCardCopy, replaceCardCopy, type CardCopy } from "./card-copy";
@@ -39,7 +40,7 @@ export async function followCard(
   } catch {
     const left = await copyOf(owner);
     if (before && card && !left && isTheirs()) {
-      Alert.alert(t("en", "phone.card.lost"), t("en", "phone.card.lostWhy"));
+      notice.show(t("en", "phone.card.lost"), t("en", "phone.card.lostWhy"));
     }
     return left;
   }

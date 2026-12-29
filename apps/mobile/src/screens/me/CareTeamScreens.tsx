@@ -9,13 +9,14 @@ import {
   type CareTeamMember,
 } from "@familia/domain";
 import { changedSince, isCareTeamFull, isNotFound } from "@familia/sdk";
-import { Alert, Linking } from "react-native";
+import { Linking } from "react-native";
 
 import { api } from "../../lib/api";
 import { callNumber } from "../../lib/me/call";
 import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
 import { changedIn, useCarried, useVersions } from "../../lib/me/versions";
+import { notice } from "../../lib/notice";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
@@ -147,7 +148,7 @@ function Details({ member }: { member: CareTeamMember }) {
     try {
       await Linking.openURL(address);
     } catch {
-      Alert.alert(t("en", "phone.openSite.failed"));
+      notice.show(t("en", "phone.openSite.failed"));
     }
   }
   return (

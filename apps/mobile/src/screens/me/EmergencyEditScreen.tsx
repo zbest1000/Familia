@@ -474,7 +474,7 @@ function OfKind({
   return (
     <Fold
       title={title}
-      summary={t("en", "phone.help.onCard", { count: chosen.length, all: all.length })}
+      state={t("en", "phone.help.onCard", { count: chosen.length, all: all.length })}
       startsOpen={startsOpen}
     >
       <ManyChoices

@@ -66,7 +66,7 @@ export type DayLook = {
   /** They wrote something, and not only that. */
   hasNote?: boolean;
   isToday?: boolean;
-  /** Nobody knows yet how it will be, so its number is softer. */
+  /** Nobody knows yet how it will be, so its number is softer. Not with an estimate for it. */
   isToCome?: boolean;
 };
 
@@ -110,14 +110,14 @@ export function DayCell({
 }
 
 function Day({ day, look }: { day: number; look: DayLook }) {
-  const { period, isToday = false, hasNote = false, isToCome = false } = look;
+  const { period, isToday = false, hasNote = false, isToCome = false, estimated, fertile } = look;
   const { sun } = useDaySize();
   const number = (
     <Text
       variant="value"
       style={StyleSheet.flatten([
         styles.number,
-        isToCome && styles.toCome,
+        isToCome && !estimated && !fertile && styles.toCome,
         period && !isToday && styles.onPeriod,
         isToday && styles.today,
       ])}
@@ -135,7 +135,11 @@ function Day({ day, look }: { day: number; look: DayLook }) {
         number
       )}
       {/* Always there, so that the numbers of a week stand on one line. */}
-      <View style={[styles.dot, hasNote && (period ? styles.dotOnPeriod : styles.dotOn)]} />
+      {/* A new one each time: Android forgets the round corners if the ground only comes later. */}
+      <View
+        key={String(hasNote)}
+        style={[styles.dot, hasNote && (period ? styles.dotOnPeriod : styles.dotOn)]}
+      />
     </Signs>
   );
 }
@@ -211,7 +215,10 @@ export function MonthHead({
   title: string;
   before: { label: string; onPress: () => void };
   after: { label: string; onPress: () => void };
-  /** Null while they look at the month of today. */
+  /**
+   * Null while they look at the month of today. With large text it is not here, but in a `ToToday`
+   * below the days: that would be a hole in one month, and move all days in the others.
+   */
   today: { label: string; onPress: () => void } | null;
   /** One or two short lines for the month of today. Not with large text: put it below the days. */
   note?: string | undefined;
@@ -219,7 +226,7 @@ export function MonthHead({
   const { fontScale } = useWindowDimensions();
   const isLarge = useLargeText();
   // As high as the higher of the two: the button with its line, or two lines of the note.
-  const room = Math.max(HIGH, 24 * fontScale + 17, isLarge ? 0 : 2 * 21 * fontScale);
+  const room = Math.max(HIGH, 24 * fontScale + 17, 2 * 21 * fontScale);
   return (
     <View>
       <View style={styles.monthHead}>
@@ -232,28 +239,36 @@ export function MonthHead({
         </View>
         <RoundButton icon={ICONS.goOn} {...after} />
       </View>
-      <View style={[styles.toToday, { minHeight: room }]}>
-        {today ? (
-          <Button look="quiet" {...today} style={styles.center} />
-        ) : note && !isLarge ? (
-          <Text variant="bodySmall" emphasis="secondary" style={styles.note}>
-            {note}
-          </Text>
-        ) : null}
-      </View>
+      {isLarge ? null : (
+        <View style={[styles.toToday, { minHeight: room }]}>
+          {today ? (
+            <Button look="quiet" {...today} style={styles.center} />
+          ) : note ? (
+            <Text variant="bodySmall" emphasis="secondary" style={styles.note}>
+              {note}
+            </Text>
+          ) : null}
+        </View>
+      )}
     </View>
   );
 }
 
+/** The way back to the month of today, with large text. Put it below the days. */
+export function ToToday({ today }: { today: { label: string; onPress: () => void } | null }) {
+  const isLarge = useLargeText();
+  return isLarge && today ? <Button look="quiet" {...today} style={styles.center} /> : null;
+}
+
 /**
- * What one look means, for below the month. Only those that it shows. Today is its ring alone: there
- * is one sun on a page, and that is on the day itself.
+ * What one look means, for below the month. Only those that it shows, and each as it is there. So
+ * the sun stands here once more: this line is what explains it.
  */
 export function Meaning({ look, text }: { look: DayLook; text: string }) {
   return (
     <View style={styles.meaning}>
       <Signs look={look} style={styles.sign}>
-        {look.isToday ? <View style={styles.ring} /> : null}
+        {look.isToday ? <Sun size={22} /> : null}
         {look.hasNote ? <View style={[styles.dot, styles.dotOn]} /> : null}
       </Signs>
       <Text variant="bodySmall" style={styles.meaningWords}>
@@ -324,6 +339,5 @@ const styles = StyleSheet.create({
   // At most as wide as the page, so that long words go on below.
   meaning: { flexDirection: "row", alignItems: "center", gap: space.s2, maxWidth: "100%" },
   sign: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
-  ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.sunRing },
   meaningWords: { flexShrink: 1 },
 });

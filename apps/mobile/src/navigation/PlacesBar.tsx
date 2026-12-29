@@ -1,9 +1,10 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { LETTERS, Text } from "@familia/ui-mobile";
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { Icon, ICONS } from "../ui/Icon";
 import { colors, corners, looks, MIN_TARGET } from "../ui/looks";
@@ -18,6 +19,8 @@ const BELOW = space.s2;
 /** On a phone that is held on its side, a floating bar would hide too much. */
 const LOW_SCREEN = 480;
 const MOST_WIDE = 480;
+/** How far above the bar the page begins to fade. */
+const FADE = space.s4;
 /** The words get no larger than this. */
 const LARGEST = 1.5;
 /** How wide a letter of the bar is at most, on average, as a part of its size. With some air. */
@@ -124,18 +127,54 @@ export function PlacesBar({ state, descriptors, navigation }: BottomTabBarProps)
       </View>
     );
   }
+  const fromEdge = bottom + BELOW;
   return (
     // What is beside the bar can still be pressed.
-    <View pointerEvents="box-none" style={[styles.over, { bottom: bottom + BELOW }]}>
-      <View accessibilityRole="tablist" style={[styles.pill, looks.floats]}>
+    <View pointerEvents="box-none" style={[styles.over, { height: fromEdge + HEIGHT + FADE }]}>
+      <Fade solid={fromEdge + HEIGHT / 2} />
+      <View
+        accessibilityRole="tablist"
+        style={[styles.pill, looks.floats, { marginBottom: fromEdge }]}
+      >
         {places}
       </View>
     </View>
   );
 }
 
+/**
+ * Behind the bar the page fades out, over the whole width. So no line of it stands in the strip
+ * below the bar, where nobody could read it as a whole. `solid` is where nothing is seen any more.
+ */
+function Fade({ solid }: { solid: number }) {
+  const id = useId();
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" style={styles.fade}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={colors.page} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.page} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+      <View style={{ height: solid, backgroundColor: colors.page }} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  over: { position: "absolute", left: space.s3, right: space.s3, alignItems: "center" },
+  over: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: space.s3,
+    alignItems: "center",
+    justifyContent: "flex-end",
+  },
+  fade: { flex: 1 },
   pill: {
     flexDirection: "row",
     width: "100%",
