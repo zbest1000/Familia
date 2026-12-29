@@ -1398,6 +1398,7 @@ export class FamiliaClient {
     return this.http.delete("wearables/imported", FOR_GOOD).json();
   }
 
+  /** `lastAt` is midnight UTC of the day for a number that is about a whole day. */
   async wearableSummary(daysBack = 7): Promise<{
     since: string;
     until: string;

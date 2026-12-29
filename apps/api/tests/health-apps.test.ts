@@ -2,10 +2,11 @@
 
 import { randomUUID } from "node:crypto";
 
-import { activityOf } from "@familia/domain";
+import { activityOf, daysBefore } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
+import { todayIn } from "../src/account/rules";
 import { MOST_MEASUREMENTS } from "../src/measurements/measurements.service";
 
 import { createTestApp } from "./support/app";
@@ -71,7 +72,7 @@ it("keeps one number for a day, and the newest one", async () => {
   expect(await sendDays(a, { ...STEPS, value: 8000 })).toBe(1);
   // The same number again is no news, also not for the activity log.
   expect(await sendDays(a, { ...STEPS, value: 8000, capturedAt: "2026-05-15T10:00:00Z" })).toBe(0);
-  expect(await added()).toBe(2);
+  expect(await added()).toBe(1);
   // Another day, another kind and another app are other numbers. Twice in one go counts once.
   const others = [
     { ...STEPS, day: "2026-05-15" },
@@ -86,6 +87,45 @@ it("keeps one number for a day, and the newest one", async () => {
     { source: "google_health_connect", metric: "steps", value: 8000, day: "2026-05-14" },
   ]);
   expect((await broughtIn(b)).days).toEqual([]);
+});
+
+it("writes in the activity log only that a day is new, not that its number changed", async () => {
+  const other = { ...STEPS, metric: "sleep_minutes", value: 431 };
+  await sendDays(a, STEPS, other);
+  expect(await sendDays(a, { ...STEPS, value: 5200 })).toBe(1);
+  expect(await sendDays(a, { ...STEPS, value: 5300 }, { ...other, value: 432 })).toBe(2);
+  expect(await added()).toBe(1);
+  // One that is new beside one that changed counts alone.
+  expect(await sendDays(a, { ...STEPS, value: 9 }, { ...STEPS, day: "2026-05-15" })).toBe(2);
+  const entries = await owner.auditEntry.findMany({
+    where: { eventType: "record.created" },
+    orderBy: { createdAt: "asc" },
+  });
+  expect(entries.map(({ metadata }) => metadata)).toMatchObject([{ count: 2 }, { count: 1 }]);
+});
+
+it("sums up the days that were asked for, whenever the phone sent them", async () => {
+  // Sent at once and not in order, as after the first time.
+  const capturedAt = new Date().toISOString();
+  const today = todayIn(null);
+  const days = Array.from({ length: 30 }, (_, ago) => ({
+    ...{ ...STEPS, capturedAt, day: daysBefore(today, ago) },
+    value: 1000 + ago,
+  }));
+  await sendDays(a, ...days);
+  const summary = async (count: number) =>
+    (await send(a, "get", `/wearables/summary?days=${count}`).expect(200)).body;
+  expect(await summary(7)).toMatchObject({
+    sampleCount: 7,
+    metrics: {
+      steps: { count: 7, min: 1000, max: 1006, lastValue: 1000, lastAt: `${today}T00:00:00.000Z` },
+    },
+  });
+  expect((await summary(30)).sampleCount).toBe(30);
+  // One that is not about a day still counts by its time.
+  const { day: _, ...old } = { ...STEPS, metric: "pulse" };
+  await sendDays(a, old, { ...old, capturedAt, value: 61 });
+  expect((await summary(7)).metrics.pulse).toMatchObject({ count: 1, lastValue: 61 });
 });
 
 it("keeps one number for a day also if it is sent twice at once", async () => {

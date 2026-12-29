@@ -1,7 +1,8 @@
 import { POLICY_VERSION } from "@familia/consent-engine";
-import { DayMetric, HealthApp } from "@familia/domain";
+import { DayMetric, daysBefore, HealthApp } from "@familia/domain";
 import { ConflictException, Injectable } from "@nestjs/common";
 
+import { todayIn } from "../account/rules";
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 import { ownProfileId, type ReqMeta } from "../health-records/record-changes";
@@ -46,25 +47,32 @@ function toDayNumber({ source, metric, value, day }: Row) {
   return [{ source: app.data, metric: known.data, value, day: storedDay(day) }];
 }
 
-/** Without the numbers for a day that are saved already, and of two for one day only the last. */
-async function withoutUnchanged(tx: Tx, userId: string, samples: IngestSample[]) {
+/**
+ * What there is to save: not the numbers for a day that are saved already, and of two for one day
+ * only the last. `added` is how many of them don't just replace the number of a day.
+ */
+async function toSave(tx: Tx, userId: string, samples: IngestSample[]) {
   const forDays = new Map<string, IngestSample>();
   for (const one of samples) {
     if (one.day) forDays.set(keyOf(one.source, one.metric, one.day), one);
   }
   const others = samples.filter(({ day }) => !day);
-  if (forDays.size === 0) return others;
+  if (forDays.size === 0) return { changed: others, added: others.length };
   const days = [...new Set([...forDays.values()].map(({ day }) => day as string))];
   const saved = await tx.wearableSample.findMany({
     where: { userId, day: { in: days.map(toStoredDay) } },
     select: { source: true, metric: true, value: true, unit: true, day: true },
   });
+  let replacing = 0;
   for (const { source, metric, value, unit, day } of saved) {
     const key = keyOf(source, metric, storedDay(day as Date));
     const sent = forDays.get(key);
-    if (sent && sent.value === value && (sent.unit ?? null) === unit) forDays.delete(key);
+    if (!sent) continue;
+    if (sent.value === value && (sent.unit ?? null) === unit) forDays.delete(key);
+    else replacing += 1;
   }
-  return [...others, ...forDays.values()];
+  const changed = [...others, ...forDays.values()];
+  return { changed, added: changed.length - replacing };
 }
 
 @Injectable()
@@ -76,12 +84,13 @@ export class WearablesService {
 
   /**
    * Saves numbers. One for a whole day replaces the one for the same day, and nothing happens if
-   * it is the same, so the phone can send a day as often as it likes. `count` is what is new.
+   * it is the same, so the phone can send a day as often as it likes. `count` is what is new or
+   * changed. The activity log gets only what is new: today's numbers change all day.
    */
   async ingest(userId: string, samples: IngestSample[], meta: ReqMeta) {
     if (samples.length === 0) return { count: 0 };
     return this.db.run(userId, async (tx) => {
-      const changed = await withoutUnchanged(tx, userId, samples);
+      const { changed, added } = await toSave(tx, userId, samples);
       if (changed.length === 0) return { count: 0 };
       const replaced = changed.flatMap(({ source, metric, day }) =>
         day ? [{ source, metric, day: toStoredDay(day) }] : [],
@@ -102,7 +111,9 @@ export class WearablesService {
         // Two phones may send the same day at once. The first one stays until the next time.
         skipDuplicates: true,
       });
-      await this.#writeAdded(tx, changed.length, Array.from(new Set(changed.map(sourceOf))), meta);
+      if (added > 0) {
+        await this.#writeAdded(tx, added, Array.from(new Set(changed.map(sourceOf))), meta);
+      }
       return { count: changed.length };
     });
   }
@@ -198,14 +209,26 @@ export class WearablesService {
     );
   }
 
+  /** A number for a whole day counts by its day, and not by when the phone sent it. */
   async summary(userId: string, daysBack: number, meta: { clientIp?: string | null }) {
     const since = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
     const rows = await this.db.read(userId, async (tx) => {
       await this.audit.writeOwnRead(userId, { kind: "wearable_samples" }, meta.clientIp, tx);
-      return tx.wearableSample.findMany({
-        where: { userId, capturedAt: { gte: since } },
-        orderBy: { capturedAt: "asc" },
+      const { timezone } = await tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { timezone: true },
       });
+      // Today is one of the days.
+      const firstDay = toStoredDay(daysBefore(todayIn(timezone), daysBack - 1));
+      const found = await tx.wearableSample.findMany({
+        where: {
+          userId,
+          OR: [{ day: { gte: firstDay } }, { day: null, capturedAt: { gte: since } }],
+        },
+      });
+      return found
+        .map(({ metric, value, day, capturedAt }) => ({ metric, value, at: day ?? capturedAt }))
+        .sort((one, other) => one.at.getTime() - other.at.getTime());
     });
 
     const byMetric = new Map<
@@ -221,16 +244,16 @@ export class WearablesService {
           max: r.value,
           sum: r.value,
           lastValue: r.value,
-          lastAt: r.capturedAt,
+          lastAt: r.at,
         });
       } else {
         m.values.push(r.value);
         if (r.value < m.min) m.min = r.value;
         if (r.value > m.max) m.max = r.value;
         m.sum += r.value;
-        if (r.capturedAt > m.lastAt) {
+        if (r.at > m.lastAt) {
           m.lastValue = r.value;
-          m.lastAt = r.capturedAt;
+          m.lastAt = r.at;
         }
       }
     }
