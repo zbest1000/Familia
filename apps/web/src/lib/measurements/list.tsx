@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
+import { WriterName } from "@/lib/doctor/written-by";
 import { measureInWords } from "@/lib/health/form";
 import { LoadFailed } from "@/lib/load-failed";
 import { Chart } from "@/lib/measurements/chart";
@@ -209,7 +210,7 @@ function AboutBmi({ height }: { height: Height }) {
 
 function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | null }) {
   const { locale } = useDates();
-  const { id, reading, measuredOn, notes, source } = entry;
+  const { id, reading, measuredOn, notes, source, changedByUser } = entry;
   const [value, date] = [valueInWords(reading), dayInWords(locale, measuredOn)];
   const bmi = bmiOfReading(reading, height);
   return (
@@ -223,7 +224,15 @@ function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | nu
         </p>
         <p className="text-sm text-ink-600">{date}</p>
         {source === "clinician_reported" ? (
-          <p className="text-sm text-ink-600">{t("en", "record.source.clinician_reported")}</p>
+          <>
+            <p className="text-sm text-ink-600">
+              {[
+                t("en", "record.source.clinician_reported"),
+                ...(changedByUser ? [t("en", "record.changedByYou")] : []),
+              ].join(" · ")}
+            </p>
+            <WriterName id={id} />
+          </>
         ) : null}
         {notes ? <p className="mt-1 whitespace-pre-wrap text-sm">{notes}</p> : null}
       </div>
