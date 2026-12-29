@@ -12,7 +12,7 @@ import {
 } from "@familia/domain";
 import { ink, space } from "@familia/tokens";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import { useLocale } from "../../lib/signed-in";
@@ -25,8 +25,9 @@ import type { Unit } from "./form";
 
 /** With more, the dots would hide the line. */
 const MOST_DOTS = 60;
-const HIGH = 224;
-/** Room for a dot at the very top or bottom. */
+/** Without the edges. */
+const HIGH = 208;
+/** Half as high as a number beside the chart, and room for a dot at the very top or bottom. */
 const EDGE = 8;
 /** As many rows as the table has at first, and with each press on its button. */
 export const PART = 30;
@@ -84,12 +85,18 @@ function Drawing({ kind, entries, unit }: Shared) {
   const locale = useLocale();
   /** Known once it is on the screen. */
   const [width, setWidth] = useState(0);
+  // The numbers grow with the text size of the phone. Then the drawing does too, so that each still
+  // stands beside its own line, and there is room for all.
+  const { fontScale } = useWindowDimensions();
+  const edge = EDGE * Math.max(1, fontScale);
   const inOrder = [...entries].reverse();
   const numbers = inOrder.map(({ reading }) => numbersOf(reading, unit));
   const ticks = ticksFor(numbers.flat(), leastSpan(kind, unit));
   const places = placesOf(inOrder.map(({ measuredOn }) => measuredOn));
   const across = (place: number) => (place / 100) * width;
-  const down = (value: number) => EDGE + (heightIn(ticks, value) / 100) * (HIGH - 2 * EDGE);
+  const inner = Math.max(HIGH, (ticks.length - 1) * 2 * edge);
+  const high = inner + 2 * edge;
+  const down = (value: number) => edge + (heightIn(ticks, value) / 100) * inner;
   const lines = LINES.slice(0, numbers[0]?.length ?? 1).map((look, line) => ({
     ...look,
     points: numbers.map((values, i) => ({
@@ -111,19 +118,23 @@ function Drawing({ kind, entries, unit }: Shared) {
       {kind === "blood_pressure" ? <Legend /> : null}
       <View style={styles.drawing}>
         {/* The numbers are beside the drawing and not in it, so they grow with the text size. */}
-        <View style={styles.ticks}>
+        <View style={[styles.ticks, { height: high }]}>
           {ticks.map((tick) => (
-            <Text key={tick} variant="legal" emphasis="secondary" style={styles.tick}>
-              {String(tick)}
-            </Text>
+            // As high as the room above and below the lines. The number is in the middle of it, also
+            // where a phone makes large text grow less than it says.
+            <View key={tick} style={[styles.tick, { height: 2 * edge }]}>
+              <Text variant="legal" emphasis="secondary" style={styles.number}>
+                {String(tick)}
+              </Text>
+            </View>
           ))}
         </View>
         <View
-          style={styles.lines}
+          style={[styles.lines, { height: high }]}
           onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
         >
           {width > 0 ? (
-            <Svg width={width} height={HIGH}>
+            <Svg width={width} height={high}>
               {ticks.map((tick) => (
                 <Path
                   key={tick}
@@ -279,10 +290,10 @@ function Table({ kind, entries, unit, height }: Shared & { height: TypedHeight |
 const styles = StyleSheet.create({
   card: { gap: space.s3 },
   drawing: { flexDirection: "row", gap: space.s2 },
-  ticks: { height: HIGH, justifyContent: "space-between", alignItems: "flex-end" },
-  // As high as the room above and below the lines, so that each stands beside its own.
-  tick: { lineHeight: 2 * EDGE },
-  lines: { flex: 1, height: HIGH },
+  ticks: { justifyContent: "space-between", alignItems: "flex-end" },
+  tick: { justifyContent: "center" },
+  number: { lineHeight: 2 * EDGE },
+  lines: { flex: 1 },
   ends: {
     flexDirection: "row",
     flexWrap: "wrap",
