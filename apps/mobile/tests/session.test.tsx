@@ -14,21 +14,24 @@ const store = vi.hoisted(() => ({
   stuck: [] as string[],
   /** How long it takes to write, in milliseconds. */
   slow: 0,
+  /** Called before each use, such as "get familia.userId". The phone can lock there. */
+  before: (_use: string) => {},
 }));
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const check = () => {
+const check = (use: string) => {
+  store.before(use);
   if (store.broken) throw new Error("the key store can't be read");
 };
 vi.mock("expo-secure-store", () => ({
-  getItemAsync: async (key: string) => (check(), store.kept.get(key) ?? null),
+  getItemAsync: async (key: string) => (check(`get ${key}`), store.kept.get(key) ?? null),
   setItemAsync: async (key: string, value: string) => {
-    check();
+    check(`set ${key}`);
     await wait(store.slow);
     store.kept.set(key, value);
   },
   // Faster, so that it would overtake a write.
   deleteItemAsync: async (key: string) => {
-    check();
+    check(`delete ${key}`);
     if (store.stuck.includes(key)) throw new Error("it can't be removed");
     store.kept.delete(key);
   },
@@ -54,6 +57,7 @@ beforeEach(async () => {
   store.broken = false;
   store.stuck = [];
   store.slow = 0;
+  store.before = () => {};
   store.kept = new Map([
     ["familia.accessToken", "old"],
     ["familia.refreshToken", "refresh"],
@@ -150,6 +154,14 @@ describe("signing out", () => {
   });
 });
 
+/** What the API says to the first pages of someone whose account is ready. Null for other paths. */
+const forReady = (path: string): object | null => {
+  if (path === "/users/me") return { accountState: "ready", firstName: "Ada" };
+  if (path === "/health-profile") return { answers: {}, familyHistory: [] };
+  if (path === "/medication-day") return { doses: [], medications: [] };
+  return null;
+};
+
 /** An API where a refresh token works once, and each renewal ends the session before. */
 function rotatingApi() {
   const live = new Map([["refresh", "current"]]); // refresh token: access token
@@ -176,8 +188,7 @@ function rotatingApi() {
     // "old" belongs to a session too, but its time is over.
     const [found] = [...live].filter(([, access]) => access === token);
     if (!found) return json(401);
-    if (path !== "/auth/signout")
-      return json(200, { accountState: "ready", firstName: "Ada", path });
+    if (path !== "/auth/signout") return json(200, forReady(path) ?? []);
     live.delete(found[0]);
     return new Response(null, { status: 204 });
   });
@@ -335,16 +346,17 @@ describe("signing out while a token is renewed", () => {
   });
 });
 
-describe("starting", () => {
-  const start = async () => {
-    const { RootNavigator } = await import("../src/navigation/RootNavigator");
-    await act(async () => {
-      shown = create(<RootNavigator />);
-    });
-    await act(() => wait(20));
-    return JSON.stringify(shown?.toJSON());
-  };
+const look = () => JSON.stringify(shown?.toJSON());
+const start = async () => {
+  const { RootNavigator } = await import("../src/navigation/RootNavigator");
+  await act(async () => {
+    shown = create(<RootNavigator />);
+  });
+  await act(() => wait(20));
+  return look();
+};
 
+describe("starting", () => {
   it("shows the five places to someone who is signed in", async () => {
     const answers: Record<string, object> = {
       "/users/me": { accountState: "ready", firstName: "Ada" },
@@ -491,5 +503,198 @@ describe("starting", () => {
   it("goes to sign-in when what is kept can't be read", async () => {
     store.broken = true;
     expect(await start()).toContain('"AuthStack"');
+  });
+});
+
+// On an iPhone the key store can be read and written only while the phone is unlocked, and a watch
+// or a shortcut can start the app while it is locked.
+describe("a locked iPhone", () => {
+  const lock = () => void (store.broken = true);
+  const unlock = () => void (store.broken = false);
+  /** The app is closed and started again. Where it is then, it says itself. */
+  const reopen = async (state: "active" | "background") => {
+    await act(async () => shown?.unmount());
+    shown = undefined;
+    vi.resetModules();
+    session = await import("../src/lib/api");
+    const { AppState } = await import("./react-native");
+    AppState.currentState = state;
+  };
+  const goTo = async (state: "active" | "background") => {
+    const { AppState } = await import("./react-native");
+    await act(async () => AppState.say(state));
+    await act(() => wait(20));
+    return look();
+  };
+  const REMINDER = "dose@2999-01-01T08:00";
+  /** A reminder of theirs that the phone has already. The API can't be asked for the next ones. */
+  const withReminder = async () => {
+    const { phone } = await import("./notifications");
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const data = { at: "2999-01-01T08:00:00.000Z", local: "2999-01-01T08:00", zone };
+    const content = { title: "", body: null, data };
+    phone.scheduled.set(REMINDER, { identifier: REMINDER, content, trigger: {} });
+    return () => [...phone.scheduled.keys()];
+  };
+  const TOKENS = { access: "familia.accessToken", refresh: "familia.refreshToken" };
+  const ready = () =>
+    answer((path) => (path === "/reminders/plan" ? json(500) : json(200, forReady(path) ?? [])));
+
+  it("a start deletes no reminders and signs nobody out", async () => {
+    ready();
+    await reopen("background");
+    const reminders = await withReminder();
+    const before = [...store.kept];
+    lock();
+    const waiting = await start();
+    expect(waiting).not.toContain('"AuthStack"');
+    expect(waiting).not.toContain('"tablist"');
+    expect(got).toEqual([]);
+    expect(reminders()).toEqual([REMINDER]);
+
+    unlock();
+    expect([...store.kept]).toEqual(before);
+    expect(await goTo("active")).toContain('"tablist"');
+    expect(reminders()).toEqual([REMINDER]);
+  });
+
+  it.each(["accessToken", "refreshToken", "userId", "sessionOver"])(
+    "nor does a lock during a start, before it reads %s",
+    async (key) => {
+      ready();
+      await reopen("active");
+      const reminders = await withReminder();
+      const { AppState } = await import("./react-native");
+      store.before = (use) => {
+        if (use !== `get familia.${key}`) return;
+        store.before = () => {};
+        AppState.currentState = "background";
+        lock();
+      };
+      expect(await start()).not.toContain('"AuthStack"');
+      expect(reminders()).toEqual([REMINDER]);
+      unlock();
+      expect(await goTo("active")).toContain('"tablist"');
+      expect(reminders()).toEqual([REMINDER]);
+    },
+  );
+
+  it("reads again if the app comes to the front while it can't read yet", async () => {
+    ready();
+    await reopen("background");
+    const { AppState } = await import("./react-native");
+    lock();
+    store.before = () => {
+      store.before = () => {};
+      // They unlock it, and this one read still fails.
+      AppState.say("active");
+      void Promise.resolve().then(unlock);
+    };
+    expect(await start()).toContain('"tablist"');
+  });
+
+  it("goes to sign-in if it still can't be read in front of the person", async () => {
+    await reopen("background");
+    const reminders = await withReminder();
+    lock();
+    expect(await start()).not.toContain('"AuthStack"');
+    expect(await goTo("active")).toContain('"AuthStack"');
+    expect(reminders()).toEqual([]);
+  });
+
+  it("doesn't use up the refresh token: the request fails as without a connection", async () => {
+    const api = rotatingApi();
+    await session.bootstrapSession();
+    const heard = vi.fn();
+    session.onAuthChange(heard);
+    lock();
+    const failed = await session.api.submitCheckIn({ symptoms: [] }).catch((err: unknown) => err);
+    const { whyNoAnswer } = await import("../src/lib/why-failed");
+    expect(whyNoAnswer(failed, { failed: "failed", offline: "offline" })).toBe("offline");
+    expect(api.renewals()).toBe(0);
+    expect(heard).not.toHaveBeenCalled();
+    expect(session.getAccessToken()).toBe("old");
+
+    unlock();
+    expect(await session.whoIsSignedIn()).toMatchObject({ firstName: "Ada" });
+    expect(api.renewals()).toBe(1);
+    // What it tried with is gone again, and it didn't count as a renewal whose answer was lost.
+    await vi.waitFor(() => expect(store.kept.get(TOKENS.access)).toBe("access-1"));
+    expect([...store.kept.keys()].sort()).toEqual([
+      ...[TOKENS.access, "familia.deviceId", TOKENS.refresh, "familia.userId"],
+    ]);
+    expect(await session.signOut()).toBe(true);
+  });
+
+  it("keeps the new tokens later if it locks between a renewal and keeping them", async () => {
+    const api = rotatingApi();
+    api.beforeRenewalAnswers = async () => lock();
+    await start();
+    // What the app asks at its start needs a renewal.
+    await vi.waitFor(() => expect(session.getAccessToken()).toBe("access-1"));
+    await act(() => wait(20));
+    expect(store.kept.get(TOKENS.refresh)).toBe("refresh");
+
+    await goTo("background");
+    unlock();
+    await goTo("active");
+    expect(store.kept.get(TOKENS.refresh)).toBe("refresh-1");
+    expect(store.kept.get(TOKENS.access)).toBe("access-1");
+
+    await reopen("active");
+    await session.bootstrapSession();
+    expect(await session.whoIsSignedIn()).toMatchObject({ firstName: "Ada" });
+  });
+
+  it("stays signed in if it locks while the new tokens are kept, and the app ends", async () => {
+    const api = rotatingApi();
+    await session.bootstrapSession();
+    let written = 0;
+    store.before = (use) => {
+      const isToken = Object.values(TOKENS).some((key) => use === `set ${key}`);
+      if (isToken && ++written === 2) lock();
+    };
+    await session.whoIsSignedIn();
+    await vi.waitFor(() => expect(store.broken).toBe(true));
+    await wait(5);
+    store.before = () => {};
+    unlock();
+    await reopen("active");
+    await session.bootstrapSession();
+    expect(await session.whoIsSignedIn()).toMatchObject({ firstName: "Ada" });
+    expect(api.renewals()).toBe(2);
+  });
+
+  it("keeps a sign-in later that could not be kept, and nothing after signing out", async () => {
+    answer(() => new Response(null, { status: 204 }));
+    await session.bootstrapSession();
+    lock();
+    await session.setSession({ userId: "ben", accessToken: "ben-1", refreshToken: "ben-2" });
+    unlock();
+    await session.storeAgain();
+    expect(store.kept.get(TOKENS.refresh)).toBe("ben-2");
+    expect(store.kept.get("familia.userId")).toBe("ben");
+
+    await session.signOut();
+    await session.storeAgain();
+    expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
+  });
+
+  it("finds the ID of this phone later if it locked before that was read", async () => {
+    store.kept.set("familia.deviceId", "a-phone-that-is-known");
+    let sent: string | null = null;
+    vi.stubGlobal("fetch", async (request: Request) => {
+      sent = request.headers.get("X-Device-Id");
+      return json(200, {});
+    });
+    store.before = (use) => {
+      if (use === "get familia.deviceId") lock();
+    };
+    expect(await session.bootstrapSession()).toEqual({ accessToken: "old", userId: "ada" });
+    store.before = () => {};
+    unlock();
+    await session.storeAgain();
+    await session.api.me();
+    expect(sent).toBe("a-phone-that-is-known");
   });
 });

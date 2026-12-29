@@ -1,5 +1,6 @@
 // The API client of the phone app, and the session that it uses. The session is kept with
-// expo-secure-store (hardware-backed where available).
+// expo-secure-store (hardware-backed where available). On an iPhone that can be read and written
+// only while the phone is unlocked. The app can run while it is locked, so each use can fail.
 
 import { FamiliaClient, isUnauthorized, type Me } from "@familia/sdk";
 import Constants from "expo-constants";
@@ -20,12 +21,16 @@ const USER_KEY = "familia.userId";
 const DEVICE_KEY = "familia.deviceId";
 /** There while the tokens of a session that is over may still be kept. */
 const OVER_KEY = "familia.sessionOver";
+/** There only for a moment, to see whether anything can be kept now. */
+const TEST_KEY = "familia.canKeep";
 
 /** One sign-in. Renewing changes its tokens, and signing in again makes another one. */
 type Session = {
   userId: string | null;
   access: string;
   refresh: string | null;
+  /** The access token that the phone keeps, with all that belongs to it. Null if it keeps none. */
+  stored: string | null;
   /** A refresh token works once, so everyone who needs a renewal waits for the same one. */
   renewing: Promise<Renewal> | null;
   /** The answer to a renewal was lost, so the API may have a session that we can't end. */
@@ -39,7 +44,15 @@ let current: Session | null = null;
 let cachedDeviceId: string | null = null;
 
 function startSession(userId: string | null, access: string, refresh: string | null): Session {
-  current = { userId, access, refresh, renewing: null, renewalLost: false, signingOut: null };
+  current = {
+    userId,
+    access,
+    refresh,
+    stored: null,
+    renewing: null,
+    renewalLost: false,
+    signingOut: null,
+  };
   return current;
 }
 
@@ -91,12 +104,24 @@ function store(session: Session): Promise<void> {
   return inTurn(async () => {
     if (session !== current || session.signingOut) return;
     const { access, refresh, userId } = session;
-    await SecureStore.setItemAsync(ACCESS_KEY, access);
+    if (session.stored === access) return;
+    // First: if it ends after this one, the next start can still renew the session.
     if (refresh) await SecureStore.setItemAsync(REFRESH_KEY, refresh);
+    await SecureStore.setItemAsync(ACCESS_KEY, access);
     if (userId) await SecureStore.setItemAsync(USER_KEY, userId);
     // Last: until then, the tokens of the session before could still be there.
     await SecureStore.deleteItemAsync(OVER_KEY);
+    session.stored = access;
   });
+}
+
+/**
+ * Tries again to keep what could not be kept or read, if there is anything. Call it when the phone
+ * is surely unlocked, such as when the app comes to the front. It never fails.
+ */
+export async function storeAgain(): Promise<void> {
+  cachedDeviceId ??= await deviceId();
+  if (current) await store(current).catch(() => undefined);
 }
 
 /**
@@ -119,23 +144,32 @@ function removeStored(userId: string | null): Promise<void> {
   });
 }
 
-export async function bootstrapSession(): Promise<{
-  accessToken: string | null;
-  userId: string | null;
-}> {
+/** All that the phone keeps of a session. It fails if any of it can't be read. */
+async function readStored() {
+  return {
+    access: await SecureStore.getItemAsync(ACCESS_KEY),
+    refresh: await SecureStore.getItemAsync(REFRESH_KEY),
+    userId: await SecureStore.getItemAsync(USER_KEY),
+    isOver: (await SecureStore.getItemAsync(OVER_KEY)) !== null,
+  };
+}
+
+/**
+ * Who is signed in at a start, with null for nobody. "cantRead" is neither: the phone is locked,
+ * or what it keeps is broken, for example after it was restored from a backup. Then nothing of
+ * theirs may be removed. It can be called again, and signing in replaces what is broken.
+ */
+export async function bootstrapSession(): Promise<
+  { accessToken: string | null; userId: string | null } | "cantRead"
+> {
   current = null;
-  try {
-    const access = await SecureStore.getItemAsync(ACCESS_KEY);
-    const refresh = await SecureStore.getItemAsync(REFRESH_KEY);
-    const userId = await SecureStore.getItemAsync(USER_KEY);
-    const isOver = (await SecureStore.getItemAsync(OVER_KEY)) !== null;
-    if (access && !isOver) startSession(userId, access, refresh);
-    // They signed out, and something could not be removed then. Nothing is shown before this.
-    else if (access || refresh || userId || isOver) await removeStored(userId);
-  } catch {
-    // It can't be read, for example after the phone was restored from a backup, or still not
-    // removed. Signing in again replaces it.
-  }
+  const kept = await readStored().catch(() => null);
+  if (!kept) return "cantRead";
+  const { access, refresh, userId, isOver } = kept;
+  if (access && !isOver) startSession(userId, access, refresh).stored = access;
+  // They signed out, and something could not be removed then. Nothing is shown before this. If it
+  // still can't be, the next start tries again.
+  else if (access || refresh || userId || isOver) await removeStored(userId).catch(() => undefined);
   cachedDeviceId = await deviceId();
   return { accessToken: getAccessToken(), userId: getUserId() };
 }
@@ -162,7 +196,8 @@ export async function setSession(args: {
   refreshToken: string;
 }): Promise<void> {
   const session = startSession(args.userId, args.accessToken, args.refreshToken);
-  // If it can't be stored, they are signed in until the app is closed.
+  // If it can't be stored now, `storeAgain` tries it again. Until then it can't be renewed, and
+  // they are signed in until the app is closed.
   await store(session).catch(() => undefined);
   notify(args.accessToken);
 }
@@ -196,8 +231,17 @@ function renew(session: Session): Promise<Renewal> {
   return session.renewing;
 }
 
+/** Fails if nothing can be kept now. Reading would not tell: what isn't there is no error. */
+async function checkCanKeep(): Promise<void> {
+  await SecureStore.setItemAsync(TEST_KEY, "1");
+  await SecureStore.deleteItemAsync(TEST_KEY);
+}
+
 async function askToRenew(session: Session): Promise<Renewal> {
   if (!session.refresh) return "refused";
+  // A refresh token works once. If the next one can't be kept, they would be signed out at the
+  // next start. So the request fails here, as it does without a connection.
+  await checkCanKeep();
   try {
     const tokens = await clientFor(null).refresh(session.refresh);
     session.access = tokens.accessToken;
@@ -210,7 +254,8 @@ async function askToRenew(session: Session): Promise<Renewal> {
     if (status < 400 || status >= 500) session.renewalLost = true;
     throw err;
   }
-  // Not awaited: requests don't have to wait for it. If it fails, only a restart is affected.
+  // Not awaited: requests don't have to wait for it. If the phone was locked just now, it fails,
+  // and `storeAgain` tries it again. Only if the app ends before that do they sign in again.
   void store(session).catch(() => undefined);
   return "renewed";
 }

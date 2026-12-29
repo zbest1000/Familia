@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 
 import { useAccount } from "../lib/account";
-import { bootstrapSession, onAuthChange } from "../lib/api";
+import { bootstrapSession, onAuthChange, storeAgain } from "../lib/api";
 import { draftsInMemory, forgetInMemory } from "../lib/in-memory";
 import { KeepsCardCopy } from "../lib/me/follow-card";
 import { notice } from "../lib/notice";
@@ -58,29 +59,76 @@ function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
   );
 }
 
+const isInFront = () => AppState.currentState === "active";
+
+/**
+ * Who is signed in, or null if that can't be read now. The app can start while the phone is locked,
+ * and the phone can lock while it reads. Only if it also fails in front of the person is nobody
+ * signed in.
+ */
+async function whoAtStart(): ReturnType<typeof readAtStart> {
+  const wasInFront = isInFront();
+  const found = await readAtStart();
+  if (found || !isInFront()) return found;
+  return wasInFront ? { accessToken: null } : whoAtStart();
+}
+async function readAtStart(): Promise<{ accessToken: string | null } | null> {
+  const found = await bootstrapSession();
+  return found === "cantRead" ? null : found;
+}
+
+/** While someone is signed in: what the phone could not keep while it was locked, it keeps now. */
+function useStoreAgain(isSignedIn: boolean): void {
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") void storeAgain();
+    });
+    return () => front.remove();
+  }, [isSignedIn]);
+}
+
 export function RootNavigator() {
   const [hydrated, setHydrated] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   // At a start without anyone. Signing out removes them too: see lib/at-sign-out.ts.
   useForgetReminders(hydrated && !signedIn);
   useZoneOfPhone(signedIn);
+  useStoreAgain(signedIn);
 
   // Before anyone can choose a file: also if Android closed the app during an upload.
   useEffect(keepNoCopies, []);
 
   useEffect(() => {
-    void (async () => {
-      const { accessToken } = await bootstrapSession();
-      if (!accessToken) forgetInMemory();
-      setSignedIn(Boolean(accessToken));
+    let isGone = false;
+    let isReading = false;
+    const begin = async () => {
+      if (isReading) return;
+      isReading = true;
+      const found = await whoAtStart();
+      isReading = false;
+      // Without an answer nothing is known, so nothing is removed. It reads again when they open
+      // the app.
+      if (isGone || !found) return;
+      front.remove();
+      if (!found.accessToken) forgetInMemory();
+      setSignedIn(Boolean(found.accessToken));
       setHydrated(true);
-    })();
+    };
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") void begin();
+    });
+    void begin();
     const unsub = onAuthChange((token) => {
       notice.clear();
       if (!token) forgetInMemory();
       setSignedIn(Boolean(token));
     });
-    return () => unsub();
+    return () => {
+      isGone = true;
+      front.remove();
+      unsub();
+    };
   }, []);
 
   if (!hydrated) return <Loading />;
