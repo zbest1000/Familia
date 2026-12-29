@@ -1,18 +1,21 @@
 // The emergency card: on the screen, on the phone without a connection, and behind its code.
 
+import { t } from "@familia/copy";
 import { Alert, BackHandler, Linking, Share } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readCardCopy, removeCardCopy, writeCardCopy } from "../src/lib/me/card-copy";
+import { followCard, KeepsCardCopy, takeTurn } from "../src/lib/me/follow-card";
 import { CallNumber } from "../src/screens/me/CallNumber";
 import { EmergencyCodeScreen } from "../src/screens/me/EmergencyCodeScreen";
 import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
 import { EmergencyScreen } from "../src/screens/me/EmergencyScreen";
 import { KeptCard } from "../src/screens/me/KeptCard";
 
-import { close, press, pressablesWithoutNameOrRoom, show, type, words } from "./helpers";
+import { close, comeBack, press, pressablesWithoutNameOrRoom, show, type, words } from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
+import * as store from "./secure-store";
 import { kept } from "./secure-store";
 
 import type { EmergencyView } from "@familia/domain";
@@ -199,6 +202,79 @@ describe("the copy on this phone", () => {
     expect(kept.size).toBe(0);
   });
 
+  it("follows a changed and a deleted card without the emergency screen", async () => {
+    await writeCardCopy({ owner: "ada", card: CARD }, () => true);
+    const newer = { ...CARD, allergies: [] };
+    api.shownEmergencyCard.mockResolvedValue({ card: newer });
+    await show(<KeepsCardCopy />, DETAILS);
+    expect((await readCardCopy())?.card).toEqual(newer);
+    // Nobody knows the answer: the old one stays.
+    api.shownEmergencyCard.mockImplementation(offline);
+    await comeBack();
+    expect((await readCardCopy())?.card).toEqual(newer);
+    api.shownEmergencyCard.mockResolvedValue({ card: null });
+    await comeBack();
+    expect(kept.size).toBe(0);
+    api.shownEmergencyCard.mockClear();
+    await comeBack();
+    expect(api.shownEmergencyCard).not.toHaveBeenCalled();
+  });
+
+  it("goes as soon as someone else signs in, and nothing is asked for it", async () => {
+    await writeCardCopy({ owner: "ada", card: CARD }, () => true);
+    session.userId = "bob";
+    await show(<KeepsCardCopy />, { ...DETAILS, id: "bob" });
+    expect(kept.size).toBe(0);
+    expect(api.shownEmergencyCard).not.toHaveBeenCalled();
+  });
+
+  it("is not replaced by an older answer that comes late, nor brought back by one", async () => {
+    await writeCardCopy({ owner: "ada", card: CARD }, () => true);
+    const newer = { ...CARD, allergies: [] };
+    const late = takeTurn();
+    await followCard("ada", newer);
+    await followCard("ada", CARD, late);
+    expect((await readCardCopy())?.card).toEqual(newer);
+    await Promise.all([removeCardCopy(), followCard("ada", CARD)]);
+    expect(kept.size).toBe(0);
+    // Nor does an answer for someone who is gone touch the copy of the next person.
+    await writeCardCopy({ owner: "bob", card: CARD }, () => true);
+    session.userId = "bob";
+    await followCard("ada", newer);
+    expect((await readCardCopy())?.owner).toBe("bob");
+  });
+
+  it("is not said to be there when the newer card can't be kept", async () => {
+    await keepIt();
+    api.emergencyCard.mockResolvedValue({ ...SAVED, card: { ...CARD, bloodType: "A+" } });
+    const told = vi.spyOn(Alert, "alert");
+    const full = vi.spyOn(store, "setItemAsync").mockRejectedValue(new Error("full"));
+    await show(<EmergencyScreen />, DETAILS);
+    full.mockRestore();
+    expect(await readCardCopy()).toBeNull();
+    expect(words()).not.toContain("A copy of your card is on this phone.");
+    expect(told).toHaveBeenCalledExactlyOnceWith(
+      t("en", "phone.card.lost"),
+      t("en", "phone.card.lostWhy"),
+    );
+    await press("Keep it on this phone");
+    expect(words()).toContain("A copy of your card is on this phone.");
+  });
+
+  it("is shown while a bad connection keeps them waiting, until the answer comes", async () => {
+    await keepIt();
+    let answer: (data: object) => void = () => {};
+    api.emergencyCard.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words()).not.toContain("Penicillin");
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 3100)));
+    expect(words()).toContain("Penicillin");
+    expect(words()).toContain("This is the copy on this phone.");
+    await act(async () => answer(SAVED));
+    expect(words()).not.toContain("This is the copy on this phone.");
+    expect(words()).toContain("Penicillin");
+  });
+
   it("opens where nothing else can be shown", async () => {
     await writeCardCopy({ owner: "ada", card: CARD }, () => true);
     await show(<KeptCard />, DETAILS);
@@ -297,6 +373,35 @@ describe("changing the card", () => {
     expect(words()).not.toContain("Save the card");
     await press("Load it again");
     expect(words()).toContain("See the card");
+  });
+});
+
+describe("a choice for an older card", () => {
+  it("is not saved over a newer one, and the screen says that the card changed", async () => {
+    const secret = { kind: "allergy", id: "s", sensitive: true };
+    const candidates = [candidate({}), candidate({ id: "s", name: "Secretol", isSensitive: true })];
+    const before = { ...SAVED, candidates, choice: { ...CHOICE, items: [secret] } };
+    api.emergencyCard.mockResolvedValue(before);
+    api.previewEmergencyCard.mockResolvedValue({ card: CARD });
+    api.saveEmergencyCard.mockResolvedValue({ card: CARD });
+    await show(<EmergencyEditScreen />, DETAILS);
+    await press("Add a person");
+    await press("Remove person 2");
+    await press("Add a person");
+    expect(words()).not.toContain(t("en", "phone.changedElsewhere"));
+
+    // They take the sensitive one off the card on the website, and come back.
+    const savedAt = "2026-06-01T10:00:00.000Z";
+    api.emergencyCard.mockResolvedValue({ ...before, choice: CHOICE, savedAt });
+    await comeBack();
+    expect(words()).toContain(t("en", "phone.changedElsewhere"));
+    await press("See the card");
+    expect(api.previewEmergencyCard).toHaveBeenCalledExactlyOnceWith(CHOICE);
+    await press("Save the card");
+    expect(api.saveEmergencyCard).toHaveBeenCalledExactlyOnceWith({
+      choice: CHOICE,
+      since: savedAt,
+    });
   });
 });
 

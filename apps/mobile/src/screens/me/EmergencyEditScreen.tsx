@@ -15,12 +15,14 @@ import {
 } from "@familia/domain";
 import { isChangedSince } from "@familia/sdk";
 import { Card, Text } from "@familia/ui-mobile";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 
 import { api } from "../../lib/api";
+import { useDrafts } from "../../lib/drafts";
 import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
+import { followCard } from "../../lib/me/follow-card";
 import { useMe } from "../../lib/signed-in";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
@@ -41,8 +43,8 @@ import {
 
 import { CallNumber } from "./CallNumber";
 import { CardView, severityOf } from "./CardView";
-import { bringUpToDate, ToCheck } from "./EmergencyScreen";
-import { Part, styles } from "./parts";
+import { ToCheck } from "./EmergencyScreen";
+import { Part, Said, styles } from "./parts";
 
 import type { EmergencyCard } from "@familia/sdk";
 
@@ -60,7 +62,7 @@ export function EmergencyEditScreen() {
     <Screen intro={t("en", "emergency.edit.intro")}>
       <WhenLoaded of={loaded}>
         {(data) => (
-          // From the start again if something else is saved now, such as after "Try again".
+          // From the start again if something else is saved now, also without what was typed.
           <EditCard key={data.savedAt ?? "new"} data={data} reload={loaded.reload} />
         )}
       </WhenLoaded>
@@ -108,6 +110,27 @@ function contactProblem(contacts: EmergencyContact[]): string | null {
   return null;
 }
 
+const DRAFT = "emergency:";
+
+/**
+ * True if they had chosen something for an older card. That choice is forgotten: it could put on
+ * the card what they took off it elsewhere.
+ */
+function useHadOlderDraft(name: string): boolean {
+  const { all, forget } = useDrafts();
+  const [had, setHad] = useState(false);
+  // One that is being saved is still needed for its answer.
+  const older = [...all].find(
+    ([key, { values, busy }]) => key.startsWith(DRAFT) && key !== name && values && !busy,
+  )?.[0];
+  useEffect(() => {
+    if (older === undefined) return;
+    setHad(true);
+    forget(older);
+  }, [older, forget]);
+  return had;
+}
+
 /**
  * Choosing what is on the card. Then it shows the card as a stranger sees it, and only from
  * there can it be saved.
@@ -126,14 +149,17 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
   const [previewProblem, setPreviewProblem] = useState<string | null>(null);
   const [isOutdated, setIsOutdated] = useState(false);
 
+  // With when the card was saved: a choice for an older one is never saved over a newer one.
+  const name = `${DRAFT}${savedAt ?? "new"}`;
+  const hadOlderDraft = useHadOlderDraft(name);
   const form = useForm<EmergencyChoice>({
-    name: "emergency",
+    name,
     start,
     save: async (values) => {
       const choice = onlyWithCandidates(values, candidates);
       const { card } = await api.saveEmergencyCard({ choice, since: savedAt });
       // The copy on this phone, if there is one. The card itself is saved in any case.
-      await bringUpToDate(me.id, card).catch(() => undefined);
+      await followCard(me.id, card);
     },
     explain: async (err) =>
       (await isChangedSince(err))
@@ -229,9 +255,10 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
 
   const open = candidates.filter((one) => !one.isSensitive);
   const sensitive = candidates.filter((one) => one.isSensitive);
-  const name = [me.firstName, me.lastName].filter(Boolean).join(" ");
+  const fullName = [me.firstName, me.lastName].filter(Boolean).join(" ");
   return (
     <>
+      <Said text={hadOlderDraft ? t("en", "phone.changedElsewhere") : null} />
       <ToCheck {...data.toCheck} />
       <Part title={t("en", "emergency.edit.about")}>
         <ManyChoices
@@ -239,7 +266,7 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
           hidesLabel
           hint={t("en", "emergency.edit.country")}
           choices={[
-            { value: "name", label: `${t("en", "emergency.edit.name")}: ${name}` },
+            { value: "name", label: `${t("en", "emergency.edit.name")}: ${fullName}` },
             ...(me.dateOfBirth
               ? [
                   {

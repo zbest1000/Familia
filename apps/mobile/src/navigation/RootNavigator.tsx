@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
+import { KeepsCardCopy } from "../lib/me/follow-card";
 import { SignedInAs } from "../lib/signed-in";
 import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
 import { LoadingOrCard } from "../screens/me/KeptCard";
@@ -24,6 +25,7 @@ function SignedIn() {
   }
   return (
     <SignedInAs me={me}>
+      <KeepsCardCopy />
       <MainNavigator />
     </SignedInAs>
   );

@@ -54,46 +54,73 @@ const asciiOf = (text: string): string =>
     return code < 128 ? text.charAt(at) : `\\u${code.toString(16).padStart(4, "0")}`;
   }).join("");
 
-/** Null if there is none, or none that this version can read. */
-export function readCardCopy(): Promise<CardCopy | null> {
-  return inTurn(async () => {
-    try {
-      const count = await countNow();
-      const parts: string[] = [];
-      for (let at = 0; at < count; at++) {
-        parts.push((await SecureStore.getItemAsync(partKey(at))) ?? "");
-      }
-      const copy: unknown = JSON.parse(parts.join("") || "null");
-      return isCopy(copy) ? copy : null;
-    } catch {
-      return null;
+async function read(): Promise<CardCopy | null> {
+  try {
+    const count = await countNow();
+    const parts: string[] = [];
+    for (let at = 0; at < count; at++) {
+      parts.push((await SecureStore.getItemAsync(partKey(at))) ?? "");
     }
-  });
+    const copy: unknown = JSON.parse(parts.join("") || "null");
+    return isCopy(copy) ? copy : null;
+  } catch {
+    return null;
+  }
 }
 
-/** `isWanted` is asked at the end: someone may have signed out meanwhile. Fails if it can't. */
-export function writeCardCopy(copy: CardCopy, isWanted: () => boolean): Promise<void> {
-  return inTurn(async () => {
-    const text = asciiOf(JSON.stringify(copy));
-    const parts = Array.from({ length: Math.ceil(text.length / PART) }, (_, at) =>
-      text.slice(at * PART, (at + 1) * PART),
-    );
-    if (parts.length > MOST_PARTS || !isWanted()) throw new Error("not kept");
-    try {
-      // With the higher count at once: then every part can be found again, also if this stops.
-      const most = Math.max(parts.length, await countNow());
-      await SecureStore.setItemAsync(COUNT_KEY, String(most), options());
-      for (const [at, part] of parts.entries()) {
-        await SecureStore.setItemAsync(partKey(at), part, options());
-      }
-      for (let at = parts.length; at < most; at++) await SecureStore.deleteItemAsync(partKey(at));
-      await SecureStore.setItemAsync(COUNT_KEY, String(parts.length), options());
-      if (!isWanted()) throw new Error("not wanted any more");
-    } catch (err) {
-      // Half of it would be no card.
-      await remove().catch(() => undefined);
-      throw err;
+async function write(copy: CardCopy, isWanted: () => boolean): Promise<void> {
+  // Someone else may be here by now, with a copy of their own.
+  if (!isWanted()) throw new Error("not wanted any more");
+  const text = asciiOf(JSON.stringify(copy));
+  const parts = Array.from({ length: Math.ceil(text.length / PART) }, (_, at) =>
+    text.slice(at * PART, (at + 1) * PART),
+  );
+  try {
+    if (parts.length > MOST_PARTS) throw new Error("too large");
+    // With the higher count at once: then every part can be found again, also if this stops.
+    const most = Math.max(parts.length, await countNow());
+    await SecureStore.setItemAsync(COUNT_KEY, String(most), options());
+    for (const [at, part] of parts.entries()) {
+      await SecureStore.setItemAsync(partKey(at), part, options());
     }
+    for (let at = parts.length; at < most; at++) await SecureStore.deleteItemAsync(partKey(at));
+    await SecureStore.setItemAsync(COUNT_KEY, String(parts.length), options());
+    if (!isWanted()) throw new Error("not wanted any more");
+  } catch (err) {
+    // Half of it would be no card, and the one from before is out of date.
+    await remove().catch(() => undefined);
+    throw err;
+  }
+}
+
+/** Null if there is none, or none that this version can read. */
+export const readCardCopy = (): Promise<CardCopy | null> => inTurn(read);
+
+/** `isWanted` is asked at the end: someone may have signed out meanwhile. Fails if it can't. */
+export const writeCardCopy = (copy: CardCopy, isWanted: () => boolean): Promise<void> =>
+  inTurn(() => write(copy, isWanted));
+
+/**
+ * Puts a newer card in place of the copy, only if there is one, and gives what is there now. All
+ * in one turn, so that it never brings back a copy that was removed meanwhile. A copy of someone
+ * else goes, and so does theirs if they have no card any more.
+ */
+export function replaceCardCopy(
+  owner: string,
+  card: EmergencyView | null,
+  isWanted: () => boolean,
+): Promise<CardCopy | null> {
+  return inTurn(async () => {
+    if (!isWanted()) throw new Error("not wanted any more");
+    const before = await read();
+    if (!before) return null;
+    if (before.owner !== owner || !card) {
+      await remove();
+      return null;
+    }
+    const copy = { owner, card };
+    if (JSON.stringify(card) !== JSON.stringify(before.card)) await write(copy, isWanted);
+    return copy;
   });
 }
 

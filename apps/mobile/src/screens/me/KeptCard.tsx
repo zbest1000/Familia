@@ -55,13 +55,19 @@ export function Copy({ copy: { card } }: { copy: CardCopy }) {
 
 const SOON_MS = 3000;
 
-/** While the app asks who is signed in. With a bad connection that can take a minute. */
-export function LoadingOrCard() {
+/** Whether the person waits for long already, so that the copy is better than nothing. */
+export function useIsLong(): boolean {
   const [isLong, setIsLong] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setIsLong(true), SOON_MS);
     return () => clearTimeout(timer);
   }, []);
+  return isLong;
+}
+
+/** While the app asks who is signed in. With a bad connection that can take a minute. */
+export function LoadingOrCard() {
+  const isLong = useIsLong();
   if (!isLong) return <Loading />;
   return (
     <Screen is="alone">

@@ -4,7 +4,8 @@ import { Card, Text } from "@familia/ui-mobile";
 import { useEffect, useState } from "react";
 
 import { api, getUserId } from "../../lib/api";
-import { readCardCopy, removeCardCopy, writeCardCopy, type CardCopy } from "../../lib/me/card-copy";
+import { removeCardCopy, writeCardCopy, type CardCopy } from "../../lib/me/card-copy";
+import { copyOf, followCard, takeTurn } from "../../lib/me/follow-card";
 import { useFreshAuth } from "../../lib/me/fresh-auth";
 import { useMe } from "../../lib/signed-in";
 import { useLoad } from "../../lib/use-load";
@@ -15,7 +16,7 @@ import { Button, Empty, Loading, LoadFailed, Problem, Row, Rows, Screen } from "
 
 import { CallNumber } from "./CallNumber";
 import { CardView } from "./CardView";
-import { Copy } from "./KeptCard";
+import { Copy, useIsLong } from "./KeptCard";
 import { Part, Said, styles } from "./parts";
 
 import type { EmergencyCard } from "@familia/sdk";
@@ -25,7 +26,7 @@ function useCopy() {
   const { id } = useMe();
   const [copy, setCopy] = useState<CardCopy | null | undefined>(undefined);
   useEffect(() => {
-    void readCardCopy().then((found) => setCopy(found?.owner === id ? found : null));
+    void copyOf(id).then(setCopy);
   }, [id]);
   return [copy, setCopy] as const;
 }
@@ -34,22 +35,24 @@ export function EmergencyScreen() {
   const me = useMe();
   const go = useGo();
   const [copy, setCopy] = useCopy();
+  const isLong = useIsLong();
   const loaded = useLoad(
     async () => {
+      const turn = takeTurn();
       const data = await api.emergencyCard();
-      await bringUpToDate(me.id, data.card).then(setCopy, () => undefined);
+      setCopy(await followCard(me.id, data.card, turn));
       return data;
     },
     t("en", "emergency.loadFailed"),
   );
   const { data, failed, reload } = loaded;
 
-  // Without a connection, the number and the card come first, and then that it is a copy.
-  if (failed && copy) {
+  // Without a connection, or with a bad one, the number and the card come first.
+  if (copy && (failed || (!data && isLong))) {
     return (
       <Screen>
         <Copy copy={copy} />
-        <LoadFailed message={failed} onRetry={() => void reload()} />
+        {failed ? <LoadFailed message={failed} onRetry={() => void reload()} /> : <Loading />}
       </Screen>
     );
   }
@@ -77,24 +80,6 @@ export function EmergencyScreen() {
       </Text>
     </Screen>
   );
-}
-
-/** Puts the newest card in place of the copy, if there is one. Gives the copy that is there now. */
-export async function bringUpToDate(
-  owner: string,
-  card: EmergencyCard["card"],
-): Promise<CardCopy | null> {
-  const before = await readCardCopy();
-  if (!before) return null;
-  if (before.owner !== owner || !card) {
-    await removeCardCopy();
-    return null;
-  }
-  const copy = { owner, card };
-  if (JSON.stringify(card) !== JSON.stringify(before.card)) {
-    await writeCardCopy(copy, () => getUserId() === owner);
-  }
-  return copy;
 }
 
 /** That records from elsewhere are missing on the card until they are checked. */

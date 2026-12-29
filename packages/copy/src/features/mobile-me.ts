@@ -266,7 +266,7 @@ export const mobileMe = {
   "phone.card.about":
     "Keep a copy here, so that you can open the card in this app without a connection.",
   "phone.card.limits":
-    "The copy is removed when you sign out, and when this phone is signed out from another device. Don't rely on it alone. Also fill in the medical card of your phone.",
+    "The copy is removed when you sign out. If you sign this phone out from another device, the copy goes the next time the app is opened here with a connection. Don't rely on it alone. Also fill in the medical card of your phone.",
   "phone.card.keep": "Keep it on this phone",
   "phone.card.kept": "A copy of your card is on this phone.",
   "phone.card.openOffline": "Open my emergency card",
@@ -274,6 +274,9 @@ export const mobileMe = {
   "phone.card.remove": "Remove it from this phone",
   "phone.card.removed": "The copy is gone from this phone.",
   "phone.card.notRemoved": "We couldn't remove the copy. Try again.",
+  "phone.card.lost": "The copy of your card is gone",
+  "phone.card.lostWhy":
+    "We couldn't save your newest card on this phone, so the old copy is removed too. To keep one here again, open your emergency card.",
   "phone.card.isCopy":
     "This is the copy on this phone. The card may have changed since it was updated.",
   "phone.card.share": "Send or save the link",

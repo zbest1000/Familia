@@ -12,7 +12,7 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - An access token that is too old is renewed by `src/lib/api.ts`, which then sends the request again. A screen never has to.
 - Never show what a sensitive record says (`isSensitive` in `@familia/domain`): someone else may see the screen.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything. Colors and spacing come from `@familia/tokens`.
-- The only health data that the app keeps is a copy of the emergency card, which opens without a connection. It is in `expo-secure-store` (`src/lib/me/card-copy.ts`), only after the person asks for it, and goes when they sign out or the session ends.
+- The only health data that the app keeps is a copy of the emergency card, which opens without a connection. It is in `expo-secure-store` (`src/lib/me/card-copy.ts`), only after the person asks for it, and goes when they sign out or the session ends. `KeepsCardCopy` (`src/lib/me/follow-card.ts`) brings it up to date when the app starts and when it comes back to the front.
 - What no doctor has reviewed, such as the emergency numbers, is only in builds with `EXPO_PUBLIC_ENV` set to `development` or `preview` (`src/lib/me/test-version.ts`). For the checkups the API decides.
 
 ## Local
