@@ -24,7 +24,7 @@ import { useHealthSync } from "./use-health-sync";
 
 import type { HealthSync, HealthView } from "../../lib/health-sync";
 
-const HOW = ["choose", "readOnly", "when", "private", "devices", "noMeaning"] as const;
+const HOW = ["choose", "readOnly", "when", "private", "deleted", "devices", "noMeaning"] as const;
 
 export function HealthAppsScreen() {
   const { sync } = useHealthSync();
@@ -208,13 +208,11 @@ function BroughtInAndDelete({ sync }: { sync: HealthSync }) {
   async function deleteAll() {
     setStep("busy");
     setProblem(null);
-    try {
-      await sync.deleteAll();
-      setStep("done");
-    } catch {
-      setProblem(t("en", "healthApps.delete.failed"));
-      setStep("sure");
-    }
+    const { isKept, isDeleted } = await sync.deleteAll();
+    if (!isDeleted) {
+      setProblem(t("en", isKept ? "healthApps.delete.failed" : "healthApps.delete.notKeptEither"));
+    } else if (!isKept) setProblem(t("en", "healthApps.notKept"));
+    setStep(isDeleted ? "done" : "sure");
   }
 
   return (
@@ -229,6 +227,7 @@ function BroughtInAndDelete({ sync }: { sync: HealthSync }) {
       {step === "done" ? (
         <View accessibilityLiveRegion="polite">
           <Text>{t("en", "healthApps.delete.done")}</Text>
+          <Problem text={problem} />
         </View>
       ) : null}
       {isSure ? (

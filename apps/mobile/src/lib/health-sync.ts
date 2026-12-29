@@ -48,6 +48,7 @@ const inBatches = <T>(all: T[], size: number): T[][] =>
 /** Someone else is signed in by now, or nobody. */
 class NotTheirTurn extends Error {}
 
+/** `weightUnit` is the one they chose for the app. */
 type Person = { userId: string; weightUnit: "kg" | "lb" };
 
 export class HealthSync {
@@ -59,11 +60,14 @@ export class HealthSync {
   private readonly listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
   private begun = 0;
+  /** Something failed that may work the next time. */
+  private canTryAgain = false;
   private lastWrite: Promise<void> = Promise.resolve();
 
   constructor(
     readonly source: HealthSource,
-    readonly person: Person,
+    /** Of the same person the unit may change, if they choose another one. */
+    public person: Person,
   ) {}
 
   readonly subscribe = (fn: () => void) => {
@@ -104,12 +108,18 @@ export class HealthSync {
     await this.change(others);
   }
 
-  /** Turns everything off, and then deletes all that was brought in. */
-  async deleteAll(): Promise<void> {
-    await this.change({});
+  /**
+   * Turns everything off, and then deletes all that was brought in. One can fail without the
+   * other: `isKept` is false if the phone couldn't keep that everything is off.
+   */
+  async deleteAll(): Promise<{ isKept: boolean; isDeleted: boolean }> {
+    const done = () => true;
+    const failed = () => false;
+    const isKept = await this.change({}).then(done, failed);
     await this.running;
     this.show({ problem: null, leftOut: false });
-    await api.deleteBroughtIn();
+    const isDeleted = await api.deleteBroughtIn().then(done, failed);
+    return { isKept, isDeleted };
   }
 
   /** When the app opens or comes back. Not each time that they look at something else shortly. */
@@ -130,13 +140,16 @@ export class HealthSync {
       await this.look();
       if (!this.view.on?.length) return;
       this.begun = Date.now();
+      this.canTryAgain = false;
       this.show({ busy: true, problem: null, leftOut: false });
       for (const type of this.view.on) {
         if (!this.view.notAllowed.includes(type) && !(await this.bringInOne(type))) return;
       }
     } catch {
-      this.show({ problem: t("en", "healthApps.failed") });
+      this.fail(t("en", "healthApps.failed"));
     } finally {
+      // The next time that the app opens, and not only after the pause.
+      if (this.canTryAgain) this.begun = 0;
       this.show({ busy: false });
     }
   }
@@ -155,20 +168,19 @@ export class HealthSync {
       const { weightUnit } = this.person;
       found = await this.source.read(type, { last: mine?.last ?? null, now, weightUnit });
     } catch {
-      this.show({ problem: t("en", "healthApps.failed") });
+      this.fail(t("en", "healthApps.failed"));
       return true;
     }
     try {
       if (!(await this.send(found, isStillOn))) return true;
     } catch (err) {
       if (err instanceof NotTheirTurn) return false;
-      const isFull = (await healthProfileProblem(err)) === "too_many_entries";
-      this.show({
-        problem: isFull
-          ? t("en", "healthApps.tooMany")
-          : whyFailed(err, t("en", "healthApps.failed")),
-      });
-      return isFull;
+      if ((await healthProfileProblem(err)) === "too_many_entries") {
+        this.show({ problem: t("en", "healthApps.tooMany") });
+        return true;
+      }
+      this.fail(whyFailed(err, t("en", "healthApps.failed")));
+      return false;
     }
     const last = { at: now.toISOString(), ...(found.anchor && { anchor: found.anchor }) };
     // If the phone can't keep it, the same numbers are sent again, which changes nothing.
@@ -222,6 +234,11 @@ export class HealthSync {
     await write;
   }
 
+  private fail(problem: string) {
+    this.canTryAgain = true;
+    this.show({ problem });
+  }
+
   private show(some: Partial<HealthView>) {
     const { kept } = this;
     // eslint-disable-next-line security/detect-object-injection -- our own names
@@ -267,5 +284,7 @@ export function healthSyncOf(source: HealthSource, person: Person): HealthSync {
   if (last?.source !== source || last.person.userId !== person.userId) {
     last = new HealthSync(source, person);
   }
+  // Not another one: two could read at once.
+  last.person = person;
   return last;
 }

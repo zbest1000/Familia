@@ -1,9 +1,10 @@
 // The screen about health apps, what it brings in and what it deletes.
 
 import { APP_NAME } from "@familia/copy";
+import { FamiliaClient } from "@familia/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HealthSync, PAUSE } from "../src/lib/health-sync";
+import { HealthSync, healthSyncOf, PAUSE } from "../src/lib/health-sync";
 import { BringInOnOpen } from "../src/screens/health-apps/BringInOnOpen";
 import { BroughtInScreen } from "../src/screens/health-apps/BroughtInScreen";
 import { HealthAppsScreen } from "../src/screens/health-apps/HealthAppsScreen";
@@ -20,7 +21,7 @@ import {
   words,
 } from "./helpers";
 import { alone } from "./navigation";
-import { kept } from "./secure-store";
+import { kept, setItemAsync } from "./secure-store";
 
 import type { HealthSource, NewNumbers } from "../src/lib/health-source";
 
@@ -57,10 +58,13 @@ const NOT_ALLOWED = `Your phone doesn't let ${APP_NAME} read this.`;
 let people = 0;
 let me: { id: string };
 const keptOfMe = () => JSON.parse(kept.get(`familia.health.${me.id}`) ?? "{}");
-const refusal = (status: number, error: string) =>
-  Object.assign(new Error("refused"), {
-    response: { status, clone: () => ({ json: async () => ({ error }) }) },
-  });
+/** Fails as the real client does when the API refuses. */
+const refuse = (status: number, error: string) => () =>
+  new FamiliaClient({
+    baseUrl: "http://api.example.com",
+    fetch: async () => Response.json({ error }, { status }),
+    retry: 0,
+  }).deleteBroughtIn();
 
 beforeEach(() => {
   me = { id: `${ADA.id}-${++people}` };
@@ -132,6 +136,28 @@ describe("the screen", () => {
       ["weight", { last: weight.last, now: expect.any(Date), weightUnit: "kg" }],
     ]);
     expect(Object.keys(keptOfMe())).toEqual(["weight"]);
+  });
+
+  it.each([
+    ["US", "metric", "kg"],
+    ["GB", "imperial", "lb"],
+  ] as const)("asks for weights in the unit they chose: %s, %s", async (country, units, unit) => {
+    await show(<HealthAppsScreen />, { ...me, country, preferredUnits: units });
+    await press("Turn on Weight");
+    expect(nativeHealth.read.mock.calls[0]?.[1].weightUnit).toBe(unit);
+  });
+
+  it("takes the new unit at once if they choose another one", () => {
+    const of = (weightUnit: "kg" | "lb") =>
+      healthSyncOf(nativeHealth as HealthSource, { userId: me.id, weightUnit });
+    const mine = of("kg");
+    expect(of("lb")).toBe(mine);
+    expect(mine.person.weightUnit).toBe("lb");
+  });
+
+  it("says that deleting a number in the health app may not remove it here", async () => {
+    await showScreen();
+    expect(words()).toContain("If you delete something in Health Connect, what came in before can");
   });
 
   it("shows what the phone no longer allows, and doesn't read it", async () => {
@@ -240,6 +266,34 @@ describe("deleting", () => {
   });
 });
 
+describe("deleting on a phone that can't keep that everything is off", () => {
+  const deleteThem = async () => {
+    await showScreen();
+    await press("Turn on Steps");
+    setItemAsync.mockRejectedValueOnce(new Error("no room"));
+    await press("Delete what was brought in");
+    await press("Delete them for good");
+    expect(api.deleteBroughtIn).toHaveBeenCalledTimes(1);
+  };
+
+  it("deletes all the same, and says that it may be on the next time", async () => {
+    await deleteThem();
+    expect(words()).toContain("Everything that was brought in is deleted");
+    expect(words()).toContain("It's off now, but your phone couldn't keep that.");
+    button("Turn on Steps");
+  });
+
+  it("says so if that failed too, and can try both again", async () => {
+    api.deleteBroughtIn.mockRejectedValueOnce(new Error("no connection"));
+    await deleteThem();
+    expect(words()).toContain("your phone couldn't keep that everything is off. Try again.");
+    await press("Delete them for good");
+    expect(keptOfMe()).toEqual({});
+    expect(words()).toContain("Everything that was brought in is deleted");
+    expect(words()).not.toContain("couldn't");
+  });
+});
+
 describe("when the app opens", () => {
   it("brings in what is on, and again only after a while", async () => {
     kept.set(`familia.health.${me.id}`, JSON.stringify({ steps: { last: null } }));
@@ -252,6 +306,29 @@ describe("when the app opens", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE });
     await comeBack();
     expect(nativeHealth.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries again the next time if it failed, without the pause", async () => {
+    kept.set(`familia.health.${me.id}`, JSON.stringify({ steps: { last: null } }));
+    phone.allowed = ["steps"];
+    api.ingestWearableSamples.mockRejectedValueOnce(new Error("no connection"));
+    await show(<BringInOnOpen />, me);
+    await comeBack();
+    expect(api.ingestWearableSamples).toHaveBeenCalledTimes(2);
+    expect(keptOfMe().steps.last).not.toBeNull();
+    await comeBack();
+    expect(api.ingestWearableSamples).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits if there is no room for more, since that can't work a moment later", async () => {
+    kept.set(`familia.health.${me.id}`, JSON.stringify({ weight: { last: null } }));
+    phone.allowed = ["weight"];
+    api.importMeasurements.mockImplementation(refuse(409, "too_many_entries"));
+    await show(<BringInOnOpen />, me);
+    await comeBack();
+    expect(api.importMeasurements).toHaveBeenCalledTimes(1);
+    await showScreen();
+    expect(words()).toContain("You have as many measurements as we can keep.");
   });
 
   it("does nothing for someone who turned nothing on", async () => {
@@ -360,7 +437,7 @@ describe("what was brought in", () => {
     api.broughtIn.mockResolvedValue({ days: [], measurements: [] });
     await show(<BroughtInScreen />, me);
     expect(words()).toContain("Nothing has been brought in yet.");
-    api.broughtIn.mockRejectedValue(refusal(500, "broken"));
+    api.broughtIn.mockImplementation(refuse(500, "broken"));
     await show(<BroughtInScreen />, me);
     expect(words()).toContain("We couldn't load what was brought in.");
     button("Try again");

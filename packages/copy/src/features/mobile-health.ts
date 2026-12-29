@@ -17,6 +17,8 @@ export const mobileHealth = {
   "healthApps.how.when":
     "New numbers come in when you open the app. Nothing is read while it's closed. The first time, the last 30 days come in.",
   "healthApps.how.private": `The numbers are saved in your ${APP_NAME} account. Nobody else can see them unless you share them yourself.`,
+  "healthApps.how.deleted":
+    "If you delete something in {app}, what came in before can stay here. You can remove a weight or a blood pressure in your measurements. To remove other numbers, delete everything that was brought in.",
   "healthApps.how.devices":
     "A watch, a ring, a scale or another app can be the source too. Open the app that belongs to it, and turn on sharing with {app} there.",
   "healthApps.how.noMeaning":
@@ -100,6 +102,8 @@ export const mobileHealth = {
   "healthApps.delete.keep": "Keep them",
   "healthApps.delete.busy": "Deleting…",
   "healthApps.delete.done": "Everything that was brought in is deleted, and everything is off.",
+  "healthApps.delete.notKeptEither":
+    "We couldn't delete what was brought in, and your phone couldn't keep that everything is off. Try again.",
   "healthApps.delete.failed":
     "Everything is off, but we couldn't delete what was brought in. Try again.",
 

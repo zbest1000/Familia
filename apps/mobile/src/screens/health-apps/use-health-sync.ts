@@ -1,4 +1,3 @@
-import { usualUnits } from "@familia/domain";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { healthSource } from "../../lib/health-source";
@@ -13,12 +12,13 @@ const never = () => () => undefined;
 
 /** For the person who is signed in. `sync` is null where the phone has no health app. */
 export function useHealthSync(): { sync: HealthSync | null; view: HealthView } {
-  const { id, country } = useMe();
+  const { id, preferredUnits } = useMe();
   const source = healthSource();
-  const sync = useMemo(() => {
-    const isImperial = country !== null && usualUnits(country) === "imperial";
-    return source && healthSyncOf(source, { userId: id, weightUnit: isImperial ? "lb" : "kg" });
-  }, [source, id, country]);
+  const weightUnit = preferredUnits === "imperial" ? "lb" : "kg";
+  const sync = useMemo(
+    () => source && healthSyncOf(source, { userId: id, weightUnit }),
+    [source, id, weightUnit],
+  );
   const view = useSyncExternalStore(sync?.subscribe ?? never, sync?.current ?? (() => NOTHING));
   return { sync, view };
 }
