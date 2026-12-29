@@ -23,6 +23,7 @@ export function AskFirst({
   yes,
   no,
   failed,
+  disabled = false,
   onYes,
 }: {
   open: string;
@@ -37,6 +38,8 @@ export function AskFirst({
   no: string;
   /** What to say if `onYes` fails, unless it gives a reason itself. */
   failed: string;
+  /** While the page does something else that this would get in the way of. */
+  disabled?: boolean;
   /** What went wrong, if it knows, or else nothing. */
   onYes: () => Promise<string | null | void>;
 }) {
@@ -83,6 +86,7 @@ export function AskFirst({
             type="button"
             data-focus
             aria-label={label}
+            disabled={disabled}
             onClick={() => ask(true)}
             className={SECOND_BUTTON}
           >
@@ -119,7 +123,7 @@ export function AskFirst({
           <button
             type="button"
             ref={confirm}
-            disabled={busy}
+            disabled={busy || disabled}
             onClick={() => void onConfirm()}
             className={SECOND_BUTTON}
           >

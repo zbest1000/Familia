@@ -1537,6 +1537,9 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /doctor-shares/open": NO_ID,
   "POST /doctor-shares/notes": NO_ID, // likewise
   "POST /doctor-shares/notes/:id/accept": NO_ID, // in the body; the path is tested above
+  // The token of someone else's code is refused. See wallet-cards.test.ts.
+  "POST /emergency/wallet/google": NO_ID,
+  "POST /emergency/wallet/apple": NO_ID,
 };
 
 const emergencyChoice = (allergyId: string) => ({

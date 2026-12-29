@@ -194,6 +194,7 @@ const BY_KIND = {
   "record.read sharing_preview": "sharingPreviewViewed",
   "record.read doctor_notes": "doctorNotesViewed",
   "record.read doctor_choices": "doctorChoicesViewed",
+  "emergency.profile_updated wallet": "emergencyInWallet",
 } as const;
 
 export type Activity =

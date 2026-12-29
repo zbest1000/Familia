@@ -75,6 +75,7 @@ By choice, and nothing by default. `src/family/sharing.service.ts` calls the fun
 | **`SUPPORT_EMAIL`**                                  | The address that people write to for help.                                     |
 | `OPEN_COUNTRIES`                                     | `US`. The countries where people can sign up, such as `US,DE`.                 |
 | `CONNECT_SYSTEMS`, `CONNECT_<ID>_*`                  | none. See `docs/connecting-health-systems.md`.                                 |
+| `GOOGLE_WALLET_*`, `APPLE_WALLET_*`                  | none. See `docs/wallet-cards.md`.                                              |
 | `TESTERS_ONLY`                                       | off. On, this is a test version, and production starts with draft legal texts. |
 | `LOG_LEVEL`                                          | `info`                                                                         |
 | `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                     |
@@ -312,6 +313,7 @@ A doctor may decide by it. So it must never look as if there were nothing where 
 - `emergency_cards` has what a person chose (`choice`), and only the IDs of their records. What the card shows is read anew each time, by `app.emergency_card_view` for its person and for a stranger alike. A record that became sensitive stays off until its person adds it again. One that is unchecked can't be chosen, and one that was chosen and has changed at the system that it came from is off until its person has checked it. `toCheck` counts both. The time "last updated" is the later of `updatedAt` (the person saved the card) and `contentChangedAt` (triggers set it when a chosen record, or the name, birth date or country on it, changes or goes). It never goes back.
 - `POST /emergency/open` is public and answers everyone alike. The token comes in the body, never in an address, and we keep only its hash. `app.open_emergency_card` is the only way in: it checks the token and the person's agreements, and writes the opening to their activity in the same step. A token that is wrong, off or replaced always gives the same 404.
 - `UserDbService.asNobody` runs a query without a person, so row-level security shows it nothing. It is for that function.
+- `src/emergency/wallet` makes the cards for Google Wallet and Apple Wallet, only with the settings in `docs/wallet-cards.md`. Google keeps each card and both wallets sync, so **a card has nothing about health**: only the app's name, "Emergency information", the code with its link, and the first name if the person wants it. `wallet/card.ts` is all that may go in. We have only a hash of the code, so the page sends the code right after it was made, and the API takes no other than the person's own of now. Nothing asks Google or Apple anything.
 - `GET /emergency/shown` is not in the activity log. A device that has a copy asks for it with each page, and that would bury everything else. `POST /emergency/device`, which begins it, is in the log.
 
 ## Visit shares

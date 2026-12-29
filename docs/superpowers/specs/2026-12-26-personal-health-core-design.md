@@ -196,6 +196,7 @@ The page shows when it was last updated and "Entered by the patient, not verifie
 - It shows "Entered by the patient, not verified" and the date it was last updated. It includes the QR code only if the QR page is on.
 - When the emergency card changes, we update the wallet card. Switching it off marks it as no longer valid, but **we cannot guarantee removal from a phone**, and the app says so.
 - It adds to the printed card and the phone's own Medical ID and does not replace them. The app suggests setting up Medical ID too, because emergency crews are more likely to know it.
+- **Decided later, for privacy:** the wallet card carries nothing about health. It has the words "Emergency information", the QR code and link of the person's code, and their first name if they want it. So no items are chosen for it, it is never updated, and switching the code off empties it. This replaces the points above that say otherwise. See `docs/wallet-cards.md`.
 - Needs an Apple developer account and a Google Wallet issuer account. Google's documentation says passes with health data need its permission and must use its [private pass type](https://developers.google.com/wallet/generic-private-pass). If one company refuses, the other still ships.
 
 ### 7.7 Results and documents

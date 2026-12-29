@@ -1949,6 +1949,22 @@ export async function guardianProblem(
   /** For the doctor, signed out. 404 as above, and 409 as in `doctorShareProblem`. */
   async leaveDoctorNotes(token: string, code: string, notes: DoctorNotes): Promise<void> {
     await this.http.post("doctor-shares/notes", { json: { ...notes, token, code } });
+  /** The wallets that a card with the code can be made for. */
+  async emergencyWallets(): Promise<{ google: boolean; apple: boolean }> {
+    return this.http.get("emergency/wallet").json();
+  }
+
+  /**
+   * A link that saves the card in Google Wallet. `token` is what the link of the code has after
+   * its "#". 409 `code_changed` if it isn't the person's code any more.
+   */
+  async googleWalletCard(input: WalletCardInput): Promise<{ url: string }> {
+    return this.http.post("emergency/wallet/google", { json: input }).json();
+  }
+
+  /** The file for Apple Wallet. Likewise. */
+  async appleWalletCard(input: WalletCardInput): Promise<Blob> {
+    return this.http.post("emergency/wallet/apple", { json: input }).blob();
   }
 }
 
@@ -1982,6 +1998,12 @@ export async function doctorShareProblem(err: unknown): Promise<DoctorShareProbl
   if (!hasStatus(err, 409)) return null;
   const code = await errorCode(err.response);
   return DOCTOR_SHARE_PROBLEMS.find((one) => one === code) ?? null;
+/** `withName`: with their first name on it. */
+export type WalletCardInput = { token: string; withName: boolean };
+
+/** True if the code was replaced or switched off since the page got it. */
+export async function isCodeChanged(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorCode(err.response)) === "code_changed";
 }
 
 /** True if the card, or a record on it, is not as the person saw it. */

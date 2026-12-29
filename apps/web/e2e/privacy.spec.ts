@@ -11,7 +11,7 @@ import { NO_FAMILY_WEB, PORTS, WEB } from "../playwright.config";
 
 import { tap } from "./check-in";
 import { inGroups, PAGES } from "./pages";
-import { signUp, test } from "./people";
+import { fromPage, signUp, test } from "./people";
 import { strangers, watch } from "./watch";
 
 const ELSEWHERE = `http://localhost:${PORTS.elsewhere}`;
@@ -67,6 +67,55 @@ for (const [name, site] of [
         expect(refused).toEqual([]);
       });
     }
+  });
+}
+
+// The one exception, on purpose: Google Wallet opens only by a link to Google. It is there only
+// if the owner set that up, and only once the person has asked for the card.
+for (const [name, site, isSetUp] of [
+  ["without the settings, no page can lead to Google Wallet", WEB, false],
+  ["with the settings, one link leads to Google Wallet, after a press", NO_FAMILY_WEB, true],
+] as const) {
+  test.describe(name, () => {
+    test.use({ baseURL: site });
+
+    test("on the page of the emergency card and its code", async ({ page, context }) => {
+      const { urls, refused } = await watch(context);
+      await signUp(page, "wallet-visitor@example.com");
+      const headers = { ...(await fromPage(page)), "Content-Type": "application/json" };
+      const saved = await page.evaluate(async (headers) => {
+        const choice = {
+          ...{ showName: true, showBirthDate: false, bloodType: null },
+          ...{ contacts: [], items: [] },
+        };
+        const body = JSON.stringify({ choice, since: null });
+        return (await fetch("/api/emergency/card", { method: "PATCH", headers, body })).status;
+      }, headers);
+      expect(saved).toBe(200);
+      await page.goto("/me/emergency");
+      await expect(page.getByRole("heading", { name: "On this device" })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      expect(await namedOrigins(page)).toEqual([]);
+
+      await page.goto("/me/emergency/code");
+      await page.getByRole("button", { name: "Turn the code on" }).click();
+      await expect(page.getByLabel("The same as a link")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      expect(await namedOrigins(page)).toEqual([]);
+
+      const add = page.getByRole("button", { name: "Add to Google Wallet" });
+      await expect(add).toHaveCount(isSetUp ? 1 : 0);
+      if (isSetUp) {
+        await add.click();
+        await expect(page.getByRole("link", { name: "Go on to Google Wallet" })).toBeVisible();
+        const named = await namedOrigins(page);
+        expect(named).toHaveLength(1);
+        expect(named[0]).toMatch(/^href="https:\/\/pay\.google\.com\/gp\/v\/save\/[\w.-]+$/);
+      }
+      // A link is no request: Google hears of it only if the person follows it.
+      expect(strangers(urls, site)).toEqual([]);
+      expect(refused).toEqual([]);
+    });
   });
 }
 
@@ -338,6 +387,8 @@ test("no script or style that the browser gets names a tracker or has a source m
     const text = readFileSync(join(folder, file), "utf8");
     expect(TRACKERS.exec(text)?.[0], file).toBeUndefined();
     expect(text, file).not.toContain("sourceMappingURL");
+    // Only the API knows this address, and gives it to nobody without the setting.
+    expect(text, file).not.toContain("pay.google.com");
     // Fonts and styles from elsewhere.
     if (file.endsWith(".css")) expect(text, file).not.toMatch(/url\(["']?(https?:)?\/\//);
   }

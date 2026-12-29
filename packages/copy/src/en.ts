@@ -21,6 +21,7 @@ import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
 import { teenAccounts } from "./features/teen-accounts.js";
 import { timeline } from "./features/timeline.js";
+import { walletCards } from "./features/wallet-cards.js";
 
 export const en = {
   // Generic
@@ -2055,4 +2056,5 @@ export const en = {
   ...familySharing,
   ...teenAccounts,
   ...doctorAccess,
+  ...walletCards,
 } as const;
