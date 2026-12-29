@@ -352,7 +352,8 @@ it("a screen reader hears what took the place of the tabs, and finds its title",
   await start();
   expect(announced).not.toHaveBeenCalled();
   const titleOf = () =>
-    shown.root.findByProps({ accessibilityRole: "header" }).findByType("Text" as never).props
+    // The first one is the title of the page.
+    shown.root.findAllByProps({ accessibilityRole: "header" })[0]?.findByType("Text" as never).props
       .children as string;
   state = "needs_consent";
   await comeBack();
@@ -395,12 +396,45 @@ it("what shows that it loads has a name", async () => {
   expect(waiting?.props.accessibilityLabel).toBe("Loading");
 });
 
-it("a kept emergency card follows the one on the website, wherever they are in the app", async () => {
+/** Kept on this phone, for Ada. */
+function keepCard(): void {
   const lists = { allergies: [], medications: [], conditions: [], contacts: [] };
   const card = { ...lists, name: "Ada", updatedAt: "2026-05-01T10:00:00.000Z" };
   kept.set("familia.userId", "ada");
   kept.set("familia.card", "1");
   kept.set("familia.card.0", JSON.stringify({ owner: "ada", card }));
+}
+
+describe("the kept emergency card", () => {
+  it.each([...NOT_READY.map(([one]) => one), "offline"] as const)(
+    "opens and closes, for an account that is %s",
+    async (now) => {
+      keepCard();
+      if (now === "offline") offline = true;
+      else state = now;
+      await start();
+      const before = got.length;
+      await press("Open my emergency card");
+      expect(words()).toContain("This is the copy");
+      expect(got).toHaveLength(before);
+      // Nothing else is in the way.
+      expect(words()).not.toContain("Sign out");
+      await press("Close the card");
+      expect(button("Sign out")).toBeTruthy();
+    },
+  );
+
+  it("is of nobody else", async () => {
+    keepCard();
+    kept.set("familia.userId", "grace");
+    state = "restricted";
+    await start();
+    expect(() => button("Open my emergency card")).toThrow();
+  });
+});
+
+it("a kept emergency card follows the one on the website, wherever they are in the app", async () => {
+  keepCard();
   await start();
   expect(words()).toContain(COUNT);
   expect(got).toContain("GET /emergency/shown");
