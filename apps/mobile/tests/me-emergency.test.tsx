@@ -20,9 +20,9 @@ import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
 import { EmergencyScreen } from "../src/screens/me/EmergencyScreen";
 import { KeptCardOver, KeptCardScreen } from "../src/screens/me/KeptCard";
 import { ICONS } from "../src/ui";
+import { colors } from "../src/ui/looks";
 import { Around } from "../src/ui/page";
 
-import { colors } from "../src/ui/looks";
 import {
   button,
   close,
