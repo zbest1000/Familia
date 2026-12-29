@@ -8,15 +8,18 @@ import {
   colorsOf,
   Foot,
   Heading,
+  IntoView,
   ICONS,
   KindIcon,
+  Said,
   Screen,
   Tag,
   Text,
   type Kind,
 } from "../ui";
-import { corners, MOST_WIDE, tagColors } from "../ui/looks";
+import { colors, corners, MOST_WIDE, tagColors } from "../ui/looks";
 
+import { inOneLine } from "./about";
 import { Cover } from "./Cover";
 
 import type { useShown } from "./use-shown";
@@ -41,12 +44,15 @@ export function OnePage({
   cover,
   isSensitive,
   shown: { isShown, show, hide },
+  done = null,
   children,
 }: {
   about: About;
   cover: Omit<ComponentProps<typeof Cover>, "onShow">;
   isSensitive: boolean;
   shown: ReturnType<typeof useShown>;
+  /** What was just done here and changed the head: the page goes up to it, and it is said below. */
+  done?: string | null;
   children: ReactNode;
 }) {
   const [headEnds, setHeadEnds] = useState(Infinity);
@@ -79,6 +85,11 @@ export function OnePage({
         ) : undefined
       }
     >
+      {done ? (
+        <IntoView key={done}>
+          <Said text={done} />
+        </IntoView>
+      ) : null}
       {children}
     </Screen>
   );
@@ -88,7 +99,7 @@ const HideButton = ({ onPress }: { onPress: () => void }) => (
   <Button look="second" icon={ICONS.hide} label={t("en", "phone.records.hide")} onPress={onPress} />
 );
 
-/** From edge to edge. The head has the color of the kind, so the icon needs no ground. */
+/** From edge to edge. The head has the color of the kind, so the tile of the icon is white. */
 function Head({
   kind,
   title,
@@ -105,7 +116,9 @@ function Head({
     >
       <View style={styles.head}>
         <View style={styles.first}>
-          <KindIcon kind={kind} size={64} bare />
+          <View style={styles.tile}>
+            <KindIcon kind={kind} bare />
+          </View>
           {onHide ? <HideButton onPress={onHide} /> : null}
         </View>
         <Heading level={1}>{title}</Heading>
@@ -120,7 +133,7 @@ function Head({
         ) : null}
         {marks.length > 0 ? (
           <Text variant="bodySmall" emphasis="secondary">
-            {marks.join(" · ")}
+            {inOneLine(marks)}
           </Text>
         ) : null}
       </View>
@@ -144,6 +157,14 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     minHeight: 48,
     marginBottom: space.s2,
+  },
+  tile: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: corners.answer,
+    backgroundColor: colors.page,
   },
   tag: { paddingTop: space.s2 },
   edge: {

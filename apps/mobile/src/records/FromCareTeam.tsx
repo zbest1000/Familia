@@ -5,7 +5,9 @@ import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
-import { Button, LoadFailed, Row, Rows, Text } from "../ui";
+import { Button, LoadFailed, Rows, Text } from "../ui";
+
+import { PickRow } from "./PickRow";
 
 import type { FieldSpec } from "@familia/records";
 
@@ -18,6 +20,16 @@ type Props = {
   onPick: (texts: Record<string, string>) => void;
   disabled: boolean;
 };
+
+/**
+ * For a pharmacy, those that call themselves one come first, and else last. All of them stay: what a
+ * role says is what the person typed.
+ */
+function likelyFirst(team: CareTeamMember[], field: string): CareTeamMember[] {
+  const isPharmacy = ({ name, role }: CareTeamMember) => /pharmac/i.test(`${name} ${role ?? ""}`);
+  const fits = (member: CareTeamMember) => isPharmacy(member) === (field === "pharmacy");
+  return [...team.filter(fits), ...team.filter((member) => !fits(member))];
+}
 
 /**
  * Fills in a name from the care team, so that they needn't type it, and it is the same in both
@@ -77,11 +89,11 @@ function Pick({ field, texts, onPick, disabled }: Props) {
         </Text>
       ) : (
         <Rows>
-          {team.map((member) => (
-            <Row
+          {likelyFirst(team, field.name).map((member) => (
+            <PickRow
               key={member.id}
-              title={member.name}
-              note={member.role ?? undefined}
+              label={member.name}
+              note={member.role}
               onPress={() => onChoose(member)}
             />
           ))}

@@ -88,7 +88,7 @@ describe("the list", () => {
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     answers("GET vault/documents", [403, {}]);
     await open();
-    expect(words()).toContain("We couldn't load your documents. Try again in a moment.");
+    expect(words()).toContain("We couldn't load your documents.\nTry again");
     expect(words()).not.toContain("No documents yet.");
   });
 
@@ -98,7 +98,7 @@ describe("the list", () => {
       [stored(), stored({ id: "2", title: "HIV test", sensitivity: "sensitive" })],
     ]);
     await open();
-    expect(words()).toMatch(/Blood test\nLab report · 2 MB PDF · Added 2 January 2026/);
+    expect(words()).toMatch(/Blood test\nLab report · Added 2 January 2026/);
     expect(words()).toContain("Sensitive document\nAdded 2 January 2026");
     expect(words()).not.toContain("HIV");
   });
@@ -140,7 +140,7 @@ describe("on a small phone with text twice as large", () => {
     await open();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await press("Blood test");
-    expect(words()).toMatch(/Lab report · 2 January 2026/);
+    expect(words()).toMatch(/Lab report · Added 2 January 2026/);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await open();
     await press("Add a document");
@@ -158,7 +158,7 @@ describe("one document", () => {
     expect(words()).not.toContain("We can't find this document.");
     has(stored());
     await press("Try again");
-    expect(words()).toMatch(/Blood test\nLab report · 2 January 2026/);
+    expect(words()).toMatch(/Blood test\nLab report · Added 2 January 2026/);
   });
 
   it("shows a sensitive one only after Show, until they leave the app", async () => {
@@ -208,8 +208,33 @@ describe("one document", () => {
     await press("Mark as sensitive");
     expect(sentTo("PATCH vault/documents/1")).toEqual([{ sensitivity: "sensitive" }]);
     expect(words()).toContain("Blood test");
-    expect(words()).toContain("It's marked as sensitive.");
+    expect(words()).toContain("It's marked as sensitive.\n");
+    // What lists show is said once, and it is the title that they hide.
+    expect(words().split("Lists don't show its title.")).toHaveLength(2);
+    expect(words()).not.toContain("its name");
     expect(isThere("Not sensitive any more")).toBe(true);
+  });
+
+  it("says when it was added once, at its end, and nothing of a text that we don't have", async () => {
+    has(stored());
+    await open();
+    await press("Blood test");
+    expect(words()).toMatch(/File\n2 MB PDF\n/);
+    expect(words()).toMatch(/You added this on 2 January 2026 at \d\d:00\.\n$/);
+    expect(words()).not.toMatch(/Uploaded|Its text/);
+    has(stored({ extractionState: "extraction_unavailable" }));
+    await comeBack();
+    expect(words()).toContain("Its text\nWe couldn't read its text");
+  });
+
+  it("says that nobody knows if it is marked as sensitive after a lost answer", async () => {
+    has(stored());
+    answers("PATCH vault/documents/1", "lost");
+    await open();
+    await press("Blood test");
+    await press("Mark as sensitive");
+    expect(words()).toContain("We don't know if this was changed.");
+    expect(words()).not.toContain("It's marked as sensitive.");
   });
 
   it("that was deleted says so", async () => {
@@ -297,7 +322,7 @@ describe("uploading", () => {
     await press("Choose a photo");
     await press("Upload");
     expect(words()).toContain("That file is too large.");
-    await press("Take it back");
+    await press("Don't use this file");
     person.picks = { ...PHOTO, holds: JPEG.subarray(0, 60) };
     await press("Choose a photo");
     expect(words()).toContain("That didn't work. Try again, or choose it in another way.");
@@ -399,7 +424,7 @@ describe("uploading", () => {
     person.picks = PHOTO;
     await press("Choose a photo");
     expect([...onPhone.keys()]).toEqual([PHOTO.uri]);
-    await press("Take it back");
+    await press("Don't use this file");
     expect(onPhone.size).toBe(0);
     await press("Choose a photo");
     expect(onPhone.size).toBe(1);

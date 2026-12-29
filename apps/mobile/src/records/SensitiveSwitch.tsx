@@ -1,4 +1,4 @@
-import { t } from "@familia/copy";
+import { t, type CopyKey } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
@@ -15,6 +15,7 @@ export function SensitiveSwitch({
   suggested,
   isFixed = false,
   disabled = false,
+  about = "sensitive.about",
   onChange,
 }: {
   on: boolean;
@@ -22,6 +23,8 @@ export function SensitiveSwitch({
   /** Documents about mental health are always sensitive. */
   isFixed?: boolean;
   disabled?: boolean;
+  /** A document has a title and no name. */
+  about?: CopyKey;
   onChange: (on: boolean) => void;
 }) {
   const said = isFixed
@@ -36,7 +39,7 @@ export function SensitiveSwitch({
     <Card style={styles.card}>
       <Switch
         label={t("en", "sensitive.label")}
-        note={t("en", "sensitive.about")}
+        note={t("en", about)}
         isOn={on}
         disabled={isFixed || disabled}
         onChange={onChange}

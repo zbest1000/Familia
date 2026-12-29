@@ -1,12 +1,13 @@
 import { t, type CopyKey } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { useState } from "react";
-import { AccessibilityInfo, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
 
 import { Button, Card, Icon, ICONS, Question, Rows, Text } from "../ui";
 import { colors } from "../ui/looks";
 
 import { hasCamera, pick, type Picked, type Way } from "./picked";
+import { PickRow } from "./PickRow";
 
 const WAYS: { way: Way; label: CopyKey; icon: string }[] = [
   { way: "camera", label: "phone.documents.camera", icon: ICONS.camera },
@@ -71,7 +72,7 @@ export function PickFile({
         ) : null}
         <Rows>
           {WAYS.filter(({ way }) => way !== "camera" || hasCamera()).map((one) => (
-            <WayRow
+            <PickRow
               key={one.way}
               label={t("en", one.label)}
               icon={one.icon}
@@ -92,52 +93,9 @@ export function PickFile({
   );
 }
 
-/** As a `Row`, with a sign that belongs to no kind of record. It does something here, so no arrow. */
-function WayRow({
-  label,
-  icon,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  icon: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const color = disabled ? colors.offText : colors.text;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      android_ripple={{ color: colors.hairline }}
-      style={({ pressed }) => [
-        styles.way,
-        (disabled || (pressed && Platform.OS === "ios")) && styles.quiet,
-      ]}
-    >
-      <Icon lines={icon} color={color} />
-      <Text strong style={{ ...styles.words, color }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   ways: { gap: space.s3 },
   chosen: { gap: space.s1, paddingBottom: space.s2 },
   line: { flexDirection: "row", gap: space.s3 },
   words: { flexShrink: 1 },
-  way: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.s4,
-    minHeight: 64,
-    paddingHorizontal: space.s4,
-    paddingVertical: space.s3,
-  },
-  quiet: { backgroundColor: colors.soft },
 });

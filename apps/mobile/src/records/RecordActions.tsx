@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View, type Text as RNText } from "react-native";
 
 import { useDrafts } from "../lib/drafts";
+import { sayNext } from "../lib/say-next";
 import { whyFailed } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
 import {
@@ -44,9 +45,6 @@ function suggestedStop(record: SavedRecord): { parts: DateParts; isSaved: boolea
   return { parts: partsOfDate({ value: today, precision: "day" }), isSaved: false };
 }
 
-/** What was heard about a request: said in the question, or above the buttons once it is over. */
-type Outcome = { text: string; isProblem: boolean } | null;
-
 /**
  * What can be done with a record: change it, mark a medication as completed, which asks for the
  * day in its place, and remove it, which asks in a sheet. If the answer to one of the last two is
@@ -56,17 +54,21 @@ export function RecordActions({
   kind,
   record,
   reload,
+  onDone,
 }: {
   kind: RecordKind;
   record: SavedRecord;
   reload: () => Promise<void>;
+  /** The page says it at its top, where it changed. Null: it is about something else now. */
+  onDone: (text: string | null) => void;
 }) {
   const { id } = record;
   const calls = callsFor(kind);
   const go = useGo();
   const drafts = useDrafts();
   const [asking, setAsking] = useState<"remove" | "complete" | null>(null);
-  const [outcome, setOutcome] = useState<Outcome>(null);
+  /** What went wrong: said in the question, or above the buttons once that is closed. */
+  const [outcome, setOutcome] = useState<string | null>(null);
   /** The answer was lost, so what they asked for may have been done, or still be done. */
   const [isUnsure, setUnsure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -84,6 +86,7 @@ export function RecordActions({
   function ask(now: typeof asking) {
     if (now === "complete") setStop(suggestedStop(record));
     setAsking(now);
+    onDone(null);
     setOutcome(null);
     setUnsure(false);
     setWrongStop(null);
@@ -96,8 +99,8 @@ export function RecordActions({
     return true;
   });
 
-  function tell(message: CopyKey, isProblem: boolean, text = t("en", message)) {
-    setOutcome({ text, isProblem });
+  function tell(message: CopyKey, text = t("en", message)) {
+    setOutcome(text);
     AccessibilityInfo.announceForAccessibility(text);
   }
 
@@ -113,10 +116,12 @@ export function RecordActions({
   function onRemoved() {
     // What they were changing in it has nowhere to go.
     drafts.forget(draftKey(kind, id));
-    AccessibilityInfo.announceForAccessibility(t("en", "left.removal.done"));
-    if (!isHere.current) return;
+    const done = t("en", "left.removal.done");
+    if (!isHere.current) return AccessibilityInfo.announceForAccessibility(done);
     // The sheet goes before the page does, or an iPhone would leave it over the next one.
     ask(null);
+    // Never which one: others can see the list.
+    sayNext(done);
     go.back();
   }
 
@@ -124,7 +129,7 @@ export function RecordActions({
   async function lookIfRemoved() {
     const now = await look();
     if (now === "gone") return onRemoved();
-    tell(now === "unknown" ? "record.removeUnsure" : "record.removeNotYet", true);
+    tell(now === "unknown" ? "record.removeUnsure" : "record.removeNotYet");
     setUnsure(true);
   }
 
@@ -135,7 +140,7 @@ export function RecordActions({
       if (mayHaveWorked(err)) return lookIfRemoved();
       if (!isNotFound(err)) {
         const failed: CopyKey = "record.removeFailed";
-        return tell(failed, true, whyFailed(err, t("en", failed)));
+        return tell(failed, whyFailed(err, t("en", failed)));
       }
     }
     onRemoved();
@@ -145,7 +150,8 @@ export function RecordActions({
   async function onCompleted(message: CopyKey, isDone: boolean) {
     await reload();
     ask(null);
-    tell(message, !isDone);
+    if (isDone) onDone(t("en", message));
+    else tell(message);
   }
 
   async function lookIfCompleted() {
@@ -154,7 +160,7 @@ export function RecordActions({
     if (now !== "unknown" && now.status === "completed") {
       return onCompleted("record.completed", true);
     }
-    tell(now === "unknown" ? "record.completeUnsure" : "record.completeNotYet", true);
+    tell(now === "unknown" ? "record.completeUnsure" : "record.completeNotYet");
     setUnsure(true);
   }
 
@@ -187,7 +193,7 @@ export function RecordActions({
       if (isNotFound(err)) return reload();
       if (mayHaveWorked(err)) return lookIfCompleted();
       const failed: CopyKey = "record.completeFailed";
-      return tell(failed, true, whyFailed(err, t("en", failed)));
+      return tell(failed, whyFailed(err, t("en", failed)));
     }
     await onCompleted("record.completed", true);
   }
@@ -216,7 +222,7 @@ export function RecordActions({
           canBeUnknown
           disabled={busy}
         />
-        <Problem text={outcome?.text ?? null} />
+        <Problem text={outcome} isUnsure={isUnsure} />
         <Button label={t("en", "action.save")} busy={busy} onPress={() => void run(onComplete)} />
         {isUnsure ? (
           <Button
@@ -239,12 +245,14 @@ export function RecordActions({
   const canComplete = kind === "medications" && ["active", "unknown"].includes(record.status);
   return (
     <View style={styles.actions}>
-      {asking === null && outcome?.isProblem ? <Problem text={outcome.text} /> : null}
-      {outcome && !outcome.isProblem ? <Text strong>{outcome.text}</Text> : null}
+      {asking === null ? <Problem text={outcome} /> : null}
       <Buttons>
         <Button
           label={t("en", "record.change")}
-          onPress={() => go.to(recordRoutes(kind).edit, { kind, id })}
+          onPress={() => {
+            onDone(null);
+            go.to(recordRoutes(kind).edit, { kind, id });
+          }}
         />
         {canComplete ? (
           <Button
@@ -264,7 +272,7 @@ export function RecordActions({
         // It can't be kept any more if it is being removed.
         no={t("en", isUnsure ? "action.notNow" : "record.removeNo")}
         busy={busy}
-        problem={outcome?.text ?? null}
+        problem={outcome}
         again={
           isUnsure
             ? { label: t("en", "record.lookAgain"), onPress: () => void run(lookIfRemoved) }

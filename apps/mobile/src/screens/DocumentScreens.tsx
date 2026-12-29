@@ -25,6 +25,7 @@ import { api } from "../lib/api";
 import { useDrafts } from "../lib/drafts";
 import { whyFailed, whyNotSurelySaved } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
+import { inOneLine } from "../records/about";
 import { OnePage } from "../records/OnePage";
 import { asUpload, throwAway, throwAwayAll, titleOf, type Picked } from "../records/picked";
 import { PickFile } from "../records/PickFile";
@@ -36,6 +37,7 @@ import { useShown } from "../records/use-shown";
 import {
   Add,
   Button,
+  Closing,
   Empty,
   Fact,
   Facts,
@@ -43,6 +45,7 @@ import {
   type Loaded,
   OneChoice,
   Problem,
+  Said,
   Row,
   Rows,
   SaveFoot,
@@ -60,7 +63,7 @@ type Found = { document: StoredDocument | null };
 
 export function DocumentListScreen() {
   const go = useGo();
-  const loaded = useLoad(() => api.listDocuments(), t("en", "vault.loadFailed"));
+  const loaded = useLoad(() => api.listDocuments(), t("en", "phone.rec.failed.documents"));
   const onAdd = () => go.to(DOCUMENTS.add);
   return (
     <Screen
@@ -93,7 +96,7 @@ export function DocumentListScreen() {
   );
 }
 
-/** Of a sensitive one, only that there is one, and when it was uploaded. */
+/** Its kind and its day. Of a sensitive one, only that there is one, and when it was uploaded. */
 function Item({ document }: { document: StoredDocument }) {
   const go = useGo();
   const { day } = useDates();
@@ -103,7 +106,7 @@ function Item({ document }: { document: StoredDocument }) {
   if (isSensitive(document)) {
     return <Row kind="covered" title={t("en", "vault.sensitive")} note={added} onPress={onPress} />;
   }
-  const line = [kindOf(document), fileOf(document), added].filter(Boolean).join(" · ");
+  const line = inOneLine([kindOf(document) ?? [], added].flat());
   const missing = missingOf(document);
   return <Row title={title} note={missing ? [line, ...missing] : line} onPress={onPress} />;
 }
@@ -129,7 +132,7 @@ export function DocumentScreen({ route }: ScreenProps<{ id: string }>) {
         throw err;
       }
     },
-    t("en", "vault.oneLoadFailed"),
+    t("en", "phone.rec.failed.document"),
   );
   const document = loaded.data?.document;
   if (document) return <OneDocument document={document} loaded={loaded} />;
@@ -140,18 +143,28 @@ export function DocumentScreen({ route }: ScreenProps<{ id: string }>) {
   );
 }
 
+/** Before that there is nothing to say about its text, only about how we work. */
+const HAS_READING = [
+  "review_pending",
+  "review_accepted",
+  "review_rejected",
+  "extraction_unavailable",
+];
+
 function OneDocument({ document, loaded }: { document: StoredDocument; loaded: Loaded<Found> }) {
   const { day, moment } = useDates();
   const isHidden = isSensitive(document);
   const shown = useShown(isHidden);
   const { state, isPartial } = readingOf(document);
   const added = day(document.createdAt);
+  // Not the date of what is in it, so it says what it is.
+  const addedOn = t("en", "records.addedOn", { date: added });
   return (
     <OnePage
       about={{
         kind: "documents",
         title: document.title,
-        line: [kindOf(document), added].filter(Boolean).join(" · "),
+        line: inOneLine([kindOf(document) ?? [], addedOn].flat()),
       }}
       cover={{ title: "vault.sensitive", about: "phone.documents.hidden", addedOn: added }}
       isSensitive={isHidden}
@@ -163,18 +176,20 @@ function OneDocument({ document, loaded }: { document: StoredDocument; loaded: L
             <OpenFile id={document.id} />
             <Facts>
               <Fact name={t("en", "vault.size")} value={fileOf(document)} />
-              <Fact name={t("en", "vault.uploadedOn")} value={moment(document.createdAt)} />
               <Fact
                 name={t("en", "vault.text")}
-                value={state}
+                value={HAS_READING.includes(document.extractionState) ? state : null}
                 about={isPartial ? t("en", "vault.savedWhole") : undefined}
               />
               <Fact
                 name={t("en", "record.isSensitive")}
-                value={isHidden ? t("en", "record.isSensitive.yes") : null}
+                value={isHidden ? t("en", "phone.rec.document.isSensitive") : null}
               />
             </Facts>
             <Sensitivity document={document} reload={loaded.reload} onMarked={shown.show} />
+            <Closing>
+              {t("en", "phone.rec.addedByYou", { date: moment(document.createdAt) })}
+            </Closing>
           </>
         )}
       </WhenLoaded>
@@ -233,7 +248,8 @@ function Sensitivity({
   onMarked: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ text: string; isProblem: boolean } | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; isUnsure: boolean } | null>(null);
   const { id, sensitivity } = document;
   const isHidden = isSensitive(document);
   if (sensitivity === "highly_sensitive") {
@@ -244,28 +260,25 @@ function Sensitivity({
     );
   }
 
-  function tell(text: string, isProblem: boolean) {
-    setSaid({ text, isProblem });
-    AccessibilityInfo.announceForAccessibility(text);
-  }
-
   async function onSwitch() {
     setBusy(true);
     setSaid(null);
+    setProblem(null);
     try {
       await api.setDocumentSensitivity(id, isHidden ? "standard" : "sensitive");
       onMarked();
       await reload();
-      tell(t("en", isHidden ? "vault.shown" : "vault.hidden"), false);
+      // What lists show stands above it already, while it is sensitive.
+      setSaid(t("en", isHidden ? "vault.shown" : "phone.rec.document.marked"));
     } catch (err) {
-      tell(
-        isNotFound(err)
-          ? t("en", "vault.gone")
-          : mayHaveWorked(err)
-            ? t("en", "vault.switchUnsure")
-            : whyFailed(err, t("en", "vault.switchFailed")),
-        true,
-      );
+      const isUnsure = mayHaveWorked(err);
+      const text = isNotFound(err)
+        ? t("en", "vault.gone")
+        : isUnsure
+          ? t("en", "vault.switchUnsure")
+          : whyFailed(err, t("en", "vault.switchFailed"));
+      setProblem({ text, isUnsure });
+      AccessibilityInfo.announceForAccessibility(text);
     }
     setBusy(false);
   }
@@ -278,8 +291,8 @@ function Sensitivity({
         busy={busy}
         onPress={() => void onSwitch()}
       />
-      {said?.isProblem ? <Problem text={said.text} /> : null}
-      {said && !said.isProblem ? <Text strong>{said.text}</Text> : null}
+      <Problem text={problem?.text ?? null} isUnsure={problem?.isUnsure ?? false} />
+      <Said text={said} />
     </View>
   );
 }
@@ -394,6 +407,7 @@ export function AddDocumentScreen() {
         on={on}
         suggested={suggested}
         isFixed={isFixed}
+        about="phone.rec.document.sensitive"
         disabled={busy}
         onChange={(sensitive) => set({ sensitive, chosen: true })}
       />
