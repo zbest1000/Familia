@@ -70,6 +70,12 @@ it.each(["production", undefined])("NODE_ENV %s needs to know what it is for", (
   expect(settings().webBaseUrl).toBe("http://localhost:3001");
 });
 
+it("says once that it has no encryption of its own, or prebuild warns", () => {
+  const { ios } = configFor({ config: expo });
+  expect(ios.config.usesNonExemptEncryption).toBe(false);
+  expect(ios.infoPlist).not.toHaveProperty("ITSAppUsesNonExemptEncryption");
+});
+
 it("reads Apple Health only while the app is open", () => {
   const plugin = expo.plugins.find(([name]) => name === "@kingstinct/react-native-healthkit");
   expect(plugin[1]).toEqual({ background: false });

@@ -2,13 +2,14 @@ import { t, type CopyKey } from "@familia/copy";
 import { NO_DATE, type DateParts } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { useContext, useRef, type RefObject } from "react";
-import { Keyboard, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, StyleSheet, View, type TextInput } from "react-native";
 
 import {
   Checkbox,
   DateField,
   fieldLook,
   focusInput,
+  Input,
   OneChoice,
   readFrom,
   Text,
@@ -170,7 +171,7 @@ function Box({
       <Text variant="label" emphasis="secondary">
         {title}
       </Text>
-      <TextInput
+      <Input
         ref={input}
         {...cursor}
         {...focus}

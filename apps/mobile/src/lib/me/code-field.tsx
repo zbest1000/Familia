@@ -2,10 +2,10 @@
 
 import { space } from "@familia/tokens";
 import { InCard, LETTERS, Text } from "@familia/ui-mobile";
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 
-import { fieldLook, Question, useFocus, usePage } from "../../ui";
+import { fieldLook, Input, Question, useFocus, usePage } from "../../ui";
 import { cursor, MOST_WIDE } from "../../ui/looks";
 import { emailToRead } from "../email";
 
@@ -27,6 +27,28 @@ export function sizeOfCode(length: number, width: number, fontScale: number) {
   const fits = ({ fontSize, letterSpacing }: (typeof SIZES)[number]) =>
     count * (fontSize * fontScale * WIDTH_OF_LETTER + letterSpacing) <= width;
   return SIZES.find(fits) ?? SIZES[SIZES.length - 1];
+}
+
+/** How long nobody types before the letters may get another size, in milliseconds. */
+const RESTS = 700;
+
+/**
+ * For how many letters the field has its size now. What was filled in at once counts at once. While
+ * they type, a longer code goes on at the side and gets its size when they rest: the letters would
+ * change under their fingers, and on an iPhone the text is written again with each new size.
+ */
+function useSizedFor(length: number): number {
+  const [sizedFor, setSizedFor] = useState(length);
+  const [before, setBefore] = useState(length);
+  if (before !== length) {
+    setBefore(length);
+    if (Math.abs(length - before) > 1) setSizedFor(length);
+  }
+  useEffect(() => {
+    const rested = setTimeout(() => setSizedFor(length), RESTS);
+    return () => clearTimeout(rested);
+  }, [length]);
+  return sizedFor;
 }
 
 /** Its name, for `showField` and `focusField` of the page. There is one on a page. */
@@ -61,10 +83,11 @@ export function CodeField({
   const isInCard = useContext(InCard);
   // Without the sides of the page and of the field, and of the card around it.
   const room = Math.min(width, MOST_WIDE) - (isInCard ? 6 : 4) * space.s4;
-  const { fontFamily, fontSize, letterSpacing } = sizeOfCode(value.length, room, fontScale);
+  const sizedFor = useSizedFor(value.length);
+  const { fontFamily, fontSize, letterSpacing } = sizeOfCode(sizedFor, room, fontScale);
   return (
     <Question {...{ label, hidesLabel, problem, input }} name={CODE}>
-      <TextInput
+      <Input
         {...cursor}
         {...focus}
         {...(onlyDigits && { inputMode: "numeric" as const })}
@@ -77,7 +100,6 @@ export function CodeField({
         textContentType="oneTimeCode"
         autoCapitalize="characters"
         autoCorrect={false}
-        spellCheck={false}
         maxLength={60}
         returnKeyType="go"
         // The keyboard stays, in case it is wrong.

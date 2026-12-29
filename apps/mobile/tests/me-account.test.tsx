@@ -2,7 +2,7 @@
 
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { createElement, useState, type ComponentProps, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { AccessibilityInfo, BackHandler, Linking, Share, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +34,8 @@ import {
 import { DETAILS, offline, refuse } from "./me";
 import { alone, arrow } from "./navigation";
 
+import type * as ReactNative from "./react-native";
+
 const { api, askAgain } = vi.hoisted(() => ({
   api: {
     changeAccount: vi.fn(),
@@ -61,13 +63,15 @@ vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }));
 vi.mock("../src/lib/account", () => ({ askAgain }));
 // Which field has the focus, as the phone would say it.
-vi.mock("react-native", async (original) => ({
-  ...(await original<object>()),
-  TextInput: Object.assign(
-    (props: ComponentProps<"input">) => createElement("TextInput" as "input", props),
-    { State: { currentlyFocusedInput: () => moved.focused.at(-1) ?? null } },
-  ),
-}));
+vi.mock("react-native", async (original) => {
+  const phone = await original<typeof ReactNative>();
+  return {
+    ...phone,
+    TextInput: Object.assign(phone.NativeField.bind(null), {
+      State: { currentlyFocusedInput: () => moved.focused.at(-1) ?? null },
+    }),
+  };
+});
 const opened = vi.spyOn(Linking, "openURL");
 
 afterEach(async () => {

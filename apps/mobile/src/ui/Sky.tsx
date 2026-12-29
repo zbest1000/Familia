@@ -13,7 +13,7 @@ import Svg, {
 } from "react-native-svg";
 
 import { Fade } from "./Fade";
-import { corners } from "./looks";
+import { corners, MOST_WIDE } from "./looks";
 import { useClockFade } from "./phone";
 
 export type TimeOfDay = "morning" | "day" | "evening" | "night";
@@ -204,6 +204,8 @@ const LOWEST = 120;
 const REST_OF_HOME = 640;
 /** How far above the end of the picture the hill in front begins, at the side with the clock. */
 const NEAREST = 30;
+/** The least between the clock of the phone and the sun or the moon. */
+const BELOW_CLOCK = 8;
 const HILLS = 120;
 const STRIP = 96;
 
@@ -233,12 +235,15 @@ export function useSkyHeight(): number {
 export function Sky({
   time,
   height = SKY_HEIGHT,
+  cut = 0,
   onHeight,
   children,
 }: {
   time: TimeOfDay;
   /** That of the picture, below the clock of the phone: see `useSkyHeight`. */
   height?: number;
+  /** How much of its upper end is not seen, where it stands in a lower frame. */
+  cut?: number;
   /** Says how high it is, with the words. */
   onHeight?: (height: number) => void;
   children: ReactNode;
@@ -251,7 +256,7 @@ export function Sky({
       onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
       style={[styles.sky, { backgroundColor: near }]}
     >
-      <Picture time={time} height={height} top={top} />
+      <Picture time={time} height={height} top={top} cut={cut} />
       <View style={[styles.words, height < SKY_HEIGHT && styles.lower]}>{children}</View>
     </View>
   );
@@ -267,13 +272,25 @@ export function SkyStrip({ time }: { time: TimeOfDay }) {
 }
 
 /** `top` is the room behind the clock of the phone, which only the sky fills. */
-function Picture({ time, height, top = 0 }: { time: TimeOfDay; height: number; top?: number }) {
+function Picture({
+  time,
+  height,
+  top = 0,
+  cut = 0,
+}: {
+  time: TimeOfDay;
+  height: number;
+  top?: number;
+  cut?: number;
+}) {
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { high, low, far, middle, near, sun } = SKIES[time];
   const id = useId();
   // The strip is the same picture, only smaller.
   const part = height / SKY_HEIGHT;
-  const [y, size] = [top + sun.y * part, sun.size * part];
+  const size = sun.size * part;
+  // The whole disc, below the clock and what else an iPhone has there.
+  const y = top + (top > 0 ? Math.max(sun.y * part, cut + BELOW_CLOCK + size) : sun.y * part);
   const glow = size * 3.2;
   return (
     <View
@@ -339,6 +356,14 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: corners.sheet,
     borderBottomRightRadius: corners.sheet,
   },
-  words: { paddingHorizontal: space.s4, paddingBottom: space.s7, gap: space.s2 },
+  // Above the column of the page, also on a tablet, where the sky is wider.
+  words: {
+    width: "100%",
+    maxWidth: MOST_WIDE,
+    alignSelf: "center",
+    paddingHorizontal: space.s4,
+    paddingBottom: space.s7,
+    gap: space.s2,
+  },
   lower: { paddingBottom: space.s5 },
 });

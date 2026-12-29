@@ -5,7 +5,7 @@ import { FamiliaClient } from "@familia/sdk";
 import { useState } from "react";
 import { AccessibilityInfo, Animated, Platform, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reachable } from "../src/lib/address";
 import {
@@ -28,6 +28,7 @@ import {
   WhenLoaded,
   wholeDay,
   whyWrongDate,
+  Foot,
 } from "../src/ui";
 
 import {
@@ -44,6 +45,7 @@ import {
   turnOn,
   type,
   words,
+  keyboard,
 } from "./helpers";
 
 afterEach(async () => {
@@ -534,11 +536,86 @@ it("a button that works can't be pressed again, and keeps its name", async () =>
   });
 });
 
+it("on a tablet the button is as wide as the fields, in the column in the middle", async () => {
+  await show(
+    <Screen is="alone" foot={<Foot>{null}</Foot>}>
+      <Button label="Send code" onPress={() => {}} />
+    </Screen>,
+  );
+  await setPhone({ width: 820, height: 1180 });
+  const { style } = button("Send code").props;
+  const flat = (one: unknown) => StyleSheet.flatten(one as never) as Record<string, unknown>;
+  expect(flat(style({ pressed: false }))).toMatchObject({
+    alignSelf: "stretch",
+    maxWidth: "100%",
+  });
+  const columns = root()
+    .findAll(({ type }) => String(type) === "View")
+    .map(({ props }) => flat(props.style))
+    .filter(({ maxWidth }) => typeof maxWidth === "number");
+  // The page has 16 at both sides inside of it, and the foot outside.
+  expect(columns.map(({ maxWidth }) => maxWidth)).toEqual([640, 608]);
+  for (const column of columns)
+    expect(column).toMatchObject({ width: "100%", alignSelf: "center" });
+});
+
 it("makes room for the keyboard on both kinds of phone", async () => {
   await show(<Screen>{null}</Screen>);
   expect(root().findByType("KeyboardAvoidingView" as never).props.behavior).toBe("padding");
   const { keyboardShouldPersistTaps } = root().findByType("ScrollView" as never).props;
   expect(keyboardShouldPersistTaps).toBe("handled");
+});
+
+describe("on Android, where the keyboard only says where it will be", () => {
+  const timing = vi.spyOn(Animated, "timing");
+  /** The part that ends above the keyboard, on a phone 844 dp high, 47 dp below its top. */
+  const room = () =>
+    root().find(
+      ({ type, props }) =>
+        String(type) === "Animated.View" &&
+        "paddingBottom" in (StyleSheet.flatten(props.style) as object),
+    );
+  const taken = () =>
+    (StyleSheet.flatten(room().props.style) as unknown as { paddingBottom: { now: number } })
+      .paddingBottom.now;
+  const isLaidOut = (height: number) =>
+    act(async () => room().props.onLayout({ nativeEvent: { layout: { x: 0, y: 47, height } } }));
+  beforeEach(() => {
+    Platform.OS = "android";
+    timing.mockClear();
+  });
+  afterEach(() => {
+    Platform.OS = "ios";
+  });
+
+  it("the foot goes up together with it, and down again", async () => {
+    await show(<Screen foot={<Foot>{null}</Foot>}>{null}</Screen>);
+    await isLaidOut(797);
+    expect(taken()).toBe(0);
+    await keyboard("there");
+    expect(taken()).toBe(300);
+    expect(timing.mock.lastCall?.[1]).toMatchObject({ duration: 200, useNativeDriver: false });
+    await keyboard("gone");
+    expect(taken()).toBe(0);
+    expect(timing.mock.lastCall?.[1]).toMatchObject({ duration: 200 });
+  });
+
+  it("adds nothing where the phone has made room already", async () => {
+    await show(<Screen>{null}</Screen>);
+    await isLaidOut(797);
+    await keyboard("there");
+    await isLaidOut(497);
+    expect(taken()).toBe(0);
+  });
+
+  it("is there at once for someone who wants nothing to move", async () => {
+    await show(<Screen>{null}</Screen>);
+    await isLaidOut(797);
+    await turnOn("reduceMotionChanged");
+    await keyboard("there");
+    expect(taken()).toBe(300);
+    expect(timing.mock.lastCall?.[1]).toMatchObject({ duration: 0 });
+  });
 });
 
 it("keeps clear of the bars of the phone, where nothing else does", async () => {
@@ -547,7 +624,8 @@ it("keeps clear of the bars of the phone, where nothing else does", async () => 
     const { style, contentContainerStyle } = root().findByType("ScrollView" as never).props;
     // On what scrolls itself, the text would move behind the clock.
     expect(style).toBeUndefined();
-    const frame = root().findByType("KeyboardAvoidingView" as never).parent;
+    let frame = root().findByType("KeyboardAvoidingView" as never).parent;
+    while (frame && String(frame.type) !== "View") frame = frame.parent;
     return [frame?.props.style[1].paddingTop, contentContainerStyle[1].paddingBottom - 32];
   };
   // 47 at the top and 34 at the bottom. The bar with the title and the five places have theirs.

@@ -238,6 +238,49 @@ nothing in the background.
 - To try it in an emulator, use Android 14 or newer. It has no data at first: add some
   with Google's "Health Connect Toolbox".
 
+## iPhone
+
+### An app for the Simulator, made on a Mac
+
+This worked on 2026-12-29, on a Mac with macOS 26.4 (arm64): the app was built, opened in the
+iOS 26 Simulator and used. The Mac had Xcode 26.2, Node 22.24, and Ruby 3.4.5 with CocoaPods 1.17.
+Nobody has to pay Apple for this. From the top folder:
+
+```bash
+pnpm install
+pnpm --filter "@familia/mobile^..." build
+cd apps/mobile
+
+# CocoaPods stops if the terminal has no UTF-8.
+export LANG=en_US.UTF-8 EXPO_PUBLIC_ENV=development EXPO_NO_TELEMETRY=1
+pnpm expo prebuild --platform ios --clean --no-install
+cd ios
+pod install
+xcodebuild -workspace *.xcworkspace -scheme FAMILIA -configuration Release \
+  -sdk iphonesimulator -arch arm64 CODE_SIGN_IDENTITY=- build
+```
+
+These lines are the usual way to the same app. The first time, the project was made on another
+computer and brought to the Mac, so **they have not been run in this order on one Mac**: see
+[the notes](docs/iphone-simulator-build-notes.md), which also have the traps.
+
+- `pod install` took about a minute and `xcodebuild` about six.
+- Keep `CODE_SIGN_IDENTITY=-`, and don't turn signing off: Apple Health and the keychain need
+  what is signed into the app.
+- The folder `ios` is made from `app.json` and `app.config.js` each time. Don't change it by hand,
+  and don't commit it.
+- While you work on the code, `pnpm ios` and later `pnpm start` are faster.
+
+**Not done yet:** a build for a real iPhone, a build by EAS, and TestFlight. They need the Apple
+Developer account.
+
+### What the app does on iPhone
+
+- `usesNonExemptEncryption` in `app.json` says that the app has no encryption of its own. Prebuild
+  writes `ITSAppUsesNonExemptEncryption` from it, so don't add that one to `infoPlist` too.
+- It also runs on an iPad (`supportsTablet`). There is no design of its own for it: every page is a
+  column in the middle, at most 640 wide, and its fields and main buttons are as wide as that column.
+
 ## API base URL per environment
 
 The build profile's `EXPO_PUBLIC_API_BASE_URL` env variable wins over the
@@ -277,8 +320,8 @@ air can't bring them, and the app would show the letters of the phone.
 - **Development client**: the `development` profile needs the package
   `expo-dev-client`, which is not installed. Use `pnpm start` or a local build.
 - **Apple Health on a real iPhone**: the entitlement and the texts come from the plugin
-  `@kingstinct/react-native-healthkit` in `app.json`. No iPhone build has been made yet,
-  because that needs a Mac or EAS.
+  `@kingstinct/react-native-healthkit` in `app.json`. The app was only built for the
+  Simulator so far, and never for a real iPhone: see [iPhone](#iphone).
 - **Push notifications**: APNs key + EAS push token registration. Sprint 2.
 - **Privacy nutrition labels** (App Store): fill out in App Store Connect
   before first submission. Lift the data categories from `docs/08_TRUST_AND_SAFETY.md`.

@@ -13,7 +13,6 @@ import {
 import {
   AccessibilityInfo,
   Animated,
-  KeyboardAvoidingView,
   Platform,
   RefreshControl,
   ScrollView,
@@ -24,6 +23,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AboveKeyboard } from "./AboveKeyboard";
 import { Fade } from "./Fade";
 import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
@@ -192,13 +192,7 @@ export function Screen({
             {pinned}
           </View>
         ) : null}
-        {/* An app of today reaches under the keyboard on Android too, so it makes room on both.
-          Where the phone has made room already, there is nothing left to add. */}
-        <KeyboardAvoidingView
-          behavior="padding"
-          keyboardVerticalOffset={above}
-          style={styles.frame}
-        >
+        <AboveKeyboard above={above}>
           <ScrollView
             ref={scroll}
             // A button works at once while the keyboard is there.
@@ -247,7 +241,7 @@ export function Screen({
             </View>
           </ScrollView>
           {foot}
-        </KeyboardAvoidingView>
+        </AboveKeyboard>
         {/* A header has a line below it. Without one, what moves up fades out below the clock, or its
           letters would touch those of the clock. */}
         {is === "opened" ? (

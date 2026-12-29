@@ -624,7 +624,12 @@ function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | nu
                   onPress={() => set({ contacts: contacts.filter((_, i) => i !== index) })}
                 />
               </View>
-              <TextField {...field("name", "relation")} autoComplete="off" autoCapitalize="words" />
+              <TextField
+                {...field("name", "relation")}
+                isName
+                autoComplete="off"
+                autoCapitalize="words"
+              />
               <TextField {...field("relation", "phone")} />
               <TextField
                 {...field("phone")}

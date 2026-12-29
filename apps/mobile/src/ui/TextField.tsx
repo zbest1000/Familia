@@ -1,9 +1,10 @@
 import { space } from "@familia/tokens";
 import { FONTS, LETTERS, Text } from "@familia/ui-mobile";
 import { useRef } from "react";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { StyleSheet, View, type TextInput, type TextInputProps } from "react-native";
 
 import { fieldLook, Question, useFocus } from "./field-parts";
+import { Input } from "./Input";
 import { cursor } from "./looks";
 import { usePage } from "./page";
 import { useGrown } from "./phone";
@@ -40,6 +41,11 @@ type Props = Pick<
   hidesLabel?: boolean;
   /** For the one number that a page is about. */
   big?: boolean;
+  /**
+   * The name of a medicine, a person or a place, which no dictionary knows: the phone doesn't
+   * correct it and draws no red line below it.
+   */
+  isName?: boolean;
   /** Behind what they type, such as "kg". Say it in the label or the hint too. */
   unit?: string | undefined;
 };
@@ -61,6 +67,7 @@ export function TextField({
   next,
   hidesLabel = false,
   big = false,
+  isName = false,
   unit,
   onSubmitEditing,
   ...rest
@@ -73,12 +80,13 @@ export function TextField({
   return (
     <Question {...{ label, hint, problem, name, hidesLabel, input }} isLong={lines > 1}>
       <View style={styles.line}>
-        <TextInput
+        <Input
           {...(next !== undefined && {
             returnKeyType: "next" as const,
             // The keyboard stays open for the next one.
             submitBehavior: "submit" as const,
           })}
+          {...(isName && { autoCorrect: false })}
           {...rest}
           {...cursor}
           {...focus}
