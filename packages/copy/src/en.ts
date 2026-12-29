@@ -16,6 +16,7 @@ import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { timeline } from "./features/timeline.js";
+import { walletCards } from "./features/wallet-cards.js";
 
 export const en = {
   // Generic
@@ -2044,4 +2045,5 @@ export const en = {
   ...familyTreeTexts,
   ...timeline,
   ...connect,
+  ...walletCards,
 } as const;

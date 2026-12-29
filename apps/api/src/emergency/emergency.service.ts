@@ -18,8 +18,11 @@ import type { Prisma } from "@prisma/client";
 
 export type Meta = { userId: string; clientIp: string | null };
 
-/** `link_on` and `link_off`: the code. `device`: a copy that opens without signing in. */
-type Change = "card" | "link_on" | "link_off" | "device";
+/**
+ * `link_on` and `link_off`: the code. `device`: a copy that opens without signing in. `wallet`:
+ * a card for Google Wallet or Apple Wallet.
+ */
+type Change = "card" | "link_on" | "link_off" | "device" | "wallet";
 
 /** What is on a person's emergency card. app.emergency_card_view() decides how it is shown. */
 @Injectable()

@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Req,
+  StreamableFile,
   UseGuards,
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
@@ -16,8 +17,9 @@ import { AuthGuard, CurrentUser } from "../auth/auth.guard";
 import { RequireFreshAuth } from "../auth/fresh-auth.guard";
 import { requestMeta } from "../common/request-meta";
 
-import { OpenDto, PreviewDto, SaveCardDto } from "./dto";
+import { OpenDto, PreviewDto, SaveCardDto, WalletDto } from "./dto";
 import { EmergencyLinksService } from "./emergency-links.service";
+import { EmergencyWalletService } from "./emergency-wallet.service";
 import { EmergencyService } from "./emergency.service";
 
 import type { RequestUser } from "../auth/auth.types";
@@ -37,6 +39,7 @@ export class EmergencyController {
   constructor(
     private readonly cards: EmergencyService,
     private readonly links: EmergencyLinksService,
+    private readonly wallet: EmergencyWalletService,
   ) {}
 
   /** What is on it, and what could be: with the names of sensitive records, to choose from. */
@@ -91,6 +94,36 @@ export class EmergencyController {
   @HttpCode(204)
   async turnOff(@CurrentUser() me: RequestUser, @Req() req: Request) {
     await this.links.turnOff(metaOf(me, req));
+  }
+
+  /** Which wallets a card can be made for. None, until the owner has registered. */
+  @Get("wallet")
+  wallets() {
+    return this.wallet.offered();
+  }
+
+  /** The link that saves the card in Google Wallet. 404 if that is not offered. */
+  @perMinute(10)
+  @Post("wallet/google")
+  @HttpCode(200)
+  googleWallet(@Body() body: unknown, @CurrentUser() me: RequestUser, @Req() req: Request) {
+    return this.wallet.google(WalletDto.parse(body), metaOf(me, req));
+  }
+
+  /** The file that Apple Wallet opens. Likewise. */
+  @perMinute(10)
+  @Post("wallet/apple")
+  @HttpCode(200)
+  async appleWallet(
+    @Body() body: unknown,
+    @CurrentUser() me: RequestUser,
+    @Req() req: Request,
+  ): Promise<StreamableFile> {
+    const file = await this.wallet.apple(WalletDto.parse(body), metaOf(me, req));
+    return new StreamableFile(file, {
+      type: "application/vnd.apple.pkpass",
+      disposition: "attachment",
+    });
   }
 }
 

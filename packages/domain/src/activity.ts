@@ -159,6 +159,7 @@ const BY_KIND = {
   "emergency.profile_updated link_on": "emergencyLinkOn",
   "emergency.profile_updated link_off": "emergencyLinkOff",
   "emergency.profile_updated device": "emergencyOnDevice",
+  "emergency.profile_updated wallet": "emergencyInWallet",
 } as const;
 
 export type Activity =

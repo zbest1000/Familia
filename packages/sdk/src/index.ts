@@ -1665,6 +1665,24 @@ export class FamiliaClient {
   async openEmergencyCard(token: string): Promise<{ card: EmergencyView }> {
     return this.http.post("emergency/open", { json: { token } }).json();
   }
+
+  /** The wallets that a card with the code can be made for. */
+  async emergencyWallets(): Promise<{ google: boolean; apple: boolean }> {
+    return this.http.get("emergency/wallet").json();
+  }
+
+  /**
+   * A link that saves the card in Google Wallet. `token` is what the link of the code has after
+   * its "#". 409 `code_changed` if it isn't the person's code any more.
+   */
+  async googleWalletCard(input: WalletCardInput): Promise<{ url: string }> {
+    return this.http.post("emergency/wallet/google", { json: input }).json();
+  }
+
+  /** The file for Apple Wallet. Likewise. */
+  async appleWalletCard(input: WalletCardInput): Promise<Blob> {
+    return this.http.post("emergency/wallet/apple", { json: input }).blob();
+  }
 }
 
 export type EmergencyCard = {
@@ -1685,6 +1703,14 @@ export type EmergencyLink = {
   /** When the card was opened with a code: the last ones, newest first. */
   openings: string[];
 };
+
+/** `withName`: with their first name on it. */
+export type WalletCardInput = { token: string; withName: boolean };
+
+/** True if the code was replaced or switched off since the page got it. */
+export async function isCodeChanged(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorCode(err.response)) === "code_changed";
+}
 
 /** True if the card, or a record on it, is not as the person saw it. */
 export async function isChangedSince(err: unknown): Promise<boolean> {

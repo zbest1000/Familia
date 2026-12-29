@@ -1383,6 +1383,9 @@ const QUERY_AND_BODY_ROUTES: Record<
     return res;
   },
   "POST /connections/to-check/:kind/:id": NO_ID, // in the body; the path is tested above
+  // The token of someone else's code is refused. See wallet-cards.test.ts.
+  "POST /emergency/wallet/google": NO_ID,
+  "POST /emergency/wallet/apple": NO_ID,
 };
 
 const emergencyChoice = (allergyId: string) => ({
