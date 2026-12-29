@@ -4,7 +4,7 @@
 // and everything goes when they sign out. An iPhone has files that only this app and its widgets can
 // read (modules/glance). On Android the app draws its widgets itself, from expo-secure-store.
 
-import { Glance, readGlanceFile, type GlanceWhose } from "@familia/domain";
+import { Glance, GlanceSettled, readGlanceFile, type GlanceWhose } from "@familia/domain";
 import { Platform } from "react-native";
 
 import * as phone from "../../../modules/glance";
@@ -87,6 +87,34 @@ const check = ({ isOver }: Mine): void => {
   if (isOver()) throw new Over("someone else is here by now, or nobody");
 };
 
+/** What outbox.ts needs, for the one who is here now. */
+export type ForOutbox = Pick<Mine, "isOver"> & {
+  /** What `GlanceWhose` calls them. It also drops all that is of anyone else, so do it first. */
+  begin: () => Promise<string>;
+  /** Never beside a write or a wipe. It fails if they are not here any more. */
+  inTurn: <T>(job: () => Promise<T>) => Promise<T>;
+};
+/** Null if there is nobody, if their account can't be used, or without the module. */
+export function forOutbox(): ForOutbox | null {
+  const who = phone.canKeep && !isResting ? mine() : null;
+  return (
+    who && {
+      isOver: who.isOver,
+      begin: () => inTurn(async () => (await begin(who)).whose.owner),
+      inTurn: (job) =>
+        inTurn(async () => {
+          check(who);
+          return job();
+        }),
+    }
+  );
+}
+/** What `GlanceWhose` calls whoever is here, also while nothing can be sent. Null for nobody. */
+export async function ownerHere(): Promise<string | null> {
+  const userId = getUserId();
+  return userId && ownerOf(userId);
+}
+
 // ---- Wiping ----
 
 /** Each of them, also if another one fails. Fails if one did. */
@@ -99,6 +127,12 @@ async function all(jobs: (() => Promise<unknown>)[]): Promise<void> {
 async function dropActions(isGone: (owner: string | null) => boolean): Promise<void> {
   const gone = (await phone.actions()).filter(({ json }) => isGone(ownerIn(json)));
   await all(gone.map((one) => () => phone.removeAction(one.id)));
+}
+/** What became of them, which only the same person is told. Also one that nobody can read. */
+async function dropSettled(owner: string): Promise<void> {
+  const json = await phone.read("settled");
+  if (json === null || readGlanceFile(GlanceSettled, json)?.owner === owner) return;
+  await phone.remove("settled");
 }
 /**
  * Also of an action that this version can't read otherwise: it is still theirs, and the outbox has
@@ -119,9 +153,9 @@ async function wipe(why: WhyOver): Promise<void> {
     () => phone.remove("whose"),
     () => phone.remove("doses"),
     () => phone.remove("waiting"),
-    () => phone.remove("settled"),
-    // If the session only ended, the same person may come back for them.
-    ...(why === "signedOut" ? [() => dropActions(() => true)] : []),
+    // If the session only ended, the same person may come back for what waits, and for what became
+    // of the rest.
+    ...(why === "signedOut" ? [() => phone.remove("settled"), () => dropActions(() => true)] : []),
   ];
   const there = [...(phone.canKeep ? onIPhone : []), ...(hasWidgets() ? [file.remove] : [])];
   await all([
@@ -215,6 +249,7 @@ async function begin(who: Mine): Promise<{ whose: GlanceWhose; on: Set<SwitchNam
   }
   if (phone.canKeep) {
     await dropActions((one) => one !== null && one !== owner);
+    await dropSettled(owner);
     check(who);
     const json = JSON.stringify(whose);
     if ((await phone.read("whose")) !== json) await phone.write("whose", json);

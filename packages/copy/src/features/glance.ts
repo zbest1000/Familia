@@ -96,6 +96,12 @@ export const glance = {
   "phone.out.sent.unsure":
     "We don't know if a dose from your watch or Siri was saved. Look at its day in your past doses.",
   "phone.out.sent.checkIn": "A check-in from your watch wasn't saved.",
+  "phone.out.sent.checkIn.unsure":
+    "We don't know if a check-in from your watch was saved. Look at your past check-ins before you do it again.",
+  "phone.out.sent.undo":
+    "An undo from your watch changed nothing. Look at what is saved for that dose.",
+  "phone.out.sent.undo.unsure":
+    "We don't know if an undo from your watch worked. Look at its day in your past doses.",
 
   // Signing out, and in again
   "phone.out.signOut.lost":

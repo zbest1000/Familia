@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
+import { useOutbox } from "../../lib/glance/outbox";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
@@ -151,6 +152,12 @@ function Dose({
       ? undefined
       : // eslint-disable-next-line security/detect-object-injection -- one of three names
         t("en", asNeeded ? "doses.takenAsNeeded" : STATES[state]);
+  const { doses: waiting } = useOutbox();
+  /** Marked on a watch or with Siri. Nobody should take it for an open one, and it isn't saved. */
+  const waits =
+    state === "open" || state === "not_recorded"
+      ? waiting.some((one) => one.at === at && one.medicationIds.includes(medicationId))
+      : false;
   const words = useRef<View>(null);
   const began = useRef(state);
   useReadAfterTap(words, markId, busy);
@@ -183,8 +190,15 @@ function Dose({
   return (
     <View style={[styles.dose, isInFold ? styles.oneInFold : styles.inRows]}>
       <ToWhatFailed said={said} />
-      <Medicine ref={words} name={shown.name} about={shown.about} state={saved}>
-        {saved && state !== "open" ? (
+      <Medicine
+        ref={words}
+        name={shown.name}
+        about={shown.about}
+        state={waits ? t("en", "widget.waiting") : saved}
+      >
+        {waits ? (
+          <Waiting />
+        ) : saved && state !== "open" ? (
           <Mark text={saved} state={state} isNew={state !== began.current} />
         ) : null}
         {markId ? (
@@ -231,6 +245,18 @@ function useReadAfterTap(row: { current: View | null }, markId: string | null, b
     if (!busy) isTheirs.current = false;
   }, [row, markId, busy]);
 }
+
+/** Without a tick: that is only for what is saved. */
+const Waiting = () => (
+  <View
+    // It is said with the name.
+    accessibilityElementsHidden
+    importantForAccessibility="no-hide-descendants"
+    style={styles.tag}
+  >
+    <Tag text={t("en", "widget.waiting")} />
+  </View>
+);
 
 type MarkProps = { text: string; state: keyof typeof STATES; isNew: boolean };
 

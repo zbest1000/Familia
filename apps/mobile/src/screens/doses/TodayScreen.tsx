@@ -11,6 +11,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { dayOf, wholeDayInWords } from "../../lib/dates";
+import { useOutbox } from "../../lib/glance/outbox";
 import { clockFor } from "../../lib/home-day";
 import { useLocale } from "../../lib/signed-in";
 import { openWebsite } from "../../lib/website";
@@ -31,6 +32,7 @@ import {
   useNow,
   WhenLoaded,
 } from "../../ui";
+import { SentNotes } from "../glance/SentNotes";
 
 import { DoseList, WhichOne } from "./DoseList";
 import { Lines } from "./Lines";
@@ -66,6 +68,15 @@ export function TodayScreen() {
     void refresh();
   }, [today, refresh]);
 
+  // Something from a watch or Siri was settled, so the doses below may be other ones now.
+  const { settled } = useOutbox();
+  const known = useRef(settled);
+  useEffect(() => {
+    const isNew = settled > known.current;
+    known.current = settled;
+    if (isNew) void refresh();
+  }, [settled, refresh]);
+
   // The phone knows the day also while it loads, and if that fails.
   const intro = [
     wholeDayInWords(locale, day ? dayOfDose(day.now) : today),
@@ -76,6 +87,7 @@ export function TodayScreen() {
   return (
     <Touched page={page}>
       <Screen intro={intro} refresh={refresh} parts>
+        <SentNotes about="doses" />
         <WhenLoaded of={loaded}>
           {(shown) => <Day day={shown} clock={clockFor(now, shown.now)} page={page} />}
         </WhenLoaded>
