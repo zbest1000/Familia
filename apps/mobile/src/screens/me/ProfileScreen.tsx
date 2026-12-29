@@ -218,7 +218,7 @@ export function ProfileScreen() {
       // keyboard both have room, so nobody who changes something else looks for "Save" in vain.
       foot={isSearching && isTyping ? undefined : <Save form={form} />}
     >
-      <Fields {...{ form, stored, isSearching, setSearching }} />
+      <Fields {...{ form, stored, setSearching }} />
       <Button
         look="quiet"
         label={t("en", form.isChanged ? "form.discard" : "action.cancel")}
@@ -286,13 +286,11 @@ function Save({ form }: { form: ProfileForm }) {
 function Fields({
   form,
   stored,
-  isSearching,
   setSearching,
 }: {
   form: ProfileForm;
   stored: ProfileValues;
-  /** They look for another country now. */
-  isSearching: boolean;
+  /** They look for another country now, or no longer. */
   setSearching: (isSearching: boolean) => void;
 }) {
   const { busy } = form;
@@ -346,38 +344,17 @@ function Fields({
           </Text>
         ) : null}
       </View>
-      {isSearching ? (
-        // Without a value it is open. The way back is here, so that the page knows when it ends.
-        <View style={styles.search}>
-          <CountryField
-            label={t("en", "details.country")}
-            value={null}
-            onChange={(country) => {
-              setCountry(country);
-              setSearching(false);
-            }}
-            startsInField
-            disabled={busy}
-          />
-          <Button
-            look="quiet"
-            label={t("en", "phone.ui.keep", { name: countryName(values.country) })}
-            onPress={() => setSearching(false)}
-          />
-        </View>
-      ) : (
-        <CountryField
-          label={t("en", "details.country")}
-          hint="details.countryHint"
-          value={values.country}
-          onChange={setCountry}
-          onSearch={() => {
-            form.moveOn();
-            setSearching(true);
-          }}
-          disabled={busy}
-        />
-      )}
+      <CountryField
+        label={t("en", "details.country")}
+        hint="details.countryHint"
+        value={values.country}
+        onChange={setCountry}
+        onSearching={(now) => {
+          if (now) form.moveOn();
+          setSearching(now);
+        }}
+        disabled={busy}
+      />
       <OneChoice
         label={t("en", "profile.units")}
         hint={t("en", "profile.unitsHint")}

@@ -15,7 +15,7 @@ import { keepNumber } from "../lib/one-line";
 
 import { Icon, ICONS } from "./Icon";
 import { colors, corners, MIN_TARGET, MOST_WIDE_BUTTON } from "./looks";
-import { useLargeText } from "./phone";
+import { useLargeText, useSignScale } from "./phone";
 
 /**
  * `main` is what the page is for, and there is at most one. `second` stands beside or below it,
@@ -49,8 +49,8 @@ type Props = {
   style?: ViewStyle;
 };
 
-/** From this size of text on, not every phone number has room in one line of a button. */
-const VERY_LARGE = 1.45;
+/** From this size of text on, not every phone number has room in one line of a button: see `CallPhone`. */
+export const LARGE_FOR_NUMBERS = 1.45;
 
 /** What a press looks like: Android draws its own wave. */
 const WAVE = {
@@ -78,13 +78,16 @@ export function Button({
 }: Props) {
   const isBeside = useContext(InButtons);
   const fills = useContext(FillsWidth) && !compact && look === "second";
-  const isVeryLarge = useLargeText(VERY_LARGE);
+  const isVeryLarge = useLargeText(LARGE_FOR_NUMBERS);
+  const scale = useSignScale();
   const isOff = busy || disabled;
   const color = colorOf(look, isOff);
   const isWide = WIDE.includes(look) && !compact && !isBeside;
   const lines = look === "call" ? ICONS.phone : icon;
   // A phone number stands in one line as long as it has room in one.
   const words = keepNumber(busy && busyLabel && isWide ? busyLabel : label, !isVeryLarge);
+  // It has no free room at its sides, so the spinner stands in the place of its words or of its sign.
+  const isOver = busy && look === "quiet" && !lines;
   return (
     <Pressable
       accessibilityRole={role}
@@ -109,12 +112,18 @@ export function Button({
       ]}
     >
       {busy ? (
-        <ActivityIndicator size="small" color={color} style={styles.spinner} />
+        <ActivityIndicator
+          size="small"
+          color={color}
+          style={isOver ? styles.over : [styles.spinner, look === "quiet" && { width: SPINNER * scale }]}
+        />
       ) : lines ? (
         <Icon grows lines={lines} color={color} size={look === "call" ? 28 : 20} />
       ) : null}
       {look === "quiet" ? (
-        <Underlined color={color}>{words}</Underlined>
+        <Underlined color={color} isHidden={isOver}>
+          {words}
+        </Underlined>
       ) : (
         <Text
           variant={look === "call" ? "h2" : "body"}
@@ -131,11 +140,20 @@ export function Button({
  * Words with a thin line below each line of them. The one that the typeface brings is as thick as a
  * bar, and an edge below all of them would look like a rule across the page.
  */
-function Underlined({ color, children }: { color: string; children: string }) {
+function Underlined({
+  color,
+  isHidden,
+  children,
+}: {
+  color: string;
+  /** They only keep their place. */
+  isHidden: boolean;
+  children: string;
+}) {
   const [lines, setLines] = useState<Pick<TextLayoutLine, "x" | "y" | "width" | "height">[]>([]);
   const isOne = lines.length < 2;
   return (
-    <View style={styles.underlined}>
+    <View style={[styles.underlined, isHidden && styles.hidden]}>
       <Text
         onTextLayout={({ nativeEvent }) => setLines(nativeEvent.lines)}
         style={{
@@ -312,6 +330,8 @@ const styles = StyleSheet.create({
   link: { fontFamily: FONTS.regular, borderBottomWidth: 1 },
   under: { position: "absolute", height: 1 },
   busy: { paddingHorizontal: space.s6 - (SPINNER + space.s2) / 2 },
+  hidden: { opacity: 0 },
+  over: { ...StyleSheet.absoluteFill },
   spinner: { width: SPINNER, height: SPINNER },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
   add: { paddingLeft: space.s3, paddingRight: space.s4, gap: space.s1 },

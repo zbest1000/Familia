@@ -5,11 +5,9 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Button } from "./Button";
 import { Question, type Asked } from "./field-parts";
-import { colors, corners, MIN_TARGET, SMALL_TARGET } from "./looks";
+import { colors, corners, MIN_TARGET, SMALL_TARGET, VERY_LARGE } from "./looks";
 import { useLargeText } from "./phone";
 
-/** From this size of text on there are as many lines as it needs. */
-const VERY_LARGE = 1.6;
 /** From here on there is room for more than four large numbers beside each other. */
 const WIDE_PAGE = 480;
 

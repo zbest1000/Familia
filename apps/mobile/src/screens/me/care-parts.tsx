@@ -31,9 +31,9 @@ import {
   useMove,
   usePage,
   Whole,
+  useSignScale,
+  VERY_LARGE,
 } from "../../ui";
-import { useSignScale } from "../../ui/phone";
-import { VERY_LARGE } from "../../ui/Row";
 
 /** As the arrow of `Fold`. */
 const ARROW = "M6 9l6 6 6-6";

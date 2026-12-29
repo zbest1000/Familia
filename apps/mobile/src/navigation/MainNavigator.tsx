@@ -80,8 +80,8 @@ const SCREENS = features.flatMap((feature) => {
 
 /**
  * Gives a page its title, which it writes itself. Only once that has moved away, it is in the
- * header, in the same words. A page that has a name for a title, of a record or a doctor, doesn't
- * give that, and the header says the title of the route.
+ * header, in the same words. A page with a head of its own gives `Screen` the name to say there, of a
+ * doctor or of a record that is not sensitive. Without one, the header says the title of the route.
  */
 function Page({ title, kind, children }: { title: string; kind?: Kind; children: ReactNode }) {
   const navigation = useNavigation();

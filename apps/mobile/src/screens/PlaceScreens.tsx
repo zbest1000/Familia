@@ -31,9 +31,9 @@ import {
   Screen,
   Text,
   useLargeText,
+  VERY_LARGE,
 } from "../ui";
 import { MIN_TARGET } from "../ui/looks";
-import { VERY_LARGE } from "../ui/Row";
 
 import { SignOutButton } from "./SignOutButton";
 

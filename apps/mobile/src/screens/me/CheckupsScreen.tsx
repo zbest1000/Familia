@@ -39,8 +39,8 @@ import {
   Whole,
   type TagLook,
   InRows,
+  VERY_LARGE,
 } from "../../ui";
-import { VERY_LARGE } from "../../ui/Row";
 
 import { AskQuietly, CareFold, Lines, SaidHere, useHasDraft, useWhenLeft } from "./care-parts";
 import { AddForm, DoneForm, NextForm, whyRefused } from "./CheckupForms";

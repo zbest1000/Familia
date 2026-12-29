@@ -5,7 +5,7 @@ import { Children, createContext, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon, ICONS, KindIcon, type Kind } from "./Icon";
-import { colors, corners } from "./looks";
+import { colors, corners, VERY_LARGE } from "./looks";
 import { useLargeText, useSignScale } from "./phone";
 import { Tag, type TagLook } from "./Tag";
 
@@ -43,8 +43,6 @@ type Props = {
   accessibilityLabel?: string;
 };
 
-/** From this size of text on, a long word needs nearly all of a narrow phone. */
-export const VERY_LARGE = 1.6;
 /** The icon in front, and with very large text. */
 const TILE = 44;
 const SMALL_TILE = 36;

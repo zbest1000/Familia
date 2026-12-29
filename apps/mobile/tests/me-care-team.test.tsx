@@ -84,6 +84,16 @@ describe("the care team", () => {
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
+  it("has the number of one person in one piece above the button that calls it", async () => {
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    expect(words()).toContain("+44 20 7946 0000\nCall\n");
+    await press("Call +44 20 7946 0000");
+    expect(opened).toHaveBeenLastCalledWith("tel:+442079460000");
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
   it("says that nobody is there only if it knows", async () => {
     on("listCareTeam").mockResolvedValue([]);
     await show(<CareTeamScreen />, DETAILS);

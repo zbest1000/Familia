@@ -1,6 +1,7 @@
 // What several screens of Me and Records share.
 
 import { t, type CopyKey } from "@familia/copy";
+import { mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { FONTS } from "@familia/ui-mobile";
 import { useEffect, useState, type ReactNode } from "react";
@@ -85,7 +86,8 @@ export function Part({ title, children }: { title: string; children: ReactNode }
 
 /**
  * A button that asks before it does something that can't be taken back. `onYes` fails if it did
- * not work: then it says `why`, and the question stays. Where they may need to look again, because
+ * not work: then it says `why`, and the question stays. It is only red if it is sure that it did not
+ * work. Where they may need to look again, because
  * nobody knows whether it worked, use an `AskSheet` with `again`.
  */
 export function AskFirst({
@@ -120,16 +122,19 @@ export function AskFirst({
   const [isOpen, setIsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [isUnsure, setUnsure] = useState(false);
 
   async function onPress() {
     setBusy(true);
     setProblem(null);
+    setUnsure(false);
     try {
       await onYes();
       setIsOpen(false);
     } catch (err) {
       const words = why(err);
       setProblem(words);
+      setUnsure(mayHaveWorked(err));
       AccessibilityInfo.announceForAccessibility(words);
     }
     setBusy(false);
@@ -143,11 +148,12 @@ export function AskFirst({
         {...(label && { accessibilityLabel: label })}
         onPress={() => {
           setProblem(null);
+          setUnsure(false);
           setIsOpen(true);
         }}
       />
       <AskSheet
-        {...{ isOpen, title, text, yes, no, look, still, busy, problem }}
+        {...{ isOpen, title, text, yes, no, look, still, busy, problem, isUnsure }}
         onYes={() => void onPress()}
         onNo={() => setIsOpen(false)}
       />
@@ -189,7 +195,7 @@ export function CountryField({
   hint,
   value,
   onChange,
-  onSearch,
+  onSearching,
   startsInField = false,
   disabled = false,
 }: {
@@ -197,8 +203,8 @@ export function CountryField({
   hint?: CopyKey;
   value: CountryCode | null;
   onChange: (code: CountryCode) => void;
-  /** They look for another one now. In a form: its `moveOn`. */
-  onSearch?: () => void;
+  /** They look for another one now, or no longer: they chose one, or kept the one they had. */
+  onSearching?: (isSearching: boolean) => void;
   /** They pressed something to look for one, so they type next. Not where the field is there anyway. */
   startsInField?: boolean;
   disabled?: boolean;
@@ -207,6 +213,11 @@ export function CountryField({
   const [text, setText] = useState("");
   const found = findCountries(text);
   const { showField } = usePage();
+  function search(now: boolean) {
+    setText("");
+    setIsOpen(now);
+    onSearching?.(now);
+  }
   // They asked for another one, so the next thing they do is type.
   const isAsked = isOpen && (value !== null || startsInField);
   // The field goes to the top of the page, also once something is found: there is the most room for
@@ -230,10 +241,7 @@ export function CountryField({
           disabled={disabled}
           label={t("en", "phone.country.change")}
           accessibilityLabel={`${t("en", "phone.country.change")}, ${label}: ${countryName(value)}`}
-          onPress={() => {
-            onSearch?.();
-            setIsOpen(true);
-          }}
+          onPress={() => search(true)}
         />
       </View>
     );
@@ -259,8 +267,7 @@ export function CountryField({
               onPress={() => {
                 if (disabled) return;
                 onChange(code);
-                setText("");
-                setIsOpen(false);
+                search(false);
               }}
             />
           ))}
@@ -270,10 +277,7 @@ export function CountryField({
         <Button
           look="quiet"
           label={t("en", "phone.ui.keep", { name: countryName(value) })}
-          onPress={() => {
-            setText("");
-            setIsOpen(false);
-          }}
+          onPress={() => search(false)}
         />
       ) : null}
     </View>

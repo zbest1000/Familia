@@ -183,11 +183,8 @@ export function KeptCardOver({ children }: { children: ReactNode }) {
   return <OpenCard value={over}>{children}</OpenCard>;
 }
 
-/**
- * How high the header of the navigator is, below the clock. On Android that is 56 and not
- * `HEADER.height.android`: in our pictures its line is 80 below the top edge, and the clock takes 24.
- */
-const HEADER_HIGH = Platform.OS === "ios" ? HEADER.height.ios : 56;
+/** As high as the header of the navigator. */
+const HEADER_HIGH = Platform.OS === "ios" ? HEADER.height.ios : HEADER.height.android;
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },

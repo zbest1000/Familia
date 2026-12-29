@@ -367,7 +367,12 @@ it("an answer to an earlier press goes once they look for a country, but not one
     });
     return (
       <Screen title="Profile" foot={<SaveFoot form={form} label="Save" />}>
-        <CountryField label="Country" value="GB" onChange={nothing} onSearch={form.moveOn} />
+        <CountryField
+          label="Country"
+          value="GB"
+          onChange={nothing}
+          onSearching={(now) => now && form.moveOn()}
+        />
       </Screen>
     );
   };

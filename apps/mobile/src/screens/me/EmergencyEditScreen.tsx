@@ -104,8 +104,8 @@ export function EmergencyEditScreen({ route }: Opened) {
   );
 }
 
-/** Such as "Penicillin, New, Severe, paused", where it helps to choose. */
-function labelOf(candidate: EmergencyCandidate, isNew = false): string {
+/** Such as "Penicillin, Severe, paused", where it helps to choose. */
+function labelOf(candidate: EmergencyCandidate): string {
   const { name, severity, status } = candidate;
   const status_ =
     status === "unknown"
@@ -113,13 +113,7 @@ function labelOf(candidate: EmergencyCandidate, isNew = false): string {
       : status === "paused" || status === "in_remission"
         ? t("en", `record.status.${status}`)
         : null;
-  return inOneLine([
-    name,
-    isNew && t("en", "phone.help.new"),
-    severityOf(severity),
-    status_,
-    originOf(candidate),
-  ]);
+  return inOneLine([name, severityOf(severity), status_, originOf(candidate)]);
 }
 
 /** What was said of a record, in place of what was said before. */
@@ -560,7 +554,11 @@ function OfKind({
         hidesLabel
         stacked
         disabled={disabled}
-        choices={all.map((one) => ({ value: one.id, label: labelOf(one, newIds.has(one.id)) }))}
+        choices={all.map((one) => ({
+          value: one.id,
+          label: labelOf(one),
+          ...(newIds.has(one.id) && { tag: t("en", "phone.help.new") }),
+        }))}
         values={chosen}
         onChange={(on) => set({ items: put(on) })}
       />

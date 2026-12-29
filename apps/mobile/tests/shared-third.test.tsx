@@ -12,13 +12,16 @@ import { CountryField } from "../src/screens/me/parts";
 import {
   AskSheet,
   Button,
+  CallPhone,
   DateField,
   Fact,
   Facts,
   focusInput,
+  Fold,
   IntoView,
   KeepsPlace,
   KindIcon,
+  ManyChoices,
   MaybeOld,
   OneChoice,
   Row,
@@ -78,6 +81,20 @@ describe("words that need two lines", () => {
     expect(saying("Call +1\u00a0555\u00a0010\u00a00142")).toBeTruthy();
     await setPhone({ fontScale: 2 });
     expect(saying("Call +1 555 010\u00a00142")).toBeTruthy();
+  });
+
+  it("the number to call stands above its button with very large text", async () => {
+    const call = vi.fn();
+    const NUMBER = "+1\u00a0555\u00a0010\u00a00142";
+    await show(<CallPhone phone="+1 555 010 0142" onPress={call} />);
+    expect(words()).toBe(`Call ${NUMBER}\n`.replaceAll("\u00a0", " "));
+    expect(saying(`Call ${NUMBER}`)).toBeTruthy();
+    await setPhone({ width: 360, fontScale: 2 });
+    expect(saying(NUMBER)).toBeTruthy();
+    expect(saying("Call")).toBeTruthy();
+    // Who only hears the button hears the number too.
+    await press("Call +1 555 010 0142");
+    expect(call).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -465,5 +482,77 @@ describe("looking for a country", () => {
     await act(async () => field("Country").props.onChangeText("Mex"));
     expect(words()).toContain("Mexico");
     expect(moved.scrolledTo).toEqual([700 - 12]);
+  });
+
+  it("tells the form when the search begins, and when it ends in either way", async () => {
+    const heard: boolean[] = [];
+    await show(country({ value: "GB", onSearching: (now: boolean) => heard.push(now) }));
+    await press("Choose another country, Country: United Kingdom");
+    await press("Keep United Kingdom");
+    expect(heard).toEqual([true, false]);
+    await press("Choose another country, Country: United Kingdom");
+    await act(async () => field("Country").props.onChangeText("Mex"));
+    await press("Mexico");
+    expect(heard).toEqual([true, false, true, false]);
+  });
+});
+
+describe("a quiet button that is busy", () => {
+  it("keeps its words in their place, unseen, with the spinner over them", async () => {
+    await show(<Button look="quiet" label="Undo" onPress={nothing} />);
+    const opacity = () =>
+      ofType("View").some((node) => styleOf(node).opacity === 0 && node.children.length > 0);
+    expect(opacity()).toBe(false);
+    await show(<Button look="quiet" label="Undo" busy onPress={nothing} />);
+    // Still there, so that the button is as wide as before.
+    expect(words()).toContain("Undo");
+    expect(opacity()).toBe(true);
+    const [spinner] = ofType("ActivityIndicator");
+    expect(spinner && styleOf(spinner).position).toBe("absolute");
+    expect(button("Undo").props.accessibilityState).toEqual({ busy: true, disabled: true });
+  });
+});
+
+describe("an answer with a word about it", () => {
+  it("shows it as a tag, and a screen reader says it", async () => {
+    await show(
+      <ManyChoices
+        label="Medications"
+        stacked
+        choices={[
+          { value: "a", label: "Iron", tag: "New" },
+          { value: "b", label: "Metformin" },
+        ]}
+        values={[]}
+        onChange={nothing}
+      />,
+    );
+    expect(words()).toContain("Iron\nNew\nMetformin");
+    expect(button("Medications: Iron, New")).toBeTruthy();
+    expect(button("Medications: Metformin")).toBeTruthy();
+  });
+});
+
+describe("a fold with very large text", () => {
+  const sides = () => styleOf(button("More")).paddingHorizontal;
+  const fold = (
+    <Fold title="More">
+      <Text>Inside</Text>
+    </Fold>
+  );
+
+  it("keeps its sides in a frame of its own, and has those of the rows among them", async () => {
+    await setPhone({ width: 360, fontScale: 1.6 });
+    await show(fold);
+    expect(sides()).toBe(16);
+    await press("More");
+    const inside = () =>
+      ofType("View")
+        .concat(ofType("Animated.View"))
+        .map(styleOf)
+        .find((one) => one?.paddingBottom === 16);
+    expect(inside()?.paddingHorizontal).toBe(16);
+    await show(<Rows>{fold}</Rows>);
+    expect(sides()).toBe(12);
   });
 });

@@ -4,10 +4,10 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, KindIcon, type Kind } from "./Icon";
-import { colors, corners } from "./looks";
+import { colors, corners, VERY_LARGE } from "./looks";
 import { usePage } from "./page";
 import { useLargeText, useMove, useSignScale } from "./phone";
-import { InRows, VERY_LARGE } from "./Row";
+import { InRows } from "./Row";
 
 /** Down, and up when it is open. */
 const ARROW = "M6 9l6 6 6-6";
@@ -50,10 +50,12 @@ export function Fold({
   const [isOpenInside, setOpen] = useState(startsOpen || mustOpen);
   const isOpen = isOpenOutside ?? isOpenInside;
   const isInRows = useContext(InRows);
-  // As a `Row`, so that both begin at the same place in one list.
+  // In one list as a `Row`, so that both begin at the same place. One with a frame of its own keeps
+  // its sides, as a card and a row with a switch do.
   const isVeryLarge = useLargeText(VERY_LARGE);
   const scale = useSignScale();
   const arrow = 24 * (isVeryLarge ? scale : 1);
+  const isClose = isInRows && isVeryLarge;
   const { addFold } = usePage();
   const turn = useMove(isOpen, motion.default.duration);
 
@@ -89,7 +91,7 @@ export function Fold({
         android_ripple={{ color: colors.hairline }}
         style={({ pressed }) => [
           styles.head,
-          isVeryLarge && styles.close,
+          isClose && styles.close,
           !isOpen && !isInRows && styles.closed,
           pressed && styles.pressed,
         ]}
@@ -118,9 +120,7 @@ export function Fold({
         </Animated.View>
       </Pressable>
       {isOpen ? (
-        <Animated.View
-          style={[styles.inside, isVeryLarge && styles.insideClose, { opacity: turn }]}
-        >
+        <Animated.View style={[styles.inside, isClose && styles.insideClose, { opacity: turn }]}>
           {children}
         </Animated.View>
       ) : null}

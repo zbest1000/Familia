@@ -29,6 +29,7 @@ import {
   Add,
   Button,
   Buttons,
+  CallPhone,
   Closing,
   Empty,
   Fact,
@@ -171,13 +172,7 @@ function Details({ member }: { member: CareTeamMember }) {
       {(phone && number) || portal ? (
         <Buttons>
           {phone && number ? (
-            <Button
-              look="second"
-              role="link"
-              icon={ICONS.phone}
-              label={t("en", "careTeam.phone.call", { phone })}
-              onPress={() => void callNumber(number)}
-            />
+            <CallPhone phone={phone} onPress={() => void callNumber(number)} />
           ) : null}
           {portal ? (
             <Button

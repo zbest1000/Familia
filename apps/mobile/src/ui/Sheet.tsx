@@ -148,6 +148,7 @@ export function AskSheet({
   busy = false,
   problem = null,
   again,
+  isUnsure = again !== undefined,
   still = false,
   onYes,
   onNo,
@@ -165,6 +166,8 @@ export function AskSheet({
   problem?: string | null;
   /** Only when nobody knows whether it worked. Then it is the first thing to do. */
   again?: AskAgain | undefined;
+  /** Nobody knows whether it worked, also where there is nothing to look at again. */
+  isUnsure?: boolean;
   still?: boolean;
   onYes: () => void;
   onNo: () => void;
@@ -181,13 +184,13 @@ export function AskSheet({
         <Button look={look} label={yes} busy={busy} onPress={onYes} />
       )}
       {/* What may be gone already can't be kept. */}
-      <Button {...others} label={again ? t("en", "action.notNow") : no} onPress={onNo} />
+      <Button {...others} label={isUnsure ? t("en", "action.notNow") : no} onPress={onNo} />
     </>
   );
   return (
     <Sheet {...{ isOpen, title, busy, still, foot }} onClose={onNo}>
       {text && (!again || again.isStillThere) ? <Text>{text}</Text> : null}
-      <Problem text={problem} isUnsure={again !== undefined} />
+      <Problem text={problem} isUnsure={isUnsure} />
     </Sheet>
   );
 }

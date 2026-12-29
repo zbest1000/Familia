@@ -82,6 +82,8 @@ export const MOST_WIDE_BUTTON = 480;
 
 /** From this size of text on, what stood beside each other stands below each other. */
 export const LARGE_TEXT = 1.3;
+/** From this size of text on, a long word needs nearly all of a narrow phone. */
+export const VERY_LARGE = 1.6;
 /** The signs beside words grow with the text, up to this. */
 export const LARGEST_SIGN = 1.6;
 
@@ -130,6 +132,7 @@ export const looks = StyleSheet.create({
 
 /**
  * The header of an opened page, for one that draws its own. The title in it grows with the text of the
- * phone only up to `largest`: the page says it larger.
+ * phone only up to `largest`: the page says it larger. `height` is below the clock, as in our pictures of
+ * the navigator.
  */
-export const HEADER = { fontSize: 17, largest: 1.35, height: { ios: 44, android: 64 } } as const;
+export const HEADER = { fontSize: 17, largest: 1.35, height: { ios: 44, android: 56 } } as const;

@@ -18,6 +18,7 @@ export {
   Weeks,
   type DayLook,
 } from "./Calendar";
+export { CallPhone, PhoneNumber } from "./CallPhone";
 export { Cell, Cells } from "./Cells";
 export { Filters, ManyChoices, OneChoice, type Choice } from "./Chips";
 export { DateField, wholeDay, whyWrongDate } from "./DateField";
@@ -29,7 +30,7 @@ export { Heading } from "./Heading";
 export { IntoView } from "./IntoView";
 export { colorsOf, Icon, ICONS, KindIcon, type Kind } from "./Icon";
 export { LineChart, type ChartPoint } from "./LineChart";
-export { colors, corners, cursor, HEADER, looks } from "./looks";
+export { colors, corners, cursor, HEADER, looks, VERY_LARGE } from "./looks";
 export { plainLabel, readFrom, useFindable, usePage, WholeContext } from "./page";
 export { whichField } from "./which-field";
 export {
@@ -40,6 +41,7 @@ export {
   useMove,
   useReduceMotion,
   useScreenReader,
+  useSignScale,
 } from "./phone";
 export { Notices } from "./Notices";
 export { InRows, Row, Rows } from "./Row";

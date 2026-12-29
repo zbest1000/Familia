@@ -22,8 +22,8 @@ import {
   useLargeText,
   useLoad,
   WhenLoaded,
+  VERY_LARGE,
 } from "../../ui";
-import { VERY_LARGE } from "../../ui/Row";
 import { AskFirst } from "../cycle/parts/AskFirst";
 import { goneIsFine } from "../cycle/parts/use-ask";
 import { useOnceSaved } from "../cycle/parts/use-once-saved";
@@ -198,9 +198,9 @@ function RowsInFold({ children }: { children: ReactNode }) {
   const isVeryLarge = useLargeText(VERY_LARGE);
   return (
     <InRows value={true}>
-      <View style={[styles.flat, isVeryLarge && styles.flatClose]}>
+      <View style={styles.flat}>
         {Children.toArray(children).map((row, at) => (
-          <View key={at} style={styles.line}>
+          <View key={at} style={[styles.line, isVeryLarge && styles.lineClose]}>
             {row}
           </View>
         ))}
@@ -285,7 +285,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
-  flatClose: { marginHorizontal: -space.s3 },
   line: { borderTopWidth: 1, borderTopColor: colors.hairline },
+  // What is in `Rows` has narrower sides then, and the fold around them has not.
+  lineClose: { paddingHorizontal: space.s4 - space.s3 },
   answers: { gap: space.s1 },
 });

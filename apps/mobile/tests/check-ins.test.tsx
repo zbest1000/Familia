@@ -706,6 +706,16 @@ describe("one check-in", () => {
     expect(words()).toContain("We couldn't load this check-in.");
   });
 
+  it("doesn't ask whether to delete it while nobody knows if it is gone", async () => {
+    await show(<OneCheckInScreen {...one} />);
+    api.deleteCheckIn.mockRejectedValueOnce(new Error("offline"));
+    api.getCheckIn.mockRejectedValueOnce(new Error("offline"));
+    await press("Delete");
+    await press("Delete it for good");
+    expect(words()).toContain("Is it gone?");
+    expect(words()).not.toContain("Delete this check-in?");
+  });
+
   it("is deleted only after a question, which Back takes away", async () => {
     await show(<OneCheckInScreen {...one} />);
     await press("Delete");

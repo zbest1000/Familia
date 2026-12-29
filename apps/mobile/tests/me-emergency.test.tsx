@@ -22,6 +22,7 @@ import { KeptCardOver, KeptCardScreen } from "../src/screens/me/KeptCard";
 import { ICONS } from "../src/ui";
 import { Around } from "../src/ui/page";
 
+import { colors } from "../src/ui/looks";
 import {
   button,
   close,
@@ -680,11 +681,11 @@ describe("what the page says beside the card", () => {
     expect(words()).not.toContain("Iron");
     expect(moved.scrolledTo).toEqual([]);
     await show(<EmergencyEditScreen route={{ params: { added: ["medication"] } }} />, DETAILS);
-    expect(words()).toContain("Iron · New");
-    expect(words()).not.toContain("Penicillin · New");
+    expect(words()).toContain("Iron · Severe\nNew\n");
+    expect(words().match(/^New$/gm)).toHaveLength(1);
     // Also once it is chosen: it is still not on the card that is saved.
-    await press("Medications: Iron · New · Severe");
-    expect(words()).toContain("Iron · New");
+    await press("Medications: Iron · Severe, New");
+    expect(words()).toContain("Iron · Severe\nNew\n");
     expect(moved.scrolledTo.length).toBeGreaterThan(0);
   });
 
@@ -1018,8 +1019,17 @@ describe("the code", () => {
     await press("Turn the code off");
     expect(words()).toContain("We don't know if that worked.");
     expect(words()).not.toContain(t("en", "emergency.code.turnedOff"));
+    // Nobody knows, so it is not red, and nobody can keep on what may be off.
+    const why = root().findAll(
+      ({ type, props }) => String(type) === "Text" && props.children === UNSURE,
+    );
+    expect(why.length).toBeGreaterThan(0);
+    for (const { props } of why) {
+      expect(StyleSheet.flatten(props.style).color).not.toBe(colors.alarm);
+    }
+    expect(() => button("Keep it on")).toThrow();
     // Nor below the question, on the page itself.
-    await press("Keep it on");
+    await press("Not now");
     expect(words()).toContain(UNSURE);
     expect(words()).not.toContain("The code is on");
     // Once the API says that it is off, so does the page.
@@ -1076,7 +1086,7 @@ describe("the code", () => {
     api.turnOnEmergencyLink.mockImplementation(offline);
     await press("Make a new code");
     await press("Make a new code");
-    await press("Keep the old one");
+    await press("Not now");
     expect(words()).toContain(UNSURE);
     expect(words()).not.toContain(url);
     expect(words()).not.toContain("The code is on");

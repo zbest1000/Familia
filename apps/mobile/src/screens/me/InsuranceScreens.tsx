@@ -80,6 +80,7 @@ import {
   TextField,
   useLargeText,
   WhenLoaded,
+  VERY_LARGE,
 } from "../../ui";
 
 import type { ScreenProps } from "../../features/types";
@@ -491,7 +492,7 @@ const HALF = 0.47;
  */
 function usePairWidth(words: string): `${number}%` {
   const { width, fontScale } = useWindowDimensions();
-  const isOne = useLargeText(1.6);
+  const isOne = useLargeText(VERY_LARGE);
   const half = (Math.min(width - 2 * space.s4, WIDEST) - 2 * space.s5) * HALF;
   const longest = Math.max(...words.split(/\s+/).map((word) => word.length));
   return isOne || longest * LETTER * Math.max(1, fontScale) > half ? "100%" : `${HALF * 100}%`;

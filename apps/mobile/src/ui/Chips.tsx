@@ -7,8 +7,14 @@ import { Question, type Asked } from "./field-parts";
 import { Icon, ICONS } from "./Icon";
 import { colors, corners, MIN_TARGET } from "./looks";
 import { useReduceMotion, useSignScale } from "./phone";
+import { Tag } from "./Tag";
 
-export type Choice<V> = { value: V; label: string };
+export type Choice<V> = {
+  value: V;
+  label: string;
+  /** A word about it, such as "New", where one answer stands on each line. It goes below if both don't fit. */
+  tag?: string | undefined;
+};
 
 type Shared<V> = Asked & {
   choices: readonly Choice<V>[];
@@ -122,10 +128,11 @@ function Chip<V>({
   onPress: () => void;
 }) {
   const tick = TICK * useSignScale();
+  const words = <Text style={disabled ? styles.offWords : styles.words}>{choice.label}</Text>;
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityLabel={`${question}: ${choice.label}`}
+      accessibilityLabel={`${question}: ${[choice.label, choice.tag].filter(Boolean).join(", ")}`}
       accessibilityState={{ checked: isOn, disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -160,7 +167,14 @@ function Chip<V>({
           )}
         </View>
       ) : null}
-      <Text style={disabled ? styles.offWords : styles.words}>{choice.label}</Text>
+      {choice.tag ? (
+        <View style={styles.tagged}>
+          {words}
+          <Tag text={choice.tag} />
+        </View>
+      ) : (
+        words
+      )}
     </Pressable>
   );
 }
@@ -306,6 +320,14 @@ const styles = StyleSheet.create({
   },
   markOfMany: { borderRadius: 4 },
   words: { flexShrink: 1 },
+  tagged: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: space.s2,
+    rowGap: space.s1,
+  },
   offWords: { flexShrink: 1, color: colors.offText },
   filters: { flexGrow: 0, marginHorizontal: -space.s4 },
   filtersIn: { gap: space.s2, paddingHorizontal: space.s4 },
