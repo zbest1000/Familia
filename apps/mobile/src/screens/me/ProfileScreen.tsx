@@ -40,6 +40,7 @@ import {
   TextField,
   useBack,
   useForm,
+  useKeyboard,
   wholeDay,
   type Form,
 } from "../../ui";
@@ -146,6 +147,12 @@ export function ProfileScreen() {
   const stored = profileValuesOf(me);
   const [isOpen, setOpen] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const [isSearching, setSearching] = useState(false);
+  const isTyping = useKeyboard();
+  const close = () => {
+    setOpen(false);
+    setSearching(false);
+  };
   // Only what they changed, so that a draft never brings back something older.
   const form = useForm<Partial<ProfileValues>>({
     name: "profile",
@@ -157,7 +164,7 @@ export function ProfileScreen() {
       await askAgain();
     },
     onSaved: () => {
-      setOpen(false);
+      close();
       setSaid(t("en", "state.saved"));
     },
     explain: async (err) =>
@@ -176,7 +183,7 @@ export function ProfileScreen() {
   useBack(() => {
     if (!isForm || form.isChanged) return false;
     form.discard();
-    setOpen(false);
+    close();
     return true;
   }, isForm && !form.isChanged);
 
@@ -207,16 +214,18 @@ export function ProfileScreen() {
       title={t("en", "phone.acct.profile.changeAll")}
       head="compact"
       resetOn="form"
-      foot={<Save form={form} />}
+      // On a small phone not one country would have room between the field and "Save". Without the
+      // keyboard both have room, so nobody who changes something else looks for "Save" in vain.
+      foot={isSearching && isTyping ? undefined : <Save form={form} />}
     >
-      <Fields form={form} stored={stored} />
+      <Fields {...{ form, stored, isSearching, setSearching }} />
       <Button
         look="quiet"
         label={t("en", form.isChanged ? "form.discard" : "action.cancel")}
         disabled={form.busy}
         onPress={() => {
           form.discard();
-          setOpen(false);
+          close();
         }}
       />
     </Screen>
@@ -274,7 +283,18 @@ function Save({ form }: { form: ProfileForm }) {
   );
 }
 
-function Fields({ form, stored }: { form: ProfileForm; stored: ProfileValues }) {
+function Fields({
+  form,
+  stored,
+  isSearching,
+  setSearching,
+}: {
+  form: ProfileForm;
+  stored: ProfileValues;
+  /** They look for another country now. */
+  isSearching: boolean;
+  setSearching: (isSearching: boolean) => void;
+}) {
   const { busy } = form;
   const values = { ...stored, ...form.values };
   const day = dayOf(values.dateOfBirth);
@@ -326,14 +346,38 @@ function Fields({ form, stored }: { form: ProfileForm; stored: ProfileValues }) 
           </Text>
         ) : null}
       </View>
-      <CountryField
-        label={t("en", "details.country")}
-        hint="details.countryHint"
-        value={values.country}
-        onChange={setCountry}
-        onSearch={form.moveOn}
-        disabled={busy}
-      />
+      {isSearching ? (
+        // Without a value it is open. The way back is here, so that the page knows when it ends.
+        <View style={styles.search}>
+          <CountryField
+            label={t("en", "details.country")}
+            value={null}
+            onChange={(country) => {
+              setCountry(country);
+              setSearching(false);
+            }}
+            startsInField
+            disabled={busy}
+          />
+          <Button
+            look="quiet"
+            label={t("en", "phone.ui.keep", { name: countryName(values.country) })}
+            onPress={() => setSearching(false)}
+          />
+        </View>
+      ) : (
+        <CountryField
+          label={t("en", "details.country")}
+          hint="details.countryHint"
+          value={values.country}
+          onChange={setCountry}
+          onSearch={() => {
+            form.moveOn();
+            setSearching(true);
+          }}
+          disabled={busy}
+        />
+      )}
       <OneChoice
         label={t("en", "profile.units")}
         hint={t("en", "profile.unitsHint")}
@@ -388,5 +432,6 @@ function Fields({ form, stored }: { form: ProfileForm; stored: ProfileValues }) 
 const styles = StyleSheet.create({
   known: { gap: space.s7 },
   near: { gap: space.s2 },
+  search: { gap: space.s3 },
   questions: { gap: space.s6 },
 });

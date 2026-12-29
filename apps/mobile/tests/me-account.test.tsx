@@ -167,6 +167,46 @@ describe("the profile", () => {
     expect(button("Keep United Kingdom")).toBeTruthy();
   });
 
+  it("gives what is found the room of Save while they type, until they chose or kept one", async () => {
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    const other = `Choose another country, ${t("en", "details.country")}: United Kingdom`;
+    const search = async () => {
+      await press(other);
+      expect(moved.focused.at(-1)).toBe("Country");
+      await keyboard("there");
+      await type("Country", "united st");
+      expect(button("United States")).toBeTruthy();
+      expect(() => button("Save")).toThrow();
+    };
+    await search();
+    // "Save" is back while the keyboard is still there: only the search has ended.
+    await press("Keep United Kingdom");
+    expect(button("Save")).toBeTruthy();
+    expect(() => field("Country")).toThrow();
+    await search();
+    await press("United States");
+    expect(button("Save")).toBeTruthy();
+    expect(words()).toContain("United States");
+    expect(() => button("Keep United States")).toThrow();
+  });
+
+  it("has Save during a search too, once the keyboard is gone", async () => {
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    await press(`Choose another country, ${t("en", "details.country")}: United Kingdom`);
+    await keyboard("there");
+    expect(() => button("Save")).toThrow();
+    await keyboard("gone");
+    expect(button("Save")).toBeTruthy();
+    expect(button("Keep United Kingdom")).toBeTruthy();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // Opened anew, the form begins without the search.
+    await press("Cancel");
+    await press(CHANGE);
+    expect(() => button("Keep United Kingdom")).toThrow();
+  });
+
   it("goes to the field that is wrong", async () => {
     await show(<ProfileScreen />, DETAILS);
     await press(CHANGE);
