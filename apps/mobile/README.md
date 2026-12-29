@@ -10,6 +10,8 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - The API's address is `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `app.json`. That is `http://localhost:3000`, which the iOS simulator can reach. In an Android emulator the app uses `10.0.2.2` in place of `localhost`, by itself (`src/lib/address.ts`). A real phone needs the address of your computer in the same network.
 - The website's address is `EXPO_PUBLIC_WEB_BASE_URL`, and the one for help is `EXPO_PUBLIC_SUPPORT_EMAIL`. In development they default to `extra` in `app.json`. For anything else all three must be set to real ones, and the API's and the website's must be https: the examples in `eas.json` are refused. `EXPO_PUBLIC_ENV` says which it is: `development`, `preview` or `production`. Only `pnpm start` works without it.
 - An access token that is too old is renewed by `src/lib/api.ts`, which then sends the request again. A screen never has to.
+- The period calendar and "Week by week" are in `src/screens/cycle` and `src/screens/pregnancy`. On Home there is nothing of them unless the person turned that on.
+- What no doctor has reviewed yet is only for the test version. The API says whether it is one: `useMe().testersOnly`. Show it with its source and "Not yet reviewed by a doctor.", and nowhere else.
 - Never show what a sensitive record says (`isSensitive` in `@familia/domain`): someone else may see the screen.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything. Colors and spacing come from `@familia/tokens`.
 

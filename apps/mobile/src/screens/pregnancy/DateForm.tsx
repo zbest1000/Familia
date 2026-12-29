@@ -1,0 +1,105 @@
+import { t } from "@familia/copy";
+import {
+  calendarDay,
+  dueDateFrom,
+  NO_DATE,
+  partsOfDate,
+  PregnancyBasis,
+  pregnancyDateProblem,
+  writtenParts,
+  type DateParts,
+} from "@familia/domain";
+import { space } from "@familia/tokens";
+import { useRef } from "react";
+import { StyleSheet, View } from "react-native";
+
+import { DateField, OneChoice, SaveButton, Text, useForm, wholeDay, whyWrongDate } from "../../ui";
+
+import { dateDraft } from "./drafts";
+import { useDateInWords } from "./words";
+
+import type { PregnancyDates } from "@familia/sdk";
+
+type Values = { basis: PregnancyBasis; date: DateParts };
+
+/** What is wrong with the date, or null. */
+function whyWrong({ basis, date }: Values): string | null {
+  if (!writtenParts(date)) return t("en", "pregnancy.date.missing");
+  const wrong = whyWrongDate(date, { needsDay: true });
+  if (wrong) return wrong;
+  const problem = pregnancyDateProblem(basis, wholeDay(date) ?? "", calendarDay(new Date()));
+  return problem && t("en", `pregnancy.date.${problem}`);
+}
+
+const partsOf = (day: string): DateParts => partsOfDate({ value: day, precision: "day" });
+
+/** The one date from which the weeks are counted. */
+export function DateForm({
+  before = null,
+  submit,
+  onSave,
+  onSaved,
+}: {
+  /** The one whose date is changed. Null for a start. */
+  before?: ({ id: string } & PregnancyDates) | null;
+  submit: string;
+  /** Gives what to say then. May throw. */
+  onSave: (dates: PregnancyDates) => Promise<string>;
+  onSaved: (said: string) => void;
+}) {
+  const { day } = useDateInWords();
+  const start: Values = before
+    ? { basis: before.basis, date: partsOf(before.date) }
+    : { basis: "due_date", date: NO_DATE };
+  const said = useRef("");
+  const form = useForm<Values>({
+    name: dateDraft(before?.id ?? null),
+    start,
+    check: (values) => {
+      const message = whyWrong(values);
+      return message ? { field: "date", message } : null;
+    },
+    save: async ({ basis, date }) => {
+      said.current = await onSave({ basis, date: wholeDay(date) ?? "" });
+    },
+    onSaved: () => onSaved(said.current),
+  });
+  const { basis, date } = form.values;
+  const whole = whyWrong(form.values) ? null : wholeDay(date);
+  return (
+    <View style={styles.form}>
+      <OneChoice
+        label={t("en", "pregnancy.basis")}
+        choices={PregnancyBasis.options.map((value) => ({
+          value,
+          label: t("en", `pregnancy.basis.${value}`),
+        }))}
+        value={basis}
+        needed
+        disabled={form.busy}
+        onChange={(next) => {
+          if (!next || next === basis) return;
+          // The date was for the other question.
+          form.set({ basis: next, date: next === start.basis ? start.date : NO_DATE });
+        }}
+      />
+      <DateField
+        label={t("en", `pregnancy.date.${basis}`)}
+        hint={t("en", "pregnancy.date.doctorsDate")}
+        value={date}
+        needsDay
+        disabled={form.busy}
+        problem={form.problemOf("date")}
+        onChange={(next) => form.set({ date: next })}
+      />
+      {whole ? (
+        <Text accessibilityLiveRegion="polite">
+          {t("en", "pregnancy.due", { date: day(dueDateFrom(basis, whole)) })}
+        </Text>
+      ) : null}
+      <SaveButton form={form} label={submit} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ form: { gap: space.s4 } });
