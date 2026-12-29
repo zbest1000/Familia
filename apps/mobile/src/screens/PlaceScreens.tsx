@@ -27,7 +27,6 @@ import {
   Screen,
   Text,
 } from "../ui";
-
 import { MIN_TARGET } from "../ui/looks";
 
 import { SignOutButton } from "./SignOutButton";
