@@ -133,20 +133,66 @@ describe("the measurements", () => {
     expect(pressed.props.accessibilityState).toEqual({ checked: true });
   });
 
-  it("have the kinds from the start, and none looks chosen until the newest is known", async () => {
+  const kinds = () =>
+    root().findAll(
+      ({ type, props }) => String(type) === "Pressable" && props.accessibilityRole === "radio",
+    );
+  /** Until the gray shapes are there. */
+  const waitForShapes = () =>
+    act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    });
+  const isWaiting = () => root().findAllByProps({ accessibilityRole: "progressbar" }).length > 0;
+
+  it("have the kinds with the gray shapes, and none looks chosen until it is known", async () => {
     let come = (_: Measurement[]) => {};
     api.listMeasurements.mockReturnValue(new Promise((resolve) => (come = resolve)));
     await show(<MeasurementsScreen />);
-    const kinds = () =>
-      root().findAll(
-        ({ type, props }) => String(type) === "Pressable" && props.accessibilityRole === "radio",
-      );
+    // It may have nothing, and then the kinds would only flash.
+    expect(kinds()).toEqual([]);
+    expect(isWaiting()).toBe(false);
+    await waitForShapes();
+    expect(isWaiting()).toBe(true);
     const chosen = () => kinds().map(({ props }) => props.accessibilityState.checked);
     expect(chosen()).toEqual([false, false, false]);
     const before = kinds()[1];
     await act(async () => come(three.slice(2)));
     expect(chosen()).toEqual([false, true, false]);
     expect(kinds()[1]).toBe(before);
+  });
+
+  it("keep the kinds if they can't be loaded, and with each new try", async () => {
+    api.listMeasurements.mockRejectedValueOnce(new Error("offline"));
+    await show(<MeasurementsScreen />);
+    expect(kinds()).toHaveLength(3);
+    await waitForShapes();
+    const [before] = kinds();
+    let fail = (_: unknown) => {};
+    api.listMeasurements.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await press("Try again");
+    expect(words()).not.toContain("We couldn't load your measurements.");
+    expect(kinds()[0]).toBe(before);
+    await act(async () => fail(new Error("offline")));
+    expect(words()).toContain("We couldn't load your measurements.");
+    expect(kinds()[0]).toBe(before);
+    // Once we know that there are none, there is nothing to choose from.
+    await press("Try again");
+    expect(words()).toContain(t("en", "phone.num.none"));
+    expect(kinds()).toEqual([]);
+  });
+
+  it("begin the form with the kind that they chose, also before the list is there", async () => {
+    api.listMeasurements.mockReturnValue(new Promise(() => {}));
+    await show(<MeasurementsScreen />);
+    await waitForShapes();
+    // Nothing is chosen for them.
+    await press("Add a measurement");
+    expect(goTo).toHaveBeenLastCalledWith("AddMeasurement", { fromList: true });
+    await press("What do you want to see?: Blood pressure");
+    await press("Add a measurement");
+    expect(goTo).toHaveBeenLastCalledWith("AddMeasurement", {
+      ...{ fromList: true, kind: "blood_pressure" },
+    });
   });
 
   it("begin with the chart and with the newest again for another kind", async () => {
