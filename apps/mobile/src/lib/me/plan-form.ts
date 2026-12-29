@@ -55,6 +55,11 @@ export const planValuesOf = (plan: InsurancePlan | null): PlanValues => ({
 export const planLabel = (name: PlanText | "startsOn" | "endsOn" | "type"): string =>
   t("en", `insurance.${name}` satisfies CopyKey);
 
+/** For the sentence that says what is wrong, also while the field is in a fold that is closed. */
+export const PLAN_LABELS = Object.fromEntries(
+  ([...PLAN_TEXTS, "startsOn", "endsOn", "type"] as const).map((name) => [name, planLabel(name)]),
+);
+
 /** The first thing that the API would refuse. */
 export function checkPlan(values: PlanValues) {
   if (!values.type) return { field: "type" as const, message: t("en", "insurance.type.needed") };

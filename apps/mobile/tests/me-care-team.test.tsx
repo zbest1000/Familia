@@ -14,8 +14,11 @@ import {
   button,
   close,
   field,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
   show,
   type,
   words,
@@ -45,12 +48,36 @@ describe("the care team", () => {
     on("listCareTeam").mockResolvedValue([DOCTOR]);
     on("getCareTeamMember").mockResolvedValue(DOCTOR);
     await show(<CareTeamScreen />, DETAILS);
-    await press("Call +44 20 7946 0000, Dr. Made Up");
+    await press("Call Dr. Made Up, +44 20 7946 0000");
     expect(opened).toHaveBeenLastCalledWith("tel:+442079460000");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+    // Here everyone can read the number on the button.
+    await press("Call +44 20 7946 0000");
+    expect(opened).toHaveBeenLastCalledWith("tel:+442079460000");
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await press("Open portal.example.org");
     expect(opened).toHaveBeenLastCalledWith("https://portal.example.org/in");
+  });
+
+  it("only shows a number if it isn't clear what to dial", async () => {
+    const unclear = { ...DOCTOR, phone: "ask at the desk" };
+    on("listCareTeam").mockResolvedValue([unclear]);
+    on("getCareTeamMember").mockResolvedValue(unclear);
+    await show(<CareTeamScreen />, DETAILS);
+    expect(() => button("Call Dr. Made Up, ask at the desk")).toThrow();
+    await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+    expect(words()).toContain("ask at the desk");
+    expect(() => button("Call ask at the desk")).toThrow();
+  });
+
+  it("can be read at 200 % on a small phone", async () => {
+    on("listCareTeam").mockResolvedValue([DOCTOR]);
+    await show(<CareTeamScreen />, DETAILS);
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    const cut = root().findAll((node) => String(node.type) === "Text" && node.props.numberOfLines);
+    expect(cut).toEqual([]);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
   it("says that nobody is there only if it knows", async () => {
@@ -67,12 +94,16 @@ describe("the care team", () => {
     const back = vi.spyOn(alone, "goBack");
     on("addCareTeamMember").mockResolvedValue(DOCTOR);
     await show(<CareTeamEditScreen route={{ params: {} }} />, DETAILS);
+    moved.y = 500;
     await press("Save");
-    expect(words()).toContain("Write a name.");
+    // Beside the button it says which field, and the page goes there.
+    expect(words()).toContain("Name of the person or place: Write a name.");
+    expect(moved.scrolledTo).toEqual([476]);
+    expect(moved.focused).toEqual(["Name of the person or place"]);
     await type("Name of the person or place", " Dr. New ");
     await type("Website where you sign in", "not a website");
     await press("Save");
-    expect(words()).toContain(t("en", "careTeam.portalUrl.wrong"));
+    expect(words()).toContain(`Website where you sign in: ${t("en", "careTeam.portalUrl.wrong")}`);
     await type("Website where you sign in", "");
     await press("Save");
     expect(on("addCareTeamMember")).toHaveBeenCalledExactlyOnceWith({
@@ -111,6 +142,9 @@ describe("the care team", () => {
     expect(on("deleteCareTeamMember")).not.toHaveBeenCalled();
     await press("Remove it for good");
     expect(back).not.toHaveBeenCalled();
+    // The answer was lost, and it is still there: that is not the same as "it failed".
+    expect(words()).toContain(t("en", "record.removeNotYet"));
+    expect(words()).not.toContain(t("en", "record.removeFailed"));
     // The first one worked after all: it is gone.
     await press("Remove it for good");
     expect(back).toHaveBeenCalledOnce();
