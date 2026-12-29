@@ -322,6 +322,50 @@ describe("what is shared", () => {
     );
   });
 
+  it("says of one that a doctor wrote through a visit share that nobody verified it", async () => {
+    await fillRecords(ada);
+    const source = "clinician_reported";
+    const where = { userId: ada.userId };
+    await owner.condition.updateMany({ where, data: { source, verificationStatus: "confirmed" } });
+    for (const table of [owner.medication, owner.allergy, owner.immunization, owner.encounter]) {
+      await (table as typeof owner.medication).updateMany({ where, data: { source } });
+    }
+    await owner.labResult.updateMany({ where, data: { source } });
+    await owner.measurement.updateMany({ where, data: { source } });
+    await withPerson(ada, ben, { kinds: [...SHARED_KINDS] }).expect(204);
+    for (const kind of [
+      ...["conditions", "medications", "allergies", "vaccines", "visits", "lab_results"],
+      "measurements",
+    ]) {
+      const { body, text } = await read(ben, ada, kind).expect(200);
+      expect(body.records, kind).toMatchObject([{ marks: ["fromClinician"] }]);
+      expect(text, kind).not.toMatch(/basis|clinician_reported|"source"/);
+      expect((await preview(ada, ben, kind).expect(200)).body, kind).toEqual(body);
+    }
+    // One that they measured themselves needs no mark.
+    await owner.measurement.updateMany({ where, data: { source: "manual" } });
+    const { body } = await read(ben, ada, "measurements").expect(200);
+    expect(body.records).toMatchObject([{ marks: [] }]);
+  });
+
+  it("says so once on the emergency card too", async () => {
+    const id = await condition(ada, "Low iron", { source: "clinician_reported" });
+    await owner.emergencyCard.create({
+      data: {
+        userId: ada.userId,
+        choice: {
+          ...{ showName: true, showBirthDate: true, bloodType: null, contacts: [] },
+          items: [{ kind: "condition", id, sensitive: false }],
+        },
+      },
+    });
+    await withPerson(ada, ben, { kinds: ["emergency_card"] }).expect(204);
+    const { body } = await read(ben, ada, "emergency_card").expect(200);
+    expect(body.records[0].conditions).toEqual([
+      { name: "Low iron", status: "active", marks: ["fromClinician"] },
+    ]);
+  });
+
   it("says when there are more than it shows", async () => {
     const at = (n: number) => new Date(Date.UTC(2026, 0, n));
     await owner.checkIn.createMany({

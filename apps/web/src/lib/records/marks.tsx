@@ -1,8 +1,8 @@
-import { allOf, marksOf } from "@familia/records";
+import { allOf, marksOf, marksOfMeasurement } from "@familia/records";
 
 import type { RecordKind, SavedRecord } from "@/lib/records/kinds";
 
-export { allOf, marksOf };
+export { allOf, marksOf, marksOfMeasurement };
 
 export function Marks({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   const marks = marksOf(kind, record);

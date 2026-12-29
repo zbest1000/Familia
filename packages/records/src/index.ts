@@ -37,5 +37,5 @@ export {
   withFieldOf,
 } from "./form.js";
 export { draftKey, isRecordKind, label, type SavedRecord, textOf, valueOf } from "./kinds.js";
-export { allOf, marksOf } from "./marks.js";
+export { allOf, marksOf, marksOfMeasurement } from "./marks.js";
 export { inWords, nameOf, type Row, rowsOf, summaryOf, testValue } from "./show.js";

@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
 
+import { send } from "./families";
 import { fromPage, look, settled, signUp, test } from "./people";
 import { strangers, watch } from "./watch";
 
@@ -179,6 +180,28 @@ test("a doctor sees what was chosen, writes back, and it is over when its person
   await expect(page.getByText("Written by a clinician, not verified")).toBeVisible();
   await expect(page.getByText("Dr. Eva Test, not verified")).toBeVisible();
 
+  // And wherever else it is: in the list, on the timeline and on the emergency card.
+  const unverified = "written by a clinician, not verified";
+  for (const path of ["/records/conditions", "/records/timeline"]) {
+    await page.goto(path);
+    const row = page.getByRole("listitem").filter({ hasText: "Low iron" });
+    await expect(row.last()).toContainText(unverified);
+  }
+  const { savedAt, candidates } = await send<{
+    savedAt: string | null;
+    candidates: { id: string; name: string }[];
+  }>(page, "GET", "emergency/card");
+  const id = candidates.find(({ name }) => name === "Low iron")?.id;
+  await send(page, "PATCH", "emergency/card", {
+    since: savedAt,
+    choice: {
+      ...{ showName: true, showBirthDate: false, bloodType: null, contacts: [] },
+      items: [{ kind: "condition", id, sensitive: false }],
+    },
+  });
+  await page.goto("/me/emergency");
+  await expect(page.getByTestId("emergency-card")).toContainText(unverified);
+
   // Shown again, the same.
   await page.goto(PAGE);
   await page.getByRole("button", { name: /^Show the link and the code/ }).click();
@@ -299,6 +322,10 @@ test("a measurement from a doctor has their name, and says when it was changed",
   await expect(page.getByText("Written by a clinician, not verified")).toBeVisible();
   await expect(page.getByText("The name they typed: Dr. Eva Test")).toBeVisible();
   await expect(page.getByText(/changed by you/)).toHaveCount(0);
+  const measurements = page.url();
+  await page.goto("/records/timeline");
+  await expect(page.getByText("written by a clinician, not verified")).toBeVisible();
+  await page.goto(measurements);
   await page.getByRole("link", { name: /^Change 61/ }).click();
   await page.getByLabel("Beats a minute", { exact: true }).fill("66");
   await page.getByRole("button", { name: "Save" }).click();

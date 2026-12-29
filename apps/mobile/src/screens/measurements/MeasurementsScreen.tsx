@@ -5,6 +5,7 @@ import {
   type MeasurementKind,
   type TypedHeight,
 } from "@familia/domain";
+import { marksOfMeasurement } from "@familia/records";
 import { space } from "@familia/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -149,6 +150,7 @@ function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | nu
   const { id, reading, measuredOn, notes } = entry;
   const [value, date] = [valueInWords(reading), dayInWords(locale, measuredOn)];
   const bmi = bmiOfReading(reading, height);
+  const marks = marksOfMeasurement(entry);
   return (
     <View style={styles.entry}>
       <View accessible style={styles.words}>
@@ -159,6 +161,11 @@ function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | nu
         <Text variant="bodySmall" emphasis="secondary">
           {date}
         </Text>
+        {marks.length > 0 ? (
+          <Text variant="bodySmall" emphasis="secondary">
+            {marks.join(" · ")}
+          </Text>
+        ) : null}
         {notes ? <Text variant="bodySmall">{notes}</Text> : null}
       </View>
       <Button

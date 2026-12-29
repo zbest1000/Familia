@@ -112,6 +112,11 @@ describe("the screen", () => {
     expect(JSON.stringify([...kept])).not.toContain("5120");
   });
 
+  it("says that each kind has to be turned on again after signing in again", async () => {
+    await showScreen();
+    expect(words()).toContain("After you sign in again, turn on each kind that you want.");
+  });
+
   it("says so if the phone doesn't allow it", async () => {
     phone.saysYes = false;
     await showScreen();

@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { isSensitive } from "@familia/domain";
+import { isFromClinician, isSensitive } from "@familia/domain";
 import { isTeen } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -131,7 +131,10 @@ export default function HomePage() {
           {t("en", "home.myHealth")}
         </Heading>
         <Text emphasis="secondary" className="mb-4">
-          {t("en", isTeen(me) ? "teen.home.intro" : "home.intro")}
+          {t(
+            "en",
+            `${isTeen(me) ? "teen.home.intro" : "home.intro"}${familyEnabled ? "" : ".noFamily"}`,
+          )}
         </Text>
         {failed ? (
           <LoadFailed
@@ -193,6 +196,9 @@ function NextVisit({ visit }: { visit: NonNullable<ReturnType<typeof nextVisit>>
         <Text className="mt-1">
           <span className="block font-semibold">{nameOf("visits", record)}</span>
           {visitInWords(locale, start)}
+          {isFromClinician(record) ? (
+            <span className="block text-sm text-ink-600">{t("en", "record.fromClinician")}</span>
+          ) : null}
         </Text>
       )}
       <div className="mt-3 flex flex-wrap gap-3">

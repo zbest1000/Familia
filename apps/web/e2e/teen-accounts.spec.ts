@@ -7,7 +7,7 @@ import { expect, type Page } from "@playwright/test";
 import { WEB } from "../playwright.config";
 
 import { hardToRead } from "./contrast";
-import { join, makeFamily } from "./families";
+import { idOf, join, makeFamily, send } from "./families";
 import {
   agree,
   confirmEmail,
@@ -182,6 +182,39 @@ test("a paused teen leaves their families, looks after signing in, and withdraws
     .click();
   await press(page, en["privacy.withdraw.yes"]);
   await expect(heading(page, en["closed.withdrawn.title"])).toBeVisible();
+  await parent.close();
+});
+
+test("a guardian sees which kinds a teen chose to share, and a link to them", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(120_000);
+  await signUpAsTeen(page, "teen-shares@example.com", "Nia");
+  const link = await makeLink(page);
+  const parent = await browser.newPage({ baseURL: WEB });
+  await signUp(parent, "teen-shares-parent@example.com", "Paula");
+  await parent.goto(link);
+  await expect(parent.getByText(en["teen.confirm.youSee.not"])).toBeVisible();
+  await confirm(parent, "Nia");
+  await parent.goto("/me/guardian");
+  await expect(parent.getByText(en["teen.mine.teen.sees"])).toBeVisible();
+  await expect(parent.getByText("Nia shares no records with you.")).toBeVisible();
+  const toShared = parent.getByRole("link", { name: "What Nia shares with you" });
+  await expect(toShared).toHaveCount(0);
+
+  await join(parent, page, await makeFamily(parent, "Reeds"));
+  const setting = { kinds: ["conditions", "visits"], notes: false, items: [] };
+  await send(page, "PUT", "sharing/person", { userId: await idOf(parent), setting });
+  await parent.reload();
+  await expect(
+    parent.getByText("They chose to share with you: Conditions and Visits."),
+  ).toBeVisible();
+  expect(await hardToRead(parent)).toEqual([]);
+  await look(parent, "guardian-shares", (file) => info.outputPath(file));
+  await toShared.click();
+  await expect(parent).toHaveURL(/\/family\/shared$/);
+  await expect(parent.getByRole("heading", { name: "What Nia shares with you" })).toBeVisible();
   await parent.close();
 });
 

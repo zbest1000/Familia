@@ -164,6 +164,48 @@ describe("the card", () => {
     });
   });
 
+  it("says of a record that a doctor wrote that nobody verified it, to everyone", async () => {
+    const source = "clinician_reported";
+    const [a, m, c, own] = [
+      await allergy({ source }),
+      await medication({ source }),
+      await condition({ source, verificationStatus: "confirmed" }),
+      await condition({ name: "Typed in" }),
+    ];
+    expect(
+      (await read()).candidates.map(({ name, fromClinician }: Record<string, unknown>) => [
+        name,
+        fromClinician,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ...[
+          ["Penicillin", true],
+          ["Warfarin", true],
+          ["Asthma", true],
+        ],
+        ["Typed in", undefined],
+      ]),
+    );
+    await saved({
+      items: [
+        item("allergy", a),
+        item("medication", m),
+        item("condition", c),
+        item("condition", own),
+      ],
+    });
+    const { card } = await read();
+    expect(card.allergies).toMatchObject([{ name: "Penicillin", fromClinician: true }]);
+    expect(card.medications).toMatchObject([{ name: "Warfarin", fromClinician: true }]);
+    expect(card.conditions).toEqual([
+      { name: "Asthma", status: "active", fromClinician: true },
+      { name: "Typed in", status: "active" },
+    ]);
+    const { body } = await open(await turnOn());
+    expect(body.card ?? body).toMatchObject({ conditions: card.conditions });
+  });
+
   it("shows in the preview what a stranger then gets, and saves nothing", async () => {
     const choice = {
       ...EMPTY,

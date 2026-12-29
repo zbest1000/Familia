@@ -12,6 +12,7 @@ import {
   isDenied,
   isPartialDateValue,
   isSensitive,
+  measurementMarks,
   recordMarks,
 } from "../src/index.js";
 
@@ -133,6 +134,18 @@ it.each([
   ["ocr_extracted_pending", "active", undefined, ["notChecked"]],
   ["fhir_import_pending", "active", "confirmed", ["notChecked"]],
   ["ocr_extracted_reviewed", "active", undefined, []],
+  // Nobody knows who wrote it, so it is never without the mark, whatever its status says.
+  ["clinician_reported", "active", undefined, ["fromClinician"]],
+  ["clinician_reported", "active", "unconfirmed", ["fromClinician"]],
+  ["clinician_reported", "active", "confirmed", ["fromClinician"]],
+  ["clinician_reported", "unknown", "unconfirmed", ["fromClinician", "statusNotStated"]],
 ] as const)("marks a record from %s, %s and %s", (source, status, verificationStatus, marks) => {
   expect(recordMarks({ source, status, verificationStatus })).toEqual(marks);
+});
+
+it("marks a measurement only if a clinician wrote it", () => {
+  expect(measurementMarks({ source: "clinician_reported" })).toEqual(["fromClinician"]);
+  for (const source of ["manual", "apple_health", "google_health_connect"]) {
+    expect(measurementMarks({ source }), source).toEqual([]);
+  }
 });

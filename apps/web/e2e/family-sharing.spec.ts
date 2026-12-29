@@ -194,7 +194,7 @@ test("an uncertain record says so in the words for a reader", () => {
   const one = (mark: string) => ({ ...about, name: mark, marks: [mark] });
   const marks = [
     ...["differential", "provisional", "unconfirmed", "confirmationNotStated"],
-    ...["statusNotStated", "reportedByPatient"],
+    ...["statusNotStated", "reportedByPatient", "fromClinician"],
   ];
   const records = [...marks.map(one), { ...about, name: "Confirmed", marks: [] }];
   const contents = { kind: "conditions", records, more: false };
@@ -205,8 +205,17 @@ test("an uncertain record says so in the words for a reader", () => {
     { name: "confirmationNotStated", details: ["confirmation not stated"] },
     { name: "statusNotStated", details: ["status not stated"] },
     { name: "reportedByPatient", details: ["added by them"] },
+    { name: "fromClinician", details: ["written by a clinician, not verified"] },
     { name: "Confirmed", details: [] },
   ]);
+  const weight = {
+    ...{ kind: "weight", value: 70, secondValue: null, unit: "kg", date: "2026-03-04" },
+    ...{ notes: null, marks: ["fromClinician"] },
+  };
+  const measured = { kind: "measurements", records: [weight], more: false };
+  expect(
+    recordsInWords(measured as Parameters<typeof recordsInWords>[0], dates)[0]?.details,
+  ).toContain("written by a clinician, not verified");
 });
 
 /** The API gets the request, and the page never hears what came of it. */

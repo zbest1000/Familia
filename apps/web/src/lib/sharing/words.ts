@@ -145,7 +145,9 @@ export function recordsInWords(contents: SharedContents, { locale, moment }: Dat
         ),
       );
     case "measurements":
-      return contents.records.map((one) => shown(measured(one), day(one.date), noteOf(one)));
+      return contents.records.map((one) =>
+        shown(measured(one), marksOf(one), day(one.date), noteOf(one)),
+      );
     case "check_ins":
       return contents.records.map((one) => {
         const { symptoms, at } = one;

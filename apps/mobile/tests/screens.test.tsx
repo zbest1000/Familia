@@ -91,6 +91,17 @@ describe("the home screen", () => {
     expect(words()).toContain("Your parent or guardian can open your emergency card.");
   });
 
+  it("says who can see their records, and nothing about families if there are none", async () => {
+    await show(<HomeScreen />, { familyEnabled: true });
+    expect(words()).toContain(t("en", "home.intro"));
+    const dateOfBirth = `${new Date().getUTCFullYear() - 15}-01-01`;
+    await show(<HomeScreen />, { familyEnabled: false });
+    expect(words()).toContain(t("en", "home.intro.noFamily"));
+    expect(words()).not.toMatch(/famil|shar(e|ing)/i);
+    await show(<HomeScreen />, { familyEnabled: false, dateOfBirth });
+    expect(words()).toContain(t("en", "teen.home.intro.noFamily"));
+  });
+
   it("keeps a name that is written from the right apart, without hidden marks", async () => {
     await show(<HomeScreen />, { firstName: "\u202Eעדה" });
     expect(words()).toContain("Hello, \u2068עדה\u2069");

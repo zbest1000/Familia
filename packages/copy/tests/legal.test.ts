@@ -232,6 +232,28 @@ describe("the texts", () => {
     expect(health).toMatch(/check-ins and documents are never in it/);
   });
 
+  it("say what a doctor can be shown, and that we don't know who it is", () => {
+    expect(text("terms")).toMatch(/show some to a doctor for a short time, with a link and a code/);
+    const health = text("health_data");
+    expect(health).toMatch(/show a doctor what you choose.*at most 7 days.*link and a code/);
+    expect(health).toMatch(/link and the code can see this and keep a copy.*can't check who opens/);
+    expect(health).toMatch(/end it at any time, but you can't take back what someone has already/);
+    expect(health).toMatch(/doctor can write notes for you.*We can't check who they are/);
+    expect(health).toMatch(/goes into your records unless you add it.*isn't verified/);
+    expect(health).toMatch(/keep what you chose to show, when it was opened.*also after it has/);
+  });
+
+  it("say who keeps a copy of a card in a wallet, and what is on it", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/Google Wallet or Apple Wallet\. Google or Apple then keeps a copy/);
+    expect(health).toContain(
+      `the words “${t("en", "wallet.card.title")}”, your code with its link`,
+    );
+    expect(health).toMatch(/Nothing about your health is on it/);
+    expect(health).toMatch(/Anyone who has that code or its link can open your emergency card/);
+    expect(health).toMatch(/switch the code off, the card in the wallet opens nothing/);
+  });
+
   it("say what we keep of reminders, and what an email of one tells", () => {
     const health = text("health_data");
     expect(health).toMatch(/keep each one with its times and what you wrote.*delete it in the app/);

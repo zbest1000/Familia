@@ -19,6 +19,8 @@ export const mobileHealth = {
   "healthApps.how.private": `The numbers are saved in your ${APP_NAME} account. Nobody else can see them unless you share them yourself.`,
   "healthApps.how.deleted":
     "If you delete something in {app}, what came in before can stay here. You can remove a weight or a blood pressure in your measurements. To remove other numbers, delete everything that was brought in.",
+  "healthApps.how.signIn":
+    "Signing out turns off every kind on this phone. After you sign in again, turn on each kind that you want.",
   "healthApps.how.devices":
     "A watch, a ring, a scale or another app can be the source too. Open the app that belongs to it, and turn on sharing with {app} there.",
   "healthApps.how.noMeaning":

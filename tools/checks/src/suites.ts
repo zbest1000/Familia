@@ -24,6 +24,7 @@ export const SUITES: Suite[] = [
       "tests/invariants/families.test.ts",
       "tests/invariants/isolation.test.ts",
       "tests/invariants/policies.test.ts",
+      "tests/invariants/schema.test.ts",
       "tests/invariants/shared-rows.test.ts",
     ],
   },

@@ -49,14 +49,16 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     version: "2026-12-28-2",
     draft: true,
     // Nothing is shared unless they choose it, on a page that says what happens.
-    // What is new is only about people from 13 to 17, and none of them has agreed to anything.
+    // What is new is about people from 13 to 17, none of whom has agreed to anything, and that a
+    // person can show records to a doctor, which likewise is only what they choose.
     asksAgain: false,
     title: `Using ${APP_NAME}`,
     body: [
       `${APP_NAME} is a place to keep your own health records. This is a test version, and you can use it with your own data.`,
       "Some things are still being checked. A lawyer hasn't checked these texts yet, and no health professional has checked the app. Something may go wrong, so also keep important records somewhere else.",
       "It doesn't give medical advice, and it can't tell you what you have or how to treat it. It doesn't check that what you enter is right. For questions about your health, talk to a doctor. In an emergency, call your local emergency number.",
-      "Other people who use the app can't see your health records, unless you choose to share some with people in your families. There is one exception: the parent or guardian of someone from 13 to 17 can open their emergency card. If you write a family alert, the people you send it to can read it.",
+      "Other people who use the app can't see your health records, unless you choose to share some with people in your families. You can also show some to a doctor for a short time, with a link and a code.",
+      "There is one exception: the parent or guardian of someone from 13 to 17 can open their emergency card. If you write a family alert, the people you send it to can read it.",
       "We don't sell your data. There are no ads and no trackers.",
       `${APP_NAME} is for adults for now, in the countries where we have opened it. In some of them, someone from 13 to 17 can also have an account, but only after a parent or legal guardian has confirmed it here. If that ends, their account is paused.`,
       "You can't yet delete your account or download all your data in the app. If you want us to delete it, write to support.",
@@ -69,6 +71,8 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     // This alone is why everyone is asked again. The rest of what is new would not ask:
     // Sharing in a family, as for the terms.
     // What is only about people from 13 to 17 and whoever confirms them.
+    // Showing records to a doctor, and a card for a phone's wallet: the person makes each, on a
+    // page that says who can then see what. The lawyer should look at both.
     // The numbers from a phone's health app. Each kind comes in only after the person turns
     // it on. Whether that is enough, or everyone has to agree again, is a question for the lawyer.
     asksAgain: true,
@@ -85,6 +89,12 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "We keep these numbers with your account, as we keep your records, and use them only to show them to you. The weights and blood pressures are then part of your measurements, so they are also in what you choose to share of those.",
       "You can turn off a kind in the phone app at any time, under Health apps and devices. We then stop reading it, and keep what came in before. There you can also delete everything that was brought in. This can't be undone. Our log still says that it was deleted, and when, but not what the numbers were.",
       "We use your records and your answers to show them to you, and to make a summary for your doctor when you ask for one. You choose what goes into it. Your check-ins and documents are never in it.",
+      "You can also show a doctor what you choose, for a time that you choose, at most 7 days. They open it with a link and a code, without an account. We show your name with it, and your birth date. A summary of your check-ins can be in it too, but no documents.",
+      "Whoever has the link and the code can see this and keep a copy, so give them only to your doctor. We can't check who opens it. You can end it at any time, but you can't take back what someone has already seen.",
+      "The doctor can write notes for you, with a name that they type. We can't check who they are. Nothing they write goes into your records unless you add it. It then says that a clinician wrote it and that it isn't verified.",
+      "We keep what you chose to show, when it was opened and what was written to you, also after it has ended.",
+      "You can put the code of your emergency card in Google Wallet or Apple Wallet. Google or Apple then keeps a copy of that card, under its own rules. The card has our app's name, the words “Emergency information”, your code with its link, and your first name if you want that. Nothing about your health is on it.",
+      "Anyone who has that code or its link can open your emergency card, which does say something about your health. If you switch the code off, the card in the wallet opens nothing. It stays there until you delete it on your phone.",
       "Some of what we keep, you can't see in the app yet: the text from your documents.",
       "You can delete a condition, medication, allergy, vaccine, visit or check-in in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a document yet.",
       "If you change a record that came from somewhere else, we also keep what it said before, and show it to you.",

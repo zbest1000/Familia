@@ -5,6 +5,7 @@ import {
   EmergencyChoice,
   type EmergencyToCheck,
   type EmergencyView,
+  isFromClinician,
   isSensitive,
   onlyWithCandidates,
   UNCHECKED_SOURCES,
@@ -174,7 +175,9 @@ async function candidatesOf(
   userId: string,
 ): Promise<EmergencyCandidate[]> {
   const where = { userId, status: CURRENT, source: { notIn: [...UNCHECKED_SOURCES] } };
-  const shared = { id: true, status: true, sensitivity: true, createdAt: true } as const;
+  const shared = {
+    ...{ id: true, status: true, sensitivity: true, source: true, createdAt: true },
+  } as const;
   const allergies = await tx.allergy.findMany({
     where: { ...where, verificationStatus: NOT_WRONG },
     orderBy: [{ allergen: "asc" }, { id: "asc" }],
@@ -194,11 +197,12 @@ async function candidatesOf(
     kind: EmergencyCandidate["kind"],
     name: string,
     severity: string | null,
-    row: { id: string; status: string; sensitivity: string; createdAt: Date },
+    row: { id: string; status: string; sensitivity: string; source: string; createdAt: Date },
   ): EmergencyCandidate => ({
     ...{ kind, id: row.id, name, severity, status: row.status },
     isSensitive: isSensitive(row),
     createdAt: row.createdAt.toISOString(),
+    ...(isFromClinician(row) && { fromClinician: true as const }),
   });
   return [
     ...allergies.map((row) => one("allergy", row.allergen, row.severity, row)),

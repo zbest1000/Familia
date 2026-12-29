@@ -49,6 +49,7 @@ export function isCurrent(record: {
 }
 
 export type RecordMark =
+  | "fromClinician"
   | "notChecked"
   | "reportedByPatient"
   | "unconfirmed"
@@ -56,6 +57,13 @@ export type RecordMark =
   | "differential"
   | "confirmationNotStated"
   | "statusNotStated";
+
+/**
+ * Whether it began as something that a doctor wrote through a visit share. We don't know who wrote
+ * it, so nothing makes it verified: not that its person accepted it, and no status that it has.
+ */
+export const isFromClinician = ({ source }: { source: string }): boolean =>
+  source === "clinician_reported";
 
 /** What a reader must know about a record before relying on it. */
 export function recordMarks(record: {
@@ -68,11 +76,16 @@ export function recordMarks(record: {
   return [...confirmationMarks(record), ...(isStatusStated ? [] : ["statusNotStated" as const])];
 }
 
+/** The same for a measurement, which has no status. One that they typed in needs no mark. */
+export const measurementMarks = (measurement: { source: string }): RecordMark[] =>
+  isFromClinician(measurement) ? ["fromClinician"] : [];
+
 function confirmationMarks({
   source,
   verificationStatus,
 }: Parameters<typeof recordMarks>[0]): RecordMark[] {
   if (isUncheckedSource(source)) return ["notChecked"];
+  if (isFromClinician({ source })) return ["fromClinician"];
   if (verificationStatus === "confirmed") return [];
   if (source === "manual") return ["reportedByPatient"];
   switch (verificationStatus) {

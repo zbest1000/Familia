@@ -42,7 +42,7 @@ import {
 } from "../../ui";
 
 import { CallNumber } from "./CallNumber";
-import { CardView, severityOf } from "./CardView";
+import { CardView, originOf, severityOf } from "./CardView";
 import { ToCheck } from "./EmergencyScreen";
 import { Part, Said, styles } from "./parts";
 
@@ -71,14 +71,15 @@ export function EmergencyEditScreen() {
 }
 
 /** Such as "Penicillin, Severe, paused", where it helps to choose. */
-function labelOf({ name, severity, status }: EmergencyCandidate): string {
+function labelOf(candidate: EmergencyCandidate): string {
+  const { name, severity, status } = candidate;
   const status_ =
     status === "unknown"
       ? t("en", "record.statusNotStated")
       : status === "paused" || status === "in_remission"
         ? t("en", `record.status.${status}`)
         : null;
-  return [name, severityOf(severity), status_].filter(Boolean).join(" · ");
+  return [name, severityOf(severity), status_, originOf(candidate)].filter(Boolean).join(" · ");
 }
 
 /** What was said of a record, in place of what was said before. */

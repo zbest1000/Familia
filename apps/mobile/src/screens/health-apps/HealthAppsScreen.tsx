@@ -24,7 +24,10 @@ import { useHealthSync } from "./use-health-sync";
 
 import type { HealthSync, HealthView } from "../../lib/health-sync";
 
-const HOW = ["choose", "readOnly", "when", "private", "deleted", "devices", "noMeaning"] as const;
+const HOW = [
+  ...(["choose", "readOnly", "when", "signIn", "private", "deleted", "devices"] as const),
+  "noMeaning",
+] as const;
 
 export function HealthAppsScreen() {
   const { sync } = useHealthSync();

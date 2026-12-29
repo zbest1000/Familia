@@ -16,6 +16,10 @@ const statusOf = (status: string): string | null => {
   return t("en", `record.status.${status}` as CopyKey);
 };
 
+/** Of a record that a doctor wrote through a visit share. The words of `recordMarks`. */
+export const originOf = ({ fromClinician }: { fromClinician?: true }): string | null =>
+  fromClinician ? t("en", "record.fromClinician") : null;
+
 export const severityOf = (severity: string | null): string | null =>
   severity && severity !== "unknown" ? t("en", `field.severity.${severity}` as CopyKey) : null;
 
@@ -39,7 +43,7 @@ export function CardView({ card }: { card: EmergencyView }) {
         none="emergency.card.noAllergies"
         lines={allergies.map((one) => ({
           name: one.name,
-          details: [one.reaction, severityOf(one.severity), statusOf(one.status)],
+          details: [one.reaction, severityOf(one.severity), statusOf(one.status), originOf(one)],
         }))}
       />
       <List
@@ -47,12 +51,15 @@ export function CardView({ card }: { card: EmergencyView }) {
         none="emergency.card.noMedications"
         lines={medications.map((one) => ({
           name: one.name,
-          details: [doseOf(one), one.frequency, statusOf(one.status)],
+          details: [doseOf(one), one.frequency, statusOf(one.status), originOf(one)],
         }))}
       />
       <List
         title="emergency.card.conditions"
-        lines={conditions.map((one) => ({ name: one.name, details: [statusOf(one.status)] }))}
+        lines={conditions.map((one) => ({
+          name: one.name,
+          details: [statusOf(one.status), originOf(one)],
+        }))}
       />
       <List
         title="emergency.card.bloodType"

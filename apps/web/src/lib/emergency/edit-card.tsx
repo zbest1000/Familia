@@ -27,7 +27,7 @@ import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { dateInWords } from "@/lib/details-form";
 import { useAllDrafts, useDraft } from "@/lib/drafts";
 import { CallNumber } from "@/lib/emergency/call-number";
-import { CardView } from "@/lib/emergency/card-view";
+import { CardView, originOf } from "@/lib/emergency/card-view";
 import { deviceCopy, putDeviceCopy } from "@/lib/emergency/device";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
 import { fullName } from "@/lib/names";
@@ -49,11 +49,13 @@ const NEW_CONTACT: EmergencyContact = { name: "", relation: "", phone: "" };
 const fieldOf = (index: number, field: keyof EmergencyContact) => `contact-${index}-${field}`;
 
 /** Such as "Severe" and "paused", where they help to choose. */
-function noteOf({ severity, status }: EmergencyCandidate): string {
+function noteOf(candidate: EmergencyCandidate): string {
+  const { severity, status } = candidate;
   const notes = [
     severity && severity !== "unknown" ? t("en", `field.severity.${severity}` as CopyKey) : null,
     status === "unknown" ? t("en", "record.statusNotStated") : null,
     status === "paused" || status === "in_remission" ? t("en", `record.status.${status}`) : null,
+    originOf(candidate),
   ];
   return notes.filter(Boolean).join(" · ");
 }
@@ -429,6 +431,7 @@ function SensitiveRecords({
             <li key={one.id} className="flex flex-col items-start gap-2 py-3">
               <span className="max-w-full [overflow-wrap:anywhere]">
                 {t("en", `packet.item.${one.kind}` as CopyKey)}: <strong>{one.name}</strong>
+                {originOf(one) ? <span className="block text-sm">{originOf(one)}</span> : null}
                 {isOnCard(choice, one) ? (
                   <span className="block text-sm">{t("en", "emergency.edit.sensitive.isOn")}</span>
                 ) : null}

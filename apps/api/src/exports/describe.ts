@@ -179,7 +179,10 @@ function marksOf<K extends RecordKind>(kind: K, record: Records[K]): string[] {
     ...(verificationStatus !== undefined && isDenied({ verificationStatus })
       ? [words("record.refuted")]
       : marks
-          .filter((mark) => mark !== "reportedByPatient" && mark !== "statusNotStated")
+          // The source says the first two already.
+          .filter(
+            (mark) => !["reportedByPatient", "fromClinician", "statusNotStated"].includes(mark),
+          )
           .map((mark) => words(`record.${mark}`))),
     // eslint-disable-next-line security/detect-object-injection -- one of five names
     ...(status === "unknown" ? [words(NOT_KNOWN[kind])] : []),

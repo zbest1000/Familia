@@ -1,3 +1,4 @@
+import { t } from "@familia/copy";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,6 +6,7 @@ import {
   fileOf,
   kindOf,
   marksOf,
+  marksOfMeasurement,
   nameOf,
   NO_DOCUMENT,
   rowsOf,
@@ -55,6 +57,35 @@ describe("a record in words", () => {
     expect(marksOf("vaccines", record({ status: "entered_in_error" }))).toEqual([
       "entered by mistake",
     ]);
+  });
+
+  it.each([
+    ["conditions", "active"],
+    ["medications", "active"],
+    ["allergies", "active"],
+    ["vaccines", "completed"],
+    ["visits", "finished"],
+    ["results", "final"],
+  ] as const)(
+    "says of %s that a clinician wrote it and that it is not verified",
+    (kind, status) => {
+      const written = record({ status, source: "clinician_reported", changedByUser: true });
+      const said = ["written by a clinician, not verified", "changed by you"];
+      expect(marksOf(kind, written)).toEqual(said);
+      // Its own page says so where it says where the record is from.
+      expect(marksOf(kind, written, { onItsPage: true })).toEqual(["changed by you"]);
+      expect(t("en", "record.source.clinician_reported")).toBe(
+        "Written by a clinician, not verified",
+      );
+    },
+  );
+
+  it("says the same of a measurement, and nothing of one that they typed in", () => {
+    const of = (source: string, changedByUser = false) =>
+      marksOfMeasurement({ source, changedByUser });
+    expect(of("clinician_reported")).toEqual(["written by a clinician, not verified"]);
+    expect(of("clinician_reported", true)).toHaveLength(2);
+    expect(of("manual", true)).toEqual([]);
   });
 });
 

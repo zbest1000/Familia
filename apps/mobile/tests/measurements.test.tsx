@@ -106,6 +106,17 @@ describe("the measurements", () => {
     expect(goTo).toHaveBeenCalledWith("ChangeMeasurement", { id: "three" });
   });
 
+  it("say which one a clinician wrote, and that it is not verified", async () => {
+    const source = "clinician_reported" as const;
+    api.listMeasurements.mockResolvedValue([
+      measured({ source, changedByUser: true }),
+      measured({ id: "two", reading: kg(71.5), source: "manual", changedByUser: false }),
+    ]);
+    await show(<MeasurementsScreen />);
+    expect(words()).toContain("written by a clinician, not verified · changed by you");
+    expect(words().match(/not verified/g)).toHaveLength(1);
+  });
+
   it("ask for the height only beside a weight, and lead to it", async () => {
     api.listMeasurements.mockResolvedValue([three[2]]);
     await show(<MeasurementsScreen />);

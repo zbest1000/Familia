@@ -38,17 +38,16 @@ export type FieldSpec = Shared &
     | { type: "time"; name: "startTime" | "endTime" }
   );
 
-/** The last part of the names of all texts that begin with `Prefix`. */
-type After<Prefix extends string, Key = CopyKey> = Key extends `${Prefix}.${infer Rest}`
-  ? Rest
-  : never;
-
 /**
- * One for each of the values, which have their texts under the name of the field.
- * `string` below spares TypeScript a comparison of all texts with all texts, which it gives up on.
+ * One for each of the values, which have their texts under the name of the field. Plain strings on
+ * purpose: there are thousands of texts, and TypeScript runs out of memory when it works out which
+ * of their names begin with a prefix. tests/fields.test.ts checks that each text is there.
  */
-const choices = <Prefix extends string>(prefix: Prefix, values: After<Prefix>[]): Choice[] =>
-  values.map((value: string) => ({ value, label: `${prefix}.${value}` as CopyKey }));
+const choices = (prefix: string, values: string[]): Choice[] =>
+  values.map((value) => {
+    const label: string = `${prefix}.${value}`;
+    return { value, label: label as CopyKey };
+  });
 
 const NOT_SURE: Choice = { value: "unknown", label: "form.notSure" };
 
@@ -336,7 +335,7 @@ export const RECORD_FIELDS: Record<RecordKind, FieldSpec[]> = {
       label: "field.resultStatus",
       choices: [
         ...choices("field.resultStatus", [
-          ...(["final", "preliminary", "registered", "corrected", "cancelled"] as const),
+          ...["final", "preliminary", "registered", "corrected", "cancelled"],
         ]),
         NOT_SURE,
         { value: "amended", label: "field.resultStatus.amended", onlyIfSaved: true },

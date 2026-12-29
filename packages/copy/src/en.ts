@@ -86,7 +86,11 @@ export const en = {
   "nav.family": "Family",
   "nav.inbox": "Inbox",
   "home.hello": "Hello, {name}",
-  "home.intro": "Nobody else in the app can see your health records.",
+  // Without families there is nobody to share with, but a doctor can still be shown something.
+  "home.intro":
+    "Nobody else in the app can see your health records unless you choose to share them. A doctor sees only what you show them, through a link that you make.",
+  "home.intro.noFamily":
+    "Nobody else in the app can see your health records. A doctor sees only what you show them, through a link that you make.",
   "home.loadFailed": "We couldn't load your data. Try again in a moment.",
   "home.myHealth": "My health",
   "home.checkIn": "How are you today?",
@@ -2004,6 +2008,8 @@ export const en = {
   "record.reportedByPatient": "reported by patient",
   // The same mark on the person's own screens.
   "record.reportedByYou": "added by you",
+  // A doctor wrote it through a visit share. Never "confirmed": we don't know who they are.
+  "record.fromClinician": "written by a clinician, not verified",
   "record.notChecked": "read from a document, not checked",
   "record.provisional": "provisional diagnosis",
   "record.differential": "one of several possible diagnoses",

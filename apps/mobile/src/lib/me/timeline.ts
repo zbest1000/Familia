@@ -16,7 +16,7 @@ import {
 import { DOCUMENTS, recordRoutes } from "../../records/routes";
 import { api } from "../api";
 
-import { marksOf, testValue, visitInWords } from "./records";
+import { marksOf, marksOfMeasurement, testValue, visitInWords } from "./records";
 
 import type { Dates } from "./dates";
 import type { Kind } from "../../ui";
@@ -306,11 +306,11 @@ export const TIMELINE: TimelineKind[] = [
     one: "measurements.add.short",
     sensitive: "measurements.add.short",
     list: async () => (await api.listMeasurements()).map(neverSensitive),
-    show: ({ reading, measuredOn, notes }, dates) => ({
+    show: ({ reading, measuredOn, notes, ...from }, dates) => ({
       name: readingInWords(reading),
       when: [{ at: measuredOn, words: dates.date(measuredOn) }],
       more: [t("en", `measurements.kind.${reading.kind}`)],
-      marks: [],
+      marks: marksOfMeasurement(from),
       details: details(["journal.note", notes]),
     }),
   }),

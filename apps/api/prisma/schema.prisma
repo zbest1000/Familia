@@ -1525,7 +1525,8 @@ model GuardianLink {
   state          String    @default("active")
   /// The version of what the guardian said: GUARDIAN_STATEMENT in @familia/domain.
   statement      String
-  confirmedAt    DateTime  @default(now())
+  /// In UTC whatever the time zone of the connection: the functions that add one leave it out.
+  confirmedAt    DateTime  @default(dbgenerated("timezone('UTC'::text, now())"))
   endedAt        DateTime?
   /// When the guardian last opened the emergency card.
   cardOpenedAt   DateTime?
@@ -1556,7 +1557,8 @@ model GuardianNotice {
   other       User?     @relation("GuardianNoticeAbout", fields: [otherUserId], references: [id], onDelete: SetNull)
   /// Their first name at the time. It goes when their account goes.
   otherName   String?
-  createdAt   DateTime  @default(now())
+  /// As `GuardianLink.confirmedAt`. app.finish_grown_up_links() compares it with the time in UTC.
+  createdAt   DateTime  @default(dbgenerated("timezone('UTC'::text, now())"))
   seenAt      DateTime?
   /// That a family of the two was proposed as well.
   familyProposed Boolean @default(false)

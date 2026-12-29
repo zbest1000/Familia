@@ -1,7 +1,7 @@
 import { t } from "@familia/copy";
-import { isDenied, recordMarks, type RecordKind } from "@familia/domain";
+import { isDenied, measurementMarks, recordMarks, type RecordKind } from "@familia/domain";
 
-import { label, type SavedRecord } from "./kinds.js";
+import { label } from "./kinds.js";
 
 import type { CopyKey } from "@familia/copy";
 
@@ -16,13 +16,17 @@ const STATUSES: Record<RecordKind, string[]> = {
   results: ["final", "unknown"],
 };
 
+/** What the marks are made from. */
+type Marked = {
+  source: string;
+  status: string;
+  verificationStatus?: string | undefined;
+  changedByUser?: boolean | undefined;
+};
+
 /** What to know about a record before relying on it: its status, and where it is from. */
-export function marksOf(
-  kind: RecordKind,
-  record: SavedRecord,
-  { onItsPage = false } = {},
-): string[] {
-  const { status, verificationStatus = "", changedByUser } = record;
+export function marksOf(kind: RecordKind, record: Marked, { onItsPage = false } = {}): string[] {
+  const { status, verificationStatus = "", changedByUser = false } = record;
   const denied = isDenied({ verificationStatus }) ? verificationStatus : status;
   if (denied === "refuted" || denied === "entered_in_error") {
     return [t("en", denied === "refuted" ? "record.refuted" : "record.enteredInError")];
@@ -33,6 +37,8 @@ export function marksOf(
     if (mark === "confirmationNotStated") {
       return onItsPage ? ["record.confirmationNotKnown"] : [];
     }
+    // Its page says so where it says where the record is from.
+    if (mark === "fromClinician") return onItsPage ? [] : ["record.fromClinician"];
     if (mark === "notChecked" && record.source === "fhir_import_pending") {
       return ["connect.notChecked"];
     }
@@ -44,6 +50,22 @@ export function marksOf(
     ...(isUnderstood ? [] : [t("en", `record.status.${status}` as CopyKey)]),
     ...marks.map((mark) => t("en", mark)),
     ...(changedByUser ? [t("en", "record.changedByYou")] : []),
+  ];
+}
+
+/**
+ * The same for a measurement: only of one that a clinician wrote. The others are what they typed
+ * or brought in themselves.
+ */
+export function marksOfMeasurement(measurement: {
+  source: string;
+  changedByUser: boolean;
+}): string[] {
+  const marks = measurementMarks(measurement);
+  if (marks.length === 0) return [];
+  return [
+    t("en", "record.fromClinician"),
+    ...(measurement.changedByUser ? [t("en", "record.changedByYou")] : []),
   ];
 }
 

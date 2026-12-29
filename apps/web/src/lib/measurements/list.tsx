@@ -20,6 +20,7 @@ import { LoadFailed } from "@/lib/load-failed";
 import { Chart } from "@/lib/measurements/chart";
 import { dayInWords, editPage, KINDS, NEW, valueInWords } from "@/lib/measurements/words";
 import { KindHead } from "@/lib/record-looks";
+import { marksOfMeasurement } from "@/lib/records/marks";
 
 /** As many as are shown at first, and with each press on the button. */
 const PART = 30;
@@ -210,7 +211,8 @@ function AboutBmi({ height }: { height: Height }) {
 
 function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | null }) {
   const { locale } = useDates();
-  const { id, reading, measuredOn, notes, source, changedByUser } = entry;
+  const { id, reading, measuredOn, notes } = entry;
+  const marks = marksOfMeasurement(entry);
   const [value, date] = [valueInWords(reading), dayInWords(locale, measuredOn)];
   const bmi = bmiOfReading(reading, height);
   return (
@@ -223,14 +225,9 @@ function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | nu
           )}
         </p>
         <p className="text-sm text-ink-600">{date}</p>
-        {source === "clinician_reported" ? (
+        {marks.length > 0 ? (
           <>
-            <p className="text-sm text-ink-600">
-              {[
-                t("en", "record.source.clinician_reported"),
-                ...(changedByUser ? [t("en", "record.changedByYou")] : []),
-              ].join(" · ")}
-            </p>
+            <p className="text-sm text-ink-600">{marks.join(" · ")}</p>
             <WriterName id={id} />
           </>
         ) : null}

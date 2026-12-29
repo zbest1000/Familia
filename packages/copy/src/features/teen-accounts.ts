@@ -45,7 +45,7 @@ export const teenAccounts = {
   "teen.wait.sees": "What they'll see",
   "teen.wait.sees.list": "Your name, your age, and your emergency card if you make one.",
   "teen.wait.sees.not":
-    "They can't see your records, your check-ins, your period calendar or anything else you save here. How you sign in stays yours alone.",
+    "They can't see your records, your check-ins or anything else you save here, unless you choose to show it to them. They can never see your period calendar. How you sign in stays yours alone.",
   "teen.wait.sees.end":
     "They can end this at any time. Your account is then paused until a parent or guardian confirms it again.",
   "teen.wait.families":
@@ -96,7 +96,7 @@ export const teenAccounts = {
   "teen.confirm.youSee": "What you'll see",
   "teen.confirm.youSee.list": "Their name, their age, and their emergency card if they make one.",
   "teen.confirm.youSee.not":
-    "Everything else that they save is private, and so is how they sign in. When you open their emergency card, they can see that you did.",
+    "Everything else that they save is private, unless they choose to show it to someone. How they sign in is always private. When you open their emergency card, they can see that you did.",
   "teen.confirm.theySee": "What they'll see",
   "teen.confirm.theySee.list": "Your name, and what you are to them.",
   "teen.confirm.until":
@@ -128,7 +128,7 @@ export const teenAccounts = {
   "teen.mine.guardian": "Your parent or guardian",
   "teen.mine.guardian.since": "{relationship}. They confirmed your account on {date}.",
   "teen.mine.guardian.sees":
-    "They see your name, your age and your emergency card. Everything else that you save is private.",
+    "They see your name, your age and your emergency card. Everything else that you save is private, unless you choose to show it to someone.",
   "teen.mine.guardian.cardOpened": "They last opened your emergency card on {date}.",
   "teen.mine.guardian.cardNever": "They haven't opened your emergency card.",
   "teen.mine.guardian.ends":
@@ -138,7 +138,8 @@ export const teenAccounts = {
   "teen.mine.teen": "{name}, {age} years old",
   "teen.mine.teen.since": "You confirmed the account on {date}, as: {relationship}.",
   "teen.mine.teen.sees":
-    "You see their name, age and emergency card. Everything else that they save is private.",
+    "You see their name, age and emergency card. Everything else that they save is private, unless they choose to show it to someone.",
+  "teen.mine.teen.shares": "They chose to share with you: {kinds}.",
   "teen.mine.card": "Open the emergency card",
   "teen.mine.card.of": "Open the emergency card of {name}",
   "teen.mine.card.logged": "They can see that you opened it, and when.",
@@ -183,8 +184,11 @@ export const teenAccounts = {
 
   "teen.connect.off":
     "You can't connect a health system while you have a teen account. You can still add your records yourself.",
+  // As home.intro.
   "teen.home.intro":
-    "Nobody else in the app can see your health records. Your parent or guardian can open your emergency card.",
+    "Nobody else in the app can see your health records unless you choose to share them. A doctor sees only what you show them, through a link that you make. Your parent or guardian can open your emergency card.",
+  "teen.home.intro.noFamily":
+    "Nobody else in the app can see your health records. A doctor sees only what you show them, through a link that you make. Your parent or guardian can open your emergency card.",
   "teen.emergency.guardianSees":
     "Your parent or guardian can open this card too, without its code. You can see when they did in Me, under Teen accounts.",
 

@@ -124,6 +124,29 @@ describe("the card", () => {
     expect(words()).not.toMatch(/family/i);
   });
 
+  it("says of what a clinician wrote that it is not verified, also while choosing", async () => {
+    const [own] = CARD.allergies;
+    const card = {
+      ...CARD,
+      allergies: [{ ...own, name: "Penicillin", fromClinician: true }],
+      medications: [
+        {
+          ...{ name: "Iron", doseText: null, doseValue: null, doseUnit: null, route: null },
+          ...{ frequency: null, status: "active", fromClinician: true },
+        },
+      ],
+      conditions: [{ name: "Asthma", status: "active" }],
+    };
+    api.emergencyCard.mockResolvedValue({
+      ...{ ...SAVED, card },
+      candidates: [candidate({ fromClinician: true })],
+    });
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words().match(/written by a clinician, not verified/g)).toHaveLength(2);
+    await show(<EmergencyEditScreen />, DETAILS);
+    expect(words()).toMatch(/Penicillin.*written by a clinician, not verified/);
+  });
+
   it("offers to make one, and keeps nothing on the phone by itself", async () => {
     api.emergencyCard.mockResolvedValue(NONE);
     await show(<EmergencyScreen />, DETAILS);

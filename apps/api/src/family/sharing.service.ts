@@ -7,7 +7,9 @@ import { countingVersions } from "@familia/copy";
 import {
   type AuditEventType,
   type FamilySharingInput,
+  measurementMarks,
   type PersonSharingInput,
+  type RecordMark,
   recordMarks,
   type SensitiveToShare,
   type SharedBy,
@@ -36,6 +38,7 @@ type Choice = {
 /** As the database gives it: what the marks are made from is still in it. */
 type Basis = Parameters<typeof recordMarks>[0];
 type Found = { records: ({ basis?: Basis } & Record<string, unknown>)[]; more: boolean };
+type Marker = (basis: Basis) => RecordMark[];
 type Contents = Pick<SharedContents, "records" | "more">;
 
 const { terms, health_data } = countingVersions();
@@ -44,10 +47,13 @@ const MOST_VIEWS = 100;
 /** The same for a stranger, a block, someone who shares nothing, and a kind they don't share. */
 const notFound = () => new NotFoundException({ error: "not_found" });
 
-/** The reader gets the marks, and not where a record is from. */
-const withMarks = (records: Found["records"]): object[] =>
-  records.map(({ basis, ...record }) =>
-    basis ? { ...record, marks: recordMarks(basis) } : record,
+/**
+ * The reader gets the marks, and not where a record is from. What the emergency card says about
+ * that for others is one of the marks here.
+ */
+const withMarks = (records: Found["records"], marksOf: Marker = recordMarks): object[] =>
+  records.map(({ basis, fromClinician: _isMark, ...record }) =>
+    basis ? { ...record, marks: marksOf(basis) } : record,
   );
 
 function contentsOf(kind: SharedKind, { records, more }: Found): { kind: SharedKind } & Contents {
@@ -59,7 +65,7 @@ function contentsOf(kind: SharedKind, { records, more }: Found): { kind: SharedK
           medications: withMarks(card.medications as Found["records"]),
           conditions: withMarks(card.conditions as Found["records"]),
         }))
-      : withMarks(records);
+      : withMarks(records, kind === "measurements" ? measurementMarks : recordMarks);
   return { kind, records: marked as Contents["records"], more };
 }
 

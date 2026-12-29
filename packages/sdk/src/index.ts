@@ -1968,8 +1968,11 @@ export type MyTeen = TeenPreview & {
   id: string;
   relationship: GuardianRelationship;
   confirmedAt: string;
-  /** What else the teen shares with me. Always empty until there are choices for sharing. */
-  shares: string[];
+  /**
+   * The kinds of records that the teen chose to share with me, which only people in a family
+   * together can. Empty if there are none, and when families are off.
+   */
+  shares: SharedKind[];
 };
 
 export type Guardians = {

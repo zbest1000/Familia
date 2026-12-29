@@ -350,9 +350,25 @@ describe("the timeline", () => {
     expect(shown.indexOf("Cholesterol")).toBeLessThan(shown.indexOf("Asthma"));
     expect(shown).toContain("Start: 2019");
     expect(shown).toContain("Sensitive lab result");
+    expect(shown).toContain(t("en", "timeline.sensitiveHint"));
     expect(shown).not.toMatch(/Secret test|777/);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     expect(shown).not.toMatch(/family/i);
+  });
+
+  it("says what a clinician wrote and that it is not verified, also of a measurement", async () => {
+    const written = { source: "clinician_reported", changedByUser: false };
+    const weight = {
+      ...{ id: "m", reading: { kind: "weight", typed: { value: 70, unit: "kg" } }, notes: null },
+      ...{ measuredOn: "2026-01-03", ...MADE },
+    };
+    on("listConditions").mockResolvedValue([condition("c", written)]);
+    on("listMeasurements").mockResolvedValue([
+      { ...weight, ...written },
+      { ...weight, id: "own", source: "manual", changedByUser: false },
+    ]);
+    await show(<TimelineScreen />, DETAILS);
+    expect(words().match(/written by a clinician, not verified/g)).toHaveLength(2);
   });
 
   it("is searched on the phone, also in what a row doesn't show", async () => {

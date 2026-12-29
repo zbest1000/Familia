@@ -69,7 +69,12 @@ export function HomeScreen() {
       ))}
 
       <Heading>{t("en", "home.myHealth")}</Heading>
-      <Text emphasis="secondary">{t("en", isTeen(me) ? "teen.home.intro" : "home.intro")}</Text>
+      <Text emphasis="secondary">
+        {t(
+          "en",
+          `${isTeen(me) ? "teen.home.intro" : "home.intro"}${me.familyEnabled ? "" : ".noFamily"}`,
+        )}
+      </Text>
       {lists.failed ? (
         <LoadFailed message={lists.failed} onRetry={() => void lists.reload()} />
       ) : null}

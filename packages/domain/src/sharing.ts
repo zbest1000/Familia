@@ -169,7 +169,7 @@ export type SharedRecords = {
     panel: string | null;
     date: string | null;
   };
-  measurements: Notes & {
+  measurements: NotesAndMarks & {
     kind: string;
     value: number;
     secondValue: number | null;
@@ -185,7 +185,9 @@ export type SharedRecords = {
     symptoms: string[];
   };
   emergency_card: Pick<EmergencyView, "bloodType" | "contacts"> & {
-    [K in "allergies" | "medications" | "conditions"]: Marked<EmergencyView[K][number]>;
+    [K in "allergies" | "medications" | "conditions"]: Marked<
+      Omit<EmergencyView[K][number], "fromClinician">
+    >;
   };
 };
 
