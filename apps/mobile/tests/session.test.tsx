@@ -356,6 +356,41 @@ describe("starting", () => {
     expect(await start()).toContain('"TabBar"');
   });
 
+  it("plans the reminders for who is signed in, and none is left when they sign out", async () => {
+    const planned = [
+      {
+        ...{ id: "a", reminderId: "a", kind: "dose", text: null },
+        ...{ at: "2999-01-01T08:00:00.000Z", local: "2999-01-01T08:00" },
+      },
+    ];
+    const answers: Record<string, object> = {
+      "/users/me": { accountState: "ready", firstName: "Ada" },
+      "/health-profile": { answers: {} },
+      "/reminders/plan": { timeZone: "UTC", until: "", planned },
+    };
+    // eslint-disable-next-line security/detect-object-injection -- a path of our own API
+    answer((path) => json(200, answers[path] ?? []));
+    const { phone } = await import("./notifications");
+    phone.may = { status: "granted", canAskAgain: true };
+    await start();
+    expect([...phone.scheduled.keys()]).toEqual(["dose@2999-01-01T08:00"]);
+    const asked = () => got.filter((request) => request.includes("/reminders/plan")).length;
+    expect(asked()).toBe(1);
+    // Something of theirs was changed on any screen, so another one may be next.
+    await act(async () => void (await session.api.submitCheckIn({ symptoms: [] })));
+    await act(() => wait(5));
+    expect(asked()).toBe(2);
+    await act(async () => void (await session.signOut()));
+    await act(() => wait(5));
+    expect(phone.scheduled.size).toBe(0);
+
+    // One that could not be removed then goes at the next start.
+    phone.scheduled.set("dose@", { identifier: "dose@", content: {}, trigger: {} } as never);
+    await act(async () => shown?.unmount());
+    expect(await start()).toContain('"AuthStack"');
+    expect(phone.scheduled.size).toBe(0);
+  });
+
   const TOKENS = ["familia.accessToken", "familia.refreshToken", "familia.userId"];
   const offline = () => {
     throw new TypeError("Network request failed");

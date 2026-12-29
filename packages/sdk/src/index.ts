@@ -1776,8 +1776,13 @@ export class FamiliaClient {
    * For an app that shows the reminders itself: what is due from now on, at most 64, in order.
    * Nothing else is due before `until`. Ask again before that, when the app opens, when the time
    * zone changes, and after a change of a reminder or a dose. Replace all that was planned.
+   * `onceDays` is for checkups and visits, which are few and can be far ahead.
    */
-  async getReminderPlan(input: { timeZone: string; days?: number }): Promise<ReminderPlan> {
+  async getReminderPlan(input: {
+    timeZone: string;
+    days?: number;
+    onceDays?: number;
+  }): Promise<ReminderPlan> {
     return this.http.get("reminders/plan", { searchParams: input }).json();
   }
 

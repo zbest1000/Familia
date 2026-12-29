@@ -21,6 +21,7 @@ import { mobileDaily } from "./features/mobile-daily.js";
 import { mobileCycle } from "./features/mobile-cycle.js";
 import { mobileMe } from "./features/mobile-me.js";
 import { mobileHealth } from "./features/mobile-health.js";
+import { mobileReminders } from "./features/mobile-reminders.js";
 import { mobileShell } from "./features/mobile-shell.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
@@ -2067,4 +2068,5 @@ export const en = {
   ...mobileCycle,
   ...mobileMe,
   ...mobileHealth,
+  ...mobileReminders,
 } as const;

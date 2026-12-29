@@ -4,8 +4,11 @@ import { isDeepStrictEqual } from "node:util";
 import { POLICY_VERSION } from "@familia/consent-engine";
 import {
   AutomaticReminderKind,
+  comesOnce,
+  MOST_ONCE_PLANNED,
   MOST_PLANNED,
   MOST_REMINDERS,
+  type PlannedReminder,
   type Reminder,
   REMINDER_LOOK_AHEAD_DAYS,
   type ReminderKind,
@@ -56,32 +59,51 @@ export class RemindersService {
    * What a phone needs to show the reminders itself. Not in the activity log: the app asks
    * each time it is opened, and that would bury everything else.
    */
-  async plan({ days, timeZone }: Zone & { days: number }, userId: string): Promise<ReminderPlan> {
+  async plan(
+    { days, onceDays = days, timeZone }: Zone & { days: number; onceDays?: number | undefined },
+    userId: string,
+  ): Promise<ReminderPlan> {
     return this.db.run(userId, async (tx) => {
       // It saves which checkups it tells of. See #change for the lock.
       await lockSettings(tx, userId);
       // The phone knows where it is.
       const zone = timeZone ?? (await zoneOf(tx, userId, {}));
-      const after = new Date();
-      const upTo = new Date(after.getTime() + days * MS_PER_DAY);
-      const planned: ReminderPlan["planned"] = [];
-      for (const row of await tx.reminder.findMany({ where: { userId, isOn: true } })) {
+      const now = new Date();
+      const again: PlannedReminder[] = [];
+      const once: PlannedReminder[] = [];
+      const ends: string[] = [];
+      const rows = await tx.reminder.findMany({ where: { userId, isOn: true } });
+      for (const row of rows) {
         const { id: reminderId, text } = row;
         const kind = row.kind as ReminderKind;
-        const when = { timeZone: zone, now: after, upTo };
-        const moments = (await this.times.timesOf(tx, row, { ...when, saveIn: tx }))({
-          after,
-          upTo,
-        });
+        const isOnce = comesOnce(kind);
+        const upTo = new Date(now.getTime() + (isOnce ? onceDays : days) * MS_PER_DAY);
+        ends.push(upTo.toISOString());
+        const timesOf = await this.times.timesOf(tx, row, { timeZone: zone, now, upTo });
         // More than that never fit, whatever the others have.
-        for (const { at, local } of moments.slice(0, MOST_PLANNED + 1)) {
-          planned.push({ id: `${reminderId}@${local}`, reminderId, kind, text, at, local });
+        for (const { at, local } of timesOf({ after: now, upTo }).slice(0, MOST_PLANNED + 1)) {
+          const one = { id: `${reminderId}@${local}`, reminderId, kind, text, at, local };
+          (isOnce ? once : again).push(one);
         }
       }
-      planned.sort((a, b) => (a.at < b.at || (a.at === b.at && a.id < b.id) ? -1 : 1));
-      const next = planned.at(MOST_PLANNED);
-      const until = next?.at ?? upTo.toISOString();
-      return { timeZone: zone, until, planned: planned.slice(0, MOST_PLANNED) };
+      /** The next ones. The first that is left out is where the plan ends. */
+      const nextOf = (all: PlannedReminder[], most: number) => {
+        all.sort(byTime);
+        const left = all.at(most);
+        if (left) ends.push(left.at);
+        return all.slice(0, most);
+      };
+      const nextOnce = nextOf(once, MOST_ONCE_PLANNED);
+      const planned = [...nextOnce, ...nextOf(again, MOST_PLANNED - nextOnce.length)].sort(byTime);
+
+      // Only the checkups that the phone gets now: one that was left out has to come later.
+      const checkups = rows.find(({ kind }) => kind === "checkup");
+      if (checkups) {
+        const last = nextOnce.filter(({ kind }) => kind === "checkup").at(-1);
+        const upTo = last ? new Date(last.at) : now;
+        await this.times.timesOf(tx, checkups, { timeZone: zone, now, upTo, saveIn: tx });
+      }
+      return { timeZone: zone, until: ends.sort()[0] ?? null, planned };
     });
   }
 
@@ -232,6 +254,9 @@ export class RemindersService {
     return { timeZone, reminders };
   }
 }
+
+const byTime = (a: PlannedReminder, b: PlannedReminder): number =>
+  a.at < b.at || (a.at === b.at && a.id < b.id) ? -1 : 1;
 
 const lockSettings = (tx: Tx, userId: string) =>
   tx.$queryRaw`SELECT 1 FROM "ReminderSettings" WHERE "userId" = ${userId} FOR UPDATE`;

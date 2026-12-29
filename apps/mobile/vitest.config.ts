@@ -18,6 +18,7 @@ export default defineConfig({
       "expo-document-picker": standIn("files.ts"),
       "expo-file-system": standIn("files.ts"),
       "expo-image-picker": standIn("files.ts"),
+      "expo-notifications": standIn("notifications.ts"),
       "@react-navigation/native": standIn("navigation.tsx"),
       "@react-navigation/native-stack": standIn("navigation.tsx"),
       "@react-navigation/bottom-tabs": standIn("navigation.tsx"),

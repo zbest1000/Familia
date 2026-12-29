@@ -62,6 +62,16 @@ export function onNotReady(fn: () => void): () => void {
   };
 }
 
+let savedListeners: Array<() => void> = [];
+
+/** After each request that may have changed something of theirs, whichever screen sent it. */
+export function onSaved(fn: () => void): () => void {
+  savedListeners.push(fn);
+  return () => {
+    savedListeners = savedListeners.filter((l) => l !== fn);
+  };
+}
+
 function notify(token: string | null): void {
   for (const l of listeners) l(token);
 }
@@ -211,6 +221,13 @@ async function askToRenew(session: Session): Promise<Renewal> {
  * refuses to renew it, the session has ended, and ends here too.
  */
 async function fetchSignedIn(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const response = await sendSignedIn(input, init);
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+  if (response.ok && method.toUpperCase() !== "GET") for (const l of savedListeners) l();
+  return response;
+}
+
+async function sendSignedIn(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = new Request(input instanceof URL ? input.href : input, init);
   const session = current;
   if (!session) return fetch(request);

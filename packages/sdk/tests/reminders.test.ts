@@ -26,7 +26,7 @@ it("asks at the right addresses", async () => {
   const timeZone = "Europe/Berlin";
   await client.getReminders();
   await client.getReminders(timeZone);
-  await client.getReminderPlan({ timeZone, days: 3 });
+  await client.getReminderPlan({ timeZone, days: 3, onceDays: 365 });
   await client.addReminder({ draftId: "d", timeZone, reminder: walk });
   await client.changeReminder("a", { isOn: false });
   await client.deleteReminder("a");
@@ -35,7 +35,7 @@ it("asks at the right addresses", async () => {
   expect(sent).toEqual([
     "GET reminders ",
     "GET reminders?timeZone=Europe%2FBerlin ",
-    "GET reminders/plan?timeZone=Europe%2FBerlin&days=3 ",
+    "GET reminders/plan?timeZone=Europe%2FBerlin&days=3&onceDays=365 ",
     `POST reminders ${JSON.stringify({ draftId: "d", timeZone, reminder: walk })}`,
     'PATCH reminders/a {"isOn":false}',
     "DELETE reminders/a ",

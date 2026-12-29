@@ -125,8 +125,11 @@ export type PlannedReminder = ReminderMoment & {
 export type ReminderPlan = {
   /** The time zone that the moments were worked out for. */
   timeZone: string;
-  /** There is nothing else that is due before this moment. Ask again before it. */
-  until: string;
+  /**
+   * There is nothing else that is due before this moment. Ask again before it. Some that come
+   * once, such as visits, can be planned for after it. Null if no reminder is on.
+   */
+  until: string | null;
   /** In order. */
   planned: PlannedReminder[];
 };
@@ -134,6 +137,15 @@ export type ReminderPlan = {
 export const MOST_PLAN_DAYS = 14;
 /** iOS keeps only the next 64 notifications of an app. */
 export const MOST_PLANNED = 64;
+
+/**
+ * Whether a kind comes for one thing on one day, and not again and again. There are few of
+ * those, often of things that are months ahead, so they are planned much further ahead.
+ */
+export const comesOnce = (kind: ReminderKind): boolean => kind === "checkup" || kind === "visit";
+export const MOST_ONCE_PLAN_DAYS = 365;
+/** How many of `MOST_PLANNED` are kept for them, however many the others are. */
+export const MOST_ONCE_PLANNED = 20;
 
 /** How far ahead to look for the next one: each day of the week comes once in it. */
 export const REMINDER_LOOK_AHEAD_DAYS = 8;

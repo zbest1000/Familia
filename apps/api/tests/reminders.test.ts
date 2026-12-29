@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { unmarkedDosesOn } from "../src/medication-day/doses-to-come";
 import { REMINDER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 import { ReminderMailService } from "../src/reminders/reminder-mail.service";
+import { RemindersService } from "../src/reminders/reminders.service";
 import { ReminderClockService } from "../src/sweep/reminder-clock.service";
 
 import { createTestApp } from "./support/app";
@@ -28,6 +29,9 @@ const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 // eslint-disable-next-line no-secrets/no-secrets -- a time zone
 const NEW_YORK = "timeZone=America/New_York&days=2";
 const ZEBRA = "Zebra ointment";
+const HALF_HOURLY = {
+  ...{ kind: "every", minutes: 30, from: "00:00", to: "23:59", weekdays: EVERY_DAY },
+};
 const WALK = {
   kind: "walk",
   text: null,
@@ -267,17 +271,23 @@ describe("what a phone plans", () => {
   });
 
   it("holds 64 at most, and says until when that is all", async () => {
-    const schedule = {
-      ...{ kind: "every", minutes: 30, from: "00:00", to: "23:59", weekdays: EVERY_DAY },
-    };
-    await add({ schedule });
+    await add({ schedule: HALF_HOURLY });
     const { planned, until } = await plan();
     expect(planned).toHaveLength(64);
-    expect(Date.parse(until) - Date.parse(planned.at(-1)!.at)).toBe(30 * MINUTE);
+    expect(Date.parse(until!) - Date.parse(planned.at(-1)!.at)).toBe(30 * MINUTE);
     const few = await plan("timeZone=UTC&days=1");
     expect(few.planned).toHaveLength(48);
-    expect(Math.abs(Date.parse(few.until) - Date.now() - DAY)).toBeLessThan(MINUTE);
+    expect(Math.abs(Date.parse(few.until!) - Date.now() - DAY)).toBeLessThan(MINUTE);
     await send(a, "get", "/reminders/plan?days=15").expect(400);
+  });
+
+  it("ends nowhere without a reminder that is on", async () => {
+    expect((await plan()).until).toBeNull();
+    await add({ isOn: false });
+    expect((await plan()).until).toBeNull();
+    // Nothing is planned of it yet, and the phone has to ask again.
+    await automatic("dose").expect(200);
+    expect(await plan()).toMatchObject({ planned: [], until: expect.any(String) });
   });
 
   it("has doses that aren't marked, without what they are of", async () => {
@@ -350,6 +360,40 @@ describe("what a phone plans", () => {
       ["visit", `${addDays(today, 5)}T09:00`],
     ]);
     expect(JSON.stringify(planned)).not.toMatch(/zebra|specialist/i);
+  });
+
+  it("has visits that are months ahead, with places of their own", async () => {
+    await automatic("visit").expect(200);
+    const today = new Date().toISOString().slice(0, 10);
+    const visitIn = (days: number) =>
+      send(a, "post", "/health/visits", {
+        ...{
+          type: "specialist",
+          status: "planned",
+          startTime: `${addDays(today, days)}T00:00:00Z`,
+        },
+        startTimePrecision: "day",
+      }).expect(201);
+    await visitIn(20);
+    await visitIn(300);
+    const far = "timeZone=UTC&days=14&onceDays=365";
+    const visits = async () =>
+      (await plan(far)).planned.filter(({ kind }) => kind === "visit").map(({ local }) => local);
+    const both = [`${addDays(today, 19)}T09:00`, `${addDays(today, 299)}T09:00`];
+    expect(await visits()).toEqual(both);
+    expect(Date.parse((await plan(far)).until!) - Date.now()).toBeGreaterThan(364 * DAY);
+
+    // However many others there are.
+    await add({ schedule: HALF_HOURLY });
+    const { planned, until } = await plan(far);
+    expect(planned).toHaveLength(64);
+    expect(await visits()).toEqual(both);
+    expect(Date.parse(until!) - Date.now()).toBeLessThan(2 * DAY);
+
+    for (let day = 30; day < 50; day += 1) await visitIn(day);
+    expect(await visits()).toHaveLength(20);
+    expect((await plan(far)).planned).toHaveLength(64);
+    await send(a, "get", "/reminders/plan?onceDays=366").expect(400);
   });
 
   it("has the day on which a checkup becomes due, once", async () => {
@@ -443,6 +487,32 @@ describe("checkups that are due already", () => {
     expect(await next()).toBe(`${day}T09:00`);
     expect((await plan("timeZone=UTC&days=1")).planned).toEqual([]);
     expect((await settings()).checkupDays).toEqual({});
+  });
+
+  it("aren't used up while the phone has no place for them", async () => {
+    await withoutSuggestions();
+    const days = Array.from({ length: 21 }, (_, i) => addDays(today(), 4 + i));
+    for (const day of days) await checkup({ nextOn: addDays(day, DUE_DAYS) });
+    await automatic("checkup").expect(200);
+    // The others leave them their places, and what is due after 64 of those is planned too.
+    await add({ schedule: HALF_HOURLY });
+    const query = "timeZone=UTC&days=14&onceDays=365";
+    const checkups = async () =>
+      (await plan(query)).planned.filter(({ kind }) => kind === "checkup");
+    const first = await checkups();
+    expect(first.map(({ local }) => local)).toEqual(days.slice(0, 20).map((day) => `${day}T09:00`));
+    const { checkupDays } = await settings();
+    expect(Object.values(checkupDays as object).sort()).toEqual(days.slice(0, 20));
+    // The app is next opened after all of them were due. The 20 came, and the last one comes now.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${addDays(today(), 26)}T12:00:00Z`) });
+    try {
+      const ahead = { timeZone: "UTC", days: 14, onceDays: 365 };
+      const { planned } = await app.get(RemindersService, { strict: false }).plan(ahead, a.userId);
+      const later = planned.filter(({ kind }) => kind === "checkup").map(({ local }) => local);
+      expect(later).toEqual([`${addDays(today(), 1)}T09:00`]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("are emailed once, without which one it is", async () => {
