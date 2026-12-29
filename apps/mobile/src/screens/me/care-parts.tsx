@@ -19,17 +19,18 @@ import {
   Button,
   colors,
   Icon,
+  type Kind,
   KindIcon,
+  readFrom,
   Said,
   Tag,
+  type TagLook,
   Text,
   useFindable,
   useLargeText,
-  type Kind,
-  type TagLook,
+  useMove,
+  usePage,
 } from "../../ui";
-import { readFrom, usePage } from "../../ui/page";
-import { useMove } from "../../ui/phone";
 
 /** As the arrow of `Fold`. */
 const ARROW = "M6 9l6 6 6-6";

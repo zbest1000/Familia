@@ -25,7 +25,6 @@ import { api } from "../lib/api";
 import { useDrafts } from "../lib/drafts";
 import { whyFailed, whyNotSurelySaved } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
-import { IntoView } from "../records/IntoView";
 import { OnePage } from "../records/OnePage";
 import { asUpload, throwAway, throwAwayAll, titleOf, type Picked } from "../records/picked";
 import { PickFile } from "../records/PickFile";
@@ -40,6 +39,8 @@ import {
   Empty,
   Fact,
   Facts,
+  IntoView,
+  type Loaded,
   OneChoice,
   Problem,
   Row,
@@ -51,7 +52,6 @@ import {
   useForm,
   useLoad,
   WhenLoaded,
-  type Loaded,
 } from "../ui";
 
 import type { ScreenProps } from "../features/types";

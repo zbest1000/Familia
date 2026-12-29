@@ -1,16 +1,13 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { StyleSheet, View, type Text as RNText } from "react-native";
 
-import { Button, Card, Problem, Text, useFindable } from "../../ui";
-import { readFrom, usePage } from "../../ui/page";
+import { Button, Card, IntoView, Problem, readFrom, Text } from "../../ui";
 
 import { inShort } from "./answers";
 
 import type { CheckIn } from "@familia/domain";
-
-const NAME = "which-one";
 
 /**
  * Asks which one to keep, when what is saved says something else than what they entered. It stands
@@ -32,11 +29,8 @@ export function WhichOne({
   onSaved: () => void;
 }) {
   const there = useRef<RNText>(null);
-  const box = useFindable(NAME, question, () => readFrom(there));
-  const { showField } = usePage();
-  useEffect(() => showField(NAME, question), [showField, question]);
   return (
-    <View ref={box} collapsable={false}>
+    <IntoView key={question} onThere={() => readFrom(there)}>
       <Card style={styles.card}>
         <Text strong>{question}</Text>
         {problem === question ? null : <Problem text={problem} />}
@@ -60,7 +54,7 @@ export function WhichOne({
           onPress={onSaved}
         />
       </Card>
-    </View>
+    </IntoView>
   );
 }
 

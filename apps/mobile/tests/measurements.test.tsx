@@ -227,9 +227,9 @@ describe("the measurements", () => {
     const colorsOf = lines.map(({ props }) => props.stroke);
     expect(new Set(colorsOf)).toEqual(new Set([colors.text]));
     expect(image.props.accessibilityLabel).toContain(
-      "Upper number. Newest: 121, Today. Lowest: 121, Today. Highest: 130, 1 May.",
+      "Upper number. Newest: 121 mmHg, Today. Lowest: 121 mmHg, Today. Highest: 130 mmHg, 1 May.",
     );
-    expect(image.props.accessibilityLabel).toContain("Lower number. Newest: 79, Today.");
+    expect(image.props.accessibilityLabel).toContain("Lower number. Newest: 79 mmHg, Today.");
     await press("Show it as a table");
     const row = "Today, Upper number (mmHg): 121, Lower number (mmHg): 79";
     expect(root().findAllByProps({ accessibilityLabel: row }).length).toBeGreaterThan(0);

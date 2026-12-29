@@ -18,6 +18,7 @@ import {
   DateField,
   Fold,
   Heading,
+  IntoView,
   OneChoice,
   Rows,
   SavedAlready,
@@ -25,14 +26,13 @@ import {
   Screen,
   Text,
   TextField,
+  usePage,
 } from "../ui";
 import { colors } from "../ui/looks";
-import { usePage } from "../ui/page";
 
 import { Cover } from "./Cover";
 import { FromCareTeam } from "./FromCareTeam";
 import { groupsOf, summaryIn } from "./groups";
-import { IntoView } from "./IntoView";
 import { SensitiveSwitch } from "./SensitiveSwitch";
 import { TimeField, timeOfField } from "./TimeField";
 import { useDates } from "./use-dates";
@@ -151,9 +151,7 @@ export function RecordForm({
           <EarlierChanges {...earlier} busy={busy} problem={state.problem} />
         </IntoView>
       ) : first ? (
-        <IntoView key="first">
-          <SavedAlready form={{ ...form, submit: state.submit }} />
-        </IntoView>
+        <SavedAlready form={{ ...form, submit: state.submit }} />
       ) : null}
       {state.isTyped && !isGone ? (
         <Button look="quiet" label={t("en", "form.discard")} disabled={busy} onPress={onDiscard} />

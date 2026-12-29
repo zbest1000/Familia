@@ -9,10 +9,20 @@ import { api } from "../../lib/api";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
-import { Button, Buttons, Heading, Icon, ICONS, Rows, Tag, Text } from "../../ui";
+import {
+  Button,
+  Buttons,
+  Heading,
+  Icon,
+  ICONS,
+  readFrom,
+  Rows,
+  Tag,
+  Text,
+  useLargeText,
+  useMove,
+} from "../../ui";
 import { tagColors } from "../../ui/looks";
-import { readFrom } from "../../ui/page";
-import { useLargeText, useMove } from "../../ui/phone";
 import { clockInWords } from "../daily/words";
 
 import { Lines } from "./Lines";

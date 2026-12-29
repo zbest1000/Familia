@@ -51,7 +51,7 @@ export const useLargeText = (from: number = LARGE_TEXT): boolean =>
 
 /** Whether the keyboard of the phone is there. */
 export function useKeyboard(): boolean {
-  const [isThere, setThere] = useState(false);
+  const [isThere, setThere] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     // An iPhone says it before it moves, so that both move together.
     const [shows, hides] =

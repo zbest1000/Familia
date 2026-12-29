@@ -88,7 +88,7 @@ const HideButton = ({ onPress }: { onPress: () => void }) => (
   <Button look="second" icon={ICONS.hide} label={t("en", "phone.records.hide")} onPress={onPress} />
 );
 
-/** From edge to edge. The icon has the same ground as the head, so it is the tile itself. */
+/** From edge to edge. The head has the color of the kind, so the icon needs no ground. */
 function Head({
   kind,
   title,
@@ -105,9 +105,7 @@ function Head({
     >
       <View style={styles.head}>
         <View style={styles.first}>
-          <View style={styles.icon}>
-            <KindIcon kind={kind} size={64} />
-          </View>
+          <KindIcon kind={kind} size={64} bare />
           {onHide ? <HideButton onPress={onHide} /> : null}
         </View>
         <Heading level={1}>{title}</Heading>
@@ -147,8 +145,6 @@ const styles = StyleSheet.create({
     minHeight: 48,
     marginBottom: space.s2,
   },
-  // The room around the lines of the icon goes, so that they begin where the words do.
-  icon: { margin: -space.s4 },
   tag: { paddingTop: space.s2 },
   edge: {
     maxWidth: "100%",

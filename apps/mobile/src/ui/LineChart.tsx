@@ -59,23 +59,29 @@ export function LineChart({
   points,
   names,
   format = String,
+  say = format,
+  dayInWords,
   leastSpan = 0,
 }: {
   points: readonly ChartPoint[];
   /** What each line is, if there are two. */
   names?: readonly [string, string] | undefined;
-  /** A number as it is written, with its unit if that is short. */
+  /** A number as it is written beside the lines. */
   format?: (value: number) => string;
+  /** The same for a screen reader, with its unit: it can't see that anywhere near. */
+  say?: (value: number) => string;
+  /** How a day is written. "Today" or "4 March" without it. Records always say the whole date. */
+  dayInWords?: (day: string) => string;
   /** How far apart the outer numbers are at least, so that small changes look small. */
   leastSpan?: number;
 }) {
-  const inWords = useDayInWords();
+  const nearness = useDayInWords();
   const { width: ofPhone, fontScale } = useWindowDimensions();
   // Known once it is on the screen. Until then about as wide as it will be.
   const [width, setWidth] = useState(Math.max(0, ofPhone - 2 * space.s4 - 40));
   if (points.length < 2) return null;
 
-  const dayOf = (at: string) => inWords(at.length === 10 ? at : new Date(at));
+  const dayOf = dayInWords ?? ((at: string) => nearness(at.length === 10 ? at : new Date(at)));
   const high = fontScale >= LARGE_TEXT ? 240 : 200;
   const ticks = threeTicks(
     points.flatMap(({ values }) => values),
@@ -99,9 +105,7 @@ export function LineChart({
       accessible
       accessibilityRole="image"
       accessibilityLabel={lines
-        .map(({ name }, line) =>
-          [name, said(points, line, format, dayOf)].filter(Boolean).join(". "),
-        )
+        .map(({ name }, line) => [name, said(points, line, say, dayOf)].filter(Boolean).join(". "))
         .join(" ")}
       style={styles.all}
     >
@@ -160,7 +164,7 @@ export function LineChart({
 function said(
   points: readonly ChartPoint[],
   line: number,
-  format: (value: number) => string,
+  say: (value: number) => string,
   dayOf: (at: string) => string,
 ): string {
   const all = points.map(({ at, values }) => ({ at, value: values.at(line) ?? 0 }));
@@ -170,11 +174,11 @@ function said(
   const lowest = all.reduce((a, b) => (b.value <= a.value ? b : a), first);
   const highest = all.reduce((a, b) => (b.value >= a.value ? b : a), first);
   return t("en", "phone.ui.chart.said", {
-    newest: format(newest.value),
+    newest: say(newest.value),
     newestDay: dayOf(newest.at),
-    lowest: format(lowest.value),
+    lowest: say(lowest.value),
     lowestDay: dayOf(lowest.at),
-    highest: format(highest.value),
+    highest: say(highest.value),
     highestDay: dayOf(highest.at),
   });
 }

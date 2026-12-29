@@ -4,8 +4,9 @@ import { Card, Text } from "@familia/ui-mobile";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 
-import { Button } from "./Button";
+import { Button, type ButtonLook } from "./Button";
 import { Heading } from "./Heading";
+import { IntoView } from "./IntoView";
 import { looks } from "./looks";
 import { usePage } from "./page";
 import { useLargeText } from "./phone";
@@ -19,19 +20,26 @@ export type Saving = Pick<Form<object>, "busy" | "problem" | "savedAlready" | "s
   Partial<Pick<Form<object>, "wrong">>;
 
 /**
- * Saves the form. If something in it is wrong, the page goes to that field: it scrolls there, and
- * the keyboard or the screen reader begins there. So it is said once, and not twice.
+ * Saves a form with a button that is neither `SaveFoot` nor `SaveButton`, and does what they do. If
+ * something in it is wrong, the page goes to that field: it scrolls there, and the keyboard or the
+ * screen reader begins there. So it is said once, and not twice. `problem` names that field, for
+ * near the button.
  */
-function useSave({ submit, wrong }: Saving) {
-  const { showField } = usePage();
+export function useSave({ submit, wrong, problem }: Pick<Saving, "submit" | "wrong" | "problem">) {
+  const { showField, labelOf } = usePage();
   const [tried, setTried] = useState(0);
   const now = useRef(wrong);
   now.current = wrong;
   useEffect(() => {
     if (tried > 0 && now.current) showField(now.current.name, now.current.problem);
   }, [tried, showField]);
-  return async () => {
-    if (!(await submit({ quietly: true }))) setTried((times) => times + 1);
+  const field = wrong && (wrong.label ?? labelOf(wrong.name));
+  return {
+    problem:
+      wrong && field ? t("en", "phone.records.fix", { field, problem: wrong.problem }) : problem,
+    save: async () => {
+      if (!(await submit({ quietly: true }))) setTried((times) => times + 1);
+    },
   };
 }
 
@@ -48,14 +56,10 @@ export function SaveFoot({
   label: string;
   disabled?: boolean;
 }) {
-  const save = useSave(form);
-  const { labelOf } = usePage();
+  const { save, problem: words } = useSave(form);
   const isLarge = useLargeText();
-  const { busy, problem, savedAlready, wrong } = form;
+  const { busy, savedAlready, wrong } = form;
   if (savedAlready) return null;
-  const field = wrong ? (wrong.label ?? labelOf(wrong.name)) : undefined;
-  const words =
-    wrong && field ? t("en", "phone.records.fix", { field, problem: wrong.problem }) : problem;
   return (
     <Foot>
       {words ? (
@@ -85,44 +89,56 @@ export function SaveFoot({
  * The same at the end of the page itself, for a short form. If the form was saved before and says
  * something else now, it asks whether that is a change or another one instead.
  */
-export function SaveButton({ form, label }: { form: Saving; label: string }) {
-  const save = useSave(form);
+export function SaveButton({
+  form,
+  label,
+  look = "main",
+}: {
+  form: Saving;
+  label: string;
+  /** `second` where the page has its main button already, such as for a form in a `Fold`. */
+  look?: Extract<ButtonLook, "main" | "second">;
+}) {
+  const { save } = useSave(form);
   if (form.savedAlready) return <SavedAlready form={form} />;
   return (
     <>
       <Problem text={form.problem} />
-      <Button label={label} busy={form.busy} onPress={() => void save()} />
+      <Button look={look} label={label} busy={form.busy} onPress={() => void save()} />
     </>
   );
 }
 
 /**
  * If the form was saved before and says something else now, it asks whether that is a change or
- * another one. For the page of a form with a `SaveFoot`, which is away meanwhile.
+ * another one. For the page of a form with a `SaveFoot`, which is away meanwhile. So the page goes to
+ * the question. The form itself reads it aloud.
  */
 export function SavedAlready({ form: { busy, problem, savedAlready } }: { form: Saving }) {
   if (!savedAlready) return null;
   const { change, another } = savedAlready;
   const question = t("en", "form.savedAlready");
   return (
-    <Card style={styles.card}>
-      <Heading>{t("en", "form.savedAlready.title")}</Heading>
-      <Text>{question}</Text>
-      {problem === question ? null : <Problem text={problem} />}
-      {change ? (
+    <IntoView>
+      <Card style={styles.card}>
+        <Heading>{t("en", "form.savedAlready.title")}</Heading>
+        <Text>{question}</Text>
+        {problem === question ? null : <Problem text={problem} />}
+        {change ? (
+          <Button
+            label={t("en", "form.savedAlready.change")}
+            busy={busy}
+            onPress={() => void change()}
+          />
+        ) : null}
         <Button
-          label={t("en", "form.savedAlready.change")}
-          busy={busy}
-          onPress={() => void change()}
+          look="second"
+          label={t("en", "form.savedAlready.another")}
+          disabled={busy}
+          onPress={() => void another()}
         />
-      ) : null}
-      <Button
-        look="second"
-        label={t("en", "form.savedAlready.another")}
-        disabled={busy}
-        onPress={() => void another()}
-      />
-    </Card>
+      </Card>
+    </IntoView>
   );
 }
 

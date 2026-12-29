@@ -8,6 +8,8 @@ import { api } from "../../lib/api";
 import { useLocale, useMe } from "../../lib/signed-in";
 import {
   Card,
+  type Form,
+  readFrom,
   SaveButton,
   SavedAlready,
   SaveFoot,
@@ -15,9 +17,8 @@ import {
   Text,
   useFindable,
   useForm,
-  type Form,
+  usePage,
 } from "../../ui";
-import { readFrom, usePage } from "../../ui/page";
 import { dayInWords } from "../daily/words";
 
 import {

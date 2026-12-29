@@ -13,19 +13,7 @@ import { space } from "@familia/tokens";
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 
-import {
-  Button,
-  DateField,
-  OneChoice,
-  Problem,
-  SaveButton,
-  Text,
-  useForm,
-  wholeDay,
-  whyWrongDate,
-  type Form,
-} from "../../ui";
-import { useSave } from "../cycle/parts/use-save";
+import { DateField, OneChoice, SaveButton, Text, useForm, wholeDay, whyWrongDate } from "../../ui";
 
 import { dateDraft } from "./drafts";
 import { useDateInWords } from "./words";
@@ -111,23 +99,9 @@ export function DateForm({
           {t("en", "pregnancy.due", { date: day(dueDateFrom(basis, whole)) })}
         </Text>
       ) : null}
-      {before ? (
-        <SaveChange form={form} label={submit} />
-      ) : (
-        <SaveButton form={form} label={submit} />
-      )}
+      {/* The page that a date is changed on has its main button already. */}
+      <SaveButton form={form} label={submit} look={before ? "second" : "main"} />
     </View>
-  );
-}
-
-/** Not dark: the page that a date is changed on has its main button already. */
-function SaveChange({ form, label }: { form: Form<Values>; label: string }) {
-  const { save } = useSave(form);
-  return (
-    <>
-      <Problem text={form.problem} />
-      <Button look="second" label={label} busy={form.busy} onPress={() => void save()} />
-    </>
   );
 }
 

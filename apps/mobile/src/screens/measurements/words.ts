@@ -22,13 +22,17 @@ export function valueInWords(reading: Reading): string {
   return t("en", "measurements.value.blood_pressure", { systolic, diastolic });
 }
 
+/** "kg", "mmHg" or "beats a minute". */
+export const unitOf = (kind: MeasurementKind, weight: "kg" | "lb"): string =>
+  t("en", `phone.num.unit.${kind === "weight" ? weight : kind}`);
+
 /** The same in two parts, for where the number stands large: "121 over 79" and "mmHg". */
 export function valueAndUnit(reading: Reading): { number: string; unit: string } {
   if (reading.kind === "weight") {
     const { value, unit } = reading.typed;
-    return { number: plain(value), unit: t("en", `phone.num.unit.${unit}`) };
+    return { number: plain(value), unit: unitOf("weight", unit) };
   }
-  const unit = t("en", `phone.num.unit.${reading.kind}`);
+  const unit = unitOf(reading.kind, "kg");
   if (reading.kind === "heart_rate") return { number: String(reading.perMinute), unit };
   const { systolic, diastolic } = reading;
   return { number: t("en", "phone.num.pressure", { systolic, diastolic }), unit };

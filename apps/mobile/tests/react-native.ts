@@ -53,16 +53,23 @@ export const useWindowDimensions = () =>
     () => phone,
   );
 
+/** Whether the keyboard is there, as the last event said. */
+let isOpen = false;
 const typing = new Map<string, Set<() => void>>();
 export const Keyboard = {
   dismiss: () => {},
+  isVisible: () => isOpen,
   addListener: (event: string, heard: () => void) => {
     const all = typing.get(event) ?? new Set();
     typing.set(event, all.add(heard));
     return { remove: () => void all.delete(heard) };
   },
   /** Only here: the keyboard of the phone comes or goes. */
-  say: (event: string) => typing.get(event)?.forEach((heard) => heard()),
+  say: (event: string) => {
+    if (/Show$/.test(event)) isOpen = true;
+    if (/Hide$/.test(event)) isOpen = false;
+    typing.get(event)?.forEach((heard) => heard());
+  },
 };
 
 type Move = { toValue: number; duration?: number };

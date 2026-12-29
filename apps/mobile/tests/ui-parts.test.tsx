@@ -16,6 +16,7 @@ import {
   Add,
   AskSheet,
   Button,
+  Buttons,
   Card,
   Checkbox,
   Closing,
@@ -27,6 +28,7 @@ import {
   Filters,
   fitsWeek,
   Fold,
+  Foot,
   LineChart,
   LoadFailed,
   ManyChoices,
@@ -447,6 +449,17 @@ describe("a fold and a sheet", () => {
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
+  it("has buttons as wide as each other, also if what asks stands beside something", async () => {
+    await show(
+      <Buttons>
+        <Ask />
+      </Buttons>,
+    );
+    for (const label of ["Delete it", "Keep it"]) {
+      expect(styleOf(button(label))).toMatchObject({ alignSelf: "stretch", minHeight: 52 });
+    }
+  });
+
   it("can't be closed while it works", async () => {
     await show(<Ask busy />);
     await goBack();
@@ -455,6 +468,30 @@ describe("a fold and a sheet", () => {
       expect(button(label).props.disabled).toBe(true);
     }
   });
+});
+
+it("what stays at the lower edge is close to a keyboard that was there before it", async () => {
+  const roomBelow = () =>
+    root()
+      .findByType(Foot)
+      .findAll(({ type }) => String(type) === "View")[0]?.props.style[1].paddingBottom;
+  const page = (hasFoot: boolean) => (
+    <Screen foot={hasFoot ? <Foot>{null}</Foot> : null}>
+      <TextField label="Name" value="" onChange={nothing} />
+    </Screen>
+  );
+  await show(page(true));
+  expect(roomBelow()).toBe(12 + 34);
+  let come: () => void = nothing;
+  function Later() {
+    const [hasFoot, setFoot] = useState(false);
+    come = () => setFoot(true);
+    return page(hasFoot);
+  }
+  await show(<Later />);
+  await keyboard("there");
+  await act(async () => come());
+  expect(roomBelow()).toBe(12);
 });
 
 describe("the button that asks first", () => {

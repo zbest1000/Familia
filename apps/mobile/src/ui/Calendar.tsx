@@ -2,14 +2,16 @@
 
 import { space } from "@familia/tokens";
 import { FONTS, Text } from "@familia/ui-mobile";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Button, RoundButton } from "./Button";
 import { Heading } from "./Heading";
 import { ICONS } from "./Icon";
-import { colors, SMALL_TARGET, tagColors } from "./looks";
+import { colors, MOST_WIDE, SMALL_TARGET, tagColors } from "./looks";
+import { useLargeText } from "./phone";
 
 import type { ReactNode } from "react";
+import type { ViewStyle } from "react-native";
 
 /** The red of a period that they entered, and of the edge of an estimated one. */
 const PERIOD = tagColors.severe.text;
@@ -39,6 +41,17 @@ export function Sun({
   );
 }
 
+/** What stands above and below the number of a day: its dot, and the room around both. */
+const AROUND = 18;
+
+/** How high each day is and how large its sun, which both grow with the text of the phone. */
+function useDaySize(): { high: number; sun: number } {
+  const { width, fontScale } = useWindowDimensions();
+  const wide = (Math.min(width, MOST_WIDE) - 2 * space.s2) / 7;
+  const sun = Math.min(30 * Math.max(1, fontScale), wide - 2);
+  return { sun, high: Math.max(HIGH + BETWEEN, 24 * fontScale + AROUND, sun + AROUND) };
+}
+
 /** Whether seven days fit beside each other, each wide enough to press and for its number. */
 export const fitsWeek = (width: number, fontScale: number): boolean =>
   // The page is `narrow`: 8 dp at each side.
@@ -53,11 +66,15 @@ export type DayLook = {
   /** They wrote something, and not only that. */
   hasNote?: boolean;
   isToday?: boolean;
+  /** Nobody knows yet how it will be, so its number is softer. */
+  isToCome?: boolean;
 };
 
 /**
  * One day of a month, or the empty place of one. Pressing it opens the day, and changes nothing.
- * Without `onPress`, as for a day to come, it is only read.
+ * Without `onPress`, as for a day to come, it is only read. Each sign differs in its form and not
+ * only in its color: a period is solid, an estimate has a dashed edge, a fertile day a thin solid
+ * one, and today is a disc with a ring.
  */
 export function DayCell({
   day,
@@ -72,31 +89,35 @@ export function DayCell({
   look?: DayLook;
   onPress?: (() => void) | undefined;
 }) {
-  if (day === null) return <View style={styles.cell} />;
+  const { high } = useDaySize();
+  const cell = [styles.cell, { minHeight: high }];
+  if (day === null) return <View style={cell} />;
   const inside = <Day {...{ day, look }} />;
   return onPress ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+      style={({ pressed }) => [...cell, pressed && styles.pressed]}
     >
       {inside}
     </Pressable>
   ) : (
-    <View accessible accessibilityRole="text" accessibilityLabel={label} style={styles.cell}>
+    <View accessible accessibilityRole="text" accessibilityLabel={label} style={cell}>
       {inside}
     </View>
   );
 }
 
 function Day({ day, look }: { day: number; look: DayLook }) {
-  const { period, isToday = false, hasNote = false } = look;
+  const { period, isToday = false, hasNote = false, isToCome = false } = look;
+  const { sun } = useDaySize();
   const number = (
     <Text
       variant="value"
       style={StyleSheet.flatten([
         styles.number,
+        isToCome && styles.toCome,
         period && !isToday && styles.onPeriod,
         isToday && styles.today,
       ])}
@@ -105,20 +126,45 @@ function Day({ day, look }: { day: number; look: DayLook }) {
     </Text>
   );
   return (
-    <View style={[styles.day, ...groundOf(look)]}>
-      {isToday ? <Sun onDark={period !== undefined}>{number}</Sun> : number}
+    <Signs look={look} style={styles.day}>
+      {isToday ? (
+        <Sun size={sun} onDark={period !== undefined}>
+          {number}
+        </Sun>
+      ) : (
+        number
+      )}
       {/* Always there, so that the numbers of a week stand on one line. */}
       <View style={[styles.dot, hasNote && (period ? styles.dotOnPeriod : styles.dotOn)]} />
-    </View>
+    </Signs>
   );
 }
 
-function groundOf({ period, estimated = false, fertile = false }: DayLook) {
-  if (period) {
-    // eslint-disable-next-line security/detect-object-injection -- one of four names
-    return [styles.period, styles[period]];
-  }
-  return [fertile && styles.fertile, estimated && styles.estimated];
+/** The ground and the edges of a day. */
+function Signs({
+  look: { period, estimated = false, fertile = false },
+  style,
+  children,
+}: {
+  look: DayLook;
+  style: ViewStyle;
+  children: ReactNode;
+}) {
+  return (
+    <View
+      style={[
+        style,
+        // eslint-disable-next-line security/detect-object-injection -- one of four names
+        period && [styles.period, styles[period]],
+        !period && fertile && !estimated && styles.fertile,
+        !period && estimated && styles.estimated,
+      ]}
+    >
+      {/* Both at once: the solid edge inside of the dashed one, so that both can be told. */}
+      {!period && fertile && estimated ? <View style={[styles.fertile, styles.within]} /> : null}
+      {children}
+    </View>
+  );
 }
 
 /** The seven places of a week. */
@@ -147,46 +193,69 @@ export function Weekdays({ names }: { names: readonly string[] }) {
 
 /** Room for six weeks, so that nothing below it moves from month to month. */
 export function Weeks({ children }: { children: ReactNode }) {
-  return <View style={styles.weeks}>{children}</View>;
+  const { high } = useDaySize();
+  return <View style={{ minHeight: 6 * high }}>{children}</View>;
 }
 
-/** The month between its arrows, and the way back to today on a line that is always there. */
+/**
+ * The month between its arrows, which never move. Below it is room that is always there: for the way
+ * back to today, or for the note while they are there.
+ */
 export function MonthHead({
   title,
   before,
   after,
   today,
+  note,
 }: {
   title: string;
   before: { label: string; onPress: () => void };
   after: { label: string; onPress: () => void };
   /** Null while they look at the month of today. */
   today: { label: string; onPress: () => void } | null;
+  /** One or two short lines for the month of today. Not with large text: put it below the days. */
+  note?: string | undefined;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const isLarge = useLargeText();
+  // As high as the higher of the two: the button with its line, or two lines of the note.
+  const room = Math.max(HIGH, 24 * fontScale + 17, isLarge ? 0 : 2 * 21 * fontScale);
   return (
     <View>
       <View style={styles.monthHead}>
         <RoundButton icon={ICONS.goBack} {...before} />
         <View style={styles.monthPlace}>
-          <Heading style={styles.monthName}>{title}</Heading>
+          <Heading style={styles.monthName}>
+            {/* Large text would break some of the names and not others, and the arrows would move. */}
+            {isLarge ? title.replace(/ (?=\S+$)/, "\n") : title}
+          </Heading>
         </View>
         <RoundButton icon={ICONS.goOn} {...after} />
       </View>
-      <View style={styles.toToday}>
-        {today ? <Button look="quiet" {...today} style={styles.center} /> : null}
+      <View style={[styles.toToday, { minHeight: room }]}>
+        {today ? (
+          <Button look="quiet" {...today} style={styles.center} />
+        ) : note && !isLarge ? (
+          <Text variant="bodySmall" emphasis="secondary" style={styles.note}>
+            {note}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
 }
 
-/** What one look means, for below the month. Only those that it shows. */
+/**
+ * What one look means, for below the month. Only those that it shows. Today is its ring alone: there
+ * is one sun on a page, and that is on the day itself.
+ */
 export function Meaning({ look, text }: { look: DayLook; text: string }) {
   return (
     <View style={styles.meaning}>
-      <View style={[styles.sign, ...groundOf(look)]}>
-        {look.isToday ? <Sun size={22} /> : null}
+      <Signs look={look} style={styles.sign}>
+        {look.isToday ? <View style={styles.ring} /> : null}
         {look.hasNote ? <View style={[styles.dot, styles.dotOn]} /> : null}
-      </View>
+      </Signs>
       <Text variant="bodySmall" style={styles.meaningWords}>
         {text}
       </Text>
@@ -208,10 +277,9 @@ const styles = StyleSheet.create({
   },
   sunOnDark: { borderColor: colors.page },
   week: { flexDirection: "row" },
-  weeks: { minHeight: 6 * (HIGH + BETWEEN) },
   weekday: { flex: 1, alignItems: "center", paddingBottom: space.s1 },
   // It has the room between the weeks inside, so that a press between two days is one of them.
-  cell: { flex: 1, minHeight: HIGH + BETWEEN, paddingVertical: BETWEEN / 2 },
+  cell: { flex: 1, paddingVertical: BETWEEN / 2 },
   pressed: { opacity: 0.6 },
   day: {
     flex: 1,
@@ -222,8 +290,9 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   number: { textAlign: "center" },
+  toCome: { color: colors.textSoft },
   onPeriod: { color: colors.onAct },
-  today: { fontFamily: FONTS.semibold, lineHeight: 26 },
+  today: { fontFamily: FONTS.semibold },
   dot: { width: 5, height: 5, borderRadius: 3, marginTop: 1 },
   dotOn: { backgroundColor: colors.text },
   dotOnPeriod: { backgroundColor: colors.page },
@@ -238,8 +307,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: FERTILE.text,
     backgroundColor: FERTILE.ground,
-  } satisfies ViewStyle,
-  // Over the edge of the other one, because it is wider and dashed.
+  },
+  within: { position: "absolute", top: 2, bottom: 2, left: 2, right: 2, borderRadius: ROUND - 3 },
   estimated: {
     borderRadius: ROUND,
     borderWidth: 1.5,
@@ -249,9 +318,12 @@ const styles = StyleSheet.create({
   monthHead: { flexDirection: "row", alignItems: "center", gap: space.s2 },
   monthPlace: { flex: 1 },
   monthName: { textAlign: "center" },
-  toToday: { minHeight: HIGH, alignItems: "center" },
+  toToday: { alignItems: "center", justifyContent: "center" },
+  note: { textAlign: "center" },
   center: { alignSelf: "center" },
-  meaning: { flexDirection: "row", alignItems: "center", gap: space.s2 },
+  // At most as wide as the page, so that long words go on below.
+  meaning: { flexDirection: "row", alignItems: "center", gap: space.s2, maxWidth: "100%" },
   sign: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.sunRing },
   meaningWords: { flexShrink: 1 },
 });

@@ -25,6 +25,8 @@ type Props = Pick<
   | "returnKeyType"
 > & {
   label: string;
+  /** More than the label, for a screen reader, where several fields have the same one. */
+  accessibilityLabel?: string;
   value: string;
   onChange: (text: string) => void;
   /** What helps to fill it in, below the label. */
@@ -50,6 +52,7 @@ const MOST_LINES = 8;
 /** A field with its label, and with what is wrong with it. */
 export function TextField({
   label,
+  accessibilityLabel = label,
   value,
   onChange,
   hint,
@@ -82,7 +85,7 @@ export function TextField({
           {...cursor}
           {...focus}
           ref={input}
-          accessibilityLabel={label}
+          accessibilityLabel={accessibilityLabel}
           accessibilityHint={problem ?? hint}
           accessibilityState={{ disabled }}
           editable={!disabled}

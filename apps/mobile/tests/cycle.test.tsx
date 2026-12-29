@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { unsavedDays } from "../src/screens/cycle/drafts";
 import { hasNote, looksOf, marksOf, placeOf, weekStartIn } from "../src/screens/cycle/month-looks";
-import { fitsWeek } from "../src/ui";
+import { fitsWeek, MonthHead, Week, Weeks } from "../src/ui";
 import { colors } from "../src/ui/looks";
 
 import { button, close, press, pressablesWithoutNameOrRoom, root, show, words } from "./helpers";
@@ -353,9 +353,11 @@ describe("the month", () => {
     await open();
     const room = () =>
       root()
+        .findByType(MonthHead)
         .findAll((node) => typeof node.type === "string")
         .map((node) => flat(node.props.style))
-        .find(({ marginTop }) => marginTop === -48)?.minHeight;
+        // The arrows have a height, and no least one.
+        .find(({ minHeight }) => minHeight !== undefined)?.minHeight;
     const here = room();
     // The words of the button, the room above and below them, and the line under them.
     expect(here).toBeGreaterThanOrEqual(Math.max(48, 24 * scale + 17));
@@ -366,19 +368,33 @@ describe("the month", () => {
 
   it("is always six weeks high, so that nothing moves from month to month", async () => {
     await open();
-    /** How high all of it is that stands between the letters of the week and the signs. */
-    const rows = () => {
-      const grid = root().find(
-        (node) => typeof node.type === "string" && flat(node.props.style).marginHorizontal === -8,
-      );
-      return grid.children.length;
+    /** How high the room for the weeks is at least, and each week in it. */
+    const heights = () => {
+      const [room, ...inside] = root()
+        .findByType(Weeks)
+        .findAll((node) => typeof node.type === "string")
+        .map(({ props: { style } }) => (typeof style === "function" ? style({}) : style))
+        .map((style) => flat(style).minHeight);
+      const days = [...new Set(inside.filter((high) => high !== undefined))];
+      return {
+        room: Number(room),
+        days: days.map(Number),
+        weeks: root().findAllByType(Week).length,
+      };
     };
-    const before = rows();
-    // February 2026 has four weeks, and August 2026 has six.
+    const before = heights().room;
+    const weeks = new Set<number>();
+    // February 2026 has four or five weeks, and August 2026 has six.
     for (let month = 12; month > 1; month--) {
-      expect(rows()).toBe(before);
+      const now = heights();
+      expect(now.room).toBe(before);
+      // Every day is as high as the others, and six weeks of them fit into the room.
+      expect(now.days).toEqual([before / 6]);
+      weeks.add(now.weeks);
       await press("Month before");
     }
+    expect(Math.max(...weeks)).toBe(6);
+    expect(weeks.size).toBeGreaterThan(1);
   });
 
   it("explains only the signs of this month", async () => {

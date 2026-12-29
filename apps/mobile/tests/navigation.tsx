@@ -20,6 +20,8 @@ type Heard = "focus" | "blur";
 type Go = (name: string, params?: object, options?: { pop?: boolean }) => void;
 type Navigation = {
   navigate: Go;
+  /** One more screen, also if one of that name is in front. Only a stack has it. */
+  push: Go;
   goBack: () => void;
   isFocused: () => boolean;
   addListener: (event: Heard, fn: () => void) => () => void;
@@ -46,6 +48,7 @@ type Given = {
 /** For a screen that a test shows alone. A test can watch `alone.navigate`. */
 export const alone: Navigation = {
   navigate: () => {},
+  push: () => {},
   goBack: () => {},
   isFocused: () => true,
   addListener: () => () => {},
@@ -73,6 +76,7 @@ function OneScreen({
   route,
   isTop,
   go,
+  push = go,
   back,
   given = {},
 }: {
@@ -80,6 +84,7 @@ function OneScreen({
   route: Route;
   isTop: boolean;
   go: Go;
+  push?: Go;
   back: () => void;
   given?: Partial<Given>;
 }) {
@@ -97,11 +102,12 @@ function OneScreen({
   }, [focused]);
 
   const [own, setOwn] = useState<Options>({});
-  const ways = useRef({ go, back });
-  ways.current = { go, back };
+  const ways = useRef({ go, push, back });
+  ways.current = { go, push, back };
   const navigation = useMemo<Navigation>(
     () => ({
       navigate: (...to) => ways.current.go(...to),
+      push: (...to) => ways.current.push(...to),
       goBack: () => ways.current.back(),
       isFocused: () => isFocused.current,
       setOptions: (some) => setOwn((before) => ({ ...before, ...some })),
@@ -189,13 +195,18 @@ export const createNativeStackNavigator = () => ({
         return [...all.slice(0, at), { ...next, key: (all[at] as Route).key }];
       });
     };
+    const push: Go = (name, params) => {
+      const screen = find(name);
+      if (!screen) return parent.push(name, params);
+      setRoutes((all) => [...all, routeTo(screen, params)]);
+    };
     return routes.map((route, at) => (
       <OneScreen
         key={route.key}
         screen={find(route.name) as ScreenElement}
         route={route}
         isTop={at === routes.length - 1}
-        {...{ go, back, given }}
+        {...{ go, push, back, given }}
       />
     ));
   },
@@ -242,7 +253,7 @@ export const createBottomTabNavigator = () => ({
               screen={screen}
               route={route}
               isTop={route.name === current}
-              {...{ go, back: parent.goBack, given }}
+              {...{ go, push: parent.push, back: parent.goBack, given }}
             />
           ) : null;
         })}

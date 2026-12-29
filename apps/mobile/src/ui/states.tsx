@@ -3,7 +3,7 @@
 
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { InCard, Text } from "@familia/ui-mobile";
+import { Card, InCard, Text } from "@familia/ui-mobile";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -117,6 +117,15 @@ export function WhenLoaded<T>({
   );
 }
 
+/** Something that they should know, on a quiet ground: no problem, and nothing that just happened. */
+export function Note({ children }: { children: ReactNode }) {
+  return (
+    <Card tone="soft" style={styles.note}>
+      {children}
+    </Card>
+  );
+}
+
 /** What went wrong with a whole form, near its button. Nothing if there is no text. */
 export function Problem({ text }: { text: string | null }) {
   if (!text) return null;
@@ -191,6 +200,7 @@ const styles = StyleSheet.create({
   chartShape: { height: 200, borderRadius: corners.card },
   failed: { gap: space.s3 },
   block: { padding: space.s4, borderRadius: corners.card, backgroundColor: colors.soft },
+  note: { gap: space.s3 },
   why: { flexDirection: "row", gap: space.s3 },
   whyWords: { flexShrink: 1 },
   empty: { gap: space.s4 },

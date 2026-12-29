@@ -88,5 +88,5 @@ it("a screen that is opened from a row has its title above it", async () => {
   await show(<MainNavigator />);
   await press("Add");
   await press("Check-in, How you feel today");
-  expect(words().trim().split("\n")[0]).toBe("Check-in");
+  expect(words().trim().split("\n")[0]).toBe("How are you today?");
 });

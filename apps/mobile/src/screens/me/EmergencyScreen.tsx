@@ -2,7 +2,7 @@ import { t } from "@familia/copy";
 import { addedSince, onlyWithCandidates } from "@familia/domain";
 import { isTeen } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api, getUserId } from "../../lib/api";
@@ -16,24 +16,21 @@ import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
   Button,
-  Card,
   Empty,
   ICONS,
   KindIcon,
   Loading,
   LoadFailed,
+  Note,
   Part,
   Problem,
   Row,
   Rows,
   Said,
-  SavedAlready,
   Screen,
   Text,
-  useFindable,
   WhenLoaded,
 } from "../../ui";
-import { usePage } from "../../ui/page";
 
 import { CallNumber } from "./CallNumber";
 import { CardView } from "./CardView";
@@ -105,46 +102,6 @@ export function EmergencyScreen() {
         {t("en", "emergency.medicalId")}
       </Text>
     </Screen>
-  );
-}
-
-/** Something they should know about the card, on a quiet ground. */
-export function Note({ children }: { children: ReactNode }) {
-  return (
-    <Card tone="soft" style={styles.note}>
-      {children}
-    </Card>
-  );
-}
-
-/**
- * The question whether a form that was saved before is a change or another one. The button that they
- * pressed goes away for it, so the page goes to the question. It is at the end of the form: nothing
- * moves under their fingers if they go on typing and it goes away.
- */
-export function AskIfSaved({ form }: Parameters<typeof SavedAlready>[0]) {
-  return form.savedAlready ? (
-    <InView>
-      <SavedAlready form={form} />
-    </InView>
-  ) : null;
-}
-
-/** What it says is read aloud by the form itself. */
-function InView({ children }: { children: ReactNode }) {
-  const name = "saved already";
-  const box = useFindable(name, "", () => {});
-  const { showField } = usePage();
-  const isThere = useRef(false);
-  useEffect(() => {
-    if (isThere.current) return;
-    isThere.current = true;
-    showField(name, "");
-  }, [showField]);
-  return (
-    <View ref={box} collapsable={false}>
-      {children}
-    </View>
   );
 }
 
@@ -308,7 +265,6 @@ function OnThisPhone({
 
 const styles = StyleSheet.create({
   part: { gap: space.s4 },
-  note: { gap: space.s3 },
   kept: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   words: { flexShrink: 1 },
 });

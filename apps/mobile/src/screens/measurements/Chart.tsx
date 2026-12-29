@@ -13,7 +13,7 @@ import { StyleSheet, View } from "react-native";
 
 import { Button, colors, LineChart, Text, useDayInWords, useLargeText } from "../../ui";
 
-import { plain } from "./words";
+import { plain, unitOf } from "./words";
 
 import type { Unit } from "./form";
 
@@ -56,6 +56,7 @@ export function Chart({
               : undefined
           }
           format={plain}
+          say={(value) => `${plain(value)} ${unitOf(kind, unit)}`}
           leastSpan={leastSpan(kind, unit)}
         />
       )}

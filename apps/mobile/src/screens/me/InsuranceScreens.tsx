@@ -60,14 +60,16 @@ import {
   Fold,
   Heading,
   ICONS,
-  Loading,
   LoadFailed,
+  Loading,
   looks,
   ManyChoices,
+  Note,
   OneChoice,
   Part,
   RoundButton,
   Said,
+  SavedAlready,
   SaveFoot,
   Screen,
   Text,
@@ -75,7 +77,6 @@ import {
   WhenLoaded,
 } from "../../ui";
 
-import { AskIfSaved, Note } from "./EmergencyScreen";
 import { RemoveForGood } from "./RemoveForGood";
 
 import type { ScreenProps } from "../../features/types";
@@ -859,7 +860,7 @@ function Fields({
           onPress={() => void openWebsite("/records/insurance")}
         />
       </Part>
-      <AskIfSaved form={form} />
+      <SavedAlready form={form} />
       {form.isChanged ? (
         <Button
           look="quiet"

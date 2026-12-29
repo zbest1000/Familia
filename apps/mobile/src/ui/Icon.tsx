@@ -63,6 +63,8 @@ export function Icon({
     <Svg
       width={size}
       height={size}
+      // Beside long words with large text.
+      style={styles.whole}
       viewBox="0 0 24 24"
       fill="none"
       stroke={color}
@@ -238,20 +240,24 @@ export const colorsOf = (kind: Kind): { soft: string; deep: string } => LOOKS[ki
 export function KindIcon({
   kind,
   size = 44,
+  bare = false,
 }: {
   kind: Kind;
   /** 44 in rows, 36 in small cells, and 64 where there is nothing yet. */
   size?: 36 | 44 | 64;
+  /** Only its lines, for where the ground has the color of the kind already. */
+  bare?: boolean;
 }) {
   // eslint-disable-next-line security/detect-object-injection -- one of our own names
   const { soft, deep, icon } = LOOKS[kind];
+  const lines = <Icon lines={icon} color={deep} size={size === 36 ? 20 : size === 64 ? 32 : 24} />;
+  if (bare) return lines;
   return (
-    <View style={[styles.box, { width: size, height: size, backgroundColor: soft }]}>
-      <Icon lines={icon} color={deep} size={size === 36 ? 20 : size === 64 ? 32 : 24} />
-    </View>
+    <View style={[styles.box, { width: size, height: size, backgroundColor: soft }]}>{lines}</View>
   );
 }
 
 const styles = StyleSheet.create({
+  whole: { flexShrink: 0 },
   box: { borderRadius: corners.answer, alignItems: "center", justifyContent: "center" },
 });

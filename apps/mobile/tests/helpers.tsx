@@ -95,6 +95,7 @@ export async function close(): Promise<void> {
   shown = undefined;
   Object.assign(moved, { y: 0, scrolledTo: [], focused: [] });
   changePhone();
+  Keyboard.say("keyboardDidHide");
   for (const setting of SETTINGS) AccessibilityInfo.say(setting, false);
 }
 

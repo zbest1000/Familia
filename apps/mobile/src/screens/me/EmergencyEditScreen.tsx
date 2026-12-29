@@ -38,8 +38,10 @@ import {
   Heading,
   looks,
   ManyChoices,
+  Note,
   OneChoice,
   Part,
+  plainLabel,
   Problem,
   Row,
   Rows,
@@ -49,13 +51,13 @@ import {
   Text,
   TextField,
   useBack,
+  usePage,
   WhenLoaded,
 } from "../../ui";
-import { plainLabel, usePage } from "../../ui/page";
 
 import { CallNumber } from "./CallNumber";
 import { CardView, originOf, severityOf } from "./CardView";
-import { Note, ToCheck } from "./EmergencyScreen";
+import { ToCheck } from "./EmergencyScreen";
 
 import type { EmergencyCard } from "@familia/sdk";
 
@@ -514,7 +516,10 @@ function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | nu
       <Text>{t("en", "emergency.edit.contacts.about")}</Text>
       {contacts.map((contact, index) => {
         const field = (part: keyof EmergencyContact, after?: keyof EmergencyContact) => ({
-          label: labelOfField(index, part),
+          // eslint-disable-next-line security/detect-object-injection -- one of three names
+          label: t("en", LABELS[part]),
+          // The title of the card says whose it is, but not to who hears only the field.
+          accessibilityLabel: labelOfField(index, part),
           name: nameOf(index, part),
           next: after && nameOf(index, after),
           // eslint-disable-next-line security/detect-object-injection -- one of three names

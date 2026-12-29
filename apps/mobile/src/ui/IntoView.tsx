@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { View } from "react-native";
 
-import { useFindable } from "../ui";
-import { usePage } from "../ui/page";
+import { useFindable, usePage } from "./page";
 
 /**
  * Something that has just come, such as a question: the page goes to it, so that nobody has to

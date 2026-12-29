@@ -41,7 +41,7 @@ function OverTime({
   trend: LabTrend<Result>;
   areSomeHidden: boolean;
 }) {
-  const { locale } = useDates();
+  const { locale, date } = useDates();
   const [asTable, setAsTable] = useState(false);
   const numbers = points.map(({ number }) => number);
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 12 });
@@ -59,6 +59,8 @@ function OverTime({
           <LineChart
             points={points.map(({ day, number }) => ({ at: day, values: [number] }))}
             format={(value) => format.format(value)}
+            say={(value) => [format.format(value), unit].filter(Boolean).join(" ")}
+            dayInWords={date}
             // Numbers that hardly differ stay close together: a small change is no cliff.
             leastSpan={Math.max(...numbers.map(Math.abs)) / 5}
           />

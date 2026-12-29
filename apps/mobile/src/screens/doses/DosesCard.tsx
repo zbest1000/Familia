@@ -18,10 +18,11 @@ import { useMyHealth } from "../../lib/my-health";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
-import { Button, Buttons, colors, Icon, ICONS, LoadFailed, Part, Sun, Tag, Text } from "../../ui";
+import { Button, Buttons, colors, Icon, ICONS, LoadFailed, Part, Tag, Text } from "../../ui";
 import { MIN_TARGET } from "../../ui/looks";
 import { clockInWords } from "../daily/words";
 
+import { NowLine } from "./NowLine";
 import { useToday } from "./TodayScreen";
 
 /** Off, Home says only how many are left to mark, and not at what times. The owner may prefer it. */
@@ -137,7 +138,6 @@ function useDosesOf(today: string) {
 /** From morning to night. The sun is where they are. */
 function Day({ lines, clock }: { lines: DayLine[]; clock: string }) {
   const [showsAll, setShowsAll] = useState(false);
-  const locale = useLocale();
   const [before, after] = splitAtNow(lines, clock);
   const isOver = before.filter(({ at }) => at !== null);
   // One that is earlier is as short as what would be behind it.
@@ -152,18 +152,15 @@ function Day({ lines, clock }: { lines: DayLine[]; clock: string }) {
       {shown.map((line, at) => (
         <Line key={at} line={line} isFirst={!folds && at === 0} />
       ))}
-      <View
-        accessible
-        accessibilityLabel={`${t("en", "phone.ui.now")}, ${clockInWords(locale, clock)}`}
+      <NowLine
+        clock={clock}
+        rail={(sun) => (
+          <Rail isFirst={isFirst} isLast={after.length === 0}>
+            {sun}
+          </Rail>
+        )}
         style={styles.line}
-      >
-        <Rail isFirst={isFirst} isLast={after.length === 0}>
-          <Sun size={14} />
-        </Rail>
-        <Text strong>{t("en", "phone.ui.now")}</Text>
-        <Text variant="value">{clockInWords(locale, clock)}</Text>
-        <View style={styles.rule} />
-      </View>
+      />
       {after.map((line, at) => (
         <Line key={at} line={line} isLast={at === after.length - 1} />
       ))}
@@ -318,7 +315,6 @@ const styles = StyleSheet.create({
     columnGap: space.s3,
   },
   pressed: { opacity: 0.6 },
-  rule: { flex: 1, height: 1, backgroundColor: colors.hairline },
   down: { transform: [{ rotate: "90deg" }] },
   up: { transform: [{ rotate: "-90deg" }] },
 });

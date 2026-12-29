@@ -127,7 +127,11 @@ describe("lab results", () => {
     on("getLabResult").mockResolvedValue(result("r"));
     await show(<ResultScreen {...at("r")} />, DETAILS);
     expect(words()).toContain("This test over time");
-    expect(chart()[0]?.props.accessibilityLabel).toMatch(/Newest: 5\.1.*Lowest: 4\.9.*2025/);
+    // With the unit, and with the whole date as everywhere on the page of a record.
+    expect(chart()[0]?.props.accessibilityLabel).toMatch(
+      /^Newest: 5\.1 mmol\/L, 2 January 2026\. Lowest: 4\.9 mmol\/L, 2 January 2025\./,
+    );
+    expect(words()).toMatch(/2 January 2025\n2 January 2026\n/);
     expect(await draw()).toHaveLength(2);
     // As the report has them.
     expect(words()).toMatch(/The lab's range\n0 to 5/);

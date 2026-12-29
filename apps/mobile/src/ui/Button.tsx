@@ -128,8 +128,8 @@ function pressedOf(look: ButtonLook): ViewStyle | undefined {
 const offOf = (look: ButtonLook): ViewStyle | undefined =>
   look === "quiet" ? undefined : { backgroundColor: colors.off, borderColor: colors.off };
 
-/** Beside each other, they are all as high as each other and as wide as their words. */
-const InButtons = createContext(false);
+/** Whether it is one of `Buttons`. Beside each other, they are all as high as each other and as wide as their words. */
+export const InButtons = createContext(false);
 
 /** Two buttons, or some more. They go below each other if they don't fit. The main one is first. */
 export function Buttons({ children }: { children: ReactNode }) {

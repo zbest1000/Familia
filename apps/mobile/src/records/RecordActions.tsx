@@ -17,11 +17,20 @@ import { AccessibilityInfo, StyleSheet, View, type Text as RNText } from "react-
 import { useDrafts } from "../lib/drafts";
 import { whyFailed } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
-import { AskSheet, Button, Buttons, Card, DateField, Problem, Text, useBack } from "../ui";
-import { readFrom } from "../ui/page";
+import {
+  AskSheet,
+  Button,
+  Buttons,
+  Card,
+  DateField,
+  IntoView,
+  Problem,
+  readFrom,
+  Text,
+  useBack,
+} from "../ui";
 
 import { callsFor } from "./calls";
-import { IntoView } from "./IntoView";
 import { recordRoutes } from "./routes";
 
 const stopIn = (record: SavedRecord): DateParts =>

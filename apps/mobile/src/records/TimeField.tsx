@@ -3,10 +3,17 @@ import { space } from "@familia/tokens";
 import { useRef, type RefObject } from "react";
 import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 
-import { DateField, OneChoice, Text, useFindable } from "../ui";
-import { fieldLook, useFocus, Wrong } from "../ui/field-parts";
+import {
+  DateField,
+  fieldLook,
+  OneChoice,
+  readFrom,
+  Text,
+  useFindable,
+  useFocus,
+  Wrong,
+} from "../ui";
 import { cursor } from "../ui/looks";
-import { readFrom } from "../ui/page";
 
 import type { DateParts } from "@familia/domain";
 

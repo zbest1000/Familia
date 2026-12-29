@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Button } from "./Button";
+import { Button, InButtons } from "./Button";
 import { colors, corners, looks, MIN_TARGET, MOST_WIDE, MOST_WIDE_BUTTON } from "./looks";
 import { readFrom } from "./page";
 import { useMove } from "./phone";
@@ -94,7 +94,8 @@ function Open({ title, onClose, busy = false, still = false, children }: Omit<Pr
             <Text ref={heading} variant="h2" accessibilityRole="header">
               {title}
             </Text>
-            {children}
+            {/* What asks may be one of `Buttons`, but these stand below each other. */}
+            <InButtons value={false}>{children}</InButtons>
           </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>

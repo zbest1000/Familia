@@ -30,17 +30,18 @@ import {
   ICONS,
   Lead,
   ManyChoices,
+  Note,
   RoundButton,
   Row,
   Rows,
   Said,
+  SavedAlready,
   SaveFoot,
   Screen,
   TextField,
   WhenLoaded,
 } from "../../ui";
 
-import { AskIfSaved, Note } from "./EmergencyScreen";
 import { RemoveForGood } from "./RemoveForGood";
 
 import type { ScreenProps } from "../../features/types";
@@ -364,7 +365,7 @@ function Fields({
         disabled={form.busy}
         onChange={(on) => form.set({ isPrimary: on.length > 0 })}
       />
-      <AskIfSaved form={form} />
+      <SavedAlready form={form} />
       {form.isChanged ? (
         <Button
           look="quiet"

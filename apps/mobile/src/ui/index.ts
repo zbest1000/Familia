@@ -21,16 +21,17 @@ export { Cell, Cells } from "./Cells";
 export { Filters, ManyChoices, OneChoice, type Choice } from "./Chips";
 export { DateField, wholeDay, whyWrongDate } from "./DateField";
 export { Closing, Fact, Facts, Lead, Part } from "./Facts";
-export { Checkbox, Question } from "./field-parts";
+export { Checkbox, fieldLook, Question, useFocus, Wrong } from "./field-parts";
 export { Fold } from "./Fold";
 export { Heading } from "./Heading";
+export { IntoView } from "./IntoView";
 export { colorsOf, Icon, ICONS, KindIcon, type Kind } from "./Icon";
 export { LineChart, type ChartPoint } from "./LineChart";
 export { colors, corners, looks } from "./looks";
-export { useFindable } from "./page";
-export { useLargeText, useReduceMotion } from "./phone";
+export { plainLabel, readFrom, useFindable, usePage } from "./page";
+export { useKeyboard, useLargeText, useMove, useReduceMotion, useScreenReader } from "./phone";
 export { Row, Rows } from "./Row";
-export { SaveButton, SavedAlready, SaveFoot } from "./SaveFoot";
+export { SaveButton, SavedAlready, SaveFoot, useSave } from "./SaveFoot";
 export { Scale } from "./Scale";
 export { Foot, Screen } from "./Screen";
 export { AskSheet, Sheet } from "./Sheet";
@@ -48,6 +49,7 @@ export {
   Empty,
   Loading,
   LoadFailed,
+  Note,
   Problem,
   Said,
   Saved,
