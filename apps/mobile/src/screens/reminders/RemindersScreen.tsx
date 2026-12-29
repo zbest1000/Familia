@@ -11,7 +11,7 @@ import {
   remindersOnDay,
   REMINDER_LOOK_AHEAD_DAYS,
 } from "@familia/domain";
-import { isNotFound } from "@familia/sdk";
+import { isNotFound, mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
@@ -72,6 +72,8 @@ export function RemindersScreen({ route }: ScreenProps<Partial<Tapped>>) {
     <Screen
       parts
       intro={t("en", "phone.care.reminders.intro")}
+      // Always in sight, also if the reminders can't be loaded, and next to its reason.
+      mustKnow={t("en", "phone.care.dontRely")}
       refresh={loaded.refresh}
       action={
         <Add
@@ -81,8 +83,6 @@ export function RemindersScreen({ route }: ScreenProps<Partial<Tapped>>) {
         />
       }
     >
-      {/* Always in sight, also if the reminders can't be loaded. */}
-      <Text strong>{t("en", "phone.care.dontRely")}</Text>
       <WhenLoaded of={loaded}>
         {(data) => (
           <Lists
@@ -173,10 +173,13 @@ function Lists({
   );
 }
 
+/** `isUnsure`: nobody knows whether it was changed, so it is not shown as a mistake. */
+type Why = { text: string; isUnsure: boolean } | null;
+
 /** Sends one change and says why if that failed. */
 function useChange(onChanged: (all: Reminders) => void) {
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Why>(null);
   async function send(request: () => Promise<Reminders>): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
@@ -187,7 +190,7 @@ function useChange(onChanged: (all: Reminders) => void) {
     } catch (err) {
       const says = { failed: t("en", "reminders.failed"), unsure: t("en", "reminders.unsure") };
       const why = isNotFound(err) ? t("en", "reminders.gone") : whyNotSurelySaved(err, says);
-      setProblem(why);
+      setProblem({ text: why, isUnsure: mayHaveWorked(err) });
       // A screen reader doesn't notice it by itself.
       AccessibilityInfo.announceForAccessibility(why);
       return false;
@@ -243,7 +246,7 @@ function OwnRow({
         onPress={() => go.to("ChangeReminder", { id })}
         beside={<Switch hidesLabel label={name} {...{ busy }} {...shown.asSwitch} />}
       />
-      <WhyNot text={problem} />
+      <WhyNot why={problem} />
       {shown.sheet}
     </>
   );
@@ -299,17 +302,17 @@ function AutomaticRow({
         })}
         beside={<Switch hidesLabel label={name} {...{ busy }} {...shown.asSwitch} />}
       />
-      <WhyNot text={problem} />
+      <WhyNot why={problem} />
       {shown.sheet}
     </>
   );
 }
 
 /** Why it couldn't be changed, below its row. */
-const WhyNot = ({ text }: { text: string | null }) =>
-  text ? (
+const WhyNot = ({ why }: { why: Why }) =>
+  why ? (
     <View style={styles.problem}>
-      <Problem text={text} />
+      <Problem {...why} />
     </View>
   ) : null;
 

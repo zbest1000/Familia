@@ -50,6 +50,13 @@ export function typedClock(typed: string): string | null {
   return [hours, minute].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
+/** Whether they typed a time as we write it, but for spaces, dots and capitals: "8:30 pm". */
+export function saysTheSame(typed: string, words: string): boolean {
+  const plain = (text: string) =>
+    [...text.toLowerCase()].filter((sign) => sign.trim() !== "" && sign !== ".").join("");
+  return plain(typed) === plain(words);
+}
+
 /** As they would write it, if we can read that again. */
 export function clockToType(locale: string, clock: string): string {
   // It stands in a field, where a space is a space.

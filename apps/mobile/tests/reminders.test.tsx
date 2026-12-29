@@ -9,6 +9,7 @@ import { takeNext } from "../src/lib/say-next";
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { ReminderFormScreen } from "../src/screens/reminders/ReminderFormScreen";
 import { RemindersScreen } from "../src/screens/reminders/RemindersScreen";
+import { Problem } from "../src/ui";
 
 import {
   button,
@@ -18,6 +19,7 @@ import {
   moved,
   press,
   pressablesWithoutNameOrRoom,
+  root,
   setPhone,
   show,
   type,
@@ -241,6 +243,10 @@ describe("a switch", () => {
       api.changeReminder.mockRejectedValueOnce(err);
       await press(WALK);
       expect(words()).toContain(text);
+      const said = root()
+        .findAllByType(Problem)
+        .filter(({ props }) => props.text);
+      expect(said.map(({ props }) => props.isUnsure)).toEqual([err instanceof TypeError]);
       expect(button(WALK).props.accessibilityState.checked).toBe(true);
     }
   });
@@ -440,6 +446,9 @@ describe("the form", () => {
     await press("What should we remind you of?: Take a walk");
     await type("Time", "8:00 am");
     expect(field("Time").props.accessibilityHint).toBe("This says 08:00.");
+    // Nothing is said twice, and the line stays, so that nothing moves.
+    await type("Time", "08:00");
+    expect(field("Time").props.accessibilityHint).toBe("Such as 20:30");
     await press("Add another time");
     await type("Time 2", "8:30 PM");
     await press("On which days?: Sunday");
@@ -456,6 +465,8 @@ describe("the form", () => {
     expect(words()).toMatch(/Take a walk\n08:00 and 20:30\nEvery day\nNext: .+/);
     // Above the list, so that they know without looking for it.
     expect(words().split("Your reminders")[0]).toContain("The reminder is saved.");
+    // And not between the two sentences that belong together.
+    expect(words()).toContain(`late, or not at all.\n${DONT_RELY}\nThe reminder is saved.\n`);
   });
 
   it("asks the phone when the first one is saved", async () => {

@@ -85,7 +85,7 @@ export function PhoneProblem({ phone }: { phone: ThisPhone }) {
   if (shows !== "maybe") return null;
   return (
     <Card style={{ gap: space.s3 }}>
-      <Problem text={t("en", "reminders.phone.failed")} />
+      <Problem isUnsure text={t("en", "reminders.phone.failed")} />
       <Button look="second" label={t("en", "page.tryAgain")} onPress={() => void refresh()} />
     </Card>
   );

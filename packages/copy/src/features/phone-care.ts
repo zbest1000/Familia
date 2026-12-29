@@ -15,6 +15,7 @@ export const phoneCare = {
   "phone.care.others.optional": "You can leave this out.",
   "phone.care.answer.needed": "Choose an answer.",
   "phone.care.measure.needed": "Write a number, or choose one of the answers below.",
+  "phone.care.relative.remove": "Remove this entry?",
 
   // Checkups
   "phone.care.later": "Later",

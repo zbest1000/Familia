@@ -1,14 +1,15 @@
 import { t } from "@familia/copy";
-import { BackHandler } from "react-native";
+import { BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { everyInWords, timesInWords } from "../src/lib/me/checkups";
+import { addressToRead, everyInWords, timesInWords } from "../src/lib/me/checkups";
 import { datesIn } from "../src/lib/me/dates";
 import { MainNavigator } from "../src/navigation/MainNavigator";
+import { Lines } from "../src/screens/me/care-parts";
 import { CheckupsScreen } from "../src/screens/me/CheckupsScreen";
 import { HealthScreen } from "../src/screens/me/HealthScreen";
-import { Tag } from "../src/ui";
+import { Problem, Said, Tag } from "../src/ui";
 
 import {
   button,
@@ -108,6 +109,22 @@ async function goBack() {
   await act(async () => pages.at(-1)?.props.navigation.goBack());
 }
 
+/** How much of the page is seen. Before that, it goes nowhere else than to what is asked for. */
+const seen = (height: number) =>
+  act(async () =>
+    root()
+      .findAll(({ type }) => String(type) === "ScrollView")
+      .at(-1)
+      ?.props.onLayout({ nativeEvent: { layout: { height } } }),
+  );
+const drawn = () => act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+/** The line of the green "Saved." is at 900, a question at 800, and what they belong to at 700. */
+const placeOf = ({ children, onFocus }: Record<string, unknown>): [number, number] => {
+  if (typeof children === "string") return [10, 30];
+  if ((children as { type?: unknown } | undefined)?.type === Said) return [900, 48];
+  return onFocus ? [800, 200] : [700, 400];
+};
+
 beforeEach(() => void api.getCheckups.mockResolvedValue(all([BY_RULE, checkup({})])));
 afterEach(async () => {
   await close();
@@ -123,6 +140,12 @@ describe("the checkups", () => {
     expect(above).toContain("If something feels wrong, don't wait. Call your doctor.");
     await press(PRESSURE);
     expect(words()).toMatch(/www\.example\.org\/made-up\nNot yet reviewed by a doctor\./);
+    // A screen reader gets the address without the places where a line may end.
+    const source = root().find(
+      ({ type, props }) =>
+        String(type) === "Text" && /^Source: A made up/.test(props.accessibilityLabel ?? ""),
+    );
+    expect(source.props.accessibilityLabel).toMatch(/2021 www\.example\.org\/made-up$/);
     // Only as text: nothing leads to another site.
     expect(root().findAll((node) => node.props.accessibilityRole === "link")).toEqual([]);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -507,6 +530,56 @@ describe("a date", () => {
     expect(api.addCheckupDate.mock.lastCall?.[0].on).toEqual({ value: today, precision: "day" });
   });
 
+  it("is saved in sight of the name of the checkup, each time", async () => {
+    await show(<CheckupsScreen />, DETAILS);
+    await seen(700);
+    await press(EYES);
+    await press("I had this done: Eye test");
+    await press("When did you have it?: Today");
+    const on = { value: "2020-03-01", precision: "day" as const };
+    const done = ["a", "b"].map((id) => ({ id, on, test: null }));
+    api.addCheckupDate.mockResolvedValue(all([checkup({ done })]));
+    moved.placeOf = placeOf;
+    moved.scrolledTo = [];
+    await press("Save");
+    await drawn();
+    expect(words()).toMatch(/Eye test\nNo date yet\nSaved\./);
+    // 12 dp above the name, and not above "Saved."
+    expect(moved.scrolledTo.at(-1)).toBe(688);
+    // Two dates are removed one after the other: the same words, but the page goes to them again.
+    await press("Dates and changes: Eye test, Show");
+    for (const [at, left] of [done.slice(1), []].entries()) {
+      api.deleteCheckupDate.mockResolvedValue(all([checkup({ done: left })]));
+      moved.scrolledTo = [];
+      const remove = t("en", "checkups.done.removeFor", { date: "1 March 2020", name: "Eye test" });
+      const [first] = root().findAll(
+        ({ type, props }) => String(type) === "Pressable" && props.accessibilityLabel === remove,
+      );
+      await act(async () => first?.props.onPress());
+      await press(t("en", "checkups.done.remove"));
+      await drawn();
+      expect(moved.scrolledTo.at(-1), `${at}`).toBe(688);
+    }
+  });
+
+  it("has a form that says which checkup it is for, also when something is wrong", async () => {
+    await show(<CheckupsScreen />, DETAILS);
+    await seen(700);
+    await press(EYES);
+    await press("I had this done: Eye test");
+    expect(words()).toMatch(/Eye test\nI had this done\nWhen did you have it\?/);
+    const heading = root().find(
+      ({ type, props }) =>
+        String(type) === "Text" && props.accessibilityLabel === "I had this done: Eye test",
+    );
+    expect(heading.props.accessibilityRole).toBe("header");
+    moved.placeOf = placeOf;
+    await press("Save");
+    await drawn();
+    expect(words()).toContain("Fill in at least the year.");
+    expect(moved.scrolledTo.at(-1)).toBe(688);
+  });
+
   it("says if nobody knows whether it was saved, and keeps what was typed", async () => {
     api.addCheckupDate.mockImplementation(offline);
     await show(<CheckupsScreen />, DETAILS);
@@ -659,6 +732,38 @@ it("the arrow of the header leads from a new one back to the list, and keeps wha
   // From the list, the same arrow leads to the page before it.
   await goBack();
   expect(words()).not.toContain("Tests and visits that can find a problem early.");
+});
+
+it("the last line of an open group has no line of its own on the frame", async () => {
+  const other = (id: string) => checkup({ id, name: `Test ${id}`, status: "not_applicable" });
+  api.getCheckups.mockResolvedValue(all([other("a"), other("b")]));
+  await show(<CheckupsScreen />, DETAILS);
+  await press("Not suggested for you (2)");
+  const [first, second] = root()
+    .findByType(Lines)
+    .findAll(({ type, props }) => String(type) === "View" && "style" in props)
+    .filter(({ parent }) => parent?.type === Lines || parent?.parent?.type === Lines)
+    .map(({ props }) => StyleSheet.flatten(props.style) ?? {});
+  expect(first).toEqual({});
+  expect(second).toMatchObject({ borderTopWidth: 1 });
+  expect(second).not.toHaveProperty("borderBottomWidth");
+});
+
+it("a change that nobody knows of is not shown as a mistake, but a clear no is", async () => {
+  await show(<CheckupsScreen />, DETAILS);
+  await press(EYES);
+  await press("Dates and changes: Eye test, Show");
+  for (const [fails, isUnsure] of [
+    [offline, true],
+    [() => refuse(400, {}), false],
+  ] as const) {
+    api.changeCheckup.mockImplementation(fails);
+    await press("Hide this checkup: Eye test");
+    const said = root()
+      .findAllByType(Problem)
+      .filter(({ props }) => props.text);
+    expect(said.map(({ props }) => props.isUnsure)).toEqual([isUnsure]);
+  }
 });
 
 it("sexual health is not there until they turn it on", async () => {
@@ -869,6 +974,8 @@ describe("the health questions", () => {
       remove: remove?.props.accessibilityLabel as string,
     };
     await press(labels.remove);
+    // A short question, and below it what happens.
+    expect(words()).toContain("Remove this entry?\nIt's deleted for good. You can't undo this.\n");
     expect(api.deleteFamilyHistory).not.toHaveBeenCalled();
     api.deleteFamilyHistory.mockImplementation(offline);
     await press("Remove");
@@ -888,6 +995,16 @@ describe("the health questions", () => {
     expect(words()).not.toContain("Mother");
   });
 
+  it("begin where the rows of other lists begin, also with very large text", async () => {
+    await show(<HealthScreen />, DETAILS);
+    const side = () =>
+      StyleSheet.flatten(button(`Show: ${CANCER}`).props.style({ pressed: false }))
+        .paddingHorizontal;
+    expect(side()).toBe(16);
+    await setPhone({ width: 360, fontScale: 1.6 });
+    expect(side()).toBe(12);
+  });
+
   it("have room for the largest text", async () => {
     api.getHealthProfile.mockResolvedValue(profile({ familyHistory: [mother] }));
     await show(<HealthScreen />, DETAILS);
@@ -900,12 +1017,40 @@ describe("the health questions", () => {
   });
 });
 
+describe("an answer about health", () => {
+  it("is saved in sight of its question", async () => {
+    const profile = { profileId: "p", answers: {}, familyHistory: [], endedAnswers: [] };
+    api.getHealthProfile.mockResolvedValue(profile);
+    for (const list of [api.listAllergies, api.listMedications, api.listConditions]) {
+      list.mockResolvedValue([]);
+    }
+    await show(<HealthScreen />, DETAILS);
+    await seen(700);
+    await press("Answer: Do you smoke, or did you?");
+    await press("Do you smoke, or did you?: Never");
+    await drawn();
+    api.changeHealthProfile.mockResolvedValue(profile);
+    moved.placeOf = placeOf;
+    moved.scrolledTo = [];
+    await press("Save");
+    await drawn();
+    expect(words()).toContain("Saved.");
+    expect(moved.scrolledTo.at(-1)).toBe(688);
+  });
+});
+
 describe("the words", () => {
   const dates = datesIn("GB");
   it("say how often, and that a long time ago is no judgement", () => {
     expect(everyInWords(null, false)).toBeNull();
     expect(everyInWords({ from: 12, to: 12 }, false)).toMatch(/year/);
     expect(everyInWords({ from: 36, to: 60 }, false)).toMatch(/3.*5/);
+  });
+  it("break an address after a sign, and never inside of a word", () => {
+    const address = "aao.org/adult-eye-evaluation";
+    expect(addressToRead(address).split("\u200b")).toEqual([
+      ...["aao.org/", "adult-", "eye-", "evaluation"],
+    ]);
   });
   it("say when it was last and when it is next", () => {
     const on = { value: "2019", precision: "year" as const };
