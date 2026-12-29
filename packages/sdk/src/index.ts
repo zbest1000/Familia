@@ -15,6 +15,7 @@ import type {
   CheckIn,
   CheckupChanges,
   Checkups,
+  ComingDoses,
   Condition,
   CountryCode,
   CycleAnswers,
@@ -50,6 +51,9 @@ import type {
   ImportedMeasurement,
   InsurancePlan,
   LabResult,
+  LateDose,
+  LateMark,
+  LateUndo,
   ListedPlan,
   Measurement,
   Medication,
@@ -994,6 +998,11 @@ export class FamiliaClient {
      * one changes nothing.
      */
     draftTry?: number;
+    /**
+     * When they answered, for one that is sent later. Only with a `draftId`, at most 8 days ago.
+     * If that check-in was deleted since, it does not come back: 409 `was_removed`.
+     */
+    answeredAt?: string;
   }): Promise<CheckIn> {
     return this.http.post("health/check-ins", { json: input }).json();
   }
@@ -1648,6 +1657,30 @@ export class FamiliaClient {
     await this.http.delete(`medication-day/marks/${id}`);
   }
 
+  /**
+   * The doses with a time, from yesterday on: `days` counts today and those after it. For what a
+   * widget, a watch or Siri shows. It is not in the activity log.
+   */
+  async getComingDoses(timeZone: string, days = 3): Promise<ComingDoses> {
+    return this.http.get("medication-day/coming", { searchParams: { timeZone, days } }).json();
+  }
+
+  /**
+   * Marks all open doses of one time, together. For what was pressed somewhere else and can arrive
+   * late: it never changes a mark that is there, and the same `id` again changes nothing.
+   */
+  async markLateDoses(mark: LateMark): Promise<{ doses: LateDose[] }> {
+    return this.http.post("medication-day/actions", { json: mark }).json();
+  }
+
+  /**
+   * Takes back what `markLateDoses` saved with this `id`, but nothing that was changed since. It
+   * may come first: then that mark saves nothing any more.
+   */
+  async undoLateDoses(id: string): Promise<LateUndo> {
+    return this.http.post("medication-day/actions/undo", { json: { id } }).json();
+  }
+
   /** For the doses to come. Null: it has no dose times any more. */
   async setDoseTimes(input: {
     medicationId: string;
@@ -1735,8 +1768,14 @@ export class FamiliaClient {
     return this.http.patch("emergency/card", { json: input }).json();
   }
 
-  /** The card as it is shown, or null. For a device that keeps a copy. */
-  async shownEmergencyCard(): Promise<{ card: EmergencyView | null }> {
+  /**
+   * The card as it is shown, or null. For a device that keeps a copy. With `hasSensitiveAllergy`,
+   * name no allergy where others can look, such as on a widget.
+   */
+  async shownEmergencyCard(): Promise<{
+    card: EmergencyView | null;
+    hasSensitiveAllergy: boolean;
+  }> {
     return this.http.get("emergency/shown").json();
   }
 

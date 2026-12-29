@@ -201,6 +201,8 @@ function fill(me: Person, ben: Person, cem: Person) {
           ...{ refill: { kind: "date", on: "2030-01-01" }, timeZone: SECRET },
         },
       }),
+    LateAction: () =>
+      owner.lateAction.create({ data: { userId, id: randomUUID(), receivedAt: new Date() } }),
     DoseMark: async () => {
       const at = "2026-03-01T08:00";
       const mark = { at, dueAt: at, state: "taken", markedAt: new Date() };

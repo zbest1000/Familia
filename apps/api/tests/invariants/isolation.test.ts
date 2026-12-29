@@ -149,6 +149,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, medicationId: await F.Medication(u), state: "taken" };
     return (await owner.doseMark.create({ data: { ...data, at, dueAt: at, markedAt } })).id;
   },
+  LateAction: async (u) => {
+    const data = { userId: u.userId, id: randomUUID(), receivedAt: new Date() };
+    return (await owner.lateAction.create({ data })).id;
+  },
   Checkup: async (u) => {
     const next = { nextOn: new Date("2030-01-01"), nextSetOn: new Date("2026-01-01") };
     const data = { userId: u.userId, name: secretOf(u), ...next };
@@ -529,6 +533,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   AuthChallenge: "email",
   CheckIn: "userId",
   DoseMark: "userId",
+  LateAction: "userId",
   MedicationRefill: "userId",
   MedicationSchedule: "userId",
   Checkup: "userId",
@@ -859,6 +864,13 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   DoseMark: { takesAll: BY_GRANT, givesAway: BY_GRANT, updates: BY_GRANT },
   MedicationRefill: { takesAll: BY_GRANT, givesAway: BY_GRANT, updates: BY_GRANT },
   MedicationSchedule: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
+  // That it was undone is all that can change.
+  LateAction: {
     updatesAll: BY_GRANT,
     takesAll: BY_GRANT,
     givesAway: BY_GRANT,
@@ -1416,6 +1428,29 @@ const QUERY_AND_BODY_ROUTES: Record<
   "PATCH /health/measurements/:id": NO_ID, // likewise
   "GET /medication-day": NO_ID,
   "GET /medication-day/history": NO_ID,
+  "GET /medication-day/coming": NO_ID,
+  "POST /medication-day/actions": async (a, b) => {
+    const medicationId = await F.Medication(b);
+    const at = "2026-03-01T08:00";
+    // The ID of B's action too: it is A's own from here on, and says nothing about B's.
+    const action = { id: await F.LateAction(b), at, medicationIds: [medicationId], state: "taken" };
+    const res = await as(a, "post", "/medication-day/actions").send(action).expect(200);
+    expect(res.body).toEqual({ doses: [{ medicationId, went: "gone", state: null }] });
+    expect(await owner.doseMark.count({ where: { medicationId } })).toBe(0);
+    return res;
+  },
+  "POST /medication-day/actions/undo": async (a, b) => {
+    const id = await F.LateAction(b);
+    const markId = await F.DoseMark(b);
+    await owner.doseMark.update({ where: { id: markId }, data: { actionId: id } });
+    const res = await as(a, "post", "/medication-day/actions/undo").send({ id }).expect(200);
+    // As for an ID that never existed.
+    expect(res.body).toEqual({ removed: false, changed: false });
+    expect(await owner.doseMark.count({ where: { id: markId } })).toBe(1);
+    const where = { userId_id: { userId: b.userId, id } };
+    expect((await owner.lateAction.findUniqueOrThrow({ where })).undoneAt).toBeNull();
+    return res;
+  },
   "POST /medication-day/marks": async (a, b) => {
     const medicationId = await F.Medication(b);
     const mark = { medicationId, draftId: randomUUID() };

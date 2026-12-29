@@ -11,6 +11,30 @@ const timeZone = BrowserZone;
 export const DayQuery = z.object({ timeZone });
 export const HistoryQuery = z.object({ timeZone, until: DoseDay.optional() });
 
+export const ComingQuery = z.object({
+  timeZone,
+  /** Today and the days after it. Yesterday comes on top. */
+  days: z.coerce.number().int().min(1).max(7).default(3),
+});
+export type ComingQuery = z.infer<typeof ComingQuery>;
+
+const MOST_AT_ONE_TIME = 100;
+/** All doses of one time. `id` is that of the action. */
+export const LateMarkDto = z.strictObject({
+  id: Uuid,
+  at: DoseTime,
+  medicationIds: z
+    .array(Uuid)
+    .min(1)
+    .max(MOST_AT_ONE_TIME)
+    .transform((ids) => [...new Set(ids)]),
+  state: DoseState,
+  timeZone,
+});
+export type LateMarkDto = z.infer<typeof LateMarkDto>;
+/** The ID of the mark, and not one of its own. */
+export const LateUndoDto = z.strictObject({ id: Uuid });
+
 export const MarkDto = z.union([
   z.strictObject({ medicationId: Uuid, dueAt: DoseTime, state: DoseState, timeZone }),
   /** One that was taken as needed, now. The same `draftId` again adds no other. */

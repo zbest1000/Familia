@@ -332,6 +332,60 @@ export type MedicationDay = {
   medications: DayMedication[];
 };
 
+/**
+ * Until then, a dose of yesterday that nobody marked is still open where doses are marked late, on
+ * a watch or with Siri: at ten past midnight, someone means the one of 11:00 PM.
+ */
+export const YESTERDAY_OPEN_UNTIL = "04:00";
+
+/** The first day whose doses are still open there. `now` is what the clock shows. */
+export const firstOpenDoseDay = (now: string): string =>
+  now.slice(DAY_LENGTH + 1) < YESTERDAY_OPEN_UNTIL
+    ? shiftDoseDay(dayOfDose(now), -1)
+    : dayOfDose(now);
+
+/** The doses with a time from yesterday on, for a device that keeps them. Without names. */
+export type ComingDoses = {
+  now: string;
+  /** Whether anything that they take now has dose times. */
+  hasTimes: boolean;
+  /** In order. One of yesterday that nobody marked is `open` until 4:00 AM. */
+  doses: Pick<DayDose, "medicationId" | "at" | "state">[];
+};
+
+/** All doses of one time, marked on a watch or with Siri, which can arrive much later. */
+export type LateMark = {
+  /** A random UUID, made at the press. The API remembers it, so a second copy changes nothing. */
+  id: string;
+  at: string;
+  medicationIds: string[];
+  state: DoseState;
+  /** Where the device was at the press. */
+  timeZone: string;
+};
+
+/** What became of one of them. */
+export type LateDose = {
+  medicationId: string;
+  /**
+   * - `created`: this action saved it.
+   * - `same` and `other`: someone else had marked it, or changed it since. That stays.
+   * - `gone`: there is no such dose, or not yet.
+   * - `removed`: this action was undone, or its mark was removed since.
+   */
+  went: "created" | "same" | "other" | "gone" | "removed";
+  /** What the mark says now. Null if there is none. */
+  state: DoseState | null;
+};
+
+/** What became of an undo. Both are false if it came before its mark, which then saves nothing. */
+export type LateUndo = {
+  /** Marks of that action were taken away, now or by an earlier copy of this undo. */
+  removed: boolean;
+  /** Nothing was left to undo: someone had changed or removed all that it marked. */
+  changed: boolean;
+};
+
 export type DoseHistory = {
   now: string;
   /** The newest first, today included. Without days on which there was nothing. */

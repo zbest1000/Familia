@@ -12,6 +12,7 @@ import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/d
 const ACCESS: Record<string, { app: string; system: string; worker: string }> = {
   // Also UPDATE of some columns, see medication-day.test.ts.
   DoseMark: { app: "SID", system: "", worker: "" },
+  LateAction: { app: "SID", system: "", worker: "" },
   MedicationRefill: { app: "SID", system: "", worker: "" },
   MedicationSchedule: { app: "SID", system: "", worker: "" },
   Alert: { app: "SIUD", system: "", worker: "" },
