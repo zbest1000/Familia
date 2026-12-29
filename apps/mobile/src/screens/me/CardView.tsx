@@ -7,8 +7,8 @@ import { StyleSheet, View } from "react-native";
 
 import { callNumber } from "../../lib/me/call";
 import { datesIn } from "../../lib/me/dates";
-import { inOneLine } from "../../lib/one-line";
-import { Button, Card, colors, Heading, ICONS, Tag, Text } from "../../ui";
+import { inOneLine, keepNumber } from "../../lib/one-line";
+import { Button, Card, colors, Heading, ICONS, Tag, Text, useLargeText } from "../../ui";
 
 /** Nothing for "active", which is what everyone expects. */
 const statusOf = (status: string): string | null => {
@@ -39,9 +39,17 @@ export function CardFrame({ children }: { children: ReactNode }) {
  * The emergency card, as everyone sees it: the preview, the card itself, the copy on this phone,
  * and beside its code. As on the website, the most urgent comes first.
  */
-export function CardView({ card }: { card: EmergencyView }) {
+export function CardView({
+  card,
+  isPreview = false,
+}: {
+  card: EmergencyView;
+  /** They only check it: without the buttons, so that nobody is called by mistake. */
+  isPreview?: boolean;
+}) {
   const { name, birthDate, bloodType, allergies, medications, conditions, contacts } = card;
   const dates = datesIn(card.country);
+  const isLarge = useLargeText();
   return (
     <CardFrame>
       <View style={styles.near}>
@@ -92,16 +100,23 @@ export function CardView({ card }: { card: EmergencyView }) {
           const who = shownName(one.name);
           return (
             <View key={at} style={styles.contact}>
-              <Line name={who} details={[one.relation, one.phone]} />
-              <Button
-                look="second"
-                role="link"
-                icon={ICONS.phone}
-                label={t("en", "emergency.card.call", { name: who })}
-                accessibilityLabel={t("en", "phone.help.call", { name: who, phone: one.phone })}
-                onPress={() => void callNumber(toDial(one.phone))}
-                style={styles.wide}
+              {/* Someone may read the number aloud, so it is never on two lines if it has room in one. */}
+              <Line
+                name={who}
+                details={isLarge ? [one.relation] : [one.relation, keepNumber(one.phone)]}
+                below={isLarge ? one.phone : null}
               />
+              {isPreview ? null : (
+                <Button
+                  look="second"
+                  role="link"
+                  icon={ICONS.phone}
+                  label={t("en", "emergency.card.call", { name: who })}
+                  accessibilityLabel={t("en", "phone.help.call", { name: who, phone: one.phone })}
+                  onPress={() => void callNumber(toDial(one.phone))}
+                  style={styles.wide}
+                />
+              )}
             </View>
           );
         })}
@@ -142,10 +157,13 @@ function Line({
   name,
   severe = null,
   details,
+  below = null,
 }: {
   name: string;
   severe?: string | null;
   details: (string | null)[];
+  /** On a line of its own. */
+  below?: string | null;
 }) {
   const more = inOneLine(details);
   return (
@@ -157,6 +175,7 @@ function Line({
         {severe ? <Tag look="severe" text={severe} /> : null}
       </View>
       {more ? <Text emphasis="secondary">{more}</Text> : null}
+      {below ? <Text emphasis="secondary">{below}</Text> : null}
     </View>
   );
 }

@@ -1,7 +1,7 @@
 // Insurance.
 
 import { t } from "@familia/copy";
-import { Image } from "react-native";
+import { Image, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,7 @@ import {
   InsuranceEditScreen,
   InsuranceScreen,
 } from "../src/screens/me/InsuranceScreens";
+import { colors } from "../src/ui";
 import { Around } from "../src/ui/page";
 
 import {
@@ -72,6 +73,15 @@ describe("insurance", () => {
     await press("Show the member ID: Made Up Mutual, Medical");
     await comeBack();
     expect(words()).not.toContain("XYZ123456789");
+  });
+
+  it("can be changed with the button that a record has", async () => {
+    on("getInsurancePlan").mockResolvedValue(PLAN);
+    await show(<InsuranceCardScreen {...at("i")} />, DETAILS);
+    const { style } = button("Change").props;
+    expect(StyleSheet.flatten(style({ pressed: false }))).toMatchObject({
+      ...{ alignSelf: "flex-start", backgroundColor: colors.act },
+    });
   });
 
   it("stays covered if they leave the app while the number loads", async () => {

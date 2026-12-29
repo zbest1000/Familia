@@ -12,9 +12,25 @@ export const phoneHelp = {
   "phone.help.stillLoading": "Still loading your card.",
   "phone.help.check": "Check your card",
   "phone.help.check.about": "A stranger sees exactly this. Nothing is saved yet.",
+  /** The preview has no buttons to call. */
+  "phone.help.check.people": "The page has a button to call each person too.",
   "phone.help.onPhone": "On this phone",
   "phone.help.records": "From your records",
   "phone.help.onCard": "{count} of {all} on the card",
+  /** Before a record in that list that came after the card was saved. */
+  "phone.help.new": "New",
+  /** `what`: one or more of those below. Never the name of a record: others may see the page. */
+  "phone.help.added.one": "You added {what} after you saved your card. It is not on the card.",
+  "phone.help.added.many": "You added {what} after you saved your card. They are not on the card.",
+  "phone.help.added.and": "{some} and {more}",
+  "phone.help.added.allergy": "one allergy",
+  "phone.help.added.allergies": "{count} allergies",
+  "phone.help.added.medication": "one medication",
+  "phone.help.added.medications": "{count} medications",
+  "phone.help.added.condition": "one condition",
+  "phone.help.added.conditions": "{count} conditions",
+  "phone.help.contactPhone.none": "Write their phone number.",
+  "phone.help.contactPhone.wrong": "Write the whole phone number, such as +1 555 010 0133.",
   "phone.help.seen": "What they see",
   /** In the preview, in place of the button to call: they only check a form there. */
   "phone.help.check.number":
@@ -48,5 +64,4 @@ export const phoneHelp = {
   "phone.help.member.removed": "The person or place is removed.",
   "phone.help.call": "Call {name}, {phone}",
   "phone.help.filled": "{count} filled in",
-  "phone.help.added": "Added on {date}.",
 } as const;

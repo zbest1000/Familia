@@ -1,5 +1,6 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
+import { FONTS } from "@familia/ui-mobile";
 import {
   createContext,
   useContext,
@@ -9,13 +10,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AccessibilityInfo, BackHandler, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, BackHandler, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getUserId } from "../../lib/api";
 import { readCardCopy, type CardCopy } from "../../lib/me/card-copy";
 import { datesIn } from "../../lib/me/dates";
-import { colors, ICONS, RoundButton, Screen, Text } from "../../ui";
+import { colors, HEADER, ICONS, RoundButton, Screen, Text } from "../../ui";
 import { Around } from "../../ui/page";
 
 import { CallNumber } from "./CallNumber";
@@ -59,7 +60,12 @@ export function KeptCardScreen({ copy, onClose }: { copy: CardCopy; onClose: () 
   const around = useMemo(() => ({ title, onUnderHeader: setInHeader }), [title]);
   return (
     <View style={styles.page}>
-      <View style={[styles.header, { paddingTop: top, paddingLeft: left + space.s1 }]}>
+      <View
+        style={[
+          styles.header,
+          { height: top + HEADER_HIGH, paddingTop: top, paddingLeft: left + space.s1 },
+        ]}
+      >
         <RoundButton
           hasEdge={false}
           icon={ICONS.back}
@@ -69,8 +75,9 @@ export function KeptCardScreen({ copy, onClose }: { copy: CardCopy; onClose: () 
         {inHeader ? (
           // The page says it as its title. Here it is only for the eyes.
           <Text
-            strong
             numberOfLines={1}
+            // As the navigator does: an iPhone keeps it at one size.
+            maxFontSizeMultiplier={Platform.OS === "ios" ? 1 : HEADER.largest}
             accessibilityElementsHidden
             importantForAccessibility="no"
             style={styles.inHeader}
@@ -176,11 +183,16 @@ export function KeptCardOver({ children }: { children: ReactNode }) {
   return <OpenCard value={over}>{children}</OpenCard>;
 }
 
+/**
+ * How high the header of the navigator is, below the clock. On Android that is 56 and not
+ * `HEADER.height.android`: in our pictures its line is 80 below the top edge, and the clock takes 24.
+ */
+const HEADER_HIGH = Platform.OS === "ios" ? HEADER.height.ios : 56;
+
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },
-  // As high as the one of the navigator.
-  header: { flexDirection: "row", alignItems: "center", gap: space.s2, minHeight: 56 },
-  inHeader: { flexShrink: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: space.s2 },
+  inHeader: { flexShrink: 1, fontFamily: FONTS.medium, fontSize: HEADER.fontSize },
   parts: { gap: space.s7 },
   copy: { gap: space.s3 },
   near: { gap: space.s1 },
