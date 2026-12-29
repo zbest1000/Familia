@@ -5,12 +5,14 @@ import {
   dayOfDose,
   EVERY_WEEKDAY,
   isSensitive,
+  type DayDose,
   type DayMedication,
   type DayRefill,
   type DoseMedication,
   type DoseSchedule,
 } from "@familia/domain";
 
+import { countMarked, dueDoses } from "../../lib/home-day";
 import { clockInWords, dayInWords, dayOfMomentInWords } from "../daily/words";
 
 /** Where the phone is, such as "America/New_York". */
@@ -41,6 +43,13 @@ export function scheduleInWords(locale: string, schedule: DoseSchedule | null): 
   return hours === 1
     ? t("en", "doses.everyHour", { first })
     : t("en", "doses.everyHours", { hours, first });
+}
+
+/** Such as "1 of 4 marked", for those that have a time. Never a score: skipped counts as marked. */
+export function markedInWords(doses: DayDose[]): string | undefined {
+  const due = dueDoses(doses);
+  if (due.length === 0) return undefined;
+  return t("en", "phone.day.marked", { count: countMarked(due), all: due.length });
 }
 
 export function refillInWords(locale: string, refill: DayRefill): string {

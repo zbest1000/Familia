@@ -1,16 +1,22 @@
 import { t } from "@familia/copy";
 import { isSensitive } from "@familia/domain";
 import { isNotFound } from "@familia/sdk";
-import { space } from "@familia/tokens";
-import { StyleSheet, View } from "react-native";
+import { motion, space } from "@familia/tokens";
+import { useEffect, useRef } from "react";
+import { Animated, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
-import { Button, Rows, Text } from "../../ui";
+import { Button, Buttons, Heading, Icon, ICONS, Rows, Tag, Text } from "../../ui";
+import { tagColors } from "../../ui/looks";
+import { readFrom } from "../../ui/page";
+import { useMove } from "../../ui/phone";
 import { clockInWords } from "../daily/words";
 
+import { Lines } from "./Lines";
+import { NowLine } from "./NowLine";
 import { Said } from "./Said";
 import { useSend } from "./use-send";
 import { shownIn, zoneHere } from "./words";
@@ -25,49 +31,84 @@ const STATES = {
 
 type Listed = DoseMedication & Partial<DayMedication>;
 
-/** The doses of one day. */
-export function DoseList({
-  doses,
-  medications,
-  reload,
-}: {
+type Props = {
   doses: DayDose[];
   medications: Listed[];
   reload: () => Promise<void>;
-}) {
-  const byId = new Map(medications.map((one) => [one.id, one]));
+};
+
+/** The doses of one day by their time. With a `clock`, such as "14:05", the sun stands at now. */
+export function DoseList({
+  doses,
+  clock,
+  isInFold = false,
+  ...shared
+}: Props & { clock?: string; isInFold?: boolean }) {
+  const byTime = new Map<string, DayDose[]>();
+  for (const dose of doses) {
+    const time = dose.at.slice(-5);
+    byTime.set(time, [...(byTime.get(time) ?? []), dose]);
+  }
+  const times = [...byTime].sort(([a], [b]) => a.localeCompare(b));
+  // The first one that is still to come.
+  const next = clock === undefined ? -1 : times.findIndex(([time]) => time > clock);
+  const now = clock === undefined ? null : <NowLine clock={clock} />;
   return (
-    <Rows>
-      {doses.map((dose) => {
-        const medication = byId.get(dose.medicationId);
-        // Several can be taken as needed in one minute.
-        const key = `${dose.medicationId} ${dose.at} ${dose.asNeeded ? dose.markId : ""}`;
-        return medication ? (
-          <Dose key={key} {...{ dose, medication, reload }} name={`dose:${key}`} />
-        ) : null;
-      })}
-    </Rows>
+    <View style={styles.times}>
+      {times.map(([time, some], at) => (
+        <View key={time} style={styles.times}>
+          {at === next ? now : null}
+          <AtOneTime doses={some} isInFold={isInFold} {...shared} />
+        </View>
+      ))}
+      {next < 0 ? now : null}
+    </View>
   );
 }
 
-/** One dose, with a tap to mark it, and one to undo that. */
+function AtOneTime({ doses, medications, reload, isInFold }: Props & { isInFold: boolean }) {
+  const locale = useLocale();
+  const [first] = doses;
+  const byId = new Map(medications.map((one) => [one.id, one]));
+  const rows = doses.map((dose) => {
+    const medication = byId.get(dose.medicationId);
+    // Several can be taken as needed in one minute.
+    const key = `${dose.medicationId} ${dose.at} ${dose.asNeeded ? dose.markId : ""}`;
+    return medication ? (
+      <Dose key={key} {...{ dose, medication, reload, isInFold }} name={`dose:${key}`} />
+    ) : null;
+  });
+  if (!first) return null;
+  return (
+    <View style={isInFold ? undefined : styles.time}>
+      <Heading level={3}>{clockInWords(locale, first.at)}</Heading>
+      {isInFold ? <Lines>{rows}</Lines> : <Rows>{rows}</Rows>}
+    </View>
+  );
+}
+
+/** One dose, with a tap to mark it. After that it is one line, with a tap to undo it. */
 function Dose({
   dose,
   medication,
   name,
   reload,
+  isInFold,
 }: {
   dose: DayDose;
   medication: Listed;
   name: string;
   reload: () => Promise<void>;
+  isInFold: boolean;
 }) {
   const locale = useLocale();
   const { busy, said, send } = useSend(name, reload);
   const { medicationId, at, asNeeded, state, markId } = dose;
   const shown = shownIn(medication, locale);
-  const time = clockInWords(locale, at);
-  const label = { name: shown.label, time };
+  const label = { name: shown.label, time: clockInWords(locale, at) };
+  const words = useRef<View>(null);
+  const began = useRef(state);
+  useReadAfterTap(words, markId, busy);
 
   const mark = (to: DoseState) =>
     void send(() => api.markDose({ medicationId, dueAt: at, state: to, timeZone: zoneHere() }), {
@@ -84,54 +125,80 @@ function Dose({
     );
 
   return (
-    <View style={styles.dose}>
-      <View accessible>
-        <Text style={styles.time}>{time}</Text>
-        <Text>{shown.name}</Text>
-        {shown.about ? (
-          <Text variant="bodySmall" emphasis="secondary">
-            {shown.about}
-          </Text>
-        ) : null}
-        {state === "open" ? null : (
-          <Text
-            emphasis={markId ? "primary" : "secondary"}
-            {...(markId ? { style: styles.marked } : {})}
-          >
-            {/* eslint-disable-next-line security/detect-object-injection -- one of three names */}
-            {t("en", asNeeded ? "doses.takenAsNeeded" : STATES[state])}
-          </Text>
-        )}
-      </View>
-      <View style={styles.buttons}>
+    <View style={[styles.dose, !isInFold && styles.inRows]}>
+      <View style={styles.line}>
+        <View ref={words} accessible style={styles.words}>
+          <View style={styles.what}>
+            <Text strong>{shown.name}</Text>
+            {shown.about ? (
+              <Text variant="bodySmall" emphasis="secondary">
+                {shown.about}
+              </Text>
+            ) : null}
+          </View>
+          {state === "open" ? null : (
+            <Mark
+              // eslint-disable-next-line security/detect-object-injection -- one of three names
+              text={t("en", asNeeded ? "doses.takenAsNeeded" : STATES[state])}
+              isTaken={state === "taken"}
+              isNew={state !== began.current}
+            />
+          )}
+        </View>
         {markId ? (
           <Button
-            look="second"
+            look="quiet"
             label={t("en", "action.undo")}
             accessibilityLabel={t("en", "doses.undo.label", label)}
             busy={busy}
             onPress={() => undo(markId)}
           />
-        ) : (
-          <>
-            <Button
-              label={t("en", "doses.taken")}
-              accessibilityLabel={t("en", "doses.taken.label", label)}
-              disabled={busy}
-              onPress={() => mark("taken")}
-            />
-            <Button
-              look="second"
-              label={t("en", "doses.skipped")}
-              accessibilityLabel={t("en", "doses.skipped.label", label)}
-              disabled={busy}
-              onPress={() => mark("skipped")}
-            />
-          </>
-        )}
+        ) : null}
       </View>
+      {markId ? null : (
+        <Buttons>
+          <Button
+            label={t("en", "phone.day.took")}
+            accessibilityLabel={t("en", "phone.day.took.label", label)}
+            disabled={busy}
+            onPress={() => mark("taken")}
+          />
+          <Button
+            look="second"
+            label={t("en", "phone.day.skip")}
+            accessibilityLabel={t("en", "phone.day.skip.label", label)}
+            disabled={busy}
+            onPress={() => mark("skipped")}
+          />
+        </Buttons>
+      )}
       <Said said={said} />
     </View>
+  );
+}
+
+/** The button that they pressed is gone once it is saved, so a screen reader goes on from the row. */
+function useReadAfterTap(row: { current: View | null }, markId: string | null, busy: boolean) {
+  const isTheirs = useRef(false);
+  const before = useRef(markId);
+  if (busy) isTheirs.current = true;
+  useEffect(() => {
+    if (before.current !== markId && isTheirs.current) readFrom(row);
+    before.current = markId;
+    if (!busy) isTheirs.current = false;
+  }, [row, markId, busy]);
+}
+
+/** What is saved about a dose. The tick is only for one that was taken. */
+function Mark({ text, isTaken, isNew }: { text: string; isTaken: boolean; isNew: boolean }) {
+  const opacity = useMove(true, motion.default.duration, { arrives: isNew });
+  return (
+    <Animated.View style={[styles.mark, { opacity }]}>
+      {isTaken ? <Icon lines={ICONS.tick} color={tagColors.done.text} size={16} /> : null}
+      <View style={styles.tag}>
+        <Tag text={text} look={isTaken ? "done" : "quiet"} />
+      </View>
+    </Animated.View>
   );
 }
 
@@ -149,8 +216,21 @@ export function WhichOne({ medications }: { medications: DoseMedication[] }) {
 }
 
 const styles = StyleSheet.create({
-  dose: { padding: space.s4, gap: space.s3 },
-  time: { fontWeight: "500", fontSize: 18, lineHeight: 25 },
-  marked: { fontWeight: "600" },
-  buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
+  times: { gap: space.s5 },
+  time: { gap: space.s2 },
+  dose: { gap: space.s3 },
+  inRows: { paddingHorizontal: space.s4, paddingVertical: space.s3 },
+  line: { flexDirection: "row", alignItems: "center", columnGap: space.s4 },
+  // What is saved goes below the name if both don't fit, and Undo stays at the right.
+  words: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: space.s3,
+    rowGap: space.s1,
+  },
+  what: { flexGrow: 1, flexShrink: 1 },
+  mark: { flexDirection: "row", alignItems: "center", gap: space.s1, maxWidth: "100%" },
+  tag: { flexShrink: 1 },
 });

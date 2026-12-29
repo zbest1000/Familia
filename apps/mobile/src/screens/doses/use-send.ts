@@ -16,7 +16,18 @@ const isDoubleTap = (endedAt: number) => Math.abs(Date.now() - endedAt) < DOUBLE
 const SAME_FOR_MS = 5 * 60 * 1000;
 
 /**
- * Sends one tap, such as "Taken", and says what became of it. `reload` runs after every try, so
+ * Loads the page again, as long as it is there. A single dose may be gone from it meanwhile, as in
+ * a fold that they closed, and the page still has to show what is saved.
+ */
+export function useReload(reload: () => Promise<void>): () => Promise<void> {
+  const isHere = useHere();
+  return async () => {
+    if (isHere()) await reload();
+  };
+}
+
+/**
+ * Sends one tap, such as "I took it", and says what became of it. `reload` is that of `useReload`. It runs after every try, so
  * that the screen shows what is saved also if the answer was lost. The same tap can't be sent
  * twice at once, also if they leave the screen and come back meanwhile.
  */
@@ -65,7 +76,7 @@ export function useSend(name: string, reload: () => Promise<void>) {
     } catch (err) {
       tellWhy(err);
     }
-    if (isHere()) await reload();
+    await reload();
     if (latest(name).tried) change(name, { busy: false });
     else forget(name);
     endedAt.current = Date.now();

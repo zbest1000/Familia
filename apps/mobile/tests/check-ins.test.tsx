@@ -2,7 +2,8 @@
 
 import { daysBefore, todayHere } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import { AccessibilityInfo, Alert, BackHandler } from "react-native";
+import { useState } from "react";
+import { AccessibilityInfo, Alert, BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,11 +14,15 @@ import { OneCheckInScreen } from "../src/screens/check-ins/OneCheckInScreen";
 import { PastCheckInsScreen } from "../src/screens/check-ins/PastCheckInsScreen";
 
 import {
+  button,
   close,
+  comeBack,
   field,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
   root,
+  setPhone,
   show,
   type,
   words,
@@ -41,6 +46,14 @@ vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }));
 const CheckIn = ({ fromList }: { fromList?: boolean }) => (
   <CheckInScreen route={{ params: fromList ? { fromList } : {} }} />
 );
+let openAnother = () => {};
+/** The check-in, which can be left and opened once more, with everything that the app remembers. */
+function Again() {
+  const [at, setAt] = useState(0);
+  openAnother = () => setAt(at + 1);
+  return <CheckIn key={at} />;
+}
+const startAnother = () => act(async () => openAnother());
 const one = { route: { params: { id: "one" } } };
 const saved = (some: Partial<SavedCheckIn> = {}) =>
   ({
@@ -61,18 +74,27 @@ const goTo = vi.spyOn(alone, "navigate");
 const goBack = vi.spyOn(alone, "goBack");
 
 beforeEach(() => {
-  api.submitCheckIn.mockResolvedValue({});
-  api.updateCheckIn.mockResolvedValue({});
+  api.submitCheckIn.mockResolvedValue(saved());
+  api.updateCheckIn.mockResolvedValue(saved());
   api.deleteCheckIn.mockResolvedValue(undefined);
   api.listCheckIns.mockResolvedValue([]);
   api.getCheckIn.mockResolvedValue(saved());
 });
 afterEach(async () => {
   await close();
-  vi.resetAllMocks();
+  // Not all mocks: the one of helpers.tsx for coming back to the app has to stay.
+  Object.values(api).forEach((mock) => mock.mockReset());
+  vi.clearAllMocks();
 });
 
 describe("the check-in", () => {
+  /** All that is chosen now. */
+  const chosen = () =>
+    root()
+      .findAll(
+        ({ type, props }) => String(type) === "Pressable" && props.accessibilityState?.checked,
+      )
+      .map(({ props }) => props.accessibilityLabel as string);
   /** Without what tells the API that a repeat is one. */
   const answers = () => {
     const { draftId: _id, draftTry: _try, ...said } = api.submitCheckIn.mock.calls[0]?.[0] ?? {};
@@ -80,8 +102,9 @@ describe("the check-in", () => {
   };
 
   it("saves no answer that the person did not give", async () => {
-    await show(<CheckIn />);
-    expect(words().match(/Not answered/g)).toHaveLength(3);
+    await show(<Again />);
+    expect(chosen()).toEqual([]);
+    expect(words()).not.toContain(" of 10");
     // With none at all there is nothing to save.
     await press("Save check-in");
     expect(api.submitCheckIn).not.toHaveBeenCalled();
@@ -95,7 +118,7 @@ describe("the check-in", () => {
     await press("Save check-in");
     expect(answers()).toEqual({ symptoms: [], freeText: "Slept well" });
     // And the next one starts without them.
-    await press("New check-in");
+    await startAnother();
     expect(root().findByType("TextInput" as never).props.value).toBe("");
   });
 
@@ -111,25 +134,61 @@ describe("the check-in", () => {
     ]);
     expect(labels.filter((label) => label?.startsWith("Energy: "))).toHaveLength(10);
     // Both ends are explained before anything is chosen.
-    expect(words()).toContain("0 means no pain. 10 means the worst pain imaginable.");
+    expect(words()).toContain("10\nNo pain\nWorst pain imaginable");
     const zero = () => root().findByProps({ accessibilityLabel: "Pain: 0 No pain" });
     expect(zero().props.accessibilityState.checked).toBe(false);
     await act(async () => zero().props.onPress());
     expect(zero().props.accessibilityState.checked).toBe(true);
-    expect(words()).toContain("0 No pain");
+    expect(words()).toContain("Pain\n0 of 10\nClear");
     await press("Save check-in");
     expect(answers()).toEqual({ pain: 0, symptoms: [] });
   });
 
-  it("lets an answer go under its question when the text is large", async () => {
-    await show(<CheckIn />);
-    const rows = root().findAll(
-      (node) =>
-        String(node.type) === "View" &&
-        (node.props.style as { justifyContent?: string })?.justifyContent === "space-between",
+  const styleOf = ({ props }: ReturnType<typeof button>): Record<string, number> =>
+    StyleSheet.flatten(
+      typeof props.style === "function" ? props.style({ pressed: false }) : props.style,
     );
-    expect(rows).toHaveLength(3);
-    for (const row of rows) expect(row.props.style.flexWrap).toBe("wrap");
+  /** The lines of numbers of a scale, each as the numbers in it. */
+  const linesOf = (question: string) => {
+    const lines = new Map<unknown, string[]>();
+    for (const cell of root().findAll(
+      ({ type, props }) =>
+        String(type) === "Pressable" && props.accessibilityLabel?.startsWith(`${question}: `),
+    )) {
+      const label = String(cell.props.accessibilityLabel).slice(question.length + 2);
+      lines.set(cell.parent, [...(lines.get(cell.parent) ?? []), label.split(" ")[0] ?? ""]);
+    }
+    return [...lines.values()];
+  };
+
+  it("has two even lines of numbers, wide enough to press on a narrow phone", async () => {
+    await show(<CheckIn />);
+    await setPhone({ width: 360 });
+    expect(linesOf("Pain")).toEqual([
+      ["0", "1", "2", "3", "4", "5"],
+      ["6", "7", "8", "9", "10"],
+    ]);
+    expect(linesOf("Mood")).toEqual([
+      ["1", "2", "3", "4", "5"],
+      ["6", "7", "8", "9", "10"],
+    ]);
+    const cell = button("Pain: 3");
+    const { gap = 0 } = styleOf(cell.parent as never);
+    // They share what the sides of the page and the room between them leave.
+    expect((360 - 2 * 16 - 5 * gap) / 6).toBeGreaterThanOrEqual(44);
+    expect(styleOf(cell)).toMatchObject({ flexGrow: 1, flexBasis: 0, minWidth: 44 });
+    expect(styleOf(cell).minHeight).toBeGreaterThanOrEqual(48);
+  });
+
+  it("lets the numbers and an answer wrap when the text is large", async () => {
+    await show(<CheckIn />);
+    await setPhone({ width: 360, fontScale: 2 });
+    await press("Pain: 3");
+    expect(linesOf("Pain")).toHaveLength(1);
+    expect(styleOf(button("Pain: 3").parent as never).flexWrap).toBe("wrap");
+    expect(styleOf(button("Clear your answer about Pain").parent?.parent as never).flexWrap).toBe(
+      "wrap",
+    );
   });
 
   it("has answers that are easy to press, and says which one is chosen", async () => {
@@ -216,7 +275,7 @@ describe("the check-in", () => {
     const already = (current: SavedCheckIn) =>
       refusal(409, { error: "already_saved", id: "one", current });
     async function saveAgain(current = there()) {
-      await show(<CheckIn />);
+      await show(<Again />);
       await press("Pain: 3");
       api.submitCheckIn.mockRejectedValueOnce(await already(current));
       await press("Save check-in");
@@ -230,6 +289,8 @@ describe("the check-in", () => {
       );
       expect(words()).toContain("Pain 9 of 10\nWith a note\nFrom the website");
       expect(words()).not.toContain("Save check-in");
+      // The question is at the end of the page, so the page goes there.
+      expect(moved.scrolledTo).toHaveLength(1);
       expect(api.updateCheckIn).not.toHaveBeenCalled();
       await press("Save what I entered");
       expect(api.updateCheckIn.mock.calls).toEqual([
@@ -237,7 +298,7 @@ describe("the check-in", () => {
       ]);
       expect(words()).toContain("Your check-in is saved.");
       // The next one is a new one again.
-      await press("New check-in");
+      await startAnother();
       expect(words()).toContain("Save check-in");
     });
 
@@ -259,7 +320,7 @@ describe("the check-in", () => {
       await press("Use what was saved");
       expect(api.updateCheckIn).not.toHaveBeenCalled();
       expect(words()).toContain("Your check-in is saved.");
-      await press("New check-in");
+      await startAnother();
       expect(words()).not.toContain("3 of 10");
       expect(words()).toContain("Save check-in");
     });
@@ -312,9 +373,55 @@ describe("the check-in", () => {
     await choose("Energy: 8");
     await choose("Energy: 8");
     expect(words()).toContain("3 of 10");
-    expect(words().match(/Not answered/g)).toHaveLength(2);
+    expect(chosen()).toEqual(["Pain: 3"]);
     await press("Save check-in");
     expect(answers()).toEqual({ pain: 3, symptoms: [] });
+  });
+});
+
+describe("after a check-in", () => {
+  const first = saved({ pain: 3, mental: 7, symptoms: ["headache"], freeText: "Secret" });
+  async function save(screen = <CheckIn />) {
+    api.submitCheckIn.mockResolvedValue(first);
+    await show(screen);
+    await press("Pain: 3");
+    await press("Save check-in");
+  }
+
+  it("says that it is saved and what they answered, without praise", async () => {
+    await save();
+    expect(words()).toMatch(
+      /^Your check-in is saved\.\nPain 3 of 10 · Mood 7 of 10 · Headache · With a note\nDone\nCorrect it\nPast check-ins\n$/,
+    );
+    expect(moved.scrolledTo).toEqual([0]);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    await press("Correct it");
+    expect(goTo).toHaveBeenLastCalledWith("CorrectCheckIn", { id: "one" });
+    await press("Past check-ins");
+    expect(goTo).toHaveBeenLastCalledWith("PastCheckIns", undefined);
+    await press("Done");
+    expect(goTo).toHaveBeenLastCalledWith("Places", { screen: "Home" }, { pop: true });
+  });
+
+  it("leads back to the list that they came from", async () => {
+    await save(<CheckIn fromList />);
+    expect(words()).not.toContain("Past check-ins");
+    await press("Done");
+    expect(goBack).toHaveBeenCalledOnce();
+  });
+
+  it("shows what is saved once they have corrected it, or that it is gone", async () => {
+    await save();
+    api.getCheckIn.mockResolvedValue({ ...first, pain: 5, updatedAt: "2026-05-14T13:00:00.000Z" });
+    await comeBack();
+    expect(words()).toContain("Pain 5 of 10");
+    api.getCheckIn.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).toContain("Pain 5 of 10");
+    api.getCheckIn.mockRejectedValue(await refusal(404, { error: "not_found" }));
+    await comeBack();
+    expect(words()).toContain("We can't find this check-in.");
+    expect(words()).not.toMatch(/is saved|Correct it/);
   });
 });
 
@@ -344,11 +451,19 @@ describe("past check-ins", () => {
       saved({ id: "three", scoredAt: "2026-05-12T12:00:00.000Z" }),
     ]);
     await show(<PastCheckInsScreen />);
-    expect(words().match(/^1[24] May 2026$/gm)).toEqual(["14 May 2026", "12 May 2026"]);
+    const { format } = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
+    const at = (utc: string) => format(new Date(`2026-05-${utc}:00.000Z`));
+    expect(words().match(/^(May 2026|1[24] May( 2026)?|\d\d:\d\d)$/gm)).toEqual([
+      ...["May 2026", day("14"), at("14T12:00"), day("14"), at("14T09:00")],
+      ...[day("12"), at("12T12:00")],
+    ]);
     expect(words()).toContain("Pain 3 of 10 · Mood 7 of 10\nLow mood · from a watch\nWith a note");
     expect(words()).not.toContain("Secret");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
+
+  /** With the year only if it is another one. */
+  const day = (of: string) => `${of} May${todayHere().startsWith("2026") ? "" : " 2026"}`;
 
   it("show older ones, also if two are of the same moment", async () => {
     const all = Array.from({ length: 60 }, (_, i) =>
@@ -356,7 +471,7 @@ describe("past check-ins", () => {
     );
     api.listCheckIns.mockImplementation(async (limit: number) => all.slice(0, limit));
     await show(<PastCheckInsScreen />);
-    const days = () => words().match(/^\d+ \w+ 2026$/gm)?.length;
+    const days = () => words().match(/^\d+ \w+( 2026)?$/gm)?.length;
     expect(days()).toBe(50);
     await press("Show older check-ins");
     expect(days()).toBe(60);
@@ -385,23 +500,46 @@ describe("the summary", () => {
     ]);
     await show(<PastCheckInsScreen />);
     for (const line of [
-      "You did a check-in on 1 of 14 days.",
-      "Pain recorded on 1 of 14 days, highest 0 of 10.",
-      "Mood recorded on 1 of 14 days, lowest 4 of 10, highest 4 of 10.",
-      "Nausea recorded on 1 of 14 days.",
-      "A note on 1 of 14 days.",
+      "Days with a check-in\n1\nof 14 days",
+      "Pain\nHighest 0 of 10\n1 of 14 days",
+      "Mood\n4 of 10\n1 of 14 days",
+      "Nausea\n1 of 14 days",
+      "Note\n1 of 14 days",
+      "It doesn't say what it means.",
     ])
       expect(words()).toContain(line);
     expect(words()).not.toContain("Slept well");
     await press("Which days?: Last 30 days");
-    expect(words()).toContain("You did a check-in on 1 of 30 days.");
+    expect(words()).toContain("Days with a check-in\n1\nof 30 days");
+  });
+
+  it("says the ends of several answers, and that pain was not recorded", async () => {
+    api.listCheckIns.mockResolvedValue([
+      saved({ scoredAt: now, pain: null, mental: 4 }),
+      saved({ id: "two", scoredAt: now, pain: null, mental: 8 }),
+    ]);
+    await show(<PastCheckInsScreen />);
+    expect(words()).toContain("Pain\nNot recorded\nMood\n4 to 8 of 10\n1 of 14 days");
+  });
+
+  it("says so when there was none in that time, or it can't be loaded", async () => {
+    api.listCheckIns.mockImplementation(async (_: number, { from }: { from?: string }) => {
+      if (from) return [];
+      return [saved()];
+    });
+    await show(<PastCheckInsScreen />);
+    expect(words()).toContain("You saved no check-ins in this time.");
+    api.listCheckIns.mockRejectedValue(new Error("offline"));
+    await press("Which days?: Last 7 days");
+    expect(words()).toContain("We couldn't load your check-ins.");
+    expect(words()).not.toContain("You saved no check-ins in this time.");
   });
 
   it("takes dates of their own, once they can be right", async () => {
     api.listCheckIns.mockResolvedValue([saved({ scoredAt: now })]);
     await show(<PastCheckInsScreen />);
-    await press("Which days?: Choose dates");
-    expect(words()).not.toContain("You did a check-in on");
+    expect(words()).not.toContain("First day");
+    await press("Choose the dates");
     await press("Show summary");
     expect(words()).toContain("Choose a day.");
     const write = async (label: string, day: string) => {
@@ -415,8 +553,13 @@ describe("the summary", () => {
     await press("Show summary");
     expect(words()).toContain("The last day is before the first day.");
     await write("Last day", todayHere());
+    // Until then it says which days it is about.
+    expect(words()).toContain("Days with a check-in\n1\nof 14 days");
     await press("Show summary");
-    expect(words()).toContain("You did a check-in on 1 of 1 day.");
+    expect(words()).toContain("Days with a check-in\n1\nof 1 day\n");
+    expect(words()).not.toContain("First day");
+    // None of the others is chosen while these are.
+    expect(button("Which days?: Last 14 days").props.accessibilityState.checked).toBe(false);
   });
 });
 
@@ -428,6 +571,14 @@ describe("one check-in", () => {
       /Pain\n0 of 10 \(No pain\)\nMood\nNot answered\nEnergy\n10 of 10 \(Very/,
     );
     expect(words()).toContain("Note\nSlept well");
+    // The day is the title, and the only one.
+    const headers = root().findAll(
+      ({ type, props }) => String(type) === "Text" && props.accessibilityRole === "header",
+    );
+    expect(headers.map(({ props }) => props.children)).toEqual([
+      expect.stringMatching(/^14 May/),
+      "Note",
+    ]);
     // Nobody is asked it any more.
     expect(words()).not.toContain("Physical");
   });

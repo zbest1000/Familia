@@ -1,15 +1,12 @@
 import { t } from "@familia/copy";
-import { space } from "@familia/tokens";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
-import { useLocale } from "../../lib/signed-in";
-import { Button, Empty, Heading, Loading, LoadFailed, Screen, useBack, useLoad } from "../../ui";
-import { dayInWords } from "../daily/words";
+import { Button, Empty, Fold, Screen, useBack, useDayInWords, useLoad, WhenLoaded } from "../../ui";
 
 import { DoseList, WhichOne } from "./DoseList";
-import { zoneHere } from "./words";
+import { useReload } from "./use-send";
+import { markedInWords, zoneHere } from "./words";
 
 /** What was marked on each day. Never a score, and never that a dose was missed. */
 export function PastDosesScreen() {
@@ -42,32 +39,39 @@ function Days({
   onOlder: (until: string) => void;
   onNewest: () => void;
 }) {
-  const locale = useLocale();
-  const { data, failed, reload } = useLoad(
-    () => api.getDoseHistory(zoneHere(), until),
-    t("en", "doses.loadFailed"),
-  );
-  const older = data?.olderUntil;
+  const inWords = useDayInWords();
+  const loaded = useLoad(() => api.getDoseHistory(zoneHere(), until), t("en", "doses.loadFailed"));
+  const reload = useReload(loaded.reload);
+  const older = loaded.data?.olderUntil;
   return (
-    <Screen intro={t("en", "doses.past.intro")}>
-      {failed ? <LoadFailed message={failed} onRetry={() => void reload()} /> : null}
-      {!data && !failed ? <Loading /> : null}
-      {data?.days.length === 0 ? <Empty text={t("en", "doses.past.none")} /> : null}
-      {data?.days.map(({ day, doses }) => (
-        <View key={day} style={styles.day}>
-          <Heading>{dayInWords(locale, day)}</Heading>
-          <DoseList doses={doses} medications={data.medications} reload={reload} />
-        </View>
-      ))}
-      {data ? <WhichOne medications={data.medications} /> : null}
+    <Screen intro={t("en", "doses.past.intro")} refresh={loaded.refresh}>
+      <WhenLoaded of={loaded}>
+        {({ days, medications }) =>
+          days.length === 0 ? (
+            <Empty kind="medications" text={t("en", "doses.past.none")} />
+          ) : (
+            <>
+              {days.map(({ day, doses }, at) => (
+                <Fold
+                  key={day}
+                  title={inWords(day)}
+                  summary={markedInWords(doses)}
+                  startsOpen={at === 0}
+                >
+                  <DoseList {...{ doses, medications, reload }} isInFold />
+                </Fold>
+              ))}
+              <WhichOne medications={medications} />
+            </>
+          )
+        }
+      </WhenLoaded>
       {older ? (
         <Button look="second" label={t("en", "doses.past.older")} onPress={() => onOlder(older)} />
       ) : null}
       {until ? (
-        <Button look="second" label={t("en", "doses.past.newest")} onPress={onNewest} />
+        <Button look="quiet" label={t("en", "doses.past.newest")} onPress={onNewest} />
       ) : null}
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({ day: { gap: space.s2 } });
