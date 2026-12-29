@@ -112,6 +112,27 @@ async function connect(me = teen, guardian = grownUp): Promise<string> {
   return (await confirm(guardian, await newToken(me)).expect(200)).body.id;
 }
 
+const sweep = () => app.get(DocumentSweepService, { strict: false }).run();
+
+const isoBorn = (years: number) => bornYearsAgo(years).toISOString().slice(0, 10);
+const SETUP = {
+  accept: { terms: LEGAL.terms.version, health_data: LEGAL.health_data.version },
+  country: "US",
+};
+const setUp = (me: Person, changes: object) =>
+  send(me, "post", "/account/setup", { ...SETUP, ...changes });
+
+/** From before we asked for a country, so nobody has checked their age. */
+async function oldAccount(years: number): Promise<Person> {
+  const me = await person("Olive", years);
+  await owner.user.update({ where: { id: me.userId }, data: { country: null } });
+  await owner.consentRecord.deleteMany({ where: { userId: me.userId } });
+  return me;
+}
+/** As when a new version of a text asks again. */
+const mustAgreeAgain = (me: Person) =>
+  owner.consentRecord.deleteMany({ where: { userId: me.userId, kind: "terms" } });
+
 const born = (me: Person, dateOfBirth: Date) =>
   owner.user.update({ where: { id: me.userId }, data: { dateOfBirth } });
 
@@ -143,7 +164,6 @@ describe("the ages in the database", () => {
 });
 
 describe("signing up", () => {
-  const isoBorn = (years: number) => bornYearsAgo(years).toISOString().slice(0, 10);
   let count = 0;
   const complete = async (details: object) => {
     const email = `signs-up-${++count}@example.com`;
@@ -189,6 +209,110 @@ describe("signing up", () => {
       await other.close();
       process.env.TESTERS_ONLY = "1";
     }
+  });
+});
+
+describe("finishing an older account", () => {
+  /** With the birth date that it has. Refused like a new account, and nothing is kept. */
+  async function refuses(years: number, country: string, error: string): Promise<void> {
+    const me = await oldAccount(years);
+    const res = await setUp(me, { dateOfBirth: isoBorn(years), country });
+    expect([res.status, res.body]).toEqual([403, { error }]);
+    expect(
+      await owner.user.findUniqueOrThrow({
+        where: { id: me.userId },
+        include: { consentRecords: true },
+      }),
+    ).toMatchObject({
+      ...{ dateOfBirth: null, country: null, restrictedReason: "under_18" },
+      consentRecords: [],
+    });
+    await send(me, "post", "/guardians/invite").expect(409);
+  }
+
+  it.each([
+    [15, "DE", "adults_only"],
+    [12, "DE", "adults_only"],
+    [12, "US", "too_young"],
+  ])("refuses someone of %i in %s", refuses);
+
+  it("lets someone of 15 wait for a guardian where teens can sign up", async () => {
+    const me = await oldAccount(15);
+    await setUp(me, { dateOfBirth: isoBorn(15) }).expect(204);
+    expect(await stateOf(me)).toBe("needs_guardian");
+  });
+
+  it("refuses everyone under 18 outside the test version", async () => {
+    process.env.TESTERS_ONLY = "0";
+    const [tests, live] = [app, await createLiveApp()];
+    try {
+      app = live;
+      for (const years of [15, 12]) {
+        for (const country of ["US", "DE"]) await refuses(years, country, "adults_only");
+      }
+      // A teen who was let in before only agrees to a new text.
+      await connect();
+      await mustAgreeAgain(teen);
+      await setUp(teen, { dateOfBirth: isoBorn(15) }).expect(204);
+      expect(await stateOf(teen)).toBe("ready");
+    } finally {
+      app = tests;
+      await live.close();
+      process.env.TESTERS_ONLY = "1";
+    }
+  });
+});
+
+describe("a guardian is an adult", () => {
+  it("and can't make themself a minor while they agree to a new text", async () => {
+    const id = await connect();
+    await mustAgreeAgain(grownUp);
+    expect(await stateOf(grownUp)).toBe("needs_consent");
+    await setUp(grownUp, { dateOfBirth: isoBorn(15) }).expect(422, { error: "adults_only" });
+    expect(await stateOf(grownUp)).toBe("needs_consent");
+    await setUp(grownUp, { dateOfBirth: isoBorn(45) }).expect(204);
+    await send(grownUp, "get", `/guardians/${id}/emergency-card`).expect(200);
+    expect(await stateOf(teen)).toBe("ready");
+  });
+
+  it.each([
+    ["by hand", (data: object) => owner.user.update({ where: { id: grownUp.userId }, data })],
+    [
+      "by the app's own database user",
+      (data: object) =>
+        asPerson(grownUp, (tx) => tx.user.update({ where: { id: grownUp.userId }, data })),
+    ],
+  ])("so a birth date that is changed %s ends it", async (_, change) => {
+    const id = await connect();
+    const other = await person("Gus", 50);
+    await send(teen, "delete", "/guardians/notices").expect(204);
+    await change({ dateOfBirth: bornYearsAgo(15) });
+    expect(await stateOf(teen)).toBe("needs_guardian");
+    expect((await mine(teen)).notices).toMatchObject([{ kind: "guardian_gone", name: "Gwen" }]);
+    await Promise.all([sweep(), sweep()]);
+    expect(emailsTo(teen)).toHaveLength(1);
+
+    // Also once they have a guardian of their own.
+    await connect(grownUp, other);
+    expect((await mine(grownUp)).teens).toEqual([]);
+    await send(grownUp, "get", `/guardians/${id}/emergency-card`).expect(404);
+  });
+
+  it("also in the functions that show the teen", async () => {
+    const id = await connect();
+    // As if the change of the birth date had ended nothing.
+    await owner.$executeRaw`ALTER TABLE "User" DISABLE TRIGGER user_end_links_of_minor`;
+    try {
+      await born(grownUp, bornYearsAgo(15));
+    } finally {
+      await owner.$executeRaw`ALTER TABLE "User" ENABLE TRIGGER user_end_links_of_minor`;
+    }
+    const [links, cards] = await asPerson(grownUp, async (tx) => [
+      await tx.$queryRaw<unknown[]>`SELECT * FROM app.my_guardian_links()`,
+      await tx.$queryRaw<unknown[]>`
+        SELECT * FROM app.guardian_emergency_card(${id}, 'x', '{}'::text[], '{}'::text[])`,
+    ]);
+    expect([links, cards]).toEqual([[], []]);
   });
 });
 
@@ -496,6 +620,17 @@ describe("ending it", () => {
       "Gwen",
     ],
     [
+      "is restricted",
+      async () => {
+        // Only someone without a country can still be, which support can bring about.
+        const data = { country: null };
+        await owner.user.update({ where: { id: grownUp.userId }, data });
+        const { status } = await setUp(grownUp, { dateOfBirth: isoBorn(45), country: "FR" });
+        expect(status).toBe(403);
+      },
+      "Gwen",
+    ],
+    [
       "deletes their account",
       () => owner.$queryRaw`SELECT app.delete_account(${grownUp.userId}, ${grownUp.email})`,
       null,
@@ -506,6 +641,58 @@ describe("ending it", () => {
     await leave();
     expect(await stateOf(teen)).toBe("needs_guardian");
     expect((await mine(teen)).notices).toMatchObject([{ kind: "guardian_gone", name }]);
+    // At once, or when the sweep comes. Once, also with several servers.
+    await Promise.all([sweep(), sweep()]);
+    await vi.waitFor(() => expect(emailsTo(teen)).toHaveLength(1));
+    await sweep();
+    expect(emailsTo(teen)).toHaveLength(1);
+    expect(emailsTo(teen)[0]).not.toMatch(/Gwen|Tess/);
+  });
+
+  it("sends no late email to a teen whom someone else has confirmed by then", async () => {
+    await connect();
+    await owner.$queryRaw`SELECT app.delete_account(${grownUp.userId}, ${grownUp.email})`;
+    await connect(teen, await person("Gus", 50));
+    await sweep();
+    expect(emailsTo(teen)).toEqual([]);
+    expect(await owner.guardianNotice.count({ where: { emailDue: true } })).toBe(0);
+  });
+
+  it("leaves the teen in their families, says so, and lets them leave while paused", async () => {
+    const id = await connect();
+    const friend = await person("Finn", 30);
+    const family = await shareFamily(owner, friend.userId, teen.userId);
+    const version = LEGAL.family_name_age.version;
+    await owner.consentRecord.create({
+      data: { userId: teen.userId, kind: "family_name_age", version },
+    });
+    const people = async () => (await send(friend, "get", `/families/${family}/people`)).body;
+
+    await send(grownUp, "delete", `/guardians/${id}`).expect(204);
+    await vi.waitFor(() => expect(emailsTo(teen)).toHaveLength(1));
+    expect(emailsTo(teen)[0]).toMatch(/still see your name and age, and the alerts/);
+    expect(await people()).toMatchObject([{ firstName: "Tess", age: 15, state: "member" }]);
+
+    await send(teen, "delete", "/account/consents/family_name_age").expect(204);
+    expect(await people()).toMatchObject([{ age: null, state: "ended" }]);
+    expect(await stateOf(teen)).toBe("needs_guardian");
+  });
+
+  it("says nothing of families in the email while they are off", async () => {
+    const id = await connect();
+    process.env.FAMILY_ENABLED = "0";
+    try {
+      await send(grownUp, "delete", `/guardians/${id}`).expect(204);
+      await vi.waitFor(() => expect(emailsTo(teen)).toHaveLength(1));
+    } finally {
+      delete process.env.FAMILY_ENABLED;
+    }
+    expect(emailsTo(teen)[0]).not.toMatch(/famil(y|ies)|\{/);
+  });
+
+  it("lets a paused teen withdraw their agreement", async () => {
+    await send(teen, "delete", "/account/consents/health_data").expect(204);
+    expect(await stateOf(teen)).toBe("consent_withdrawn");
   });
 
   it("leaves a guardian nothing when the teen deletes their account", async () => {
@@ -523,6 +710,8 @@ describe("ending it", () => {
        VALUES ('x', '${teen.userId}', '${grownUp.userId}', 'parent', 'x')`,
       `SELECT * FROM "GuardianInvite"`,
       `SELECT app.finish_grown_up_links(10, true, 'x')`,
+      `SELECT * FROM app.take_guardian_emails(10)`,
+      `SELECT * FROM app.end_links_of_guardian('${grownUp.userId}', 'x')`,
     ]) {
       await expect(asPerson(teen, (tx) => tx.$executeRawUnsafe(statement))).rejects.toThrow(
         /permission denied/,
@@ -533,7 +722,6 @@ describe("ending it", () => {
 });
 
 describe("the 18th birthday", () => {
-  const sweep = () => app.get(DocumentSweepService, { strict: false }).run();
   const proposed = async (me: Person) =>
     (await send(me, "get", "/families/proposed").expect(200)).body;
 
@@ -551,9 +739,11 @@ describe("the 18th birthday", () => {
     expect(await stateOf(teen)).toBe("ready");
     expect(await mine(teen)).toMatchObject({
       guardian: null,
-      notices: [{ kind: "grown_up", name: "Gwen" }],
+      notices: [{ kind: "grown_up", name: "Gwen", familyProposed: true }],
     });
-    expect((await mine(grownUp)).notices).toMatchObject([{ kind: "grown_up", name: "Tess" }]);
+    expect((await mine(grownUp)).notices).toMatchObject([
+      { kind: "teen_grown_up", name: "Tess", familyProposed: true },
+    ]);
 
     // An ordinary connection from now on, once both say yes, as after an old invite.
     const [family] = await proposed(teen);
@@ -574,6 +764,16 @@ describe("the 18th birthday", () => {
     expect(await owner.guardianNotice.count({ where: { userId: grownUp.userId } })).toBe(1);
   });
 
+  const saidOf = async (one: Person, two: Person) => {
+    const pair = [one.userId, two.userId];
+    const rows = await owner.familyRelationship.findMany({
+      where: { userId: { in: pair }, relatedUserId: { in: pair } },
+    });
+    return Object.fromEntries(
+      rows.map(({ userId, type }) => [userId === one.userId ? "teen" : "guardian", type]),
+    );
+  };
+
   it("proposes nothing to two who share a family, or where one blocked the other", async () => {
     await connect();
     await shareFamily(owner, grownUp.userId, teen.userId);
@@ -586,6 +786,60 @@ describe("the 18th birthday", () => {
     await sweep();
     for (const me of [teen, other, grownUp]) expect(await proposed(me)).toEqual([]);
     expect(await kindsOf(other)).toContain("grown_up");
+    expect((await mine(teen)).notices[0]).toMatchObject({ familyProposed: false });
+    // Those in one family are still related from now on, and the page of each says so.
+    expect(await saidOf(teen, grownUp)).toEqual({ teen: "parent", guardian: "child" });
+    expect(
+      (await send(teen, "get", `/families/people/${grownUp.userId}`).expect(200)).body,
+    ).toMatchObject({ mine: { type: "parent" } });
+    expect(await saidOf(other, grownUp)).toEqual({});
+  });
+
+  it("changes nothing that either has said about the other themself", async () => {
+    await connect();
+    await shareFamily(owner, grownUp.userId, teen.userId);
+    await owner.familyRelationship.create({
+      data: { userId: teen.userId, relatedUserId: grownUp.userId, type: "aunt_uncle" },
+    });
+    await born(teen, bornYearsAgo(18));
+    await sweep();
+    expect(await saidOf(teen, grownUp)).toEqual({ teen: "aunt_uncle" });
+  });
+
+  it("relates two of whom one only muted the other, and leaves that as it is", async () => {
+    await connect();
+    await shareFamily(owner, grownUp.userId, teen.userId);
+    const muted = { userId: teen.userId, relatedUserId: grownUp.userId, doNotAlert: true };
+    const { id } = await owner.familyRelationship.create({ data: muted });
+    await born(teen, bornYearsAgo(18));
+    await sweep();
+    expect(await owner.familyRelationship.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      ...{ type: "parent", doNotAlert: true },
+    });
+    expect(await saidOf(teen, grownUp)).toEqual({ teen: "parent", guardian: "child" });
+  });
+
+  it("proposes the family later if family features were off on that day", async () => {
+    await connect();
+    await born(teen, bornYearsAgo(18));
+    process.env.FAMILY_ENABLED = "0";
+    try {
+      await sweep();
+      await sweep();
+    } finally {
+      delete process.env.FAMILY_ENABLED;
+    }
+    expect((await mine(grownUp)).notices).toMatchObject([
+      { kind: "teen_grown_up", familyProposed: false },
+    ]);
+    expect(await proposed(teen)).toEqual([]);
+    await sweep();
+    await sweep();
+    expect(await proposed(teen)).toMatchObject([{ firstName: "Gwen" }]);
+    expect((await mine(grownUp)).notices).toMatchObject([
+      { kind: "teen_grown_up", familyProposed: true },
+    ]);
+    expect(await saidOf(teen, grownUp)).toEqual({ teen: "parent", guardian: "child" });
   });
 
   it("knows what every relationship is the other way round", async () => {

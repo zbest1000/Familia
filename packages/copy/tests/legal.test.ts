@@ -141,7 +141,10 @@ describe("the texts", () => {
       /sees your name and age and can open your emergency card\./,
     );
     expect(text("health_data")).toMatch(/They see nothing else that you save\./);
-    expect(text("health_data")).toMatch(/18th birthday it ends by itself/);
+    expect(text("health_data")).toMatch(
+      /18th birthday of a teen, their guardian's part ends by itself/,
+    );
+    expect(text("health_data")).toMatch(/paused, people in their families still see their name/);
   });
 
   it("ask nobody again because of teen accounts", () => {

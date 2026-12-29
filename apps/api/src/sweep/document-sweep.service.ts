@@ -2,7 +2,8 @@
 // a document that waits to be read but has no job, and a file without a document.
 // Also deletes old sign-in codes, which hold addresses of people who may have no account, and
 // the names of people who left a family once nobody there sees them any more. And it tells teens
-// who turned 18, and their guardians, that the teen's account is now like any other.
+// who turned 18, and their guardians, that the teen's account is now like any other, and emails
+// teens whose guardian's account was deleted.
 //
 // Every API server does this, at any time. The database decides which of them requeues a
 // document, and how often, and which codes and names are old: see the migrations document_sweep,
@@ -23,6 +24,7 @@ import {
 import { Prisma } from "@prisma/client";
 
 import { SystemDbService } from "../common/system-db.service";
+import { EmailService } from "../email/email.service";
 import { OCR_QUEUE_TOKEN } from "../notifier/notifier.tokens";
 import { StorageService } from "../storage/storage.service";
 import { extractionJob } from "../vault/extraction-job";
@@ -63,6 +65,7 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
     private readonly db: SystemDbService,
     private readonly storage: StorageService,
     @Inject(OCR_QUEUE_TOKEN) private readonly queue: Queue,
+    private readonly email: EmailService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -116,6 +119,7 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
         },
       );
     });
+    await this.attempt("teens without a guardian", () => this.tellTeens());
     await this.attempt("documents", () => this.sweepDocuments(counts));
     await this.attempt("files", () => this.sweepFiles(counts));
     if (Object.values(counts).some((count) => count > 0)) {
@@ -126,6 +130,16 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
       );
     }
     return counts;
+  }
+
+  /** Each address comes once. An email that can't be sent is not tried again, as elsewhere. */
+  private async tellTeens(): Promise<void> {
+    while (!this.stopped) {
+      const taken = await this.db.$queryRaw<{ tell: string | null }[]>`
+        SELECT * FROM app.take_guardian_emails(${PAGE}::int)`;
+      for (const { tell } of taken) if (tell) await this.email.notifyGuardianEnded({ to: tell });
+      if (taken.length < PAGE) return;
+    }
   }
 
   private async attempt(what: string, sweep: () => Promise<void>): Promise<void> {

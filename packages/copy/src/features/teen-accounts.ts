@@ -12,7 +12,11 @@ export const teenAccounts = {
   "activity.guardianGrownUp": "A teen account became a full account.",
 
   "email.guardianEnded.subject": `Your ${APP_NAME} account is paused`,
-  "email.guardianEnded.body": `You have no parent or guardian in ${APP_NAME} any more, so your account is paused. We've kept everything that you saved, and nobody else can see it.\n\nTo use your account again, ask a parent or guardian to confirm it. You can make a link for them here:\n{page}\n\nWhile it's paused, the code of your emergency card doesn't open it.\n\n— ${APP_NAME}`,
+  "email.guardianEnded.body": `You have no parent or guardian in ${APP_NAME} any more, so your account is paused. We've kept everything that you saved.\n\nWhile it's paused, your health records don't open for anyone, and the code of your emergency card doesn't open it.{families}\n\nTo use your account again, ask a parent or guardian to confirm it. You can make a link for them here:\n{page}\n\n— ${APP_NAME}`,
+
+  // Goes into the email above while family features are on
+  "email.guardianEnded.families":
+    "\n\nIf you're in a family here, people in it still see your name and age, and the alerts that you sent them. You can still leave your families.",
 
   // The same for every age below the first one, and it names none
   "signup.tooYoung.title": "We can't make an account for you",
@@ -44,6 +48,11 @@ export const teenAccounts = {
     "They can't see your records, your check-ins, your period calendar or anything else you save here. How you sign in stays yours alone.",
   "teen.wait.sees.end":
     "They can end this at any time. Your account is then paused until a parent or guardian confirms it again.",
+  "teen.wait.families":
+    "People in your families still see your name and age, and the alerts that you sent them. You can leave all your families under Privacy choices.",
+  "teen.wait.yours": "What you can still do",
+  "teen.wait.yours.list":
+    "You can withdraw what you agreed to, and look after how you sign in, also while you wait.",
   "teen.wait.loadFailed": "We couldn't load this page. Try again in a moment.",
   "teen.wait.check": "Check again",
   "teen.wait.notYet": "Nobody has confirmed your account yet.",
@@ -159,9 +168,15 @@ export const teenAccounts = {
   "teen.notice.guardian_gone.noName":
     "Your guardian can't be one here any more, so your account is paused. We've kept what you saved.",
   "teen.notice.grown_up":
-    "The 18th birthday has come, so the link between you and {name} as teen and guardian has ended. Neither of you sees the other's emergency card through it.",
+    "You're 18 now, so your account is a full account. {name} doesn't see your emergency card any more.",
   "teen.notice.grown_up.noName":
-    "The 18th birthday has come, so a link between a teen and a guardian has ended.",
+    "You're 18 now, so your account is a full account. Your guardian doesn't see your emergency card any more.",
+  "teen.notice.teen_grown_up":
+    "{name} is 18 now, so their account is a full account. You don't see their emergency card any more.",
+  "teen.notice.teen_grown_up.noName":
+    "A teen you confirmed is 18 now. You don't see their emergency card any more.",
+  "teen.notice.familyProposed":
+    "We also ask you both whether you want to be a family here. You can answer under Family.",
   "teen.notice.seen": "Close these messages",
   "teen.notice.seenFailed": "We couldn't close them. Try again in a moment.",
   "teen.notice.open": "Teen accounts has news for you.",

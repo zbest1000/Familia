@@ -1424,6 +1424,8 @@ model GuardianLink {
   endedAt        DateTime?
   /// When the guardian last opened the emergency card.
   cardOpenedAt   DateTime?
+  /// The teen turned 18 while family features were off, so the sweep has yet to relate the two.
+  familyDue      Boolean   @default(false)
 
   @@index([teenUserId])
   @@index([guardianUserId])
@@ -1451,6 +1453,10 @@ model GuardianNotice {
   otherName   String?
   createdAt   DateTime  @default(now())
   seenAt      DateTime?
+  /// That a family of the two was proposed as well.
+  familyProposed Boolean @default(false)
+  /// The sweep has yet to send the email about it.
+  emailDue    Boolean   @default(false)
 
   @@index([userId, seenAt])
   @@index([otherUserId])

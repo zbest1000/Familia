@@ -1749,6 +1749,8 @@ export type Guardians = {
     kind: GuardianNoticeKind;
     /** The other person's first name. Null if they deleted their account. */
     name: string | null;
+    /** On an 18th birthday: that we also ask them both whether they want to be a family. */
+    familyProposed: boolean;
     createdAt: string;
   }[];
 };

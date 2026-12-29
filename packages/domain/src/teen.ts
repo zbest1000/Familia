@@ -99,7 +99,9 @@ export const GuardianNoticeKind = z.enum([
   "ended",
   /** To the teen: the guardian can't be one any more, so the account is paused. */
   "guardian_gone",
-  /** To both, on the 18th birthday. */
+  /** To the teen, on their 18th birthday. */
   "grown_up",
+  /** To the guardian, on that day. */
+  "teen_grown_up",
 ]);
 export type GuardianNoticeKind = z.infer<typeof GuardianNoticeKind>;

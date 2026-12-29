@@ -42,6 +42,8 @@ CREATE TABLE "GuardianLink" (
   "endedAt" TIMESTAMP(3),
   -- When the guardian last opened the emergency card. The teen sees it.
   "cardOpenedAt" TIMESTAMP(3),
+  -- The teen turned 18 while family features were off, so what comes of that has yet to be done.
+  "familyDue" BOOLEAN NOT NULL DEFAULT false,
 
   CONSTRAINT "GuardianLink_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "GuardianLink_state_check" CHECK ("state" IN ('active', 'ended', 'grown_up')),
@@ -49,6 +51,7 @@ CREATE TABLE "GuardianLink" (
   CONSTRAINT "GuardianLink_relationship_check" CHECK ("relationship" IN (
     'parent', 'step_parent', 'adoptive_parent', 'foster_parent', 'grandparent', 'guardian'
   )),
+  CONSTRAINT "GuardianLink_familyDue_check" CHECK ("state" = 'grown_up' OR NOT "familyDue"),
   CONSTRAINT "GuardianLink_people_check" CHECK ("teenUserId" <> "guardianUserId"),
   CONSTRAINT "GuardianLink_teenUserId_fkey"
     FOREIGN KEY ("teenUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
@@ -87,10 +90,14 @@ CREATE TABLE "GuardianNotice" (
   "otherName" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT timezone('UTC', now()),
   "seenAt" TIMESTAMP(3),
+  -- That a family of the two was proposed as well.
+  "familyProposed" BOOLEAN NOT NULL DEFAULT false,
+  -- The sweep still has to send an email that says the same. For what no request of the API did.
+  "emailDue" BOOLEAN NOT NULL DEFAULT false,
 
   CONSTRAINT "GuardianNotice_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "GuardianNotice_kind_check"
-    CHECK ("kind" IN ('confirmed', 'ended', 'guardian_gone', 'grown_up')),
+    CHECK ("kind" IN ('confirmed', 'ended', 'guardian_gone', 'grown_up', 'teen_grown_up')),
   CONSTRAINT "GuardianNotice_name_check" CHECK ("otherUserId" IS NOT NULL OR "otherName" IS NULL),
   CONSTRAINT "GuardianNotice_userId_fkey"
     FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
@@ -99,6 +106,7 @@ CREATE TABLE "GuardianNotice" (
 );
 CREATE INDEX "GuardianNotice_userId_seenAt_idx" ON "GuardianNotice"("userId", "seenAt");
 CREATE INDEX "GuardianNotice_otherUserId_idx" ON "GuardianNotice"("otherUserId");
+CREATE INDEX "GuardianNotice_emailDue_idx" ON "GuardianNotice"("id") WHERE "emailDue";
 
 ALTER TABLE "GuardianLink" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "GuardianInvite" ENABLE ROW LEVEL SECURITY;
@@ -223,6 +231,73 @@ AS $$
     policy_version, 'api', timezone('UTC', clock_timestamp()));
 $$;
 
+-- Ends every link of this guardian. The teens are told that they can't be one any more. Returns
+-- their email addresses.
+CREATE FUNCTION app.end_links_of_guardian(guardian text, policy_version text)
+RETURNS TABLE (teen text, tell text)
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  link record;
+BEGIN
+  FOR link IN
+    SELECT l.id, l."teenUserId" AS child FROM public."GuardianLink" l
+    WHERE l."guardianUserId" = guardian AND l.state = 'active'
+      AND app.age_group_of(l."teenUserId") = 'teen'
+    ORDER BY l.id FOR UPDATE
+  LOOP
+    UPDATE public."GuardianLink" SET state = 'ended', "endedAt" = timezone('UTC', now())
+    WHERE id = link.id;
+    PERFORM app.add_guardian_notice(link.child, 'guardian_gone', guardian);
+    PERFORM app.log_guardian('guardian.ended', link.id, person, policy_version)
+    FROM unnest(ARRAY[link.child, guardian]) person;
+    RETURN QUERY SELECT u.id, u.email FROM public."User" u WHERE u.id = link.child;
+  END LOOP;
+END;
+$$;
+
+-- What the two are to each other once the teen is grown up, as the guardian said it. Only if
+-- neither has said anything themself. Both can change it. Someone who only muted the other
+-- has a row without a type, and stays that way.
+CREATE FUNCTION app.relate_grown_up(child text, guardian text, relationship text) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  said record;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public."FamilyRelationship" r
+    WHERE (r."userId", r."relatedUserId") IN ((child, guardian), (guardian, child))
+      AND r.type IS NOT NULL
+  ) THEN
+    RETURN;
+  END IF;
+  FOR said IN
+    SELECT * FROM (VALUES
+      (child, guardian, relationship),
+      -- RELATIONSHIP_BACK in @familia/domain
+      (guardian, child, CASE relationship
+        WHEN 'parent' THEN 'child'
+        WHEN 'step_parent' THEN 'step_child'
+        WHEN 'adoptive_parent' THEN 'adopted_child'
+        WHEN 'foster_parent' THEN 'foster_child'
+        WHEN 'grandparent' THEN 'grandchild'
+        WHEN 'guardian' THEN 'legal_dependent'
+      END)
+    ) both_ways (person, about, type)
+  LOOP
+    UPDATE public."FamilyRelationship"
+    SET type = said.type, "updatedAt" = timezone('UTC', now())
+    WHERE "userId" = said.person AND "relatedUserId" = said.about;
+    CONTINUE WHEN FOUND;
+    INSERT INTO public."FamilyRelationship"
+      (id, "userId", "relatedUserId", type, visibility, "createdAt", "updatedAt")
+    VALUES (gen_random_uuid()::text, said.person, said.about, said.type, 'visible_only_to_both',
+      timezone('UTC', now()), timezone('UTC', now()));
+  END LOOP;
+END;
+$$;
+
 -- The invite with this token, if it works now for me: the teen still needs a guardian, neither
 -- of us blocked the other, and it is not my own.
 CREATE FUNCTION app.working_guardian_invite(token_hash text) RETURNS TABLE (id text, teen text)
@@ -311,6 +386,7 @@ AS $$
     ON other.id = CASE who.side WHEN 'teen' THEN l."teenUserId" ELSE l."guardianUserId" END
   WHERE app.current_user_id() IN (l."teenUserId", l."guardianUserId")
     AND l.state = 'active' AND app.age_group_of(l."teenUserId") = 'teen'
+    AND app.age_group_of(l."guardianUserId") = 'adult'
   ORDER BY l."confirmedAt", l.id;
 $$;
 
@@ -401,27 +477,33 @@ $$;
 -- When I can't be a guardian any more: I withdrew my agreement, or my account is restricted.
 -- The caller has locked my own row in "User". `tell` is the email address of each teen.
 CREATE FUNCTION app.end_my_guardian_links(policy_version text) RETURNS TABLE (tell text)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT ended.tell FROM app.end_links_of_guardian(app.current_user_id(), policy_version) ended;
+$$;
+
+-- A guardian is an adult, always. The API lets nobody make themself a minor, but the birth date
+-- can also be put right by hand. Then the same happens here, and the sweep sends the emails.
+CREATE FUNCTION app.end_links_of_minor() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  me text := app.current_user_id();
-  link record;
+  teens text[];
 BEGIN
-  FOR link IN
-    SELECT l.id, l."teenUserId" AS teen FROM public."GuardianLink" l
-    WHERE l."guardianUserId" = me AND l.state = 'active'
-      AND app.age_group_of(l."teenUserId") = 'teen'
-    ORDER BY l.id FOR UPDATE
-  LOOP
-    UPDATE public."GuardianLink" SET state = 'ended', "endedAt" = timezone('UTC', now())
-    WHERE id = link.id;
-    PERFORM app.add_guardian_notice(link.teen, 'guardian_gone', me);
-    PERFORM app.log_guardian('guardian.ended', link.id, person, policy_version)
-    FROM unnest(ARRAY[link.teen, me]) person;
-    RETURN QUERY SELECT u.email FROM public."User" u WHERE u.id = link.teen;
-  END LOOP;
+  IF app.age_group(NEW."dateOfBirth", NEW.timezone) <> 'adult' THEN
+    teens := ARRAY(
+      SELECT ended.teen FROM app.end_links_of_guardian(NEW.id, app.policy_version()) ended
+    );
+    UPDATE public."GuardianNotice" SET "emailDue" = true
+    WHERE "userId" = ANY (teens) AND "otherUserId" = NEW.id AND kind = 'guardian_gone'
+      AND "createdAt" = timezone('UTC', now())::timestamp(3);
+  END IF;
+  RETURN NULL;
 END;
 $$;
+CREATE TRIGGER user_end_links_of_minor AFTER UPDATE OF "dateOfBirth" ON "User"
+  FOR EACH ROW WHEN (OLD."dateOfBirth" IS DISTINCT FROM NEW."dateOfBirth")
+  EXECUTE FUNCTION app.end_links_of_minor();
 
 -- The emergency card of a teen whom I confirmed, as a stranger with its code sees it. This is
 -- all of a teen's health data that a guardian can reach. No row if it is not my teen, or not any
@@ -439,6 +521,7 @@ BEGIN
   SELECT l."teenUserId" INTO teen_id FROM public."GuardianLink" l
   WHERE l.id = link_id AND l."guardianUserId" = app.current_user_id() AND l.state = 'active'
     AND app.age_group_of(l."teenUserId") = 'teen'
+    AND app.age_group_of(l."guardianUserId") = 'adult'
   FOR UPDATE;
   IF teen_id IS NULL THEN RETURN; END IF;
 
@@ -457,10 +540,11 @@ $$;
 -- ─── The 18th birthday, and deleted accounts ──────────────────────────
 
 -- For the sweep. From the birthday on, the account is as every adult's and the guardian sees
--- nothing any more, whether or not this has run. This tells both, and with `make_families` it
--- leaves them a proposed family of two with what they are to each other. That opens only if both
--- agree: see app.agree_to_family(). They get none if they share a family, if one blocked the
--- other, or if one can't use their account. Returns how many links it took.
+-- nothing any more, whether or not this has run. This tells both. With `make_families` it also
+-- leaves them what they are to each other, and, unless they share a family, a proposed family of
+-- two. That opens only if both agree: see app.agree_to_family(). They get none of it if one
+-- blocked the other, or if one can't use their account. Without `make_families`, a later run
+-- that has it does this part. Returns how many links it took.
 CREATE FUNCTION app.finish_grown_up_links(
   max_rows integer, make_families boolean, policy_version text
 ) RETURNS integer
@@ -473,17 +557,22 @@ DECLARE
   done integer := 0;
 BEGIN
   FOR link IN
-    SELECT l.id, l."teenUserId" AS child, l."guardianUserId" AS guardian, l.relationship
+    SELECT l.id, l."teenUserId" AS child, l."guardianUserId" AS guardian, l.relationship, l.state
     FROM public."GuardianLink" l
-    WHERE l.state = 'active' AND app.age_group_of(l."teenUserId") = 'adult'
+    WHERE (l.state = 'active' AND app.age_group_of(l."teenUserId") = 'adult')
+      OR (make_families AND l."familyDue")
     ORDER BY l.id LIMIT max_rows FOR UPDATE SKIP LOCKED
   LOOP
     done := done + 1;
-    UPDATE public."GuardianLink" SET state = 'grown_up', "endedAt" = utc_now WHERE id = link.id;
-    PERFORM app.add_guardian_notice(link.child, 'grown_up', link.guardian);
-    PERFORM app.add_guardian_notice(link.guardian, 'grown_up', link.child);
-    PERFORM app.log_guardian('guardian.grown_up', link.id, person, policy_version)
-    FROM unnest(ARRAY[link.child, link.guardian]) person;
+    UPDATE public."GuardianLink" SET state = 'grown_up', "endedAt" = coalesce("endedAt", utc_now),
+      "familyDue" = NOT make_families
+    WHERE id = link.id;
+    IF link.state = 'active' THEN
+      PERFORM app.add_guardian_notice(link.child, 'grown_up', link.guardian);
+      PERFORM app.add_guardian_notice(link.guardian, 'teen_grown_up', link.child);
+      PERFORM app.log_guardian('guardian.grown_up', link.id, person, policy_version)
+      FROM unnest(ARRAY[link.child, link.guardian]) person;
+    END IF;
     CONTINUE WHEN NOT make_families;
 
     PERFORM app.lock_person(least(link.child, link.guardian));
@@ -492,39 +581,24 @@ BEGIN
       OR EXISTS (
         SELECT 1 FROM public."User" u WHERE u.id IN (link.child, link.guardian)
           AND (u."restrictedReason" IS NOT NULL OR u."deletedAt" IS NOT NULL)
-      )
-      OR EXISTS (
-        SELECT 1 FROM public."Family" f
-        JOIN public."FamilyMember" a ON a."familyId" = f.id AND a."userId" = link.child
-        JOIN public."FamilyMember" b ON b."familyId" = f.id AND b."userId" = link.guardian
-        WHERE f.state <> 'closed' AND a.state <> 'ended' AND b.state <> 'ended'
       );
+    PERFORM app.relate_grown_up(link.child, link.guardian, link.relationship);
+    CONTINUE WHEN EXISTS (
+      SELECT 1 FROM public."Family" f
+      JOIN public."FamilyMember" a ON a."familyId" = f.id AND a."userId" = link.child
+      JOIN public."FamilyMember" b ON b."familyId" = f.id AND b."userId" = link.guardian
+      WHERE f.state <> 'closed' AND a.state <> 'ended' AND b.state <> 'ended'
+    );
     family_id := gen_random_uuid()::text;
     INSERT INTO public."Family" (id, name, "creatorUserId", state, "createdAt")
     VALUES (family_id, 'Family', link.child, 'proposed', utc_now);
     INSERT INTO public."FamilyMember" (id, "familyId", "userId", state)
     SELECT gen_random_uuid()::text, family_id, person, 'proposed'
     FROM unnest(ARRAY[link.child, link.guardian]) person;
-    -- What each is to the other, as the guardian said it. Both can change what they say.
-    INSERT INTO public."FamilyRelationship"
-      (id, "userId", "relatedUserId", type, visibility, "createdAt", "updatedAt")
-    SELECT gen_random_uuid()::text, said.by, said.about, said.type, 'visible_only_to_both',
-      utc_now, utc_now
-    FROM (VALUES
-      (link.child, link.guardian, link.relationship),
-      -- RELATIONSHIP_BACK in @familia/domain
-      (link.guardian, link.child, CASE link.relationship
-        WHEN 'parent' THEN 'child'
-        WHEN 'step_parent' THEN 'step_child'
-        WHEN 'adoptive_parent' THEN 'adopted_child'
-        WHEN 'foster_parent' THEN 'foster_child'
-        WHEN 'grandparent' THEN 'grandchild'
-        WHEN 'guardian' THEN 'legal_dependent'
-      END)
-    ) said (by, about, type)
-    WHERE NOT EXISTS (
-      SELECT 1 FROM public."FamilyRelationship" r
-      WHERE r."userId" = said.by AND r."relatedUserId" = said.about
+    -- The message about the birthday then also says that we ask them.
+    UPDATE public."GuardianNotice" n SET "familyProposed" = true
+    WHERE (n."userId", n."otherUserId", n.kind) IN (
+      (link.child, link.guardian, 'grown_up'), (link.guardian, link.child, 'teen_grown_up')
     );
   END LOOP;
   RETURN done;
@@ -532,12 +606,13 @@ END;
 $$;
 
 -- The guardian's account is deleted, so the teen's is paused. They are told, without a name.
+-- Accounts are deleted by hand, so the sweep sends the email.
 CREATE FUNCTION app.guardian_deleted() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  INSERT INTO public."GuardianNotice" (id, "userId", kind)
-  SELECT gen_random_uuid()::text, u.id, 'guardian_gone'
+  INSERT INTO public."GuardianNotice" (id, "userId", kind, "emailDue")
+  SELECT gen_random_uuid()::text, u.id, 'guardian_gone', true
   FROM public."User" u WHERE u.id = OLD."teenUserId"
     AND app.age_group(u."dateOfBirth", u.timezone) = 'teen';
   RETURN NULL;
@@ -545,6 +620,26 @@ END;
 $$;
 CREATE TRIGGER guardian_link_deleted AFTER DELETE ON "GuardianLink"
   FOR EACH ROW WHEN (OLD.state = 'active') EXECUTE FUNCTION app.guardian_deleted();
+
+-- For the sweep: whom to tell by email that they have no guardian any more. Each notice comes
+-- once, so two servers never send the same. NULL for someone who need not hear of it now, as
+-- another guardian has confirmed them, or they turned 18.
+CREATE FUNCTION app.take_guardian_emails(max_rows integer) RETURNS TABLE (tell text)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH due AS MATERIALIZED (
+    SELECT n.id FROM public."GuardianNotice" n WHERE n."emailDue"
+    ORDER BY n.id LIMIT max_rows FOR UPDATE SKIP LOCKED
+  ), taken AS (
+    UPDATE public."GuardianNotice" n SET "emailDue" = false FROM due WHERE n.id = due.id
+    RETURNING n."userId"
+  )
+  SELECT CASE WHEN app.age_group(u."dateOfBirth", u.timezone) = 'teen'
+      AND u."restrictedReason" IS NULL AND u."deletedAt" IS NULL AND NOT EXISTS (
+        SELECT 1 FROM public."GuardianLink" l WHERE l."teenUserId" = u.id AND l.state = 'active'
+      ) THEN u.email END
+  FROM taken JOIN public."User" u ON u.id = taken."userId";
+$$;
 
 CREATE FUNCTION app.forget_guardian_name() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
@@ -564,6 +659,10 @@ REVOKE EXECUTE ON FUNCTION
   app.refuse_connection_of_minor(),
   app.add_guardian_notice(text, text, text),
   app.log_guardian(text, text, text, text),
+  app.end_links_of_guardian(text, text),
+  app.relate_grown_up(text, text, text),
+  app.end_links_of_minor(),
+  app.take_guardian_emails(integer),
   app.working_guardian_invite(text),
   app.set_guardian_invite(text, text),
   app.my_guardian_invite(),
@@ -591,4 +690,7 @@ GRANT EXECUTE ON FUNCTION
   app.end_my_guardian_links(text),
   app.guardian_emergency_card(text, text, text[], text[])
 TO familia_app;
-GRANT EXECUTE ON FUNCTION app.finish_grown_up_links(integer, boolean, text) TO familia_system;
+GRANT EXECUTE ON FUNCTION
+  app.finish_grown_up_links(integer, boolean, text),
+  app.take_guardian_emails(integer)
+TO familia_system;

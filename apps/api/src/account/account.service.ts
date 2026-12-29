@@ -45,6 +45,7 @@ export class AccountService {
 
   /** For an account from before we asked for these, or when a new text needs agreement. */
   async setUp(dto: SetUpAccountDto, meta: Meta): Promise<void> {
+    let teens: string[] = [];
     const refused = await this.db.runForAnyAccount(meta.userId, async (tx) => {
       const user = await lockAccount(tx, meta.userId);
       const state = stateOf(user);
@@ -53,20 +54,29 @@ export class AccountService {
 
       const { accept, dateOfBirth, ...rest } = dto;
       requireSameBirthDate(user, dateOfBirth);
-      const tooYoung = refusedForAge(
-        { dateOfBirth, timezone: dto.timezone ?? user.timezone, country: dto.country },
-        { testersOnly: testersOnly(this.config.get("TESTERS_ONLY")) },
-      );
-      // Not again for a teen who has an account and only agrees to a new text.
-      if (tooYoung && !isMinor(user)) {
-        // Returned, not thrown, so that the restriction is saved.
-        await this.restrict(tx, "under_18", meta);
-        return tooYoung;
-      }
+      const timezone = dto.timezone ?? user.timezone;
       // Only the first time. Someone who has moved since then keeps their account.
       const first = user.country === null;
+      // As in change(). They may be the guardian of a teen.
+      if (!first && !isMinor(user) && !isAdult(dateOfBirth, timezone)) {
+        throw new UnprocessableEntityException({ error: "adults_only" });
+      }
+      // Not again for a teen who was let in before and only agrees to a new text. An account
+      // from before we asked has no country yet, so it is refused like a new one.
+      const wasLetIn = !first && ageOf(user) === "teen";
+      const tooYoung = wasLetIn
+        ? null
+        : refusedForAge(
+            { dateOfBirth, timezone, country: dto.country },
+            { testersOnly: testersOnly(this.config.get("TESTERS_ONLY")) },
+          );
+      if (tooYoung) {
+        // Returned, not thrown, so that the restriction is saved.
+        teens = await this.restrict(tx, "under_18", meta);
+        return tooYoung;
+      }
       if (first && !openCountries(this.config.get("OPEN_COUNTRIES")).includes(dto.country)) {
-        await this.restrict(tx, "country_closed", meta);
+        teens = await this.restrict(tx, "country_closed", meta);
         return "country_closed";
       }
 
@@ -79,6 +89,7 @@ export class AccountService {
       }
       return null;
     });
+    this.tellTeens(teens);
     if (refused) throw new ForbiddenException({ error: refused });
   }
 
@@ -136,8 +147,12 @@ export class AccountService {
       await this.write(tx, "consent.withdrawn", { kind, version: last.version }, meta);
       return ended;
     });
-    // Not awaited: it is saved, whatever becomes of the emails.
-    for (const to of teens) void this.email.notifyGuardianEnded({ to });
+    this.tellTeens(teens);
+  }
+
+  /** Not awaited: it is saved, whatever becomes of the emails. */
+  private tellTeens(addresses: string[]): void {
+    for (const to of addresses) void this.email.notifyGuardianEnded({ to });
   }
 
   /** Saves what is different, here and on the person's own profile, which has copies. */
@@ -161,20 +176,24 @@ export class AccountService {
     await this.write(tx, "account.details_changed", { fields }, meta);
   }
 
-  /** The log and the person are not told why, and the birth date is not kept. */
+  /**
+   * The log and the person are not told why, and the birth date is not kept. Returns where to
+   * tell the teens whose guardian they were.
+   */
   private async restrict(
     tx: Tx,
     restrictedReason: "under_18" | "country_closed",
     meta: Meta,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const { userId } = meta;
     const data = { dateOfBirth: null };
     await tx.user.update({ where: { id: userId }, data });
     await tx.$queryRaw`SELECT app.restrict_my_account(${restrictedReason})`;
-    await endGuardianLinks(tx); // their teens have a notice in the app
+    const teens = await endGuardianLinks(tx);
     await leaveAllFamilies(tx);
     await tx.profile.updateMany({ where: { ownerUserId: userId, kind: "self" }, data });
     await this.write(tx, "account.restricted", {}, meta);
+    return teens;
   }
 
   private async write(
@@ -209,9 +228,15 @@ function oneGenderAnswer({ genderIdentity, genderDeclined }: ChangeAccountDto): 
 
 const dayOf = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
 
-const isMinor = (user: Pick<Account, "dateOfBirth" | "timezone">): boolean => {
+/** Null without a birth date. */
+const ageOf = (user: Pick<Account, "dateOfBirth" | "timezone">) => {
   const day = dayOf(user.dateOfBirth);
-  return day !== null && ageGroup(day, user.timezone) !== "adult";
+  return day && ageGroup(day, user.timezone);
+};
+
+const isMinor = (user: Pick<Account, "dateOfBirth" | "timezone">): boolean => {
+  const age = ageOf(user);
+  return age !== null && age !== "adult";
 };
 
 /** Under 18 it stays what it was, or a teen could make themself an adult. The database agrees. */

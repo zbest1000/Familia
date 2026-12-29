@@ -133,6 +133,7 @@ describe("functions that run as the owner", () => {
       ["end_family_link", "familia_app"],
       ["end_guardian_invite", "familia_app"],
       ["end_guardian_link", "familia_app"],
+      ["end_links_of_minor"], // a trigger: nobody calls it
       ["end_medication_schedule"], // a trigger: nobody calls it
       ["end_my_guardian_links", "familia_app"],
       ["end_none_statement"], // a trigger: nobody calls it
@@ -177,6 +178,7 @@ describe("functions that run as the owner", () => {
       ["set_muted", "familia_app"],
       ["set_relationship", "familia_app"],
       ["take_back_offer", "familia_app"],
+      ["take_guardian_emails", "familia_system"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
       ["was_member", "familia_app"],

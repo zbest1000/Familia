@@ -84,7 +84,7 @@ export class GuardiansService {
         where: { userId, seenAt: null },
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         take: 10,
-        select: { id: true, kind: true, otherName: true, createdAt: true },
+        select: { id: true, kind: true, otherName: true, familyProposed: true, createdAt: true },
       });
       return {
         guardian: guardian
@@ -97,10 +97,11 @@ export class GuardiansService {
             }
           : null,
         teens,
-        notices: notices.map(({ id, kind, otherName, createdAt }) => ({
+        notices: notices.map(({ id, kind, otherName, familyProposed, createdAt }) => ({
           id,
           kind: kind as GuardianNoticeKind,
           name: otherName,
+          familyProposed,
           createdAt: iso(createdAt),
         })),
       };

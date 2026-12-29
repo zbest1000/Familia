@@ -6,6 +6,7 @@
 
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { APP_NAME, type CopyKey, t } from "@familia/copy";
+import { familyEnabled } from "@familia/domain";
 import { Injectable, Logger, ServiceUnavailableException, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
@@ -195,6 +196,9 @@ export class EmailService implements OnModuleInit {
   async notifyGuardianEnded({ to }: { to: string }): Promise<void> {
     await this.notify(to, "email.guardianEnded.subject", "email.guardianEnded.body", {
       page: `${this.website}/setup/guardian`,
+      families: familyEnabled(process.env.FAMILY_ENABLED)
+        ? t("en", "email.guardianEnded.families")
+        : "",
     });
   }
 
