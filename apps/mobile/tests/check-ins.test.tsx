@@ -3,11 +3,12 @@
 import { daysBefore, todayHere } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { useState } from "react";
-import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
+import { BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { notice } from "../src/lib/notice";
+import { takeNext } from "../src/lib/say-next";
 import { CheckInScreen } from "../src/screens/check-ins/CheckInScreen";
 import { CorrectCheckInScreen } from "../src/screens/check-ins/CorrectCheckInScreen";
 import { loadPeriod } from "../src/screens/check-ins/load";
@@ -629,11 +630,11 @@ describe("one check-in", () => {
     expect(words()).not.toContain("Delete this check-in?");
     expect(api.deleteCheckIn).not.toHaveBeenCalled();
     await press("Delete");
-    const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     await press("Delete it for good");
     expect(api.deleteCheckIn).toHaveBeenCalledExactlyOnceWith("one");
     expect(goBack).toHaveBeenCalledOnce();
-    expect(said).toHaveBeenLastCalledWith("The check-in is deleted.");
+    // The page they go back to shows it, and reads it aloud.
+    expect(takeNext()).toBe("The check-in is deleted.");
   });
 
   it("only says that it is deleted if that is certain", async () => {

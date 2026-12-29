@@ -12,6 +12,8 @@ export type PageAround = {
   title?: string | undefined;
   /** For the tile above the title. */
   kind?: Kind | undefined;
+  /** What was just done, on the page before: see `sayNext`. */
+  said?: string | null;
   /** How much a bar that floats over the page takes from its lower end. */
   roomBelow?: number;
   /** What the header says, once the title of the page moves under it. Null: nothing any more. */

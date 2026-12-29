@@ -96,6 +96,7 @@ export function AskFirst({
   yes,
   no,
   look,
+  opener = "second",
   still,
   why,
   onYes,
@@ -109,6 +110,8 @@ export function AskFirst({
   no: string;
   /** `main` for what can be undone, or only ends something. Without it, `danger`. */
   look?: "danger" | "main";
+  /** `quiet` for deleting something, below the button that changes it. */
+  opener?: "second" | "quiet";
   /** Never move, on emergency pages. */
   still?: boolean;
   why: (err: unknown) => string;
@@ -135,7 +138,7 @@ export function AskFirst({
   return (
     <>
       <Button
-        look="second"
+        look={opener}
         label={open}
         {...(label && { accessibilityLabel: label })}
         onPress={() => {

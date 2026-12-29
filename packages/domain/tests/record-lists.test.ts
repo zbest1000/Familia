@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
+  bySoonest,
   knownInWords,
   NO_DATE,
   nextVisit,
@@ -55,6 +56,10 @@ it("the next visit is the first of its day by the clock, and one without a time 
   expect(nextVisit([day, late, early])?.record).toBe(early);
   expect(nextVisit([early, late, day])?.record).toBe(early);
   expect(nextVisit([day, late])?.record).toBe(late);
+  expect([visit("planned"), day, late, early].sort(bySoonest)).toEqual([
+    ...[early, late, day],
+    visit("planned"),
+  ]);
   // Eleven by a clock in the east is before nine by one in the west.
   const east = visit("planned", "2026-06-16T11:00:00+09:00", "time");
   expect(nextVisit([early, east])?.record).toBe(east);
@@ -73,6 +78,8 @@ it("says which part of a date can't be right", () => {
   expect(problem({ year: "2019" })).toBeNull();
   expect(problem({ month: "3" })).toEqual({ part: "year", message: "date.yearNeeded" });
   expect(problem({ year: "19" })).toEqual({ part: "year", message: "date.yearWrong" });
+  // It has four digits, so asking for four would lead nowhere.
+  expect(problem({ year: "3202" })).toEqual({ part: "year", message: "date.yearCantBe" });
   expect(problem({ year: "2019", day: "3" })).toEqual({
     part: "month",
     message: "date.monthNeeded",

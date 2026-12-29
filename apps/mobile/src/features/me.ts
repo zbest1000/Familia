@@ -62,7 +62,7 @@ export const emergency: Feature = {
 export const privacy: Feature = {
   key: "privacy",
   place: "me",
-  title: "privacy.title",
+  title: "phone.ui.agreed",
   route: "Privacy",
   screen: PrivacyScreen,
 };

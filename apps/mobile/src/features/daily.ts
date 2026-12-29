@@ -50,6 +50,7 @@ export const addMeasurement: Feature = {
   key: "measurements",
   place: "add",
   title: "measurements.add.short",
+  pageTitle: "measurements.add",
   route: "AddMeasurement",
   screen: AddMeasurementScreen,
   // So that the screen always has some.

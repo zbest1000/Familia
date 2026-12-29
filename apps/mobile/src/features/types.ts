@@ -21,6 +21,8 @@ export type Feature = {
   place: Place | Place[];
   /** The name on the row and above the screen. */
   title: CopyKey;
+  /** The title of its page, if a row says less: "Measurement" leads to "Add a measurement". */
+  pageTitle?: CopyKey;
   /** What is there, below the name. */
   about?: CopyKey;
   /** For the icon of a new row. Those of `AREAS` have theirs. */

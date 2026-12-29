@@ -7,6 +7,7 @@ import {
   RECORD_KINDS,
   shownName,
   type VisitTime,
+  type HealthProfile,
 } from "@familia/domain";
 import { visitInWords } from "@familia/records";
 import { isTeen } from "@familia/sdk";
@@ -61,8 +62,6 @@ import {
 import { looks } from "../ui/looks";
 
 import { timeInWords } from "./daily/words";
-
-import type { HealthProfile } from "@familia/domain";
 
 /** What each kind of record is. Only how many: others can see it. */
 const KINDS = RECORD_KINDS.map((kind) => ({ kind, entry: entryAt("records", kind) }));

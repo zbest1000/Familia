@@ -53,7 +53,7 @@ function createNodeMock({ type, props }: ReactElement) {
     says: accessibilityLabel ?? children,
     focus: () => void moved.focused.push(String(accessibilityLabel)),
     blur: () => {},
-    scrollTo: ({ y }: { y: number }) => void moved.scrolledTo.push(y),
+    scrollTo: ({ x, y }: { x?: number; y?: number }) => void moved.scrolledTo.push(y ?? x ?? 0),
     measureLayout: (_to: object, done: (...box: number[]) => void) => done(0, moved.y, 300, 48),
     measureInWindow: (done: (...box: number[]) => void) => done(0, moved.y, 300, 48),
   };

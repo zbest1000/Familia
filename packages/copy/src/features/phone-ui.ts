@@ -21,6 +21,8 @@ export const phoneUi = {
   "phone.ui.fixQuestion": "{field} {problem}",
   // The way back from choosing another one: "Keep Mexico".
   "phone.ui.keep": "Keep {name}",
+  // The row in Me and its page: there is nothing to choose there.
+  "phone.ui.agreed": "What you agreed to",
   "phone.ui.signedOutHere": "You're signed out on this phone",
 
   // Home, Records, Add, Family and Me

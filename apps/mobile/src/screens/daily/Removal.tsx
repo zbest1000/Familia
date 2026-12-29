@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
 import { notice } from "../../lib/notice";
+import { sayNext } from "../../lib/say-next";
 import { whyFailed } from "../../lib/why-failed";
 import { AskSheet, Button } from "../../ui";
 
@@ -32,6 +33,7 @@ export function Removal({
   remove: () => Promise<unknown>;
   /** Loads it. */
   look: () => Promise<unknown>;
+  /** Goes to another page, which says that it is done. */
   onGone: () => void;
 }) {
   const [isAsking, setAsking] = useState(false);
@@ -60,7 +62,7 @@ export function Removal({
   }
   function finish() {
     if (!isHere()) return;
-    AccessibilityInfo.announceForAccessibility(t("en", words.done));
+    sayNext(t("en", words.done));
     onGone();
   }
 
@@ -94,7 +96,8 @@ export function Removal({
   return (
     <>
       <Button
-        look="second"
+        // As below every record: changing is the usual thing to do, and this is not.
+        look="quiet"
         label={t("en", words.open)}
         disabled={disabled}
         onPress={() => ask(true)}

@@ -11,6 +11,8 @@ import { colors, corners, looks, MIN_TARGET } from "../ui/looks";
 import { Around } from "../ui/page";
 import { useKeyboard, useLargeText } from "../ui/phone";
 
+import { useSaid } from "./use-said";
+
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 
 const HEIGHT = 64;
@@ -53,9 +55,10 @@ function useMostGrown(titles: string[]): number {
 export function AboveBar({ children }: { children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const isFlat = useIsFlat();
+  const said = useSaid();
   const around = useMemo(
-    () => ({ roomBelow: isFlat ? 0 : HEIGHT + BELOW + bottom }),
-    [isFlat, bottom],
+    () => ({ said, roomBelow: isFlat ? 0 : HEIGHT + BELOW + bottom }),
+    [said, isFlat, bottom],
   );
   return <Around value={around}>{children}</Around>;
 }

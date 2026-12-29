@@ -128,6 +128,7 @@ export type DateProblem = `date.${
   | "timeWrong"
   | "yearNeeded"
   | "yearWrong"
+  | "yearCantBe"
   | "monthNeeded"
   | "monthWrong"
   | "dayNeeded"
@@ -140,7 +141,8 @@ export function problemOfParts(parts: DateParts): { part: DatePart; message: Dat
   const { year, month, day, hour, minute, clock } = parts;
   const time = hour || minute || clock;
   if (!year && (month || day || time)) return { part: "year", message: "date.yearNeeded" };
-  if (year && !/^(19|20|21)\d\d$/.test(year)) return { part: "year", message: "date.yearWrong" };
+  if (year && !/^\d{4}$/.test(year)) return { part: "year", message: "date.yearWrong" };
+  if (year && !/^(19|20|21)/.test(year)) return { part: "year", message: "date.yearCantBe" };
   // The website has a list of the months. On a phone the number is typed.
   if (month && numberIn(month, 1, 12) === null)
     return { part: "month", message: "date.monthWrong" };

@@ -63,6 +63,16 @@ function byStart(a: VisitTime, b: VisitTime): number {
   return Date.parse(a.time) - Date.parse(b.time);
 }
 
+/**
+ * For a list of visits that are coming: the first one first, also within a day. Those without any
+ * date come last. For the ones that are over, turn it around.
+ */
+export function bySoonest(a: object, b: object): number {
+  const [one, other] = [visitTimeOf(a, "startTime"), visitTimeOf(b, "startTime")];
+  if (!one || !other) return Number(!one) - Number(!other);
+  return byStart(one, other);
+}
+
 /** The first of the visits that are coming, or on now, with the time that is known of it. */
 export function nextVisit<T extends { status: string }>(visits: T[]) {
   const coming = visits.flatMap((record) => {
@@ -70,5 +80,5 @@ export function nextVisit<T extends { status: string }>(visits: T[]) {
     return start && partOf("visits", record) === "current" ? [{ record, start }] : [];
   });
   // One that says only the year or the month can be before or after the others.
-  return coming.sort((a, b) => byStart(a.start, b.start))[0] ?? null;
+  return coming.sort((a, b) => bySoonest(a.record, b.record))[0] ?? null;
 }

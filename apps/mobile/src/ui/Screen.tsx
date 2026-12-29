@@ -28,6 +28,7 @@ import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
 import { Around, PageContext, readFrom, usePage, type Findable } from "./page";
 import { useKeyboard, useMove, useReduceMotion } from "./phone";
+import { Said } from "./states";
 import { TitleLine } from "./TitleLine";
 
 /** How far below the header a field stands that the page goes to. */
@@ -116,6 +117,11 @@ export function Screen({
   const kindInHead = head === "page" ? (kind ?? around.kind) : undefined;
   const page = usePageParts(scroll, all, setFoot, top ? insets.top : 0, kindInHead);
   useReset(resetOn, scroll, page.title);
+  const said = around.said ?? null;
+  // It stands at the top, and they may have been further down in the list.
+  useEffect(() => {
+    if (said) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [said]);
 
   const hasTitle = head === "page" || head === "compact";
   const named = title ?? around.title;
@@ -175,6 +181,7 @@ export function Screen({
                     parts && styles.parts,
                   ]}
                 >
+                  {said ? <Said text={said} /> : null}
                   {children}
                 </View>
               </View>

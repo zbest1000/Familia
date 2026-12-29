@@ -16,6 +16,7 @@ import { Around } from "../ui/page";
 
 import { AboveBar, PlacesBar } from "./PlacesBar";
 import { theme } from "./theme";
+import { useSaid } from "./use-said";
 
 import type { Kind } from "../ui/Icon";
 
@@ -73,9 +74,9 @@ function Places() {
  * features, so that the title and the `params` are always those of the feature that was opened.
  */
 const SCREENS = features.flatMap((feature) => {
-  const { route, title, screen, params, more = [] } = feature;
+  const { route, title, pageTitle = title, screen, params, more = [] } = feature;
   return [
-    { route, title, screen, params, kind: kindOf(feature) },
+    { route, title: pageTitle, screen, params, kind: kindOf(feature) },
     ...more.map((one) => ({ ...one, params: undefined, kind: undefined })),
   ];
 });
@@ -87,13 +88,15 @@ const SCREENS = features.flatMap((feature) => {
  */
 function Page({ title, kind, children }: { title: string; kind?: Kind; children: ReactNode }) {
   const navigation = useNavigation();
+  const said = useSaid();
   const around = useMemo(
     () => ({
       title,
       kind,
+      said,
       onUnderHeader: (gone: string | null) => navigation.setOptions({ headerTitle: gone ?? "" }),
     }),
-    [title, kind, navigation],
+    [title, kind, said, navigation],
   );
   return <Around value={around}>{children}</Around>;
 }

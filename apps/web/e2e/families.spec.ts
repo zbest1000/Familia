@@ -90,7 +90,7 @@ test("from a new family to two people in it, by a link and without an account", 
   await expect(other.getByText("Ada sees your name and age, and then decides.")).toBeVisible();
   await expect(other.getByLabel(AGREE)).not.toBeChecked();
   await press(other, "Ask to join");
-  await expect(other.getByText("Tick this box if you agree.")).toBeVisible();
+  await expect(other.getByText("Check this box if you agree.")).toBeVisible();
   await expect(other.getByLabel(AGREE)).toBeFocused();
   await settled(other);
   await other.getByLabel(AGREE).check();
