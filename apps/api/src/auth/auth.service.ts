@@ -2,12 +2,12 @@ import { randomBytes } from "node:crypto";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import { sha256 } from "@familia/crypto";
-import { openCountries, usualUnits } from "@familia/domain";
+import { openCountries, testersOnly, usualUnits } from "@familia/domain";
 import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { acceptText } from "../account/agreements";
-import { displayName, isAdult, requireNewest } from "../account/rules";
+import { displayName, refusedForAge, requireNewest } from "../account/rules";
 import { AuditService } from "../audit/audit.service";
 import { SystemDbService } from "../common/system-db.service";
 import { EmailService } from "../email/email.service";
@@ -44,6 +44,8 @@ export type SignupRefusal =
   | "signup_replaced"
   | "account_exists"
   | "adults_only"
+  /** Under 13, where people from 13 to 17 can sign up. */
+  | "too_young"
   | "country_closed";
 
 /** Creates a session, in the transaction that signs someone in. */
@@ -153,7 +155,11 @@ export class AuthService {
   ): Promise<SignupRefusal | null> {
     // Another sign-up for this address was faster.
     if (await this.hasAccount(tx, email)) return "account_exists";
-    if (!isAdult(dateOfBirth, timezone)) return "adults_only";
+    const tooYoung = refusedForAge(
+      { dateOfBirth, timezone, country },
+      { testersOnly: testersOnly(this.config.get("TESTERS_ONLY")) },
+    );
+    if (tooYoung) return tooYoung;
     const open = openCountries(this.config.get("OPEN_COUNTRIES"));
     return open.includes(country) ? null : "country_closed";
   }

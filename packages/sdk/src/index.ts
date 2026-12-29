@@ -1,7 +1,7 @@
 // Typed FAMILIA API client. Used by apps/web and apps/mobile.
 // Built on ky for HTTP. Hand-rolled until the OpenAPI generation pipeline lands.
 
-import { normalizeSignInCode, secondStepCodeKind } from "@familia/domain";
+import { ageGroup, normalizeSignInCode, secondStepCodeKind } from "@familia/domain";
 import ky, { HTTPError, type KyInstance } from "ky";
 
 import type {
@@ -31,6 +31,8 @@ import type {
   EndsAnswers,
   FamilyHistoryEntry,
   FamilyHistoryInput,
+  GuardianNoticeKind,
+  GuardianRelationship,
   HealthAnswersInput,
   HealthProfile,
   Immunization,
@@ -292,7 +294,8 @@ export type Me = AboutAccount &
           /** Set if records were marked as sensitive for them. See `endSensitiveNotice`. */
           sensitiveNoticeAt: string | null;
         })
-    | ({ accountState: "needs_consent" | "consent_withdrawn" } & WhoTheyAre & HasDetails)
+    | ({ accountState: "needs_consent" | "consent_withdrawn" | "needs_guardian" } & WhoTheyAre &
+        HasDetails)
     | ({ accountState: "needs_details" | "restricted" } & WhoTheyAre &
         Pick<User, "dateOfBirth" | "country">)
   );
@@ -1777,6 +1780,106 @@ export class FamiliaClient {
   async changeReminderSettings(input: { timeZone?: string; emails?: false }): Promise<Reminders> {
     return this.http.patch("reminders/settings", { json: input }).json();
   }
+  // ─── Teen accounts ──────────────────────────────────────────────────────
+
+  /** My guardian, the teens whose guardian I am, and what happened to that. */
+  async guardians(): Promise<Guardians> {
+    return this.http.get("guardians").json();
+  }
+
+  async seeGuardianNotices(): Promise<void> {
+    await this.http.delete("guardians/notices", REPEATABLE);
+  }
+
+  /** The link that works now. Only while the account waits for a guardian. */
+  async guardianLink(): Promise<GuardianInvite | null> {
+    return (await this.http.get("guardians/invite").json<{ link: GuardianInvite | null }>()).link;
+  }
+
+  /** Replaces the one before. */
+  async createGuardianLink(): Promise<GuardianInvite> {
+    return this.http.post("guardians/invite").json();
+  }
+
+  async endGuardianLink(): Promise<void> {
+    await this.http.delete("guardians/invite", REPEATABLE);
+  }
+
+  /** Who asks for a guardian with this link. For an adult who is signed in. */
+  async previewTeen(token: string): Promise<TeenPreview> {
+    return this.http.post("guardians/preview", { json: { token } }).json();
+  }
+
+  /** `statement`: the version that they were shown, which is GUARDIAN_STATEMENT. */
+  async confirmTeen(sent: {
+    token: string;
+    relationship: GuardianRelationship;
+    statement: string;
+  }): Promise<{ id: string }> {
+    return this.http.post("guardians/confirm", { json: sent }).json();
+  }
+
+  /** The teen's account is then paused, and they are told. */
+  async stopBeingGuardian(id: string): Promise<void> {
+    await this.http.delete(`guardians/${id}`, REPEATABLE);
+  }
+
+  /** Null if they have none. The teen can see that it was opened. */
+  async teenEmergencyCard(id: string): Promise<{ card: EmergencyView | null }> {
+    return this.http.get(`guardians/${id}/emergency-card`).json();
+  }
+}
+
+/** The address has a secret after the "#". Never log it or send it to a server. */
+export type GuardianInvite = { url: string; expiresAt: string };
+
+export type TeenPreview = { firstName: string; lastName: string | null; age: number };
+
+export type MyGuardian = {
+  firstName: string;
+  lastName: string | null;
+  relationship: GuardianRelationship;
+  confirmedAt: string;
+  /** When they last opened my emergency card. */
+  cardOpenedAt: string | null;
+};
+
+export type MyTeen = TeenPreview & {
+  id: string;
+  relationship: GuardianRelationship;
+  confirmedAt: string;
+  /** What else the teen shares with me. Always empty until there are choices for sharing. */
+  shares: string[];
+};
+
+export type Guardians = {
+  guardian: MyGuardian | null;
+  teens: MyTeen[];
+  notices: {
+    id: string;
+    kind: GuardianNoticeKind;
+    /** The other person's first name. Null if they deleted their account. */
+    name: string | null;
+    /** On an 18th birthday: that we also ask them both whether they want to be a family. */
+    familyProposed: boolean;
+    createdAt: string;
+  }[];
+};
+
+/** Someone from 13 to 17. The API decides what they can do; this only decides what is said. */
+export const isTeen = (user: Me): boolean =>
+  !!user.dateOfBirth &&
+  ageGroup(user.dateOfBirth.slice(0, 10), user.accountState === "ready" ? user.timezone : null) ===
+    "teen";
+
+/** Why the API refused a teen's link or a confirmation. Null for other failures. */
+export async function guardianProblem(
+  err: unknown,
+): Promise<"link_over" | "text_changed" | "too_many_teens" | "no_guardian_needed" | null> {
+  if (!hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  const problems = ["link_over", "text_changed", "too_many_teens", "no_guardian_needed"] as const;
+  return problems.find((problem) => problem === code) ?? null;
 }
 
 export type EmergencyCard = {
@@ -1855,6 +1958,10 @@ const ACCOUNT_PROBLEMS = [
   "text_changed",
   "account_exists",
   "adults_only",
+  /** Too young for an account of any kind. */
+  "too_young",
+  /** Someone under 18 can't change their date of birth. */
+  "birth_date_locked",
   "country_closed",
   /** The sign-up in this browser has ended, or there never was one. */
   "no_signup",

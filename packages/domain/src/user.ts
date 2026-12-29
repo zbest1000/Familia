@@ -49,6 +49,8 @@ export const AccountState = z.enum([
   "needs_details",
   "needs_consent",
   "consent_withdrawn",
+  /** From 13 to 17, and no guardian has confirmed, or the last one ended it. */
+  "needs_guardian",
   "restricted",
 ]);
 export type AccountState = z.infer<typeof AccountState>;

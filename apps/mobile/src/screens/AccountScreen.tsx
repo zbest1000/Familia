@@ -48,6 +48,18 @@ export function AccountNotReadyScreen({
       </Instead>
     );
   }
+  if (state === "needs_guardian") {
+    return (
+      <Screen
+        title={t("en", "phone.guardian.title")}
+        texts={[t("en", "phone.guardian")]}
+        checkLabel={t("en", "phone.checkAgain")}
+        check={check}
+      >
+        <OpenWebsite page="/setup/guardian" />
+      </Screen>
+    );
+  }
   return (
     <Instead
       title={t("en", "phone.finish.title")}
@@ -124,7 +136,7 @@ function Instead({
   );
 }
 
-function OpenWebsite({ page }: { page: "/setup/account" | "/home" }) {
+function OpenWebsite({ page }: { page: "/setup/account" | "/setup/guardian" | "/home" }) {
   return (
     <Button
       role="link"

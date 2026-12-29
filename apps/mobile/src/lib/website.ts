@@ -31,6 +31,7 @@ export type WebsitePage =
   | `/me/${"profile" | "health" | "checkups" | "weeks" | "emergency" | "privacy" | "security" | "sessions"}`
   | `/records/${RecordKind | "documents" | "measurements" | "check-ins" | "care-team" | "insurance" | "timeline" | "doses" | "connect"}`
   | `/records/${RecordKind | "measurements" | "insurance"}/new`;
+type Page = "/signup" | "/setup/account" | "/setup/guardian" | "/home" | "/family";
 
 /** Opens a page in the browser. Nothing about the person goes into the address. */
 export function openWebsite(page: WebsitePage): Promise<void> {

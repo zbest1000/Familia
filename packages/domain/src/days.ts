@@ -22,3 +22,30 @@ export const addDays = (day: string, days: number): string =>
 /** How many days `to` is after `from`. Less than nothing if it is before it. */
 export const daysBetween = (from: string, to: string): number =>
   (timeOf(to) - timeOf(from)) / MS_PER_DAY;
+
+/** The day that it is in a time zone, or in UTC if there is none that is known. */
+export function todayIn(timeZone: string | null | undefined, now: Date = new Date()): string {
+  const zone = timeZone && isTimeZone(timeZone) ? timeZone : "UTC";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+/**
+ * Only the name of a zone, which is at most 14 hours ahead of UTC. JavaScript also takes an
+ * offset such as "+23:59", with which someone would be 18 a day early.
+ */
+export function isTimeZone(name: string): boolean {
+  if (!/^[a-z]/i.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -22,6 +22,7 @@ import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
 import { type FakeSes, startFakeSes } from "./support/fake-ses";
 import { type Credential, FROM_PAGE, type SignInFlow, signInFlow } from "./support/sign-in";
+import { bornYearsAgo } from "./support/teens";
 
 import type { INestApplication } from "@nestjs/common";
 import type { AddressInfo } from "node:net";
@@ -61,6 +62,12 @@ const FOR_ANY_ACCOUNT = [
   "POST /account/consents",
   "DELETE /account/consents/health_data",
   "DELETE /account/consents/family_name_age",
+  // How a teen gets a guardian. Whoever confirms needs an account that is ready.
+  "GET /guardians",
+  "DELETE /guardians/notices",
+  "POST /guardians/invite",
+  "GET /guardians/invite",
+  "DELETE /guardians/invite",
   "GET /auth/sessions",
   "DELETE /auth/sessions/:id",
   "GET /auth/totp",
@@ -108,7 +115,7 @@ afterAll(async () => {
 type Consent = { kind: string; version?: string; withdrawn?: boolean };
 type Account = {
   country?: null;
-  dateOfBirth?: null;
+  dateOfBirth?: Date | null;
   restrictedReason?: string;
   consents?: Consent[];
 };
@@ -142,6 +149,7 @@ const UNFINISHED: [string, Account][] = [
   ["needs_consent", { consents: [] }],
   ["consent_withdrawn", { consents: [TERMS, { ...HEALTH, withdrawn: true }] }],
   ["restricted", { dateOfBirth: null, restrictedReason: "under_18" }],
+  ["needs_guardian", { dateOfBirth: bornYearsAgo(15) }],
 ];
 
 type ExpressLayer = { route?: { path: string; methods: Record<string, boolean> } };
@@ -397,6 +405,11 @@ it("lists all that may write for an account that is not ready", async () => {
     "account/account.service.ts", // POST /account/consents
     "account/account.service.ts", // DELETE /account/consents/health_data and family_name_age
     "family/families.service.ts", // creates a family or asks to join one, only for a ready one
+    "guardian/guardians.service.ts", // GET /guardians
+    "guardian/guardians.service.ts", // DELETE /guardians/notices
+    "guardian/guardians.service.ts", // POST /guardians/invite, only for a teen without a guardian
+    "guardian/guardians.service.ts", // GET /guardians/invite
+    "guardian/guardians.service.ts", // DELETE /guardians/invite
     "users/users.service.ts", // GET /users/me
     "vault/vault.service.ts", // forgets a file that was stored and is deleted again
   ]);
@@ -422,6 +435,14 @@ describe("the state of an account", () => {
     ],
     ["without a country", "needs_details", { country: null }],
     ["without a birth date", "needs_details", { dateOfBirth: null }],
+    ["under 13", "restricted", { dateOfBirth: bornYearsAgo(12) }],
+    ["from 13 to 17, without a guardian", "needs_guardian", { dateOfBirth: bornYearsAgo(13) }],
+    [
+      "from 13 to 17, without the texts",
+      "needs_consent",
+      { dateOfBirth: bornYearsAgo(17), consents: [] },
+    ],
+    ["18", "ready", { dateOfBirth: bornYearsAgo(18) }],
     ["without either agreement", "needs_consent", { consents: [] }],
     ["without the terms", "needs_consent", { consents: [HEALTH] }],
     ["without health data", "needs_consent", { consents: [TERMS] }],
@@ -577,7 +598,36 @@ it("is the same in the database and in the API, in every combination", async () 
       }
     }
   }
+  // Every age around the two that count, somewhere where it is another day than here, and with a
+  // guardian, without one, and with one who ended it.
+  const today = new Date();
+  const guardian = randomUUID();
+  users.push({ id: guardian, firstName: "Guardian" });
+  const links: Prisma.GuardianLinkCreateManyInput[] = [];
+  const zones = [null, "Pacific/Kiritimati", "Pacific/Pago_Pago", "Nowhere/Atall"];
+  for (const years of [12, 13, 14, 17, 18]) {
+    for (const days of [-1, 0, 1]) {
+      for (const timezone of zones) {
+        for (const states of [[], ["active"], ["ended"], ["ended", "active"], ["grown_up"]]) {
+          const [y, m, d] = [today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()];
+          const dateOfBirth = new Date(Date.UTC(y - years, m, d + days));
+          const id = randomUUID();
+          users.push({ id, firstName: "Parity", dateOfBirth, country: "US", timezone });
+          for (const kind of ["terms", "health_data"] as const) {
+            // eslint-disable-next-line security/detect-object-injection -- one of two names
+            consents.push({ userId: id, kind, version: LEGAL[kind].version });
+          }
+          for (const state of states) {
+            const endedAt = state === "active" ? null : today;
+            const said = { relationship: "parent", statement: "test", state, endedAt };
+            links.push({ teenUserId: id, guardianUserId: guardian, ...said });
+          }
+        }
+      }
+    }
+  }
   await owner.user.createMany({ data: users });
+  await owner.guardianLink.createMany({ data: links });
   for (let i = 0; i < consents.length; i += 5000) {
     await owner.consentRecord.createMany({ data: consents.slice(i, i + 5000) });
   }
@@ -585,7 +635,7 @@ it("is the same in the database and in the API, in every combination", async () 
     where: { firstName: "Parity" },
     select: { id: true, ...ACCOUNT_STATE_FIELDS },
   });
-  expect(read).toHaveLength(3 * 2 * 2 * 28 * 28);
+  expect(read).toHaveLength(3 * 2 * 2 * 28 * 28 + 5 * 3 * 4 * 5);
 
   const history = (now: string) => [
     { version: "2026-01-01", asksAgain: true },
@@ -606,6 +656,6 @@ it("is the same in the database and in the API, in every combination", async () 
     const inDatabase = new Map(answers.map(({ id, state }) => [id, state]));
     const different = read.filter((user) => inDatabase.get(user.id) !== stateOf(user, versions));
     expect(different).toEqual([]);
-    expect(new Set(inDatabase.values()).size).toBe(5);
+    expect(new Set(inDatabase.values()).size).toBe(6);
   }
 }, 120_000);

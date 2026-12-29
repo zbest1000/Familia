@@ -112,6 +112,12 @@ const BY_TYPE = {
   "sharing.viewed": "sharedViewed",
   "sharing.changed": "sharingChanged",
   "sharing.ended": "sharingEnded",
+  "guardian.invited": "guardianInvited",
+  "guardian.invite_ended": "guardianInviteEnded",
+  "guardian.confirmed": "guardianConfirmed",
+  "guardian.ended": "guardianEnded",
+  "guardian.card_viewed": "guardianSawCard",
+  "guardian.grown_up": "guardianGrownUp",
 } as const satisfies Record<AuditEventType, string>;
 
 /** More exact, where the entry says what kind of record or change it was: `type kind`. */

@@ -22,6 +22,7 @@ const MY_ACCOUNT: LinkListItem[] = [
   { href: "/me/security", name: "me.security", about: "secondStep.title" },
   { href: "/me/sessions", name: "me.devices", about: "me.devices.about" },
   { href: "/audit", name: "nav.activity", about: "me.activity.about" },
+  { href: "/me/guardian", name: "teen.mine.title", about: "teen.mine.about" },
 ];
 
 /** Only with family features on. */

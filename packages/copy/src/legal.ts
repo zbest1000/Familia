@@ -49,6 +49,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     version: "2026-12-28-2",
     draft: true,
     // Nothing is shared unless they choose it, on a page that says what happens.
+    // What is new is only about people from 13 to 17, and none of them has agreed to anything.
     asksAgain: false,
     title: `Using ${APP_NAME}`,
     body: [
@@ -56,8 +57,9 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "Some things are still being checked. A lawyer hasn't checked these texts yet, and no health professional has checked the app. Something may go wrong, so also keep important records somewhere else.",
       "It doesn't give medical advice, and it can't tell you what you have or how to treat it. It doesn't check that what you enter is right. For questions about your health, talk to a doctor. In an emergency, call your local emergency number.",
       "Other people who use the app can't see your health records, unless you choose to share some with people in your families. If you write a family alert, the people you send it to can read it.",
+      "Other people who use the app can't see your health records. There is one exception: the parent or guardian of someone from 13 to 17 can open their emergency card. If you write a family alert, the people you send it to can read it.",
       "We don't sell your data. There are no ads and no trackers.",
-      `${APP_NAME} is for adults for now, in the countries where we have opened it.`,
+      `${APP_NAME} is for adults for now, in the countries where we have opened it. In some of them, someone from 13 to 17 can also have an account, but only after a parent or legal guardian has confirmed it here. If that ends, their account is paused.`,
       "You can't yet delete your account or download all your data in the app. If you want us to delete it, write to support.",
     ],
   },
@@ -69,6 +71,9 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     version: "2026-12-28-2",
     draft: true,
     // As for the terms.
+    version: "2026-12-28-2",
+    draft: true,
+    // What is new is only about people from 13 to 17 and whoever confirms them.
     asksAgain: false,
     title: "Keeping your health data",
     body: [
@@ -102,6 +107,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
       "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send, as it always has your name.",
       "You can choose to show some kinds of your records to people in your families. Nobody sees any until you do. We keep what you chose, for whom, and which kind each of them looked at and when. You can take it back at any time, but not what someone has already seen.",
+      "If you are from 13 to 17, the parent or guardian who confirmed you sees your name and age and can open your emergency card. They see nothing else that you save. You see their name, what they are to you, and when they last opened the card.",
+      "We keep who confirmed whom, what they said they are to each other, when, and our messages about it, also after it ends.",
+      "If a guardian ends it, or can't be one any more, we tell the teen in the app and by email. While their account is paused, people in their families still see their name and age, and the alerts that they sent.",
+      "On the 18th birthday of a teen, their guardian's part ends by itself. If the two don't share a family yet, we ask both whether they want to be one here.",
       "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
       "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
       "A court can order us to hand over your data.",

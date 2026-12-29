@@ -132,6 +132,29 @@ describe("the texts", () => {
     }
   });
 
+  it("say what a guardian sees of a teen, and what happens when it ends", () => {
+    expect(text("terms")).toMatch(/13 to 17.*only after a parent or legal guardian has confirmed/);
+    expect(text("terms")).toMatch(
+      /guardian of someone from 13 to 17 can open their emergency card/,
+    );
+    expect(text("health_data")).toMatch(
+      /sees your name and age and can open your emergency card\./,
+    );
+    expect(text("health_data")).toMatch(/They see nothing else that you save\./);
+    expect(text("health_data")).toMatch(
+      /18th birthday of a teen, their guardian's part ends by itself/,
+    );
+    expect(text("health_data")).toMatch(/paused, people in their families still see their name/);
+  });
+
+  it("ask nobody again because of teen accounts", () => {
+    const old = [
+      { kind: "terms" as const, version: "2026-12-28" },
+      { kind: "health_data" as const, version: "2026-12-27-4" },
+    ];
+    expect(currentConsents(old)).toMatchObject({ terms: "current", health_data: "current" });
+  });
+
   it("say what is kept but can't be seen or deleted yet", () => {
     expect(text("health_data")).toMatch(/can't see in the app yet: the text from your documents/);
     expect(text("health_data")).toMatch(/can't delete a document yet/);

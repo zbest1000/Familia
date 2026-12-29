@@ -116,6 +116,12 @@ export const AuditEventType = z.enum([
   // Only in the log of whoever chose it. Nobody else is told.
   "sharing.changed",
   "sharing.ended",
+  "guardian.invited",
+  "guardian.invite_ended",
+  "guardian.confirmed",
+  "guardian.ended",
+  "guardian.card_viewed",
+  "guardian.grown_up",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventType>;
 

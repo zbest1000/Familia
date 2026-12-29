@@ -73,6 +73,10 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   CycleSettings: { app: "SI", system: "", worker: "" },
   Pregnancy: { app: "SIUD", system: "", worker: "" },
   PregnancyCheckIn: { app: "SIUD", system: "", worker: "" },
+  // The sign-in connection reads three columns, for the state of an account.
+  GuardianLink: { app: "S", system: "", worker: "" },
+  GuardianInvite: { app: "", system: "", worker: "" },
+  GuardianNotice: { app: "S", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 
@@ -262,6 +266,7 @@ it("gives the sign-in role policies only for the actions it uses", async () => {
     "AuthChallenge SELECT",
     "AuthChallenge UPDATE",
     "ConsentRecord SELECT",
+    "GuardianLink SELECT",
     "Profile INSERT",
     "RecoveryCode ALL",
     "Session INSERT",

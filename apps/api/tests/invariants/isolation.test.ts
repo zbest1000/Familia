@@ -21,6 +21,7 @@ import { createTestApp } from "../support/app";
 import { createTestDb, createUser, type TestDb } from "../support/db";
 import { connectEnv, PATIENT_ID, SYSTEM_ID } from "../support/fake-health-system";
 import { proposeFamily, shareFamily } from "../support/families";
+import { confirmTeen } from "../support/teens";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -353,6 +354,19 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const [choice, recordId] = [await aSharingChoice(u), randomUUID()];
     await owner.sharingItem.create({ data: { choiceId: choice.id, kind: "visits", recordId } });
     return recordId;
+  GuardianLink: async (u) => {
+    const id = await confirmTeen(owner, u.userId, (await newUser()).userId);
+    await owner.guardianLink.update({ where: { id }, data: { statement: secretOf(u) } });
+    return id;
+  },
+  GuardianInvite: async (u) => {
+    const token = { tokenHash: secretOf(u), tokenEncrypted: "test", expiresAt: inOneHour() };
+    return (await owner.guardianInvite.create({ data: { teenUserId: u.userId, ...token } })).id;
+  },
+  GuardianNotice: async (u) => {
+    const other = { otherUserId: (await newUser()).userId, otherName: secretOf(u) };
+    const data = { userId: u.userId, kind: "confirmed", ...other };
+    return (await owner.guardianNotice.create({ data })).id;
   },
 };
 
@@ -550,6 +564,9 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   SharingChoice: "userId",
   SharingIncluded: "choiceId",
   SharingItem: "choiceId",
+  GuardianLink: "teenUserId",
+  GuardianInvite: "teenUserId",
+  GuardianNotice: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -918,6 +935,10 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
   SharingChoice: NOTHING,
   SharingIncluded: NOTHING,
   SharingItem: NOTHING,
+  // Only functions write these, and only they read an invite. See teen-accounts.test.ts.
+  GuardianLink: NOTHING_BUT_READ,
+  GuardianInvite: NOTHING,
+  GuardianNotice: NOTHING_BUT_READ,
 };
 
 // People cannot change their own rows here either, except through a function.
@@ -1030,6 +1051,9 @@ const recordToCheck = async (u: TestUser) => {
   const { updatedAt } = await owner.allergy.update({ where: { id }, data });
   return { params: { kind: "allergies", id }, body: { ifUpdatedAt: updatedAt.toISOString() } };
 };
+
+/** The person confirmed the account of a teen. */
+const myTeen = async (u: TestUser) => confirmTeen(owner, (await newUser()).userId, u.userId);
 
 /** For every route that takes a record's ID: creates such a record for `owner`. */
 const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
@@ -1194,6 +1218,8 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "DELETE /connections/:id": F.HealthConnection,
   "POST /connections/:id/person": F.HealthConnection,
   "POST /connections/:id/import": connectionToRead,
+  "DELETE /guardians/:id": myTeen,
+  "GET /guardians/:id/emergency-card": myTeen,
   "GET /connections/to-check/:kind/:id": recordToCheck,
   "POST /connections/to-check/:kind/:id": recordToCheck,
   "PATCH /reminders/:id": async (u) => ({
@@ -1453,6 +1479,9 @@ const QUERY_AND_BODY_ROUTES: Record<
     const body = { userId: b.userId, kind: "conditions" };
     return as(a, "post", "/sharing/read").send(body).expect(404);
   },
+  // The token is the secret of a teen's link. See teen-accounts.test.ts.
+  "POST /guardians/preview": NO_ID,
+  "POST /guardians/confirm": NO_ID,
 };
 
 const emergencyChoice = (allergyId: string) => ({

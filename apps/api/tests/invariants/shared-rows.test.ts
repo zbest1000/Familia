@@ -123,6 +123,7 @@ describe("functions that run as the owner", () => {
       ["blocked_people", "familia_app"],
       ["cancel_join_request", "familia_app"],
       ["close_family", "familia_app"],
+      ["confirm_guardian", "familia_app"],
       ["connected_people", "familia_app"],
       ["create_family", "familia_app"],
       ["decide_join_request", "familia_app"],
@@ -132,21 +133,31 @@ describe("functions that run as the owner", () => {
       ["end_family_link", "familia_app"],
       ["end_family_sharing"], // likewise, when someone is no longer in a family
       ["end_item_sharing"], // likewise
+      ["end_guardian_invite", "familia_app"],
+      ["end_guardian_link", "familia_app"],
+      ["end_links_of_minor"], // a trigger: nobody calls it
       ["end_medication_schedule"], // a trigger: nobody calls it
+      ["end_my_guardian_links", "familia_app"],
       ["end_none_statement"], // a trigger: nobody calls it
       ["family_link", "familia_app"],
       ["family_of_draft", "familia_app"],
       ["family_people", "familia_app"],
+      ["finish_grown_up_links", "familia_system"],
       ["forget_names_of_former_members", "familia_system"],
       ["forget_upload", "familia_system"],
       ["give_up_on_document", "familia_system"],
+      ["guardian_deleted"], // a trigger: nobody calls it
+      ["guardian_emergency_card", "familia_app"],
       ["join_requests", "familia_app"],
+      ["keep_birth_date_of_minor"], // a trigger: nobody calls it
       ["leave_all_families", "familia_app"],
       ["leave_family", "familia_app"],
       ["lock_my_account_if_ready", "familia_app", "familia_worker"],
       ["lock_my_alerts", "familia_app"],
       ["my_families", "familia_app"],
       ["my_family_of_link", "familia_app"],
+      ["my_guardian_invite", "familia_app"],
+      ["my_guardian_links", "familia_app"],
       ["my_join_requests", "familia_app"],
       ["my_offers", "familia_app"],
       ["my_proposed_families", "familia_app"],
@@ -158,15 +169,19 @@ describe("functions that run as the owner", () => {
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
       ["preview_shared", "familia_app"],
       ["read_shared", "familia_app"],
+      ["preview_guardian_invite", "familia_app"],
       ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],
+      ["refuse_connection_of_minor"], // likewise
       ["refuse_none_statement"], // likewise
       ["reminders_to_look_at", "familia_system"],
       ["remove_member", "familia_app"],
       ["requeue_document", "familia_system"],
       ["restrict_my_account", "familia_app"],
       ["sensitive_to_share", "familia_app"],
+      ["see_guardian_notices", "familia_app"],
       ["set_family_link", "familia_app"],
+      ["set_guardian_invite", "familia_app"],
       ["set_muted", "familia_app"],
       ["set_relationship", "familia_app"],
       ["share_as_family", "familia_app"],
@@ -176,6 +191,7 @@ describe("functions that run as the owner", () => {
       ["sharing_views", "familia_app"],
       ["stop_sharing", "familia_app"],
       ["take_back_offer", "familia_app"],
+      ["take_guardian_emails", "familia_system"],
       ["unblock_person", "familia_app"],
       ["waiting_documents", "familia_system"],
       ["was_member", "familia_app"],

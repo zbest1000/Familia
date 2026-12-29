@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { en } from "@familia/copy";
 import { addDays, calendarDay } from "@familia/domain";
 import { expect, type Page } from "@playwright/test";
 
@@ -33,6 +34,7 @@ import {
   turnOn,
 } from "./people";
 import { addRecords } from "./records";
+import { confirm, fill, makeLink, press, signUpAsTeen } from "./teens";
 
 /** What sticks out, so that a failure says where to look. */
 const tooWide = (page: Page) =>
@@ -86,6 +88,48 @@ for (const width of [375, 320]) {
   });
 }
 
+for (const width of [375, 320]) {
+  test(`at ${width} px, the pages of a teen and their guardian fit`, async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    const viewport = { width, height: 800 };
+    await page.setViewportSize(viewport);
+    const bad: Record<string, string[]> = {};
+    const check = async (on: Page, name: string) => {
+      const found = await tooWide(on);
+      if (found.length > 0) bad[name] = found;
+    };
+    const teen = "Wolfeschlegelsteinhausen";
+    await signUpAsTeen(page, `teen.large.${width}@example.com`, teen);
+    const link = await makeLink(page);
+    await press(page, en["teen.link.end"]);
+    await expect(page.getByText(en["teen.link.stops"])).toBeVisible();
+    await check(page, "waiting, with a link and a question");
+    const other = await browser.newPage({ baseURL: WEB, viewport });
+    await other.goto(link);
+    await expect(other.getByText(en["teen.confirm.signedOut"])).toBeVisible();
+    await check(other, "the link, signed out");
+    await signUp(other, `guardian.large.${width}@example.com`, "Maximiliana-Alexandra");
+    await other.goto(link);
+    await press(other, en["teen.confirm.yes"]);
+    await expect(other.getByText(en["teen.confirm.relationship.missing"])).toBeVisible();
+    await check(other, "confirming, with a mistake");
+    await confirm(other, teen);
+    await check(other, "confirmed");
+    await other.goto("/me/guardian");
+    await press(other, fill(en["teen.mine.end.of"], { name: teen }));
+    await expect(other.getByText(en["teen.mine.end.does"])).toBeVisible();
+    await check(other, "the teen, with a question");
+    await page.goto("/me/guardian");
+    await expect(page.getByText(en["teen.mine.guardian.sees"])).toBeVisible();
+    await check(page, "the guardian");
+    await press(other, en["teen.mine.end"]);
+    await expect(other.getByText(fill(en["teen.mine.end.done"], { name: teen }))).toBeVisible();
+    await check(other, "the teen, after it has ended");
+    expect(bad).toEqual({});
+    await other.close();
+  });
+}
+
 /** Every form and dialog in the source. The test below opens each of them. */
 const FORMS = {
   "app/(app)/checkin/page.tsx": 1,
@@ -123,6 +167,7 @@ const FORMS = {
   "lib/session.tsx": 1,
   "lib/reminders/reminder-form.tsx": 1,
   "lib/sharing/kinds-form.tsx": 1, // for a family and for one person
+  "lib/teen/confirm.tsx": 1, // opened in the test of teen accounts
 };
 
 test("a new form or dialog is added to the test below", () => {

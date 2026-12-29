@@ -9,7 +9,7 @@ import {
   TEXT_LIMITS,
   usualUnits,
 } from "@familia/domain";
-import { type AccountChanges, accountProblem, type Me } from "@familia/sdk";
+import { type AccountChanges, accountProblem, isTeen, type Me } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { type FormEvent, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
@@ -62,6 +62,13 @@ const SEXES: [Sex, CopyKey][] = [
   ["prefer_not_to_say", "profile.ratherNotSay"],
 ];
 
+/** What the API says about a date of birth that it doesn't take. */
+const WRONG_DATE = {
+  adults_only: "profile.adultsOnly",
+  too_young: "profile.tooYoung",
+  birth_date_locked: "profile.birthDateLocked",
+} as const satisfies Record<string, CopyKey>;
+
 const formOf = (user: Ready): Form => ({
   firstName: user.firstName,
   lastName: user.lastName ?? "",
@@ -97,7 +104,8 @@ function Profile({ user }: { user: Ready }) {
   const { busy, begin, end, isHere, tell } = useSaving("profile");
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tooYoung, setTooYoung] = useState(false);
+  /** Why the date of birth can't be this one, with the way to support. */
+  const [birthDate, setBirthDate] = useState<CopyKey | null>(null);
   const [said, setSaid] = useState<CopyKey | null>(null);
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const all = useMemo(countries, []);
@@ -116,7 +124,7 @@ function Profile({ user }: { user: Ready }) {
   function forgetMessages() {
     setProblem(null);
     setError(null);
-    setTooYoung(false);
+    setBirthDate(null);
     setSaid(null);
   }
 
@@ -181,18 +189,18 @@ function Profile({ user }: { user: Ready }) {
     try {
       await api.changeAccount(toSend(changed));
     } catch (err) {
-      const isTooYoung = (await accountProblem(err)) === "adults_only";
+      const problem = await accountProblem(err);
+      const wrongDate =
+        problem && problem in WRONG_DATE ? WRONG_DATE[problem as keyof typeof WRONG_DATE] : null;
       const why = (failed: CopyKey, unsure: CopyKey) =>
         whyNotSurelySaved(err, { wasOnline, failed: t("en", failed), unsure: t("en", unsure) });
       if (!isHere()) {
         tell({
           failed: true,
-          text: isTooYoung
-            ? t("en", "profile.adultsOnly")
-            : why("left.profile.failed", "left.profile.unsure"),
+          text: wrongDate ? t("en", wrongDate) : why("left.profile.failed", "left.profile.unsure"),
           page: { href: "/me/profile", name: t("en", "left.profile.page") },
         });
-      } else if (isTooYoung) setTooYoung(true);
+      } else if (wrongDate) setBirthDate(wrongDate);
       else setError(why("profile.failed", "profile.unsure"));
       end(false);
       return refocus(opener);
@@ -255,6 +263,11 @@ function Profile({ user }: { user: Ready }) {
                     })
                   : null}
               </Text>
+              {isTeen(user) ? (
+                <Text emphasis="secondary" className="mt-1 text-sm">
+                  {t("en", "profile.birthDateLocked")}
+                </Text>
+              ) : null}
             </div>
             <div>
               <Labelled id="country" label={t("en", "details.country")} problem={problem}>
@@ -359,12 +372,12 @@ function Profile({ user }: { user: Ready }) {
         <button type="submit" disabled={busy} className={MAIN_BUTTON}>
           {t("en", "action.save")}
         </button>
-        {error || tooYoung ? (
+        {error || birthDate ? (
           <div role="alert">
             <Text emphasis="error" className="text-sm">
-              {error ?? t("en", "profile.adultsOnly")}
+              {error ?? (birthDate ? t("en", birthDate) : null)}
             </Text>
-            {tooYoung ? <SupportLink /> : null}
+            {birthDate ? <SupportLink /> : null}
           </div>
         ) : null}
         <div ref={area}>

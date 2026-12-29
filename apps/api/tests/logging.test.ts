@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { LEGAL } from "@familia/copy";
 import { sha256 } from "@familia/crypto";
+import { GUARDIAN_STATEMENT } from "@familia/domain";
 import { ConsoleLogger, Logger } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -21,6 +22,7 @@ import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/d
 import { sampleLabResults, startFakeHealthSystem, SYSTEM_ID } from "./support/fake-health-system";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
 import { appCode, FROM_PAGE, sessionCookie, signUpWith } from "./support/sign-in";
+import { bornYearsAgo } from "./support/teens";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -152,6 +154,59 @@ it("keeps the secret of a family link, names and ages out of logs, audit entries
     expect(logs).not.toContain(secret);
     expect(JSON.stringify(audit)).not.toContain(secret);
     expect(answers.join("\n")).not.toContain(secret);
+  }
+});
+
+it("keeps the secret of a teen's link, names and ages out of logs, audit entries and answers", async () => {
+  const [teen, guardian] = [
+    await createUser(db, "zebra-teen@example.com"),
+    await createUser(db, "zebra-guardian@example.com"),
+  ];
+  await owner.user.update({
+    where: { id: teen.userId },
+    data: { firstName: "Zebra-teen", dateOfBirth: bornYearsAgo(15) },
+  });
+  const statement = GUARDIAN_STATEMENT;
+  const secrets = ["Zebra", "zebra-", "/guardian#", "grandparent"];
+  const answers: string[] = [];
+
+  const logs = await captureLogs({}, async (app) => {
+    const send = async (
+      who: { bearer: string },
+      method: "get" | "post" | "delete",
+      path: string,
+      body?: object,
+    ) => {
+      const http = request(app.getHttpServer());
+      // eslint-disable-next-line security/detect-object-injection -- one of three names
+      const res = await http[method](path).set("Authorization", `Bearer ${who.bearer}`).send(body);
+      answers.push(JSON.stringify(res.headers));
+      if (res.status >= 400) answers.push(res.text);
+      return res;
+    };
+    const link = await send(teen, "post", "/guardians/invite");
+    const token = (link.body.url as string).split("#")[1] ?? "";
+    expect(token).toHaveLength(43);
+    secrets.push(token, sha256(token));
+    // These fail, and an unexpected error is the likeliest to quote what was sent.
+    await send(guardian, "post", "/guardians/preview", { token: { token } });
+    await send(guardian, "post", "/guardians/confirm", { token, relationship: token, statement });
+    await send(guardian, "delete", `/guardians/${token}`);
+    const said = { token, relationship: "grandparent", statement };
+    const confirmed = await send(guardian, "post", "/guardians/confirm", said);
+    expect(confirmed.status).toBe(200);
+    expect((await send(guardian, "post", "/guardians/confirm", said)).status).toBe(404);
+    expect((await send(guardian, "delete", `/guardians/${confirmed.body.id}`)).status).toBe(204);
+  });
+
+  const where = { actorUserId: { in: [teen.userId, guardian.userId] } };
+  const audit = await owner.auditEntry.findMany({ where });
+  expect(audit.length).toBeGreaterThanOrEqual(5);
+  for (const secret of secrets) {
+    // Zod names what it would have taken. That is a list of ours, and nobody's answer.
+    if (secret !== "grandparent") expect(answers.join("\n")).not.toContain(secret);
+    expect(logs).not.toContain(secret);
+    expect(JSON.stringify(audit)).not.toContain(secret);
   }
 });
 
