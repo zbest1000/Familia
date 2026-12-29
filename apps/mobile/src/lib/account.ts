@@ -1,4 +1,4 @@
-import { t } from "@familia/copy";
+import { t, type CopyKey } from "@familia/copy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
@@ -14,6 +14,15 @@ export type AccountView =
   /** We couldn't ask, and don't know the state. `why` is for the person. */
   | { is: "failed"; why: string }
   | { is: "known"; me: Me };
+
+/** What to say when they check again, and nothing has changed. */
+const STILL = {
+  needs_details: "phone.acct.still.setup",
+  needs_consent: "phone.acct.still.setup",
+  needs_guardian: "phone.acct.still.guardian",
+  consent_withdrawn: "phone.acct.still.withdrawn",
+  restricted: "phone.acct.still.restricted",
+} as const satisfies Record<Exclude<AccountState, "ready">, CopyKey>;
 
 let checkNow: (() => Promise<string | null>) | null = null;
 
@@ -47,7 +56,7 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
       if (!me || mine <= known.current) return null;
       known.current = mine;
       setView({ is: "known", me });
-      return me.accountState === "ready" ? null : t("en", "phone.stillNotReady");
+      return me.accountState === "ready" ? null : t("en", STILL[me.accountState]);
     } catch (err) {
       // A newer question may tell yet.
       if (mine !== asked.current || mine <= known.current) return null;

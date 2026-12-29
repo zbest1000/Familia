@@ -1,6 +1,7 @@
 // What someone gets on the phone in each state of their account, with the real session
 // code on a pretend phone and API.
 
+import { t } from "@familia/copy";
 import { AccessibilityInfo, AppState, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -135,12 +136,13 @@ async function press(label: string): Promise<void> {
 }
 
 const FINISH = "Finish setting up on the website";
-const NOT_READY: [State, string][] = [
-  ["needs_details", FINISH],
-  ["needs_consent", FINISH],
-  ["needs_guardian", "Ask a parent or guardian"],
-  ["consent_withdrawn", "You withdrew your agreement"],
-  ["restricted", "You can't use this account right now"],
+/** The title, and what "Check again" says when nothing has changed. */
+const NOT_READY: [State, string, string][] = [
+  ["needs_details", FINISH, "This account isn't ready yet."],
+  ["needs_consent", FINISH, "This account isn't ready yet."],
+  ["needs_guardian", "Ask a parent or guardian", "Your parent or guardian hasn't confirmed yet."],
+  ["consent_withdrawn", "You withdrew your agreement", "You haven't agreed again yet."],
+  ["restricted", "You can't use this account right now", "Nothing has changed."],
 ];
 
 it("a finished account sees its records", async () => {
@@ -149,7 +151,7 @@ it("a finished account sees its records", async () => {
   expect(words()).not.toContain(FINISH);
 });
 
-describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
+describe.each(NOT_READY)("an account that is %s", (notReady, title, still) => {
   beforeEach(() => {
     state = notReady;
   });
@@ -175,7 +177,7 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
     await start();
     await press("Check again");
     expect(words()).toContain(title);
-    expect(words()).toContain("This account isn't ready yet.");
+    expect(words()).toContain(still);
     offline = true;
     await press("Check again");
     expect(words()).toContain(title);
@@ -221,7 +223,17 @@ it("a restricted account gets the support address, and nothing to do on the webs
   state = "restricted";
   await start();
   expect(words()).not.toContain("Open the website");
-  await press("help@example.com");
+  // Only support can help, so that is what the page offers first.
+  const names = shown.root
+    .findAll((node) => String(node.type) === "Pressable")
+    .map((node) => String(node.props.accessibilityLabel));
+  expect(names).toEqual([
+    "Write to support",
+    "Check again",
+    "Write to help@example.com",
+    "Sign out",
+  ]);
+  await press("Write to support");
   expect(open.mock.calls).toEqual([["mailto:help@example.com"]]);
 });
 
@@ -399,15 +411,25 @@ it("what shows that it loads has a name", async () => {
 });
 
 /** Kept on this phone, for Ada. */
-function keepCard(): void {
+function keepCard(country: string | null = "GB"): void {
   const lists = { allergies: [], medications: [], conditions: [], contacts: [] };
-  const card = { ...lists, name: "Ada", updatedAt: "2026-05-01T10:00:00.000Z" };
+  const card = { ...lists, name: "Ada", country, updatedAt: "2026-05-01T10:00:00.000Z" };
   kept.set("familia.userId", "ada");
   kept.set("familia.card", "1");
   kept.set("familia.card.0", JSON.stringify({ owner: "ada", card }));
 }
 
+/** The kept card asks nobody, so there is no try without a connection to wait for. */
+async function tap(label: string): Promise<void> {
+  await act(async () => button(label).props.onPress());
+  await wait(20);
+}
+
 describe("the kept emergency card", () => {
+  // Numbers that nobody has reviewed are only in the test version.
+  beforeEach(() => void vi.stubEnv("EXPO_PUBLIC_ENV", "preview"));
+  afterEach(() => void vi.unstubAllEnvs());
+
   it.each([...NOT_READY.map(([one]) => one), "offline"] as const)(
     "opens and closes, for an account that is %s",
     async (now) => {
@@ -416,15 +438,47 @@ describe("the kept emergency card", () => {
       else state = now;
       await start();
       const before = got.length;
-      await press("Open my emergency card");
+      await tap("Open my emergency card");
       expect(words()).toContain("This is the copy");
+      // The number to call is there once, and before the card.
+      expect(words().match(/\["Call 999"\]/g)).toHaveLength(1);
+      expect(words().indexOf("Call 999")).toBeLessThan(words().indexOf("This is the copy"));
+      expect(words()).toContain("United Kingdom");
+      expect(button("Another country")).toBeTruthy();
+      await tap("Call 999");
+      expect(open.mock.lastCall).toEqual(["tel:999"]);
       expect(got).toHaveLength(before);
       // Nothing else is in the way.
       expect(words()).not.toContain("Sign out");
-      await press("Close the card");
+      await tap("Close the card");
       expect(button("Sign out")).toBeTruthy();
     },
   );
+
+  it("says that it knows no number when the card has no country, and asks for one", async () => {
+    keepCard(null);
+    offline = true;
+    await start();
+    await tap("Open my emergency card");
+    expect(words()).toContain("This is the copy");
+    expect(words()).toContain(t("en", "emergency.call.noCountry"));
+    expect(words()).not.toMatch(/"Call \d/);
+  });
+
+  it("can be closed at its top, before all of the card", async () => {
+    keepCard();
+    offline = true;
+    await start();
+    await tap("Open my emergency card");
+    const closing = shown.root.findAll(
+      (node) =>
+        String(node.type) === "Pressable" && node.props.accessibilityLabel === "Close the card",
+    );
+    expect(closing).toHaveLength(2);
+    expect(words().indexOf('"Close"')).toBeLessThan(words().indexOf("Call 999"));
+    await tap("Close");
+    expect(button("Sign out")).toBeTruthy();
+  });
 
   it("is of nobody else", async () => {
     keepCard();

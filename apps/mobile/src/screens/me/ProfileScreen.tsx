@@ -39,6 +39,7 @@ import {
   Screen,
   Text,
   TextField,
+  useBack,
   useForm,
   wholeDay,
   type Form,
@@ -171,6 +172,15 @@ export function ProfileScreen() {
   // What they typed before they looked at another page is there again.
   const isForm = isOpen || form.isChanged;
 
+  // The Back button of Android closes the form, as Cancel does. With something typed it leaves the
+  // page: that is still there when they come back, and nothing is thrown away without asking.
+  useBack(() => {
+    if (!isForm || form.isChanged) return false;
+    form.discard();
+    setOpen(false);
+    return true;
+  });
+
   if (!isForm) {
     return (
       <Screen
@@ -194,7 +204,12 @@ export function ProfileScreen() {
     );
   }
   return (
-    <Screen head="compact" resetOn="form" foot={<Save form={form} />}>
+    <Screen
+      title={t("en", "phone.acct.profile.changeAll")}
+      head="compact"
+      resetOn="form"
+      foot={<Save form={form} />}
+    >
       <Fields form={form} stored={stored} />
       <Button
         look="quiet"
@@ -317,6 +332,7 @@ function Fields({ form, stored }: { form: ProfileForm; stored: ProfileValues }) 
         hint="details.countryHint"
         value={values.country}
         onChange={setCountry}
+        onSearch={form.moveOn}
         disabled={busy}
       />
       <OneChoice
