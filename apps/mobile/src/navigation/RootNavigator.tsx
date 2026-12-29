@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
+import { draftsInMemory, forgetInMemory } from "../lib/in-memory";
 import { KeepsCardCopy } from "../lib/me/follow-card";
 import { notice } from "../lib/notice";
 import { KeepReminders, useForgetReminders, useZoneOfPhone } from "../lib/reminders/KeepReminders";
@@ -25,7 +26,11 @@ import { MainNavigator } from "./MainNavigator";
 function SignedIn() {
   const account = useAccount();
   const { view } = account;
-  useForgetReminders(view.is === "known" && view.me.accountState !== "ready");
+  const cantBeUsed = view.is === "known" && view.me.accountState !== "ready";
+  useForgetReminders(cantBeUsed);
+  useEffect(() => {
+    if (cantBeUsed) forgetInMemory();
+  }, [cantBeUsed]);
   return (
     <KeptCardOver>
       <ForAccount {...account} />
@@ -41,7 +46,7 @@ function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
     return <AccountNotReadyScreen state={me.accountState} check={check} />;
   }
   return (
-    <SignedInAs me={me}>
+    <SignedInAs me={me} drafts={draftsInMemory(me.id)}>
       <KeepsCardCopy />
       <MainNavigator />
       {/* After the screens, so that a notification can open one of them. */}
@@ -63,11 +68,13 @@ export function RootNavigator() {
   useEffect(() => {
     void (async () => {
       const { accessToken } = await bootstrapSession();
+      if (!accessToken) forgetInMemory();
       setSignedIn(Boolean(accessToken));
       setHydrated(true);
     })();
     const unsub = onAuthChange((token) => {
       notice.clear();
+      if (!token) forgetInMemory();
       setSignedIn(Boolean(token));
     });
     return () => unsub();

@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { Appearance } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { keepPage, pageInMemory } from "./src/lib/in-memory";
 import { RootNavigator } from "./src/navigation/RootNavigator";
 import { theme } from "./src/navigation/theme";
 
@@ -13,7 +14,12 @@ Appearance.setColorScheme("light");
 export default function App() {
   return (
     <SafeAreaProvider>
-      <NavigationContainer theme={theme}>
+      <NavigationContainer
+        theme={theme}
+        // The page that was open, if the phone draws the app anew.
+        initialState={pageInMemory()}
+        onStateChange={keepPage}
+      >
         <RootNavigator />
         <StatusBar style="dark" />
       </NavigationContainer>

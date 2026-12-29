@@ -7,6 +7,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signOut } from "../src/lib/api";
+import { draftsInMemory, forgetInMemory, keepPage, pageInMemory } from "../src/lib/in-memory";
 import { notice } from "../src/lib/notice";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
@@ -147,6 +148,40 @@ const NOT_READY: [State, string, string][] = [
   ["consent_withdrawn", "You withdrew your agreement", "You haven't agreed again yet."],
   ["restricted", "You can't use this account right now", "Nothing has changed."],
 ];
+
+describe("what is in memory for when the phone draws the app anew", () => {
+  const typed = () => draftsInMemory("ada").all.size;
+  beforeEach(() => {
+    keepPage({ routes: [{ name: "Records", key: "r" }] } as never);
+    draftsInMemory("ada").all = new Map([["note", { values: "Secretitis" }]]);
+  });
+  afterEach(forgetInMemory);
+
+  it("stays while their account loads and is ready", async () => {
+    await start();
+    expect(pageInMemory()?.routes[0]?.name).toBe("Records");
+    expect(typed()).toBe(1);
+  });
+
+  it("goes away when they sign out, or when nobody is signed in", async () => {
+    await start();
+    await act(async () => void (await signOut()));
+    expect(pageInMemory()).toBeUndefined();
+    expect(typed()).toBe(0);
+    await act(async () => shown.unmount());
+    keepPage({ routes: [] } as never);
+    kept.clear();
+    await start();
+    expect(pageInMemory()).toBeUndefined();
+  });
+
+  it("goes away when the account can't be used any more", async () => {
+    state = "restricted";
+    await start();
+    expect(pageInMemory()).toBeUndefined();
+    expect(typed()).toBe(0);
+  });
+});
 
 it("a finished account sees its records", async () => {
   await start();

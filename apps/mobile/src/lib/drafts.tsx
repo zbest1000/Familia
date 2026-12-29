@@ -3,10 +3,12 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
+
+import { newDraftBox, type DraftBox } from "./in-memory";
 
 /** Why a form was not saved. `field` is the one that it is about, if it is one. */
 export type FormProblem = {
@@ -41,28 +43,40 @@ const DraftsContext = createContext<Store | null>(null);
 
 /**
  * Keeps what someone typed while they look at other screens. It is about their health, so it is
- * only in the memory of the app. Never put it in the storage of the phone.
+ * only in the memory of the app. Never put it in the storage of the phone. `from` is where it stays if
+ * the phone draws the app anew: see in-memory.ts. An answer of the API that comes later finds it there.
  */
-export function Drafts({ children }: { children: ReactNode }) {
-  const [all, setAll] = useState<ReadonlyMap<string, Draft>>(new Map());
-  const now = useRef(all);
+export function Drafts({ from, children }: { from?: DraftBox; children: ReactNode }) {
+  const [box] = useState(() => from ?? newDraftBox());
+  const all = useSyncExternalStore(
+    useCallback(
+      (heard: () => void) => {
+        box.heard.add(heard);
+        return () => void box.heard.delete(heard);
+      },
+      [box],
+    ),
+    () => box.all,
+  );
 
-  const put = useCallback((next: ReadonlyMap<string, Draft>) => {
-    now.current = next;
-    setAll(next);
-  }, []);
-  const latest = useCallback((key: string) => now.current.get(key) ?? NOTHING, []);
+  const put = useCallback(
+    (next: ReadonlyMap<string, Draft>) => {
+      box.all = next;
+      box.heard.forEach((heard) => heard());
+    },
+    [box],
+  );
+  const latest = useCallback((key: string) => box.all.get(key) ?? NOTHING, [box]);
   const change = useCallback(
-    (key: string, some: Draft) =>
-      put(new Map(now.current).set(key, { ...now.current.get(key), ...some })),
-    [put],
+    (key: string, some: Draft) => put(new Map(box.all).set(key, { ...box.all.get(key), ...some })),
+    [box, put],
   );
   const forget = useCallback(
     (key: string) => {
-      const rest = new Map(now.current);
+      const rest = new Map(box.all);
       if (rest.delete(key)) put(rest);
     },
-    [put],
+    [box, put],
   );
 
   const store = useMemo(() => ({ all, latest, change, forget }), [all, latest, change, forget]);

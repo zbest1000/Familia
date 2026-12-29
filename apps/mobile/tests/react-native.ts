@@ -11,6 +11,7 @@ export const Switch = "Switch";
 export const Text = "Text";
 export const View = "View";
 export const Alert = { alert: () => {} };
+export const Appearance = { setColorScheme: () => {} };
 
 /** Whether they type somewhere. */
 let isTyping = false;
@@ -89,8 +90,8 @@ class Value {
     this.now = next;
   }
   /** Where it is between two ends. Good enough to look at: nothing is drawn. */
-  interpolate({ outputRange }: { inputRange: number[]; outputRange: unknown[] }): object {
-    return { of: this.now, outputRange };
+  interpolate(range: { inputRange: number[]; outputRange: unknown[] }): object {
+    return { of: this.now, ...range };
   }
 }
 /** Whatever moves is there at once. A test can watch `Animated.timing`. */
