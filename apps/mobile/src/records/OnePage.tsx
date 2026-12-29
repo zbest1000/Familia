@@ -35,7 +35,9 @@ type About = {
 /**
  * The page of one record or document: a head in the color of its kind, and below it what is known.
  * A sensitive one is covered until they press Show, and Hide is always in reach after that: in the
- * head, and at the lower edge once the head has moved away.
+ * head, and at the lower edge once the head has moved away. Once its name has moved away, the header
+ * says it. The name of a sensitive one is never there, also while it is shown: then it says only what
+ * kind it is, as the route does.
  */
 export function OnePage({
   done = null,
@@ -71,6 +73,7 @@ export function OnePage({
   return (
     <Screen
       head="own"
+      title={isSensitive ? undefined : about.title}
       resetOn="shown"
       said={done ?? undefined}
       parts

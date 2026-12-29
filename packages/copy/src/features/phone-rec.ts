@@ -6,7 +6,12 @@ export const phoneRec = {
   "phone.rec.planned": "Planned",
   "phone.rec.lifeThreatening": "Life-threatening",
   "phone.rec.call": "Call {phone}",
+  // With very large text the number stands above the button
+  "phone.rec.callAlone": "Call",
   "phone.rec.notCalled": "Your phone couldn't start the call. The number is {phone}.",
+
+  // The title of the question, in place of "Remove this record?", while nobody knows whether it was
+  "phone.rec.wasRemoved": "Was it removed?",
 
   // Above the conditions that they have now, if one of them is in remission
   "phone.rec.nowOrRemission": "Now or in remission",

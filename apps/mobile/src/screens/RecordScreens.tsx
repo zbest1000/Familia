@@ -13,6 +13,7 @@ import { space } from "@familia/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { inOneLine } from "../lib/one-line";
 import { sayNext } from "../lib/say-next";
 import { openWebsite } from "../lib/website";
 import { useGo } from "../navigation/go";
@@ -194,6 +195,7 @@ function OneRecord({
     if (!shown.isShown) setDone(null);
   }, [shown.isShown]);
   const { line, rows } = factsOf(kind, record, locale);
+  const { state, ...glance } = aboutOf(kind, record, { onItsPage: true });
   const added = day(record.createdAt);
   const isTheirs = record.source === "manual";
   return (
@@ -201,8 +203,9 @@ function OneRecord({
       about={{
         kind,
         title: nameOf(kind, record),
-        line,
-        ...aboutOf(kind, record, { onItsPage: true }),
+        // One line, as in the lists.
+        line: inOneLine([line, state]),
+        ...glance,
       }}
       cover={{ title: label(kind, "sensitive"), about: "phone.records.hidden", addedOn: added }}
       isSensitive={isHidden}

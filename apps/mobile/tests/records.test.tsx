@@ -701,7 +701,7 @@ describe("a medication", () => {
     });
     // Below the head, which has changed, and before the facts.
     expect(words()).toMatch(
-      /200 mg\nCompleted\nIt's marked as completed\.\nDo you take this now\?/,
+      /200 mg · Completed\nIt's marked as completed\.\nDo you take this now\?/,
     );
     expect(moved.scrolledTo.at(-1)).toBe(0);
     expect(words()).toContain("\nWhen you stopped\n");
@@ -841,7 +841,7 @@ describe("a visit", () => {
     await open(VISITS);
     expect(words()).toMatch(/Specialist[^]*Dentist[^]*Eye care[^]*Therapy[^]*Something else/);
     expect(words()).toContain(`Specialist\n12 January 2999\n${reason}\nPlanned`);
-    expect(words()).toContain("1 May 2019\nCanceled");
+    expect(words()).toContain("1 May 2019 · Canceled\n");
   });
 
   it("that was entered by mistake says so before all else", async () => {
@@ -983,6 +983,30 @@ describe("one line of a list", () => {
     expect(words()).toContain("How severe it is\nSevere\nBefore you changed it: Mild");
   });
 
+  it("never leaves its state alone in a line, or where a long text is cut", async () => {
+    const reaction = "Rash as a small child";
+    answers("GET health/allergies", [
+      200,
+      [
+        peanuts({ allergen: "Egg", severity: "mild", reaction, status: "resolved" }),
+        peanuts({
+          ...{ id: "2", allergen: "Milk", severity: null, status: "resolved" },
+          reaction: "Stomach pain for some hours each time",
+        }),
+        peanuts({ id: "3", allergen: "Bees", severity: "severe", reaction, status: "resolved" }),
+      ],
+    ]);
+    await open("Allergies");
+    expect(button("Egg, Mild · Resolved · Rash as a small child")).toBeTruthy();
+    expect(button("Milk, Resolved · Stomach pain for some hours each time")).toBeTruthy();
+    expect(button("Bees, Rash as a small child · Resolved, Severe")).toBeTruthy();
+    await close();
+    const frequencyText = "Three times a day with food";
+    has("medications", ibuprofen({ status: "completed", frequencyText }));
+    await open(MEDICATIONS);
+    expect(button("Ibuprofen, Completed · 200 mg · Three times a day with food")).toBeTruthy();
+  });
+
   it("gives each part a line of its own with large text", async () => {
     has("medications", ibuprofen({ status: "completed", frequencyText: "Twice a day" }));
     await open(MEDICATIONS);
@@ -1045,6 +1069,50 @@ describe("the page of a record", () => {
     expect(words()).toContain(t("en", "phone.ui.maybeOld"));
   });
 
+  it("has its state in the line below its name", async () => {
+    await openOne("conditions", "conditions", asthma({ status: "resolved" }));
+    expect(words()).toMatch(/^Asthma\nMild · Resolved\n/);
+    await openOne("conditions", "conditions", asthma({ status: "resolved", severity: null }));
+    expect(words()).toMatch(/^Asthma\nResolved\n/);
+  });
+
+  it("has a phone number in one line above its button with very large text", async () => {
+    const member = { id: "c", name: "Dr. Grey", role: "GP", phone: "+1 555 010 0142" };
+    answers("GET health/care-team", [200, [{ ...member, practice: null, address: null }]]);
+    await openOne("medications", "medications", ibuprofen({ prescriber: "Dr. Grey" }));
+    expect(words()).toContain("GP\nCall +1 555 010 0142\n");
+    const number = () =>
+      root()
+        .findAll((node) => String(node.type) === "Text")
+        .flatMap(({ props }) => props.children)
+        .filter((text) => typeof text === "string" && text.startsWith("+1"));
+    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    expect(words()).toContain("GP\n+1 555 010 0142\nCall\n");
+    expect(number()).toEqual(["+1\u00a0555\u00a0010\u00a00142"]);
+    // It has no room in one line there, so only its end stays together.
+    await setPhone({ width: 360, height: 740, fontScale: 3 });
+    expect(number()).toEqual(["+1 555 010\u00a00142"]);
+    const called = vi.spyOn(Linking, "openURL");
+    await press("Call +1 555 010 0142");
+    expect(called).toHaveBeenCalledWith("tel:+15550100142");
+  });
+
+  it("doesn't ask whether to remove what may be gone already", async () => {
+    await openOne("conditions", "conditions", asthma());
+    answers("DELETE health/conditions/1", "lost");
+    await press("Remove");
+    const { api } = await import("./server");
+    const get = vi.spyOn(api, "getCondition").mockRejectedValue(new TypeError("no network"));
+    await press("Remove it for good");
+    expect(words()).toContain("Was it removed?\nWe don't know if it was removed.");
+    expect(words()).not.toContain("Remove this record?");
+    // It is still there, so the question is the first one again.
+    get.mockRestore();
+    await press("Look again");
+    expect(words()).toContain("Remove this record?\nIt's deleted for good.");
+    expect(words()).not.toContain("Was it removed?");
+  });
+
   it("has the number in words if the phone can't call", async () => {
     const member = { id: "c", name: "Dr. Grey", role: "GP", phone: "020 7946 0958" };
     answers("GET health/care-team", [200, [{ ...member, practice: null, address: null }]]);
@@ -1097,6 +1165,46 @@ describe("a lab result", () => {
     await openOne("results", "lab-results", result({ notes: "Lost at the lab" }));
     expect(words()).not.toContain("\nResult\n");
     expect(words()).toContain("Lost at the lab");
+  });
+});
+
+describe("the header, once the name on the page has moved away", () => {
+  const header = () =>
+    root()
+      .findAll((node) => String(node.type) === "HeaderBar")
+      .at(-1)?.props.title;
+  const page = () =>
+    root()
+      .findAll((node) => String(node.type) === "ScrollView")
+      .at(-1);
+  async function scrollAway() {
+    await act(async () => {
+      moved.y = 60;
+      page()?.props.onContentSizeChange();
+    });
+    await act(async () => page()?.props.onScroll({ nativeEvent: { contentOffset: { y: 200 } } }));
+  }
+  afterEach(() => {
+    moved.y = 0;
+  });
+
+  it("says the name of the record", async () => {
+    has("conditions", asthma());
+    await open(CONDITIONS);
+    await press("Asthma, Mild");
+    expect(header()).toBe("");
+    await scrollAway();
+    expect(header()).toBe("Asthma");
+  });
+
+  it("never says the name of a sensitive one, also while it is shown", async () => {
+    has("conditions", asthma({ name: "Secretitis", sensitivity: "sensitive" }));
+    await open(CONDITIONS);
+    await press("Sensitive condition, Added 2 January 2026");
+    await press("Show");
+    expect(words()).toContain("Secretitis");
+    await scrollAway();
+    expect(header()).toBe("Condition");
   });
 });
 
