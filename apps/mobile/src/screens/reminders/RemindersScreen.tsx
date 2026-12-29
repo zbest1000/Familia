@@ -41,6 +41,7 @@ import {
 } from "../../ui";
 
 import { PhoneLimits, PhoneProblem } from "./ThisPhone";
+import { TimeRow } from "./TimeRow";
 
 import type { ScreenProps } from "../../features/types";
 
@@ -209,6 +210,7 @@ function OwnRow({
   const title = nameOf(reminder);
   const { time, days } = timeAndDays(locale, schedule);
   const next = nextOne(isOn, isOn ? nextOf(schedule) : null);
+  const email = byEmail ? [t("en", "reminders.phone.byEmail")] : [];
   // Several can be alike but for their times.
   const name = t("en", "reminders.named", {
     name: title,
@@ -220,11 +222,11 @@ function OwnRow({
   }
   return (
     <>
-      <Row
+      <TimeRow
         title={title}
-        value={time}
-        note={[days, next, ...(byEmail ? [t("en", "reminders.phone.byEmail")] : [])]}
-        accessibilityLabel={`${t("en", "reminders.change.label", { name })}, ${next}`}
+        time={time}
+        notes={[days, next, ...email]}
+        label={[t("en", "reminders.change.label", { name }), next, ...email].join(", ")}
         onPress={() => go.to("ChangeReminder", { id })}
         beside={
           <Switch hidesLabel label={name} {...{ isOn, busy }} onChange={(on) => void turn(on)} />

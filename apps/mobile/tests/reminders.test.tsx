@@ -101,7 +101,7 @@ describe("the list", () => {
     api.getReminders.mockResolvedValue(all(one({ schedule })));
     await show(<Screen />);
     expect(words()).toMatch(
-      /Take a walk\n09:00 to 17:00, Monday and Tuesday\nNext: .+\nEvery 90 minutes\n/,
+      /Take a walk\nEvery 90 minutes\n09:00 to 17:00, Monday and Tuesday\nNext: .+\n/,
     );
   });
 
@@ -118,13 +118,22 @@ describe("the list", () => {
     api.getReminders.mockResolvedValue(all(one(), one({ id: "b", kind: "water", isOn: false })));
     await show(<Screen />);
     expect(words()).toMatch(
-      /Take a walk\nEvery day\nNext: (Today|Tomorrow) at (08:00|20:30)\n08:00 and 20:30\n/,
+      /Take a walk\n08:00 and 20:30\nEvery day\nNext: (Today|Tomorrow) at (08:00|20:30)\n/,
     );
-    expect(words()).toMatch(/Drink water\n.+\nThis reminder is off\./);
+    expect(words()).toMatch(/Drink water\n08:00 and 20:30\nEvery day\nThis reminder is off\./);
     // All of it in one sentence for a screen reader.
     const said = "Change: Drink water, Every day at 08:00 and 20:30, This reminder is off.";
     expect(button(said)).toBeTruthy();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("also tells a screen reader that one comes by email", async () => {
+    api.getReminders.mockResolvedValue(all(one({ isOn: false, byEmail: true })));
+    await show(<Screen />);
+    const email =
+      "This one comes by email too. You can change that on the website, under Reminders.";
+    expect(words()).toContain(email);
+    expect(button(`Change: ${WALK}, This reminder is off., ${email}`)).toBeTruthy();
   });
 
   it("can fail, and be loaded again", async () => {
@@ -336,7 +345,7 @@ describe("the form", () => {
         schedule: { kind: "times", times: ["08:00", "20:30"], weekdays: [1, 2, 3, 4, 5, 6] },
       },
     });
-    expect(words()).toMatch(/Take a walk\nEvery day\nNext: .+\n08:00 and 20:30/);
+    expect(words()).toMatch(/Take a walk\n08:00 and 20:30\nEvery day\nNext: .+/);
   });
 
   it("asks the phone when the first one is saved", async () => {
