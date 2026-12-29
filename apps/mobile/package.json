@@ -52,5 +52,16 @@
     "react-test-renderer": "19.2.3",
     "typescript": "^5.5.4",
     "vitest": "^4.1.12"
+  },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": [
+          "@kingstinct/react-native-healthkit",
+          "@react-native-healthkit/core",
+          "react-native-nitro-modules"
+        ]
+      }
+    }
   }
 }

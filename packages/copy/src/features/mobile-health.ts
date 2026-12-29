@@ -16,7 +16,7 @@ export const mobileHealth = {
   "healthApps.how.readOnly": `${APP_NAME} only reads. It never adds, changes or deletes anything in {app}.`,
   "healthApps.how.when":
     "New numbers come in when you open the app. Nothing is read while it's closed. The first time, the last 30 days come in.",
-  "healthApps.how.private": `The numbers are saved in your ${APP_NAME} account. Other people who use the app can't see them.`,
+  "healthApps.how.private": `The numbers are saved in your ${APP_NAME} account. Nobody else can see them unless you share them yourself.`,
   "healthApps.how.devices":
     "A watch, a ring, a scale or another app can be the source too. Open the app that belongs to it, and turn on sharing with {app} there.",
   "healthApps.how.noMeaning":
@@ -35,8 +35,7 @@ export const mobileHealth = {
   "healthApps.type.weight": "Weight",
   "healthApps.type.weight.about": "Each weight. It goes to your measurements.",
   "healthApps.type.blood_pressure": "Blood pressure",
-  "healthApps.type.blood_pressure.about":
-    "Each blood pressure. It goes to your measurements.",
+  "healthApps.type.blood_pressure.about": "Each blood pressure. It goes to your measurements.",
 
   "healthApps.on": "On",
   "healthApps.off": "Off",
@@ -54,7 +53,9 @@ export const mobileHealth = {
   "healthApps.appleSilent": `If a kind stays empty, open Apple Health and look at what ${APP_NAME} may read. Apple doesn't tell us if you said no.`,
   "healthApps.phoneStillAllows":
     "Turning a kind off here stops the reading at once. Your phone still allows it until you change that in {app}.",
-  "healthApps.askFailed": "Your phone couldn't ask. Try again.",
+  "healthApps.askFailed": "That didn't work. Try again.",
+  "healthApps.notKept":
+    "It's off now, but your phone couldn't keep that. Turn it on and off again, or it may be on the next time you open the app.",
 
   "healthApps.now": "Bring in new numbers now",
   "healthApps.busy": "Bringing in…",
@@ -67,6 +68,8 @@ export const mobileHealth = {
     "Some weights or blood pressures were left out, because we can't keep numbers like that.",
   "healthApps.stateFailed": "We couldn't read on this phone what is turned on.",
 
+  "healthApps.missingAny":
+    "This phone has no health app that we can read, so there's nothing to bring in. You can still add a weight or a blood pressure yourself.",
   "healthApps.missing":
     "This phone has no {app}, so there's nothing to bring in. You can still add a weight or a blood pressure yourself.",
   "healthApps.needsUpdate": "Your phone needs the newest {app} first.",
@@ -89,7 +92,8 @@ export const mobileHealth = {
   "healthApps.value.one.oxygen": "Blood oxygen: {value} %",
 
   "healthApps.delete": "Delete what was brought in",
-  "healthApps.delete.about": `This deletes every number that came from a phone, also from another phone of yours and also those you corrected. It turns everything off here too. What you typed yourself stays. Nothing changes in {app}.`,
+  "healthApps.delete.about":
+    "This deletes every number that came from a phone, also from another phone of yours and also those you corrected. It turns everything off here too. What you typed yourself stays. Nothing changes in {app}.",
   "healthApps.delete.otherPhone":
     "If another phone of yours brings in numbers, turn it off there too. Otherwise they come back.",
   "healthApps.delete.sure": "Delete them for good",

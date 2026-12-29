@@ -32,7 +32,9 @@
         "android.permission.health.READ_HEART_RATE",
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_SLEEP",
-        "android.permission.health.READ_OXYGEN_SATURATION"
+        "android.permission.health.READ_OXYGEN_SATURATION",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_BLOOD_PRESSURE"
       ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -50,7 +52,9 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      "./plugins/with-health-connect",
+      ["@kingstinct/react-native-healthkit", { "background": false }]
     ],
     "extra": {
       "apiBaseUrl": "http://localhost:3000",

@@ -22,7 +22,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/connections/*`                                                                              | connecting other health systems, bringing in records and checking them      |
 | `/audit`                                                                                      | the person's activity log                                                   |
 | `/checkups`, `/checkups/choices`, `/checkups/done`                                            | which checkups are due, why, and when each was done                         |
-| `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
+| `/wearables/*`                                                                                | what a phone brings in from its health app, and deleting all of it          |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
 | `/weeks/*`                                                                                    | a pregnancy that a person follows, and its daily check-ins                  |
