@@ -24,6 +24,8 @@ import {
   Part,
   Problem,
   Rows,
+  SaveButton,
+  SaveFoot,
   Screen,
   Switch,
   Text,
@@ -31,80 +33,131 @@ import {
   WhenLoaded,
 } from "../../ui";
 import { AskFirst } from "../cycle/parts/AskFirst";
+import { JustDone } from "../cycle/parts/JustDone";
 import { goneIsFine, useAsk } from "../cycle/parts/use-ask";
 import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say, usePage } from "../cycle/parts/use-page";
 
 import { CheckIns } from "./CheckIns";
-import { DateForm } from "./DateForm";
+import { DATE_FIELDS, DateQuestions, useDateForm } from "./DateForm";
 import { checkInDraft, dateDraft, useForgetUnsaved } from "./drafts";
 import { CommonlyOffered, IfSomethingWorriesYou, WarningSigns } from "./Information";
+import { useIsMissing } from "./use-is-missing";
 import { WeekLine } from "./WeekLine";
 import { progressInWords, useDateInWords } from "./words";
 
 /** What the parts of the screen do once something has changed: all of it again, and a word. */
 type Change = (said: string) => Promise<void>;
 type Reload = () => Promise<void>;
+type StartForm = ReturnType<typeof useDateForm>;
 
 /** The person follows a pregnancy here, and nobody else can see it. */
 export function PregnancyScreen() {
-  const all = useLoad(() => api.listPregnancies(), t("en", "pregnancy.loadFailed"));
+  const all = useLoad(() => api.listPregnancies(), t("en", "phone.body.loadFailed"));
+  const isMissing = useIsMissing(all);
   const page = usePage();
   const onChange: Change = async (text) => {
     await all.reload();
     page.turn(text);
   };
+  const start = useDateForm({
+    onSave: async (dates) => {
+      try {
+        await api.startPregnancy(dates);
+      } catch (err) {
+        if (!isConflict(err)) throw err;
+        return t("en", "pregnancy.start.taken");
+      }
+      return t("en", "state.saved");
+    },
+    onSaved: (said) => void onChange(said),
+  });
   return (
-    <Screen key={page.key} intro={t("en", "pregnancy.private")} parts>
-      {page.said ? <Text strong>{page.said}</Text> : null}
-      <WhenLoaded of={all}>
-        {(list) => <All all={list} onChange={onChange} reload={all.reload} />}
-      </WhenLoaded>
-    </Screen>
+    <JustDone page={page}>
+      <Screen
+        key={page.key}
+        intro={t("en", "phone.body.private")}
+        parts
+        foot={
+          // Only where starting is what the page is for.
+          all.data?.length === 0 ? (
+            <SaveFoot form={start} label={t("en", "pregnancy.start.button")} />
+          ) : null
+        }
+      >
+        <WhenLoaded of={all}>
+          {(list) => <All all={list} start={start} onChange={onChange} reload={all.reload} />}
+        </WhenLoaded>
+        {/* These are words of the app itself. Someone who is worried needs them without a connection too. */}
+        {isMissing ? (
+          <>
+            <IfSomethingWorriesYou />
+            <WarningSigns />
+          </>
+        ) : null}
+      </Screen>
+    </JustDone>
   );
 }
 
-function All({ all, onChange, reload }: { all: Pregnancy[]; onChange: Change; reload: Reload }) {
+function All({
+  all,
+  start,
+  onChange,
+  reload,
+}: {
+  all: Pregnancy[];
+  start: StartForm;
+  onChange: Change;
+  reload: Reload;
+}) {
   const current = all.find(({ endedAt }) => !endedAt);
+  // The one that ended last comes first.
   const ended = all.filter(({ endedAt }) => endedAt);
-  const last = ended[0]?.endReason;
+  if (current) {
+    return (
+      <>
+        <Current key={current.id} pregnancy={current} onChange={onChange} reload={reload} />
+        {ended.map((one) => (
+          <Ended key={one.id} pregnancy={one} {...{ onChange, reload }} />
+        ))}
+      </>
+    );
+  }
+  const [last, ...earlier] = ended;
+  if (!last) {
+    return (
+      <>
+        <Part title={t("en", "pregnancy.start.title")}>
+          <Text>{t("en", "pregnancy.start.about")}</Text>
+          <DateQuestions form={start} />
+        </Part>
+        <IfSomethingWorriesYou />
+      </>
+    );
+  }
   return (
     <>
-      {current ? (
-        <Current key={current.id} pregnancy={current} onChange={onChange} reload={reload} />
-      ) : null}
-      {ended.map((one) => (
-        <Ended key={one.id} pregnancy={one} canGoOn={!current} {...{ onChange, reload }} />
+      <Ended key={last.id} pregnancy={last} canGoOn {...{ onChange, reload }} />
+      <WarningSigns isEnded isOver={last.endReason === "birth" || last.endReason === "loss"} />
+      <IfSomethingWorriesYou />
+      {earlier.map((one) => (
+        <Ended key={one.id} pregnancy={one} {...{ onChange, reload }} />
       ))}
-      {!current && ended.length > 0 ? (
-        <WarningSigns closed isOver={last === "birth" || last === "loss"} />
-      ) : null}
-      {current ? null : <Start onChange={onChange} />}
+      <StartAnother form={start} />
     </>
   );
 }
 
-function Start({ onChange }: { onChange: Change }) {
+/** Closed, at the end of the page: nobody has to see a new form after one that ended. */
+function StartAnother({ form }: { form: StartForm }) {
+  const hasDraft = useDrafts().all.has(dateDraft(null));
   return (
-    <>
-      <Part title={t("en", "pregnancy.start.title")}>
-        <Text>{t("en", "pregnancy.start.about")}</Text>
-        <DateForm
-          submit={t("en", "pregnancy.start.button")}
-          onSave={async (dates) => {
-            try {
-              await api.startPregnancy(dates);
-            } catch (err) {
-              if (!isConflict(err)) throw err;
-              return t("en", "pregnancy.start.taken");
-            }
-            return t("en", "state.saved");
-          }}
-          onSaved={(said) => void onChange(said)}
-        />
-      </Part>
-      <IfSomethingWorriesYou />
-    </>
+    <Fold title={t("en", "phone.body.another")} mustOpen={hasDraft} holds={DATE_FIELDS}>
+      <Text>{t("en", "pregnancy.start.about")}</Text>
+      <DateQuestions form={form} />
+      <SaveButton form={form} label={t("en", "pregnancy.start.button")} />
+    </Fold>
   );
 }
 
@@ -121,17 +174,19 @@ function progressToday(dueDate: string): PregnancyProgress | null {
 function Now({ dueDate, progress }: { dueDate: string; progress: PregnancyProgress | null }) {
   const { day } = useDateInWords();
   const date = day(dueDate);
-  if (!progress) return <Text>{t("en", "pregnancy.due.passed", { date })}</Text>;
+  if (!progress) return <Text>{t("en", "phone.body.duePassed", { date })}</Text>;
   const { weeks, trimester } = progress;
   const inPart = t("en", `pregnancy.trimester.${trimester}`);
+  // "Week 20" says it already, unless there are days too.
   const exactly = progressInWords(progress);
+  const isWhole = weeks === 0 || progress.days === 0;
   return (
     <>
       <Lead
         above={t("en", "pregnancy.now")}
         // Before the first whole week there is no number yet.
         number={weeks === 0 ? exactly : t("en", "phone.body.week", { week: weeks })}
-        below={weeks === 0 ? inPart : `${exactly}. ${inPart}`}
+        below={isWhole ? inPart : `${exactly}. ${inPart}`}
       />
       <View style={styles.due}>
         <Text strong>{t("en", "pregnancy.due", { date })}</Text>
@@ -154,9 +209,8 @@ function Current({
   reload: Reload;
 }) {
   const go = useGo();
-  const { id, basis, basisDate, dueDate } = pregnancy;
+  const { id, dueDate } = pregnancy;
   const progress = progressToday(dueDate);
-  const hasDateDraft = useDrafts().all.has(dateDraft(id));
   return (
     <>
       <View style={styles.now}>
@@ -175,22 +229,33 @@ function Current({
       <Part title={t("en", "pregnancy.settings")}>
         <HomeSwitch pregnancy={pregnancy} reload={reload} />
         <Rows>
-          <Fold title={t("en", "pregnancy.date.change")} mustOpen={hasDateDraft} holds={["date"]}>
-            <DateForm
-              before={{ id, basis, date: basisDate }}
-              submit={t("en", "pregnancy.date.save")}
-              onSave={async (dates) => {
-                await api.updatePregnancy(id, { dates });
-                return t("en", "pregnancy.date.saved");
-              }}
-              onSaved={(said) => void onChange(said)}
-            />
-          </Fold>
+          <ChangeDate pregnancy={pregnancy} onChange={onChange} />
           <End pregnancy={pregnancy} onChange={onChange} />
         </Rows>
         <DeleteAll {...{ pregnancy, onChange, reload }} />
       </Part>
     </>
+  );
+}
+
+function ChangeDate({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: Change }) {
+  const { id, basis, basisDate } = pregnancy;
+  const hasDraft = useDrafts().all.has(dateDraft(id));
+  const before = { id, basis, date: basisDate };
+  const form = useDateForm({
+    before,
+    onSave: async (dates) => {
+      await api.updatePregnancy(id, { dates });
+      return t("en", "pregnancy.date.saved");
+    },
+    onSaved: (said) => void onChange(said),
+  });
+  return (
+    <Fold title={t("en", "pregnancy.date.change")} mustOpen={hasDraft} holds={DATE_FIELDS}>
+      <DateQuestions form={form} before={before} />
+      {/* The page has its main button already. */}
+      <SaveButton form={form} label={t("en", "pregnancy.date.save")} look="second" />
+    </Fold>
   );
 }
 
@@ -267,36 +332,36 @@ const REASONS = [...PregnancyEndReason.options, "none"] as const;
 const isEnded = async (id: string) =>
   (await api.listPregnancies()).every((one) => one.id !== id || one.endedAt !== null);
 
-/** In place and not in a sheet: this can be taken back, with "Go on with it". */
+/** In place and not in a sheet: this can be taken back, with "Follow it again". */
 function End({ pregnancy: { id, ...rest }, onChange }: { pregnancy: Pregnancy; onChange: Change }) {
   const forgetUnsaved = useForgetUnsaved({ id, ...rest });
-  const [reason, setReason] = useState<(typeof REASONS)[number]>("none");
+  const [reason, setReason] = useState<(typeof REASONS)[number] | null>(null);
   const { busy, problem, again, yes } = useAsk({
+    // Not answered is the same as not said.
     send: () => api.updatePregnancy(id, { end: { reason: reason === "none" ? null : reason } }),
     isDone: () => isEnded(id),
     onDone: async () => {
-      await onChange(t("en", "pregnancy.end.done"));
+      await onChange(t("en", "phone.body.stop.done"));
       // Only now: before that, one that is being saved would be called saved.
       forgetUnsaved();
     },
-    failed: t("en", "pregnancy.end.failed"),
-    unsure: t("en", "phone.body.end.unsure"),
-    notYet: t("en", "phone.body.end.notYet"),
+    failed: t("en", "phone.body.stop.failed"),
+    unsure: t("en", "phone.body.stop.unsure"),
+    notYet: t("en", "phone.body.stop.notYet"),
   });
   return (
-    <Fold title={t("en", "pregnancy.end.open")}>
+    <Fold title={t("en", "phone.body.stop.open")}>
       <Text>{t("en", "pregnancy.end.about")}</Text>
       <OneChoice
         label={t("en", "pregnancy.end.why")}
         choices={REASONS.map((value) => ({ value, label: t("en", `pregnancy.end.${value}`) }))}
         value={reason}
-        needed
         stacked
         disabled={busy}
-        onChange={(next) => next && setReason(next)}
+        onChange={(next) => setReason(next ?? null)}
       />
-      <Problem text={problem} />
-      <Button look="second" label={t("en", "pregnancy.end.yes")} busy={busy} onPress={yes} />
+      <Problem text={problem} isUnsure={again !== undefined} />
+      <Button look="second" label={t("en", "phone.body.stop.yes")} busy={busy} onPress={yes} />
       {again ? <Button look="quiet" disabled={busy} {...again} /> : null}
     </Fold>
   );
@@ -316,17 +381,17 @@ function DeleteAll({
   return (
     <AskFirst
       look="quiet"
-      open={t("en", "pregnancy.delete.open")}
-      title={t("en", "pregnancy.delete.title")}
+      open={t("en", "phone.body.delete.open")}
+      title={t("en", "phone.body.delete.title")}
       text={t("en", "pregnancy.delete.about")}
-      yes={t("en", "pregnancy.delete.yes")}
+      yes={t("en", "phone.body.delete.open")}
       no={t("en", "pregnancy.checkIns.keep")}
       failed={t("en", "pregnancy.deleteFailed")}
       send={() => api.deletePregnancy(id).catch(goneIsFine)}
       isDone={async () => (await api.listPregnancies()).every((one) => one.id !== id)}
       reload={reload}
       onDone={async () => {
-        await onChange(t("en", "pregnancy.delete.done"));
+        await onChange(t("en", "phone.body.delete.done"));
         // After it, as for an end.
         forgetUnsaved();
       }}
@@ -334,15 +399,18 @@ function DeleteAll({
   );
 }
 
-/** Only the day it ended. The rest is there for whoever opens it. */
+/**
+ * Only the day it ended, and with `canGoOn` the way back from a mistake. The rest is there for whoever
+ * opens it.
+ */
 function Ended({
   pregnancy,
-  canGoOn,
+  canGoOn = false,
   onChange,
   reload,
 }: {
   pregnancy: Pregnancy;
-  canGoOn: boolean;
+  canGoOn?: boolean;
   onChange: Change;
   reload: Reload;
 }) {
@@ -356,31 +424,33 @@ function Ended({
     setProblem(null);
     try {
       await api.updatePregnancy(id, { end: null });
-      await onChange(t("en", "pregnancy.ended.goesOn"));
+      await onChange(t("en", "phone.body.again.done"));
     } catch (err) {
-      setProblem(say(whyFailed(err, t("en", "pregnancy.ended.goOnFailed"))));
+      setProblem(say(whyFailed(err, t("en", "phone.body.stop.failed"))));
     }
     setBusy(false);
   }
 
   return (
-    <Part title={t("en", "pregnancy.ended", { date: endedAt ? dayOf(endedAt) : "" })}>
+    <Part title={t("en", "phone.body.stopped", { date: endedAt ? dayOf(endedAt) : "" })}>
+      {canGoOn ? (
+        <>
+          <Button
+            look="second"
+            label={t("en", "phone.body.again")}
+            busy={busy}
+            onPress={() => void goOn()}
+          />
+          <Problem text={problem} />
+        </>
+      ) : null}
       <Fold title={t("en", "pregnancy.ended.open")}>
         {endReason ? (
           <Text>
             {t("en", "pregnancy.ended.reason", { reason: t("en", `pregnancy.end.${endReason}`) })}
           </Text>
         ) : null}
-        <CheckIns pregnancyId={id} />
-        {canGoOn ? (
-          <Button
-            look="second"
-            label={t("en", "pregnancy.ended.goOn")}
-            busy={busy}
-            onPress={() => void goOn()}
-          />
-        ) : null}
-        <Problem text={problem} />
+        <CheckIns pregnancyId={id} isInFold />
         <DeleteAll {...{ pregnancy, onChange, reload }} />
       </Fold>
     </Part>

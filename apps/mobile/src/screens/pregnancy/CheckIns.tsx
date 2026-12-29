@@ -10,8 +10,11 @@ import {
   Button,
   Checkbox,
   colors,
+  Fold,
   Heading,
   Problem,
+  Rows,
+  Said,
   Switch,
   Text,
   useLoad,
@@ -28,7 +31,7 @@ import { useDateInWords } from "./words";
 import type { PregnancyCheckIn } from "@familia/domain";
 
 /** More would make the screen very long. The rest comes with one tap. */
-const SHOWN_AT_FIRST = 7;
+const SHOWN_AT_FIRST = 3;
 
 /** The answers of one day, in words. */
 export function answersInWords({ feeling, pains, pain, movement }: PregnancyCheckIn): string[] {
@@ -40,7 +43,7 @@ export function answersInWords({ feeling, pains, pain, movement }: PregnancyChec
         answer: pains.map((one) => t("en", `pregnancy.pains.${one}`)).join(", "),
       }),
     // 0 is an answer.
-    pain !== null && t("en", "pregnancy.checkIns.pain", { answer: pain }),
+    pain !== null && t("en", "phone.body.checkIns.pain", { answer: pain }),
     movement &&
       t("en", "pregnancy.checkIns.movement", {
         answer: t("en", `pregnancy.movement.${movement}`),
@@ -48,8 +51,43 @@ export function answersInWords({ feeling, pains, pain, movement }: PregnancyChec
   ].filter((line) => typeof line === "string");
 }
 
+/**
+ * The same as short as it can be, for a closed row and for right after saving. The movement is always
+ * in it, whatever they answered: a row with only "Good" would hide that the baby moved less, and
+ * leaving it out for some answers would be judging them. Of a note it says only that there is one.
+ */
+export function inShort({
+  feeling,
+  pains,
+  pain,
+  movement,
+  note,
+}: Omit<PregnancyCheckIn, "id" | "day" | "updatedAt">): string[] {
+  return [
+    feeling && t("en", `pregnancy.feeling.${feeling}`),
+    // 0 is an answer.
+    pain !== null && t("en", "phone.body.pain", { pain }),
+    pains.length > 0 && pains.map((one) => t("en", `pregnancy.pains.${one}`)).join(", "),
+    movement &&
+      t("en", "pregnancy.checkIns.movement", {
+        answer: t("en", `pregnancy.movement.${movement}`),
+      }),
+    note ? t("en", "journal.hasNote") : null,
+  ].filter((part) => typeof part === "string");
+}
+
+/** On one line, with a dot before each part but the first. No line ends with a dot. */
+export const onOneLine = (parts: readonly string[]): string => parts.join(" \u00b7\u00a0");
+
 /** All of one pregnancy. For another one, give it another `key`. */
-export function CheckIns({ pregnancyId }: { pregnancyId: string }) {
+export function CheckIns({
+  pregnancyId,
+  isInFold = false,
+}: {
+  pregnancyId: string;
+  /** Inside of something that they opened already: then each day is open, and not one more box. */
+  isInFold?: boolean;
+}) {
   const checkIns = useLoad(
     () => api.listPregnancyCheckIns(pregnancyId),
     t("en", "pregnancy.checkIns.loadFailed"),
@@ -60,16 +98,19 @@ export function CheckIns({ pregnancyId }: { pregnancyId: string }) {
   useOnceSaved(isSaving, () => void checkIns.reload());
   return (
     <>
-      {said ? <Text strong>{said}</Text> : null}
+      <Said text={said} />
       <WhenLoaded of={checkIns}>
         {(all) => (
           <List
             all={all}
+            isInFold={isInFold}
             pregnancyId={pregnancyId}
             reload={checkIns.reload}
             onDeleted={async () => {
-              setSaid(say(t("en", "pregnancy.checkIns.deleted")));
+              // Reads it aloud again for a second one.
+              setSaid(null);
               await checkIns.reload();
+              setSaid(t("en", "pregnancy.checkIns.deleted"));
             }}
           />
         )}
@@ -80,15 +121,18 @@ export function CheckIns({ pregnancyId }: { pregnancyId: string }) {
 
 function List({
   all,
+  isInFold,
   ...rest
 }: {
   all: PregnancyCheckIn[];
+  isInFold: boolean;
   pregnancyId: string;
   reload: () => Promise<void>;
   onDeleted: () => Promise<void>;
 }) {
   const [onlyMarked, setOnlyMarked] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const { day } = useDateInWords();
   if (all.length === 0) {
     return <Text emphasis="secondary">{t("en", "pregnancy.checkIns.none")}</Text>;
   }
@@ -108,13 +152,36 @@ function List({
       {wanted.length === 0 ? (
         <Text emphasis="secondary">{t("en", "pregnancy.checkIns.noneMarked")}</Text>
       ) : null}
-      <View>
-        {shown.map((checkIn, at) => (
-          <View key={checkIn.id} style={at > 0 && styles.next}>
-            <OneDay checkIn={checkIn} {...rest} />
-          </View>
-        ))}
-      </View>
+      {isInFold ? (
+        <View>
+          {shown.map((checkIn, at) => (
+            <View key={checkIn.id} style={[styles.day, at > 0 && styles.next]}>
+              <Heading level={3}>{day(checkIn.day)}</Heading>
+              <OneDay checkIn={checkIn} {...rest} />
+            </View>
+          ))}
+        </View>
+      ) : shown.length > 0 ? (
+        <Rows>
+          {shown.map((checkIn) => {
+            const date = day(checkIn.day);
+            const says = [
+              ...inShort(checkIn),
+              ...(checkIn.tellDoctor ? [t("en", "phone.body.checkIns.marked")] : []),
+            ];
+            return (
+              <Fold
+                key={checkIn.id}
+                title={date}
+                summary={onOneLine(says)}
+                accessibilityLabel={[date, ...says].join(", ")}
+              >
+                <OneDay checkIn={checkIn} {...rest} />
+              </Fold>
+            );
+          })}
+        </Rows>
+      ) : null}
       {shown.length < wanted.length ? (
         <Button
           look="second"
@@ -126,7 +193,10 @@ function List({
   );
 }
 
-/** What they said about one day, whether their doctor should hear of it, and the way to delete it. */
+/**
+ * Below the date of a day: what they said, whether their doctor should hear of it, and the way to
+ * delete it.
+ */
 function OneDay({
   pregnancyId,
   checkIn,
@@ -157,32 +227,13 @@ function OneDay({
   }
 
   return (
-    <View style={styles.day}>
-      <View style={styles.head}>
-        <View style={styles.date}>
-          <Heading level={3}>{date}</Heading>
-        </View>
-        <AskFirst
-          look="quiet"
-          open={t("en", "pregnancy.checkIns.delete")}
-          label={t("en", "pregnancy.checkIns.deleteOf", { date })}
-          title={t("en", "pregnancy.checkIns.deleteTitle")}
-          text={t("en", "pregnancy.checkIns.deleteAbout")}
-          yes={t("en", "pregnancy.checkIns.delete")}
-          no={t("en", "pregnancy.checkIns.keep")}
-          failed={t("en", "pregnancy.deleteFailed")}
-          send={() => api.deletePregnancyCheckIn(pregnancyId, id).catch(goneIsFine)}
-          isDone={async () =>
-            (await api.listPregnancyCheckIns(pregnancyId)).every((one) => one.id !== id)
-          }
-          onDone={onDeleted}
-          reload={reload}
-        />
+    <>
+      <View style={styles.answers}>
+        {answersInWords(checkIn).map((line) => (
+          <Text key={line}>{line}</Text>
+        ))}
+        {note ? <Text>{note}</Text> : null}
       </View>
-      {answersInWords(checkIn).map((line) => (
-        <Text key={line}>{line}</Text>
-      ))}
-      {note ? <Text emphasis="secondary">{note}</Text> : null}
       <Switch
         isOn={tellDoctor}
         busy={busy}
@@ -191,14 +242,29 @@ function OneDay({
         onChange={() => void onMark()}
       />
       <Problem text={problem} />
-    </View>
+      <AskFirst
+        look="quiet"
+        open={t("en", "pregnancy.checkIns.delete")}
+        label={t("en", "pregnancy.checkIns.deleteOf", { date })}
+        title={t("en", "pregnancy.checkIns.deleteTitle")}
+        text={t("en", "pregnancy.checkIns.deleteAbout")}
+        yes={t("en", "pregnancy.checkIns.delete")}
+        no={t("en", "pregnancy.checkIns.keep")}
+        failed={t("en", "pregnancy.deleteFailed")}
+        send={() => api.deletePregnancyCheckIn(pregnancyId, id).catch(goneIsFine)}
+        isDone={async () =>
+          (await api.listPregnancyCheckIns(pregnancyId)).every((one) => one.id !== id)
+        }
+        onDone={onDeleted}
+        reload={reload}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   list: { gap: space.s3 },
   next: { borderTopWidth: 1, borderTopColor: colors.hairline },
-  day: { gap: space.s1, paddingVertical: space.s3 },
-  head: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.s3 },
-  date: { flexGrow: 1, flexShrink: 1 },
+  day: { gap: space.s2, paddingVertical: space.s4 },
+  answers: { gap: space.s1 },
 });

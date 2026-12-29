@@ -6,7 +6,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { whyFailed } from "../../lib/why-failed";
-import { Button, Heading, Problem, Switch, Text } from "../../ui";
+import { Button, colors, Heading, Problem, Switch, Text } from "../../ui";
 
 import { AskFirst } from "./parts/AskFirst";
 import { say } from "./parts/use-page";
@@ -17,11 +17,13 @@ type Props = {
   calendar: CycleCalendar;
   /** After a change that the API has saved. Gets the calendar again. */
   onChanged: () => Promise<void>;
+  /** The same, after it was turned on or off. */
+  onTurn: () => Promise<void>;
   onDeleteAll: () => Promise<void>;
 };
 
 /** Changes the settings, one at a time, and says why if it can't. */
-function useChange(onChanged: () => Promise<void>) {
+function useChange({ onChanged, onTurn }: Pick<Props, "onChanged" | "onTurn">) {
   const [busy, setBusy] = useState<keyof CycleSettings | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   async function change(what: Partial<CycleSettings>) {
@@ -29,10 +31,10 @@ function useChange(onChanged: () => Promise<void>) {
     setProblem(null);
     try {
       await api.changeCycleSettings(what);
-      await onChanged();
+      await ("on" in what ? onTurn() : onChanged());
     } catch (err) {
       // Turned off somewhere else: trying again would fail each time.
-      if (await isCycleOff(err)) await onChanged();
+      if (await isCycleOff(err)) await onTurn();
       else setProblem(say(whyFailed(err, t("en", "cycle.settings.failed"))));
     }
     setBusy(null);
@@ -59,8 +61,8 @@ function DeleteAll({ onChanged, onDeleteAll }: Pick<Props, "onChanged" | "onDele
 }
 
 /** For someone who has not turned it on, or turned it off again. */
-export function TurnOn({ calendar, onChanged, onDeleteAll }: Props) {
-  const { busy, problem, change } = useChange(onChanged);
+export function TurnOn({ calendar, onChanged, onTurn, onDeleteAll }: Props) {
+  const { busy, problem, change } = useChange({ onChanged, onTurn });
   return (
     <View style={styles.settings}>
       <Heading>{t("en", "cycle.off.title")}</Heading>
@@ -79,8 +81,8 @@ export function TurnOn({ calendar, onChanged, onDeleteAll }: Props) {
 }
 
 /** What is in the fold of the settings. */
-export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
-  const { busy, problem, change } = useChange(onChanged);
+export function Settings({ calendar, onChanged, onTurn, onDeleteAll }: Props) {
+  const { busy, problem, change } = useChange({ onChanged, onTurn });
   return (
     <View style={styles.settings}>
       <Switch
@@ -92,10 +94,11 @@ export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
         onChange={(showOnHome) => void change({ showOnHome })}
       />
       <Problem text={problem} />
-      <View style={styles.part}>
+      {/* Apart from the switch: this is about the whole calendar, and not only about Home. */}
+      <View style={styles.turnOff}>
         <Button
           look="second"
-          label={t("en", "cycle.turnOff")}
+          label={t("en", "phone.body.turnOff")}
           busy={busy === "on"}
           disabled={busy !== null}
           onPress={() => void change({ on: false })}
@@ -109,4 +112,12 @@ export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
   );
 }
 
-const styles = StyleSheet.create({ settings: { gap: space.s4 }, part: { gap: space.s2 } });
+const styles = StyleSheet.create({
+  settings: { gap: space.s4 },
+  turnOff: {
+    gap: space.s2,
+    paddingTop: space.s4,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+  },
+});

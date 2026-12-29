@@ -1,8 +1,9 @@
 import { t } from "@familia/copy";
-import { knownInWords, type CycleSummary } from "@familia/domain";
+import { knownInWords, todayHere, type CycleSummary } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { StyleSheet, View } from "react-native";
 
+import { nearDayInWords } from "../../lib/dates";
 import { useLocale, useMe } from "../../lib/signed-in";
 import { Text, useLargeText } from "../../ui";
 
@@ -22,6 +23,37 @@ export function useShortDay(): (day: string) => string {
   return (day) => format.format(new Date(`${day}T00:00:00.000Z`));
 }
 
+/** The same, with the year only if the day is so far away that it could be another one. */
+export function useNearDay(): (day: string) => string {
+  const locale = useLocale();
+  return (day) => nearDayInWords(locale, day, todayHere());
+}
+
+/** "January 6 to 14, 2027", or "6 to 14 January 2027": nothing that both days share is said twice. */
+export function useRange(): (range: { start: string; end: string }) => {
+  start: string;
+  end: string;
+} {
+  const inWords = useDayInWords();
+  const short = useShortDay();
+  return ({ start, end }) => {
+    const whole = inWords(end);
+    if (start.slice(0, 4) !== end.slice(0, 4)) return { start: inWords(start), end: whole };
+    if (start.slice(0, 7) !== end.slice(0, 7)) return { start: short(start), end: whole };
+    const [first, last] = [start, end].map((day) => String(Number(day.slice(8)))) as [
+      string,
+      string,
+    ];
+    // Where the day comes first, the month is said once, behind both.
+    if (whole.startsWith(`${last} `)) return { start: first, end: whole };
+    const month = short(end).replace(` ${last}`, "");
+    return {
+      start: short(start),
+      end: whole.startsWith(`${month} ${last}`) ? whole.slice(month.length + 1) : whole,
+    };
+  };
+}
+
 /** Never without this next to an estimate. */
 export const EstimateWarning = () => <Text strong>{t("en", "cycle.estimates.warning")}</Text>;
 
@@ -33,7 +65,8 @@ function useFertile({ estimate }: Pick<CycleSummary, "estimate">) {
 
 /**
  * What the calendar is about: when the next period may start, and directly below it what an
- * estimate is not good for. It does not say "late", which could frighten someone.
+ * estimate is not good for. Until when it may last, and what it comes from, stands in "Your cycles":
+ * the month should be seen without scrolling. It does not say "late", which could frighten someone.
  */
 export function EstimateLead({ estimate }: Pick<CycleSummary, "estimate">) {
   const short = useShortDay();
@@ -46,8 +79,7 @@ export function EstimateLead({ estimate }: Pick<CycleSummary, "estimate">) {
       </View>
     );
   }
-  const { start, end } = estimate.period;
-  const date = short(start);
+  const date = short(estimate.period.start);
   const said = t("en", "phone.body.next", { date });
   // One sentence for whoever hears it. For the eye, its day stands out.
   const [before, after] = said.split(date).map((part) => part.trim());
@@ -60,12 +92,6 @@ export function EstimateLead({ estimate }: Pick<CycleSummary, "estimate">) {
         {after ? <Text emphasis="secondary">{after}</Text> : null}
       </View>
       <EstimateWarning />
-      <Text variant="bodySmall" emphasis="secondary">
-        {[
-          t("en", "cycle.estimates.from"),
-          ...(start === end ? [] : [t("en", "phone.body.until", { date: short(end) })]),
-        ].join(" ")}
-      </Text>
     </View>
   );
 }
@@ -73,6 +99,7 @@ export function EstimateLead({ estimate }: Pick<CycleSummary, "estimate">) {
 /** When the next period may be, in one sentence with both days. */
 function PeriodEstimate({ estimate }: Pick<CycleSummary, "estimate">) {
   const inWords = useDayInWords();
+  const range = useRange();
   if (!estimate) return <Text>{t("en", "cycle.estimates.none")}</Text>;
   if (estimate.isOver) return <Text>{t("en", "cycle.estimates.over")}</Text>;
   const { start, end } = estimate.period;
@@ -80,23 +107,16 @@ function PeriodEstimate({ estimate }: Pick<CycleSummary, "estimate">) {
     <Text>
       {start === end
         ? t("en", "cycle.estimates.periodOneDay", { start: inWords(start) })
-        : t("en", "cycle.estimates.period", { start: inWords(start), end: inWords(end) })}
+        : t("en", "cycle.estimates.period", range(estimate.period))}
     </Text>
   );
 }
 
 function FertileSentence({ estimate }: Pick<CycleSummary, "estimate">) {
-  const inWords = useDayInWords();
+  const range = useRange();
   const fertile = useFertile({ estimate });
   if (!fertile) return null;
-  return (
-    <Text>
-      {t("en", "cycle.estimates.fertile", {
-        start: inWords(fertile.start),
-        end: inWords(fertile.end),
-      })}
-    </Text>
-  );
+  return <Text>{t("en", "cycle.estimates.fertile", range(fertile))}</Text>;
 }
 
 const FertileSource = () => (
