@@ -134,8 +134,12 @@ describe("the texts", () => {
 
   it("say what a guardian sees of a teen, and what happens when it ends", () => {
     expect(text("terms")).toMatch(/13 to 17.*only after a parent or legal guardian has confirmed/);
-    expect(text("terms")).toMatch(/guardian of someone from 13 to 17 can open their emergency card/);
-    expect(text("health_data")).toMatch(/sees your name and age and can open your emergency card\./);
+    expect(text("terms")).toMatch(
+      /guardian of someone from 13 to 17 can open their emergency card/,
+    );
+    expect(text("health_data")).toMatch(
+      /sees your name and age and can open your emergency card\./,
+    );
     expect(text("health_data")).toMatch(/They see nothing else that you save\./);
     expect(text("health_data")).toMatch(/18th birthday it ends by itself/);
   });
