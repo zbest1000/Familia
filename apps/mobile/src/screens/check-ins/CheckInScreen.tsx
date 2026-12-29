@@ -61,6 +61,7 @@ export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean }>) {
               saved={corrected}
               busy={form.busy}
               problem={form.problem}
+              isUnsure={form.isUnsure}
               onMine={() => void form.submit()}
               onSaved={() => onKeepSaved(corrected)}
             />
@@ -160,5 +161,7 @@ function useCheckIn(onSaved: (saved: CheckIn) => void) {
     form.discard();
     onSaved(saved);
   }
-  return { form, corrected, onChange, onKeepSaved };
+  // Only that no answer came leaves it open. That the saved one was deleted is a clear no.
+  const isUnsure = form.isUnsure && form.problem !== t("en", "journal.again.gone");
+  return { form: { ...form, isUnsure }, corrected, onChange, onKeepSaved };
 }

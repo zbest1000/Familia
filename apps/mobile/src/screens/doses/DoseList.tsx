@@ -2,7 +2,7 @@ import { t } from "@familia/copy";
 import { isSensitive } from "@familia/domain";
 import { isNotFound } from "@familia/sdk";
 import { motion, space } from "@familia/tokens";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
@@ -137,6 +137,12 @@ function Dose({
   const locale = useLocale();
   const isLarge = useLargeText();
   const { busy, said, send } = useSend(name, page);
+  /** The button that they pressed shows that it works. The others only wait meanwhile. */
+  const [pressed, setPressed] = useState<DoseState | "undo" | null>(null);
+  const waitsFor = (one: DoseState | "undo") => ({
+    busy: busy && pressed === one,
+    disabled: busy && pressed !== one,
+  });
   const { medicationId, at, asNeeded, state, markId } = dose;
   const shown = shownIn(medication, locale);
   const label = { name: shown.label, time: clockInWords(locale, at) };
@@ -149,7 +155,8 @@ function Dose({
   const began = useRef(state);
   useReadAfterTap(words, markId, busy);
 
-  const mark = (to: DoseState) =>
+  function mark(to: DoseState) {
+    setPressed(to);
     void send(
       async () => {
         const mark = { medicationId, dueAt: at, state: to, timeZone: zoneHere() };
@@ -158,7 +165,9 @@ function Dose({
       },
       { done: t("en", `doses.${to}.label`, label) },
     );
-  const undo = (id: string) =>
+  }
+  function undo(id: string) {
+    setPressed("undo");
     void send(
       async () => {
         await api.undoDoseMark(id).catch((err: unknown) => {
@@ -169,6 +178,7 @@ function Dose({
       },
       { done: t("en", "state.saved") },
     );
+  }
 
   return (
     <View style={[styles.dose, isInFold ? styles.oneInFold : styles.inRows]}>
@@ -182,7 +192,7 @@ function Dose({
             look="quiet"
             label={t("en", "action.undo")}
             accessibilityLabel={t("en", "doses.undo.label", label)}
-            busy={busy}
+            {...waitsFor("undo")}
             onPress={() => undo(markId)}
             style={isLarge ? styles.undo : styles.undoAtEnd}
           />
@@ -193,14 +203,14 @@ function Dose({
           <Button
             label={t("en", "phone.day.took")}
             accessibilityLabel={t("en", "phone.day.took.label", label)}
-            disabled={busy}
+            {...waitsFor("taken")}
             onPress={() => mark("taken")}
           />
           <Button
             look="second"
             label={t("en", "phone.day.skip")}
             accessibilityLabel={t("en", "phone.day.skip.label", label)}
-            disabled={busy}
+            {...waitsFor("skipped")}
             onPress={() => mark("skipped")}
           />
         </Buttons>
@@ -276,7 +286,9 @@ const styles = StyleSheet.create({
   // It can be pressed over 48 dp, but the line is only as high as the tag beside it. So a marked
   // dose begins as close below its time as one that isn't marked.
   // Without `alignSelf` it begins at the top of the line, and hangs 11 dp below the tag.
-  undo: { marginVertical: -11, alignSelf: "center" },
+  // With large text it can stand below the tag, and its words are higher than that: then only its own
+  // empty room reaches further, or its thin line would nearly lie on the edge of the card.
+  undo: { marginVertical: -space.s2, alignSelf: "center" },
   // Beside the name it ends where the buttons of the other doses end.
   undoAtEnd: { marginVertical: -11, alignSelf: "center", justifyContent: "flex-end" },
   mark: { flexDirection: "row", alignItems: "center", gap: space.s1, maxWidth: "100%" },

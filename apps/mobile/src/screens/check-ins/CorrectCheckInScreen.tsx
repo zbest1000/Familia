@@ -155,6 +155,7 @@ function CorrectForm({
           saved={saved}
           busy={form.busy}
           problem={form.problem}
+          isUnsure={form.isUnsure}
           onMine={() => onMine(saved)}
           onSaved={discard}
         />

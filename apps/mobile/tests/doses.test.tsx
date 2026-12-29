@@ -93,8 +93,9 @@ describe("today's doses", () => {
     await setPhone({ fontScale });
     const { style } = button("Undo: Metformin, 08:00").props;
     // It is 48 dp high and the tag 26, so it reaches as far above it as below. Else it hangs lower.
+    // With large text its words need more, and stay 12 dp away from the edge of the card.
     expect(StyleSheet.flatten(typeof style === "function" ? style({}) : style)).toMatchObject({
-      ...{ alignSelf: "center", marginVertical: -11 },
+      ...{ alignSelf: "center", marginVertical: fontScale === 1 ? -11 : -8 },
       justifyContent: fontScale === 1 ? "flex-end" : "flex-start",
     });
   });
@@ -121,6 +122,34 @@ describe("today's doses", () => {
     later();
     await press("Undo: Metformin, 08:00");
     expect(api.undoDoseMark).toHaveBeenCalledExactlyOnceWith("mark");
+  });
+
+  it("show on the button that they pressed that it works, and on no other", async () => {
+    const doses = [dose(), dose({ at: "2026-05-14T09:00" })];
+    api.getMedicationDay.mockResolvedValue(today({ doses }));
+    await show(<TodayScreen />);
+    const stateOf = (label: string) => button(label).props.accessibilityState;
+    const WORKS = { busy: true, disabled: true };
+    const WAITS = { busy: false, disabled: true };
+    let answer = (_: unknown) => {};
+    api.markDose.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await press("I skipped it: Metformin, 08:00");
+    expect(stateOf("I skipped it: Metformin, 08:00")).toEqual(WORKS);
+    expect(stateOf("I took it: Metformin, 08:00")).toEqual(WAITS);
+    // The other dose can be marked meanwhile.
+    expect(stateOf("I took it: Metformin, 09:00")).toEqual({ busy: false, disabled: false });
+    // It is saved, and only the page still loads. That is no undo on its way.
+    let loaded = (_: unknown) => {};
+    api.getMedicationDay.mockReturnValue(new Promise((resolve) => (loaded = resolve)));
+    await act(async () => answer({ id: "mark" }));
+    expect(stateOf("Undo: Metformin, 08:00")).toEqual(WAITS);
+    const marked = dose({ state: "skipped", markId: "mark" });
+    await act(async () => loaded(today({ doses: [marked, doses[1]!] })));
+    expect(stateOf("Undo: Metformin, 08:00")).toEqual({ busy: false, disabled: false });
+    later();
+    api.undoDoseMark.mockReturnValue(new Promise(() => {}));
+    await press("Undo: Metformin, 08:00");
+    expect(stateOf("Undo: Metformin, 08:00")).toEqual(WORKS);
   });
 
   it("can be skipped, and what is marked has a tick beside its word", async () => {

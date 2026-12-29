@@ -4,7 +4,6 @@
 import { t, type CopyKey } from "@familia/copy";
 import { CHECK_IN_QUESTIONS, type CheckIn, type CheckInQuestion } from "@familia/domain";
 
-import { inOneLine, withoutDots } from "../../lib/one-line";
 import { whyTooLong } from "../../lib/why-failed";
 
 /** An answer is undefined until the person gives it. 0 is an answer. */
@@ -85,12 +84,15 @@ export function scoreInWords(question: CheckInQuestion, value: number | null | u
   return value === 10 ? `${number} (${t("en", `journal.${question}.high`)})` : number;
 }
 
+/** With commas, never dots: a dot would stand alone at the end of a line, and be read aloud. */
+const together = (parts: string[]): string => parts.filter(Boolean).join(", ");
+
 const answersIn = (saved: CheckIn, as: "journal.answer" | "phone.day.short"): string =>
-  inOneLine(
+  together(
     CHECK_IN_QUESTIONS.map((question) => {
       // eslint-disable-next-line security/detect-object-injection -- one of four names
       const value = saved[question];
-      if (value === null) return null;
+      if (value === null) return "";
       // A name and its number stay in one line.
       return t("en", as, { question: nameOf(question), value }).replace(/ /g, "\u00a0");
     }),
@@ -101,21 +103,26 @@ const symptomsIn = ({ symptoms }: CheckIn): string[] => symptoms.map(symptomInWo
 const noteIn = ({ freeText }: CheckIn): string =>
   freeText?.trim() ? t("en", "journal.hasNote") : "";
 
-/** The answers in a few words, one kind on each line. What a note says is on its own screen only. */
-export const inShort = (saved: CheckIn): string[] =>
-  [answersIn(saved, "journal.answer"), inOneLine(symptomsIn(saved)), noteIn(saved)].filter(Boolean);
+/** All of it, one kind on each line, also what the note says. To choose between two of them. */
+export function inFull(saved: CheckIn): string[] {
+  const note = saved.freeText?.trim();
+  return [
+    answersIn(saved, "journal.answer"),
+    together(symptomsIn(saved)),
+    note ? t("en", "phone.day.savedNote", { note }) : "",
+  ].filter(Boolean);
+}
+
+/** All of that in one sentence, as long as it needs. Of a note only that there is one. */
+export const inOneSentence = (saved: CheckIn): string =>
+  together([answersIn(saved, "journal.answer"), ...symptomsIn(saved), noteIn(saved)]);
 
 /**
- * All of that in one line, as long as it needs, with commas. A dot would stand alone at the end of a
- * line, and a screen reader would name it.
+ * For one of many rows: the numbers, and below them the rest. Give `Row` both as they are, so that
+ * nothing is cut where the text is larger. How far each number can go is on the page of the
+ * check-in, and in what a screen reader says.
  */
-export const inOneSentence = (saved: CheckIn): string => withoutDots(inOneLine(inShort(saved)));
-
-/**
- * For one of many rows: at most two lines, the numbers and then the rest. How far each number can go
- * is on the page of the check-in, and in what a screen reader says.
- */
-export const inRow = (saved: CheckIn): string =>
-  [answersIn(saved, "phone.day.short"), inOneLine([...symptomsIn(saved), noteIn(saved)])]
-    .filter(Boolean)
-    .join("\n");
+export const inRow = (saved: CheckIn): string[] =>
+  [answersIn(saved, "phone.day.short"), together([...symptomsIn(saved), noteIn(saved)])].filter(
+    Boolean,
+  );
