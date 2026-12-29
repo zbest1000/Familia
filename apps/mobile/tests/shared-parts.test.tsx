@@ -1,6 +1,7 @@
 // The shared parts that say how things stand: what was just done, what may be old, a notice of the
 // app, a question that must be answered, and what a wrong field is called.
 
+import { NO_DATE } from "@familia/domain";
 import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { describe, expect, it, vi, afterEach } from "vitest";
@@ -21,9 +22,11 @@ import {
   Loading,
   Notices,
   Row,
+  SaveFoot,
   Screen,
   Sheet,
   Switch,
+  useForm,
   useSkyHeight,
   whichField,
   WhenLoaded,
@@ -33,17 +36,12 @@ import { Around } from "../src/ui/page";
 import { button, close, moved, press, root, setPhone, show, words } from "./helpers";
 import { createNativeStackNavigator, useNavigation } from "./navigation";
 
-import type { DateParts } from "@familia/domain";
 import type { ReactTestInstance } from "react-test-renderer";
 
 const nothing = () => {};
 const ofType = (name: string) => root().findAll((node) => String(node.type) === name);
 const styleOf = ({ props }: ReactTestInstance) =>
   StyleSheet.flatten(props.style) as Record<string, unknown>;
-const NO_DATE: DateParts = {
-  ...{ year: "", month: "", day: "", hour: "", minute: "" },
-  ...{ clock: "", unknown: false },
-};
 
 afterEach(async () => {
   await act(async () => notice.clear());
@@ -238,6 +236,23 @@ describe("an empty page", () => {
   });
 });
 
+it("an empty page offers to add something once, and a full one in its head", async () => {
+  const page = (isEmpty: boolean) => (
+    <Screen title="Visits" kind="visits" action={<Button label="Add" onPress={nothing} />}>
+      {isEmpty ? (
+        <Empty kind="visits" text="Nothing yet.">
+          <Button label="Add a visit" onPress={nothing} />
+        </Empty>
+      ) : null}
+    </Screen>
+  );
+  await show(page(true));
+  expect(button("Add a visit")).toBeDefined();
+  expect(() => button("Add")).toThrow();
+  await show(page(false));
+  expect(button("Add")).toBeDefined();
+});
+
 describe("a switch on Android", () => {
   afterEach(() => void Object.assign(Platform, { OS: "ios" }));
 
@@ -298,6 +313,30 @@ describe("a wrong field", () => {
     await press("Keep United Kingdom");
     expect(words()).toContain("United Kingdom");
   });
+});
+
+it("an answer to an earlier press goes once they look for a country, but not one about a field", async () => {
+  const Form = ({ field }: { field: "country" | null }) => {
+    const form = useForm({
+      ...{ name: `profile:${field}`, start: { country: "GB" as const }, save: async () => {} },
+      check: () => ({ field, message: "You haven't changed anything." }),
+    });
+    return (
+      <Screen title="Profile" foot={<SaveFoot form={form} label="Save" />}>
+        <CountryField label="Country" value="GB" onChange={nothing} onSearch={form.moveOn} />
+      </Screen>
+    );
+  };
+  for (const [field, stays] of [
+    [null, false],
+    ["country", true],
+  ] as const) {
+    await show(<Form field={field} />);
+    await press("Save");
+    expect(words()).toContain("You haven't changed anything.");
+    await press("Choose another country, Country: United Kingdom");
+    expect(words().includes("You haven't changed anything.")).toBe(stays);
+  }
 });
 
 it("a filter that is chosen is moved into view", async () => {

@@ -33,7 +33,7 @@ export type Findable = {
   focus: () => void;
 };
 
-type Page = {
+export type PageParts = {
   addField: (name: string, field: Findable) => () => void;
   /** `open` opens it if the field with this name is in it, and says whether it is. */
   addFold: (open: (name: string) => boolean) => () => void;
@@ -52,9 +52,11 @@ type Page = {
   kind?: Kind | undefined;
   /** A `Foot` is there, and keeps clear of the lower edge of the phone. */
   setFoot: (isThere: boolean) => void;
+  /** An `Empty` offers what there is to do, so the head doesn't offer it a second time. */
+  setOffers: (isThere: boolean) => void;
 };
 
-const nowhere: Page = {
+const nowhere: PageParts = {
   addField: () => () => {},
   addFold: () => () => {},
   focusField: () => {},
@@ -63,11 +65,12 @@ const nowhere: Page = {
   setTitle: () => () => {},
   onTitle: () => {},
   setFoot: () => {},
+  setOffers: () => {},
 };
 
 /** The page that a part is on. A part that is shown alone has one that does nothing. */
-export const PageContext = createContext<Page>(nowhere);
-export const usePage = (): Page => useContext(PageContext);
+export const PageContext = createContext<PageParts>(nowhere);
+export const usePage = (): PageParts => useContext(PageContext);
 
 /** Whether there is no `Screen` around it, so that it needs margins of its own. */
 export const useIsAlone = (): boolean => usePage() === nowhere;

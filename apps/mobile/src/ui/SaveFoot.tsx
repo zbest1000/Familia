@@ -37,7 +37,8 @@ export function useSave({ submit, wrong, problem }: Pick<Saving, "submit" | "wro
   }, [tried, showField]);
   const field = wrong && (wrong.label ?? labelOf(wrong.name));
   return {
-    problem: wrong && field ? whichField(field, wrong.problem) : problem,
+    // Also if nobody knows what the field is called: Save would seem to do nothing.
+    problem: wrong ? (field ? whichField(field, wrong.problem) : wrong.problem) : problem,
     save: async () => {
       if (!(await submit({ quietly: true }))) setTried((times) => times + 1);
     },

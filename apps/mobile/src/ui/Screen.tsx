@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
-import { Around, PageContext, readFrom, usePage, type Findable } from "./page";
+import { Around, PageContext, readFrom, usePage, type Findable, type PageParts } from "./page";
 import { useKeyboard, useMove, useReduceMotion } from "./phone";
 import { Said } from "./states";
 import { TitleLine } from "./TitleLine";
@@ -59,7 +59,10 @@ type Props = {
   /** With `head="page"`: the icon above the title. */
   kind?: Kind | undefined;
   intro?: string | undefined;
-  /** One thing at the right end of the title, such as `Add`. Give it before the list is there. */
+  /**
+   * One thing at the right end of the title, such as `Add`. Give it before the list is there. While
+   * an `Empty` of the page has a button, it is not shown.
+   */
   action?: ReactNode;
   /** Stays below what scrolls, and above the keyboard: `SaveFoot`, or something in a `Foot`. */
   foot?: ReactNode;
@@ -111,11 +114,12 @@ export function Screen({
   const all = useRef<View>(null);
   const [above, setAbove] = useState(0);
   const [hasFoot, setFoot] = useState(false);
+  const [offers, setOffers] = useState(false);
   const insets = useSafeAreaInsets();
   const around = useContext(Around);
   // What goes up to the top edge moves behind the clock.
   const kindInHead = head === "page" ? (kind ?? around.kind) : undefined;
-  const page = usePageParts(scroll, all, setFoot, top ? insets.top : 0, kindInHead);
+  const page = usePageParts(scroll, all, { setFoot, setOffers }, top ? insets.top : 0, kindInHead);
   useReset(resetOn, scroll, page.title);
   const said = around.said ?? null;
   // It stands at the top, and they may have been further down in the list.
@@ -172,7 +176,8 @@ export function Screen({
                   isCompact={head === "compact"}
                   isNarrow={narrow}
                   onBottom={page.onHead}
-                  {...{ intro, action }}
+                  intro={intro}
+                  action={offers ? undefined : action}
                 />
                 <View
                   style={[
@@ -323,7 +328,7 @@ function useReset(
 function usePageParts(
   scroll: RefObject<ScrollView | null>,
   all: RefObject<View | null>,
-  setFoot: (isThere: boolean) => void,
+  { setFoot, setOffers }: Pick<PageParts, "setFoot" | "setOffers">,
   clock: number,
   kind: Kind | undefined,
 ) {
@@ -420,8 +425,9 @@ function usePageParts(
       onTitle,
       kind,
       setFoot,
+      setOffers,
     }),
-    [goTo, onTitle, kind, setFoot],
+    [goTo, onTitle, kind, setFoot, setOffers],
   );
   return {
     value,

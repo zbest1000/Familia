@@ -4,7 +4,7 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { Card, InCard, Text } from "@familia/ui-mobile";
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -130,7 +130,7 @@ export function MaybeOld({
 /**
  * When there is nothing, and we know that. `children` is what they can do, such as a button. With
  * a `kind` it is for a whole page. Inside of a part it is only the sentence. If the head of the page
- * shows the same icon already, it isn't there twice.
+ * shows the same icon already, it isn't there twice, and neither is its "+ Add" beside a button here.
  */
 export function Empty({
   text,
@@ -141,7 +141,13 @@ export function Empty({
   kind?: Kind | undefined;
   children?: ReactNode;
 }) {
-  const { kind: kindOfPage } = usePage();
+  const { kind: kindOfPage, setOffers } = usePage();
+  const offers = Boolean(kind && children);
+  useLayoutEffect(() => {
+    if (!offers) return undefined;
+    setOffers(true);
+    return () => setOffers(false);
+  }, [offers, setOffers]);
   return (
     <View style={styles.empty}>
       {kind && kind !== kindOfPage ? <KindIcon kind={kind} size={64} /> : null}

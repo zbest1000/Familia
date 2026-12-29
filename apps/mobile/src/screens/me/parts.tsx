@@ -189,12 +189,15 @@ export function CountryField({
   hint,
   value,
   onChange,
+  onSearch,
   disabled = false,
 }: {
   label: string;
   hint?: CopyKey;
   value: CountryCode | null;
   onChange: (code: CountryCode) => void;
+  /** They look for another one now. In a form: its `moveOn`. */
+  onSearch?: () => void;
   disabled?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(value === null);
@@ -221,7 +224,10 @@ export function CountryField({
           disabled={disabled}
           label={t("en", "phone.country.change")}
           accessibilityLabel={`${t("en", "phone.country.change")}, ${label}: ${countryName(value)}`}
-          onPress={() => setIsOpen(true)}
+          onPress={() => {
+            onSearch?.();
+            setIsOpen(true);
+          }}
         />
       </View>
     );

@@ -280,6 +280,23 @@ One `LineChart` for `measurements/Chart.tsx` and `me/TrendChart.tsx`.
 - The hour is read again when the app comes back to the front and when Home is opened again.
 - It says nothing by itself and is hidden from screen readers.
 
+### 5.16 Changed after the first look at the built app
+
+Where this differs from what stands above, this counts.
+
+- **Header (5.1)**: it says the title that the page gives to `Screen`, not the short one of the route, as soon as half of the first line of the title is gone. A page with `head="own"` gives it a `title` that says nothing sensitive, such as "Lab result" or a day. On Android its letters grow only to 135 %, or long titles would be cut.
+- **Going to a field (5.10)**: the page follows for 1.5 seconds, until the keyboard, the foot and what opens are there, and never stops at half of a title. The foot leaves out the name of the field if the message has it already. In a date only the part that is wrong is red.
+- **Switch (5.8)**: on an iPhone the one of the phone. On Android our own of the same size, because the one that React Native gives has a pale knob that can't be seen on white.
+- **Scale (5.8)**: with text of 130 % or more the ends are two lines, "0: No pain", and "7 of 10" with "Clear" stands below. From 160 % there are four cells of the same width in a line.
+- **Nothing (5.12)**: without its tile if the head of the page has the same one, and the head has no "+ Add" while there is a button here.
+- **Old data (5.12)**: one line with the sign for no connection and "Try again". One press loads again all that failed on the page.
+- **What was just done (5.11, 5.12)**: the page that they come back to says it at its top, with a tick, until they leave it: `sayNext`.
+- **Windows of the phone**: none. `notice.show` shows a sheet of ours, after any other sheet.
+- **Calendar (5.14)**: what the signs mean shows the sun for today. With large text "Go to today" stands below the days.
+- **Sky (5.15)**: 150 dp on a phone less than 830 dp high, so that the button below the day can be seen. The signs of the clock turn white only over the nearest hill.
+- **Tab bar (5.2)**: a white fade from behind the bar to the edge of the phone, so that no words are seen below it.
+- **Home (6.1)**: after a check-in of today it says so, with "Open the check-in". While the doses load, grey lines keep their place. The period calendar says "may start around", as its own page does.
+
 ## 6. Home
 
 Pictures: `web/03-home-full.png`, `040-home-day.png`, `041-home-evening.png`, `042-home-night.png`, `043-home-early.png`, `010-home-empty-account.png`, `214-home-with-pregnancy.png`, `500-large-text-home.png`, `web/03-home.png`.

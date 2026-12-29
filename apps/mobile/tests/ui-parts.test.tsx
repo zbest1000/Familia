@@ -703,6 +703,7 @@ describe("a form that is wrong", () => {
     await show(<Bare />);
     await press("Save");
     expect(announced.mock.calls).toEqual([["Write a name."]]);
+    expect(words()).toContain("Write a name.\nSave");
   });
 
   it("says in the foot if there was no connection, and loses nothing", async () => {

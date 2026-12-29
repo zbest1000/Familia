@@ -74,6 +74,11 @@ export type Form<V extends object> = {
    * not read aloud here too. Everything else always is.
    */
   submit: (how?: { quietly?: boolean }) => Promise<boolean>;
+  /**
+   * They go on with something else, such as looking for a country: an answer to an earlier press that
+   * is about no field, "You haven't changed anything.", is not true any more.
+   */
+  moveOn: () => void;
   /** Back to `start`. */
   discard: () => void;
 };
@@ -226,6 +231,10 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
         }
       : null,
     submit,
+    moveOn: () => {
+      const { busy, problem } = latest(name);
+      if (!busy && problem?.field === null) change(name, { problem: null });
+    },
     discard: () => {
       if (!latest(name).busy) forget(name);
     },
