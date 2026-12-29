@@ -11,6 +11,7 @@ import {
   Button,
   Empty,
   Heading,
+  LoadFailed,
   Part,
   Row,
   Rows,
@@ -37,11 +38,17 @@ export function PastCheckInsScreen() {
   const [busy, setBusy] = useState(false);
   const onNew = () => go.to("CheckIn", { fromList: true });
 
-  async function onOlder() {
-    count.current += PART;
+  // With rows there, only older ones can have failed. That is said at the end, where they pressed.
+  const olderFailed = list.data?.some.length ? list.failed : null;
+
+  async function load() {
     setBusy(true);
     await list.reload();
     setBusy(false);
+  }
+  function onOlder() {
+    count.current += PART;
+    void load();
   }
 
   return (
@@ -51,7 +58,7 @@ export function PastCheckInsScreen() {
       refresh={list.refresh}
       parts
     >
-      <WhenLoaded of={list}>
+      <WhenLoaded of={{ ...list, failed: olderFailed ? null : list.failed }}>
         {({ some, hasMore }) =>
           some.length === 0 ? (
             <Empty kind="checkIns" text={t("en", "journal.none")}>
@@ -63,12 +70,14 @@ export function PastCheckInsScreen() {
               <Part title={t("en", "journal.byDay")}>
                 <Months checkIns={some} />
               </Part>
-              {hasMore && !list.failed ? (
+              {olderFailed ? (
+                <LoadFailed message={olderFailed} onRetry={() => void load()} />
+              ) : hasMore ? (
                 <Button
                   look="second"
                   label={t("en", "journal.older")}
                   busy={busy}
-                  onPress={() => void onOlder()}
+                  onPress={onOlder}
                 />
               ) : null}
             </>

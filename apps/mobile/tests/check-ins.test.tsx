@@ -415,9 +415,14 @@ describe("after a check-in", () => {
     api.getCheckIn.mockResolvedValue({ ...first, pain: 5, updatedAt: "2026-05-14T13:00:00.000Z" });
     await comeBack();
     expect(words()).toContain("Pain 5 of 10");
+    expect(words()).not.toContain("This may be out of date.");
+    // They may have corrected it once more, so it says that this may be old.
     api.getCheckIn.mockRejectedValue(new Error("offline"));
     await comeBack();
-    expect(words()).toContain("Pain 5 of 10");
+    expect(words()).toMatch(/Pain 5 of 10.*\nThis may be out of date\.\nDone/);
+    api.getCheckIn.mockRejectedValue(await refusal(403, { error: "forbidden" }));
+    await comeBack();
+    expect(words()).toContain("This may be out of date.");
     api.getCheckIn.mockRejectedValue(await refusal(404, { error: "not_found" }));
     await comeBack();
     expect(words()).toContain("We can't find this check-in.");
@@ -465,13 +470,33 @@ describe("past check-ins", () => {
   /** With the year only if it is another one. */
   const day = (of: string) => `${of} May${todayHere().startsWith("2026") ? "" : " 2026"}`;
 
-  it("show older ones, also if two are of the same moment", async () => {
-    const all = Array.from({ length: 60 }, (_, i) =>
-      saved({ id: String(i), scoredAt: new Date(Date.UTC(2026, 4, 14) - i * 864e5).toISOString() }),
-    );
-    api.listCheckIns.mockImplementation(async (limit: number) => all.slice(0, limit));
+  const sixty = Array.from({ length: 60 }, (_, i) =>
+    saved({ id: String(i), scoredAt: new Date(Date.UTC(2026, 4, 14) - i * 864e5).toISOString() }),
+  );
+  const days = () => words().match(/^\d+ \w+( 2026)? at /gm)?.length;
+
+  it("say at their end that older ones can't be loaded, and can try again there", async () => {
+    api.listCheckIns.mockImplementation(async (limit: number) => sixty.slice(0, limit));
     await show(<PastCheckInsScreen />);
-    const days = () => words().match(/^\d+ \w+( 2026)? at /gm)?.length;
+    api.listCheckIns.mockRejectedValue(new Error("offline"));
+    await press("Show older check-ins");
+    expect(days()).toBe(50);
+    // Nothing but this after the last row, and only once.
+    expect(words()).toMatch(/ at .*\n.*\nWe couldn't load your check-ins\..*\nTry again\n$/);
+    expect(words().match(/We couldn't load your check-ins/g)).toHaveLength(1);
+    expect(words()).toContain("This may be out of date.");
+    // Still without an answer it stays there, and then the older ones come.
+    await press("Try again");
+    expect(words()).toMatch(/Try again\n$/);
+    api.listCheckIns.mockImplementation(async (limit: number) => sixty.slice(0, limit));
+    await press("Try again");
+    expect(days()).toBe(60);
+    expect(words()).not.toMatch(/couldn't load|out of date|Show older/);
+  });
+
+  it("show older ones, also if two are of the same moment", async () => {
+    api.listCheckIns.mockImplementation(async (limit: number) => sixty.slice(0, limit));
+    await show(<PastCheckInsScreen />);
     expect(days()).toBe(50);
     await press("Show older check-ins");
     expect(days()).toBe(60);

@@ -141,7 +141,7 @@ function Dose({
             <Mark
               // eslint-disable-next-line security/detect-object-injection -- one of three names
               text={t("en", asNeeded ? "doses.takenAsNeeded" : STATES[state])}
-              isTaken={state === "taken"}
+              state={state}
               isNew={state !== began.current}
             />
           )}
@@ -190,14 +190,20 @@ function useReadAfterTap(row: { current: View | null }, markId: string | null, b
   }, [row, markId, busy]);
 }
 
-/** What is saved about a dose. The tick is only for one that was taken. */
-function Mark({ text, isTaken, isNew }: { text: string; isTaken: boolean; isNew: boolean }) {
+type MarkProps = { text: string; state: keyof typeof STATES; isNew: boolean };
+
+/** What is saved about a dose. The tick says that it is marked, and the word and color as what. */
+function Mark({ text, state, isNew }: MarkProps) {
+  const look = state === "taken" ? "done" : "quiet";
   const opacity = useMove(true, motion.default.duration, { arrives: isNew });
   return (
     <Animated.View style={[styles.mark, { opacity }]}>
-      {isTaken ? <Icon lines={ICONS.tick} color={tagColors.done.text} size={16} /> : null}
+      {state === "not_recorded" ? null : (
+        // eslint-disable-next-line security/detect-object-injection -- one of two names
+        <Icon lines={ICONS.tick} color={tagColors[look].text} size={16} />
+      )}
       <View style={styles.tag}>
-        <Tag text={text} look={isTaken ? "done" : "quiet"} />
+        <Tag text={text} look={look} />
       </View>
     </Animated.View>
   );

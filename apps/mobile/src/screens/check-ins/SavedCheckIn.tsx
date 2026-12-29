@@ -18,7 +18,7 @@ export function SavedCheckIn({ saved, fromList }: { saved: CheckIn; fromList: bo
   const time = useTimeOfDay();
   // They can correct it from here, or delete it in the list, and then come back.
   const isNew = useRef(true);
-  const { data } = useSaved(async () => {
+  const { data, failed, isOld } = useSaved(async () => {
     if (!isNew.current) return api.getCheckIn(saved.id);
     isNew.current = false;
     return saved;
@@ -32,6 +32,12 @@ export function SavedCheckIn({ saved, fromList }: { saved: CheckIn; fromList: bo
       <View style={styles.words}>
         <Heading level={1}>{t("en", isGone ? "journal.one.notFound" : "checkin.saved")}</Heading>
         {answers ? <Text emphasis="secondary">{answers}</Text> : null}
+        {/* They may have corrected it since. An empty `failed` is one too. */}
+        {answers && (isOld || failed !== null) ? (
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", "phone.ui.maybeOld")}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.next}>
         <Button
