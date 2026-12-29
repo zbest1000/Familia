@@ -14,12 +14,17 @@ export const InRows = createContext(false);
 
 type Props = {
   title: string;
-  /** What is there, in a few words. Never what a sensitive record says. */
-  note?: string | undefined;
+  /**
+   * What is there, in a few words. Never what a sensitive record says. Several are below each other,
+   * and all of each can be read, for a sentence that must not be cut.
+   */
+  note?: string | string[] | undefined;
   /** For the icon in front. Only where the rows are of different kinds. */
   kind?: Kind | undefined;
   /** At the right. It goes below the title if both don't fit. */
   value?: string | undefined;
+  /** The value only says how many there are, and is as quiet as a note. */
+  isCount?: boolean;
   tag?: { text: string; look?: TagLook } | undefined;
   /** Without one it is only read. */
   onPress?: (() => void) | undefined;
@@ -49,6 +54,7 @@ function Pressed({
   note,
   kind,
   value,
+  isCount = false,
   tag,
   onPress,
   opensWebsite = false,
@@ -56,31 +62,40 @@ function Pressed({
 }: Omit<Props, "beside">) {
   const isLarge = useLargeText();
   const mark = opensWebsite ? t("en", "phone.onWebsite") : null;
+  const notes = [note ?? []].flat();
   const name =
-    accessibilityLabel ?? [title, note, value, tag?.text, mark].filter(Boolean).join(", ");
+    accessibilityLabel ?? [title, ...notes, value, tag?.text, mark].filter(Boolean).join(", ");
   const inside = (
     <>
       {kind ? <KindIcon kind={kind} /> : null}
       <View style={[styles.middle, isLarge && styles.below]}>
-        <View style={isLarge ? undefined : styles.words}>
+        <View style={isLarge ? undefined : [styles.words, notes.length > 0 && styles.withNote]}>
           <Text strong>{title}</Text>
-          {note ? (
+          {notes.map((one) => (
             <Text
+              key={one}
               variant="bodySmall"
               emphasis="secondary"
               // All of it with large text, where two lines are only a few words.
-              {...(!isLarge && { numberOfLines: 2 })}
+              {...(!isLarge && !Array.isArray(note) && { numberOfLines: 2 })}
             >
-              {note}
+              {one}
             </Text>
-          ) : null}
+          ))}
           {mark ? (
             <Text variant="label" emphasis="secondary">
               {mark}
             </Text>
           ) : null}
         </View>
-        {value ? <Text variant="value">{value}</Text> : null}
+        {value ? (
+          <Text
+            variant={isCount ? "bodySmall" : "value"}
+            emphasis={isCount ? "secondary" : "primary"}
+          >
+            {value}
+          </Text>
+        ) : null}
         {tag ? (
           <View>
             <Tag {...tag} />
@@ -159,5 +174,7 @@ const styles = StyleSheet.create({
   },
   below: { flexDirection: "column", flexWrap: "nowrap", alignItems: "flex-start" },
   // A value that needs more than what is left goes below.
-  words: { flexGrow: 1, flexShrink: 1, flexBasis: "55%" },
+  words: { flexGrow: 1, flexShrink: 1, flexBasis: "auto" },
+  // A note can go on in the next line, so it doesn't push the value away.
+  withNote: { flexBasis: "55%" },
 });

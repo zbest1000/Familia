@@ -1,4 +1,4 @@
-// Today's doses, past ones, and the card on Home that only counts them.
+// Today's doses, past ones, and the card on Home that only counts them. More about it is in home.test.tsx.
 
 import { FamiliaClient } from "@familia/sdk";
 import { Alert, BackHandler } from "react-native";
@@ -229,23 +229,35 @@ describe("the card on Home", () => {
   it("only counts, because others can see it", async () => {
     api.getMedicationDay.mockResolvedValue(today({ doses: [dose(), dose({ state: "taken" })] }));
     await show(<DosesCard />);
-    expect(words()).toContain("1 still to mark today.");
+    expect(words()).toContain("1 of 2 marked");
+    expect(words()).toContain("08:00\n1 to mark");
     expect(words()).not.toContain("Metformin");
     const goTo = vi.spyOn(alone, "navigate");
     await press("Open today's medications");
     expect(goTo).toHaveBeenCalledWith("Doses", undefined);
   });
 
-  it("isn't there without dose times, or if it can't be loaded", async () => {
-    api.getMedicationDay.mockResolvedValue(today({ doses: [] }));
+  it("isn't there without medicines, and says that there are no times if there are some", async () => {
+    api.getMedicationDay.mockResolvedValue(today({ doses: [], medications: [] }));
     await show(<DosesCard />);
     expect(words().trim()).toBe("");
+    api.getMedicationDay.mockResolvedValue(today({ doses: [] }));
+    await show(<DosesCard />);
+    expect(words()).toContain("No dose times today.");
+  });
+
+  it("never looks as if all is done if it can't be loaded, and can try again", async () => {
     const refused = new FamiliaClient({
       ...{ baseUrl: "http://api.example.com", retry: 0 },
       fetch: async () => Response.json({}, { status: 500 }),
     });
     api.getMedicationDay.mockImplementation(() => refused.getMedicationDay(zone));
     await show(<DosesCard />);
-    expect(words().trim()).toBe("");
+    expect(words()).toContain("We couldn't load today's medications.");
+    expect(words()).not.toMatch(/marked|to mark|No dose times/);
+    api.getMedicationDay.mockResolvedValue(today());
+    await press("Try again");
+    expect(words()).toContain("08:00\n1 to mark");
+    expect(words()).not.toContain("couldn't");
   });
 });

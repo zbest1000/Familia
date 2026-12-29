@@ -23,14 +23,25 @@ type Navigation = {
   goBack: () => void;
   isFocused: () => boolean;
   addListener: (event: Heard, fn: () => void) => () => void;
+  setOptions: (some: Options) => void;
 };
+type Options = { title?: string; headerTitle?: string; headerShown?: boolean };
+type Layout = (around: { children: ReactNode }) => ReactNode;
 type ScreenElement = {
   name: string;
   component: ComponentType<object>;
   initialParams?: object;
-  options?: { title?: string; headerShown?: boolean };
+  options?: Options;
+  layout?: Layout;
 };
 type Route = { key: number; name: string; params: object; isTab?: boolean };
+
+/** What a navigator is given, as far as this one knows it. */
+type Given = {
+  children: ReactNode;
+  screenOptions?: Options;
+  screenLayout?: Layout;
+};
 
 /** For a screen that a test shows alone. A test can watch `alone.navigate`. */
 export const alone: Navigation = {
@@ -38,6 +49,7 @@ export const alone: Navigation = {
   goBack: () => {},
   isFocused: () => true,
   addListener: () => () => {},
+  setOptions: () => {},
 };
 
 const Here = createContext<Navigation>(alone);
@@ -62,12 +74,14 @@ function OneScreen({
   isTop,
   go,
   back,
+  given = {},
 }: {
   screen: ScreenElement;
   route: Route;
   isTop: boolean;
   go: Go;
   back: () => void;
+  given?: Partial<Given>;
 }) {
   const focused = useContext(IsFocused) && isTop;
   const isFocused = useRef(focused);
@@ -82,6 +96,7 @@ function OneScreen({
     }
   }, [focused]);
 
+  const [own, setOwn] = useState<Options>({});
   const ways = useRef({ go, back });
   ways.current = { go, back };
   const navigation = useMemo<Navigation>(
@@ -89,6 +104,7 @@ function OneScreen({
       navigate: (...to) => ways.current.go(...to),
       goBack: () => ways.current.back(),
       isFocused: () => isFocused.current,
+      setOptions: (some) => setOwn((before) => ({ ...before, ...some })),
       addListener: (event, fn) => {
         const one = { event, fn };
         listeners.current.push(one);
@@ -99,14 +115,22 @@ function OneScreen({
     [],
   );
   const Component = screen.component;
-  const { title, headerShown } = screen.options ?? {};
+  // As getHeaderTitle: an empty `headerTitle` counts, and is no title.
+  const { title, headerTitle, headerShown } = {
+    ...given.screenOptions,
+    ...screen.options,
+    ...own,
+  };
+  const around = screen.layout ?? given.screenLayout ?? (({ children }) => children);
   return (
     <ScreenView isCovered={!isTop}>
       <Here value={navigation}>
         <IsFocused value={focused}>
-          {headerShown === false || route.isTab ? null : <HeaderBar title={title ?? screen.name} />}
+          {headerShown === false || route.isTab ? null : (
+            <HeaderBar title={headerTitle ?? title ?? screen.name} />
+          )}
           <InnerScreen value={route.params}>
-            <Component {...{ route, navigation }} />
+            {around({ children: <Component {...{ route, navigation }} /> })}
           </InnerScreen>
         </IsFocused>
       </Here>
@@ -118,13 +142,6 @@ const HeaderBar = "HeaderBar" as unknown as ComponentType<{ title: string }>;
 const ScreenView = "ScreenView" as unknown as ComponentType<{
   isCovered: boolean;
   children: ReactNode;
-}>;
-const TabBar = "TabBar" as unknown as ComponentType<{ children: ReactNode }>;
-const TabButton = "Pressable" as unknown as ComponentType<{
-  accessibilityRole: string;
-  accessibilityState: object;
-  onPress: () => void;
-  children: string;
 }>;
 
 let keys = 0;
@@ -145,7 +162,8 @@ function useScreens(children: ReactNode) {
 
 export const createNativeStackNavigator = () => ({
   Screen: (_: ScreenElement) => null,
-  Navigator: function Stack({ children }: { children: ReactNode }) {
+  Navigator: function Stack(given: Given) {
+    const { children } = given;
     const { screens, parent, find, routeTo } = useScreens(children);
     const [routes, setRoutes] = useState<Route[]>(() => [routeTo(screens[0] as ScreenElement)]);
     const now = useRef(routes);
@@ -177,7 +195,7 @@ export const createNativeStackNavigator = () => ({
         screen={find(route.name) as ScreenElement}
         route={route}
         isTop={at === routes.length - 1}
-        {...{ go, back }}
+        {...{ go, back, given }}
       />
     ));
   },
@@ -185,7 +203,8 @@ export const createNativeStackNavigator = () => ({
 
 export const createBottomTabNavigator = () => ({
   Screen: (_: ScreenElement) => null,
-  Navigator: function Tabs({ children }: { children: ReactNode }) {
+  Navigator: function Tabs(given: Given & { tabBar: (bar: object) => ReactNode }) {
+    const { children, tabBar } = given;
     const { screens, parent, find, routeTo } = useScreens(children);
     const outer = useContext(InnerScreen);
     const [name, setName] = useState((screens[0] as ScreenElement).name);
@@ -223,22 +242,20 @@ export const createBottomTabNavigator = () => ({
               screen={screen}
               route={route}
               isTop={route.name === current}
-              {...{ go, back: parent.goBack }}
+              {...{ go, back: parent.goBack, given }}
             />
           ) : null;
         })}
-        <TabBar>
-          {screens.map((screen) => (
-            <TabButton
-              key={screen.name}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: screen.name === current }}
-              onPress={() => setName(screen.name)}
-            >
-              {screen.options?.title ?? screen.name}
-            </TabButton>
-          ))}
-        </TabBar>
+        {tabBar({
+          state: {
+            index: screens.findIndex((screen) => screen.name === current),
+            routes: screens.map((screen) => ({ key: screen.name, name: screen.name })),
+          },
+          descriptors: Object.fromEntries(
+            screens.map(({ name: key, options }) => [key, { options }]),
+          ),
+          navigation: { emit: () => ({ defaultPrevented: false }), navigate: setName },
+        })}
       </>
     );
   },

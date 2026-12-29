@@ -11,7 +11,12 @@ vi.mock("expo-constants", () => ({ default: {} }));
 
 it("each area has its page", () => {
   const app = fileURLToPath(new URL("../../web/src/app/(app)", import.meta.url));
-  const areas = Object.values(AREAS).flat(2);
+  const all = Object.values(AREAS)
+    .flat()
+    .flatMap((group) => group.areas);
+  // What reads the health app of the phone can't be on the website.
+  expect(all.filter(({ page }) => page === null).map(({ key }) => key)).toEqual(["healthApps"]);
+  const areas = all.filter(({ page }) => page !== null);
   expect(areas.length).toBeGreaterThan(30);
   for (const { page } of areas) {
     const [, records, kind, ...rest] = page.split("/");

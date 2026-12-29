@@ -44,7 +44,7 @@ export function CycleDayScreen({ route }: ScreenProps<{ date: string }>) {
   const calendar = useCycle();
   const hasDraft = useDrafts().all.get(draftName(date))?.values !== undefined;
   return (
-    <Screen>
+    <Screen head="own">
       <WhenLoaded of={calendar}>
         {({ on, days }) =>
           on ? (

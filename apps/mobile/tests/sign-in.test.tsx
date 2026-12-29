@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SignedInAs } from "../src/lib/signed-in";
 import { CheckInScreen } from "../src/screens/check-ins/CheckInScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
+import { MeScreen } from "../src/screens/PlaceScreens";
 import { SignInScreen } from "../src/screens/SignInScreen";
 
 import { ADA } from "./helpers";
@@ -204,12 +205,15 @@ it("every field has a name, and nothing is in the lightest grey", async () => {
   checkAll();
   // These two are no lists.
   const others: Record<string, object> = {
-    "/health-profile": { answers: {} },
+    "/health-profile": { answers: {}, familyHistory: [] },
     "/medication-day": { doses: [], medications: [] },
   };
   // eslint-disable-next-line security/detect-object-injection -- a path of our own API
   reply = (path) => json(200, others[path] ?? []);
   await show(<HomeScreen />);
+  expect(button("Start a check-in")).toBeTruthy();
+  checkAll();
+  await show(<MeScreen />);
   expect(button("Sign out")).toBeTruthy();
   checkAll();
 });

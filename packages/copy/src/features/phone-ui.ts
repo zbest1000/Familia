@@ -9,6 +9,8 @@ export const phoneUi = {
   "phone.ui.today": "Today",
   "phone.ui.tomorrow": "Tomorrow",
   "phone.ui.yesterday": "Yesterday",
+  // What an iPhone reads for one of the places at the lower edge.
+  "phone.ui.tab": "{title}, tab, {at} of {count}",
   "phone.ui.ofTen": "{score} of 10",
   "phone.ui.chart.said":
     "Newest: {newest}, {newestDay}. Lowest: {lowest}, {lowestDay}. Highest: {highest}, {highestDay}.",

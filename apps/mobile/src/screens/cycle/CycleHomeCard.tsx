@@ -1,14 +1,17 @@
 import { t } from "@familia/copy";
-import { summarizeCycles, todayHere, type CycleDay } from "@familia/domain";
-import { space } from "@familia/tokens";
+import {
+  knownInWords,
+  summarizeCycles,
+  todayHere,
+  type CycleDay,
+  type CycleSummary,
+} from "@familia/domain";
 import { useIsFocused } from "@react-navigation/native";
-import { StyleSheet } from "react-native";
 
 import { api } from "../../lib/api";
+import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Button, Card, Heading, useLoad } from "../../ui";
-
-import { EstimateWarning, PeriodEstimate } from "./Estimates";
+import { Row, Rows, useLoad } from "../../ui";
 
 /** The days, only if the person wants to see it on Home. Any failure is a no. */
 async function loadShown(): Promise<CycleDay[] | null> {
@@ -28,19 +31,36 @@ async function loadShown(): Promise<CycleDay[] | null> {
  */
 export const CycleHomeCard = () => (useIsFocused() ? <Shown /> : null);
 
+/** What the calendar says, without the word "late", which could frighten someone. */
+function estimateInWords(locale: string, estimate: CycleSummary["estimate"]): string {
+  if (!estimate) return t("en", "cycle.estimates.none");
+  if (estimate.isOver) return t("en", "cycle.estimates.over");
+  const [start, end] = [estimate.period.start, estimate.period.end].map((day) =>
+    knownInWords(locale, day),
+  ) as [string, string];
+  return start === end
+    ? t("en", "cycle.estimates.periodOneDay", { start })
+    : t("en", "cycle.estimates.period", { start, end });
+}
+
 function Shown() {
+  const locale = useLocale();
   const go = useGo();
   const { data: days } = useLoad(loadShown);
   if (!days) return null;
   const { estimate } = summarizeCycles(days, todayHere());
   return (
-    <Card style={styles.card}>
-      <Heading>{t("en", "cycle.home.title")}</Heading>
-      <PeriodEstimate estimate={estimate} />
-      {estimate ? <EstimateWarning /> : null}
-      <Button look="second" label={t("en", "cycle.home.open")} onPress={() => go.to("Cycle")} />
-    </Card>
+    <Rows>
+      <Row
+        kind="period"
+        title={t("en", "cycle.home.title")}
+        note={[
+          estimateInWords(locale, estimate),
+          // Never without this next to an estimate.
+          ...(estimate ? [t("en", "cycle.estimates.warning")] : []),
+        ]}
+        onPress={() => go.to("Cycle")}
+      />
+    </Rows>
   );
 }
-
-const styles = StyleSheet.create({ card: { gap: space.s2 } });

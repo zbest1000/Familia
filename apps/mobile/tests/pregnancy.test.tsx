@@ -33,7 +33,8 @@ const { api } = vi.hoisted(() => ({
     markPregnancyCheckIn: vi.fn(),
     deletePregnancyCheckIn: vi.fn(),
     getCycleSettings: async () => ({ on: false, showOnHome: false }),
-    getHealthProfile: async () => ({ answers: {} }),
+    getHealthProfile: async () => ({ answers: {}, familyHistory: [] }),
+    getMedicationDay: async () => ({ doses: [], medications: [] }),
     ...Object.fromEntries(
       [
         "listConditions",
@@ -125,7 +126,7 @@ afterEach(async () => {
 const ROW = "Week by week, Follow a pregnancy, if you want to";
 async function open(me: { testersOnly?: boolean } = {}) {
   await show(<MainNavigator />, { country: "US", ...me });
-  await press("Me");
+  await press("Records");
   await press(ROW);
 }
 const back = () =>
@@ -572,7 +573,7 @@ describe("on Home", () => {
     expect(words()).toContain(
       "Week by week\n12 weeks and 3 days\nEstimated due date: July 9, 2027",
     );
-    await press("Open: Week by week");
+    await press("Week by week");
     await press("Show on Home");
     // The API does not answer any more. The old card must not be there meanwhile.
     api.pregnancyOnHome.mockReturnValue(new Promise(() => {}));

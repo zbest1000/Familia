@@ -168,6 +168,7 @@ export function RoundButton({
   role = "button",
   disabled = false,
   hasEdge = true,
+  onPicture = false,
 }: {
   /** One of `ICONS`. */
   icon: string;
@@ -177,6 +178,8 @@ export function RoundButton({
   role?: "button" | "link";
   disabled?: boolean;
   hasEdge?: boolean;
+  /** White on dark, so that it can be seen on any part of the sky. */
+  onPicture?: boolean;
 }) {
   return (
     <Pressable
@@ -185,14 +188,18 @@ export function RoundButton({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      android_ripple={{ color: colors.hairline }}
+      android_ripple={{ color: onPicture ? colors.actPressed : colors.hairline }}
       style={({ pressed }) => [
         styles.round,
-        hasEdge && styles.roundEdge,
-        pressed && pressedOf("second"),
+        hasEdge && !onPicture && styles.roundEdge,
+        onPicture && styles.roundOnPicture,
+        pressed && pressedOf(onPicture ? "main" : "second"),
       ]}
     >
-      <Icon lines={icon} color={disabled ? colors.chevron : colors.text} />
+      <Icon
+        lines={icon}
+        color={onPicture ? colors.onAct : disabled ? colors.chevron : colors.text}
+      />
     </Pressable>
   );
 }
@@ -250,5 +257,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     overflow: "hidden",
   },
+  roundOnPicture: { backgroundColor: colors.overPicture },
   roundEdge: { borderWidth: 1.5, borderColor: colors.edge, backgroundColor: colors.page },
 });

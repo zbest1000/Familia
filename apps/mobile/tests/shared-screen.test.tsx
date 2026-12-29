@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { useGo } from "../src/navigation/go";
 import { MainNavigator } from "../src/navigation/MainNavigator";
-import { Button, Text } from "../src/ui";
+import { Button, Screen, Text } from "../src/ui";
 
 import { close, press, root, show, words } from "./helpers";
 
@@ -19,7 +19,7 @@ vi.mock("../src/lib/api", () => ({
     {},
     {
       get: (_, call) => async () => {
-        if (call === "getHealthProfile") return { answers: {} };
+        if (call === "getHealthProfile") return { answers: {}, familyHistory: [] };
         return call === "getMedicationDay" ? { doses: [], medications: [] } : [];
       },
     },
@@ -30,11 +30,11 @@ vi.mock("../src/lib/api", () => ({
 function List({ route }: ScreenProps<{ kind?: string }>) {
   const go = useGo();
   return (
-    <>
+    <Screen>
       <Text>{`params ${JSON.stringify(route.params)}`}</Text>
       <Button label="To the vaccines" onPress={() => go.to("Vaccines")} />
       <Button label="To the records" onPress={() => go.to("Records")} />
-    </>
+    </Screen>
   );
 }
 vi.mock("../src/features/all", () => {
@@ -64,31 +64,29 @@ const back = async () => {
   });
   return handled;
 };
-/** Home has rows of the same name, which say how many there are. */
-const rowOf = (title: string) => `${title}, All of your records in one list, newest first`;
 const top = () => words().trim().split("\n").slice(0, 2);
 
 it("has the title and the params of the feature that was opened", async () => {
   await show(<MainNavigator />);
   await press("Records");
-  await press(rowOf("Allergies"));
+  await press("Allergies");
   expect(top()).toEqual(["Allergies", 'params {"kind":"allergies"}']);
   // Also from another screen, and nothing of the others gets into it.
   await press("To the vaccines");
   expect(top()).toEqual(["Vaccines", "params {}"]);
   await back();
   await back();
-  await press(rowOf("Lab results"));
+  await press("Lab results");
   expect(top()).toEqual(["Lab results", 'params {"kind":"results","isLast":true}']);
 });
 
 it("goes back to the one set of places, from where Back leads Home and out of the app", async () => {
   await show(<MainNavigator />);
   await press("Records");
-  await press(rowOf("Allergies"));
+  await press("Allergies");
   await press("To the vaccines");
   await press("To the records");
-  expect(root().findAll((node) => String(node.type) === "TabBar")).toHaveLength(1);
+  expect(root().findAll(({ props }) => props.accessibilityRole === "tablist")).toHaveLength(1);
   expect(root().findAll((node) => node.type === List)).toHaveLength(0);
   expect(words()).toContain("What you've written down and uploaded.");
   expect(await back()).toBe(true);

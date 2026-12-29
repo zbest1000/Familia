@@ -14,7 +14,7 @@ export type PageAround = {
   kind?: Kind | undefined;
   /** How much a bar that floats over the page takes from its lower end. */
   roomBelow?: number;
-  /** Whether something of the page is under the header now, or its title is no longer seen. */
+  /** Whether the title that `Screen` drew is no longer seen. Not for a page with its own title. */
   onUnderHeader?: (is: boolean) => void;
 };
 

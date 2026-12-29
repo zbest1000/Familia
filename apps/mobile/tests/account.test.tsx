@@ -88,6 +88,7 @@ beforeEach(() => {
     if (path === "/emergency/shown") return json(200, { card: null });
     if (path === "/auth/signout") return new Response(null, { status: 204 });
     if (state !== "ready") return json(403, { error: "account_not_ready", state });
+    if (path === "/health-profile") return json(200, { answers: {}, familyHistory: [] });
     if (path === "/medication-day") return json(200, { doses: [], medications: [] });
     const about = { status: "active", source: "manual", sensitivity: "standard" };
     return json(200, [{ id: "1", name: "Levothyroxine", ...about }]);

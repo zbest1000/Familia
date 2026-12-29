@@ -15,7 +15,7 @@ vi.mock("../src/lib/api", () => ({
     {},
     {
       get: (_, call) => async () => {
-        if (call === "getHealthProfile") return { answers: {} };
+        if (call === "getHealthProfile") return { answers: {}, familyHistory: [] };
         return call === "getMedicationDay" ? { doses: [], medications: [] } : [];
       },
     },

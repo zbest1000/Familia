@@ -30,7 +30,7 @@ export const at = (id: string) => ({ route: { params: { id } } });
 /** Before each test: they have nothing yet. */
 export function haveNothing(): void {
   for (const name of LISTS) on(name).mockResolvedValue([]);
-  on("getHealthProfile").mockResolvedValue({ answers: {} });
+  on("getHealthProfile").mockResolvedValue({ answers: {}, familyHistory: [] });
 }
 
 export const MADE = {

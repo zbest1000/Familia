@@ -1,19 +1,22 @@
 import { t } from "@familia/copy";
-import { Alert, BackHandler, Linking } from "react-native";
+import { Alert, BackHandler, Linking, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
+import { MeScreen } from "../src/screens/PlaceScreens";
 
 import {
   button,
   close,
   comeBack,
+  keyboard,
   press,
   pressablesWithoutNameOrRoom,
   root,
+  setPhone,
   show,
   words,
 } from "./helpers";
@@ -27,6 +30,9 @@ const { api, signOut } = vi.hoisted(() => ({
     listVisits: vi.fn(),
     listLabResults: vi.fn(),
     getHealthProfile: vi.fn(),
+    getMedicationDay: vi.fn(),
+    pregnancyOnHome: async () => null,
+    getCycleSettings: async () => ({ on: false, showOnHome: false }),
   },
   signOut: vi.fn(),
 }));
@@ -54,7 +60,8 @@ const opened = vi.spyOn(Linking, "openURL");
 
 beforeEach(() => {
   for (const list of LISTS) list.mockResolvedValue([]);
-  api.getHealthProfile.mockResolvedValue({ answers: {} });
+  api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
+  api.getMedicationDay.mockResolvedValue({ now: "", doses: [], medications: [] });
 });
 afterEach(async () => {
   await close();
@@ -79,7 +86,9 @@ describe("the home screen", () => {
     expect(words()).toMatch(
       /Conditions\n1 now\nMedications\n1 now\nAllergies\nNothing yet\nVaccines\n1 on your list\nVisits\n1 coming up\nLab results\n1 on your list/,
     );
-    expect(words()).not.toMatch(/Secretol|sensitive/i);
+    // Not even when the visit is, because it is a sensitive one.
+    expect(words()).toContain(t("en", "home.nextVisit.sensitive"));
+    expect(words()).not.toMatch(/Secretol|2999|highly/i);
   });
 
   it("doesn't say of a record that it is so now, if nobody said that", async () => {
@@ -136,6 +145,7 @@ describe("the home screen", () => {
   it("says that they have none only if they told us so", async () => {
     api.getHealthProfile.mockResolvedValue({
       answers: { noAllergies: { state: "answered", value: true, at: "2026-01-01" } },
+      familyHistory: [],
     });
     await show(<HomeScreen />);
     expect(words()).toContain("Allergies\nNone that you know of");
@@ -166,10 +176,12 @@ describe("the home screen", () => {
     expect(words()).toContain("Medications\n1 now");
     expect(words()).not.toContain("We couldn't load your data.");
   });
+});
 
+describe("Me", () => {
   it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
     const said = vi.spyOn(Alert, "alert");
-    await show(<HomeScreen />);
+    await show(<MeScreen />);
     let done = (_: boolean) => {};
     signOut.mockReturnValue(new Promise<boolean>((resolve) => (done = resolve)));
     await press("Sign out");
@@ -186,8 +198,10 @@ describe("the home screen", () => {
 describe("the places at the bottom", () => {
   const tabs = () =>
     root()
-      .findAll((node) => node.props.accessibilityRole === "tab" && String(node.type) !== "Tab")
-      .map((node) => String(node.props.children));
+      .findAll(
+        (node) => String(node.type) === "Pressable" && node.props.accessibilityRole === "tab",
+      )
+      .map((node) => String(node.props.accessibilityLabel).split(",")[0]);
   const back = async () => {
     let handled = false;
     await act(async () => {
@@ -198,16 +212,16 @@ describe("the places at the bottom", () => {
 
   it("are the five of the website, and Family only if the server has it", async () => {
     await show(<MainNavigator />);
-    expect(new Set(tabs())).toEqual(new Set(["Home", "Records", "Add", "Me"]));
+    expect(tabs()).toEqual(["Home", "Records", "Add", "Me"]);
     expect(words()).not.toMatch(/family/i);
     for (const tab of ["Records", "Add", "Me"]) {
       await press(tab);
       expect(words()).not.toMatch(/family/i);
     }
     await show(<MainNavigator />, { familyEnabled: true });
-    expect(new Set(tabs())).toEqual(new Set(["Home", "Records", "Add", "Family", "Me"]));
-    await press("Open Family, Connect with relatives, and send each other family alerts.");
-    expect(words()).toContain("You can see your family on the website.");
+    expect(tabs()).toEqual(["Home", "Records", "Add", "Family", "Me"]);
+    await press("Family, Connect with relatives, and send each other family alerts.");
+    expect(words()).toContain("Being in one shares no health records.");
   });
 
   it("list every area, and open the website for one that is not on the phone", async () => {
@@ -252,11 +266,130 @@ describe("the places at the bottom", () => {
   });
 });
 
+describe("the bar with the places", () => {
+  const bar = () => root().find(({ props }) => props.accessibilityRole === "tablist");
+  const isBar = () => root().findAll(({ props }) => props.accessibilityRole === "tablist").length;
+  const lower = () => {
+    const page = root().findAll((node) => String(node.type) === "ScrollView")[0];
+    return StyleSheet.flatten(page?.props.contentContainerStyle).paddingBottom as number;
+  };
+
+  it("floats, and the page can be moved out from under it", async () => {
+    await show(<MainNavigator />);
+    expect(StyleSheet.flatten(bar().parent?.props.style)).toMatchObject({ position: "absolute" });
+    expect(lower()).toBeGreaterThanOrEqual(64 + 8 + 24);
+  });
+
+  it("is flat with large text or on a low screen, and takes room of its own", async () => {
+    await show(<MainNavigator />);
+    for (const phone of [{ fontScale: 2 }, { width: 800, height: 400 }]) {
+      await setPhone(phone);
+      expect(StyleSheet.flatten(bar().props.style)).not.toHaveProperty("position");
+      expect(lower()).toBeLessThan(64);
+    }
+  });
+
+  it("goes away while they type", async () => {
+    await show(<MainNavigator />);
+    await keyboard("there");
+    expect(isBar()).toBe(0);
+    await keyboard("gone");
+    expect(isBar()).toBeGreaterThan(0);
+  });
+
+  it("says where they are", async () => {
+    await show(<MainNavigator />);
+    await press("Records");
+    const selected = root()
+      .findAll(
+        (node) => String(node.type) === "Pressable" && node.props.accessibilityRole === "tab",
+      )
+      .filter(({ props }) => props.accessibilityState.selected)
+      .map(({ props }) => props.accessibilityLabel);
+    expect(selected).toEqual(["Records, tab, 2 of 4"]);
+  });
+});
+
+describe("the header", () => {
+  const header = () =>
+    root()
+      .findAll((node) => String(node.type) === "HeaderBar")
+      .map(({ props }) => props.title);
+  const scrollTo = (y: number) =>
+    act(async () => {
+      const pages = root().findAll((node) => String(node.type) === "ScrollView");
+      pages.at(-1)?.props.onScroll({ nativeEvent: { contentOffset: { y } } });
+    });
+  const titleAt = (bottom: number) =>
+    act(async () => {
+      const heads = root().findAll(
+        (node) => String(node.type) === "View" && node.props.onLayout && node.props.style[0]?.gap,
+      );
+      heads.at(-1)?.props.onLayout({ nativeEvent: { layout: { y: 0, height: bottom } } });
+    });
+
+  it("has no title until the one of the page is gone, and then the one of the route", async () => {
+    await show(<MainNavigator />);
+    await press("Records");
+    await press("Allergies");
+    expect(words().split("Allergies")).toHaveLength(2);
+    expect(header()).toEqual([""]);
+    await titleAt(60);
+    await scrollTo(100);
+    expect(header()).toEqual(["Allergies"]);
+    await scrollTo(0);
+    expect(header()).toEqual([""]);
+  });
+});
+
+describe("Records, Add and Me", () => {
+  it("say how much is in a list, and only the name until that is known", async () => {
+    api.listConditions.mockResolvedValue([record("active")]);
+    await show(<MainNavigator />);
+    await press("Records");
+    expect(button("Conditions, 1 now")).toBeTruthy();
+    for (const title of ["Health records", "Every day", "People and papers"]) {
+      expect(words()).toContain(title);
+    }
+    api.listConditions.mockRejectedValue(new Error("offline"));
+    await show(<MainNavigator />);
+    await press("Records");
+    expect(button("Conditions").props.accessibilityLabel).toBe("Conditions");
+  });
+
+  it("load the lists once for all of them", async () => {
+    await show(<MainNavigator />);
+    for (const place of ["Records", "Add", "Me", "Home"]) await press(place);
+    expect(api.listConditions).toHaveBeenCalledOnce();
+    expect(api.getHealthProfile).toHaveBeenCalledOnce();
+  });
+
+  it("Me has their name once, and the emergency card first", async () => {
+    await show(<MeScreen />, { lastName: "Lovelace" } as never);
+    expect(words().trim()).toMatch(/^Ada Lovelace\nada@example\.com\nEmergency card\n/);
+    expect(button("Open: Emergency card")).toBeTruthy();
+  });
+
+  it("can be read at 200 % on a small phone", async () => {
+    await show(<MainNavigator />, { familyEnabled: true });
+    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    for (const place of ["Records", "Add", "Family", "Me"]) await press(place);
+    const cut = root()
+      .findAll((node) => String(node.type) === "Text" && node.props.numberOfLines)
+      // The words of the bar get smaller, and are not cut.
+      .filter(({ props }) => !props.adjustsFontSizeToFit);
+    expect(cut).toEqual([]);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+});
+
 it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
   await show(<FamilyScreen />);
-  expect(words().trim()).toBe("Family\nYou can see your family on the website.\nOpen the website");
+  expect(words().trim()).toBe(`Family\n${t("en", "family.intro")}\nOpen on the website`);
   // Nor does it ask for anything about them.
-  for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
-  await press("Open the website");
+  for (const call of Object.values(api)) {
+    if (vi.isMockFunction(call)) expect(call).not.toHaveBeenCalled();
+  }
+  await press("Open on the website");
   expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/family");
 });

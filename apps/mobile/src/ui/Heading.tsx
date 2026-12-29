@@ -11,10 +11,13 @@ import type { Text as RNText, TextStyle } from "react-native";
  */
 export function Heading({
   level = 2,
+  isGreeting = false,
   children,
   style,
 }: {
   level?: 1 | 2 | 3;
+  /** Larger: on Home, and where they sign in. */
+  isGreeting?: boolean;
   children: string;
   style?: TextStyle;
 }) {
@@ -25,7 +28,7 @@ export function Heading({
   return (
     <Text
       ref={ref}
-      variant={level === 1 ? "h1" : level === 2 ? "h2" : "h3"}
+      variant={isGreeting ? "display" : level === 1 ? "h1" : level === 2 ? "h2" : "h3"}
       accessibilityRole="header"
       {...(style && { style })}
     >

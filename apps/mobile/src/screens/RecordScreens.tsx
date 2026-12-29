@@ -142,7 +142,7 @@ export function RecordScreen({ route }: OfOne) {
   const { kind, id } = route.params;
   const loaded = useRecord(kind, id);
   return (
-    <Screen>
+    <Screen head="own">
       <WhenLoaded of={loaded}>
         {(found) =>
           found.record ? (

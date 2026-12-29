@@ -1,12 +1,10 @@
 import { t } from "@familia/copy";
 import { calendarDay, progressOn } from "@familia/domain";
-import { space } from "@familia/tokens";
 import { useIsFocused } from "@react-navigation/native";
-import { StyleSheet } from "react-native";
 
 import { api } from "../../lib/api";
 import { useGo } from "../../navigation/go";
-import { Button, Card, Heading, Text, useLoad } from "../../ui";
+import { Row, Rows, useLoad } from "../../ui";
 
 import { progressInWords, useDateInWords } from "./words";
 
@@ -24,19 +22,13 @@ function Shown() {
   const progress = shown?.dueDate ? progressOn(shown.dueDate, calendarDay(new Date())) : null;
   if (!shown || !progress) return null;
   return (
-    <Card style={styles.card}>
-      <Heading>{t("en", "pregnancy.title")}</Heading>
-      <Text strong>{progressInWords(progress)}</Text>
-      <Text>{t("en", "pregnancy.due", { date: day(shown.dueDate) })}</Text>
-      <Button
-        look="second"
-        label={t("en", "pregnancy.onHome.open")}
-        // There may be more cards on Home with the same word on their button.
-        accessibilityLabel={`${t("en", "pregnancy.onHome.open")}: ${t("en", "pregnancy.title")}`}
+    <Rows>
+      <Row
+        kind="weeks"
+        title={t("en", "pregnancy.title")}
+        note={[progressInWords(progress), t("en", "pregnancy.due", { date: day(shown.dueDate) })]}
         onPress={() => go.to("Weeks")}
       />
-    </Card>
+    </Rows>
   );
 }
-
-const styles = StyleSheet.create({ card: { gap: space.s2 } });

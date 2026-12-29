@@ -185,7 +185,8 @@ it("their rows open screens of the app, and those of the website still lead ther
   expect(row("Connect")).toContain("On the website");
   await press(row("Timeline"));
   await press("Open: Cholesterol");
-  expect(words().trim().split("\n")[0]).toBe(t("en", "results.one"));
+  // One title: the one of the page itself.
+  expect(words().trim().split("\n")[0]).toBe("Cholesterol");
   await press("Change");
   expect(field("Result").props.value).toBe("5.1");
   expect(opened).not.toHaveBeenCalled();

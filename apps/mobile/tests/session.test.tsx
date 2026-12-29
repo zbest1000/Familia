@@ -348,12 +348,12 @@ describe("starting", () => {
   it("shows the five places to someone who is signed in", async () => {
     const answers: Record<string, object> = {
       "/users/me": { accountState: "ready", firstName: "Ada" },
-      "/health-profile": { answers: {} },
+      "/health-profile": { answers: {}, familyHistory: [] },
       "/medication-day": { doses: [], medications: [] },
     };
     // eslint-disable-next-line security/detect-object-injection -- a path of our own API
     answer((path) => json(200, answers[path] ?? []));
-    expect(await start()).toContain('"TabBar"');
+    expect(await start()).toContain('"tablist"');
   });
 
   it("plans the reminders for who is signed in, and none is left when they sign out", async () => {
@@ -365,7 +365,7 @@ describe("starting", () => {
     ];
     const answers: Record<string, object> = {
       "/users/me": { accountState: "ready", firstName: "Ada" },
-      "/health-profile": { answers: {} },
+      "/health-profile": { answers: {}, familyHistory: [] },
       "/medication-day": { doses: [], medications: [] },
       "/reminders/plan": { timeZone: "UTC", until: "", planned },
     };

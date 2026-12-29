@@ -11,9 +11,8 @@ import type { Feature } from "./types";
 /** The way to both is there for everyone: nothing that they said about themselves decides it. */
 export const cycle: Feature = {
   key: "cycle",
-  place: ["add", "me"],
+  place: ["add", "records"],
   title: "cycle.title",
-  about: "cycle.about",
   route: "Cycle",
   screen: CycleScreen,
   more: [
@@ -25,9 +24,8 @@ export const cycle: Feature = {
 
 export const pregnancy: Feature = {
   key: "pregnancy",
-  place: "me",
+  place: "records",
   title: "pregnancy.title",
-  about: "pregnancy.link.about",
   route: "Weeks",
   screen: PregnancyScreen,
   more: [

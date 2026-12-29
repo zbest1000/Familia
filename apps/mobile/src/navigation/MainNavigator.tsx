@@ -1,42 +1,38 @@
 import { t, type CopyKey } from "@familia/copy";
-import { ink } from "@familia/tokens";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { useNavigation } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useMemo, type ComponentType, type ReactNode } from "react";
 
-import { features } from "../features";
+import { features, kindOf } from "../features";
+import { KnowsMyHealth } from "../lib/my-health";
 import { useMe } from "../lib/signed-in";
 import { FamilyScreen } from "../screens/FamilyScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { AddScreen, MeScreen, RecordsScreen } from "../screens/PlaceScreens";
-import { Icon, ICONS } from "../ui/Icon";
+import { colors } from "../ui/looks";
+import { Around } from "../ui/page";
 
+import { AboveBar, PlacesBar } from "./PlacesBar";
 import { theme } from "./theme";
 
-import type { ComponentType } from "react";
+import type { Kind } from "../ui/Icon";
 
 type PlaceTab = {
+  /** Also the name of its icon, in small letters. */
   name: string;
   title: CopyKey;
-  icon: keyof typeof ICONS;
   screen: ComponentType;
   onlyWithFamily?: boolean;
 };
 
 /** The same five places as at the bottom of the website. */
 const PLACES: PlaceTab[] = [
-  { name: "Home", title: "nav.home", icon: "home", screen: HomeScreen },
-  { name: "Records", title: "nav.records", icon: "records", screen: RecordsScreen },
-  { name: "Add", title: "nav.add", icon: "add", screen: AddScreen },
-  {
-    name: "Family",
-    title: "nav.family",
-    icon: "family",
-    screen: FamilyScreen,
-    onlyWithFamily: true,
-  },
-  { name: "Me", title: "nav.me", icon: "me", screen: MeScreen },
+  { name: "Home", title: "nav.home", screen: HomeScreen },
+  { name: "Records", title: "nav.records", screen: RecordsScreen },
+  { name: "Add", title: "nav.add", screen: AddScreen },
+  { name: "Family", title: "nav.family", screen: FamilyScreen, onlyWithFamily: true },
+  { name: "Me", title: "nav.me", screen: MeScreen },
 ];
 
 const Tab = createBottomTabNavigator();
@@ -44,58 +40,27 @@ const Stack = createNativeStackNavigator();
 
 function Places() {
   const { familyEnabled } = useMe();
-  const { fontScale } = useWindowDimensions();
-  const { bottom } = useSafeAreaInsets();
   return (
-    <Tab.Navigator
-      // The Back button of an Android phone leads Home first, and out of the app from there.
-      backBehavior="firstRoute"
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: ink[900],
-        tabBarInactiveTintColor: ink[700],
-        tabBarLabelPosition: "below-icon",
-        tabBarLabelStyle: styles.label,
-        // It grows with the text of the phone, which would not fit otherwise.
-        tabBarStyle: [styles.bar, { height: 48 + 18 * Math.max(1, fontScale) + bottom }],
-        // It would sit on top of the keyboard there, and take the room of the form.
-        tabBarHideOnKeyboard: Platform.OS === "android",
-      }}
-    >
-      {PLACES.filter((place) => familyEnabled || !place.onlyWithFamily).map(
-        ({ name, title, icon, screen }) => (
-          <Tab.Screen
-            key={name}
-            name={name}
-            component={screen}
-            options={{
-              title: t("en", title),
-              tabBarIcon: ({ focused }) => (
-                <TabIcon icon={icon} isHere={focused} standsOut={name === "Add"} />
-              ),
-            }}
-          />
-        ),
-      )}
-    </Tab.Navigator>
-  );
-}
-
-function TabIcon({
-  icon,
-  isHere,
-  standsOut,
-}: {
-  icon: keyof typeof ICONS;
-  isHere: boolean;
-  /** To add something is what people come for. */
-  standsOut: boolean;
-}) {
-  return (
-    <View style={[styles.icon, isHere && styles.here, standsOut && styles.standsOut]}>
-      {/* eslint-disable-next-line security/detect-object-injection -- one of our own names */}
-      <Icon lines={ICONS[icon]} color={standsOut ? "#FFFFFF" : ink[900]} />
-    </View>
+    <KnowsMyHealth>
+      <Tab.Navigator
+        // The Back button of an Android phone leads Home first, and out of the app from there.
+        backBehavior="firstRoute"
+        screenOptions={{ headerShown: false }}
+        screenLayout={({ children }) => <AboveBar>{children}</AboveBar>}
+        tabBar={(bar) => <PlacesBar {...bar} />}
+      >
+        {PLACES.filter((place) => familyEnabled || !place.onlyWithFamily).map(
+          ({ name, title, screen }) => (
+            <Tab.Screen
+              key={name}
+              name={name}
+              component={screen}
+              options={{ title: t("en", title) }}
+            />
+          ),
+        )}
+      </Tab.Navigator>
+    </KnowsMyHealth>
   );
 }
 
@@ -103,10 +68,30 @@ function TabIcon({
  * Every screen of the features. Each has a route of its own, also if one component serves several
  * features, so that the title and the `params` are always those of the feature that was opened.
  */
-const SCREENS = features.flatMap(({ route, title, screen, params, more = [] }) => [
-  { route, title, screen, params },
-  ...more.map((one) => ({ ...one, params: undefined })),
-]);
+const SCREENS = features.flatMap((feature) => {
+  const { route, title, screen, params, more = [] } = feature;
+  return [
+    { route, title, screen, params, kind: kindOf(feature) },
+    ...more.map((one) => ({ ...one, params: undefined, kind: undefined })),
+  ];
+});
+
+/**
+ * Gives a page its title, which it writes itself. Only once that has moved away, it is in the
+ * header. It is always the one of the route, so the name of a record never gets there.
+ */
+function Page({ title, kind, children }: { title: string; kind?: Kind; children: ReactNode }) {
+  const navigation = useNavigation();
+  const around = useMemo(
+    () => ({
+      title,
+      kind,
+      onUnderHeader: (is: boolean) => navigation.setOptions({ headerTitle: is ? title : "" }),
+    }),
+    [title, kind, navigation],
+  );
+  return <Around value={around}>{children}</Around>;
+}
 
 /**
  * The five places, and over them every screen of the features. They are all beside each other,
@@ -116,38 +101,31 @@ export function MainNavigator() {
   return (
     <Stack.Navigator
       screenOptions={{
-        headerTintColor: ink[900],
+        headerTitle: "",
+        headerTintColor: colors.text,
         headerTitleStyle: { ...theme.fonts.medium, fontSize: 17 },
         headerBackButtonDisplayMode: "minimal",
+        // The list of pages that an iPhone shows there would have no names.
+        headerBackButtonMenuEnabled: false,
         headerShadowVisible: false,
-        contentStyle: styles.page,
+        contentStyle: { backgroundColor: colors.page },
       }}
     >
       <Stack.Screen name="Places" component={Places} options={{ headerShown: false }} />
-      {SCREENS.map(({ route, title, screen, params }) => (
+      {SCREENS.map(({ route, title, screen, params, kind }) => (
         <Stack.Screen
           key={route}
           name={route}
           component={screen as ComponentType}
           initialParams={params}
           options={{ title: t("en", title) }}
+          layout={({ children }) => (
+            <Page title={t("en", title)} {...(kind && { kind })}>
+              {children}
+            </Page>
+          )}
         />
       ))}
     </Stack.Navigator>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { backgroundColor: "#FFFFFF" },
-  bar: { backgroundColor: "#FFFFFF", borderTopColor: ink[200] },
-  label: { fontSize: 12 },
-  icon: {
-    width: 48,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  here: { backgroundColor: ink[200] },
-  standsOut: { backgroundColor: ink[900] },
-});

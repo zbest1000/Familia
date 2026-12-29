@@ -53,7 +53,7 @@ beforeEach(() => {
   goTo("America/New_York");
   api.getReminderPlan.mockResolvedValue(plan(water(1), water(2)));
   api.getReminders.mockResolvedValue({ timeZone: "America/New_York", reminders: [] });
-  api.getHealthProfile.mockResolvedValue({ answers: {} });
+  api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
 });
 afterEach(async () => {
   await close();

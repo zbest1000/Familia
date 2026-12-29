@@ -1,7 +1,14 @@
 // What the person set on their phone, which changes how the app moves and what it does by itself.
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Animated, Easing, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Keyboard,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
 
 import { LARGE_TEXT } from "./looks";
 
@@ -41,6 +48,24 @@ export const useScreenReader = answer("screenReaderChanged", () =>
 /** Whether the text of the phone is so large that things go below each other. */
 export const useLargeText = (from: number = LARGE_TEXT): boolean =>
   useWindowDimensions().fontScale >= from;
+
+/** Whether the keyboard of the phone is there. */
+export function useKeyboard(): boolean {
+  const [isThere, setThere] = useState(false);
+  useEffect(() => {
+    // An iPhone says it before it moves, so that both move together.
+    const [shows, hides] =
+      Platform.OS === "ios"
+        ? (["keyboardWillShow", "keyboardWillHide"] as const)
+        : (["keyboardDidShow", "keyboardDidHide"] as const);
+    const heard = [
+      Keyboard.addListener(shows, () => setThere(true)),
+      Keyboard.addListener(hides, () => setThere(false)),
+    ];
+    return () => heard.forEach((one) => one.remove());
+  }, []);
+  return isThere;
+}
 
 /**
  * Goes from 0 to 1 while `isOn`, and back. `duration` is one of `motion` in @familia/tokens. It is

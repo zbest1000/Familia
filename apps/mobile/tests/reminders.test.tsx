@@ -69,7 +69,7 @@ beforeEach(() => {
   phone.may = { status: "granted", canAskAgain: true };
   api.getReminders.mockResolvedValue(all());
   api.getReminderPlan.mockResolvedValue({ timeZone: zone, until: null, planned: [] });
-  api.getHealthProfile.mockResolvedValue({ answers: {} });
+  api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
 });
 afterEach(async () => {
   await close();
@@ -259,7 +259,7 @@ describe("the form", () => {
     api.addReminder.mockResolvedValue(all(one()));
     await show(<MainNavigator />);
     await press("Me");
-    await press("Reminders, To walk, stand up, drink water, and more");
+    await press("Reminders");
     await press("Add a reminder");
     expect(words()).toContain("New reminder");
     await press("What should we remind you of?: Take a walk");

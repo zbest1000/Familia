@@ -1,13 +1,25 @@
-// How much is in each list of records, for Home. As on the website.
+// How much is in each list of records, for Home and Records, which share it. As on the website.
 
 import { t } from "@familia/copy";
-import { partOf, RECORD_KINDS, type HealthProfile, type RecordKind } from "@familia/domain";
+import {
+  partOf,
+  RECORD_KINDS,
+  type Encounter,
+  type HealthProfile,
+  type RecordKind,
+} from "@familia/domain";
+import { createContext, useContext, type ReactNode } from "react";
 
 import { api } from "./api";
+import { useLoad, type Loaded } from "./use-load";
 
-export type Lists = Record<RecordKind, { status: string }[]>;
+export type Visit = Pick<
+  Encounter,
+  "id" | "status" | "startTime" | "startTimePrecision" | "sensitivity"
+>;
+export type Lists = Record<RecordKind, { status: string }[]> & { visits: Visit[] };
 
-const LISTS: Record<RecordKind, () => Promise<{ status: string }[]>> = {
+const LISTS: { [Kind in RecordKind]: () => Promise<Lists[Kind]> } = {
   conditions: () => api.listConditions(),
   medications: () => api.listMedications(),
   allergies: () => api.listAllergies(),
@@ -20,6 +32,41 @@ export async function loadLists(): Promise<Lists> {
   // eslint-disable-next-line security/detect-object-injection -- one of six names
   const listed = RECORD_KINDS.map(async (kind) => [kind, await LISTS[kind]()] as const);
   return Object.fromEntries(await Promise.all(listed)) as Lists;
+}
+
+type MyHealth = {
+  lists: Pick<Loaded<Lists>, "data" | "failed" | "reload" | "isOld">;
+  /** What they answered. Null if that isn't known: Me always has it, so nothing is said then. */
+  profile: HealthProfile | null;
+};
+/** Without anything around it, nothing is known. */
+const NOTHING: MyHealth = {
+  lists: { data: null, failed: null, reload: async () => {}, isOld: false },
+  profile: null,
+};
+const MyHealthContext = createContext<MyHealth>(NOTHING);
+
+/**
+ * Loads it for all the places in it, and again when they come back to one of them. In another one
+ * it does nothing, so that a place that is shown alone has it too, and it is asked for only once.
+ */
+export function KnowsMyHealth({ children }: { children: ReactNode }) {
+  return useMyHealth() === NOTHING ? <Loads>{children}</Loads> : children;
+}
+
+function Loads({ children }: { children: ReactNode }) {
+  const lists = useLoad(loadLists, t("en", "home.loadFailed"));
+  const { data: profile } = useLoad(() => api.getHealthProfile());
+  return <MyHealthContext value={{ lists, profile }}>{children}</MyHealthContext>;
+}
+
+export const useMyHealth = (): MyHealth => useContext(MyHealthContext);
+
+/** They have written nothing down, and said nothing about allergies or medications. We know that. */
+export function isNew(lists: Lists, profile: HealthProfile | null): boolean {
+  if (!profile) return false;
+  const said = (["allergies", "medications"] as const).some((kind) => saidNone(kind, profile));
+  return !said && RECORD_KINDS.every((kind) => lists[kind].length === 0);
 }
 
 /** Whether they told us that they have none of a kind. */

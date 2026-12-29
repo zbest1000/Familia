@@ -19,7 +19,7 @@ export function SignOutButton() {
 
   return (
     <Button
-      look="quiet"
+      look="second"
       busy={busy}
       busyLabel={t("en", "phone.signingOut")}
       label={t("en", "action.signOut")}

@@ -109,11 +109,15 @@ function textOf(node: Node | Node[] | null | undefined): string {
   if (!node) return "";
   if (typeof node === "string") return node;
   if (node.type === "ScreenView" && node.props.isCovered) return "";
+  if (node.type === "HeaderBar" && !node.props.title) return "";
   const title = node.type === "HeaderBar" ? String(node.props.title) : "";
   return `${title}${textOf(node.children as Node[])}\n`;
 }
 /** All that can be read now, one text on each line. Not what is under another screen. */
-export const words = (): string => textOf(shown?.toJSON() as Node).replace(/\n+/g, "\n");
+export const words = (): string =>
+  textOf(shown?.toJSON() as Node)
+    .replace(/\n+/g, "\n")
+    .replace(/^\n/, "");
 
 const isUnder = (node: ReactTestInstance | null): boolean =>
   node !== null &&

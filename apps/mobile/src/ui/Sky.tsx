@@ -139,11 +139,14 @@ const STARS: { x: `${number}%`; y: number; size: number }[] = [
 export function Sky({
   time,
   onHeight,
+  corner,
   children,
 }: {
   time: TimeOfDay;
   /** Says how high it is, with the words. */
   onHeight?: (height: number) => void;
+  /** One thing to press, at the right in the top corner. */
+  corner?: ReactNode;
   children: ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
@@ -155,6 +158,7 @@ export function Sky({
       style={[styles.sky, { backgroundColor: near }]}
     >
       <Picture time={time} height={HEIGHT} top={top} />
+      {corner ? <View style={[styles.corner, { top: top + space.s2 }]}>{corner}</View> : null}
       <View style={styles.words}>{children}</View>
     </View>
   );
@@ -236,5 +240,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: corners.sheet,
   },
   hills: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  corner: { position: "absolute", right: space.s4 },
   words: { paddingHorizontal: space.s4, paddingBottom: space.s7, gap: space.s2 },
 });

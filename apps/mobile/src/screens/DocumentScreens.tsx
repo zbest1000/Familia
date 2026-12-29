@@ -122,7 +122,7 @@ export function DocumentScreen({ route }: ScreenProps<{ id: string }>) {
     t("en", "vault.oneLoadFailed"),
   );
   return (
-    <Screen>
+    <Screen head="own">
       <WhenLoaded of={loaded}>
         {({ document }) =>
           document ? (

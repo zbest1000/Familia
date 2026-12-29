@@ -39,7 +39,7 @@ function has(document: { id: string }) {
   answers("GET vault/documents", [200, [document]]);
   answers(`GET vault/documents/${document.id}`, [200, document]);
 }
-const DOCUMENTS = "Documents, Lab reports, prescriptions and anything else you've uploaded";
+const DOCUMENTS = "Documents";
 const upload = vi.spyOn(api, "uploadDocument");
 const opened = vi.spyOn(Linking, "openURL");
 

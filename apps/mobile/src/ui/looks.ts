@@ -42,6 +42,8 @@ export const colors = {
   waiting: ink[100],
   /** Over the page, below a sheet. */
   veil: "rgba(15,42,51,0.45)",
+  /** Behind a white sign on the sky. */
+  overPicture: "rgba(15,42,51,0.55)",
 } as const;
 
 /** The word is always there. The color only helps. */

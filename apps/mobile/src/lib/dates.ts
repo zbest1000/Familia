@@ -1,11 +1,15 @@
 import { t } from "@familia/copy";
 import { addDays, knownInWords, todayHere } from "@familia/domain";
-import { useCallback } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useCallback, useEffect, useState } from "react";
+import { AppState } from "react-native";
 
 import { useLocale } from "./signed-in";
 
+const MINUTE = 60_000;
+
 /** The calendar day of a moment, where the phone is. */
-function dayOf(moment: Date): string {
+export function dayOf(moment: Date): string {
   const two = (number: number) => String(number).padStart(2, "0");
   return [moment.getFullYear(), two(moment.getMonth() + 1), two(moment.getDate())].join("-");
 }
@@ -35,6 +39,42 @@ export function useDayInWords(): (day: string | Date) => string {
     [locale],
   );
 }
+
+/**
+ * The time now, by the clock of the phone. It is a new one each minute while the screen is seen, and
+ * when they come back to it or to the app.
+ */
+export function useNow(): Date {
+  const navigation = useNavigation();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => clearTimeout(wait);
+    function look() {
+      stop();
+      const at = new Date();
+      setNow(at);
+      // At the next full minute, as the clock at the top.
+      wait = setTimeout(look, MINUTE - (at.getTime() % MINUTE));
+    }
+    const lookIfSeen = () => (navigation.isFocused() ? look() : stop());
+    lookIfSeen();
+    const front = AppState.addEventListener("change", (state) =>
+      state === "active" ? lookIfSeen() : stop(),
+    );
+    const heard = [navigation.addListener("focus", look), navigation.addListener("blur", stop)];
+    return () => {
+      stop();
+      front.remove();
+      heard.forEach((leave) => leave());
+    };
+  }, [navigation]);
+  return now;
+}
+
+/** "Tuesday, 29 December", for the day that it is. */
+export const todayInWords = (locale: string, now: Date): string =>
+  new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(now);
 
 /** "Monday, 3 March 2025". */
 export function wholeDayInWords(locale: string, day: string): string {

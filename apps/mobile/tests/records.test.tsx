@@ -49,7 +49,7 @@ function has(kind: string, one: { id: string }) {
 beforeEach(() => {
   forgetAll();
   for (const list of LISTS) answers(`GET health/${list}`, [200, []]);
-  answers("GET health-profile", [200, { answers: {} }]);
+  answers("GET health-profile", [200, { answers: {}, familyHistory: [] }]);
   answers("GET health/care-team", [200, []]);
 });
 afterEach(async () => {
@@ -77,8 +77,8 @@ async function open(row: string) {
   await press("Records");
   await press(row);
 }
-const CONDITIONS = "Conditions, What you have now, and what you had before";
-const MEDICATIONS = "Medications, What you take now, and what you took before";
+const CONDITIONS = "Conditions";
+const MEDICATIONS = "Medications";
 
 describe("a list", () => {
   it("says what they can do if there is nothing yet, and can be used by everyone", async () => {
@@ -117,13 +117,13 @@ it("a lab result can be added, looked at, changed and removed", async () => {
   });
   await show(<MainNavigator />);
   await press("Add");
-  await press("Lab result, From a blood test or another test");
+  await press("Lab result");
   await type("Name of the test", "Cholesterol");
   await type("Result", "5.1");
   await press("Save");
   expect(sentTo("POST health/lab-results")[0]).toMatchObject({ name: "Cholesterol", value: "5.1" });
   await press("Look at it");
-  expect(words()).toMatch(/^Lab result\n[^]*Cholesterol[^]*5\.1/);
+  expect(words()).toMatch(/^Cholesterol\n[^]*5\.1/);
   answers("PATCH health/lab-results/7", (body) => {
     has("lab-results", cholesterol({ ...body, updatedAt: LATER }));
     return [200, cholesterol({ ...body, updatedAt: LATER })];
@@ -131,7 +131,7 @@ it("a lab result can be added, looked at, changed and removed", async () => {
   await press("Change");
   await type("Result", "4.8");
   await press("Save");
-  expect(words()).toMatch(/^Lab result\n[^]*4\.8/);
+  expect(words()).toMatch(/^Cholesterol\n[^]*4\.8/);
   answers("DELETE health/lab-results/7", [200, {}]);
   await press("Remove");
   await press("Remove it for good");
@@ -280,7 +280,7 @@ describe("adding a record", () => {
   it("is one step from Add", async () => {
     await show(<MainNavigator />);
     await press("Add");
-    await press("Condition, Something you have now, or had before");
+    await press("Condition");
     expect(words().split("\n")[0]).toBe("Condition");
     expect(field("Name")).toBeTruthy();
   });
@@ -442,7 +442,7 @@ describe("changing a record", () => {
     expect(sentTo("PATCH health/conditions/1")).toEqual([
       { notes: "Worse in spring", sensitivity: "standard", ifUpdatedAt: CREATED },
     ]);
-    expect(words().split("\n")[0]).toBe("Condition");
+    expect(words().split("\n")[0]).toBe("Asthma");
     expect(words()).toContain("Worse in spring");
   });
 
@@ -482,7 +482,7 @@ describe("changing a record", () => {
     has("conditions", mine);
     await type("Notes", "Mine");
     await press("Save");
-    expect(words().split("\n")[0]).toBe("Condition");
+    expect(words().split("\n")[0]).toBe("Asthma");
     expect(words()).toContain("Mine");
   });
 
@@ -588,7 +588,7 @@ describe("a medication", () => {
 });
 
 describe("a visit", () => {
-  const VISITS = "Visits, Appointments and hospital stays";
+  const VISITS = "Visits";
   const time = async () => {
     await press("Add a visit");
     await type("When it is, or when it began: Year", "2024");

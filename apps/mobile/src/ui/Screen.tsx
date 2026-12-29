@@ -1,4 +1,4 @@
-import { space } from "@familia/tokens";
+import { motion, space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
 import {
   useCallback,
@@ -12,7 +12,7 @@ import {
 } from "react";
 import {
   AccessibilityInfo,
-  Keyboard,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -27,7 +27,7 @@ import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
 import { Around, PageContext, readFrom, usePage, type Findable } from "./page";
-import { useLargeText, useReduceMotion } from "./phone";
+import { useKeyboard, useLargeText, useMove, useReduceMotion } from "./phone";
 
 /** How far below the header a field stands that the page goes to. */
 const ABOVE_FIELD = space.s6;
@@ -163,6 +163,7 @@ export function Screen({
           </ScrollView>
           {foot}
         </KeyboardAvoidingView>
+        {top ? null : <UnderHeader isThere={watch.isUnder} top={room.paddingTop} />}
         {clockGround ? (
           <View
             pointerEvents="none"
@@ -172,6 +173,12 @@ export function Screen({
       </View>
     </PageContext>
   );
+}
+
+/** The line below the header, or below the clock, once something of the page is under it. */
+function UnderHeader({ isThere, top }: { isThere: boolean; top: number }) {
+  const opacity = useMove(isThere, motion.default.duration);
+  return <Animated.View pointerEvents="none" style={[styles.under, { top, opacity }]} />;
 }
 
 function roomBelow(is: Props["is"], hasFoot: boolean, edge: number, bar = 0): number {
@@ -230,17 +237,21 @@ function Pull({ refresh, ...rest }: { refresh: () => Promise<unknown> }) {
   );
 }
 
-/** Tells the navigator once the title is no longer seen, and once it is again. */
+/** Whether the page has moved, and tells the navigator once its title is no longer seen or is again. */
 function useTitleGone(hasTitle: boolean) {
   const { onUnderHeader } = useContext(Around);
   const bottom = useRef(0);
   const isGone = useRef(false);
+  const [isUnder, setUnder] = useState(false);
   return {
+    isUnder,
     onBottom: (y: number) => {
       bottom.current = y;
     },
     onScroll: (scrolled: number) => {
-      const is = scrolled > (hasTitle ? bottom.current : 0);
+      setUnder(scrolled > 0);
+      if (!hasTitle) return;
+      const is = scrolled > bottom.current;
       if (is === isGone.current) return;
       isGone.current = is;
       onUnderHeader?.(is);
@@ -351,24 +362,6 @@ export function Foot({ children }: { children: ReactNode }) {
   );
 }
 
-/** Whether the keyboard of the phone is there. */
-function useKeyboard(): boolean {
-  const [isThere, setThere] = useState(false);
-  useEffect(() => {
-    // An iPhone says it before it moves, so that both move together.
-    const [shows, hides] =
-      Platform.OS === "ios"
-        ? (["keyboardWillShow", "keyboardWillHide"] as const)
-        : (["keyboardDidShow", "keyboardDidHide"] as const);
-    const heard = [
-      Keyboard.addListener(shows, () => setThere(true)),
-      Keyboard.addListener(hides, () => setThere(false)),
-    ];
-    return () => heard.forEach((one) => one.remove());
-  }, []);
-  return isThere;
-}
-
 const styles = StyleSheet.create({
   frame: { flex: 1, backgroundColor: colors.page },
   content: { flexGrow: 1 },
@@ -399,6 +392,13 @@ const styles = StyleSheet.create({
   title: { flexGrow: 1, flexShrink: 1, flexBasis: "50%" },
   // With large text it always does, so that no long word is broken.
   wholeLine: { flexBasis: "100%" },
+  under: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: colors.hairline,
+  },
   clock: { position: "absolute", top: 0, left: 0, right: 0 },
   foot: {
     borderTopWidth: 1,

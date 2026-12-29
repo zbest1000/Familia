@@ -24,7 +24,8 @@ const { api, window } = vi.hoisted(() => ({
     deleteCycleDay: vi.fn(),
     deleteAllCycleDays: vi.fn(),
     pregnancyOnHome: async () => null,
-    getHealthProfile: async () => ({ answers: {} }),
+    getHealthProfile: async () => ({ answers: {}, familyHistory: [] }),
+    getMedicationDay: async () => ({ doses: [], medications: [] }),
     ...Object.fromEntries(
       [
         "listConditions",
@@ -98,11 +99,11 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const ROW = "Period calendar, Your period, how you feel, and what may come next";
-/** Opens it from Me. */
+const ROW = "Period calendar";
+/** Opens it from Records. */
 async function open(me: { country?: "US" | "GB"; testersOnly?: boolean } = {}) {
   await show(<MainNavigator />, { country: "US", ...me });
-  await press("Me");
+  await press("Records");
   await press(ROW);
 }
 const back = () =>
@@ -278,7 +279,7 @@ describe("one day", () => {
   it("is written down, changed and deleted", async () => {
     await open();
     await press("Saturday, December 12, 2026");
-    expect(words()).toMatch(/^Period calendar\nDecember 12, 2026\n/);
+    expect(words()).toMatch(/^December 12, 2026\n/);
     await press("Save this day");
     expect(words()).toContain("Nothing is chosen yet.");
     expect(api.saveCycleDay).not.toHaveBeenCalled();
@@ -474,7 +475,10 @@ describe("on Home", () => {
     expect(words()).toContain("Your next period may be from January 9, 2027 to January 13, 2027.");
     expect(words()).toContain("Don't use them as birth control.");
     expect(words()).not.toContain("pregnant");
-    await press("Open the calendar");
+    // The whole sentence can be read, and is what a screen reader says of the row.
+    const [row] = labels().filter((label) => label.startsWith("Your period calendar, "));
+    expect(row).toContain("birth control");
+    await press(String(row));
     await press("Show it on Home");
     // The API does not answer any more. The old card must not be there meanwhile.
     api.getCycleSettings.mockReturnValue(new Promise(() => {}));

@@ -1,22 +1,42 @@
 import { t } from "@familia/copy";
-import { RECORD_KINDS, shownName } from "@familia/domain";
+import {
+  isDenied,
+  isSensitive,
+  knownInWords,
+  knownOf,
+  RECORD_KINDS,
+  shownName,
+  type VisitTime,
+} from "@familia/domain";
+import { visitInWords } from "@familia/records";
 import { isTeen } from "@familia/sdk";
+import { space } from "@familia/tokens";
 import { useIsFocused } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
-import { api } from "../lib/api";
-import { countInWords, loadLists } from "../lib/my-health";
-import { useMe } from "../lib/signed-in";
+import { dayInWords, todayInWords, useNow, dayOf } from "../lib/dates";
+import { visitAfterToday } from "../lib/home-day";
+import { countInWords, isNew, KnowsMyHealth, useMyHealth, type Lists } from "../lib/my-health";
+import { useLocale, useMe } from "../lib/signed-in";
 import { useGo } from "../navigation/go";
+import { recordRoutes } from "../records/routes";
 import {
   Button,
+  Card,
+  Cell,
+  Cells,
   clockOver,
   Heading,
+  ICONS,
+  Loading,
   LoadFailed,
+  Part,
+  RoundButton,
   Rows,
   Row,
   Screen,
@@ -25,97 +45,274 @@ import {
   type SkyPart,
   Text,
   timeAt,
-  useLoad,
 } from "../ui";
 import { looks } from "../ui/looks";
 
-import { SignOutButton } from "./SignOutButton";
+import { countAnswered } from "./me/HealthScreen";
 
-/** What each kind of record is, on Home and in Records. Only how many: others can see it. */
+import type { HealthProfile } from "@familia/domain";
+
+/** What each kind of record is. Only how many: others can see it. */
 const KINDS = RECORD_KINDS.map((kind) => ({ kind, entry: entryAt("records", kind) }));
 
-/** What features show on Home besides. */
+/** What features show on Home. The day of today comes first, and the next visit after it. */
 const CARDS = features.flatMap(({ key, HomeCard }) => (HomeCard ? [{ key, HomeCard }] : []));
+const TODAY = CARDS.filter(({ key }) => key === "doses");
+const OTHERS = CARDS.filter(({ key }) => key !== "doses");
 
-export function HomeScreen() {
+const VISITS = recordRoutes("visits");
+/** The short screens with questions about their health, as on the website. */
+const QUESTIONS = 7;
+
+/**
+ * The day of today, and the ways to everything else. Others can see this screen, so it names no
+ * medicine, no condition and no doctor.
+ */
+export const HomeScreen = () => (
+  <KnowsMyHealth>
+    <Home />
+  </KnowsMyHealth>
+);
+
+function Home() {
   const me = useMe();
-  const go = useGo();
-  const isHere = useIsFocused();
-  const lists = useLoad(loadLists, t("en", "home.loadFailed"));
-  // Me always has the questions, so if this can't be loaded, nothing is said.
-  const profile = useLoad(() => api.getHealthProfile());
-
-  const time = timeAt(new Date().getHours());
-  const insets = useSafeAreaInsets();
-  const skyHeight = useRef(0);
-  const [behindClock, setBehindClock] = useState<SkyPart>("picture");
-  const { signs, ground } = clockOver(time, behindClock);
+  const { lists, profile } = useMyHealth();
+  const isEmpty = lists.data !== null && isNew(lists.data, profile);
+  const failed = lists.data ? null : lists.failed;
   return (
-    <Screen
-      is="tab"
-      clockGround={ground}
-      onScroll={(scrolled) => setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top))}
-      top={
-        <Sky time={time} onHeight={(height) => (skyHeight.current = height)}>
-          <Heading level={1} style={looks.light}>
-            {t("en", "home.hello", { name: shownName(me.firstName) })}
-          </Heading>
-          <Text style={looks.light}>{t("en", "home.checkIn")}</Text>
-          <Text style={looks.light}>{t("en", "home.checkInIntro")}</Text>
-          <Button
-            look="light"
-            label={t("en", "home.startCheckIn")}
-            onPress={() => go.open(entryAt("add", "checkIns"))}
-          />
-        </Sky>
-      }
-    >
-      {isHere ? <StatusBar style={signs} /> : null}
-      {CARDS.map(({ key, HomeCard }) => (
+    <Page>
+      {TODAY.map(({ key, HomeCard }) => (
+        <HomeCard key={key} />
+      ))}
+      {lists.data ? <NextVisit lists={lists.data} /> : null}
+      {/* Also one that shows nothing and brings in numbers from the health app of the phone. */}
+      {OTHERS.map(({ key, HomeCard }) => (
         <HomeCard key={key} />
       ))}
       {entriesOf("home").map((entries) => (
         <EntryRows key={entries[0]?.key} entries={entries} />
       ))}
 
-      <Heading>{t("en", "home.myHealth")}</Heading>
-      <Text emphasis="secondary">
+      {isEmpty ? <GoodStart /> : null}
+      {isEmpty ? null : (
+        <Part title={t("en", "home.myHealth")}>
+          {failed ? (
+            <LoadFailed message={failed} onRetry={() => void lists.reload()} />
+          ) : lists.data ? (
+            <Counts lists={lists.data} profile={profile} isOld={lists.isOld} />
+          ) : (
+            <Loading />
+          )}
+        </Part>
+      )}
+
+      <Ways />
+      <Text variant="bodySmall" emphasis="secondary">
         {t(
           "en",
           `${isTeen(me) ? "teen.home.intro" : "home.intro"}${me.familyEnabled ? "" : ".noFamily"}`,
         )}
       </Text>
-      {lists.failed ? (
-        <LoadFailed message={lists.failed} onRetry={() => void lists.reload()} />
-      ) : null}
-      <EntryRows
-        entries={KINDS.map(({ entry }) => entry)}
-        noteOf={({ key }) => {
-          if (lists.failed) return undefined;
-          const kind = RECORD_KINDS.find((one) => one === key);
-          return lists.data && kind
-            ? // eslint-disable-next-line security/detect-object-injection -- one of six names
-              countInWords(kind, lists.data[kind], profile.data)
-            : t("en", "state.loading");
-        }}
-      />
+    </Page>
+  );
+}
 
-      <EntryRows entries={[entryAt("me", "emergency")]} />
-
-      {me.familyEnabled ? (
-        <>
-          <Heading>{t("en", "nav.family")}</Heading>
-          <Rows>
-            <Row
-              title={t("en", "home.openFamily")}
-              note={t("en", "home.family")}
-              onPress={() => go.to("Family")}
+/** The sky of this hour with the greeting, and the page below it. */
+function Page({ children }: { children: ReactNode }) {
+  const me = useMe();
+  const go = useGo();
+  const locale = useLocale();
+  const isHere = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const now = useNow();
+  const time = timeAt(now.getHours());
+  const skyHeight = useRef(0);
+  const [behindClock, setBehindClock] = useState<SkyPart>("picture");
+  const { signs, ground } = clockOver(time, behindClock);
+  return (
+    <Screen
+      is="tab"
+      head="none"
+      parts
+      clockGround={ground}
+      onScroll={(scrolled) => setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top))}
+      top={
+        <Sky
+          time={time}
+          onHeight={(height) => (skyHeight.current = height)}
+          corner={
+            <RoundButton
+              onPicture
+              icon={ICONS.emergency}
+              label={t("en", "phone.home.emergency")}
+              onPress={() => go.open(entryAt("me", "emergency"))}
             />
-          </Rows>
-        </>
-      ) : null}
-
-      <SignOutButton />
+          }
+        >
+          <View>
+            <Text variant="bodySmall" style={looks.light}>
+              {todayInWords(locale, now)}
+            </Text>
+            <Heading level={1} isGreeting style={looks.light}>
+              {t("en", "home.hello", { name: shownName(me.firstName) })}
+            </Heading>
+          </View>
+          <Text style={looks.light}>{t("en", "home.checkIn")}</Text>
+          <Button
+            look="light"
+            label={t("en", "home.startCheckIn")}
+            onPress={() => go.open(entryAt("add", "checkIns"))}
+            style={styles.checkIn}
+          />
+        </Sky>
+      }
+    >
+      {isHere ? <StatusBar style={signs} /> : null}
+      {children}
     </Screen>
   );
 }
+
+/** When it is, and never with whom. Of a sensitive one only that there is one. */
+function NextVisit({ lists }: { lists: Lists }) {
+  const go = useGo();
+  const locale = useLocale();
+  const now = useNow();
+  const next = visitAfterToday(lists.visits, now);
+  if (!next) return null;
+  const { record, start } = next;
+  const open = t("en", "home.nextVisit.open");
+  return (
+    <Card style={styles.card}>
+      <Heading>{t("en", "home.nextVisit")}</Heading>
+      <Text>
+        {isSensitive(record)
+          ? t("en", "home.nextVisit.sensitive")
+          : nearInWords(locale, start, dayOf(now))}
+      </Text>
+      <Button
+        look="second"
+        compact
+        label={open}
+        onPress={() => go.to(VISITS.one, { kind: "visits", id: record.id })}
+      />
+    </Card>
+  );
+}
+
+/** "Tomorrow at 9:30 AM", or as the record says it if only a month or a year is known. */
+function nearInWords(locale: string, start: VisitTime, today: string): string {
+  const whole = visitInWords(locale, start);
+  const known = knownOf(start);
+  if (start.precision !== "time" && start.precision !== "day") return whole;
+  // All else that it says stays, such as that the time is the one there.
+  return whole.replace(knownInWords(locale, known), dayInWords(locale, known, today));
+}
+
+function Counts({
+  lists,
+  profile,
+  isOld,
+}: {
+  lists: Lists;
+  profile: HealthProfile | null;
+  isOld: boolean;
+}) {
+  const go = useGo();
+  return (
+    <>
+      {isOld ? (
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "phone.ui.maybeOld")}
+        </Text>
+      ) : null}
+      <Cells>
+        {KINDS.map(({ kind, entry }) => (
+          <Cell
+            key={kind}
+            kind={kind}
+            title={t("en", entry.title)}
+            // eslint-disable-next-line security/detect-object-injection -- one of six names
+            note={countInWords(kind, lists[kind], profile)}
+            onPress={() => go.open(entry)}
+          />
+        ))}
+      </Cells>
+    </>
+  );
+}
+
+/** For someone who has written nothing down yet. It goes away with the first record. */
+function GoodStart() {
+  const go = useGo();
+  const row = (kind: "medications" | "allergies" | "emergency", title: string) => (
+    <Row
+      kind={kind}
+      title={title}
+      onPress={() => go.open(entryAt(kind === "emergency" ? "me" : "add", kind))}
+    />
+  );
+  return (
+    <Part title={t("en", "phone.home.start")}>
+      <Text emphasis="secondary">{t("en", "phone.home.start.about")}</Text>
+      <Rows>
+        {row("medications", t("en", "phone.home.start.medication"))}
+        {row("allergies", t("en", "phone.home.start.allergy"))}
+        {row("emergency", t("en", "phone.home.start.card"))}
+      </Rows>
+    </Part>
+  );
+}
+
+/** To the family, and to the questions about their health until all are answered. */
+function Ways() {
+  const me = useMe();
+  const go = useGo();
+  const answered = useAnswered();
+  const showsSetUp = answered !== null && answered < QUESTIONS;
+  if (!me.familyEnabled && !showsSetUp) return null;
+  return (
+    <Rows>
+      {me.familyEnabled ? (
+        <Row
+          kind="family"
+          title={t("en", "nav.family")}
+          note={t("en", "home.family")}
+          onPress={() => go.to("Family")}
+        />
+      ) : null}
+      {showsSetUp ? (
+        <Row
+          kind="questions"
+          title={t("en", "home.setUp")}
+          note={t("en", "phone.home.setUp", { count: answered })}
+          onPress={() => go.open(entryAt("me", "health"))}
+        />
+      ) : null}
+    </Rows>
+  );
+}
+
+/** How many of the questions have an answer. Null if nobody knows, or if they closed this. */
+function useAnswered(): number | null {
+  const { lists, profile } = useMyHealth();
+  if (!lists.data || !profile || profile.promptDismissedAt) return null;
+  const { allergies, medications, conditions } = lists.data;
+  const has = (records: object[]) =>
+    records.some((record) => !isDenied({ verificationStatus: "", ...record }));
+  return countAnswered({
+    profile,
+    records: { allergies: 0, medications: 0, conditions: 0 },
+    hasAny: {
+      allergies: has(allergies),
+      medications: has(medications),
+      conditions: has(conditions),
+    },
+  });
+}
+
+const styles = StyleSheet.create({
+  // Further from the question than the question from the greeting.
+  checkIn: { marginTop: space.s2 },
+  card: { gap: space.s2 },
+});
