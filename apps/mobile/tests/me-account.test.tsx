@@ -30,6 +30,7 @@ import {
   words,
 } from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
+import { alone, arrow } from "./navigation";
 
 const { api, askAgain } = vi.hoisted(() => ({
   api: {
@@ -116,6 +117,21 @@ describe("the profile", () => {
     expect(() => field("First name")).toThrow();
     await press("Other page");
     expect(field("First name").props.value).toBe("Grace");
+  });
+
+  it("closes the form with the arrow too, and leaves the page if they typed something", async () => {
+    const leaves = vi.spyOn(alone, "goBack");
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    await act(async () => arrow());
+    expect(leaves).not.toHaveBeenCalled();
+    expect(() => button("Save")).toThrow();
+    await act(async () => arrow());
+    expect(leaves).toHaveBeenCalledOnce();
+    await press(CHANGE);
+    await type("First name", "Grace");
+    await act(async () => arrow());
+    expect(leaves).toHaveBeenCalledTimes(2);
   });
 
   it("says on the form that they change it, and Back closes that first", async () => {
@@ -336,6 +352,20 @@ describe("the second sign-in step", () => {
     expect(words()).toContain(t("en", "phone.acct.step.nowOn"));
     expect(words().match(/The second step is on/g)).toHaveLength(1);
     expect(words()).not.toContain("AAAA-BBBB");
+  });
+
+  it("the arrow cancels the setup, and doesn't leave the page", async () => {
+    const leaves = vi.spyOn(alone, "goBack").mockClear();
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockResolvedValue(SETUP);
+    await show(<SecurityScreen />, DETAILS);
+    await press("Set up the second step");
+    await act(async () => arrow());
+    expect(leaves).not.toHaveBeenCalled();
+    expect(words()).toContain("The second step is off");
+    expect(words()).not.toContain("AAAA-BBBB");
+    await act(async () => arrow());
+    expect(leaves).toHaveBeenCalledOnce();
   });
 
   it("turns off only after they are asked, with an emailed code if the API wants one", async () => {

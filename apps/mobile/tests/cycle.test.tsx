@@ -631,7 +631,7 @@ describe("one day", () => {
     expect(said).not.toHaveBeenLastCalledWith("What you added for this day is deleted.");
     // Closed while nobody knows: the page asks again, and says so if it gets no answer.
     api.getCycle.mockRejectedValueOnce(new Error("offline"));
-    await press("Keep it");
+    await press("Not now");
     expect(words()).toContain("We couldn't load your calendar.");
     expect(words()).toContain("This may be out of date.");
     await press("Try again");
@@ -658,7 +658,7 @@ describe("one day", () => {
     });
     await press("Delete this day");
     expect(words()).toContain("We don't know if it was deleted.");
-    await press("Keep it");
+    await press("Not now");
     expect(isOn("Bleeding: Light")).toBe(false);
     expect(() => button("Delete this day")).toThrow();
   });

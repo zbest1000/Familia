@@ -444,11 +444,11 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
     setBusy(true);
     void leaveWith(made, view);
   }
-  // The Back button of Android cancels the setup, as Cancel does.
+  // Back cancels the setup, as Cancel does.
   useBack(() => {
     if (!busy) onCancel();
     return true;
-  });
+  }, true);
 
   async function onOpenApp() {
     try {
@@ -556,7 +556,7 @@ function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
   useBack(() => {
     if (!busy) onKeep();
     return true;
-  });
+  }, true);
 
   async function onUse() {
     setBusy(true);

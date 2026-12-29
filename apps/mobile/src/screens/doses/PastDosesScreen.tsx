@@ -17,12 +17,12 @@ export function PastDosesScreen() {
   /** The last day of each part that they went back to. Without any it is the newest. */
   const [untils, setUntils] = useState<string[]>([]);
   const until = untils.at(-1);
-  // On Android, Back leads to the newer days that they came from.
+  // Back leads to the newer days that they came from.
   useBack(() => {
     if (untils.length === 0) return false;
     setUntils(untils.slice(0, -1));
     return true;
-  });
+  }, untils.length > 0);
   return (
     <Days
       // Another screen for other days, so that it begins at its top.

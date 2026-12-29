@@ -253,7 +253,7 @@ function EditCard({
     if (!preview || form.busy) return preview !== null;
     setPreview(null);
     return true;
-  });
+  }, preview !== null);
 
   function set(some: Partial<EmergencyChoice>) {
     setPreviewProblem(null);

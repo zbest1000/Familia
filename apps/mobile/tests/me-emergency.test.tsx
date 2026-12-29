@@ -36,7 +36,7 @@ import {
   words,
 } from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
-import { alone } from "./navigation";
+import { alone, arrow } from "./navigation";
 import * as store from "./secure-store";
 import { kept } from "./secure-store";
 
@@ -736,6 +736,10 @@ describe("changing the card", () => {
     await act(async () => {
       expect((BackHandler as unknown as { press: () => boolean }).press()).toBe(true);
     });
+    expect(words()).toContain("See the card");
+    await press("See the card");
+    // And so does the arrow.
+    await act(async () => arrow());
     expect(words()).toContain("See the card");
     await press("See the card");
     await press("Save the card");

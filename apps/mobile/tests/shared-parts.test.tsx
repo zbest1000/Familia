@@ -149,7 +149,9 @@ describe("a question over the page", () => {
       />,
     );
     const names = ofType("Pressable").map(({ props }) => props.accessibilityLabel);
-    expect(names.slice(-3)).toEqual(["Look again", "Try again", "Keep it"]);
+    expect(names.slice(-3)).toEqual(["Look again", "Try again", "Not now"]);
+    // It may be gone already, or still go.
+    expect(words()).not.toContain("Keep it");
     expect(words()).toContain("We don't know if it's deleted.");
   });
 });

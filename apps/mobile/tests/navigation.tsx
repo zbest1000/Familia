@@ -26,7 +26,11 @@ type Navigation = {
   isFocused: () => boolean;
   addListener: (event: Heard, fn: () => void) => () => void;
   setOptions: (some: Options) => void;
+  dispatch: (action: { type: string }) => void;
+  /** What stops the page from going away: see `usePreventRemove`. */
+  stops?: Stops | undefined;
 };
+type Stops = (event: { data: { action: { type: string } } }) => void;
 type Options = { title?: string; headerTitle?: string; headerShown?: boolean };
 type Layout = (around: { children: ReactNode }) => ReactNode;
 type ScreenElement = {
@@ -53,7 +57,26 @@ export const alone: Navigation = {
   isFocused: () => true,
   addListener: () => () => {},
   setOptions: () => {},
+  dispatch: () => alone.goBack(),
 };
+
+/** The arrow in the header, or the swipe of an iPhone. */
+export function arrow(navigation = alone): void {
+  const action = { type: "POP" };
+  if (navigation.stops) navigation.stops({ data: { action } });
+  else navigation.dispatch(action);
+}
+
+export function usePreventRemove(isStopped: boolean, stops: Stops): void {
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (!isStopped) return undefined;
+    navigation.stops = stops;
+    return () => {
+      navigation.stops = undefined;
+    };
+  });
+}
 
 const Here = createContext<Navigation>(alone);
 const IsFocused = createContext(true);
@@ -109,6 +132,7 @@ function OneScreen({
       navigate: (...to) => ways.current.go(...to),
       push: (...to) => ways.current.push(...to),
       goBack: () => ways.current.back(),
+      dispatch: () => ways.current.back(),
       isFocused: () => isFocused.current,
       setOptions: (some) => setOwn((before) => ({ ...before, ...some })),
       addListener: (event, fn) => {

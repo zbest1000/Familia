@@ -171,14 +171,14 @@ export function ProfileScreen() {
   // What they typed before they looked at another page is there again.
   const isForm = isOpen || form.isChanged;
 
-  // The Back button of Android closes the form, as Cancel does. With something typed it leaves the
+  // Back closes the form, as Cancel does. With something typed it leaves the
   // page: that is still there when they come back, and nothing is thrown away without asking.
   useBack(() => {
     if (!isForm || form.isChanged) return false;
     form.discard();
     setOpen(false);
     return true;
-  });
+  }, isForm && !form.isChanged);
 
   if (!isForm) {
     return (

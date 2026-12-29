@@ -76,11 +76,11 @@ function Ask({ method: firstMethod, answer, isHeard }: Question & { isHeard: boo
   const [wrong, setWrong] = useState<Wrong | null>(null);
   const [said, setSaid] = useState<string | null>(null);
 
-  // The Back button of Android closes the question, not the screen.
+  // Back closes the question, not the screen.
   useBack(() => {
     answer(false);
     return true;
-  });
+  }, true);
   useEffect(() => AccessibilityInfo.announceForAccessibility(t("en", "fresh.title")), []);
 
   const needsEmail = method === "email" && !challengeId;
