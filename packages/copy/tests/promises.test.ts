@@ -21,6 +21,13 @@ it("no text promises more of the second step than it does in its first week", ()
   expect(t("en", "email.secondStepGuessed.body")).not.toMatch(/protects your account/);
 });
 
+it("the iPhone's question names what is read, and promises nothing about it", () => {
+  const asked = t("en", "permission.healthRead");
+  expect(asked).toMatch(/kinds you turn on, such as steps, sleep and weight/);
+  expect(asked).toMatch(/changes nothing in Apple Health/);
+  expect(asked).not.toMatch(/complete picture/);
+});
+
 it("the first page promises no more than the text that people agree to", () => {
   const agreed = LEGAL.health_data.body.join(" ");
   expect(agreed).toContain(t("en", "promise.line2"));
