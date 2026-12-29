@@ -41,7 +41,20 @@ export const AccessibilityInfo = {
   /** Only here: someone turns a setting on or off. */
   say: (event: string, is: boolean) => settings.get(event)?.forEach((heard) => heard(is)),
 };
-export const AppState = { addEventListener: () => ({ remove: () => {} }) };
+const whereItIs = new Set<(state: string) => void>();
+/** In front, until a test says where the app goes. */
+export const AppState = {
+  currentState: "active",
+  addEventListener: (_event: string, heard: (state: string) => void) => {
+    whereItIs.add(heard);
+    return { remove: () => void whereItIs.delete(heard) };
+  },
+  /** Only here: the app goes to the back or comes to the front. */
+  say: (state: string) => {
+    AppState.currentState = state;
+    [...whereItIs].forEach((heard) => heard(state));
+  },
+};
 export const Linking = { openURL: async () => true, openSettings: async () => {} };
 /** A test for the other one changes `OS`. */
 export const Platform = { OS: "ios", Version: 26 };
