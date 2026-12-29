@@ -14,22 +14,29 @@ import {
   Problem,
   Row,
   Rows,
-  Said,
   Screen,
   Switch,
   Text,
   useLoad,
   WhenLoaded,
 } from "../../ui";
-import { AskQuietly } from "../me/care-parts";
 
 import { useHealthSync } from "./use-health-sync";
+import { nameOf } from "./words";
 
 import type { HealthSync, HealthView } from "../../lib/health-sync";
 
-/** What they should know before they turn anything on, and what they can look up. */
-const FIRST = ["readOnly", "private"] as const;
-const HOW = ["choose", "when", "signIn", "deleted", "devices", "noMeaning"] as const;
+/** What they can look up. That nothing comes in by itself is said above it. */
+const HOW = [
+  "readOnly",
+  "private",
+  "choose",
+  "when",
+  "signIn",
+  "deleted",
+  "devices",
+  "noMeaning",
+] as const;
 
 export function HealthAppsScreen() {
   const { sync } = useHealthSync();
@@ -42,9 +49,6 @@ export function HealthAppsScreen() {
   }
   return <ForThisPhone sync={sync} />;
 }
-
-/** The name that the person knows: "Apple Health" or "Health Connect". */
-const nameOf = ({ source }: HealthSync) => t("en", `healthApps.${source.app}`);
 
 /** Leaves the app, for the health app or the place to get it. */
 function ToHealthApp({ sync, isNeeded = false }: { sync: HealthSync; isNeeded?: boolean }) {
@@ -87,16 +91,11 @@ function ForThisPhone({ sync }: { sync: HealthSync }) {
 
   return (
     <Screen parts intro={t("en", "healthApps.intro", { app })}>
-      <View style={styles.gap}>
-        {FIRST.map((one) => (
+      <Fold title={t("en", "healthApps.how")}>
+        {HOW.map((one) => (
           <Text key={one}>{t("en", `healthApps.how.${one}`, { app })}</Text>
         ))}
-        <Fold title={t("en", "healthApps.how")}>
-          {HOW.map((one) => (
-            <Text key={one}>{t("en", `healthApps.how.${one}`, { app })}</Text>
-          ))}
-        </Fold>
-      </View>
+      </Fold>
       <WhenLoaded of={found}>
         {(state) =>
           state === "ready" ? (
@@ -113,16 +112,14 @@ function ForThisPhone({ sync }: { sync: HealthSync }) {
           )
         }
       </WhenLoaded>
-      <View style={styles.gap}>
-        <Rows>
-          <Row
-            title={t("en", "healthApps.broughtIn")}
-            note={t("en", "healthApps.broughtIn.about")}
-            onPress={() => go.to("BroughtIn")}
-          />
-        </Rows>
-        <DeleteAll sync={sync} />
-      </View>
+      {/* Whether there are some is not known here: they can be from another phone too. */}
+      <Rows>
+        <Row
+          title={t("en", "healthApps.broughtIn")}
+          note={t("en", "healthApps.broughtIn.about")}
+          onPress={() => go.to("BroughtIn")}
+        />
+      </Rows>
     </Screen>
   );
 }
@@ -180,14 +177,16 @@ function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: 
   const name = t("en", `healthApps.type.${type}`);
   const isWanted = view.on?.includes(type) ?? false;
   const isRefused = isWanted && view.notAllowed.includes(type);
-  const notAllowed = t("en", "healthApps.notAllowed", { app: nameOf(sync) });
-  const says = problem ?? (isRefused ? notAllowed : null);
+  // They said no, now or before. That is their choice, and nothing broke.
+  const [saidNo, setSaidNo] = useState(false);
+  const isNotAllowed = problem === null && (saidNo || isRefused);
 
   async function turnOn() {
     setAsking(true);
     setProblem(null);
+    setSaidNo(false);
     try {
-      if (!(await sync.turnOn(type))) setProblem(notAllowed);
+      setSaidNo(!(await sync.turnOn(type)));
     } catch {
       setProblem(t("en", "healthApps.askFailed"));
     } finally {
@@ -196,6 +195,7 @@ function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: 
   }
   async function turnOff() {
     setProblem(null);
+    setSaidNo(false);
     try {
       await sync.turnOff(type);
     } catch {
@@ -218,9 +218,16 @@ function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: 
           />
         }
       />
-      {says || isRefused ? (
+      {problem !== null || isNotAllowed || isRefused ? (
         <View style={styles.below}>
-          <Problem text={says} />
+          <Problem text={problem} />
+          {isNotAllowed ? (
+            <View accessible accessibilityRole="alert">
+              <Text variant="bodySmall" emphasis="secondary">
+                {t("en", "healthApps.notAllowed", { app: nameOf(sync) })}
+              </Text>
+            </View>
+          ) : null}
           {isRefused ? (
             <View style={styles.buttons}>
               <Button
@@ -232,54 +239,16 @@ function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: 
               />
               <Button
                 look="quiet"
-                label={t("en", "healthApps.turnOff")}
-                accessibilityLabel={t("en", "healthApps.turnOff.said", { type: name })}
+                label={t("en", "phone.care.leaveOff")}
+                accessibilityLabel={`${t("en", "phone.care.leaveOff")}: ${name}`}
                 disabled={asking}
                 onPress={() => void turnOff()}
               />
             </View>
           ) : null}
+          {isNotAllowed ? <ToHealthApp sync={sync} /> : null}
         </View>
       ) : null}
-    </>
-  );
-}
-
-function DeleteAll({ sync }: { sync: HealthSync }) {
-  const [said, setSaid] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  /** Fails with what the question then says. */
-  async function deleteAll() {
-    setSaid(null);
-    setProblem(null);
-    const { isKept, isDeleted } = await sync.deleteAll();
-    if (!isDeleted) {
-      throw new Error(
-        t("en", isKept ? "healthApps.delete.failed" : "healthApps.delete.notKeptEither"),
-      );
-    }
-    setSaid(t("en", "healthApps.delete.done"));
-    if (!isKept) setProblem(t("en", "healthApps.notKept"));
-  }
-
-  return (
-    <>
-      <Said text={said} />
-      <Problem text={problem} />
-      <AskQuietly
-        open={t("en", "healthApps.delete")}
-        label={t("en", "healthApps.delete")}
-        title={t("en", "healthApps.delete")}
-        text={[
-          t("en", "healthApps.delete.about", { app: nameOf(sync) }),
-          t("en", "healthApps.delete.otherPhone"),
-        ].join("\n\n")}
-        yes={t("en", "healthApps.delete.sure")}
-        no={t("en", "healthApps.delete.keep")}
-        why={(err) => (err instanceof Error ? err.message : t("en", "healthApps.delete.failed"))}
-        onYes={deleteAll}
-      />
     </>
   );
 }

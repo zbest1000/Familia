@@ -1,6 +1,11 @@
 import { t } from "@familia/copy";
 import { knownInWords, type DayNumber, type HealthApp, type Reading } from "@familia/domain";
 
+import type { HealthSync } from "../../lib/health-sync";
+
+/** The name that the person knows: "Apple Health" or "Health Connect". */
+export const nameOf = ({ source }: HealthSync): string => t("en", `healthApps.${source.app}`);
+
 type Numbers = Partial<Record<DayNumber["metric"], number>>;
 
 /** All numbers of one day from one app together, in the order in which they come. */

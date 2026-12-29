@@ -64,12 +64,14 @@ export const phoneCare = {
 
   // Health apps: the phone said no before
   "phone.care.allowAgain": "Allow again",
+  "phone.care.leaveOff": "Leave it off",
 
-  // What was brought in. The name stands at the left, and this at the right.
+  // The numbers from the phone. The name stands at the left, and this at the right.
+  "phone.care.from": "From {app}",
   "phone.care.asleep": "Asleep",
   "phone.care.asleep.value": "{hours} h {minutes} min",
-  "phone.care.heartRate": "{low} to {high} a minute",
-  "phone.care.heartRate.one": "{value} a minute",
+  "phone.care.heartRate": "{low} to {high} beats a minute",
+  "phone.care.heartRate.one": "{value} beats a minute",
   "phone.care.oxygen": "{low} to {high} %",
   "phone.care.oxygen.one": "{value} %",
 } as const;
