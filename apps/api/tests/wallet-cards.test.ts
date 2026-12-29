@@ -109,7 +109,12 @@ async function withCode(who = me): Promise<string> {
 }
 
 /** Nothing about health, no last name, no address or ID of the person. */
-function expectNothingPrivate(text: string, who = me) {
+function expectNothingPrivate(card: string, who = me) {
+  // What is random or the time could have any digits and letters in it, also "555" and "O-".
+  const text = card
+    .replace(/#[\w-]{43}(?=")/g, "#code")
+    .replace(/[0-9a-f]{32}(?=")/g, "random")
+    .replace(/"iat":\d+/, '"iat":0');
   expect(text).not.toMatch(/zebra|O-"|555|1985|@example\.com|birth|allerg|condition|medic/i);
   expect(text).not.toContain(who.userId);
   expect(text).not.toContain(who.profileId);
@@ -433,4 +438,18 @@ it("a link has the time at which it was made", () => {
   const card = { url: `${ORIGIN}/e#x`, firstName: null };
   const { claims } = openJwt(googleSaveLink(card, google, { origin: ORIGIN, at }));
   expect(claims.iat).toBe(at.getTime() / 1000);
+});
+
+it("the look for private things ignores what is random, and nothing else", () => {
+  const card = (more: object) =>
+    JSON.stringify({
+      iat: 1985555000,
+      id: `1.${"5".repeat(32)}`,
+      url: `/e#${"O-".padStart(43, "5")}`,
+      ...more,
+    });
+  expect(() => expectNothingPrivate(card({}))).not.toThrow();
+  for (const value of ["+1 555 0100", "1985-05-01", "O-", me.userId, me.profileId]) {
+    expect(() => expectNothingPrivate(card({ value }))).toThrow();
+  }
 });
