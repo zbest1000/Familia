@@ -211,8 +211,8 @@ function problemOfDates(kind: RecordKind, form: Form, changed: Set<string>): Fie
   const today = todayHere();
   const known = (name: string) => writtenParts(dateIn(form, name));
   const status = textIn(form, "status");
-  const at = (name: string, message: CopyKey) => ({
-    id: `${name}-year`,
+  const at = (name: string, message: CopyKey, part: "year" | "hour" = "year") => ({
+    id: `${name}-${part}`,
     message: t("en", message),
   });
   const isToCome = (name: string) => known(name) !== "" && isBefore(today, known(name));
@@ -240,9 +240,11 @@ function problemOfDates(kind: RecordKind, form: Form, changed: Set<string>): Fie
     const isSameDay = start.day !== "" && known(span.start) === known(span.end);
     const [from, to] = [timeOf(start), timeOf(end)];
     const isEarlier = isSameDay && from !== null && to !== null && to < from;
-    if (known(span.start) && (isBefore(known(span.end), known(span.start)) || isEarlier)) {
+    if (known(span.start) && isBefore(known(span.end), known(span.start))) {
       return at(span.end, "date.beforeStart");
     }
+    // The day is right then, and the time isn't.
+    if (isEarlier) return at(span.end, "date.beforeStart", "hour");
   }
   // The API would take such an end away without a word, or put today in its place.
   if (changed.has("status") || changed.has(span.end)) {

@@ -127,3 +127,26 @@ describe("a record that was changed somewhere else", () => {
     expect(saysTheSame("conditions", form, nowSaved)).toBe(true);
   });
 });
+
+describe("the end of a visit", () => {
+  const EMPTY_VISIT = formOf("visits", null);
+  const DAY = { ...NO_DATE, year: "2026", month: "3", day: "4", clock: "24" as const };
+  const visit = (start: object, end: object) => ({
+    ...EMPTY_VISIT,
+    texts: { ...EMPTY_VISIT.texts, type: "specialist" },
+    dates: {
+      ...EMPTY_VISIT.dates,
+      startTime: { ...DAY, hour: "10", minute: "30", ...start },
+      endTime: { ...DAY, hour: "11", minute: "0", ...end },
+    },
+  });
+  const wrongIn = (start: object, end: object) =>
+    problemOf("visits", visit(start, end), EMPTY_VISIT)?.id ?? null;
+
+  it("that is before its start leads to the part that is wrong: the date, or on one day the hour", () => {
+    expect(wrongIn({}, {})).toBeNull();
+    expect(wrongIn({}, { hour: "9" })).toBe("endTime-hour");
+    expect(wrongIn({}, { hour: "10", minute: "15" })).toBe("endTime-hour");
+    expect(wrongIn({}, { day: "3" })).toBe("endTime-year");
+  });
+});
