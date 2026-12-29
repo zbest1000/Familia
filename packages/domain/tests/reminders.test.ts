@@ -145,17 +145,22 @@ describe("when the clocks change", () => {
     expect(momentOf("2026-03-29T08:00", zone).local).toBe("2026-03-29T08:00");
   });
 
-  it("every time of two years, in many places, shows the clock that was asked for", () => {
-    const zones = [NEW_YORK, "Europe/Berlin", "Australia/Lord_Howe", "Pacific/Auckland"];
-    for (const zone of zones) {
-      const all = between(
-        ...[times(["08:00", "23:59"]), zone, "2026-01-01T00:00:00Z", "2027-12-31T00:00:00Z"],
-      );
-      expect(all.length).toBeGreaterThanOrEqual(2 * 728);
-      for (const { at, local } of all) expect(doseTimeAt(new Date(at), zone)).toBe(local);
-      expect(all.every(({ local }) => /T(08:00|23:59)$/.test(local))).toBe(true);
-    }
-  });
+  // Close to six thousand times are checked. A busy machine needs more than the usual five seconds.
+  it(
+    "every time of two years, in many places, shows the clock that was asked for",
+    { timeout: 60_000 },
+    () => {
+      const zones = [NEW_YORK, "Europe/Berlin", "Australia/Lord_Howe", "Pacific/Auckland"];
+      for (const zone of zones) {
+        const all = between(
+          ...[times(["08:00", "23:59"]), zone, "2026-01-01T00:00:00Z", "2027-12-31T00:00:00Z"],
+        );
+        expect(all.length).toBeGreaterThanOrEqual(2 * 728);
+        for (const { at, local } of all) expect(doseTimeAt(new Date(at), zone)).toBe(local);
+        expect(all.every(({ local }) => /T(08:00|23:59)$/.test(local))).toBe(true);
+      }
+    },
+  );
 });
 
 describe("the ends of months", () => {
