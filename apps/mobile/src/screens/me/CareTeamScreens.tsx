@@ -2,7 +2,6 @@ import { t, type CopyKey } from "@familia/copy";
 import {
   byCareTeamOrder,
   CARE_TEAM_LIMITS,
-  isSensitive,
   phoneLink,
   shownName,
   webAddress,
@@ -134,7 +133,7 @@ export function CareTeamMemberScreen({ route }: ScreenProps<{ id: string }>) {
     // Their name is the title, once it is there.
     <Screen
       head={member ? "own" : "page"}
-      title={member && !isSensitive(member) ? shownName(member.name) : undefined}
+      title={member ? shownName(member.name) : undefined}
       parts
       top={
         member ? (

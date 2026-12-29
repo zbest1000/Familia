@@ -119,7 +119,8 @@ export const AREAS: Record<Place, Group[]> = {
         area("checkups", "checkups.title", "checkups.link", "/me/checkups"),
         area("reminders", "reminders.title", "reminders.about", "/me/reminders"),
         area("healthApps", "healthApps.title", "healthApps.about", null),
-        area("doctor", "doctor.title", "doctor.about", "/me/doctor"),
+        // How it differs from the doctor packet, which its name doesn't say.
+        { ...area("doctor", "doctor.title", "doctor.about", "/me/doctor"), explains: true },
       ],
     },
     {
