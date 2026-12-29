@@ -1,0 +1,374 @@
+// The parts that every screen is built from, and what loads and keeps its data.
+
+import { NO_DATE, type DateParts } from "@familia/domain";
+import { useState } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
+import { act } from "react-test-renderer";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { reachable } from "../src/lib/address";
+import {
+  Button,
+  DateField,
+  Empty,
+  isDarkSky,
+  ManyChoices,
+  OneChoice,
+  Problem,
+  Screen,
+  TextField,
+  timeAt,
+  useForm,
+  useLoad,
+  WhenLoaded,
+  wholeDay,
+  whyWrongDate,
+} from "../src/ui";
+
+import {
+  button,
+  close,
+  comeBack,
+  field,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  show,
+  type,
+  words,
+} from "./helpers";
+
+afterEach(async () => {
+  await close();
+  vi.clearAllMocks();
+});
+
+describe("what is loaded", () => {
+  function List({ load }: { load: () => Promise<string[]> }) {
+    const list = useLoad(load, "We couldn't load the list.");
+    return (
+      <Screen>
+        <WhenLoaded of={list}>
+          {(names) => (names.length ? <Empty text={names.join()} /> : <Empty text="None yet." />)}
+        </WhenLoaded>
+      </Screen>
+    );
+  }
+
+  it("has a spinner with a name until there is an answer", async () => {
+    await show(<List load={() => new Promise(() => {})} />);
+    expect(root().findByType("ActivityIndicator" as never).props.accessibilityLabel).toBe(
+      "Loading…",
+    );
+    expect(words()).not.toContain("None yet.");
+  });
+
+  it("never looks empty when it failed, and can try again", async () => {
+    const load = vi.fn().mockRejectedValue(new Error("offline"));
+    await show(<List load={load} />);
+    expect(words()).toContain("We couldn't load the list.");
+    expect(words()).not.toContain("None yet.");
+    load.mockResolvedValue([]);
+    await press("Try again");
+    expect(words()).toContain("None yet.");
+    expect(words()).not.toContain("couldn't");
+  });
+
+  it("is asked for again when they come back, and an old answer replaces nothing", async () => {
+    const load = vi.fn().mockResolvedValue(["one"]);
+    await show(<List load={load} />);
+    let late = (_: string[]) => {};
+    load.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+    await comeBack();
+    load.mockResolvedValue(["two"]);
+    await comeBack();
+    await act(async () => late(["old"]));
+    expect(words()).toContain("two");
+    load.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).toContain("two");
+  });
+
+  it("doesn't spin for ever if they came back before a first answer that never came", async () => {
+    let fail = (_: Error) => {};
+    const load = vi.fn().mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    load.mockRejectedValue(new Error("offline"));
+    await show(<List load={load} />);
+    await comeBack();
+    await act(async () => fail(new Error("offline")));
+    expect(words()).toContain("We couldn't load the list.");
+  });
+});
+
+describe("a form", () => {
+  const save = vi.fn();
+  const onSaved = vi.fn();
+  const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+  const start = { name: "", note: "" };
+
+  function Form() {
+    const form = useForm({
+      name: "test",
+      start,
+      check: ({ name }) => (name ? null : { field: "name", message: "Write a name." }),
+      save,
+      onSaved,
+    });
+    return (
+      <Screen>
+        <TextField
+          label="Name"
+          value={form.values.name}
+          onChange={(name) => form.set({ name })}
+          problem={form.problemOf("name")}
+          disabled={form.busy}
+        />
+        <Problem text={form.problem} />
+        <Button label="Save" busy={form.busy} onPress={() => void form.submit()} />
+        <Button look="second" label="Throw away" onPress={form.discard} />
+      </Screen>
+    );
+  }
+  /** The form can be left, and what is around it stays. */
+  function Pages() {
+    const [isOpen, setOpen] = useState(true);
+    return (
+      <>
+        <Button label="Leave or come back" onPress={() => setOpen(!isOpen)} />
+        {isOpen ? <Form /> : null}
+      </>
+    );
+  }
+
+  it("says what is missing at its field, also to a screen reader, and sends nothing", async () => {
+    await show(<Form />);
+    await press("Save");
+    expect(words()).toContain("Write a name.");
+    expect(field("Name").props.accessibilityHint).toBe("Write a name.");
+    expect(announced).toHaveBeenCalledExactlyOnceWith("Write a name.");
+    expect(save).not.toHaveBeenCalled();
+    await type("Name", "A");
+    expect(words()).not.toContain("Write a name.");
+  });
+
+  it("keeps what was typed while they look at other screens, until it is saved", async () => {
+    save.mockResolvedValue(undefined);
+    await show(<Pages />);
+    await type("Name", "Ada's");
+    await press("Leave or come back");
+    await press("Leave or come back");
+    expect(field("Name").props.value).toBe("Ada's");
+    await press("Save");
+    expect(save.mock.calls[0]?.[0]).toEqual({ name: "Ada's", note: "" });
+    expect(onSaved).toHaveBeenCalledOnce();
+    expect(field("Name").props.value).toBe("");
+  });
+
+  it("is empty for whoever signs in next", async () => {
+    await show(<Form />);
+    await type("Name", "Ada's");
+    await show(<Form />, { id: "ben" });
+    expect(field("Name").props.value).toBe("");
+  });
+
+  it("keeps everything if it can't be saved, and tries again under the same ID", async () => {
+    save.mockRejectedValueOnce(new Error("offline"));
+    await show(<Form />);
+    await type("Name", "A");
+    await press("Save");
+    expect(words()).toContain("We couldn't save this. What you typed is still here. Try again.");
+    expect(onSaved).not.toHaveBeenCalled();
+    await type("Name", "AB");
+    save.mockResolvedValue(undefined);
+    await press("Save");
+    const [first, second] = save.mock.calls.map(([, tried]) => tried);
+    expect(first.draftTry).toBe(1);
+    expect(second).toEqual({ draftId: first.draftId, draftTry: 2 });
+    // The next one is something else.
+    await type("Name", "C");
+    await press("Save");
+    expect(save.mock.calls[2]?.[1].draftId).not.toBe(first.draftId);
+  });
+
+  it("can't be sent twice, also if they leave and come back meanwhile", async () => {
+    let done = () => {};
+    save.mockReturnValue(new Promise<void>((resolve) => (done = resolve)));
+    await show(<Pages />);
+    await type("Name", "A");
+    await press("Save");
+    await press("Leave or come back");
+    await press("Leave or come back");
+    expect(button("Save").props.disabled).toBe(true);
+    expect(field("Name").props.editable).toBe(false);
+    await press("Leave or come back");
+    await act(async () => done());
+    // Its screen is gone, so nothing may move the person elsewhere.
+    expect(onSaved).not.toHaveBeenCalled();
+    await press("Leave or come back");
+    expect(field("Name").props.value).toBe("");
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("can be thrown away", async () => {
+    await show(<Form />);
+    await type("Name", "A");
+    await press("Throw away");
+    expect(field("Name").props.value).toBe("");
+  });
+});
+
+describe("chips", () => {
+  const choices = [
+    { value: "a", label: "First" },
+    { value: "b", label: "Second" },
+  ];
+  const checked = (label: string) => button(label).props.accessibilityState.checked;
+
+  it("one of several: nothing is chosen for them, and an answer can be taken back", async () => {
+    function One({ needed = false }) {
+      const [value, setValue] = useState<string>();
+      return <OneChoice label="Which?" {...{ choices, value, needed }} onChange={setValue} />;
+    }
+    await show(<One />);
+    expect([checked("Which?: First"), checked("Which?: Second")]).toEqual([false, false]);
+    await press("Which?: First");
+    await press("Which?: Second");
+    expect([checked("Which?: First"), checked("Which?: Second")]).toEqual([false, true]);
+    await press("Which?: Second");
+    expect(checked("Which?: Second")).toBe(false);
+    await show(<One needed />);
+    await press("Which?: First");
+    await press("Which?: First");
+    expect(checked("Which?: First")).toBe(true);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("any number of them", async () => {
+    function Many() {
+      const [values, setValues] = useState<string[]>([]);
+      return <ManyChoices label="Which?" {...{ choices, values }} onChange={setValues} />;
+    }
+    await show(<Many />);
+    await press("Which?: First");
+    await press("Which?: Second");
+    expect([checked("Which?: First"), checked("Which?: Second")]).toEqual([true, true]);
+    await press("Which?: First");
+    expect([checked("Which?: First"), checked("Which?: Second")]).toEqual([false, true]);
+  });
+});
+
+describe("a date", () => {
+  function When() {
+    const [value, setValue] = useState<DateParts>(NO_DATE);
+    return (
+      <DateField
+        label="When"
+        value={value}
+        onChange={setValue}
+        canBeUnknown
+        problem={whyWrongDate(value)}
+      />
+    );
+  }
+
+  it("is typed, and says in words what it is so far", async () => {
+    await show(<When />);
+    expect(words()).toContain("The year alone is fine.");
+    await type("When: Year", "2019");
+    expect(words()).toContain("This says 2019.");
+    await type("When: Month", "3.");
+    expect(words()).toContain("This says March 2019.");
+    await type("When: Day", "4");
+    expect(words()).toContain("This says 4 March 2019.");
+    await type("When: Month", "13");
+    expect(words()).toContain("Write the month as a number from 1 to 12.");
+    expect(words()).not.toContain("This says");
+  });
+
+  it("can be something that they don't know", async () => {
+    await show(<When />);
+    await type("When: Year", "2019");
+    await press("When: I don't know");
+    expect(field("When: Year").props.value).toBe("");
+    expect(button("When: I don't know").props.accessibilityState.checked).toBe(true);
+    await type("When: Year", "2020");
+    expect(button("When: I don't know").props.accessibilityState.checked).toBe(false);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("is a whole day only if all of it is there", () => {
+    const day = { ...NO_DATE, year: "2027", month: "3", day: "4" };
+    expect(wholeDay(day)).toBe("2027-03-04");
+    expect(wholeDay({ ...day, day: "" })).toBeNull();
+    expect(wholeDay({ ...day, month: "2", day: "30" })).toBeNull();
+    expect(whyWrongDate(NO_DATE)).toBeNull();
+    expect(whyWrongDate(NO_DATE, { needsDay: true })).toMatch(/^This isn't filled in/);
+  });
+});
+
+it("a button that works can't be pressed again, and keeps its name", async () => {
+  await show(<Button label="Save" busy onPress={() => {}} />);
+  expect(button("Save").props).toMatchObject({
+    disabled: true,
+    accessibilityRole: "button",
+    accessibilityState: { busy: true, disabled: true },
+  });
+});
+
+it("makes room for the keyboard on both kinds of phone", async () => {
+  await show(<Screen>{null}</Screen>);
+  expect(root().findByType("KeyboardAvoidingView" as never).props.behavior).toBe("padding");
+  const { keyboardShouldPersistTaps } = root().findByType("ScrollView" as never).props;
+  expect(keyboardShouldPersistTaps).toBe("handled");
+});
+
+it("keeps clear of the bars of the phone, where nothing else does", async () => {
+  const room = async (is: "opened" | "tab" | "alone") => {
+    await show(<Screen is={is}>{null}</Screen>);
+    const { style, contentContainerStyle } = root().findByType("ScrollView" as never).props;
+    return [style.paddingTop, contentContainerStyle[1].paddingBottom - 32];
+  };
+  // 47 at the top and 34 at the bottom. The bar with the title and the five places have theirs.
+  expect(await room("opened")).toEqual([0, 34]);
+  expect(await room("tab")).toEqual([47, 0]);
+  expect(await room("alone")).toEqual([47, 34]);
+});
+
+it("the sky follows the clock, as on the website", () => {
+  expect([4, 5, 9, 10, 16, 17, 20, 21].map(timeAt)).toEqual([
+    "night",
+    "morning",
+    "morning",
+    "day",
+    "day",
+    "evening",
+    "evening",
+    "night",
+  ]);
+  expect((["morning", "day", "evening", "night"] as const).map(isDarkSky)).toEqual([
+    false,
+    false,
+    true,
+    true,
+  ]);
+});
+
+describe("the address of the computer in development", () => {
+  afterEach(() => {
+    Platform.OS = "ios";
+  });
+
+  it("is another one in an Android emulator", () => {
+    expect(reachable("http://localhost:3000")).toBe("http://localhost:3000");
+    Platform.OS = "android";
+    expect(reachable("http://localhost:3000")).toBe("http://10.0.2.2:3000");
+    expect(reachable("http://127.0.0.1:3001")).toBe("http://10.0.2.2:3001");
+    for (const other of [
+      "https://api.example.com",
+      "http://192.168.1.5:3000",
+      "http://localhost.example.com",
+    ]) {
+      expect(reachable(other)).toBe(other);
+    }
+  });
+});

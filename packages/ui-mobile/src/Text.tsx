@@ -1,19 +1,23 @@
 import { color, fontSize, fontWeight, lineHeight } from "@familia/tokens";
-import { Text as RNText, StyleSheet, type TextStyle } from "react-native";
+import { Text as RNText, StyleSheet, type TextProps, type TextStyle } from "react-native";
 
 import type { ReactNode } from "react";
 
 type Variant = "display" | "h1" | "h2" | "h3" | "body" | "bodySmall" | "label" | "legal";
 
-type Props = {
+type Props = Omit<TextProps, "style"> & {
   variant?: Variant;
   children: ReactNode;
   style?: TextStyle;
   emphasis?: "primary" | "secondary" | "tertiary";
 };
 
-export function Text({ variant = "body", emphasis = "primary", children, style }: Props) {
-  return <RNText style={[styles[variant], styles[emphasis], style]}>{children}</RNText>;
+export function Text({ variant = "body", emphasis = "primary", children, style, ...rest }: Props) {
+  return (
+    <RNText {...rest} style={[styles[variant], styles[emphasis], style]}>
+      {children}
+    </RNText>
+  );
 }
 
 const styles = StyleSheet.create({

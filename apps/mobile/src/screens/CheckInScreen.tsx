@@ -2,18 +2,16 @@ import { t } from "@familia/copy";
 import { color, radius, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert as RNAlert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
+import { useForm } from "../lib/use-form";
 import { whyFailed, whyTooLong } from "../lib/why-failed";
+import { Button } from "../ui/Button";
+import { Heading } from "../ui/Heading";
+import { Screen } from "../ui/Screen";
+import { Problem } from "../ui/states";
+import { TextField } from "../ui/TextField";
 
 const SYMPTOMS = [
   "headache",
@@ -91,87 +89,74 @@ export function CheckInScreen() {
   const [done, setDone] = useState(false);
   if (!done) return <CheckInForm onSaved={() => setDone(true)} />;
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.light.surface0 }}
-      contentContainerStyle={{ padding: space.s4 }}
-    >
-      <Text variant="h1">{t("en", "checkin.savedTitle")}</Text>
-      <Card style={{ marginTop: space.s4 }}>
+    <Screen>
+      <Heading>{t("en", "checkin.savedTitle")}</Heading>
+      <Card style={{ gap: space.s4 }}>
         <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
-        <Pressable onPress={() => setDone(false)} style={[styles.primary, { marginTop: space.s4 }]}>
-          <Text style={{ color: "white" }}>New check-in</Text>
-        </Pressable>
+        <Button label="New check-in" onPress={() => setDone(false)} />
       </Card>
-    </ScrollView>
+    </Screen>
   );
 }
 
+type Answers = {
+  physical?: Answer;
+  mental?: Answer;
+  energy?: Answer;
+  pain?: Answer;
+  symptoms: string[];
+  freeText: string;
+};
+const NO_ANSWERS: Answers = { symptoms: [], freeText: "" };
+
+const isNothing = ({ physical, mental, energy, pain, symptoms, freeText }: Answers) =>
+  [physical, mental, energy, pain].every((answer) => answer === undefined) &&
+  symptoms.length === 0 &&
+  !freeText.trim();
+
 function CheckInForm({ onSaved }: { onSaved: () => void }) {
-  const [physical, setPhysical] = useState<Answer>();
-  const [mental, setMental] = useState<Answer>();
-  const [energy, setEnergy] = useState<Answer>();
-  const [pain, setPain] = useState<Answer>();
-  const [symptoms, setSymptoms] = useState<string[]>([]);
-  const [freeText, setFreeText] = useState("");
-  const [busy, setBusy] = useState(false);
-  /** They tried to save it with nothing in it. */
-  const [tried, setTried] = useState(false);
-
-  const nothing =
-    [physical, mental, energy, pain].every((answer) => answer === undefined) &&
-    symptoms.length === 0 &&
-    !freeText.trim();
-
-  function toggleSymptom(s: string) {
-    setSymptoms((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
-  }
-
-  async function onSave() {
-    setTried(nothing);
-    if (nothing) return;
-    const tooLong = whyTooLong(t("en", "checkin.note"), freeText, "checkInNote");
-    if (tooLong) {
-      RNAlert.alert(t("en", "checkin.title"), tooLong);
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.submitCheckIn({
-        physical,
-        mental,
-        energy,
-        pain,
-        symptoms,
-        freeText: freeText.trim() || undefined,
-      });
-      onSaved();
-    } catch (err) {
-      RNAlert.alert(t("en", "checkin.title"), whyFailed(err, t("en", "checkin.failed")));
-      setBusy(false);
-    }
-  }
+  const form = useForm({
+    name: "check-in:new",
+    start: NO_ANSWERS,
+    check: (answers) => {
+      if (isNothing(answers)) return { field: null, message: t("en", "checkin.nothing") };
+      const tooLong = whyTooLong(t("en", "checkin.note"), answers.freeText, "checkInNote");
+      return tooLong ? { field: "freeText", message: tooLong } : null;
+    },
+    save: ({ freeText, ...answers }, tried) =>
+      api.submitCheckIn({ ...answers, freeText: freeText.trim() || undefined, ...tried }),
+    // Other answers with the same ID take the place of the saved ones. Later they are new ones.
+    correctsFor: 60 * 60 * 1000,
+    explain: (err) => whyFailed(err, t("en", "checkin.failed")),
+    onSaved,
+  });
+  const { physical, mental, energy, pain, symptoms, freeText } = form.values;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.light.surface0 }}
-      contentContainerStyle={{ padding: space.s4 }}
-    >
-      <Text variant="h1">{t("en", "checkin.title")}</Text>
-      <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        {t("en", "checkin.intro")}
-      </Text>
-
-      <Card style={{ marginTop: space.s4 }}>
-        <Question label="Physical" value={physical} onChange={setPhysical} />
-        <Question label="Mental" value={mental} onChange={setMental} />
-        <Question label="Energy" value={energy} onChange={setEnergy} />
+    <Screen intro={t("en", "checkin.intro")}>
+      <Card>
+        <Question
+          label="Physical"
+          value={physical}
+          onChange={(answer) => form.set({ physical: answer })}
+        />
+        <Question
+          label="Mental"
+          value={mental}
+          onChange={(answer) => form.set({ mental: answer })}
+        />
+        <Question
+          label="Energy"
+          value={energy}
+          onChange={(answer) => form.set({ energy: answer })}
+        />
         <Question
           label="Pain"
           hint={t("en", "checkin.pain.scale")}
           scores={[0, ...SCORES]}
           ends={PAIN_ENDS}
           value={pain}
-          onChange={setPain}
+          onChange={(answer) => form.set({ pain: answer })}
         />
 
         <View style={{ marginTop: space.s5 }}>
@@ -179,57 +164,39 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
           <View
             style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s2, marginTop: space.s2 }}
           >
-            {SYMPTOMS.map((s) => (
-              <Pressable
-                key={s}
-                accessibilityRole="button"
-                accessibilityLabel={s}
-                accessibilityState={{ selected: symptoms.includes(s) }}
-                onPress={() => toggleSymptom(s)}
-                style={[styles.chip, symptoms.includes(s) ? styles.chipOn : styles.chipOff]}
-              >
-                <Text
-                  variant="bodySmall"
-                  style={symptoms.includes(s) ? { color: "white" } : undefined}
+            {SYMPTOMS.map((s) => {
+              const isOn = symptoms.includes(s);
+              const others = symptoms.filter((other) => other !== s);
+              return (
+                <Pressable
+                  key={s}
+                  accessibilityRole="button"
+                  accessibilityLabel={s}
+                  accessibilityState={{ selected: isOn }}
+                  onPress={() => form.set({ symptoms: isOn ? others : [...symptoms, s] })}
+                  style={[styles.chip, isOn ? styles.chipOn : styles.chipOff]}
                 >
-                  {s}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text variant="bodySmall" style={isOn ? { color: "white" } : undefined}>
+                    {s}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
-
-        <View style={{ marginTop: space.s5 }}>
-          <Text variant="bodySmall">{t("en", "checkin.note")}</Text>
-          <TextInput
-            accessibilityLabel={t("en", "checkin.note")}
-            value={freeText}
-            onChangeText={setFreeText}
-            multiline
-            numberOfLines={3}
-            style={styles.textarea}
-          />
-        </View>
-
-        {tried && nothing ? (
-          <View accessibilityRole="alert" style={{ marginTop: space.s4 }}>
-            <Text variant="bodySmall">{t("en", "checkin.nothing")}</Text>
-          </View>
-        ) : null}
-
-        <Pressable
-          disabled={busy}
-          onPress={() => void onSave()}
-          style={[styles.primary, { marginTop: space.s5 }, busy && { opacity: 0.5 }]}
-        >
-          {busy ? (
-            <ActivityIndicator color="white" />
-          ) : (
-            <Text style={{ color: "white" }}>Save check-in</Text>
-          )}
-        </Pressable>
       </Card>
-    </ScrollView>
+
+      <TextField
+        label={t("en", "checkin.note")}
+        value={freeText}
+        onChange={(text) => form.set({ freeText: text })}
+        problem={form.problemOf("freeText")}
+        lines={3}
+        disabled={form.busy}
+      />
+      <Problem text={form.problem} />
+      <Button label="Save check-in" busy={form.busy} onPress={() => void form.submit()} />
+    </Screen>
   );
 }
 
@@ -263,21 +230,4 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: color.light.textPrimary, borderColor: color.light.textPrimary },
   chipOff: { backgroundColor: color.light.surface0, borderColor: color.light.borderStrong },
-  textarea: {
-    marginTop: space.s2,
-    paddingHorizontal: space.s3,
-    paddingVertical: space.s2,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.light.borderStrong,
-    backgroundColor: color.light.surface0,
-    minHeight: 80,
-    textAlignVertical: "top",
-  },
-  primary: {
-    paddingVertical: space.s3,
-    borderRadius: radius.md,
-    backgroundColor: color.light.textPrimary,
-    alignItems: "center",
-  },
 });

@@ -7,8 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
-import type { ComponentType, ReactNode } from "react";
-
 const { kept } = vi.hoisted(() => ({ kept: new Map<string, string>() }));
 vi.mock("expo-secure-store", () => ({
   getItemAsync: async (key: string) => kept.get(key) ?? null,
@@ -27,12 +25,6 @@ vi.mock("expo-constants", () => ({
   },
 }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-1111-4111-8111-111111111111" }));
-vi.mock("@react-navigation/bottom-tabs", () => ({
-  createBottomTabNavigator: () => ({
-    Navigator: ({ children }: { children: ReactNode }) => children,
-    Screen: ({ component: Component }: { component: ComponentType }) => <Component />,
-  }),
-}));
 vi.mock("../src/navigation/AuthStack", () => ({ AuthStack: "AuthStack" }));
 
 Object.assign(globalThis, {
@@ -108,6 +100,8 @@ async function start(): Promise<void> {
   await settle();
 }
 const words = () => JSON.stringify(shown.toJSON());
+/** What Home says of the conditions, medications and allergies: that there is one of each. */
+const COUNT = "1 now";
 async function comeBack(): Promise<void> {
   await act(async () => {
     hear("background");
@@ -139,7 +133,7 @@ const NOT_READY: [State, string][] = [
 
 it("a finished account sees its records", async () => {
   await start();
-  expect(words()).toContain("Levothyroxine");
+  expect(words()).toContain(COUNT);
   expect(words()).not.toContain(FINISH);
 });
 
@@ -151,7 +145,7 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
   it("says so, which is not an error, and asks for no health data", async () => {
     await start();
     expect(words()).toContain(title);
-    expect(words()).not.toMatch(/couldn't|Levothyroxine/);
+    expect(words()).not.toMatch(/couldn't|1 now/);
     expect(got).toEqual(["GET /users/me"]);
     expect(said).not.toHaveBeenCalled();
   });
@@ -177,18 +171,18 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
     offline = false;
     state = "ready";
     await press("Check again");
-    expect(words()).toContain("Levothyroxine");
+    expect(words()).toContain(COUNT);
   });
 
   it("is noticed when the app comes back to the front, and so is a finished one", async () => {
     await start();
     state = "ready";
     await comeBack();
-    expect(words()).toContain("Levothyroxine");
+    expect(words()).toContain(COUNT);
     state = notReady;
     await comeBack();
     expect(words()).toContain(title);
-    expect(words()).not.toContain("Levothyroxine");
+    expect(words()).not.toContain(COUNT);
   });
 });
 
@@ -243,7 +237,7 @@ describe("when a request is refused because the account is not ready any more", 
     nextMe = () => json(429, {});
     await act(async () => void (await api.listMedications().catch(() => undefined)));
     await settle();
-    expect(words()).not.toContain("Levothyroxine");
+    expect(words()).not.toContain(COUNT);
     expect(words()).toContain("Try again in 60 seconds.");
     await press("Try again");
     expect(words()).toContain("You withdrew your agreement");
@@ -258,10 +252,10 @@ it("an older answer doesn't replace a newer one", async () => {
   await comeBack();
   state = "ready";
   await press("Check again");
-  expect(words()).toContain("Levothyroxine");
+  expect(words()).toContain(COUNT);
   await act(async () => answerLate(me("needs_details")));
   await settle();
-  expect(words()).toContain("Levothyroxine");
+  expect(words()).toContain(COUNT);
 });
 
 it("coming back asks again for a finished account, and changes nothing without a connection", async () => {
@@ -270,9 +264,20 @@ it("coming back asks again for a finished account, and changes nothing without a
   await comeBack();
   offline = true;
   await comeBack();
-  expect(words()).toContain("Levothyroxine");
-  // The medicines may have been changed on the website.
-  expect(new Set(got.slice(before))).toEqual(new Set(["GET /users/me", "GET /health/medications"]));
+  expect(words()).toContain(COUNT);
+  // The records may have been changed on the website.
+  expect(new Set(got.slice(before))).toEqual(
+    new Set([
+      "GET /users/me",
+      "GET /health/conditions",
+      "GET /health/medications",
+      "GET /health/allergies",
+      "GET /health/immunizations",
+      "GET /health/visits",
+      "GET /health/lab-results",
+      "GET /health-profile",
+    ]),
+  );
 });
 
 it("says so when the account can't be asked for at the start, and each time after", async () => {
@@ -288,7 +293,7 @@ it("says so when the account can't be asked for at the start, and each time afte
   }
   offline = false;
   await press("Try again");
-  expect(words()).toContain("Levothyroxine");
+  expect(words()).toContain(COUNT);
 });
 
 it("a screen reader hears what took the place of the tabs, and finds its title", async () => {
@@ -325,7 +330,7 @@ it("coming back to the front shares a check that is running, unless the app was 
   state = "ready";
   await comeBack();
   expect(asked()).toBeGreaterThan(before + 1);
-  expect(words()).toContain("Levothyroxine");
+  expect(words()).toContain(COUNT);
 });
 
 it("the spinner has a name", async () => {

@@ -35,9 +35,6 @@ vi.mock("expo-constants", () => ({
   default: { expoConfig: { extra: { apiBaseUrl: "http://api.example.com" } } },
 }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-1111-4111-8111-111111111111" }));
-vi.mock("@react-navigation/bottom-tabs", () => ({
-  createBottomTabNavigator: () => ({ Navigator: "Tabs", Screen: "Tab" }),
-}));
 vi.mock("../src/navigation/AuthStack", () => ({ AuthStack: "AuthStack" }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -337,9 +334,14 @@ describe("starting", () => {
     return JSON.stringify(shown?.toJSON());
   };
 
-  it("shows the tabs to someone who is signed in", async () => {
-    answer(() => json(200, { accountState: "ready" }));
-    expect(await start()).toContain('"Tabs"');
+  it("shows the five places to someone who is signed in", async () => {
+    const answers: Record<string, object> = {
+      "/users/me": { accountState: "ready" },
+      "/health-profile": { answers: {} },
+    };
+    // eslint-disable-next-line security/detect-object-injection -- a path of our own API
+    answer((path) => json(200, answers[path] ?? []));
+    expect(await start()).toContain('"TabBar"');
   });
 
   const TOKENS = ["familia.accessToken", "familia.refreshToken", "familia.userId"];

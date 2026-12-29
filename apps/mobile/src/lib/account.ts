@@ -13,7 +13,7 @@ export type AccountView =
   | { is: "loading" }
   /** We couldn't ask, and don't know the state. `why` is for the person. */
   | { is: "failed"; why: string }
-  | { is: "known"; state: AccountState };
+  | { is: "known"; me: Me };
 
 /**
  * Whether the account of the person who is signed in can be used. It asks at the start,
@@ -41,7 +41,7 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
       // Without anyone, the sign-in screen is there by now.
       if (!me || mine <= known.current) return null;
       known.current = mine;
-      setView({ is: "known", state: me.accountState });
+      setView({ is: "known", me });
       return me.accountState === "ready" ? null : t("en", "phone.stillNotReady");
     } catch (err) {
       // A newer question may tell yet.
