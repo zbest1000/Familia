@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Linking } from "react-native";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { momentHere } from "../src/lib/me/timeline";
@@ -120,14 +121,14 @@ describe("the timeline", () => {
     expect(words()).toContain("Blood pressure\n3 January 2026\n118 over 76 mmHg\n");
     // In the order of the form. 0 is an answer.
     expect(words()).toContain(
-      "Check-in\n2 January 2026\nBack pain · Hiccups · Pain 0 · Mood 5 · Energy 4 · Body 6\n",
+      "Check-in\n2 January 2026\nPain 0, Mood 5, Energy 4, Body 6\nBack pain, Hiccups\n",
     );
     expect(words()).toContain("Check-in\n1 January 2026\nWith a note\n");
-    // No line begins with a dot, and no number stands alone.
+    // No line ends with a dot, and no number stands alone.
     const said = root().findAll(
       ({ type, props }) => String(type) === "Text" && /Mood/.test(String(props.children)),
     );
-    expect(String(said[0]?.props.children)).toContain("\u00a0· Mood\u00a05\u00a0· ");
+    expect(String(said[0]?.props.children)).toContain(", Mood\u00a05, ");
     await type("Search", "118 blood");
     expect(words()).toContain("1 found");
   });
@@ -209,14 +210,46 @@ describe("the timeline", () => {
   it("says by the search what it doesn't find: only if there is something sensitive", async () => {
     fill();
     await show(<TimelineScreen />, DETAILS);
-    // Between the search and everything else.
+    // Before the list, and below the search and its filters: it would push them down when it comes.
     const shown = words();
     const hint = shown.indexOf(t("en", "timeline.sensitiveHint"));
-    expect(hint).toBeGreaterThan(shown.indexOf("Search\n"));
-    expect(hint).toBeLessThan(shown.indexOf("Everything"));
+    expect(hint).toBeGreaterThan(shown.indexOf("Everything"));
+    expect(hint).toBeLessThan(shown.indexOf("January 2026"));
     on("listLabResults").mockResolvedValue([result("r")]);
     await show(<TimelineScreen />, DETAILS);
     expect(words()).not.toContain(t("en", "timeline.sensitiveHint"));
+  });
+
+  it("has the search and the filters with the gray shapes, and nothing moves them", async () => {
+    let come = (_: unknown[]) => {};
+    fill();
+    on("listLabResults").mockReturnValue(new Promise((resolve) => (come = resolve)));
+    await show(<TimelineScreen />, DETAILS);
+    // It may have nothing, and then they would only flash.
+    expect(() => field("Search")).toThrow();
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    });
+    expect(root().findAllByProps({ accessibilityRole: "progressbar" })).not.toEqual([]);
+    const above = () => {
+      const shown = words();
+      return shown.slice(0, shown.indexOf("Documents") + "Documents".length);
+    };
+    const [before, search] = [above(), field("Search")];
+    expect(before).toContain("Everything");
+    await act(async () => come([SECRET]));
+    expect(words()).toContain("Asthma");
+    expect(above()).toBe(before);
+    expect(field("Search")).toBe(search);
+  });
+
+  it("has the lab's mark below a result, as the list of results has it", async () => {
+    on("listLabResults").mockResolvedValue([result("r", { flag: "High" })]);
+    await show(<TimelineScreen />, DETAILS);
+    expect(words()).toContain("5.1 mmol/L\nHigh\n");
+    expect(row("Cholesterol")).toBe(
+      `Cholesterol, Lab result · 2 January 2026, 5.1 mmol/L, ${t("en", "field.testFlag")}: High`,
+    );
   });
 
   it("says for what and where nothing was found, with a way on", async () => {

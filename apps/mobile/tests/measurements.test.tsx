@@ -210,6 +210,42 @@ describe("the measurements", () => {
     expect(button("Show older ones")).toBeTruthy();
   });
 
+  it("show the kind that they just added, unless they chose another one meanwhile", async () => {
+    api.listMeasurements.mockResolvedValue(three);
+    await show(<MeasurementsScreen />);
+    const isOn = (kind: string) =>
+      button(`What do you want to see?: ${kind}`).props.accessibilityState.checked;
+    await press("What do you want to see?: Blood pressure");
+    const added = measured({ id: "four", measuredOn: "2026-02-01" });
+    // One that came from somewhere else moves nothing.
+    api.listMeasurements.mockResolvedValue([...three, added]);
+    await comeBack();
+    expect(isOn("Blood pressure")).toBe(true);
+    await press("Add a measurement");
+    api.listMeasurements.mockResolvedValue([...three, added, { ...added, id: "five" }]);
+    await comeBack();
+    expect(isOn("Weight")).toBe(true);
+    await press("Add a measurement");
+    await press("What do you want to see?: Resting heart rate");
+    api.listMeasurements.mockResolvedValue([...three, added, { ...added, id: "six" }]);
+    await comeBack();
+    expect(isOn("Resting heart rate")).toBe(true);
+  });
+
+  it("show the kind that they added, also if the list came while they were on the form", async () => {
+    let come = (_: Measurement[]) => {};
+    api.listMeasurements.mockReturnValueOnce(new Promise((resolve) => (come = resolve)));
+    await show(<MeasurementsScreen />);
+    await press("Add a measurement");
+    await act(async () => come(three));
+    const added = measured({ id: "four", reading: pressure, measuredOn: "2026-02-01" });
+    api.listMeasurements.mockResolvedValue([...three, added]);
+    await comeBack();
+    expect(
+      button("What do you want to see?: Blood pressure").props.accessibilityState.checked,
+    ).toBe(true);
+  });
+
   it("have no chart of a single one", async () => {
     api.listMeasurements.mockResolvedValue(three.slice(2));
     await show(<MeasurementsScreen />);
@@ -328,8 +364,10 @@ describe("the measurements", () => {
     await show(<MeasurementsScreen />);
     await setPhone({ width: 360, fontScale: 2 });
     await press("Show as a table");
-    // Without columns, each number has its name.
-    expect(words()).toContain("Today\nUpper number (mmHg): 121\nLower number (mmHg): 79\n");
+    // Without columns, each number has its name. The unit is above them all, and a screen reader
+    // hears it with each.
+    const said = words().replace(/\u00a0/g, " ");
+    expect(said).toContain("Today\nUpper number: 121\nLower number: 79\n");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 });
@@ -407,7 +445,7 @@ describe("adding one", () => {
       ],
     ]);
     // One title, and below it what was saved.
-    expect(words()).toMatch(/^Your measurement is saved\.\n154\.5 lb · Today\n/);
+    expect(words()).toMatch(/^Your weight is saved\.\n154\.5 lb · Today\n/);
     await press("Add a measurement");
     expect(field("Weight").props.value).toBe("");
   });
@@ -468,7 +506,7 @@ describe("adding one", () => {
     });
     expect(goBack).toHaveBeenCalledOnce();
     // The list says it at its top.
-    expect(takeNext()).toBe("Your measurement is saved.");
+    expect(takeNext()).toBe("Your resting heart rate is saved.");
   });
 
   it("says over the whole line that the two numbers are the wrong way round", async () => {
@@ -533,7 +571,7 @@ describe("changing one", () => {
       ["one", { reading: kg(69.5), ifUpdatedAt: measured().updatedAt }],
     ]);
     expect(goBack).toHaveBeenCalledOnce();
-    expect(takeNext()).toBe("Your measurement is saved.");
+    expect(takeNext()).toBe("Your weight is saved.");
   });
 
   it("goes back without a word if they changed nothing", async () => {
