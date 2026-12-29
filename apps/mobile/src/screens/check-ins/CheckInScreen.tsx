@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { whyNotSurelySaved } from "../../lib/why-failed";
-import { SaveFoot, Screen, useForm } from "../../ui";
+import { useGo } from "../../navigation/go";
+import { Button, SaveFoot, Screen, useForm } from "../../ui";
 
 import {
   answersOf,
@@ -27,9 +28,12 @@ import type { CheckIn } from "@familia/domain";
 export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean }>) {
   const [saved, setSaved] = useState<CheckIn | null>(null);
   const { form, corrected, onChange, onKeepSaved } = useCheckIn(setSaved);
+  const go = useGo();
+  const fromList = route.params.fromList ?? false;
   return (
     <Screen
-      title={t("en", "home.checkIn")}
+      // What it asks, and after that the one that they did.
+      title={t("en", saved ? "journal.one" : "home.checkIn")}
       // One page that becomes another one, so it begins at its top again and is read from there.
       resetOn={saved ? "saved" : "form"}
       {...(saved
@@ -41,7 +45,7 @@ export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean }>) {
           })}
     >
       {saved ? (
-        <SavedCheckIn saved={saved} fromList={route.params.fromList ?? false} />
+        <SavedCheckIn saved={saved} fromList={fromList} />
       ) : (
         <>
           <CheckInFields
@@ -60,7 +64,14 @@ export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean }>) {
               onMine={() => void form.submit()}
               onSaved={() => onKeepSaved(corrected)}
             />
-          ) : null}
+          ) : fromList ? null : (
+            // What they entered here is still there when they come back.
+            <Button
+              look="quiet"
+              label={t("en", "journal.title")}
+              onPress={() => go.to("PastCheckIns")}
+            />
+          )}
         </>
       )}
     </Screen>

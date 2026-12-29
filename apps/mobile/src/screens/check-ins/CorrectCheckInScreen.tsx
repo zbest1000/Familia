@@ -28,7 +28,7 @@ import type { CheckIn } from "@familia/domain";
 /** The form of the check-in once more, with what was answered. */
 export function CorrectCheckInScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
-  const one = useSaved(() => api.getCheckIn(id), t("en", "journal.one.loadFailed"));
+  const one = useSaved(() => api.getCheckIn(id), t("en", "phone.day.checkInFailed"));
   const hasChanges = useDrafts().all.get(draftOf(id))?.values !== undefined;
   const { data } = one;
   if (data === null || (data === "gone" && !hasChanges)) {

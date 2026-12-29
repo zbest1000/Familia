@@ -14,7 +14,7 @@ export const medicationDay = {
   "doses.none": "No doses today.",
   "doses.noMedications":
     "You have no current medications here. Add one first. Then you can set its dose times.",
-  "doses.addedOn": "added on {date}",
+  "doses.addedOn": "Added {date}",
 
   "doses.taken": "Taken",
   "doses.skipped": "Skipped",

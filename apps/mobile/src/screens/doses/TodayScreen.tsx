@@ -34,24 +34,28 @@ import {
 
 import { DoseList, WhichOne } from "./DoseList";
 import { Lines } from "./Lines";
-import { Said } from "./Said";
-import { useReload, useSend } from "./use-send";
+import { Medicine } from "./Medicine";
+import { Said, Touched, ToWhatFailed } from "./Said";
+import { useDoses, type DosePage } from "./use-doses";
+import { useSend } from "./use-send";
 import { markedInWords, refillInWords, scheduleInWords, shownIn, zoneHere } from "./words";
 
 const MEDICATIONS = recordRoutes("medications");
 
 /** Today's doses. The day may have changed since, so it loads again when they come back. */
-export const useToday = () =>
-  useLoad(() => api.getMedicationDay(zoneHere()), t("en", "doses.loadFailed"));
+export const useToday = () => useLoad(askToday, t("en", "phone.home.dosesFailed"));
+const askToday = () => api.getMedicationDay(zoneHere());
 
 /** What to take today, from morning to night, with a tap to mark it. */
 export function TodayScreen() {
   const locale = useLocale();
   const go = useGo();
   const now = useNow();
-  const loaded = useToday();
-  const { data: day, refresh } = loaded;
-  const reload = useReload(loaded.reload);
+  const loaded = useDoses(askToday, t("en", "phone.home.dosesFailed"), (answer, change) => ({
+    ...answer,
+    doses: change(answer.doses),
+  }));
+  const { data: day, refresh, page } = loaded;
 
   // The page may stay open over midnight.
   const today = dayOf(now);
@@ -62,37 +66,33 @@ export function TodayScreen() {
     void refresh();
   }, [today, refresh]);
 
-  const intro = day
-    ? [wholeDayInWords(locale, dayOfDose(day.now)), markedInWords(day.doses)]
-        .filter(Boolean)
-        .join("\n")
-    : undefined;
+  // The phone knows the day also while it loads, and if that fails.
+  const intro = [
+    wholeDayInWords(locale, day ? dayOfDose(day.now) : today),
+    day && markedInWords(day.doses),
+  ]
+    .filter(Boolean)
+    .join("\n");
   return (
-    <Screen intro={intro} refresh={refresh} parts>
-      <WhenLoaded of={loaded}>
-        {(shown) => <Day day={shown} clock={clockFor(now, shown.now)} reload={reload} />}
-      </WhenLoaded>
-      <View style={styles.end}>
-        <Button
-          look="quiet"
-          label={t("en", "doses.past.title")}
-          onPress={() => go.to("PastDoses")}
-        />
-        <Closing>{t("en", "doses.note")}</Closing>
-      </View>
-    </Screen>
+    <Touched page={page}>
+      <Screen intro={intro} refresh={refresh} parts>
+        <WhenLoaded of={loaded}>
+          {(shown) => <Day day={shown} clock={clockFor(now, shown.now)} page={page} />}
+        </WhenLoaded>
+        <View style={styles.end}>
+          <Button
+            look="quiet"
+            label={t("en", "doses.past.title")}
+            onPress={() => go.to("PastDoses")}
+          />
+          <Closing>{t("en", "doses.note")}</Closing>
+        </View>
+      </Screen>
+    </Touched>
   );
 }
 
-function Day({
-  day,
-  clock,
-  reload,
-}: {
-  day: MedicationDay;
-  clock: string;
-  reload: () => Promise<void>;
-}) {
+function Day({ day, clock, page }: { day: MedicationDay; clock: string; page: DosePage }) {
   const locale = useLocale();
   const { doses, medications } = day;
   const current = medications.filter(({ isCurrent }) => isCurrent);
@@ -103,7 +103,7 @@ function Day({
     <>
       {hasNoTimes ? <SetTimes /> : null}
       {doses.length > 0 ? (
-        <DoseList {...{ doses, medications, clock, reload }} />
+        <DoseList {...{ doses, medications, clock, page }} />
       ) : hasNoTimes ? null : (
         <NoDoses hasMedications={current.length > 0} />
       )}
@@ -111,7 +111,7 @@ function Day({
         <Part title={t("en", "doses.asNeeded")}>
           <Rows>
             {asNeeded.map((medication) => (
-              <AsNeeded key={medication.id} medication={medication} reload={reload} />
+              <AsNeeded key={medication.id} medication={medication} page={page} />
             ))}
           </Rows>
         </Part>
@@ -227,28 +227,15 @@ function Mine({ medication }: { medication: DayMedication }) {
   );
 }
 
-function AsNeeded({
-  medication,
-  reload,
-}: {
-  medication: DayMedication;
-  reload: () => Promise<void>;
-}) {
+function AsNeeded({ medication, page }: { medication: DayMedication; page: DosePage }) {
   const locale = useLocale();
   const { id } = medication;
-  const { busy, said, send } = useSend(`as-needed:${id}`, reload);
+  const { busy, said, send } = useSend(`as-needed:${id}`, page);
   const { name, about, label } = shownIn(medication, locale);
   return (
     <View style={styles.asNeeded}>
-      <View style={styles.line}>
-        <View accessible style={styles.what}>
-          <Text strong>{name}</Text>
-          {about ? (
-            <Text variant="bodySmall" emphasis="secondary">
-              {about}
-            </Text>
-          ) : null}
-        </View>
+      <ToWhatFailed said={said} />
+      <Medicine name={name} about={about} gap={space.s3}>
         <Button
           look="second"
           label={t("en", "doses.asNeeded.now")}
@@ -262,7 +249,7 @@ function AsNeeded({
             )
           }
         />
-      </View>
+      </Medicine>
       <Said said={said} />
     </View>
   );
@@ -274,7 +261,4 @@ const styles = StyleSheet.create({
   set: { gap: space.s3 },
   end: { gap: space.s2 },
   asNeeded: { gap: space.s2, paddingHorizontal: space.s4, paddingVertical: space.s3 },
-  // The button goes below the name if both don't fit.
-  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s3 },
-  what: { flexGrow: 1, flexShrink: 1 },
 });

@@ -10,7 +10,7 @@ import {
   writtenParts,
 } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useLocale } from "../../lib/signed-in";
@@ -26,6 +26,7 @@ import {
   Part,
   Text,
   useLoad,
+  usePage,
   WhenLoaded,
   wholeDay,
   whyWrongDate,
@@ -95,37 +96,58 @@ const rangeInWords = (locale: string, { first, last }: Period) =>
     last: dayInWords(locale, last),
   });
 
-type Wrong = { field: "first" | "last"; message: string };
+type Wrong = {
+  first: string | null;
+  last: string | null;
+  /** Each can be right, but not both together. Then another one of them can repair it. */
+  isPair?: boolean;
+};
 
-/** What can't be right with two dates of their own, or null. */
-export function whyWrongPeriod(first: DateParts, last: DateParts): Wrong | null {
-  for (const [field, date] of [
-    ["first", first],
-    ["last", last],
-  ] as const) {
-    if (!writtenParts(date)) return { field, message: t("en", "journal.summary.needed") };
-    const wrong = whyWrongDate(date, { needsDay: true });
-    if (wrong) return { field, message: wrong };
-    if (writtenParts(date) > todayHere()) return { field, message: t("en", "date.future") };
-  }
-  const days = countDays(writtenParts(first), writtenParts(last));
-  if (days < 1) return { field: "last", message: t("en", "journal.summary.swapped") };
-  if (days <= MOST_DAYS) return null;
-  return { field: "first", message: t("en", "journal.summary.tooLong", { most: MOST_DAYS }) };
+/** What can't be right with one date of a period that is over, or null. */
+function whyWrongDay(date: DateParts): string | null {
+  const written = writtenParts(date);
+  if (!written) return t("en", "phone.day.dateNeeded");
+  const wrong = whyWrongDate(date, { needsDay: true });
+  return wrong ?? (written > todayHere() ? t("en", "date.future") : null);
 }
+
+/** What can't be right with two dates of their own, at once for both, or null. */
+export function whyWrongPeriod(first: DateParts, last: DateParts): Wrong | null {
+  const wrong = { first: whyWrongDay(first), last: whyWrongDay(last) };
+  if (wrong.first || wrong.last) return wrong;
+  const days = countDays(writtenParts(first), writtenParts(last));
+  if (days < 1) return { first: null, last: t("en", "journal.summary.swapped"), isPair: true };
+  if (days <= MOST_DAYS) return null;
+  const tooLong = t("en", "journal.summary.tooLong", { most: MOST_DAYS });
+  return { first: tooLong, last: null, isPair: true };
+}
+
+const FIELDS = { first: "summary:first", last: "summary:last" } as const;
 
 /** Two dates of their own. */
 function OwnDates({ onChoose }: { onChoose: (period: Period) => void }) {
+  const { showField } = usePage();
   const [first, setFirst] = useState(NO_DATE);
   const [last, setLast] = useState(NO_DATE);
   const [wrong, setWrong] = useState<Wrong | null>(null);
+  /** They asked for it, and something is wrong: the page goes to the first of that, once. */
+  const isAsked = useRef(false);
+  useEffect(() => {
+    if (!isAsked.current || !wrong) return;
+    isAsked.current = false;
+    const field = wrong.first ? "first" : "last";
+    // eslint-disable-next-line security/detect-object-injection -- one of two names
+    showField(FIELDS[field], wrong[field] ?? "");
+  }, [wrong, showField]);
 
-  const change = (set: (value: DateParts) => void) => (value: DateParts) => {
-    set(value);
-    setWrong(null);
-  };
+  const change =
+    (field: "first" | "last", set: (value: DateParts) => void) => (value: DateParts) => {
+      set(value);
+      setWrong((now) => (now && !now.isPair ? { ...now, [field]: null } : null));
+    };
   function onShow() {
     const found = whyWrongPeriod(first, last);
+    isAsked.current = found !== null;
     setWrong(found);
     const [from, to] = [wholeDay(first), wholeDay(last)];
     if (!found && from && to) onChoose({ first: from, last: to });
@@ -136,15 +158,17 @@ function OwnDates({ onChoose }: { onChoose: (period: Period) => void }) {
       <DateField
         label={t("en", "journal.summary.first")}
         value={first}
-        onChange={change(setFirst)}
-        problem={wrong?.field === "first" ? wrong.message : null}
+        onChange={change("first", setFirst)}
+        problem={wrong?.first}
+        name={FIELDS.first}
         needsDay
       />
       <DateField
         label={t("en", "journal.summary.end")}
         value={last}
-        onChange={change(setLast)}
-        problem={wrong?.field === "last" ? wrong.message : null}
+        onChange={change("last", setLast)}
+        problem={wrong?.last}
+        name={FIELDS.last}
         needsDay
       />
       <Button look="second" label={t("en", "journal.summary.show")} onPress={onShow} />
@@ -155,7 +179,7 @@ function OwnDates({ onChoose }: { onChoose: (period: Period) => void }) {
 function Counted({ period }: { period: Period }) {
   const loaded = useLoad(
     async () => summarizeCheckIns(await loadPeriod(period), dayOf),
-    t("en", "journal.loadFailed"),
+    t("en", "phone.day.checkInsFailed"),
   );
   return (
     <WhenLoaded of={loaded} loading={<Loading as="number" />}>
@@ -212,11 +236,9 @@ function Numbers({ found, period }: { found: JournalSummary; period: Period }) {
             key={question}
             name={nameOf(question)}
             value={
-              question === "pain"
-                ? t("en", "phone.day.highest", { highest })
-                : lowest === highest
-                  ? t("en", "journal.score", { value: highest })
-                  : t("en", "phone.day.between", { lowest, highest })
+              lowest === highest
+                ? t("en", "journal.score", { value: highest })
+                : t("en", "phone.day.between", { lowest, highest })
             }
             about={onDays(days)}
           />

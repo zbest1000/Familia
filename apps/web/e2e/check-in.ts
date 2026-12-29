@@ -2,7 +2,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
-export type Question = "Pain" | "Mood" | "Energy" | "Physical";
+export type Question = "Pain" | "Mood" | "Energy" | "Body";
 
 /** All buttons of one question. */
 export const question = (page: Page, name: Question) => page.getByRole("radiogroup", { name });

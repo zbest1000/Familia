@@ -15,7 +15,7 @@ export const journal = {
   "journal.energy.low": "Very low",
   "journal.energy.high": "Very high",
   // Asked on the phone and in older check-ins only
-  "journal.physical": "Physical",
+  "journal.physical": "Body",
   "journal.physical.low": "Very bad",
   "journal.physical.high": "Very good",
   "journal.clear": "Clear",

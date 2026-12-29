@@ -1,5 +1,5 @@
 import { space } from "@familia/tokens";
-import { Children, type ReactNode } from "react";
+import { Children, isValidElement, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { colors } from "../../ui";
@@ -9,7 +9,11 @@ export function Lines({ children }: { children: ReactNode }) {
   return (
     <View>
       {Children.toArray(children).map((one, at) => (
-        <View key={at} style={[styles.one, at > 0 && styles.under]}>
+        <View
+          // What was just said about one stays with it if another one goes.
+          key={isValidElement(one) ? one.key : at}
+          style={[styles.one, at > 0 && styles.under]}
+        >
           {one}
         </View>
       ))}

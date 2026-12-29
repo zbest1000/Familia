@@ -8,7 +8,7 @@ import { useGo } from "../../navigation/go";
 import { Button, Heading, SkyStrip, Text, useTimeOfDay } from "../../ui";
 import { useSaved } from "../daily/use-saved";
 
-import { inShort } from "./answers";
+import { inOneLine } from "./answers";
 
 import type { CheckIn } from "@familia/domain";
 
@@ -25,7 +25,7 @@ export function SavedCheckIn({ saved, fromList }: { saved: CheckIn; fromList: bo
   }, "");
   const now = data ?? saved;
   const isGone = now === "gone";
-  const answers = isGone ? null : inShort(now).split("\n").join(" · ");
+  const answers = isGone ? null : inOneLine(now);
   return (
     <>
       <SkyStrip time={time} />
