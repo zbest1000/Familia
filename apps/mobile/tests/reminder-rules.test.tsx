@@ -69,12 +69,37 @@ describe("the notifications of a plan", () => {
     const later = new Date("2026-03-03T08:00:00.000Z");
     const twice = { ...plan, planned: plan.planned.flatMap((one) => [one, { ...one, id: "b" }]) };
     expect(notesOf(twice, later).map(({ local }) => local)).toEqual(["2026-03-04T08:00"]);
-    expect(notesOf({ ...plan, planned: [] }, NOW)).toEqual([]);
+    expect(notesOf({ ...plan, planned: [], until: null }, NOW)).toEqual([]);
   });
 
-  it("don't ask for the app because of a visit or a checkup, which come once", () => {
+  it("have a visit that is weeks ahead, also after what comes again and again", () => {
+    const [visit] = planOf({ times: ["09:00"], zone: "UTC", days: 1 }, NOW, { kind: "visit" })
+      .planned as [PlannedReminder];
+    const onDay20 = { ...visit, at: "2026-03-20T09:00:00.000Z", local: "2026-03-20T09:00" };
+    const water = planOf({ times: ["08:00"], zone: "UTC", days: 2 });
+    const notes = notesOf({ ...water, planned: [...water.planned, onDay20] }, NOW);
+    expect(notes.map(({ id, body }) => [id, body?.slice(0, 4) ?? null])).toEqual([
+      ["water@2026-03-02T08:00", null],
+      ["water@2026-03-03T08:00", "Open"],
+      ["visit@2026-03-20T09:00", null],
+    ]);
+  });
+
+  it("ask for the app where the plan ends if nothing in it comes again and again", () => {
     const visit = planOf({ times: ["09:00"], zone: "UTC", days: 1 }, NOW, { kind: "visit" });
-    expect(notesOf(visit, NOW).map(({ body }) => body)).toEqual([null]);
+    const until = "2026-03-15T08:59:00.000Z";
+    const open = {
+      ...{ id: "open", title: "Reminders", body: expect.stringContaining("Open"), zone: "UTC" },
+      // In the morning, and not after the plan.
+      ...{ at: "2026-03-14T09:00:00.000Z", local: "2026-03-14T09:00" },
+    };
+    const kinds = { ...visit, until };
+    expect(notesOf(kinds, NOW)).toEqual([expect.objectContaining({ body: null }), open]);
+    // Such as with doses that begin later.
+    expect(notesOf({ ...kinds, planned: [] }, NOW)).toEqual([open]);
+    expect(notesOf({ ...kinds, planned: [], until: "2026-03-15T09:00:00.000Z" }, NOW)).toEqual([
+      expect.objectContaining({ local: "2026-03-15T09:00" }),
+    ]);
   });
 });
 

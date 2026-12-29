@@ -11,6 +11,8 @@ export const phone = {
   /** Those that are on the lock screen. */
   shown: 0,
   channels: [] as string[],
+  /** They turned off only the reminders in the settings of Android. */
+  isChannelOff: false,
   may: { status: "undetermined", canAskAgain: true } as Answer,
   /** What they answer when they are asked. */
   says: { status: "granted", canAskAgain: true } as Answer,
@@ -21,7 +23,7 @@ export const phone = {
   hearing: new Set<(response: Response) => void>(),
   reset() {
     phone.scheduled.clear();
-    Object.assign(phone, { shown: 0, channels: [], asked: 0, tapped: null });
+    Object.assign(phone, { shown: 0, channels: [], asked: 0, tapped: null, isChannelOff: false });
     phone.may = { status: "undetermined", canAskAgain: true };
     phone.says = { status: "granted", canAskAgain: true };
     phone.slow = async () => {};
@@ -35,7 +37,7 @@ export const phone = {
 };
 const answer = () => ({ ...phone.may, granted: phone.may.status === "granted" });
 
-export const AndroidImportance = { DEFAULT: 5 };
+export const AndroidImportance = { NONE: 2, DEFAULT: 5 };
 export const AndroidNotificationVisibility = { PRIVATE: 2 };
 export const SchedulableTriggerInputTypes = { CALENDAR: "calendar", DATE: "date" };
 export const setNotificationHandler = () => {};
@@ -46,6 +48,8 @@ export const requestPermissionsAsync = async () => {
   return answer();
 };
 export const setNotificationChannelAsync = async (name: string) => void phone.channels.push(name);
+export const getNotificationChannelAsync = async (name: string) =>
+  phone.channels.includes(name) ? { importance: phone.isChannelOff ? 2 : 5 } : null;
 export const getAllScheduledNotificationsAsync = async () => [...phone.scheduled.values()];
 export const scheduleNotificationAsync = async (one: Scheduled) => {
   await phone.slow();

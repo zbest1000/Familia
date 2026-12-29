@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import { useGo } from "../../navigation/go";
 import { onSaved } from "../api";
 
-import { forget, refresh } from "./keep";
+import { followZone, forget, refresh } from "./keep";
 import { onOpened } from "./phone";
 import { isOwn } from "./planning";
 
@@ -27,12 +27,27 @@ export function KeepReminders() {
   }, []);
   useEffect(
     () =>
-      onOpened(({ id, local }) => {
-        if (isOwn(id)) go.to("Reminders", { local });
+      onOpened(({ id, local, zone }) => {
+        if (isOwn(id)) go.to("Reminders", { local, zone });
       }),
     [go],
   );
   return null;
+}
+
+/**
+ * While someone is signed in, also before it is known whether their account can be used: the
+ * reminders go by the clock of where the phone is. For that nothing has to be asked.
+ */
+export function useZoneOfPhone(isSignedIn: boolean): void {
+  useEffect(() => {
+    if (!isSignedIn) return;
+    void followZone();
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") void followZone();
+    });
+    return () => front.remove();
+  }, [isSignedIn]);
 }
 
 /** While nobody can use the app, this phone reminds nobody. */

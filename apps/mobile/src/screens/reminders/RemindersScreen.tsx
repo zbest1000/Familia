@@ -2,6 +2,7 @@ import { t } from "@familia/copy";
 import {
   AutomaticReminderKind,
   dayOfDose,
+  momentOf,
   momentsBetween,
   type Reminder,
   type ReminderMoment,
@@ -29,8 +30,11 @@ import { PhoneLimits, PhoneProblem } from "./ThisPhone";
 
 import type { ScreenProps } from "../../features/types";
 
+/** When the notification came that they tapped, by the clock there, and where that was. */
+type Tapped = { local: string | null; zone: string | null };
+
 /** What the person wants to be reminded of, and when. This phone shows it. */
-export function RemindersScreen({ route }: ScreenProps<{ local?: string | null }>) {
+export function RemindersScreen({ route }: ScreenProps<Partial<Tapped>>) {
   /** As the last change left it. It is newer than what was loaded before. */
   const [changed, setChanged] = useState<Reminders | null>(null);
   const loaded = useLoad(
@@ -48,7 +52,7 @@ export function RemindersScreen({ route }: ScreenProps<{ local?: string | null }
         {(data) => (
           <Lists
             all={changed ?? data}
-            tapped={route.params?.local ?? null}
+            tapped={{ local: null, zone: null, ...route.params }}
             onChanged={setChanged}
           />
         )}
@@ -67,34 +71,38 @@ function nextOf(schedule: ReminderSchedule): ReminderMoment | null {
   return momentsBetween(onDay, { timeZone: zoneHere(), after, upTo })[0] ?? null;
 }
 
+/** As it was planned: a time that the clocks skipped came later. */
+function cameAt(schedule: ReminderSchedule, { local, zone }: Tapped): boolean {
+  if (local === null) return false;
+  return remindersOnDay(schedule, dayOfDose(local)).some(
+    (time) => momentOf(time, zone ?? zoneHere()).local === local,
+  );
+}
+
 function Lists({
   all,
   tapped,
   onChanged,
 }: {
   all: Reminders;
-  /** When the notification came that they tapped, by the clock there. */
-  tapped: string | null;
+  tapped: Tapped;
   onChanged: (all: Reminders) => void;
 }) {
   const go = useGo();
   const mine = all.reminders.filter(({ schedule }) => schedule !== null);
   const now = mine.filter(
-    ({ kind, schedule }) =>
-      tapped !== null &&
-      kind === "own" &&
-      schedule !== null &&
-      remindersOnDay(schedule, dayOfDose(tapped)).includes(tapped),
+    ({ kind, schedule }) => kind === "own" && schedule !== null && cameAt(schedule, tapped),
   );
   const isHere = all.timeZone === zoneHere();
   return (
     <>
-      {now.length > 0 ? (
+      {tapped.local !== null ? (
         <Card style={{ gap: space.s2 }}>
           <Heading>{t("en", "reminders.phone.now")}</Heading>
           {now.map((reminder) => (
             <Text key={reminder.id}>{nameOf(reminder)}</Text>
           ))}
+          {now.length === 0 ? <Text>{t("en", "reminders.phone.now.gone")}</Text> : null}
         </Card>
       ) : null}
       {all.reminders.some(({ isOn }) => isOn) ? <PhoneProblem /> : null}

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forget, keptNow, refresh, turnedOn } from "../src/lib/reminders/keep";
 import { KeepReminders } from "../src/lib/reminders/KeepReminders";
+import { permission } from "../src/lib/reminders/phone";
 import { MainNavigator } from "../src/navigation/MainNavigator";
 
 import { close, comeBack, show } from "./helpers";
@@ -60,7 +61,9 @@ afterEach(async () => {
 describe("the phone", () => {
   it("has the next ones, by the clock on the wall of an iPhone", async () => {
     await refresh();
-    expect(api.getReminderPlan).toHaveBeenCalledWith({ timeZone: "America/New_York", days: 14 });
+    expect(api.getReminderPlan).toHaveBeenCalledWith({
+      ...{ timeZone: "America/New_York", days: 14, onceDays: 365 },
+    });
     expect(locals()).toEqual(["2999-01-01T08:00", "2999-01-02T08:00"]);
     expect(phone.scheduled.get("water@2999-01-01T08:00")?.trigger).toEqual({
       ...{ type: "calendar", year: 2999, month: 1, day: 1, hour: 8, minute: 0, second: 0 },
@@ -83,7 +86,7 @@ describe("the phone", () => {
     api.getReminderPlan.mockResolvedValue(plan(water(2), water(3)));
     await refresh();
     expect(locals()).toEqual(["2999-01-02T08:00", "2999-01-03T08:00"]);
-    api.getReminderPlan.mockResolvedValue(plan());
+    api.getReminderPlan.mockResolvedValue({ ...plan(), until: null });
     await refresh();
     expect(locals()).toEqual([]);
   });
@@ -106,6 +109,22 @@ describe("the phone", () => {
     expect(phone.scheduled.get("water@2999-01-01T08:00")?.trigger.date).toEqual(
       new Date("2998-12-31T23:00:00.000Z"),
     );
+  });
+
+  it("isn't asked for a plan while they have turned off only the reminders on Android", async () => {
+    await refresh();
+    phone.channels.push("reminders");
+    phone.isChannelOff = true;
+    // An iPhone has no such setting.
+    expect(await permission()).toBe("allowed");
+    Platform.OS = "android";
+    expect(await permission()).toBe("refused");
+    await refresh();
+    expect(api.getReminderPlan).toHaveBeenCalledTimes(1);
+    expect(keptNow()).toBe("off");
+    phone.isChannelOff = false;
+    await refresh();
+    expect(keptNow()).toBe("set");
   });
 
   it("isn't asked for a plan that it may not show", async () => {
@@ -204,7 +223,7 @@ describe("while the app is open", () => {
     const goes = vi.spyOn(alone, "navigate");
     phone.tap("own@2026-03-02T08:00", { at: "", zone: "UTC", local: "2026-03-02T08:00" });
     await show(<App />);
-    expect(goes.mock.calls).toEqual([["Reminders", { local: "2026-03-02T08:00" }]]);
+    expect(goes.mock.calls).toEqual([["Reminders", { local: "2026-03-02T08:00", zone: "UTC" }]]);
     // The next start doesn't do it again.
     expect(phone.tapped).toBeNull();
     await act(async () => phone.tap("dose@2026-03-02T09:00", {}));

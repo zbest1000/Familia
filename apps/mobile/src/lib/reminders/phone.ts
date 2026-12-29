@@ -38,8 +38,13 @@ const permissionOf = ({
   return canAskAgain ? "can_ask" : "refused";
 };
 
-export const permission = async (): Promise<Permission> =>
-  permissionOf(await Notifications.getPermissionsAsync());
+export async function permission(): Promise<Permission> {
+  const forApp = permissionOf(await Notifications.getPermissionsAsync());
+  if (forApp !== "allowed" || Platform.OS !== "android") return forApp;
+  // There, they can also turn off only these, and the app stays allowed.
+  const channel = await Notifications.getNotificationChannelAsync(CHANNEL);
+  return channel?.importance === Notifications.AndroidImportance.NONE ? "refused" : "allowed";
+}
 
 /** Android 13 and later asks only once there is a channel. Before that, nobody has to be asked. */
 const makeChannel = async (): Promise<void> => {
@@ -79,7 +84,8 @@ export async function planned(): Promise<Note[]> {
 
 /**
  * On an iPhone it goes by the clock on the wall, so it follows the phone to another time zone by
- * itself. Android has only the moment for that: see `follow` in keep.ts.
+ * itself. Android has only the moment for that: see `follow` in keep.ts for when the app is
+ * opened there, and native/ZoneChangedReceiver.kt for when it isn't.
  */
 function triggerFor({ at, local }: When): Notifications.SchedulableNotificationTriggerInput {
   if (Platform.OS === "ios") {
@@ -117,12 +123,15 @@ export async function clear(): Promise<void> {
 }
 
 /** When they tap one, also if that starts the app. */
-export function onOpened(fn: (note: { id: string; local: string | null }) => void): () => void {
+export function onOpened(
+  fn: (note: { id: string; local: string | null; zone: string | null }) => void,
+): () => void {
   const tell = ({ notification }: Notifications.NotificationResponse) => {
     const { identifier: id, content } = notification.request;
     // Or the next start would open it again.
     Notifications.clearLastNotificationResponse();
-    fn({ id, local: isWhen(content.data) ? content.data.local : null });
+    const { local, zone } = isWhen(content.data) ? content.data : { local: null, zone: null };
+    fn({ id, local, zone });
   };
   const first = Notifications.getLastNotificationResponse();
   if (first) tell(first);

@@ -1,6 +1,6 @@
 // Keeps the notifications of this phone the same as the reminders of the person who is signed in.
 
-import { MOST_PLAN_DAYS } from "@familia/domain";
+import { MOST_ONCE_PLAN_DAYS, MOST_PLAN_DAYS } from "@familia/domain";
 
 import { api } from "../api";
 
@@ -62,7 +62,8 @@ async function plan(isOver: () => boolean): Promise<void> {
     return;
   }
   try {
-    const next = await api.getReminderPlan({ timeZone: phone.zoneHere(), days: MOST_PLAN_DAYS });
+    const ahead = { days: MOST_PLAN_DAYS, onceDays: MOST_ONCE_PLAN_DAYS };
+    const next = await api.getReminderPlan({ timeZone: phone.zoneHere(), ...ahead });
     if (isOver()) return;
     await change(await phone.planned(), notesOf(next, new Date()), isOver);
     if (!isOver()) say("set");
@@ -90,6 +91,16 @@ export function refresh(): Promise<void> {
   });
   waiting = job;
   return job;
+}
+
+/**
+ * Only moves what there is to the time zone where the phone is now. It asks the API nothing, so
+ * it works for someone who lands without a connection, when not even their account is known.
+ */
+export function followZone(): Promise<void> {
+  const mine = turn;
+  // What can't be moved now is planned anew with the next `refresh`.
+  return inOrder(() => follow(() => mine !== turn)).catch(() => undefined);
 }
 
 /** Nothing of it stays on the phone. For when they sign out. */

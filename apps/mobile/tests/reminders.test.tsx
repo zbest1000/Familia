@@ -58,15 +58,15 @@ async function refusal(status: number, body: object = {}): Promise<unknown> {
   const client = new FamiliaClient({ baseUrl: "http://api.example.com/", fetch });
   return client.deleteReminder("a").catch((err: unknown) => err);
 }
-const Screen = ({ local = null }: { local?: string | null }) => (
-  <RemindersScreen route={{ params: { local } }} />
+const Screen = ({ local = null, at = zone }: { local?: string | null; at?: string }) => (
+  <RemindersScreen route={{ params: { local, zone: at } }} />
 );
 
 beforeEach(() => {
   phone.reset();
   phone.may = { status: "granted", canAskAgain: true };
   api.getReminders.mockResolvedValue(all());
-  api.getReminderPlan.mockResolvedValue({ timeZone: zone, until: "", planned: [] });
+  api.getReminderPlan.mockResolvedValue({ timeZone: zone, until: null, planned: [] });
   api.getHealthProfile.mockResolvedValue({ answers: {} });
 });
 afterEach(async () => {
@@ -111,6 +111,25 @@ describe("the list", () => {
     );
     await show(<Screen local="2026-03-02T08:00" />);
     expect(words()).toContain("You asked to be reminded\nCall Ben\nYour reminders\n");
+  });
+
+  it("shows it also for a time that the clocks skipped, which came later", async () => {
+    const at = (time: string) => ({ kind: "times" as const, times: [time], weekdays: EVERY_DAY });
+    api.getReminders.mockResolvedValue(
+      all(one({ kind: "own", text: "Call Ben", schedule: at("02:30") })),
+    );
+    await show(<Screen local="2026-03-08T03:30" at="America/New_York" />);
+    expect(words()).toContain("You asked to be reminded\nCall Ben\nYour reminders\n");
+  });
+
+  it("says so if the one they tapped was changed or deleted since", async () => {
+    const gone = "This reminder was changed or deleted";
+    api.getReminders.mockResolvedValue(all(one({ kind: "own", text: "Call Ben" })));
+    await show(<Screen local="2026-03-02T09:00" />);
+    expect(words()).toContain(gone);
+    await show(<Screen />);
+    expect(words()).not.toContain(gone);
+    expect(words()).not.toContain("You asked to be reminded");
   });
 
   it("tells people with Android to open the app after they travelled", async () => {
@@ -193,6 +212,16 @@ describe("a phone that may not show any", () => {
     phone.may = { status: "granted", canAskAgain: true };
     await comeBack();
     expect(words()).not.toContain("Notifications are turned off");
+  });
+
+  it("notices on Android that only the reminders are turned off", async () => {
+    Platform.OS = "android";
+    phone.channels.push("reminders");
+    phone.isChannelOff = true;
+    api.getReminders.mockResolvedValue(all(one()));
+    await show(<Screen />);
+    expect(words()).toContain("Notifications are turned off for this app, or only the reminders");
+    expect(button("Open the settings")).toBeTruthy();
   });
 
   it("says when the phone still has the old ones", async () => {

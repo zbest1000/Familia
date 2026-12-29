@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
+import { phone } from "./notifications";
+
 const { kept } = vi.hoisted(() => ({ kept: new Map<string, string>() }));
 vi.mock("expo-secure-store", () => ({
   getItemAsync: async (key: string) => kept.get(key) ?? null,
@@ -46,7 +48,6 @@ let shown: ReactTestRenderer;
 /** Who hears that the app goes away or comes back. */
 const hearing = new Set<(state: string) => void>();
 const hear = (now: string) => hearing.forEach((heard) => heard(now));
-const stopHearing = vi.fn();
 const said = vi.spyOn(Alert, "alert");
 const open = vi.spyOn(Linking, "openURL");
 const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
@@ -67,7 +68,7 @@ beforeEach(() => {
   hearing.clear();
   vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, heard: typeof hear) => {
     hearing.add(heard);
-    return { remove: () => (hearing.delete(heard), stopHearing()) };
+    return { remove: () => void hearing.delete(heard) };
   }) as never);
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
@@ -156,7 +157,7 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
     expect(got).toContain("DELETE /auth/signout");
     expect(words()).toContain("AuthStack");
     expect(kept.has("familia.accessToken")).toBe(false);
-    expect(stopHearing).toHaveBeenCalledOnce();
+    expect(hearing.size).toBe(0);
   });
 
   it("can check again, and says when nothing has changed", async () => {
@@ -294,6 +295,42 @@ it("says so when the account can't be asked for at the start, and each time afte
   offline = false;
   await press("Try again");
   expect(words()).toContain(COUNT);
+});
+
+describe("the reminders of a phone that is in another time zone now", () => {
+  const clock = () => vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+  const goTo = (timeZone: string) =>
+    clock().mockReturnValue({ timeZone, locale: "en-US" } as Intl.ResolvedDateTimeFormatOptions);
+  const local = "2999-01-01T08:00";
+  const whenPlanned = () => phone.scheduled.get("water")?.content.data.at;
+  beforeEach(() => {
+    phone.reset();
+    phone.may = { status: "granted", canAskAgain: true };
+    const data = { at: "2999-01-01T13:00:00.000Z", local, zone: "America/New_York" };
+    const content = { title: "Drink some water.", body: null, data };
+    phone.scheduled.set("water", { identifier: "water", content, trigger: {} });
+    goTo("Asia/Tokyo");
+  });
+  afterEach(() => {
+    clock().mockRestore();
+    phone.reset();
+  });
+
+  it("move with it when the app starts and comes back without a connection", async () => {
+    offline = true;
+    await start();
+    expect(words()).toContain("We couldn't check your account.");
+    expect(whenPlanned()).toBe("2998-12-31T23:00:00.000Z");
+    goTo("Europe/Berlin");
+    await comeBack();
+    expect(whenPlanned()).toBe("2999-01-01T07:00:00.000Z");
+  });
+
+  it("move before it is known who is signed in", async () => {
+    nextMe = () => new Promise<Response>(() => {});
+    await start();
+    expect(whenPlanned()).toBe("2998-12-31T23:00:00.000Z");
+  });
 });
 
 it("a screen reader hears what took the place of the tabs, and finds its title", async () => {

@@ -1,5 +1,5 @@
 import { t } from "@familia/copy";
-import { MOST_PLAN_DAYS, MOST_PLANNED } from "@familia/domain";
+import { MOST_ONCE_PLAN_DAYS, MOST_PLAN_DAYS, MOST_PLANNED } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { useSyncExternalStore } from "react";
 import { Alert, Linking, Platform, View } from "react-native";
@@ -61,7 +61,13 @@ export function PhoneLimits() {
   return (
     <View style={{ gap: space.s2 }}>
       <Heading>{t("en", "reminders.phone.keeps.title")}</Heading>
-      <Text>{t("en", "reminders.phone.keeps", { most: MOST_PLANNED, days: MOST_PLAN_DAYS })}</Text>
+      <Text>
+        {t("en", "reminders.phone.keeps", {
+          most: MOST_PLANNED,
+          days: MOST_PLAN_DAYS,
+          onceDays: MOST_ONCE_PLAN_DAYS,
+        })}
+      </Text>
       {/* An iPhone goes by its own clock without the app. */}
       {Platform.OS === "android" ? <Text>{t("en", "reminders.phone.keeps.zone")}</Text> : null}
       <Text>{t("en", "reminders.phone.keeps.signOut")}</Text>

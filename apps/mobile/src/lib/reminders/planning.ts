@@ -6,10 +6,14 @@
 
 import { t } from "@familia/copy";
 import {
+  addDays,
+  comesOnce,
+  dayOfDose,
+  doseTimeAt,
   MOST_PLANNED,
   momentOf,
   type PlannedReminder,
-  type ReminderKind,
+  REMINDER_DAY_CLOCK,
   type ReminderPlan,
 } from "@familia/domain";
 
@@ -31,8 +35,6 @@ export type Note = When & {
   body: string | null;
 };
 
-const DAY_KINDS: ReminderKind[] = ["checkup", "visit"];
-
 /** Two of one kind at the same time say the same, so they are one. */
 const idOf = ({ kind, local }: Pick<PlannedReminder, "kind" | "local">) => `${kind}@${local}`;
 
@@ -42,9 +44,10 @@ export const isOwn = (id: string): boolean => id.startsWith("own@");
 /**
  * The notifications for a plan. At most 64, as an iPhone keeps no more and drops the others
  * without a word. The last one that comes again and again asks them to open the app: nothing
- * would follow otherwise, and they would never know.
+ * would follow otherwise, and they would never know. Without such a one, such as with visits
+ * alone, or with doses that begin later, one of its own asks for that where the plan ends.
  */
-export function notesOf({ planned, timeZone: zone }: ReminderPlan, now: Date): Note[] {
+export function notesOf({ planned, timeZone: zone, until }: ReminderPlan, now: Date): Note[] {
   const from = now.toISOString();
   const notes = new Map<string, Note>();
   let last: string | null = null;
@@ -54,11 +57,26 @@ export function notesOf({ planned, timeZone: zone }: ReminderPlan, now: Date): N
     const { kind, at, local } = one;
     const body = kind === "own" ? t("en", "reminders.phone.own.body") : null;
     notes.set(id, { id, title: t("en", `email.reminder.${kind}`), body, at, local, zone });
-    if (!DAY_KINDS.includes(kind)) last = id;
+    if (!comesOnce(kind)) last = id;
   }
+  const body = t("en", "reminders.phone.last.body");
   const end = last === null ? undefined : notes.get(last);
-  if (end) end.body = t("en", "reminders.phone.last.body");
+  if (end) end.body = body;
+  // The API keeps places free for this one.
+  else if (until !== null && notes.size < MOST_PLANNED) {
+    const when = lastMorningBefore(until, zone);
+    const title = t("en", "reminders.phone.channel");
+    if (when.at > from) notes.set("open", { id: "open", title, body, zone, ...when });
+  }
   return [...notes.values()];
+}
+
+/** So that it comes at a good time, and stays the same each time the app is opened on a day. */
+function lastMorningBefore(until: string, zone: string) {
+  const day = dayOfDose(doseTimeAt(new Date(until), zone));
+  const morningOf = (one: string) => momentOf(`${one}T${REMINDER_DAY_CLOCK}`, zone);
+  const morning = morningOf(day);
+  return morning.at <= until ? morning : morningOf(addDays(day, -1));
 }
 
 /**

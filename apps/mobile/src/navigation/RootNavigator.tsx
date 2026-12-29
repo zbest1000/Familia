@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
-import { KeepReminders, useForgetReminders } from "../lib/reminders/KeepReminders";
+import { KeepReminders, useForgetReminders, useZoneOfPhone } from "../lib/reminders/KeepReminders";
 import { SignedInAs } from "../lib/signed-in";
 import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
 import { Loading } from "../ui/states";
@@ -37,6 +37,7 @@ export function RootNavigator() {
   const [signedIn, setSignedIn] = useState(false);
   // When they sign out or the session ends, and at a start without anyone, if that failed.
   useForgetReminders(hydrated && !signedIn);
+  useZoneOfPhone(signedIn);
 
   useEffect(() => {
     void (async () => {
