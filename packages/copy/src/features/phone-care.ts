@@ -3,6 +3,7 @@
 export const phoneCare = {
   // Checkups
   "phone.care.later": "Later",
+  "phone.care.feelsWrong": "If something feels wrong, don't wait. Call your doctor.",
 
   // Reminders
   "phone.care.reminders.intro":
