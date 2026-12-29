@@ -72,6 +72,7 @@ const ALLOWED = [
   "emergency", // with emergency/open, for whoever scans the code of a card
   "exports",
   "family-history",
+  "guardians", // teen accounts, also without family features
   "health-profile",
   "health/allergies",
   "health/care-team",

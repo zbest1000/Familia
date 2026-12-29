@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { isSensitive } from "@familia/domain";
+import { isTeen } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -35,6 +36,7 @@ import { nameOf } from "@/lib/records/show";
 import { useSession } from "@/lib/session";
 import { SignOutButton } from "@/lib/sign-out-button";
 import { Sky, timeAt } from "@/lib/sky";
+import { GuardianNews } from "@/lib/teen/news";
 
 import type { HealthProfile } from "@familia/domain";
 
@@ -121,6 +123,7 @@ export default function HomePage() {
         <DosesCard />
         <PregnancyHomeCard />
         <CycleCard />
+        <GuardianNews />
       </div>
 
       <section aria-labelledby="my-health" className="mt-8">
@@ -128,7 +131,7 @@ export default function HomePage() {
           {t("en", "home.myHealth")}
         </Heading>
         <Text emphasis="secondary" className="mb-4">
-          {t("en", "home.intro")}
+          {t("en", isTeen(me) ? "teen.home.intro" : "home.intro")}
         </Text>
         {failed ? (
           <LoadFailed

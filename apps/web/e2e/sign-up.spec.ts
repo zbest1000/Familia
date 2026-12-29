@@ -1,6 +1,6 @@
 // Signing up, screen by screen, and an account that is not finished, or closed.
 
-import { APP_NAME, en, LEGAL } from "@familia/copy";
+import { en, LEGAL } from "@familia/copy";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { WEB } from "../playwright.config";
@@ -287,7 +287,8 @@ test("says the date in words and the age, in the same way for every age", async 
 });
 
 for (const [why, details, title] of [
-  ["under 18", { dateOfBirth: "2015-06-07" }, `${APP_NAME} is for adults for now`],
+  // From 13, a guardian can confirm the account: see teen-accounts.spec.ts.
+  ["under 13", { dateOfBirth: "2015-06-07" }, en["signup.tooYoung.title"]],
   ["a closed country", { country: "Germany" }, "We're not open there yet"],
 ] as const) {
   test(`${why}: says so, and keeps nothing, not in the page either`, async ({ page }) => {

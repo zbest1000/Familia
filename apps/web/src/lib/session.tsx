@@ -22,7 +22,7 @@ import { api, isPageOf, onRefused, pagePerson, whoIsSignedIn } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
 import { RETURN_PAGE } from "@/lib/connect/pages";
 import { deviceCopyIsFor } from "@/lib/emergency/device";
-import { forgetJoinToken, isAboutJoining, joinTokenIsFor } from "@/lib/join-link";
+import { forgetLinkTokens, isAboutALink, linkTokensAreFor } from "@/lib/link-token";
 import { LoadFailed } from "@/lib/load-failed";
 import { NewPageLink } from "@/lib/new-page-link";
 import { onOtherTab, tellOtherTabs } from "@/lib/other-tabs";
@@ -159,10 +159,10 @@ function usePagePerson(
     if (answer.is === "nobody") {
       become(onSignedOut({ signedIn: answer.sessionEnded || pagePerson() !== null }));
     } else if (answer.is === "other" || !isPageOf(answer.user.id)) {
-      forgetJoinToken();
+      forgetLinkTokens();
       become({ is: "other" });
     } else {
-      joinTokenIsFor(answer.user.id);
+      linkTokensAreFor(answer.user.id);
       // Here, so that it also goes for someone whose account is not finished, or is closed.
       deviceCopyIsFor(answer.user.id);
       const next = viewFor(answer.user);
@@ -188,7 +188,7 @@ function usePagePerson(
         onSignedOut: askOnce,
         onNotReady: askOnce,
         onOtherPerson: () => {
-          forgetJoinToken();
+          forgetLinkTokens();
           becomeNow({ is: "other" });
         },
       }),
@@ -245,6 +245,8 @@ function toSignIn({ signedIn }: { signedIn: boolean }): View {
 }
 
 const SETUP = "/setup/account";
+/** Where someone from 13 to 17 waits until a guardian has confirmed them. */
+const GUARDIAN = "/setup/guardian";
 /** How someone signs in is theirs to look after, whatever state their account is in. */
 const ABOUT_SIGNING_IN = ["/me/security", "/me/sessions"];
 
@@ -255,24 +257,34 @@ const isHidden = (view: View) => view.is === "person" && view.hidden !== null;
 const closedOn = (pathname: string, user: Me): View =>
   ABOUT_SIGNING_IN.includes(pathname) ? person(user) : { is: "closed", user };
 
+/** The page that finishes the account, or null if it is finished or closed. */
+function pageToFinish({ accountState }: Me): string | null {
+  if (accountState === "needs_guardian") return GUARDIAN;
+  return accountState === "needs_details" || accountState === "needs_consent" ? SETUP : null;
+}
+
 function onlyReady(user: Me): View {
   const { pathname, search } = window.location;
   if (user.accountState === "ready") return person(user);
-  if (user.accountState === "needs_details" || user.accountState === "needs_consent") {
-    return { is: "leaving", to: withNext(SETUP, pathname + search) };
-  }
+  const finish = pageToFinish(user);
+  if (finish) return { is: "leaving", to: withNext(finish, pathname + search) };
   return closedOn(pathname, user);
 }
 
 /** The other way round: someone whose account is ready goes where they wanted to go. */
 function onlyUnfinished(user: Me): View {
+  const next = safeNext(new URLSearchParams(window.location.search).get("next"));
   if (user.accountState === "ready") {
-    const to = safeNext(new URLSearchParams(window.location.search).get("next"));
-    return { is: "leaving", to: to.startsWith(SETUP) ? "/home" : to };
+    return {
+      is: "leaving",
+      to: [SETUP, GUARDIAN].some((page) => next.startsWith(page)) ? "/home" : next,
+    };
   }
-  return user.accountState === "needs_details" || user.accountState === "needs_consent"
+  const finish = pageToFinish(user);
+  if (!finish) return { is: "closed", user };
+  return finish === window.location.pathname
     ? person(user)
-    : { is: "closed", user };
+    : { is: "leaving", to: withNext(finish, next) };
 }
 
 /**
@@ -281,7 +293,8 @@ function onlyUnfinished(user: Me): View {
  * it out:
  *
  * - Nobody is signed in: to the sign-in page once, and back here afterwards.
- * - Something is missing for the account: to /setup/account, and back here afterwards.
+ * - Something is missing for the account: to /setup/account, and back here afterwards. For
+ *   a teen without a guardian, to /setup/guardian.
  * - The account is closed, or the agreement withdrawn: a page that says so, in place of
  *   this one.
  *
@@ -341,7 +354,7 @@ export async function signOutHere(): Promise<boolean> {
   } catch {
     return false;
   }
-  forgetJoinToken();
+  forgetLinkTokens();
   tellOtherTabs("signedOut");
   return true;
 }
@@ -573,7 +586,7 @@ export function RemoveOldTokens() {
         // eslint-disable-next-line security/detect-object-injection -- a fixed set of keys
         const storage = window[area];
         for (const key of Object.keys(storage)) {
-          if (key.startsWith("familia.") && !isAboutJoining(key)) storage.removeItem(key);
+          if (key.startsWith("familia.") && !isAboutALink(key)) storage.removeItem(key);
         }
       } catch {
         // Storage is blocked, so nothing was kept there.
@@ -588,7 +601,7 @@ export function ForgetsInvitation() {
   useEffect(
     () =>
       onOtherTab((news) => {
-        if (news === "signedOut") forgetJoinToken();
+        if (news === "signedOut") forgetLinkTokens();
       }),
     [],
   );
