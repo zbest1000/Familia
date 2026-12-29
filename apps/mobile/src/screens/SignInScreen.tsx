@@ -110,17 +110,13 @@ export function SignInScreen() {
   return (
     <Screen
       is="alone"
-      title="Welcome back"
-      intro={
-        secondStep
-          ? t("en", "auth.secondStep.hint")
-          : "Enter the email you used to sign up. We'll send a one-time code."
-      }
+      title={t("en", "phone.signin.title")}
+      intro={secondStep ? t("en", "auth.secondStep.hint") : t("en", "phone.signin.intro")}
     >
       {mode === "email" ? (
         <Card style={styles.card}>
           <TextField
-            label="Email"
+            label={t("en", "phone.signin.email")}
             value={email}
             onChange={setEmail}
             autoCapitalize="none"
@@ -130,7 +126,7 @@ export function SignInScreen() {
             disabled={busy}
           />
           <Button
-            label="Send code"
+            label={t("en", "phone.signin.sendCode")}
             busy={busy}
             disabled={!email}
             onPress={() => void onStart()}
@@ -150,7 +146,7 @@ export function SignInScreen() {
             maxLength={60}
           />
           <Button
-            label="Verify and sign in"
+            label={t("en", "phone.signin.verify")}
             busy={busy}
             disabled={!codeComplete}
             onPress={() => void (secondStep ? onSecondStep() : onVerify())}
@@ -172,7 +168,7 @@ export function SignInScreen() {
         <Button
           look="quiet"
           role="link"
-          label="New here? Create an account"
+          label={t("en", "phone.signin.signUp")}
           onPress={() => void openWebsite("/signup")}
           style={styles.centered}
         />

@@ -1,3 +1,4 @@
+import { FamiliaClient } from "@familia/sdk";
 import { Alert, BackHandler, Linking } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +29,7 @@ const { api, signOut } = vi.hoisted(() => ({
     listLabResults: vi.fn(),
     getHealthProfile: vi.fn(),
     submitCheckIn: vi.fn(),
+    updateCheckIn: vi.fn(),
   },
   signOut: vi.fn(),
 }));
@@ -82,6 +84,12 @@ describe("the home screen", () => {
       /Conditions\n1 now\nOn the website\nMedications\n2 now\n.*\nAllergies\nNothing yet\n.*\nVaccines\n1 on your list\n.*\nVisits\n1 coming up\n.*\nLab results\n1 on your list/,
     );
     expect(words()).not.toMatch(/Secretol|sensitive/i);
+  });
+
+  it("keeps a name that is written from the right apart, without hidden marks", async () => {
+    await show(<HomeScreen />, { firstName: "\u202Eעדה" });
+    expect(words()).toContain("Hello, \u2068עדה\u2069");
+    expect(words()).not.toContain("\u202E");
   });
 
   it("says that they have none only if they told us so", async () => {
@@ -286,10 +294,10 @@ describe("the check-in", () => {
       false,
     ]);
     expect(heightOf(button("Pain: 3 of 10").props.style)).toBeGreaterThanOrEqual(44);
-    expect(heightOf(button("headache").props.style)).toBeGreaterThanOrEqual(44);
-    await act(async () => button("headache").props.onPress());
-    expect(selected("headache")).toBe(true);
-    expect(selected("nausea")).toBe(false);
+    expect(heightOf(button("Headache").props.style)).toBeGreaterThanOrEqual(44);
+    await act(async () => button("Headache").props.onPress());
+    expect(selected("Headache")).toBe(true);
+    expect(selected("Nausea")).toBe(false);
   });
 
   it("keeps the answers if it can't be saved, and sends them under the same ID again", async () => {
@@ -299,12 +307,81 @@ describe("the check-in", () => {
     );
     api.submitCheckIn.mockRejectedValueOnce(new Error("offline"));
     await press("Save check-in");
-    expect(words()).toContain("We couldn't save it. Try again in a moment.");
+    expect(words()).toContain("We don't know if your check-in was saved. You can save it again.");
     expect(words()).toContain("3/10");
     await press("Save check-in");
     expect(words()).toContain("Your check-in is saved.");
     const [first, second] = api.submitCheckIn.mock.calls.map(([sent]) => sent);
     expect(second).toEqual({ ...first, draftTry: 2 });
+  });
+
+  describe("whose answer was lost", () => {
+    const at = (day: number, hour: number, minute: number) =>
+      vi.setSystemTime(new Date(2026, 11, day, hour, minute));
+    beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => vi.useRealTimers());
+    const sentIds = () => api.submitCheckIn.mock.calls.map(([sent]) => sent.draftId);
+    async function loseFirst() {
+      at(28, 23, 50);
+      await show(<CheckInScreen />);
+      await press("Pain: 3 of 10");
+      api.submitCheckIn.mockRejectedValueOnce(new Error("offline"));
+      await press("Save check-in");
+    }
+
+    it("is corrected by other answers a few minutes later", async () => {
+      await loseFirst();
+      at(28, 23, 55);
+      await press("Pain: 4 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(1);
+    });
+
+    it("stays as it is when they answer again after midnight", async () => {
+      await loseFirst();
+      at(29, 0, 20);
+      await press("Pain: 4 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(2);
+      expect(api.submitCheckIn.mock.lastCall?.[0].draftTry).toBe(1);
+    });
+
+    it("is the same one after midnight with the same answers, in whatever order", async () => {
+      await loseFirst();
+      at(29, 0, 20);
+      await press("Energy: 5 of 10");
+      await press("Pain: 3 of 10");
+      await press("Pain: 3 of 10");
+      await press("Energy: 5 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(1);
+    });
+
+    it("is over once they take back every answer", async () => {
+      await loseFirst();
+      await press("Pain: 3 of 10");
+      await press("Pain: 4 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(2);
+    });
+  });
+
+  it("can change the saved one if that was corrected on the website", async () => {
+    const refused = new FamiliaClient({
+      baseUrl: "http://api.example.com",
+      retry: 0,
+      fetch: async () => Response.json({ error: "already_saved", id: "one" }, { status: 409 }),
+    });
+    api.submitCheckIn.mockImplementationOnce(() => refused.submitCheckIn({}));
+    await show(<CheckInScreen />);
+    await press("Pain: 3 of 10");
+    await press("Save check-in");
+    expect(words()).toContain("The first one is saved already");
+    api.updateCheckIn.mockResolvedValue({});
+    await press("Change that one");
+    const nothing = { physical: null, mental: null, energy: null, freeText: null };
+    expect(api.updateCheckIn.mock.calls).toEqual([["one", { ...nothing, pain: 3, symptoms: [] }]]);
+    expect(words()).toContain("Your check-in is saved.");
   });
 
   it("saves the ones that they gave, and an answer can be taken back", async () => {

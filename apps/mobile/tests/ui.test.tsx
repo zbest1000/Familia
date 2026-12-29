@@ -1,6 +1,7 @@
 // The parts that every screen is built from, and what loads and keeps its data.
 
 import { NO_DATE, type DateParts } from "@familia/domain";
+import { FamiliaClient } from "@familia/sdk";
 import { useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { act } from "react-test-renderer";
@@ -14,7 +15,7 @@ import {
   isDarkSky,
   ManyChoices,
   OneChoice,
-  Problem,
+  SaveButton,
   Screen,
   TextField,
   timeAt,
@@ -42,6 +43,16 @@ afterEach(async () => {
   await close();
   vi.clearAllMocks();
 });
+
+/** What a call to the API fails with when it answers like this. */
+const answer =
+  (status: number, body: object = {}) =>
+  () =>
+    new FamiliaClient({
+      baseUrl: "http://api.example.com",
+      retry: 0,
+      fetch: async () => Response.json(body, { status }),
+    }).listConditions();
 
 describe("what is loaded", () => {
   function List({ load }: { load: () => Promise<string[]> }) {
@@ -89,6 +100,31 @@ describe("what is loaded", () => {
     expect(words()).toContain("two");
   });
 
+  it.each([500, 503, 429, 408])("stays if nobody knows, as with a %i", async (status) => {
+    const load = vi.fn().mockResolvedValue(["one"]);
+    await show(<List load={load} />);
+    load.mockImplementation(answer(status));
+    await comeBack();
+    expect(words()).toContain("one");
+  });
+
+  it.each([401, 403, 404, 409, 410])("goes if the API refuses it with a %i", async (status) => {
+    const load = vi.fn().mockResolvedValue(["one"]);
+    await show(<List load={load} />);
+    load.mockImplementation(answer(status));
+    await comeBack();
+    expect(words()).not.toContain("one");
+    expect(words()).toContain("We couldn't load the list.");
+    // It doesn't come back when the connection is lost after that.
+    load.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).not.toContain("one");
+    expect(words()).toContain("We couldn't load the list.");
+    load.mockResolvedValue(["one"]);
+    await press("Try again");
+    expect(words()).toContain("one");
+  });
+
   it("doesn't spin for ever if they came back before a first answer that never came", async () => {
     let fail = (_: Error) => {};
     const load = vi.fn().mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
@@ -102,6 +138,7 @@ describe("what is loaded", () => {
 
 describe("a form", () => {
   const save = vi.fn();
+  const update = vi.fn();
   const onSaved = vi.fn();
   const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
   const start = { name: "", note: "" };
@@ -112,6 +149,7 @@ describe("a form", () => {
       start,
       check: ({ name }) => (name ? null : { field: "name", message: "Write a name." }),
       save,
+      update,
       onSaved,
     });
     return (
@@ -123,8 +161,7 @@ describe("a form", () => {
           problem={form.problemOf("name")}
           disabled={form.busy}
         />
-        <Problem text={form.problem} />
-        <Button label="Save" busy={form.busy} onPress={() => void form.submit()} />
+        <SaveButton form={form} label="Save" />
         <Button look="second" label="Throw away" onPress={form.discard} />
       </Screen>
     );
@@ -172,7 +209,7 @@ describe("a form", () => {
   });
 
   it("keeps everything if it can't be saved, and tries again under the same ID", async () => {
-    save.mockRejectedValueOnce(new Error("offline"));
+    save.mockImplementationOnce(answer(400));
     await show(<Form />);
     await type("Name", "A");
     await press("Save");
@@ -207,6 +244,110 @@ describe("a form", () => {
     await press("Leave or come back");
     expect(field("Name").props.value).toBe("");
     expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't say that it isn't saved when the answer was lost", async () => {
+    await show(<Form />);
+    await type("Name", "A");
+    for (const lost of [() => Promise.reject(new Error("offline")), answer(502)]) {
+      save.mockImplementationOnce(lost);
+      await press("Save");
+      expect(words()).toContain("We don't know if this was saved.");
+      expect(words()).not.toContain("We couldn't save this.");
+    }
+    save.mockImplementationOnce(answer(429));
+    await press("Save");
+    expect(words()).toContain("Try again in 60 seconds.");
+  });
+
+  it("is something else after they emptied it", async () => {
+    save.mockRejectedValueOnce(new Error("offline"));
+    await show(<Form />);
+    await type("Name", "A");
+    await press("Save");
+    await type("Name", "");
+    await type("Name", "B");
+    save.mockResolvedValue(undefined);
+    await press("Save");
+    const [first, second] = save.mock.calls.map(([, tried]) => tried);
+    expect(second.draftId).not.toBe(first.draftId);
+    expect(second.draftTry).toBe(1);
+  });
+
+  describe("that was saved before, although the answer was lost", () => {
+    const QUESTION = "The first one is saved already";
+    /** The first try is saved without an answer, and then they type something else. */
+    async function toQuestion() {
+      save.mockRejectedValueOnce(new Error("offline"));
+      await show(<Form />);
+      await type("Name", "A");
+      await press("Save");
+      await type("Name", "B");
+      save.mockImplementationOnce(answer(409, { error: "already_saved", id: "first" }));
+      await press("Save");
+      expect(words()).toContain(QUESTION);
+      expect(words()).not.toContain("We couldn't save this.");
+      expect(() => button("Save")).toThrow();
+      expect(field("Name").props.value).toBe("B");
+      expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    }
+
+    it("can change the saved one", async () => {
+      await toQuestion();
+      update.mockImplementationOnce(answer(500));
+      await press("Change that one");
+      // The question stays, and so does what they typed.
+      expect(words()).toContain("We don't know if this was saved.");
+      expect(words()).toContain(QUESTION);
+      update.mockResolvedValueOnce(undefined);
+      await press("Change that one");
+      expect(update.mock.calls).toEqual([
+        ["first", { name: "B", note: "" }],
+        ["first", { name: "B", note: "" }],
+      ]);
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(onSaved).toHaveBeenCalledOnce();
+      expect(field("Name").props.value).toBe("");
+    });
+
+    it("can be saved as another one, under a new ID", async () => {
+      await toQuestion();
+      save.mockResolvedValueOnce(undefined);
+      await press("Add as another");
+      const [values, tried] = save.mock.lastCall ?? [];
+      expect(values).toEqual({ name: "B", note: "" });
+      expect(tried.draftTry).toBe(1);
+      expect(tried.draftId).not.toBe(save.mock.calls[0]?.[1].draftId);
+      expect(update).not.toHaveBeenCalled();
+      expect(onSaved).toHaveBeenCalledOnce();
+    });
+
+    it("can be added if the saved one was removed meanwhile", async () => {
+      await toQuestion();
+      update.mockImplementationOnce(answer(404));
+      await press("Change that one");
+      expect(words()).toContain("The first one was removed.");
+      save.mockResolvedValueOnce(undefined);
+      await press("Save");
+      expect(save.mock.lastCall?.[1].draftId).not.toBe(save.mock.calls[0]?.[1].draftId);
+    });
+
+    it("asks no more once they type again, until it is saved", async () => {
+      await toQuestion();
+      await type("Name", "C");
+      expect(words()).not.toContain(QUESTION);
+      expect(button("Save")).toBeTruthy();
+    });
+
+    it("isn't refused for ever if the API doesn't say which one it is", async () => {
+      await show(<Form />);
+      await type("Name", "A");
+      save.mockImplementationOnce(answer(409, { error: "already_saved" }));
+      await press("Save");
+      save.mockResolvedValueOnce(undefined);
+      await press("Save");
+      expect(save.mock.calls[1]?.[1].draftId).not.toBe(save.mock.calls[0]?.[1].draftId);
+    });
   });
 
   it("can be thrown away", async () => {

@@ -166,7 +166,8 @@ function rotatingApi() {
     // "old" belongs to a session too, but its time is over.
     const [found] = [...live].filter(([, access]) => access === token);
     if (!found) return json(401);
-    if (path !== "/auth/signout") return json(200, { accountState: "ready", path });
+    if (path !== "/auth/signout")
+      return json(200, { accountState: "ready", firstName: "Ada", path });
     live.delete(found[0]);
     return new Response(null, { status: 204 });
   });
@@ -336,7 +337,7 @@ describe("starting", () => {
 
   it("shows the five places to someone who is signed in", async () => {
     const answers: Record<string, object> = {
-      "/users/me": { accountState: "ready" },
+      "/users/me": { accountState: "ready", firstName: "Ada" },
       "/health-profile": { answers: {} },
     };
     // eslint-disable-next-line security/detect-object-injection -- a path of our own API
@@ -367,7 +368,7 @@ describe("starting", () => {
       expect(TOKENS.filter((name) => store.kept.has(name))).toEqual(store.stuck);
 
       // Still not possible: nobody is signed in, all the same.
-      answer(() => json(200, { accountState: "ready" }));
+      answer(() => json(200, { accountState: "ready", firstName: "Ada" }));
       await reopen();
       expect(await start()).toContain('"AuthStack"');
       await act(async () => shown?.unmount());

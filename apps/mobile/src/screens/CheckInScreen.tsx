@@ -1,4 +1,4 @@
-import { t } from "@familia/copy";
+import { t, type CopyKey } from "@familia/copy";
 import { color, radius, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
@@ -6,22 +6,25 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
 import { useForm } from "../lib/use-form";
-import { whyFailed, whyTooLong } from "../lib/why-failed";
+import { whyNotSurelySaved, whyTooLong } from "../lib/why-failed";
 import { Button } from "../ui/Button";
 import { Heading } from "../ui/Heading";
+import { SaveButton } from "../ui/SaveButton";
 import { Screen } from "../ui/Screen";
-import { Problem } from "../ui/states";
 import { TextField } from "../ui/TextField";
 
-const SYMPTOMS = [
-  "headache",
-  "nausea",
-  "fatigue",
-  "anxious",
-  "low mood",
-  "joint pain",
-  "back pain",
-  "insomnia",
+/** The ones to tap, as they are saved. The website offers the same ones. */
+const SYMPTOMS: [string, CopyKey][] = [
+  ["headache", "journal.symptom.headache"],
+  ["nausea", "journal.symptom.nausea"],
+  ["fatigue", "journal.symptom.fatigue"],
+  ["anxious", "journal.symptom.anxious"],
+  ["low mood", "journal.symptom.lowMood"],
+  ["joint pain", "journal.symptom.jointPain"],
+  ["back pain", "journal.symptom.backPain"],
+  ["insomnia", "journal.symptom.insomnia"],
+  ["dizziness", "journal.symptom.dizziness"],
+  ["shortness of breath", "journal.symptom.shortBreath"],
 ];
 
 /** Undefined until the person answers. */
@@ -68,7 +71,7 @@ function Question({
           <Pressable
             key={n}
             accessibilityRole="button"
-            accessibilityLabel={`${label}: ${ends[n] ?? `${n} of 10`}`}
+            accessibilityLabel={`${label}: ${ends[n] ?? t("en", "journal.score", { value: n })}`}
             accessibilityState={{ selected: n === value }}
             // The same answer again takes it back.
             onPress={() => onChange(n === value ? undefined : n)}
@@ -93,21 +96,29 @@ export function CheckInScreen() {
       <Heading>{t("en", "checkin.savedTitle")}</Heading>
       <Card style={{ gap: space.s4 }}>
         <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
-        <Button label="New check-in" onPress={() => setDone(false)} />
+        <Button label={t("en", "phone.checkIn.new")} onPress={() => setDone(false)} />
       </Card>
     </Screen>
   );
 }
 
 type Answers = {
-  physical?: Answer;
-  mental?: Answer;
-  energy?: Answer;
-  pain?: Answer;
+  physical: Answer;
+  mental: Answer;
+  energy: Answer;
+  pain: Answer;
   symptoms: string[];
   freeText: string;
 };
-const NO_ANSWERS: Answers = { symptoms: [], freeText: "" };
+/** With all of them in one order, so that the same ones are the same answers. */
+const NO_ANSWERS: Answers = {
+  physical: undefined,
+  mental: undefined,
+  energy: undefined,
+  pain: undefined,
+  symptoms: [],
+  freeText: "",
+};
 
 const isNothing = ({ physical, mental, energy, pain, symptoms, freeText }: Answers) =>
   [physical, mental, energy, pain].every((answer) => answer === undefined) &&
@@ -125,9 +136,25 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
     },
     save: ({ freeText, ...answers }, tried) =>
       api.submitCheckIn({ ...answers, freeText: freeText.trim() || undefined, ...tried }),
-    // Other answers with the same ID take the place of the saved ones. Later they are new ones.
+    // If they corrected it on the website meanwhile. Null takes an answer back.
+    update: (id, { physical, mental, energy, pain, symptoms, freeText }) =>
+      api.updateCheckIn(id, {
+        physical: physical ?? null,
+        mental: mental ?? null,
+        energy: energy ?? null,
+        pain: pain ?? null,
+        symptoms,
+        freeText: freeText.trim() || null,
+      }),
+    // Other answers with the same ID take the place of the saved ones. Later, or on the next day,
+    // they are another check-in.
     correctsFor: 60 * 60 * 1000,
-    explain: (err) => whyFailed(err, t("en", "checkin.failed")),
+    isEmpty: isNothing,
+    explain: (err) =>
+      whyNotSurelySaved(err, {
+        failed: t("en", "checkin.failed"),
+        unsure: t("en", "checkin.unsure"),
+      }),
     onSaved,
   });
   const { physical, mental, energy, pain, symptoms, freeText } = form.values;
@@ -136,22 +163,22 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
     <Screen intro={t("en", "checkin.intro")}>
       <Card>
         <Question
-          label="Physical"
+          label={t("en", "journal.physical")}
           value={physical}
           onChange={(answer) => form.set({ physical: answer })}
         />
         <Question
-          label="Mental"
+          label={t("en", "journal.mental")}
           value={mental}
           onChange={(answer) => form.set({ mental: answer })}
         />
         <Question
-          label="Energy"
+          label={t("en", "journal.energy")}
           value={energy}
           onChange={(answer) => form.set({ energy: answer })}
         />
         <Question
-          label="Pain"
+          label={t("en", "journal.pain")}
           hint={t("en", "checkin.pain.scale")}
           scores={[0, ...SCORES]}
           ends={PAIN_ENDS}
@@ -160,24 +187,27 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
         />
 
         <View style={{ marginTop: space.s5 }}>
-          <Text variant="bodySmall">Anything in particular?</Text>
+          <Text variant="bodySmall">{t("en", "journal.symptoms")}</Text>
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", "journal.symptoms.hint")}
+          </Text>
           <View
             style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s2, marginTop: space.s2 }}
           >
-            {SYMPTOMS.map((s) => {
+            {SYMPTOMS.map(([s, name]) => {
               const isOn = symptoms.includes(s);
               const others = symptoms.filter((other) => other !== s);
               return (
                 <Pressable
                   key={s}
                   accessibilityRole="button"
-                  accessibilityLabel={s}
+                  accessibilityLabel={t("en", name)}
                   accessibilityState={{ selected: isOn }}
-                  onPress={() => form.set({ symptoms: isOn ? others : [...symptoms, s] })}
+                  onPress={() => form.set({ symptoms: isOn ? others : [...symptoms, s].sort() })}
                   style={[styles.chip, isOn ? styles.chipOn : styles.chipOff]}
                 >
                   <Text variant="bodySmall" style={isOn ? { color: "white" } : undefined}>
-                    {s}
+                    {t("en", name)}
                   </Text>
                 </Pressable>
               );
@@ -194,8 +224,7 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
         lines={3}
         disabled={form.busy}
       />
-      <Problem text={form.problem} />
-      <Button label="Save check-in" busy={form.busy} onPress={() => void form.submit()} />
+      <SaveButton form={form} label={t("en", "journal.save")} />
     </Screen>
   );
 }

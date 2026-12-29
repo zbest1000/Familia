@@ -10,6 +10,7 @@ export { DateField, wholeDay, whyWrongDate } from "./DateField";
 export { Heading } from "./Heading";
 export { Icon, ICONS, KindIcon, type Kind } from "./Icon";
 export { Row, Rows } from "./Row";
+export { SaveButton } from "./SaveButton";
 export { Screen } from "./Screen";
 export { isDarkSky, Sky, timeAt } from "./Sky";
 export { Empty, Loading, LoadFailed, Problem, WhenLoaded } from "./states";

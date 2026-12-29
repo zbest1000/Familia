@@ -15,8 +15,10 @@ export type FormProblem = { field: string | null; message: string };
 export type Draft = {
   /** What was typed. Undefined while it is as it was at first. */
   values?: unknown;
-  /** The same for each try, until it is saved: by it the API knows a repeat. */
-  tried?: { id: string; count: number; since: number; values: string };
+  /** The ID is the same for each try, until it is saved: by it the API knows a repeat. */
+  tried?: { id: string; since: number; answers: string[] } | undefined;
+  /** The ID of the record that this form was saved as before, if it says something else now. */
+  savedAs?: string | null;
   busy?: boolean;
   problem?: FormProblem | null;
 };

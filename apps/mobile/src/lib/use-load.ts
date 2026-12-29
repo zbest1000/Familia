@@ -1,4 +1,5 @@
 import { t } from "@familia/copy";
+import { mayHaveWorked, waitAfter } from "@familia/sdk";
 import { useNavigation } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -6,7 +7,10 @@ import { AppState } from "react-native";
 import { whyFailed } from "./why-failed";
 
 export type Loaded<T> = {
-  /** Null until there is an answer. After that the last one stays until there is a newer one. */
+  /**
+   * Null until there is an answer. After that the last one stays until there is a newer one, or
+   * until the API refuses to give it.
+   */
   data: T | null;
   /** What to say if there is none. Never show an empty list then. */
   failed: string | null;
@@ -14,10 +18,14 @@ export type Loaded<T> = {
   reload: () => Promise<void>;
 };
 
+/** The API said no. Without an answer, with a broken server or too many requests, nobody knows. */
+const isRefused = (err: unknown) => !mayHaveWorked(err) && waitAfter(err) === null;
+
 /**
  * Loads something when the screen opens, and again when the person comes back to it: from
  * another screen, where they may have added something, or from the website or another app. If
- * that fails, what is shown stays.
+ * nobody knows the answer then, such as without a connection, what is shown stays. If the API
+ * refuses, it goes: the record may be deleted, or someone may have stopped sharing it.
  *
  * `load` may be a new function each time. For another record, use another screen, or a `key`.
  */
@@ -45,7 +53,11 @@ export function useLoad<T>(
       setData(answer);
       setFailed(null);
     } catch (err) {
-      if (mine !== asked.current || (quietly && hasData.current)) return;
+      if (mine !== asked.current) return;
+      if (isRefused(err)) {
+        hasData.current = false;
+        setData(null);
+      } else if (quietly && hasData.current) return;
       setFailed(whyFailed(err, now.current.otherwise));
     }
   }, []);

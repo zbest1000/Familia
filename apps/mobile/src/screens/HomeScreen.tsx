@@ -1,5 +1,5 @@
 import { t } from "@familia/copy";
-import { RECORD_KINDS } from "@familia/domain";
+import { RECORD_KINDS, shownName } from "@familia/domain";
 import { useIsFocused } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 
@@ -47,7 +47,7 @@ export function HomeScreen() {
       top={
         <Sky time={time}>
           <Heading level={1} style={looks.light}>
-            {t("en", "home.hello", { name: me.firstName })}
+            {t("en", "home.hello", { name: shownName(me.firstName) })}
           </Heading>
           <Text style={looks.light}>{t("en", "home.checkIn")}</Text>
           <Text style={looks.light}>{t("en", "home.checkInIntro")}</Text>
