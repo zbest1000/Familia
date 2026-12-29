@@ -12,8 +12,16 @@ import {
 import { changedSince, insurancePlanProblem, isNotFound } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { StatusBar } from "expo-status-bar";
-import { useState, type ReactNode } from "react";
-import { Image, Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  AccessibilityInfo,
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { api } from "../../lib/api";
@@ -60,7 +68,6 @@ import {
   Part,
   RoundButton,
   Said,
-  SavedAlready,
   SaveFoot,
   Screen,
   Text,
@@ -68,7 +75,7 @@ import {
   WhenLoaded,
 } from "../../ui";
 
-import { Note } from "./EmergencyScreen";
+import { AskIfSaved, Note } from "./EmergencyScreen";
 import { RemoveForGood } from "./RemoveForGood";
 
 import type { ScreenProps } from "../../features/types";
@@ -153,12 +160,24 @@ function PlanCard({ isQuiet, children }: { isQuiet: boolean; children: ReactNode
 function Plan({ plan }: { plan: ListedPlan }) {
   const go = useGo();
   const { id, insurer, planName } = plan;
+  /** Of which version it was found out when they asked for the number. The list may not know yet. */
+  const [unreadable, setUnreadable] = useState<string | null>(null);
+  const isUnreadable = plan.memberIdUnreadable || unreadable === plan.updatedAt;
   const timing = useTiming(plan);
   const isQuiet = isOver(plan);
   const ink = isQuiet ? undefined : looks.light;
   const type = t("en", `insurance.type.${plan.type}`);
   /** For a screen reader, which hears the buttons of several plans. */
   const ofPlan = (action: string) => t("en", "insurance.ofPlan", { action, insurer, type });
+  const look = isQuiet ? "second" : "light";
+  const showCard = (
+    <Button
+      look={look}
+      label={t("en", "insurance.show")}
+      accessibilityLabel={ofPlan(t("en", "insurance.show"))}
+      onPress={() => go.to("InsuranceCard", { id })}
+    />
+  );
   return (
     <PlanCard isQuiet={isQuiet}>
       <View style={styles.near}>
@@ -174,17 +193,31 @@ function Plan({ plan }: { plan: ListedPlan }) {
         ) : null}
       </View>
       <View style={styles.lower}>
-        {plan.memberIdUnreadable ? (
+        {isUnreadable ? (
           <Text {...(ink && { style: ink })}>{t("en", "insurance.memberIdUnreadable")}</Text>
         ) : plan.memberIdEnd === null ? null : (
-          <MemberId id={id} end={plan.memberIdEnd} ofPlan={ofPlan} isQuiet={isQuiet} />
+          <MemberId
+            id={id}
+            end={plan.memberIdEnd}
+            ofPlan={ofPlan}
+            isQuiet={isQuiet}
+            onUnreadable={() => setUnreadable(plan.updatedAt)}
+          />
         )}
-        <Button
-          look={isQuiet ? "second" : "light"}
-          label={t("en", "insurance.show")}
-          accessibilityLabel={ofPlan(t("en", "insurance.show"))}
-          onPress={() => go.to("InsuranceCard", { id })}
-        />
+        {isUnreadable ? (
+          // The sentence above says to press Change.
+          <Buttons>
+            <Button
+              look={look}
+              label={t("en", "insurance.change")}
+              accessibilityLabel={ofPlan(t("en", "insurance.change"))}
+              onPress={() => go.to("InsuranceEdit", { id })}
+            />
+            {showCard}
+          </Buttons>
+        ) : (
+          showCard
+        )}
       </View>
     </PlanCard>
   );
@@ -192,39 +225,53 @@ function Plan({ plan }: { plan: ListedPlan }) {
 
 /**
  * Someone beside them may look at the list, so the whole number only comes when they ask, and is
- * covered again once they leave the app.
+ * covered again once they leave the app. Also if they leave while it loads: then the answer that
+ * comes late shows nothing.
  */
 function MemberId({
   id,
   end,
   ofPlan,
   isQuiet,
+  onUnreadable,
 }: {
   id: string;
   end: string;
   ofPlan: (action: string) => string;
   isQuiet: boolean;
+  onUnreadable: () => void;
 }) {
   const { isShown, show, hide } = useShown(true);
   const [loaded, setLoaded] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const whole = isShown ? loaded : null;
+  /** Whether they still wait for it, or see it. */
+  const isAsked = useRef(false);
+  useEffect(() => {
+    if (isShown) return;
+    isAsked.current = false;
+    setLoaded(null);
+  }, [isShown]);
   const ink = isQuiet ? undefined : looks.light;
 
   async function onPress() {
     setProblem(null);
-    if (whole) {
-      setLoaded(null);
-      return hide();
-    }
+    if (whole) return hide();
     setBusy(true);
+    // Before the request, so that leaving the app takes it back.
+    show();
+    isAsked.current = true;
+    setLoaded(null);
     try {
       const plan = await api.getInsurancePlan(id);
-      setLoaded(plan.memberId);
-      show();
-      if (plan.memberIdUnreadable) setProblem(t("en", "insurance.memberIdUnreadable"));
+      if (plan.memberIdUnreadable) {
+        AccessibilityInfo.announceForAccessibility(t("en", "insurance.memberIdUnreadable"));
+        return onUnreadable();
+      }
+      if (isAsked.current) setLoaded(plan.memberId);
     } catch (err) {
+      hide();
       setProblem(whyFailed(err, t("en", "insurance.oneLoadFailed")));
     }
     setBusy(false);
@@ -812,7 +859,7 @@ function Fields({
           onPress={() => void openWebsite("/records/insurance")}
         />
       </Part>
-      <SavedAlready form={form} />
+      <AskIfSaved form={form} />
       {form.isChanged ? (
         <Button
           look="quiet"

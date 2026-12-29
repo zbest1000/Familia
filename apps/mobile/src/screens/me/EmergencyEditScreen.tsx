@@ -110,6 +110,13 @@ const LABELS = {
   phone: "emergency.edit.contact.phone",
 } as const satisfies Record<keyof EmergencyContact, CopyKey>;
 
+/** Such as "Person 2, Name": several people have the same fields. */
+const ofPerson = (index: number, field: string) =>
+  t("en", "phone.help.contactField", {
+    person: t("en", "emergency.edit.contact", { number: index + 1 }),
+    field,
+  });
+
 /** The first thing about the people to call that the API would refuse, and in which field. */
 function wrongContact(contacts: EmergencyContact[]): Wrong | null {
   for (const [index, { name, relation, phone }] of contacts.entries()) {
@@ -127,11 +134,7 @@ function wrongContact(contacts: EmergencyContact[]): Wrong | null {
       // eslint-disable-next-line security/detect-object-injection -- one of three names
       const [problem, label] = [problems[part], LABELS[part]];
       if (!problem) continue;
-      const person = t("en", "emergency.edit.contact", { number: index + 1 });
-      const field = t("en", "phone.help.contactField", {
-        person,
-        field: plainLabel(t("en", label)),
-      });
+      const field = ofPerson(index, plainLabel(t("en", label)));
       return {
         name: nameOf(index, part),
         problem,
@@ -492,20 +495,26 @@ function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | nu
   const added = useRef(contacts.length);
   useEffect(() => {
     if (contacts.length > added.current) {
-      showField(nameOf(contacts.length - 1, "name"), t("en", LABELS.name));
+      const last = contacts.length - 1;
+      showField(nameOf(last, "name"), ofPerson(last, t("en", LABELS.name)));
     }
     added.current = contacts.length;
   }, [contacts.length, showField]);
   const setOne = (index: number, some: Partial<EmergencyContact>) =>
     set({ contacts: contacts.map((one, i) => (i === index ? { ...one, ...some } : one)) });
+  /** With the person if there are several, so that a screen reader says whose field it is. */
+  const labelOfField = (index: number, part: keyof EmergencyContact) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of three names
+    const label = t("en", LABELS[part]);
+    return contacts.length > 1 ? ofPerson(index, label) : label;
+  };
 
   return (
     <Part title={t("en", "emergency.edit.contacts")}>
       <Text>{t("en", "emergency.edit.contacts.about")}</Text>
       {contacts.map((contact, index) => {
         const field = (part: keyof EmergencyContact, after?: keyof EmergencyContact) => ({
-          // eslint-disable-next-line security/detect-object-injection -- one of three names
-          label: t("en", LABELS[part]),
+          label: labelOfField(index, part),
           name: nameOf(index, part),
           next: after && nameOf(index, after),
           // eslint-disable-next-line security/detect-object-injection -- one of three names

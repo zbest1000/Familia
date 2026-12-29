@@ -72,6 +72,72 @@ describe("insurance", () => {
     expect(words()).not.toContain("XYZ123456789");
   });
 
+  it("stays covered if they leave the app while the number loads", async () => {
+    on("listInsurancePlans").mockResolvedValue([LISTED]);
+    let answer: (plan: object) => void = () => {};
+    on("getInsurancePlan").mockImplementation(() => new Promise((done) => (answer = done)));
+    await show(<InsuranceScreen />, DETAILS);
+    await press("Show the member ID: Made Up Mutual, Medical");
+    await comeBack();
+    await act(async () => answer(PLAN));
+    expect(words()).not.toContain("XYZ123456789");
+    // Nor is it kept: the next time it is asked for again.
+    await press("Show the member ID: Made Up Mutual, Medical");
+    expect(words()).not.toContain("XYZ123456789");
+    await act(async () => answer(PLAN));
+    expect(words()).toContain("XYZ123456789");
+  });
+
+  it("has the Change that it tells them to press if a number can't be read", async () => {
+    const go = vi.spyOn(alone, "navigate");
+    const unreadable = { ...LISTED, memberIdEnd: null, memberIdUnreadable: true };
+    on("listInsurancePlans").mockResolvedValue([unreadable]);
+    await show(<InsuranceScreen />, DETAILS);
+    expect(words()).toContain(t("en", "insurance.memberIdUnreadable"));
+    await press("Change: Made Up Mutual, Medical");
+    expect(go).toHaveBeenLastCalledWith("InsuranceEdit", { id: "i" });
+    expect(button("Show my card: Made Up Mutual, Medical")).toBeTruthy();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+
+    // The same if that only comes out when they ask for it.
+    on("listInsurancePlans").mockResolvedValue([LISTED]);
+    on("getInsurancePlan").mockResolvedValue({ ...PLAN, memberId: null, memberIdUnreadable: true });
+    await show(<InsuranceScreen />, DETAILS);
+    expect(() => button("Change: Made Up Mutual, Medical")).toThrow();
+    await press("Show the member ID: Made Up Mutual, Medical");
+    expect(words()).toContain(t("en", "insurance.memberIdUnreadable"));
+    expect(button("Change: Made Up Mutual, Medical")).toBeTruthy();
+    go.mockRestore();
+  });
+
+  it("goes to the question whether it is a change or another one", async () => {
+    on("addInsurancePlan").mockImplementationOnce(offline);
+    on("addInsurancePlan").mockImplementation(() =>
+      refuse(409, { error: "already_saved", id: "i" }),
+    );
+    on("updateInsurancePlan").mockResolvedValue(PLAN);
+    await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
+    await press("Kind of plan: Medical");
+    await type("Insurer", "Made Up Mutual");
+    await press("Save");
+    expect(words()).toContain(t("en", "form.unsure"));
+    await type("Insurer", "Made Up");
+    expect(moved.scrolledTo).toEqual([]);
+    moved.y = 1500;
+    await press("Save");
+    expect(words()).toContain(t("en", "form.savedAlready.title"));
+    expect(() => button("Save")).toThrow();
+    expect(moved.scrolledTo).toEqual([1476]);
+    // Typing on takes the question away, and the page stays where it is.
+    await type("Insurer", "Made Up M");
+    expect(words()).not.toContain(t("en", "form.savedAlready.title"));
+    expect(moved.scrolledTo).toHaveLength(1);
+    await press("Save");
+    expect(moved.scrolledTo).toEqual([1476, 1476]);
+    await press("Change that one");
+    expect(on("updateInsurancePlan").mock.lastCall?.[1]).toMatchObject({ insurer: "Made Up M" });
+  });
+
   it("puts a plan that has ended last, and it looks and reads as one", async () => {
     const old = { ...LISTED, id: "o", insurer: "Old Mutual", endsOn: "2020-01-31" };
     on("listInsurancePlans").mockResolvedValue([old, LISTED]);

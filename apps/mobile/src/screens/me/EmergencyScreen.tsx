@@ -2,7 +2,7 @@ import { t } from "@familia/copy";
 import { addedSince, onlyWithCandidates } from "@familia/domain";
 import { isTeen } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api, getUserId } from "../../lib/api";
@@ -27,10 +27,13 @@ import {
   Row,
   Rows,
   Said,
+  SavedAlready,
   Screen,
   Text,
+  useFindable,
   WhenLoaded,
 } from "../../ui";
+import { usePage } from "../../ui/page";
 
 import { CallNumber } from "./CallNumber";
 import { CardView } from "./CardView";
@@ -111,6 +114,37 @@ export function Note({ children }: { children: ReactNode }) {
     <Card tone="soft" style={styles.note}>
       {children}
     </Card>
+  );
+}
+
+/**
+ * The question whether a form that was saved before is a change or another one. The button that they
+ * pressed goes away for it, so the page goes to the question. It is at the end of the form: nothing
+ * moves under their fingers if they go on typing and it goes away.
+ */
+export function AskIfSaved({ form }: Parameters<typeof SavedAlready>[0]) {
+  return form.savedAlready ? (
+    <InView>
+      <SavedAlready form={form} />
+    </InView>
+  ) : null;
+}
+
+/** What it says is read aloud by the form itself. */
+function InView({ children }: { children: ReactNode }) {
+  const name = "saved already";
+  const box = useFindable(name, "", () => {});
+  const { showField } = usePage();
+  const isThere = useRef(false);
+  useEffect(() => {
+    if (isThere.current) return;
+    isThere.current = true;
+    showField(name, "");
+  }, [showField]);
+  return (
+    <View ref={box} collapsable={false}>
+      {children}
+    </View>
   );
 }
 

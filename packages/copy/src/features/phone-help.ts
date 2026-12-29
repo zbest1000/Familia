@@ -11,7 +11,9 @@ export const phoneHelp = {
   "phone.help.seen": "What they see",
   "phone.help.code.unsure":
     "We don't know if that worked. Do it again to be sure. That does no harm.",
-  /** Of a person to call, for the sentence that says what is wrong. */
+  "phone.help.code.missed":
+    "The code is on, but it didn't reach this phone. Make a new code to get one that you can save.",
+  /** Of a person to call, for the field and the sentence that says what is wrong. */
   "phone.help.contactField": "{person}, {field}",
 
   // Insurance and the care team

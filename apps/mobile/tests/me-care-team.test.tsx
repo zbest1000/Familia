@@ -113,6 +113,28 @@ describe("the care team", () => {
     expect(back).toHaveBeenCalledOnce();
   });
 
+  it("goes to the question whether it is a change or another one", async () => {
+    on("addCareTeamMember").mockImplementationOnce(offline);
+    on("addCareTeamMember").mockImplementation(() =>
+      refuse(409, { error: "already_saved", id: "d" }),
+    );
+    on("updateCareTeamMember").mockResolvedValue(DOCTOR);
+    await show(<CareTeamEditScreen route={{ params: {} }} />, DETAILS);
+    await type("Name of the person or place", "Dr. New");
+    await press("Save");
+    expect(words()).toContain(t("en", "form.unsure"));
+    await type("Name of the person or place", "Dr. Newer");
+    moved.y = 900;
+    await press("Save");
+    expect(() => button("Save")).toThrow();
+    expect(moved.scrolledTo).toEqual([876]);
+    await press("Change that one");
+    expect(on("updateCareTeamMember")).toHaveBeenLastCalledWith(
+      "d",
+      expect.objectContaining({ name: "Dr. Newer" }),
+    );
+  });
+
   it("keeps what they typed when it was changed on another device", async () => {
     const newer = { ...DOCTOR, phone: "111", updatedAt: "2026-02-02T12:00:00.000Z" };
     on("getCareTeamMember").mockResolvedValue(DOCTOR);
