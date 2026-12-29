@@ -16,6 +16,7 @@ import {
   Empty,
   Fact,
   Facts,
+  IntoView,
   Part,
   Problem,
   Said,
@@ -117,6 +118,7 @@ export function EmergencyCodeScreen() {
     setBusy(false);
   }
   async function onTurnOff() {
+    setSaid(null);
     try {
       await api.turnOffEmergencyLink();
     } catch (err) {
@@ -139,8 +141,18 @@ export function EmergencyCodeScreen() {
             return (
               <>
                 <View style={styles.part}>
-                  <Said text={said} />
-                  <Problem text={isUnsure ? t("en", "phone.help.code.unsure") : null} />
+                  {said || isUnsure ? (
+                    // They may have pressed far below it, under the code or in a sheet.
+                    <IntoView key={[isUnsure, said, url].join()}>
+                      <View style={styles.part}>
+                        <Said text={said} />
+                        <Problem
+                          isUnsure
+                          text={isUnsure ? t("en", "phone.help.code.unsure") : null}
+                        />
+                      </View>
+                    </IntoView>
+                  ) : null}
                   <Problem text={problem} />
                   {linkNow ? (
                     <On

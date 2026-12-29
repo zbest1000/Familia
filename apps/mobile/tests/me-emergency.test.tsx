@@ -1,7 +1,7 @@
 // The emergency card: on the screen, on the phone without a connection, and behind its code.
 
 import { t } from "@familia/copy";
-import { AccessibilityInfo, BackHandler, Linking, Share } from "react-native";
+import { AccessibilityInfo, BackHandler, Linking, Share, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -19,6 +19,7 @@ import { EmergencyCodeScreen } from "../src/screens/me/EmergencyCodeScreen";
 import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
 import { EmergencyScreen } from "../src/screens/me/EmergencyScreen";
 import { KeptCardOver, KeptCardScreen } from "../src/screens/me/KeptCard";
+import { ICONS } from "../src/ui";
 import { Around } from "../src/ui/page";
 
 import {
@@ -26,6 +27,7 @@ import {
   close,
   comeBack,
   field,
+  keyboard,
   moved,
   press,
   pressablesWithoutNameOrRoom,
@@ -130,6 +132,25 @@ describe("the number to call", () => {
     expect(opened).toHaveBeenLastCalledWith("tel:112");
   });
 
+  it("lets them type at once after Another country, and then shows the number", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    expect(moved.scrolledTo).toEqual([]);
+    moved.placeOf = () => [400, 100];
+    await press("Another country, Country you are in: United Kingdom");
+    expect(moved.focused).toEqual(["Country you are in"]);
+    expect(moved.scrolledTo.at(-1)).toBe(388);
+    await type("Country you are in", "germ");
+    // The button to call may have moved behind the header meanwhile.
+    moved.placeOf = () => [80, 64];
+    await press("Germany");
+    expect(moved.scrolledTo.at(-1)).toBe(68);
+  });
+
+  it("covers nothing with the keyboard where it knows no number", async () => {
+    await show(<CallNumber country="KE" />);
+    expect(moved.focused).toEqual([]);
+  });
+
   it("can be read where the phone can't make calls", async () => {
     opened.mockRejectedValueOnce(new Error("no phone"));
     const said = vi.spyOn(notice, "show");
@@ -200,7 +221,11 @@ describe("the card", () => {
     api.previewEmergencyCard.mockResolvedValue({ card: CARD });
     await show(<EmergencyEditScreen />, DETAILS);
     await press("See the card");
-    expect(cardIn(lines())).toEqual(onPage);
+    // But without the buttons: nobody may be called by mistake while they only check it.
+    const isCall = (line: string) => line.startsWith("Call ");
+    expect(onPage.filter(isCall)).toEqual(["Call Björk 🦉"]);
+    expect(cardIn(lines())).toEqual(onPage.filter((line) => !isCall(line)));
+    expect(words()).toContain("The page has a button to call each person too.");
 
     api.shownEmergencyCard.mockResolvedValue({ card: CARD });
     api.emergencyLink.mockResolvedValue({ link: null, openings: [] });
@@ -217,6 +242,15 @@ describe("the card", () => {
     await show(<EmergencyScreen />, DETAILS);
     await press("Call Björk 🦉, +44 20 7946 0000");
     expect(opened).toHaveBeenLastCalledWith("tel:+442079460000");
+  });
+
+  it("never breaks the number of a person, with large text on a line of its own", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    const whole = "Friend\u00a0· +44\u00a020\u00a07946\u00a00000";
+    expect(root().findAll(({ props }) => props.children === whole).length).toBeGreaterThan(0);
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    const at = lines().indexOf("Friend");
+    expect(lines()[at + 1]).toBe("+44 20 7946 0000");
   });
 
   it("shows what others see, and everything to press has a name and room", async () => {
@@ -278,6 +312,9 @@ const pressBack = () =>
   act(async () => {
     expect((BackHandler as unknown as { press: () => boolean }).press()).toBe(true);
   });
+
+/** Of the iPhone that the tests are, below its clock. */
+const HEADER_OF_PHONE = 44;
 
 describe("the copy that opens where nothing else can be shown", () => {
   const check = async () => null;
@@ -373,6 +410,17 @@ describe("the copy that opens where nothing else can be shown", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("has the header of every other page: as high, with its letters", async () => {
+    await show(<KeptCardScreen copy={{ owner: "ada", card: CARD }} onClose={() => {}} />, DETAILS);
+    const header = root().findAll(
+      ({ type, props }) =>
+        String(type) === "View" && StyleSheet.flatten(props.style)?.paddingTop !== undefined,
+    )[0]!;
+    const { height, paddingTop } = StyleSheet.flatten(header.props.style);
+    // The clock is not a part of it.
+    expect(height - paddingTop).toBe(HEADER_OF_PHONE);
+  });
+
   it("knows no number for a card without a country, and lets them choose it", async () => {
     const card = { ...CARD, country: null } as unknown as EmergencyView;
     await show(<KeptCardScreen copy={{ owner: "ada", card }} onClose={() => {}} />, DETAILS);
@@ -408,6 +456,25 @@ describe("the copy on this phone", () => {
     await press("Remove it from this phone");
     expect(words()).toContain("The copy is gone from this phone.");
     expect(kept.size).toBe(0);
+  });
+
+  it("says it once, with one sign, and with the title of its part", async () => {
+    const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const ticks = () => root().findAll(({ props }) => props.lines === ICONS.tick).length;
+    api.keepEmergencyCard.mockResolvedValue({ card: CARD });
+    await show(<EmergencyScreen />, DETAILS);
+    expect(moved.scrolledTo).toEqual([]);
+    const before = ticks();
+    await press("Keep it on this phone");
+    expect(words().split("A copy of your card is on this phone.")).toHaveLength(2);
+    const once = ticks() - before;
+    expect(once).toBe(1);
+    expect(said).toHaveBeenCalledExactlyOnceWith("A copy of your card is on this phone.");
+    expect(moved.scrolledTo.length).toBeGreaterThan(0);
+    // As many as when they come back later.
+    await show(<EmergencyScreen />, DETAILS);
+    expect(ticks() - before).toBe(once);
+    expect(moved.scrolledTo).toEqual([]);
   });
 
   it("asks for a code first when the API wants to know that it is them", async () => {
@@ -598,7 +665,11 @@ describe("what the page says beside the card", () => {
     });
     api.emergencyCard.mockResolvedValue({ ...SAVED, candidates: [candidate({}), iron, secret] });
     await show(<EmergencyScreen />, DETAILS);
-    expect(words()).toContain(t("en", "emergency.new.one"));
+    // Which kind, but not which one: others may see the page.
+    expect(words()).toContain(
+      "You added one medication after you saved your card. It is not on the card.",
+    );
+    expect(words()).not.toContain("Iron");
     expect(words()).not.toContain("Secretol");
     await press("Change the card");
     // Not a word about the sensitive one.
@@ -609,8 +680,29 @@ describe("what the page says beside the card", () => {
     expect(words()).not.toContain("Iron");
     expect(moved.scrolledTo).toEqual([]);
     await show(<EmergencyEditScreen route={{ params: { added: ["medication"] } }} />, DETAILS);
-    expect(words()).toContain("Iron");
+    expect(words()).toContain("Iron · New");
+    expect(words()).not.toContain("Penicillin · New");
+    // Also once it is chosen: it is still not on the card that is saved.
+    await press("Medications: Iron · New · Severe");
+    expect(words()).toContain("Iron · New");
     expect(moved.scrolledTo.length).toBeGreaterThan(0);
+  });
+
+  it("how many of each kind came later", async () => {
+    const later = (id: string, kind: string) =>
+      candidate({ id, kind, name: id, createdAt: "2026-05-02T10:00:00.000Z" });
+    const some = [later("a", "medication"), later("b", "allergy"), later("c", "medication")];
+    api.emergencyCard.mockResolvedValue({ ...SAVED, candidates: [candidate({}), ...some] });
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words()).toContain(
+      "You added one allergy and 2 medications after you saved your card. They are not on the card.",
+    );
+    api.emergencyCard.mockResolvedValue({
+      ...SAVED,
+      candidates: [candidate({}), ...some, later("d", "condition")],
+    });
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words()).toContain("You added one allergy, 2 medications and one condition after");
   });
 
   it("no sentence around a country whose name needs another word", async () => {
@@ -647,7 +739,8 @@ describe("changing the card", () => {
       expect(words()).toContain(
         "We don't know your country. The page shows no emergency number until the reader chooses a country.",
       );
-      expect(words()).not.toContain("a button to call");
+      // Of the number. The person on the card does have one.
+      expect(words()).not.toMatch(/a button to call \d/);
     }
   });
 
@@ -749,6 +842,40 @@ describe("changing the card", () => {
     });
     // For the page that they come back to, at its top.
     expect(takeNext()).toBe("Your card is saved.");
+  });
+
+  it("shows whose name it asks for, once a person is added", async () => {
+    await show(<EmergencyEditScreen />, DETAILS);
+    // The card of the person, and the field in it below the title.
+    moved.placeOf = ({ onFocus }) => (onFocus ? [560, 90] : [500, 400]);
+    const page = root().find(({ type }) => String(type) === "ScrollView").props;
+    await act(async () => {
+      page.onLayout({ nativeEvent: { layout: { height: 700 } } });
+    });
+    await press("Add a person");
+    expect(moved.focused.at(-1)).toBe("Person 2, Name");
+    expect(moved.scrolledTo.at(-1)).toBe(488);
+  });
+
+  it("says what a phone number needs, with a sign, and not twice while they type", async () => {
+    await show(<EmergencyEditScreen />, DETAILS);
+    const whole = /Write the whole phone number, such as \+1 555 010 0133\./g;
+    await type("Phone number", "");
+    await press("See the card");
+    expect(words()).toContain("Person 1, Phone number: Write their phone number.");
+    await type("Phone number", "12");
+    await press("See the card");
+    expect(words().match(whole)).toHaveLength(2);
+    const signs = () => root().findAll(({ props }) => props.lines === ICONS.wrong).length;
+    const both = signs();
+    await keyboard("there");
+    // Only below the field.
+    expect(words().match(whole)).toHaveLength(1);
+    expect(signs()).toBeLessThan(both);
+    await keyboard("gone");
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    expect(words()).toContain("Look at: Person 1, Phone number");
+    expect(words().match(whole)).toHaveLength(1);
   });
 
   it("says whose field it is once there are several people", async () => {
@@ -853,6 +980,19 @@ describe("the code", () => {
     api.turnOffEmergencyLink.mockResolvedValue({});
     await press("Turn the code off");
     expect(api.turnOffEmergencyLink).toHaveBeenCalledOnce();
+  });
+
+  it("goes to what it says, also if they pressed far below it", async () => {
+    api.turnOffEmergencyLink.mockResolvedValue({});
+    await show(<EmergencyCodeScreen />, DETAILS);
+    expect(moved.scrolledTo).toEqual([]);
+    moved.y = 300;
+    await press("Turn the code on");
+    expect(moved.scrolledTo.at(-1)).toBe(288);
+    moved.scrolledTo = [];
+    await press("Turn the code off");
+    await press("Turn the code off");
+    expect(moved.scrolledTo.at(-1)).toBe(288);
   });
 
   it("has white around it and is never smaller than 240, also with large text", async () => {

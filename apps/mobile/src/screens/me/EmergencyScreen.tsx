@@ -1,9 +1,9 @@
 import { t } from "@familia/copy";
-import { addedSince, onlyWithCandidates } from "@familia/domain";
+import { addedSince, onlyWithCandidates, type EmergencyCandidate } from "@familia/domain";
 import { isTeen } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { api, getUserId } from "../../lib/api";
 import { removeCardCopy, writeCardCopy, type CardCopy } from "../../lib/me/card-copy";
@@ -18,6 +18,7 @@ import {
   Button,
   Empty,
   ICONS,
+  IntoView,
   KindIcon,
   Note,
   Part,
@@ -28,7 +29,9 @@ import {
   Screen,
   Signed,
   Text,
+  useLargeText,
   WhenLoaded,
+  Whole,
 } from "../../ui";
 
 import { CallNumber } from "./CallNumber";
@@ -148,6 +151,23 @@ export function ToCheck({ total, chosen }: EmergencyCard["toCheck"]) {
   );
 }
 
+const ADDED = [
+  ["allergy", "phone.help.added.allergy", "phone.help.added.allergies"],
+  ["medication", "phone.help.added.medication", "phone.help.added.medications"],
+  ["condition", "phone.help.added.condition", "phone.help.added.conditions"],
+] as const;
+
+/** Of what kind the records are that came later, such as "one allergy and 2 medications". */
+function whatWasAdded(added: EmergencyCandidate[]): string {
+  const what = ADDED.flatMap(([kind, one, many]) => {
+    const count = added.filter((record) => record.kind === kind).length;
+    return count === 0 ? [] : [count === 1 ? t("en", one) : t("en", many, { count })];
+  });
+  const more = what.pop() ?? "";
+  const some = what.join(", ");
+  return some ? t("en", "phone.help.added.and", { some, more }) : more;
+}
+
 /** What was made: the card, what is not on it, and what they can do with it. */
 function Made({
   data: { card, choice, savedAt, candidates, toCheck },
@@ -174,9 +194,9 @@ function Made({
         <Note>
           {count > 0 ? (
             <Text>
-              {count === 1
-                ? t("en", "emergency.new.one")
-                : t("en", "emergency.new.many", { count })}
+              {t("en", count === 1 ? "phone.help.added.one" : "phone.help.added.many", {
+                what: whatWasAdded(added),
+              })}
             </Text>
           ) : null}
           {isHidden ? <Text>{t("en", "emergency.hidden")}</Text> : null}
@@ -224,12 +244,14 @@ function OnThisPhone({
   const { id } = useMe();
   const { withFreshAuth, freshAuth } = useFreshAuth();
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
+  /** What they just did here. The page then shows it with the title of this part. */
+  const [did, setDid] = useState<"kept" | "removed" | null>(null);
+  const isLarge = useLargeText();
   const [problem, setProblem] = useState<string | null>(null);
 
   async function act(run: () => Promise<void>, failed: string) {
     setBusy(true);
-    setSaid(null);
+    setDid(null);
     setProblem(null);
     try {
       await run();
@@ -246,7 +268,9 @@ function OnThisPhone({
         const next = { owner: id, card: kept.result.card };
         await writeCardCopy(next, () => getUserId() === id);
         setCopy(next);
-        setSaid(t("en", "phone.card.kept"));
+        setDid("kept");
+        // It stands there from now on, with its own sign, so it is only read aloud once.
+        AccessibilityInfo.announceForAccessibility(t("en", "phone.card.kept"));
       },
       t("en", "emergency.device.failed"),
     );
@@ -255,42 +279,50 @@ function OnThisPhone({
       async () => {
         await removeCardCopy();
         setCopy(null);
-        setSaid(t("en", "phone.card.removed"));
+        setDid("removed");
       },
       t("en", "phone.card.notRemoved"),
     );
 
   if (freshAuth) return freshAuth;
   return (
-    <Part title={t("en", "phone.help.onPhone")}>
-      {copy ? (
-        <>
-          <View style={styles.kept}>
-            <KindIcon kind="done" size={36} />
-            <View style={styles.words}>
-              {said ? <Said text={said} /> : <Text strong>{t("en", "phone.card.kept")}</Text>}
-            </View>
-          </View>
-          <Text>{t("en", "emergency.device.upToDate")}</Text>
-        </>
-      ) : (
-        <>
-          <Said text={said} />
-          <Text>{t("en", "phone.card.about")}</Text>
-          <Text>{t("en", "emergency.device.warning")}</Text>
-        </>
-      )}
-      <Text variant="bodySmall" emphasis="secondary">
-        {t("en", "phone.card.limits")}
-      </Text>
-      <Problem text={problem} />
-      <Button
-        look="second"
-        label={t("en", copy ? "phone.card.remove" : "phone.card.keep")}
-        busy={busy}
-        onPress={() => void (copy ? remove() : keep())}
-      />
-    </Part>
+    <Whole>
+      <Part title={t("en", "phone.help.onPhone")}>
+        {copy ? (
+          <>
+            <IntoView key={did} stays={did !== "kept"}>
+              <View style={[styles.kept, isLarge && styles.atFirstLine]}>
+                <KindIcon kind="done" size={36} />
+                <View style={styles.words}>
+                  <Text strong>{t("en", "phone.card.kept")}</Text>
+                </View>
+              </View>
+            </IntoView>
+            <Text>{t("en", "emergency.device.upToDate")}</Text>
+          </>
+        ) : (
+          <>
+            {did === "removed" ? (
+              <IntoView>
+                <Said text={t("en", "phone.card.removed")} />
+              </IntoView>
+            ) : null}
+            <Text>{t("en", "phone.card.about")}</Text>
+            <Text>{t("en", "emergency.device.warning")}</Text>
+          </>
+        )}
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "phone.card.limits")}
+        </Text>
+        <Problem text={problem} />
+        <Button
+          look="second"
+          label={t("en", copy ? "phone.card.remove" : "phone.card.keep")}
+          busy={busy}
+          onPress={() => void (copy ? remove() : keep())}
+        />
+      </Part>
+    </Whole>
   );
 }
 
@@ -299,5 +331,7 @@ const styles = StyleSheet.create({
   call: { paddingTop: space.s2 },
   part: { gap: space.s4 },
   kept: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  // Beside several lines, the sign belongs to the first one.
+  atFirstLine: { alignItems: "flex-start" },
   words: { flexShrink: 1 },
 });

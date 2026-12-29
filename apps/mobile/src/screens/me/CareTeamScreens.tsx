@@ -9,7 +9,8 @@ import {
   type CareTeamMember,
 } from "@familia/domain";
 import { changedSince, isCareTeamFull, isNotFound } from "@familia/sdk";
-import { Linking, View } from "react-native";
+import { space } from "@familia/tokens";
+import { Linking, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { callNumber } from "../../lib/me/call";
@@ -198,8 +199,10 @@ function Details({ member }: { member: CareTeamMember }) {
         </Facts>
       ) : null}
       {/* Removing is quiet, and below the button that changes it. */}
-      <View>
-        <Button label={t("en", "record.change")} onPress={() => go.to("CareTeamEdit", { id })} />
+      <View style={styles.actions}>
+        <Buttons>
+          <Button label={t("en", "record.change")} onPress={() => go.to("CareTeamEdit", { id })} />
+        </Buttons>
         <Removal
           words={{
             title: "careTeam.remove.title",
@@ -212,7 +215,7 @@ function Details({ member }: { member: CareTeamMember }) {
           onGone={go.back}
         />
       </View>
-      <Closing>{t("en", "phone.help.added", { date: day(createdAt) })}</Closing>
+      <Closing>{t("en", "phone.rec.addedByYou", { date: day(createdAt) })}</Closing>
     </>
   );
 }
@@ -392,3 +395,6 @@ function Fields({
     </Screen>
   );
 }
+
+// As far apart as below a record.
+const styles = StyleSheet.create({ actions: { gap: space.s3 } });

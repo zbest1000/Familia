@@ -104,6 +104,18 @@ describe("the care team", () => {
     expect(grounds).toContainEqual({ backgroundColor: colorsOf("careTeam").soft });
   });
 
+  it("can be changed with the button that a record has, and says when it was added", async () => {
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+    const change = button("Change").props.style;
+    const { alignSelf } = StyleSheet.flatten(
+      typeof change === "function" ? change({ pressed: false }) : change,
+    );
+    // As wide as its words, and not as the page.
+    expect(alignSelf).toBe("flex-start");
+    expect(words()).toMatch(/You added this on .+\.\n$/);
+  });
+
   it("has a form, of which only the name is needed", async () => {
     const back = vi.spyOn(alone, "goBack");
     on("addCareTeamMember").mockResolvedValue(DOCTOR);

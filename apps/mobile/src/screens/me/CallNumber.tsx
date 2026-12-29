@@ -1,13 +1,13 @@
 import { t } from "@familia/copy";
 import { CountryCode, emergencyNumber } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { callNumber } from "../../lib/me/call";
 import { countryName } from "../../lib/me/countries";
 import { isTestVersion } from "../../lib/me/test-version";
-import { Button, Text } from "../../ui";
+import { Button, IntoView, Text } from "../../ui";
 
 import { CountryField } from "./parts";
 
@@ -23,11 +23,14 @@ const numberIn = (country: CountryCode | null) =>
 export function CallNumber({ country: home }: { country: string | null }) {
   const [country, setCountry] = useState(CountryCode.safeParse(home).data ?? null);
   const [isChoosing, setChoosing] = useState(false);
+  /** How often they chose a country. */
+  const [times, setTimes] = useState(0);
   const found = numberIn(country);
 
   function onChoose(next: CountryCode) {
     setCountry(next);
     setChoosing(false);
+    setTimes((before) => before + 1);
     // The number is above what they pressed, where a screen reader doesn't notice it.
     const number = numberIn(next)?.number;
     const country = countryName(next);
@@ -45,17 +48,27 @@ export function CallNumber({ country: home }: { country: string | null }) {
       label={t("en", "emergency.call.country")}
       value={null}
       onChange={onChoose}
+      // Only after "Another country": where no number is known, the keyboard would cover that.
+      startsInField={isChoosing}
     />
+  );
+  // While they looked for a country the page moved down to the field. The number is what they want.
+  const seen = (number: ReactNode) => (
+    <IntoView key={times} stays={times === 0}>
+      {number}
+    </IntoView>
   );
 
   if (!found || !country) {
     return (
       <View style={styles.all}>
-        <Text variant="h3">
-          {country
-            ? t("en", "phone.help.noNumber", { country: countryName(country) })
-            : t("en", "emergency.call.noCountry")}
-        </Text>
+        {seen(
+          <Text variant="h3">
+            {country
+              ? t("en", "phone.help.noNumber", { country: countryName(country) })
+              : t("en", "emergency.call.noCountry")}
+          </Text>,
+        )}
         {limits}
         {choice}
       </View>
@@ -64,12 +77,14 @@ export function CallNumber({ country: home }: { country: string | null }) {
   const other = t("en", "phone.help.otherCountry");
   return (
     <View style={styles.all}>
-      <Button
-        look="call"
-        role="link"
-        label={t("en", "emergency.call", { number: found.number })}
-        onPress={() => void callNumber(found.number)}
-      />
+      {seen(
+        <Button
+          look="call"
+          role="link"
+          label={t("en", "emergency.call", { number: found.number })}
+          onPress={() => void callNumber(found.number)}
+        />,
+      )}
       <View style={styles.near}>
         <Text>{t("en", "phone.help.numberIn", { country: countryName(country) })}</Text>
         {found.isReviewed ? null : <Text strong>{t("en", "emergency.call.notReviewed")}</Text>}

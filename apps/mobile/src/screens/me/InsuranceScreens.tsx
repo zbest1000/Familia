@@ -393,12 +393,13 @@ function OnCard({ plan }: { plan: InsurancePlan }) {
         </Part>
       ) : null}
       {/* Removing is quiet, and below the button that changes it. */}
-      <View>
-        <Button
-          look="second"
-          label={t("en", "insurance.change")}
-          onPress={() => go.to("InsuranceEdit", { id })}
-        />
+      <View style={styles.actions}>
+        <Buttons>
+          <Button
+            label={t("en", "insurance.change")}
+            onPress={() => go.to("InsuranceEdit", { id })}
+          />
+        </Buttons>
         <Removal
           words={{
             title: "insurance.removeTitle",
@@ -657,6 +658,8 @@ const styles = StyleSheet.create({
   dark: { backgroundColor: colors.chosenEdge, ...looks.floats },
   quiet: { backgroundColor: colors.page, borderWidth: 1, borderColor: colors.hairline },
   near: { gap: space.s1 },
+  // As far apart as below a record.
+  actions: { gap: space.s3 },
   lower: { gap: space.s4 },
   member: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   number: { flex: 1, gap: 2 },
