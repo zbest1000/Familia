@@ -5,7 +5,6 @@ import { t } from "@familia/copy";
 import {
   knownInWords,
   knownOf,
-  quantityOf,
   trendOf,
   type LabResult,
   type Measurement,
@@ -21,30 +20,50 @@ export const measurementMarks = (from: Pick<Measurement, "source" | "changedByUs
   ...marksOfMeasurement(from),
 ];
 
-/** The result of a test with its unit, or null. */
+/**
+ * Several things on one line. The dot stays with the words before it, so no line begins with one.
+ */
+export const inOneLine = (parts: readonly string[]): string => parts.join("\u00a0· ");
+
+/** The marks of a record, which are written small, on a line of their own. */
+export function marksInLine(marks: readonly string[]): string {
+  const line = inOneLine(marks);
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+/** For a list, where what is so for nearly every one would only stand in the way. */
+export const marksInList = (...of: Parameters<typeof marksOf>): string[] =>
+  marksOf(...of).filter((mark) => mark !== t("en", "record.reportedByYou"));
+
+/**
+ * The result of a test with its unit, or null. Words such as "Negative" have none: beside "Not
+ * enough blood" a unit makes no sense. What has a number anywhere keeps it, also "about 5".
+ */
 export function testValue({ value, unit }: { value: string | null; unit: string | null }) {
   const words = value?.trim();
-  return words ? `${words} ${unit?.trim() ?? ""}`.trim() : null;
+  if (!words) return null;
+  return /\d/.test(words) ? `${words} ${unit?.trim() ?? ""}`.trim() : words;
 }
 
 /**
- * A result for a row of a list, exactly as the report has it. `value` is a number with its unit. A
- * result in words is no number, and stands in the `notes`. So does the lab's own mark, with its
- * name: beside the unit, "L" for low would look like liters, and "H" like a part of it.
+ * A result for a row of a list, exactly as the report has it. `value` is what is seen: the result,
+ * and below it the lab's own mark. The mark never stands beside the unit, where "L" for low would
+ * look like liters. `said` is the same for a screen reader, with the name of the mark.
  */
-export function resultInRow(one: LabResult): { value: string | undefined; notes: string[] } {
-  const words = testValue(one);
-  const isNumber = words !== null && quantityOf(one.value, one.source) !== null;
+export function resultInRow(one: LabResult): {
+  value: string | undefined;
+  said: string[];
+  notes: string[];
+} {
+  const result = testValue(one);
   const mark = one.flag?.trim();
-  // What a list says of nearly every one would only stand in the way.
-  const marks = marksOf("results", one).filter((says) => says !== t("en", "record.reportedByYou"));
+  const named = mark && `${t("en", "field.testFlag")}: ${mark}`;
+  const marks = marksInList("results", one);
   return {
-    value: isNumber ? words : undefined,
-    notes: [
-      ...(words && !isNumber ? [words] : []),
-      ...(mark ? [`${t("en", "field.testFlag")}: ${mark}`] : []),
-      ...(marks.length > 0 ? [marks.join(" · ")] : []),
-    ],
+    // Without a result, nothing near the mark would say what it is.
+    value: (result ? [result, mark] : [named]).filter(Boolean).join("\n") || undefined,
+    said: [result, named].filter((says): says is string => Boolean(says)),
+    notes: marks.length > 0 ? [marksInLine(marks)] : [],
   };
 }
 

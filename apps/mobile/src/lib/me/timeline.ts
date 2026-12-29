@@ -3,6 +3,7 @@
 
 import { doseOf, t, type CopyKey } from "@familia/copy";
 import {
+  CHECK_IN_QUESTIONS,
   isSensitive,
   knownOf,
   RECORD_KINDS,
@@ -10,19 +11,24 @@ import {
   type CheckIn,
   type OnTimeline,
   type PartialDate,
-  type Reading,
 } from "@familia/domain";
 
 import { DOCUMENTS, recordRoutes } from "../../records/routes";
+import { nameOf, symptomInWords } from "../../screens/check-ins/answers";
+import { valueInWords } from "../../screens/measurements/words";
 import { api } from "../api";
 
-import { marksOf, measurementMarks, testValue, visitInWords } from "./records";
+import { marksInList, measurementMarks, testValue, visitInWords } from "./records";
 
 import type { Dates } from "./dates";
 import type { Kind } from "../../ui";
 
 type Shown = {
   name: string;
+  /** The number or the words that it is about, exactly as they are. It stands in ink. */
+  value?: string | undefined;
+  /** The name says already of which kind it is. */
+  saysKind?: boolean;
   /** Each makes a row of its own. With none, there is one row, where the date is not known. */
   when: { at: string; words: string }[];
   /** The most useful of the rest, in a few words. */
@@ -144,45 +150,20 @@ async function allCheckIns(): Promise<CheckIn[]> {
   }
 }
 
-const SYMPTOMS: ReadonlyMap<string, CopyKey> = new Map([
-  ["headache", "journal.symptom.headache"],
-  ["nausea", "journal.symptom.nausea"],
-  ["fatigue", "journal.symptom.fatigue"],
-  ["anxious", "journal.symptom.anxious"],
-  ["low mood", "journal.symptom.lowMood"],
-  ["joint pain", "journal.symptom.jointPain"],
-  ["back pain", "journal.symptom.backPain"],
-  ["insomnia", "journal.symptom.insomnia"],
-  ["dizziness", "journal.symptom.dizziness"],
-  ["shortness of breath", "journal.symptom.shortBreath"],
-]);
-
-function checkInInWords(checkIn: CheckIn): string {
-  const scores = (["physical", "mental", "energy", "pain"] as const).flatMap((question) => {
+/** The answers in the order of the form, shorter than on its own page: there can be one each day. */
+function checkInInWords(checkIn: CheckIn): string[] {
+  const scores = CHECK_IN_QUESTIONS.flatMap((question) => {
     // eslint-disable-next-line security/detect-object-injection -- one of four names
     const value = checkIn[question];
     if (value === null) return [];
-    return [t("en", "journal.answer", { question: t("en", `journal.${question}`), value })];
+    // The number stays with its name.
+    return [
+      t("en", "phone.num.score", { question: nameOf(question), value }).replace(" ", "\u00a0"),
+    ];
   });
-  const symptoms = checkIn.symptoms.map((saved) => {
-    const key = SYMPTOMS.get(saved);
-    return key ? t("en", key) : saved;
-  });
+  const said = [...checkIn.symptoms.map(symptomInWords), ...scores];
   // One with neither has a note.
-  return [...scores, ...symptoms].join(" · ") || t("en", "journal.hasNote");
-}
-
-/** "70 kg", "121 over 79 mmHg" or "61 beats a minute". */
-export function readingInWords(reading: Reading): string {
-  if (reading.kind === "weight") {
-    const { value, unit } = reading.typed;
-    return t("en", `measurements.value.${unit}`, { value: String(Number(value.toFixed(2))) });
-  }
-  if (reading.kind === "heart_rate") {
-    return t("en", "measurements.value.heart_rate", { value: reading.perMinute });
-  }
-  const { systolic, diastolic } = reading;
-  return t("en", "measurements.value.blood_pressure", { systolic, diastolic });
+  return said.length > 0 ? said : [t("en", "journal.hasNote")];
 }
 
 export const TIMELINE: TimelineKind[] = [
@@ -196,7 +177,7 @@ export const TIMELINE: TimelineKind[] = [
       name: one.name,
       when: [...on(dates, one.onset, "timeline.start"), ...on(dates, one.resolved, "timeline.end")],
       more: known(severity(one.severity)),
-      marks: marksOf("conditions", one),
+      marks: marksInList("conditions", one),
       details: details(["field.notes", one.notes]),
     }),
   }),
@@ -213,7 +194,7 @@ export const TIMELINE: TimelineKind[] = [
         ...on(dates, one.stopDate, "timeline.end"),
       ],
       more: known(doseOf(one), one.route, one.frequencyText),
-      marks: marksOf("medications", one),
+      marks: marksInList("medications", one),
       details: details(
         ["field.reason", one.reason],
         ["field.prescriber", one.prescriber],
@@ -232,7 +213,7 @@ export const TIMELINE: TimelineKind[] = [
       name: one.allergen,
       when: on(dates, one.firstObserved, "timeline.firstNoticed"),
       more: known(severity(one.severity), one.reaction),
-      marks: marksOf("allergies", one),
+      marks: marksInList("allergies", one),
       details: details(["field.notes", one.notes]),
     }),
   }),
@@ -246,7 +227,7 @@ export const TIMELINE: TimelineKind[] = [
       name: one.name,
       when: on(dates, one.administeredAt),
       more: [],
-      marks: marksOf("vaccines", one),
+      marks: marksInList("vaccines", one),
       details: details(["field.lotNumber", one.lotNumber], ["field.notes", one.notes]),
     }),
   }),
@@ -272,7 +253,7 @@ export const TIMELINE: TimelineKind[] = [
             ]
           : [],
         more: known(one.reason && t("en", "record.visitReason", { reason: one.reason })),
-        marks: marksOf("visits", one),
+        marks: marksInList("visits", one),
         details: details(
           ["field.providerName", one.providerName],
           ["field.facilityName", one.facilityName],
@@ -291,8 +272,9 @@ export const TIMELINE: TimelineKind[] = [
     show: (one, dates) => ({
       name: one.name,
       when: on(dates, one.takenOn),
-      more: known(testValue(one)),
-      marks: marksOf("results", one),
+      value: testValue(one) ?? undefined,
+      more: [],
+      marks: marksInList("results", one),
       details: details(
         ["field.performedBy", one.performedBy],
         ["field.panel", one.panel],
@@ -307,9 +289,11 @@ export const TIMELINE: TimelineKind[] = [
     sensitive: "measurements.add.short",
     list: async () => (await api.listMeasurements()).map(neverSensitive),
     show: ({ reading, measuredOn, notes, ...from }, dates) => ({
-      name: readingInWords(reading),
+      name: t("en", `measurements.kind.${reading.kind}`),
+      value: valueInWords(reading),
+      saysKind: true,
       when: [{ at: measuredOn, words: dates.date(measuredOn) }],
-      more: [t("en", `measurements.kind.${reading.kind}`)],
+      more: [],
       marks: measurementMarks(from),
       details: details(["journal.note", notes]),
     }),
@@ -321,9 +305,10 @@ export const TIMELINE: TimelineKind[] = [
     sensitive: "journal.one",
     list: async () => (await allCheckIns()).map(neverSensitive),
     show: (checkIn, dates) => ({
-      name: checkInInWords(checkIn),
+      name: t("en", "journal.one"),
+      saysKind: true,
       when: [{ at: momentHere(checkIn.scoredAt), words: dates.day(checkIn.scoredAt) }],
-      more: [],
+      more: checkInInWords(checkIn),
       marks: [],
       details: details(["journal.note", checkIn.freeText]),
     }),

@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import { api } from "../../lib/api";
 import { useDates } from "../../lib/me/dates";
-import { groupsOf, resultInRow } from "../../lib/me/records";
+import { groupsOf, inOneLine, resultInRow } from "../../lib/me/records";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
@@ -20,7 +20,7 @@ const ROUTES = recordRoutes("results");
 
 export function ResultsScreen() {
   const go = useGo();
-  const loaded = useLoad(() => api.listLabResults(), t("en", "records.loadFailed"));
+  const loaded = useLoad(() => api.listLabResults(), t("en", "phone.num.resultsFailed"));
   const add = t("en", "results.add");
   const onAdd = () => go.to(ROUTES.add, { kind: "results" });
   return (
@@ -45,7 +45,7 @@ export function ResultsScreen() {
   );
 }
 
-/** The current ones, those that are cancelled or a mistake, and the sensitive ones, covered. */
+/** The current ones, those that are canceled or a mistake, and the sensitive ones, covered. */
 function Lists({ all }: { all: Result[] }) {
   const covered = all.filter(isSensitive);
   const open = all.filter((one) => !covered.includes(one));
@@ -96,21 +96,20 @@ function Groups({ results }: { results: Result[] }) {
       {groups.map((group) => {
         const [one] = group;
         if (!one) return null;
-        const { value, notes } = resultInRow(one);
+        const { value, said, notes } = resultInRow(one);
         const when = [
-          one.takenOn && dates.date(one.takenOn.value),
-          group.length > 1 && t("en", "phone.num.count", { count: group.length }),
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        const [first, ...others] = value ? [when, ...notes] : [...notes, when];
-        const all = [first, ...others].filter((says): says is string => Boolean(says));
+          one.takenOn ? dates.date(one.takenOn.value) : "",
+          group.length > 1 ? t("en", "phone.num.count", { count: group.length }) : "",
+        ].filter(Boolean);
+        const all = [inOneLine(when), ...notes].filter(Boolean);
         return (
           <Row
             key={one.id}
             title={one.name}
             note={all}
+            // One in long words goes below by itself.
             value={value}
+            accessibilityLabel={[one.name, ...all, ...said].join(", ")}
             onPress={() => open(one.id)}
           />
         );

@@ -11,7 +11,7 @@ import { space } from "@familia/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { Button, colors, LineChart, Text, useDayInWords, useLargeText } from "../../ui";
+import { Button, colors, LineChart, Text, TitleLine, useDayInWords, useLargeText } from "../../ui";
 
 import { plain, unitOf } from "./words";
 
@@ -39,9 +39,21 @@ export function Chart({
   const unit = newest?.reading.kind === "weight" ? newest.reading.typed.unit : "kg";
   return (
     <View style={styles.all}>
-      <Text variant="bodySmall" emphasis="secondary">
-        {t("en", `measurements.chart.unit.${kind}`, { unit })}
-      </Text>
+      {/* Above both, so that it stays under their finger, and the way back is not below the table. */}
+      <TitleLine
+        title={
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", `measurements.chart.unit.${kind}`, { unit })}
+          </Text>
+        }
+        action={
+          <Button
+            look="quiet"
+            label={t("en", asTable ? "phone.num.showChart" : "phone.num.showTable")}
+            onPress={() => setAsTable(!asTable)}
+          />
+        }
+      />
       {asTable ? (
         <Table {...{ kind, entries, unit, height }} />
       ) : (
@@ -60,11 +72,6 @@ export function Chart({
           leastSpan={leastSpan(kind, unit)}
         />
       )}
-      <Button
-        look="quiet"
-        label={t("en", asTable ? "measurements.chart.showChart" : "measurements.chart.showTable")}
-        onPress={() => setAsTable(!asTable)}
-      />
     </View>
   );
 }

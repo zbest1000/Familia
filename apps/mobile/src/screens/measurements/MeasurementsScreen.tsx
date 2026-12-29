@@ -6,11 +6,11 @@ import {
   type TypedHeight,
 } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
-import { measurementMarks } from "../../lib/me/records";
+import { inOneLine, marksInLine, measurementMarks } from "../../lib/me/records";
 import { useGo } from "../../navigation/go";
 import {
   Add,
@@ -61,6 +61,9 @@ export function MeasurementsScreen() {
   const onAdd = () =>
     go.to("AddMeasurement", { fromList: true, ...(loaded.data?.all.length && { kind }) });
   const add = t("en", "measurements.add");
+  // They are there from the start, so that nothing moves down when the numbers come, and stay the
+  // same ones: a screen reader stays on what they pressed.
+  const hasKinds = loaded.data ? loaded.data.all.length > 0 : !loaded.failed;
   return (
     <Screen
       parts
@@ -68,6 +71,20 @@ export function MeasurementsScreen() {
       action={<Add label={t("en", "phone.ui.add")} name={add} onPress={onAdd} />}
       refresh={loaded.refresh}
     >
+      {hasKinds ? (
+        <View style={styles.kinds}>
+          <Filters<MeasurementKind | "">
+            label={t("en", "measurements.which")}
+            choices={KINDS.map((value) => ({
+              value,
+              label: t("en", `measurements.kind.${value}`),
+            }))}
+            // Which one is the newest is not known yet, and then none looks chosen.
+            value={loaded.data ? kind : (chosen ?? "")}
+            onChange={(next) => next && setChosen(next)}
+          />
+        </View>
+      ) : null}
       <WhenLoaded of={loaded} loading={<Loading as="number" />}>
         {({ all, height }) =>
           all.length === 0 ? (
@@ -75,11 +92,12 @@ export function MeasurementsScreen() {
               <Button label={add} onPress={onAdd} />
             </Empty>
           ) : (
+            // Each begins again: as a chart, and with the newest.
             <OfKind
+              key={kind}
               kind={kind}
               entries={all.filter(({ reading }) => reading.kind === kind)}
               height={height}
-              onKind={setChosen}
             />
           )
         }
@@ -92,41 +110,25 @@ function OfKind({
   kind,
   entries,
   height,
-  onKind,
 }: {
   kind: MeasurementKind;
   entries: Measurement[];
   height: Height;
-  onKind: (kind: MeasurementKind) => void;
 }) {
   const inWords = useDayInWords();
   const [newest] = entries;
-  const typed = height === "failed" ? null : height;
-  // What has the kind as its key starts again with each, as a chart and with the newest. The line of
-  // kinds stays the same one: it keeps its place, and a screen reader stays on what they pressed.
+  if (!newest) return <Empty text={t("en", `measurements.none.${kind}`)} />;
   return (
     <>
       <View style={styles.top}>
-        <Filters
-          label={t("en", "measurements.which")}
-          choices={KINDS.map((value) => ({ value, label: t("en", `measurements.kind.${value}`) }))}
-          value={kind}
-          onChange={onKind}
+        <Lead
+          above={t("en", "phone.num.newest")}
+          {...valueAndUnit(newest.reading)}
+          below={inWords(newest.measuredOn)}
         />
-        {newest ? (
-          <Fragment key={kind}>
-            <Lead
-              above={t("en", "phone.num.newest")}
-              {...valueAndUnit(newest.reading)}
-              below={inWords(newest.measuredOn)}
-            />
-            <Chart kind={kind} entries={entries} height={typed} />
-          </Fragment>
-        ) : (
-          <Empty text={t("en", `measurements.none.${kind}`)} />
-        )}
+        <Chart kind={kind} entries={entries} height={height === "failed" ? null : height} />
       </View>
-      {newest ? <Values key={kind} kind={kind} entries={entries} height={height} /> : null}
+      <Values kind={kind} entries={entries} height={height} />
     </>
   );
 }
@@ -189,10 +191,10 @@ function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | nu
   const go = useGo();
   const { id, reading, measuredOn, notes } = entry;
   const bmi = bmiOfReading(reading, height);
-  const marks = measurementMarks(entry).join(" · ");
-  const more = [bmi === null ? null : t("en", "measurements.bmi", { value: bmi }), notes]
-    .filter(Boolean)
-    .join(" · ");
+  const marks = marksInLine(measurementMarks(entry));
+  const more = inOneLine(
+    [bmi === null ? "" : t("en", "measurements.bmi", { value: bmi }), notes ?? ""].filter(Boolean),
+  );
   return (
     <Row
       title={inWords(measuredOn)}
@@ -204,4 +206,8 @@ function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | nu
   );
 }
 
-const styles = StyleSheet.create({ top: { gap: space.s5 } });
+const styles = StyleSheet.create({
+  top: { gap: space.s5 },
+  // They belong to what is below them: s5 apart, and not s7 as the parts of the page.
+  kinds: { marginBottom: space.s5 - space.s7 },
+});

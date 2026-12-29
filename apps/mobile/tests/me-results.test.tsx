@@ -44,7 +44,7 @@ afterEach(async () => {
 const row = (title: string): string => {
   const names = root()
     .findAll(({ type }) => String(type) === "Pressable")
-    .map(({ props }) => String(props.accessibilityLabel));
+    .map(({ props }) => String(props.accessibilityLabel).replace(/\u00a0/g, " "));
   return names.find((name) => name.startsWith(title)) ?? `no row "${title}" in ${names.join("; ")}`;
 };
 const chart = () =>
@@ -116,7 +116,7 @@ describe("lab results", () => {
   it("names nothing of a sensitive one in the list", async () => {
     on("listLabResults").mockResolvedValue([result("r"), SECRET]);
     await show(<ResultsScreen />, DETAILS);
-    expect(words()).toContain("Cholesterol\n2 January 2026\nThe lab's mark: H\n5.1 mmol/L\n");
+    expect(words()).toContain("Cholesterol\n2 January 2026\n5.1 mmol/L\nH\n");
     expect(words()).toContain("Sensitive lab result");
     expect(words()).not.toMatch(/Secret test|777/);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -169,6 +169,8 @@ describe("lab results", () => {
     expect(words()).toContain(t("en", "trend.notDrawn"));
     await press("Show as a table");
     expect(words()).toContain("<4 mmol/L");
+    // The way back is above the long table, and it didn't move.
+    expect(words()).toMatch(/Newest: [^]*Show as a chart[^]*<4 mmol\/L/);
     expect(words()).toContain("You're looking at this one.");
     expect(row("2 January 2025")).toMatch(/^no row/);
     await press(row("2 January 2024"));
@@ -214,8 +216,10 @@ describe("lab results", () => {
     const goTo = vi.spyOn(alone, "navigate");
     on("listLabResults").mockResolvedValue([EARLIER, result("r", { flag: "High" })]);
     await show(<ResultsScreen />, DETAILS);
-    expect(words()).toContain(
-      "Cholesterol\n2 January 2026 · 2 results\nThe lab's mark: High\n5.1 mmol/L\n",
+    expect(words()).toContain("Cholesterol\n2 January 2026 · 2 results\n5.1 mmol/L\nHigh\n");
+    // Who hears it knows whose word it is.
+    expect(row("Cholesterol")).toBe(
+      "Cholesterol, 2 January 2026 · 2 results, 5.1 mmol/L, The lab's mark: High",
     );
     expect(words()).not.toContain("4.9");
     await press(row("Cholesterol"));
@@ -240,14 +244,24 @@ describe("lab results", () => {
     ]);
   });
 
-  it("has a result in words below the name, and those that don't count apart", async () => {
+  it("has a result in words as it is, and those that don't count apart", async () => {
     on("listLabResults").mockResolvedValue([
       result("w", { name: "Strep test", value: "Negative", unit: null, flag: null }),
+      // A unit beside words makes no sense.
+      result("n", { name: "TSH", value: "Not enough blood", unit: "mIU/L", flag: null }),
+      result("a", { name: "Ferritin", value: "About 5", unit: "ng/mL", flag: null }),
+      result("m", { name: "Iron", value: null, takenOn: null }),
       result("x", { name: "Hemoglobin", status: "cancelled" }),
     ]);
     await show(<ResultsScreen />, DETAILS);
-    expect(words()).toContain("Strep test\nNegative\n2 January 2026\n");
-    expect(words()).toMatch(/Your results[^]*Strep test[^]*Cancelled[^]*Hemoglobin/);
+    // The day comes first in every row.
+    expect(words()).toContain("Strep test\n2 January 2026\nNegative\n");
+    expect(words()).toContain("TSH\n2 January 2026\nNot enough blood\n");
+    expect(words()).toContain("About 5 ng/mL");
+    // Without a result, the mark says what it is.
+    expect(words()).toContain("Iron\nThe lab's mark: H\n");
+    expect(words()).toMatch(/Your results[^]*Strep test[^]*Canceled, or[^]*Hemoglobin/);
+    expect(words()).toContain("Hemoglobin\n2 January 2026\nCanceled\n5.1 mmol/L");
   });
 
   it("have the sensitive ones in their own part, which says only when they were added", async () => {
@@ -262,7 +276,7 @@ describe("lab results", () => {
     on("getLabResult").mockResolvedValue(result("r"));
     await show(<ResultsScreen />, DETAILS);
     await setPhone({ width: 360, fontScale: 2 });
-    expect(words()).toContain("The lab's mark: H\n5.1 mmol/L\n");
+    expect(words()).toContain("5.1 mmol/L\nH\n");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await show(<ResultScreen {...at("r")} />, DETAILS);
     await setPhone({ width: 360, fontScale: 2 });
@@ -274,6 +288,7 @@ describe("lab results", () => {
   it("say that they couldn't be loaded, and not that there are none", async () => {
     on("listLabResults").mockImplementation(offline);
     await show(<ResultsScreen />, DETAILS);
+    expect(words()).toContain("We couldn't load your lab results.");
     expect(words()).not.toContain("No lab results yet.");
     on("listLabResults").mockResolvedValue([result("r")]);
     await press("Try again");

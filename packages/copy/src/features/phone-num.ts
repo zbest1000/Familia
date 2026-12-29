@@ -6,6 +6,8 @@ export const phoneNum = {
   "phone.num.values": "All values",
   "phone.num.count": "{count} results",
   "phone.num.clear": "Clear the search",
+  "phone.num.showTable": "Show as a table",
+  "phone.num.showChart": "Show as a chart",
 
   // Measurements. The number stands large, and its unit beside it.
   "phone.num.none": "You haven't added a weight, blood pressure or resting heart rate yet.",
@@ -16,16 +18,19 @@ export const phoneNum = {
   "phone.num.unit.heart_rate": "beats a minute",
   "phone.num.fromApp": "From a health app",
   "phone.num.pressure.hint":
-    "In mmHg. The upper number is the first and higher one, also called systolic. The lower one is also called diastolic.",
-  "phone.num.pressure.names":
-    "The upper number is also called systolic, and the lower one diastolic.",
+    "In mmHg. The upper number is also called systolic, and the lower one diastolic.",
   "phone.num.heartRate.hint": "How many times your heart beats in a minute while you rest.",
 
   // Lab results
+  "phone.num.resultsFailed": "We couldn't load your lab results. Try again in a moment.",
   "phone.num.sensitive": "Sensitive results",
   // {value} has its unit, as the report says it.
   "phone.num.newestIs": "Newest: {value}, {day}",
   "phone.num.thisOne": "You're looking at this one.",
+
+  // One answer of a check-in in the timeline, such as "Pain 4". Its page says of how many.
+  "phone.num.score": "{question} {value}",
+  "phone.num.timelineFailed": "We couldn't load your timeline. Try again in a moment.",
 
   // The timeline. {words} is what they typed, and {kind} is one such as "Lab results".
   "phone.num.notFound": 'Nothing found for "{words}".',
