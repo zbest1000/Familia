@@ -31,3 +31,5 @@ export * from "./pregnancy.js";
 export * from "./emergency.js";
 export * from "./family-tree.js";
 export * from "./timeline.js";
+export * from "./record-dates.js";
+export * from "./record-lists.js";
