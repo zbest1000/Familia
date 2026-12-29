@@ -52,28 +52,28 @@ export function answersInWords({ feeling, pains, pain, movement }: PregnancyChec
 }
 
 /**
- * The same as short as it can be, for a closed row and for right after saving. In a list it leaves
- * the movement and the note to the open row, unless there is nothing else.
+ * The same as short as it can be, for a closed row and for right after saving. The movement is always
+ * in it, whatever they answered: a row with only "Good" would hide that the baby moved less, and
+ * leaving it out for some answers would be judging them. Of a note it says only that there is one.
  */
-export function inShort(
-  { feeling, pains, pain, movement, note }: Omit<PregnancyCheckIn, "id" | "day" | "updatedAt">,
-  all = false,
-): string[] {
-  const few = [
+export function inShort({
+  feeling,
+  pains,
+  pain,
+  movement,
+  note,
+}: Omit<PregnancyCheckIn, "id" | "day" | "updatedAt">): string[] {
+  return [
     feeling && t("en", `pregnancy.feeling.${feeling}`),
     // 0 is an answer.
     pain !== null && t("en", "phone.body.pain", { pain }),
     pains.length > 0 && pains.map((one) => t("en", `pregnancy.pains.${one}`)).join(", "),
-  ].filter((part) => typeof part === "string");
-  if (few.length > 0 && !all) return few;
-  const more = [
     movement &&
       t("en", "pregnancy.checkIns.movement", {
         answer: t("en", `pregnancy.movement.${movement}`),
       }),
-    note && t("en", "journal.hasNote"),
+    note ? t("en", "journal.hasNote") : null,
   ].filter((part) => typeof part === "string");
-  return [...few, ...more];
 }
 
 /** On one line, with a dot before each part but the first. No line ends with a dot. */

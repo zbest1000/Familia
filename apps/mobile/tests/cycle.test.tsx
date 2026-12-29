@@ -185,6 +185,52 @@ describe("turning it on and off", () => {
     expect(words()).not.toMatch(/isn't saved yet|Delete all entries/);
   });
 
+  it("says only what was done last, in one line at the top", async () => {
+    const DELETED = "All entries are deleted.";
+    const SAVED = "December 20 is saved.";
+    const saveToday = async () => {
+      await press("Add something for today");
+      await press("Mood: Sad");
+      await press("Save this day");
+    };
+    const deleteAll = async () => {
+      await press("Settings");
+      await press("Delete all entries");
+      await press("Delete all entries");
+    };
+    await open();
+    await saveToday();
+    expect(words()).toContain(SAVED);
+    said.mockClear();
+    await deleteAll();
+    expect(words()).toMatch(/Only you see this\.\nAll entries are deleted\./);
+    expect(words()).not.toContain("is saved");
+    expect(said.mock.calls).toEqual([[DELETED]]);
+    await saveToday();
+    expect(words()).toMatch(/Only you see this\.\nDecember 20 is saved\./);
+    expect(words()).not.toContain(DELETED);
+    // Until they leave the page, and not again after that.
+    await deleteAll();
+    await press("Add something for today");
+    said.mockClear();
+    await back();
+    expect(words()).not.toMatch(/is saved|are deleted/);
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it("does not say again that a day is saved when it is turned off", async () => {
+    await open();
+    await press("Add something for today");
+    await press("Mood: Sad");
+    await press("Save this day");
+    said.mockClear();
+    await press("Settings");
+    await press("Turn off the calendar");
+    expect(words()).toContain("Do you want a period calendar?");
+    expect(words()).not.toContain("is saved.");
+    expect(said).not.toHaveBeenCalledWith("December 20 is saved.");
+  });
+
   it("says so if it can't be loaded, and never that it is off or empty", async () => {
     api.getCycle.mockRejectedValue(new Error("offline"));
     await open();

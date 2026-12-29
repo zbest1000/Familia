@@ -7,11 +7,12 @@ import { StyleSheet, View } from "react-native";
 import { useDrafts } from "../../lib/drafts";
 import { useMe } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Button, Fold, Foot, Row, Rows, Said, Screen, Text, WhenLoaded } from "../../ui";
+import { Button, Fold, Foot, Row, Rows, Screen, Text, WhenLoaded } from "../../ui";
 
 import { isSavingDay, unsavedDays, useForgetDays } from "./drafts";
 import { EstimateLead, FertileDays, useNearDay } from "./Estimates";
 import { Month } from "./Month";
+import { JustDone } from "./parts/JustDone";
 import { useOnceSaved } from "./parts/use-once-saved";
 import { usePage } from "./parts/use-page";
 import { Settings, TurnOn } from "./Settings";
@@ -28,6 +29,12 @@ export function CycleScreen() {
   // They can leave a day before it is saved. Then it is not here yet when they come back.
   useOnceSaved(isSavingDay(useDrafts().all), () => void reload());
 
+  async function onTurn() {
+    // The page is another one then, and would read the line about a day aloud again.
+    page.hush();
+    await reload();
+  }
+
   async function onDeleteAll() {
     // Also what was not saved: they asked for all of it to be gone.
     forgetDays();
@@ -36,37 +43,48 @@ export function CycleScreen() {
   }
 
   return (
-    // Another one if it was turned on or off: then it begins at the top.
-    <Screen
-      key={`${page.key} ${calendar.data?.on}`}
-      // Without the icon: the month is what they come for, and it should be seen at once.
-      head="compact"
-      intro={t("en", "cycle.private")}
-      parts
-      foot={
-        calendar.data?.on ? (
-          <Foot>
-            <Button
-              label={t("en", "phone.body.addToday")}
-              onPress={() => go.to("CycleDay", { date: todayHere() })}
-            />
-          </Foot>
-        ) : null
-      }
-    >
-      <Said text={page.said} />
-      <WhenLoaded of={calendar}>
-        {(data) =>
-          data.on ? (
-            <Calendar calendar={data}>
-              <Settings calendar={data} onChanged={reload} onDeleteAll={onDeleteAll} />
-            </Calendar>
-          ) : (
-            <TurnOn calendar={data} onChanged={reload} onDeleteAll={onDeleteAll} />
-          )
+    <JustDone page={page}>
+      {/* Another one if it was turned on or off: then it begins at the top. */}
+      <Screen
+        key={`${page.key} ${calendar.data?.on}`}
+        // Without the icon: the month is what they come for, and it should be seen at once.
+        head="compact"
+        intro={t("en", "cycle.private")}
+        parts
+        foot={
+          calendar.data?.on ? (
+            <Foot>
+              <Button
+                label={t("en", "phone.body.addToday")}
+                onPress={() => go.to("CycleDay", { date: todayHere() })}
+              />
+            </Foot>
+          ) : null
         }
-      </WhenLoaded>
-    </Screen>
+      >
+        <WhenLoaded of={calendar}>
+          {(data) =>
+            data.on ? (
+              <Calendar calendar={data}>
+                <Settings
+                  calendar={data}
+                  onChanged={reload}
+                  onTurn={onTurn}
+                  onDeleteAll={onDeleteAll}
+                />
+              </Calendar>
+            ) : (
+              <TurnOn
+                calendar={data}
+                onChanged={reload}
+                onTurn={onTurn}
+                onDeleteAll={onDeleteAll}
+              />
+            )
+          }
+        </WhenLoaded>
+      </Screen>
+    </JustDone>
   );
 }
 

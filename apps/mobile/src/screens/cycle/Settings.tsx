@@ -17,11 +17,13 @@ type Props = {
   calendar: CycleCalendar;
   /** After a change that the API has saved. Gets the calendar again. */
   onChanged: () => Promise<void>;
+  /** The same, after it was turned on or off. */
+  onTurn: () => Promise<void>;
   onDeleteAll: () => Promise<void>;
 };
 
 /** Changes the settings, one at a time, and says why if it can't. */
-function useChange(onChanged: () => Promise<void>) {
+function useChange({ onChanged, onTurn }: Pick<Props, "onChanged" | "onTurn">) {
   const [busy, setBusy] = useState<keyof CycleSettings | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   async function change(what: Partial<CycleSettings>) {
@@ -29,10 +31,10 @@ function useChange(onChanged: () => Promise<void>) {
     setProblem(null);
     try {
       await api.changeCycleSettings(what);
-      await onChanged();
+      await ("on" in what ? onTurn() : onChanged());
     } catch (err) {
       // Turned off somewhere else: trying again would fail each time.
-      if (await isCycleOff(err)) await onChanged();
+      if (await isCycleOff(err)) await onTurn();
       else setProblem(say(whyFailed(err, t("en", "cycle.settings.failed"))));
     }
     setBusy(null);
@@ -59,8 +61,8 @@ function DeleteAll({ onChanged, onDeleteAll }: Pick<Props, "onChanged" | "onDele
 }
 
 /** For someone who has not turned it on, or turned it off again. */
-export function TurnOn({ calendar, onChanged, onDeleteAll }: Props) {
-  const { busy, problem, change } = useChange(onChanged);
+export function TurnOn({ calendar, onChanged, onTurn, onDeleteAll }: Props) {
+  const { busy, problem, change } = useChange({ onChanged, onTurn });
   return (
     <View style={styles.settings}>
       <Heading>{t("en", "cycle.off.title")}</Heading>
@@ -79,8 +81,8 @@ export function TurnOn({ calendar, onChanged, onDeleteAll }: Props) {
 }
 
 /** What is in the fold of the settings. */
-export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
-  const { busy, problem, change } = useChange(onChanged);
+export function Settings({ calendar, onChanged, onTurn, onDeleteAll }: Props) {
+  const { busy, problem, change } = useChange({ onChanged, onTurn });
   return (
     <View style={styles.settings}>
       <Switch

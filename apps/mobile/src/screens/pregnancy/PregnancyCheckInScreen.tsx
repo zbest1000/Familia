@@ -43,6 +43,7 @@ import { useStart } from "../cycle/parts/use-start";
 import { answersInWords, inShort, onOneLine } from "./CheckIns";
 import { checkInDraft, savingCheckIn } from "./drafts";
 import { AboutMovement, IfSomethingWorriesYou } from "./Information";
+import { useIsMissing } from "./use-is-missing";
 import { useDateInWords } from "./words";
 
 import type { Loaded } from "../../lib/use-load";
@@ -114,6 +115,7 @@ export function PregnancyCheckInScreen() {
 function Today({ onSaved }: { onSaved: (says: string[]) => void }) {
   const go = useGo();
   const loaded = useLoad(loadToday, t("en", "phone.body.loadFailed"));
+  const isMissing = useIsMissing(loaded);
   if (loaded.data && loaded.data !== "none") {
     const { pregnancy, today } = loaded.data;
     return <CheckInForm key={pregnancy.id} {...{ pregnancy, today, loaded, onSaved }} />;
@@ -128,7 +130,7 @@ function Today({ onSaved }: { onSaved: (says: string[]) => void }) {
         )}
       </WhenLoaded>
       {/* Known without a connection too. */}
-      {loaded.data === null && loaded.failed !== null ? <IfSomethingWorriesYou /> : null}
+      {isMissing ? <IfSomethingWorriesYou /> : null}
     </Screen>
   );
 }
@@ -200,7 +202,7 @@ function CheckInForm({
     },
     save: ({ note: typed, theirs: there, ifUpdatedAt, ...rest }) => {
       const note = typed.trim() || null;
-      sent.current = inShort({ ...rest, note }, true);
+      sent.current = inShort({ ...rest, note });
       return api.savePregnancyCheckIn(pregnancy.id, {
         ...rest,
         note,

@@ -24,7 +24,6 @@ import {
   Part,
   Problem,
   Rows,
-  Said,
   SaveButton,
   SaveFoot,
   Screen,
@@ -34,6 +33,7 @@ import {
   WhenLoaded,
 } from "../../ui";
 import { AskFirst } from "../cycle/parts/AskFirst";
+import { JustDone } from "../cycle/parts/JustDone";
 import { goneIsFine, useAsk } from "../cycle/parts/use-ask";
 import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say, usePage } from "../cycle/parts/use-page";
@@ -42,6 +42,7 @@ import { CheckIns } from "./CheckIns";
 import { DATE_FIELDS, DateQuestions, useDateForm } from "./DateForm";
 import { checkInDraft, dateDraft, useForgetUnsaved } from "./drafts";
 import { CommonlyOffered, IfSomethingWorriesYou, WarningSigns } from "./Information";
+import { useIsMissing } from "./use-is-missing";
 import { WeekLine } from "./WeekLine";
 import { progressInWords, useDateInWords } from "./words";
 
@@ -53,6 +54,7 @@ type StartForm = ReturnType<typeof useDateForm>;
 /** The person follows a pregnancy here, and nobody else can see it. */
 export function PregnancyScreen() {
   const all = useLoad(() => api.listPregnancies(), t("en", "phone.body.loadFailed"));
+  const isMissing = useIsMissing(all);
   const page = usePage();
   const onChange: Change = async (text) => {
     await all.reload();
@@ -71,29 +73,30 @@ export function PregnancyScreen() {
     onSaved: (said) => void onChange(said),
   });
   return (
-    <Screen
-      key={page.key}
-      intro={t("en", "phone.body.private")}
-      parts
-      foot={
-        // Only where starting is what the page is for.
-        all.data?.length === 0 ? (
-          <SaveFoot form={start} label={t("en", "pregnancy.start.button")} />
-        ) : null
-      }
-    >
-      <Said text={page.said} />
-      <WhenLoaded of={all}>
-        {(list) => <All all={list} start={start} onChange={onChange} reload={all.reload} />}
-      </WhenLoaded>
-      {/* These are words of the app itself. Someone who is worried needs them without a connection too. */}
-      {all.data === null && all.failed !== null ? (
-        <>
-          <IfSomethingWorriesYou />
-          <WarningSigns />
-        </>
-      ) : null}
-    </Screen>
+    <JustDone page={page}>
+      <Screen
+        key={page.key}
+        intro={t("en", "phone.body.private")}
+        parts
+        foot={
+          // Only where starting is what the page is for.
+          all.data?.length === 0 ? (
+            <SaveFoot form={start} label={t("en", "pregnancy.start.button")} />
+          ) : null
+        }
+      >
+        <WhenLoaded of={all}>
+          {(list) => <All all={list} start={start} onChange={onChange} reload={all.reload} />}
+        </WhenLoaded>
+        {/* These are words of the app itself. Someone who is worried needs them without a connection too. */}
+        {isMissing ? (
+          <>
+            <IfSomethingWorriesYou />
+            <WarningSigns />
+          </>
+        ) : null}
+      </Screen>
+    </JustDone>
   );
 }
 

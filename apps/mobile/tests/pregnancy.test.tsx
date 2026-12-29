@@ -225,8 +225,17 @@ describe("following one", () => {
     }
     expect(() => button("Start")).toThrow();
     expect(words()).not.toMatch(/Give one date|weeks and/);
-    api.listPregnancies.mockResolvedValue(all);
+    // Also while it tries again, which can take long.
+    let answer = (_: Pregnancy[]) => {};
+    api.listPregnancies.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await press("Try again");
+    expect(words()).not.toContain("We couldn't load your weeks.");
+    expect(words()).toContain(WORRY);
+    for (const { id } of PREGNANCY_WARNING_SIGNS) {
+      expect(words()).toContain(t("en", `pregnancy.sign.${id}`));
+    }
+    await act(async () => answer(all));
+    expect(words().split(WORRY)).toHaveLength(2);
     expect(words()).toContain("12 weeks and 3 days");
   });
 
@@ -296,6 +305,12 @@ describe("ending and deleting it", () => {
     expect(words()).toContain("Feeling: Good");
     await press("Follow it again");
     expect(api.updatePregnancy).toHaveBeenLastCalledWith("p1", { end: null });
+    const AGAIN = t("en", "phone.body.again.done");
+    expect(words()).toContain(AGAIN);
+    // Until they leave the page.
+    await press("How are you today?");
+    await back();
+    expect(words()).not.toContain(AGAIN);
     expect(words()).toContain("12 weeks and 3 days");
   });
 
@@ -781,6 +796,11 @@ describe("the check-in", () => {
     expect(words()).toContain("We couldn't load your weeks.");
     expect(words()).toContain(WORRY);
     expect(words()).not.toContain("How do you feel?");
+    // Also while it tries again, which can take long.
+    api.listPregnancyCheckIns.mockReturnValue(new Promise(() => {}));
+    await press("Try again");
+    expect(words()).not.toContain("We couldn't load your weeks.");
+    expect(words()).toContain(WORRY);
   });
 });
 
@@ -804,9 +824,10 @@ describe("the list of check-ins", () => {
       checkIn("2026-12-26", { feeling: "good" }),
     ];
     await open();
-    const SHORT = "December 27, 2026, Not so good, Pain 0 of 10, Back, Legs";
+    const SHORT =
+      "December 27, 2026, Not so good, Pain 0 of 10, Back, Legs, Baby's movement: Yes, less than usual, With a note";
     expect(words()).toContain(
-      "December 27, 2026\nNot so good \u00b7 Pain 0 of 10 \u00b7 Back, Legs\nDecember 26, 2026\nGood",
+      "December 27, 2026\nNot so good \u00b7 Pain 0 of 10 \u00b7 Back, Legs \u00b7 Baby's movement: Yes, less than usual \u00b7 With a note\nDecember 26, 2026\nGood",
     );
     expect(words()).not.toContain("Long day");
     await press(SHORT);
@@ -824,7 +845,7 @@ describe("the list of check-ins", () => {
     expect(words()).toContain("Long day");
     expect(words()).not.toContain("December 26, 2026");
     await press(`${SHORT}, To tell my doctor`);
-    expect(words()).toContain("Back, Legs \u00b7 To tell my doctor");
+    expect(words()).toContain("With a note \u00b7 To tell my doctor");
     await press(`${SHORT}, To tell my doctor`);
     await press("Delete the check-in of December 27, 2026");
     await press("Delete");
@@ -852,6 +873,23 @@ describe("the list of check-ins", () => {
     await open();
     expect(words()).toContain("December 27, 2026\nBaby's movement: Yes, less than usual\n");
     expect(words()).toContain("December 26, 2026\nWith a note\n");
+  });
+
+  it("a closed day always says the movement and that there is a note, whatever else they answered", async () => {
+    checkIns = (["none", "usual"] as const).map((movement, at) =>
+      checkIn(`2026-12-${27 - at}`, { feeling: "good", movement, note: "Long day" }),
+    );
+    await open();
+    expect(words()).toContain(
+      "December 27, 2026\nGood \u00b7 Baby's movement: No, not today \u00b7 With a note\n",
+    );
+    expect(words()).toContain(
+      "December 26, 2026\nGood \u00b7 Baby's movement: Yes, as usual \u00b7 With a note\n",
+    );
+    expect(words()).not.toContain("Long day");
+    expect(
+      button("December 27, 2026, Good, Baby's movement: No, not today, With a note"),
+    ).toBeTruthy();
   });
 
   it("says that there are none only if it knows that", async () => {
