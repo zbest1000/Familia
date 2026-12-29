@@ -301,6 +301,7 @@ Where this differs from what stands above, this counts.
 - **A line of several things**: a dot between them, which stays with the part before it when the line breaks. A saved check-in has commas, because its parts have commas and "of 10" in them already.
 - **Fields that are wrong together (5.7)**: if the two numbers of a blood pressure don't fit, both are red and one line stands below them.
 - **One record (8.1)**: the tile in the head is white, because the head has the colour of its kind. States are words in the line below the name, not tags. In the list of conditions the first ones stand below "Now or in remission" if one of them is in remission. Where a label of a form is too long to read as a fact, the page of the record has a shorter one. A unit is only shown behind a value that has a number in it.
+- **One person of the care team (8.5)**: has the head of a record, in the colour of its kind, and "Change" as `main` as there.
 - **Past check-ins (8.2)**: rows with a short line, and the whole check-in on its own page. The form has a link to them.
 - **Past doses (8.2)**: don't say how much was taken. Only the amount of today is saved, and on that day it may have been another one.
 - **Measurements (8.3)**: have a day and no time, because no time is saved: see 13. "Added by you" is left out of the timeline too.

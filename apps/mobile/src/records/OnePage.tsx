@@ -93,19 +93,22 @@ const HideButton = ({ onPress }: { onPress: () => void }) => (
   <Button look="second" icon={ICONS.hide} label={t("en", "phone.records.hide")} onPress={onPress} />
 );
 
-/** From edge to edge. The head has the color of the kind, so the tile of the icon is white. */
-function Head({
+/**
+ * From edge to edge. It has the color of the kind, so the tile of the icon is white. Give it to
+ * `Screen` as `top`.
+ */
+export function Head({
   kind,
   title,
   line,
   tag,
   marks = [],
-  onHide,
+  onHide = null,
   onEnd,
-}: About & { onHide: (() => void) | null; onEnd: (y: number) => void }) {
+}: About & { onHide?: (() => void) | null; onEnd?: (y: number) => void }) {
   return (
     <View
-      onLayout={({ nativeEvent: { layout } }) => onEnd(layout.y + layout.height)}
+      onLayout={({ nativeEvent: { layout } }) => onEnd?.(layout.y + layout.height)}
       style={{ backgroundColor: colorsOf(kind).soft }}
     >
       <View style={styles.head}>

@@ -22,6 +22,7 @@ import { sayNext } from "../../lib/say-next";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
+import { Head } from "../../records/OnePage";
 import { Removal } from "../../records/Removal";
 import {
   Add,
@@ -32,7 +33,6 @@ import {
   Fact,
   Facts,
   ICONS,
-  Lead,
   ManyChoices,
   Note,
   RoundButton,
@@ -126,9 +126,22 @@ const loadOne = async (id: string): Promise<{ member: CareTeamMember | null }> =
 export function CareTeamMemberScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
   const loaded = useLoad(() => loadOne(id), t("en", "careTeam.loadFailed"));
+  const member = loaded.data?.member;
   return (
     // Their name is the title, once it is there.
-    <Screen head={loaded.data?.member ? "own" : "page"} parts>
+    <Screen
+      head={member ? "own" : "page"}
+      parts
+      top={
+        member ? (
+          <Head
+            kind="careTeam"
+            title={shownName(member.name)}
+            line={inOneLine([member.isPrimary && t("en", "careTeam.primary"), member.role])}
+          />
+        ) : null
+      }
+    >
       <WhenLoaded of={loaded}>
         {({ member }) =>
           member ? <Details member={member} /> : <Empty text={t("en", "careTeam.notFound")} />
@@ -141,7 +154,7 @@ export function CareTeamMemberScreen({ route }: ScreenProps<{ id: string }>) {
 function Details({ member }: { member: CareTeamMember }) {
   const go = useGo();
   const { day } = useDates();
-  const { id, name, role, practice, phone, address, notes, isPrimary, createdAt } = member;
+  const { id, practice, phone, address, notes, createdAt } = member;
   const number = phone ? numberOf(phone) : null;
   // Once more, because it is opened.
   const portal = member.portalUrl ? webAddress(member.portalUrl) : null;
@@ -154,10 +167,6 @@ function Details({ member }: { member: CareTeamMember }) {
   }
   return (
     <>
-      <Lead
-        name={shownName(name)}
-        below={inOneLine([isPrimary && t("en", "careTeam.primary"), role])}
-      />
       {(phone && number) || portal ? (
         <Buttons>
           {phone && number ? (
@@ -190,11 +199,7 @@ function Details({ member }: { member: CareTeamMember }) {
       ) : null}
       {/* Removing is quiet, and below the button that changes it. */}
       <View>
-        <Button
-          look="second"
-          label={t("en", "record.change")}
-          onPress={() => go.to("CareTeamEdit", { id })}
-        />
+        <Button label={t("en", "record.change")} onPress={() => go.to("CareTeamEdit", { id })} />
         <Removal
           words={{
             title: "careTeam.remove.title",

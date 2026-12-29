@@ -1,7 +1,7 @@
 // The care team.
 
 import { t } from "@familia/copy";
-import { Linking } from "react-native";
+import { Linking, StyleSheet, type ViewStyle } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,7 @@ import {
   CareTeamMemberScreen,
   CareTeamScreen,
 } from "../src/screens/me/CareTeamScreens";
+import { colorsOf } from "../src/ui";
 
 import {
   button,
@@ -91,6 +92,16 @@ describe("the care team", () => {
     await show(<CareTeamScreen />, DETAILS);
     expect(words()).not.toContain("Nobody here yet.");
     expect(button("Try again")).toBeTruthy();
+  });
+
+  it("one person has the head of a record, with their name and what they do", async () => {
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+    expect(words()).toMatch(/^Dr\. Made Up\nPrimary care · Family doctor\n/);
+    const grounds = root()
+      .findAll((node) => String(node.type) === "View")
+      .map(({ props }) => StyleSheet.flatten(props.style as ViewStyle));
+    expect(grounds).toContainEqual({ backgroundColor: colorsOf("careTeam").soft });
   });
 
   it("has a form, of which only the name is needed", async () => {
