@@ -529,6 +529,10 @@ describe("the rules of the month", () => {
     // The largest text of an Android phone, on a usual one.
     expect(fitsGrid(360, 2)).toBe(true);
     expect(fitsGrid(300, 1)).toBe(false);
+    // With the gap between the days, seven of 44 points need 322.
+    expect(fitsGrid(320, 1)).toBe(false);
+    expect(fitsGrid(321, 1)).toBe(false);
+    expect(fitsGrid(322, 1)).toBe(true);
     expect(fitsGrid(390, 3.1)).toBe(false);
   });
 

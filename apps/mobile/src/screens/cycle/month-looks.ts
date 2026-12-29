@@ -67,7 +67,8 @@ export function weekStartIn(country: string): number {
 
 /**
  * Whether seven days fit beside each other: each wide enough to press, and with room for its
- * number in the size of text that the person chose.
+ * number in the size of text that the person chose. A day is 2 points narrower than its column,
+ * because of the gap between the days.
  */
 export const fitsGrid = (width: number, fontScale: number): boolean =>
-  width / 7 >= Math.max(44, 20 * fontScale + 6);
+  width / 7 - 2 >= Math.max(44, 20 * fontScale + 4);
