@@ -26,7 +26,7 @@ export const weekdayInWords = (
   );
 
 /** The phone has no `Intl.ListFormat`: Hermes, which runs the app, comes without it. */
-function listOf(all: string[]): string {
+export function listOf(all: string[]): string {
   const last = all.at(-1) ?? "";
   if (all.length < 2) return last;
   return t("en", "reminders.phone.and", { first: all.slice(0, -1).join(", "), last });

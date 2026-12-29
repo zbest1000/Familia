@@ -4,6 +4,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { HEALTH_TYPES, type HealthType } from "../../lib/health-source";
+import { listOf } from "../../lib/reminders/words";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import {
@@ -128,6 +129,12 @@ function Kinds({ sync, view }: { sync: HealthSync; view: HealthView }) {
   const app = nameOf(sync);
   const locale = useLocale();
   const on = view.on ?? [];
+  /** The one that they pressed last, if the phone said no. That is a choice, and nothing broke. */
+  const [saidNo, setSaidNo] = useState<HealthType | null>(null);
+  const isRefused = (type: HealthType) => on.includes(type) && view.notAllowed.includes(type);
+  const notAllowed = HEALTH_TYPES.filter((type) => type === saidNo || isRefused(type));
+  // If it is only one, its row says so, and leads to the health app.
+  const areSeveral = notAllowed.length > 1;
   const last =
     view.lastAt &&
     new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
@@ -135,9 +142,29 @@ function Kinds({ sync, view }: { sync: HealthSync; view: HealthView }) {
     );
   return (
     <Part title={t("en", "healthApps.choose")}>
+      {areSeveral ? (
+        <View style={styles.gap}>
+          <View accessible accessibilityRole="alert">
+            <Text>
+              {t("en", "phone.care.notAllowed.some", {
+                app,
+                kinds: listOf(notAllowed.map((type) => t("en", `healthApps.type.${type}`))),
+              })}
+            </Text>
+          </View>
+          <ToHealthApp sync={sync} />
+        </View>
+      ) : null}
       <Rows>
         {HEALTH_TYPES.map((type) => (
-          <Kind key={type} type={type} sync={sync} view={view} />
+          <Kind
+            key={type}
+            {...{ type, sync, areSeveral }}
+            isWanted={on.includes(type)}
+            isRefused={isRefused(type)}
+            saidNo={saidNo === type}
+            onSaidNo={(isNo) => setSaidNo(isNo ? type : null)}
+          />
         ))}
       </Rows>
       {on.length > 0 ? (
@@ -162,7 +189,7 @@ function Kinds({ sync, view }: { sync: HealthSync; view: HealthView }) {
       <Text variant="bodySmall" emphasis="secondary">
         {t("en", "healthApps.phoneStillAllows", { app })}
       </Text>
-      <ToHealthApp sync={sync} />
+      {notAllowed.length === 0 ? <ToHealthApp sync={sync} /> : null}
     </Part>
   );
 }
@@ -171,22 +198,39 @@ function Kinds({ sync, view }: { sync: HealthSync; view: HealthView }) {
  * One kind and its switch, which is on only while the kind really comes in: after the phone
  * allowed it, and not any more once the phone doesn't.
  */
-function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: HealthView }) {
+function Kind({
+  type,
+  sync,
+  isWanted,
+  isRefused,
+  saidNo,
+  onSaidNo,
+  areSeveral,
+}: {
+  type: HealthType;
+  sync: HealthSync;
+  isWanted: boolean;
+  /** It was on, and the phone doesn't allow it any more. */
+  isRefused: boolean;
+  /** The phone said no just now, after they pressed it. */
+  saidNo: boolean;
+  onSaidNo: (isNo: boolean) => void;
+  /** What is the same for several is said once, above all of them. */
+  areSeveral: boolean;
+}) {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const name = t("en", `healthApps.type.${type}`);
-  const isWanted = view.on?.includes(type) ?? false;
-  const isRefused = isWanted && view.notAllowed.includes(type);
-  // They said no, now or before. That is their choice, and nothing broke.
-  const [saidNo, setSaidNo] = useState(false);
-  const isNotAllowed = problem === null && (saidNo || isRefused);
+  const isNotAllowed = saidNo || isRefused;
+  // Right after a press also here, since the top of the list may be out of sight.
+  const saysSo = problem === null && (saidNo || (isRefused && !areSeveral));
 
   async function turnOn() {
     setAsking(true);
     setProblem(null);
-    setSaidNo(false);
+    onSaidNo(false);
     try {
-      setSaidNo(!(await sync.turnOn(type)));
+      onSaidNo(!(await sync.turnOn(type)));
     } catch {
       setProblem(t("en", "healthApps.askFailed"));
     } finally {
@@ -195,7 +239,7 @@ function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: 
   }
   async function turnOff() {
     setProblem(null);
-    setSaidNo(false);
+    onSaidNo(false);
     try {
       await sync.turnOff(type);
     } catch {
@@ -218,10 +262,10 @@ function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: 
           />
         }
       />
-      {problem !== null || isNotAllowed || isRefused ? (
+      {problem !== null || isNotAllowed ? (
         <View style={styles.below}>
           <Problem text={problem} />
-          {isNotAllowed ? (
+          {saysSo ? (
             <View accessible accessibilityRole="alert">
               <Text variant="bodySmall" emphasis="secondary">
                 {t("en", "healthApps.notAllowed", { app: nameOf(sync) })}
@@ -246,7 +290,7 @@ function Kind({ type, sync, view }: { type: HealthType; sync: HealthSync; view: 
               />
             </View>
           ) : null}
-          {isNotAllowed ? <ToHealthApp sync={sync} /> : null}
+          {isNotAllowed && !areSeveral ? <ToHealthApp sync={sync} /> : null}
         </View>
       ) : null}
     </>

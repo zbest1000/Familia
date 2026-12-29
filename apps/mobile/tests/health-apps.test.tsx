@@ -247,6 +247,39 @@ describe("the screen", () => {
     expect(nativeHealth.read).toHaveBeenCalledTimes(1);
   });
 
+  it("says it once if the phone allows none of them any more", async () => {
+    await showScreen();
+    for (const kind of KINDS) await press(kind);
+    phone.allowed = [];
+    await comeBack();
+    expect(words().split("Your phone doesn't let")).toHaveLength(2);
+    expect(words()).toContain(
+      "read these: Steps, Sleep, Heart rate, Blood oxygen, Weight and Blood pressure. You can allow them in Health Connect.\nOpen Health Connect\nSteps\n",
+    );
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+    expect(KINDS.filter(isOn)).toEqual([]);
+    for (const kind of KINDS) {
+      expect(button(`Allow again: ${kind}`)).toBeTruthy();
+      expect(button(`Leave it off: ${kind}`)).toBeTruthy();
+    }
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // After a press the answer is also there, where they look.
+    phone.saysYes = false;
+    await press("Allow again: Weight");
+    expect(words().split(NOT_ALLOWED)).toHaveLength(2);
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+    // The last one says it in its row again.
+    for (const kind of KINDS.slice(1)) await press(`Leave it off: ${kind}`);
+    expect(words()).not.toContain("read these");
+    expect(words()).toMatch(
+      /Steps\n[^]*allow it in Health Connect\.\n[^]*Open Health Connect\nSleep\n/,
+    );
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+    await press("Leave it off: Steps");
+    expect(words()).not.toContain("Your phone doesn't let");
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+  });
+
   it("can turn off one that the phone no longer allows, without asking it", async () => {
     await showScreen();
     await press("Steps");

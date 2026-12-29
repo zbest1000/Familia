@@ -1,5 +1,7 @@
 // The phone app: health questions, checkups, reminders and health apps. Every key begins with "phone.care.".
 
+import { APP_NAME } from "../app-name.js";
+
 export const phoneCare = {
   // Health questions
   "phone.care.add.allergies":
@@ -24,6 +26,9 @@ export const phoneCare = {
   "phone.care.dueNone.uncounted": "This doesn't count what is sensitive or hidden below.",
   "phone.care.needsInfo": "We need an answer first",
   "phone.care.needsInfo.about": "We don't know yet if these are due.",
+  "phone.care.cantTell": "We can't tell if these are due",
+  "phone.care.cantTell.about":
+    "You don't know an answer, or chose not to give it. That is fine. Ask your doctor about these.",
   "phone.care.answerNow": "Answer now",
   "phone.care.checkup.more": "Dates and changes",
   "phone.care.checkup.delete": "It's deleted for good, with all its dates. You can't undo this.",
@@ -62,7 +67,11 @@ export const phoneCare = {
   "phone.care.time.hint": "Such as {time}",
   "phone.care.time.wrong": "Write a time, such as {time}.",
 
+  "phone.care.reminder.delete":
+    "It's deleted for good. You can't undo this. You can also turn it off and keep it.",
+
   // Health apps: the phone said no before
+  "phone.care.notAllowed.some": `Your phone doesn't let ${APP_NAME} read these: {kinds}. You can allow them in {app}.`,
   "phone.care.allowAgain": "Allow again",
   "phone.care.leaveOff": "Leave it off",
 

@@ -249,7 +249,7 @@ function Delete({
       open={t("en", "reminders.delete")}
       label={t("en", "reminders.delete")}
       title={t("en", "reminders.delete.title")}
-      text={t("en", "reminders.delete.about")}
+      text={t("en", "phone.care.reminder.delete")}
       yes={t("en", "reminders.delete")}
       no={t("en", "reminders.delete.no")}
       disabled={disabled}
