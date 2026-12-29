@@ -28,10 +28,25 @@ export function KeepGlance() {
   return null;
 }
 
-/** While their account can't be used, nothing of it is outside the app. */
+/**
+ * While their account can't be used, nothing of it is outside the app. What can't be removed is
+ * tried again when the app comes to the front.
+ */
 export function useRestGlance(cantBeUsed: boolean): void {
   useEffect(() => {
-    if (cantBeUsed) void rest();
+    if (!cantBeUsed) return undefined;
+    let isLeft = false;
+    const tryIt = async () => {
+      isLeft = await rest().then(
+        () => false,
+        () => true,
+      );
+    };
+    void tryIt();
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active" && isLeft) void tryIt();
+    });
+    return () => front.remove();
   }, [cantBeUsed]);
 }
 

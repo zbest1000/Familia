@@ -230,6 +230,49 @@ describe("the emergency card", () => {
     heardOfCard("2026-12-29T10:00:00.000Z");
     await vi.waitFor(() => expect(api.shownEmergencyCard).toHaveBeenCalledTimes(1));
   });
+
+  describe("after a start whose own question had no answer", () => {
+    /** As after a start: what is on the phone stays, and nothing is in memory. */
+    async function startAgain() {
+      await turnSwitch("allergies", true);
+      const before = { files: new Map(phone.files), kept: new Map(kept) };
+      await forget("ended");
+      for (const [name, json] of before.files) phone.files.set(name, json);
+      for (const [key, value] of before.kept) kept.set(key, value);
+      offline();
+      await refresh();
+      expect(parts()).toEqual(["allergies"]);
+      api.shownEmergencyCard.mockClear();
+    }
+
+    it("goes at once if another page finds it deleted, without a question", async () => {
+      await startAgain();
+      heardOfCard(null);
+      await vi.waitFor(() => expect(parts()).toEqual([]));
+      await vi.waitFor(() => expect(glanceNow()?.on.size).toBe(0));
+      await refresh();
+      expect(api.shownEmergencyCard).not.toHaveBeenCalled();
+    });
+
+    it("is asked for again if another page finds one", async () => {
+      await startAgain();
+      api.shownEmergencyCard.mockResolvedValue(card("Another one"));
+      heardOfCard("2026-12-28T10:00:00.000Z");
+      await vi.waitFor(() => expect(glance()?.allergies?.names).toEqual(["Another one"]));
+      expect(api.shownEmergencyCard).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("is not asked for twice if another page has the same news first", async () => {
+    await turnSwitch("allergies", true);
+    await rest();
+    api.shownEmergencyCard.mockClear();
+    const own = refresh();
+    heardOfCard("2026-12-28T10:00:00.000Z");
+    await own;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(api.shownEmergencyCard).toHaveBeenCalledTimes(1);
+  });
 });
 
 const action = (id: number, owner: string) =>
@@ -253,6 +296,47 @@ const put = (id: number, owner: string) => {
   phone.actions.set((JSON.parse(json) as { id: string }).id, { json, triedAt: null });
 };
 const owner = () => readGlanceFile(GlanceWhose, phone.files.get("whose") ?? null)?.owner ?? "";
+
+const putBroken = (id: string, json: string) => phone.actions.set(id, { json, triedAt: null });
+
+describe("an action that this version can't read", () => {
+  const changed: [string, object][] = [
+    ["of a newer version", { v: 2 }],
+    ["with a field that is not known", { more: 1 }],
+    ["with a time zone that is refused", { timeZone: "Not/AZone" }],
+    ["with a time that is not in UTC", { tappedAt: "2027-01-04T08:05:00+01:00" }],
+    ["with half a number", { n: 1.5 }],
+  ];
+  it.each(changed)("stays for the outbox if it is theirs: %s", async (_, other) => {
+    await refresh();
+    const broken = (whose: string) =>
+      JSON.stringify({ ...(JSON.parse(action(1, whose)) as object), ...other });
+    putBroken("theirs", broken(owner()));
+    putBroken("of someone else", broken("b".repeat(64)));
+    await refresh();
+    expect([...phone.actions.keys()]).toEqual(["theirs"]);
+  });
+
+  it("stays if it is cut off, until someone signs in anew: then nobody knows whose it is", async () => {
+    await refresh();
+    putBroken("half", '{"v":1,"pain":');
+    await refresh();
+    expect(phone.actions.size).toBe(1);
+    await forget("ended");
+    expect(phone.actions.size).toBe(1);
+    who.id = "ben";
+    await refresh();
+    expect(phone.actions.size).toBe(0);
+  });
+
+  it("goes when they sign out", async () => {
+    await refresh();
+    putBroken("half", '{"v":1,"pain":');
+    putBroken("nothing", "null");
+    await forget("signedOut");
+    expect(phone.actions.size).toBe(0);
+  });
+});
 
 describe("when it goes", () => {
   it("signing out takes everything, also what waits to be sent", async () => {
@@ -333,6 +417,24 @@ describe("when it goes", () => {
     expect(phone.files.has("doses")).toBe(false);
     await refresh();
     expect(parts()).toEqual(["nextDose", "checkIn", "allergies"]);
+  });
+
+  it("says if something of that account is left", async () => {
+    await turnOnAll();
+    phone.fails.set("remove glance", "failed");
+    await expect(rest()).rejects.toThrow();
+    expect([...phone.files.keys()].sort()).toEqual(["glance", "whose"]);
+  });
+
+  it("news of the card that comes late brings nothing back to that account", async () => {
+    await turnOnAll();
+    await rest();
+    api.shownEmergencyCard.mockClear();
+    heardOfCard("2026-12-29T10:00:00.000Z");
+    heardOfCard(null);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect([...phone.files.keys()]).toEqual(["whose"]);
+    expect(api.shownEmergencyCard).not.toHaveBeenCalled();
   });
 });
 

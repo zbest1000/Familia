@@ -2,12 +2,12 @@
 // `vi.mock("expo", () => import("./glance-module"))`. By name it is the same as the real one: see
 // `Native` in modules/glance/index.ts.
 
-import type { GlanceEvent, Kept, Native, Why } from "../modules/glance";
+import type { GlanceEvent, Kept, KeptAction, Native, Why } from "../modules/glance";
 
 const fresh = () => ({
   files: new Map<Kept, string>(),
   /** By their ID. */
-  actions: new Map<string, { json: string; triedAt: string | null }>(),
+  actions: new Map<string, Omit<KeptAction, "id">>(),
   /** What each call fails with, by its name, or by its name and file: "write glance". */
   fails: new Map<string, Why>(),
   /** What was called, in order. */
@@ -33,7 +33,10 @@ const native: Native = {
   read: async (what) => (await call("read", what), phone.files.get(what) ?? null),
   write: async (what, json) => (await call("write", what), void phone.files.set(what, json)),
   remove: async (what) => (await call("remove", what), void phone.files.delete(what)),
-  actions: async () => (await call("actions"), [...phone.actions.values()]),
+  actions: async () => {
+    await call("actions");
+    return [...phone.actions].map(([id, one]) => ({ id, ...one }));
+  },
   noteTry: async (id) => {
     await call("noteTry");
     const one = phone.actions.get(id);

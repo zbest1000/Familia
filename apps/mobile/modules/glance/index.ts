@@ -14,12 +14,18 @@ export type GlanceEvent = "action" | "fromWatch" | "unlocked" | "zoneChanged";
 /** What each of them fails with, as `code`. */
 export type Why = "locked" | "noRoom" | "noWatch" | "notHere" | "failed";
 
+/**
+ * What came from the watch or Siri. `id` is the name of its file, so that one whose content nobody
+ * can read can be removed too: section 8.6 doesn't have it yet. `triedAt`: when it was first sent.
+ */
+export type KeptAction = { id: string; json: string; triedAt: string | null };
+
 /** The same by name in Swift and Kotlin. On Android only `drawAgainAt` is there. */
 export type Native = {
   read(what: Kept): Promise<string | null>;
   write(what: Kept, json: string): Promise<void>;
   remove(what: Kept): Promise<void>;
-  actions(): Promise<{ json: string; triedAt: string | null }[]>;
+  actions(): Promise<KeptAction[]>;
   noteTry(id: string): Promise<void>;
   removeAction(id: string): Promise<void>;
   tell(id: string, went: string): Promise<void>;
@@ -59,9 +65,8 @@ export const read = async (what: Kept): Promise<string | null> => (await here())
 export const write = async (what: Kept, json: string): Promise<void> =>
   (await here()).write(what, json);
 export const remove = async (what: Kept): Promise<void> => (await here()).remove(what);
-/** What came from the watch and Siri and isn't settled. `triedAt`: when it was first sent. */
-export const actions = async (): Promise<{ json: string; triedAt: string | null }[]> =>
-  (await here()).actions();
+/** What came from the watch and Siri and isn't settled. */
+export const actions = async (): Promise<KeptAction[]> => (await here()).actions();
 export const noteTry = async (id: string): Promise<void> => (await here()).noteTry(id);
 export const removeAction = async (id: string): Promise<void> => (await here()).removeAction(id);
 /** Tells a shortcut that is waiting for this action. */
