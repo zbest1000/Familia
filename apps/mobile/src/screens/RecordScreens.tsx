@@ -1,5 +1,5 @@
 import { t, type CopyKey } from "@familia/copy";
-import { isSensitive, partOf, type RecordKind } from "@familia/domain";
+import { bySoonest, isSensitive, partOf, type RecordKind } from "@familia/domain";
 import {
   allOf,
   label,
@@ -10,12 +10,13 @@ import {
   type SavedRecord,
 } from "@familia/records";
 import { space } from "@familia/tokens";
-import { useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
 
+import { sayNext } from "../lib/say-next";
 import { openWebsite } from "../lib/website";
 import { useGo } from "../navigation/go";
-import { aboutOf, factsOf, isNumber, noteOf } from "../records/about";
+import { aboutOf, currentTitle, factsOf, isNumber, noteOf } from "../records/about";
 import { callsFor } from "../records/calls";
 import { EditRecord, goneText } from "../records/EditRecord";
 import { OnCareTeam } from "../records/OnCareTeam";
@@ -39,6 +40,7 @@ import {
   Rows,
   Screen,
   Text,
+  useLargeText,
   useLoad,
   WhenLoaded,
   type Loaded,
@@ -57,7 +59,7 @@ type OfOne = ScreenProps<{ kind: RecordKind; id: string }>;
 export function RecordListScreen({ route }: OfKind) {
   const { kind } = route.params;
   const go = useGo();
-  const loaded = useLoad(() => callsFor(kind).list(), t("en", "records.loadFailed"));
+  const loaded = useLoad(() => callsFor(kind).list(), t("en", `phone.rec.failed.${kind}`));
   const add = t("en", label(kind, "add"));
   const onAdd = () => go.to(recordRoutes(kind).add, { kind });
   return (
@@ -84,7 +86,9 @@ export function RecordListScreen({ route }: OfKind) {
 function Groups({ kind, records }: { kind: RecordKind; records: SavedRecord[] }) {
   const part = (name: "current" | "unsure" | "past") =>
     records.filter((record) => partOf(kind, record) === name);
-  const [current, unsure, past] = [part("current"), part("unsure"), part("past")];
+  const [unsure, past] = [part("unsure"), part("past")];
+  // The API gives the latest first. Of what is coming up, people look for the next one.
+  const current = kind === "visits" ? part("current").sort(bySoonest) : part("current");
   const rows = (some: SavedRecord[]) => (
     <Rows>
       {some.map((record) => (
@@ -98,7 +102,15 @@ function Groups({ kind, records }: { kind: RecordKind; records: SavedRecord[] })
         // The title of the page says all that there is to say.
         rows(current)
       ) : (
-        <Part title={t("en", label(kind, "current"))}>
+        <Part
+          title={t(
+            "en",
+            currentTitle(
+              kind,
+              records.filter((one) => !isSensitive(one)),
+            ),
+          )}
+        >
           {current.length > 0 ? (
             rows(current)
           ) : (
@@ -128,6 +140,7 @@ function Groups({ kind, records }: { kind: RecordKind; records: SavedRecord[] })
 function Item({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   const go = useGo();
   const { locale, day } = useDates();
+  const isLarge = useLargeText();
   const onPress = () => go.to(recordRoutes(kind).one, { kind, id: record.id });
   if (isSensitive(record)) {
     return (
@@ -143,7 +156,7 @@ function Item({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   return (
     <Row
       title={nameOf(kind, record)}
-      note={noteOf(kind, record, about, locale)}
+      note={noteOf(kind, record, about, locale, { isLarge })}
       tag={about.tag}
       onPress={onPress}
     />
@@ -175,6 +188,11 @@ function OneRecord({
   const { locale, day } = useDates();
   const isHidden = isSensitive(record);
   const shown = useShown(isHidden);
+  const [done, setDone] = useState<string | null>(null);
+  // After it was covered, that is long ago.
+  useEffect(() => {
+    if (!shown.isShown) setDone(null);
+  }, [shown.isShown]);
   const { line, rows } = factsOf(kind, record, locale);
   const added = day(record.createdAt);
   const isTheirs = record.source === "manual";
@@ -189,6 +207,7 @@ function OneRecord({
       cover={{ title: label(kind, "sensitive"), about: "phone.records.hidden", addedOn: added }}
       isSensitive={isHidden}
       shown={shown}
+      done={done}
     >
       <WhenLoaded of={loaded}>
         {() => (
@@ -210,7 +229,7 @@ function OneRecord({
                 onPress={() => void openWebsite("/records/connect")}
               />
             ) : null}
-            <RecordActions kind={kind} record={record} reload={loaded.reload} />
+            <RecordActions kind={kind} record={record} reload={loaded.reload} onDone={setDone} />
             <Closing>
               {t("en", isTheirs ? "phone.rec.addedByYou" : "records.addedOn", { date: added })}
             </Closing>
@@ -380,7 +399,7 @@ export function EditRecordScreen({ route }: OfOne) {
   function onSaved(now: Saved) {
     // Another one than the screen behind this one shows, or there is more to say than that.
     if (now.hasEnded || now.id !== route.params.id) return setSaved(now);
-    AccessibilityInfo.announceForAccessibility(savedText(now));
+    sayNext(savedText(now));
     go.back();
   }
 

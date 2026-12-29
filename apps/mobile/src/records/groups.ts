@@ -96,7 +96,10 @@ export function summaryIn(fields: FieldSpec[], form: Form, locale: string): stri
 function saidOf(field: FieldSpec, form: Form, locale: string): string | null {
   const { type, name } = field;
   if (type === "date" || type === "time") {
-    const date = dateSoFar(dateIn(form, name), locale);
+    const parts = dateIn(form, name);
+    // What they typed of it so far would look like an answer.
+    if (problemOfParts(parts)) return t("en", "phone.rec.checkDate");
+    const date = dateSoFar(parts, locale);
     return date && ENDS.includes(name) ? t("en", "phone.rec.until", { date }) : date;
   }
   const text = textIn(form, name).trim();
@@ -108,10 +111,7 @@ function saidOf(field: FieldSpec, form: Form, locale: string): string | null {
 }
 
 function dateSoFar(parts: DateParts, locale: string): string | null {
-  const { year, month, day, hour, minute } = parts;
-  // One that isn't finished stands there as they typed it.
-  if (problemOfParts(parts)) return [year, month, day, hour, minute].filter(Boolean).join(" ");
-  if (!year) return null;
+  if (!parts.year) return null;
   const date = knownInWords(locale, writtenParts(parts));
   const time = timeOf(parts);
   if (!time) return date;

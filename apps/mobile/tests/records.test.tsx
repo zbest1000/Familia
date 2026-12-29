@@ -128,7 +128,7 @@ describe("a list", () => {
   it("never looks empty if it couldn't be loaded", async () => {
     answers("GET health/conditions", [403, {}]);
     await open(CONDITIONS);
-    expect(words()).toContain("We couldn't load your records. Try again in a moment.");
+    expect(words()).toContain("We couldn't load your conditions.\nTry again");
     expect(words()).not.toContain("No conditions yet");
     has("conditions", asthma());
     await press("Try again");
@@ -142,6 +142,32 @@ describe("a list", () => {
     ]);
     await open(CONDITIONS);
     expect(words()).toMatch(/Asthma[^]*Measles/);
+  });
+
+  it("says in its title that one of them is in remission, but not if that one is covered", async () => {
+    const past = asthma({ id: "2", name: "Measles", status: "resolved" });
+    const remission = asthma({ status: "in_remission" });
+    answers("GET health/conditions", [200, [remission, past]]);
+    await open(CONDITIONS);
+    expect(titles()).toEqual(["Conditions", "Now or in remission", "Past"]);
+    expect(button("Asthma, Mild · In remission")).toBeTruthy();
+    expect(button("Measles, Mild · Resolved")).toBeTruthy();
+    answers("GET health/conditions", [200, [{ ...remission, sensitivity: "sensitive" }, past]]);
+    await open(CONDITIONS);
+    expect(titles()).toEqual(["Conditions", "Now", "Past"]);
+    expect(everything()).not.toMatch(/remission/i);
+  });
+
+  it("says after a removal that it is gone, without its name", async () => {
+    has("conditions", asthma());
+    answers("DELETE health/conditions/1", [200, {}]);
+    await open(CONDITIONS);
+    await press("Asthma, Mild");
+    await press("Remove");
+    answers("GET health/conditions", [200, []]);
+    await press("Remove it for good");
+    expect(words()).toMatch(/^Conditions\nThe record is removed\.\n/);
+    expect(words()).not.toContain("Asthma");
   });
 });
 
@@ -168,11 +194,12 @@ it("a lab result can be added, looked at, changed and removed", async () => {
   await press("Change");
   await type("Result", "4.8");
   await press("Save");
-  expect(words()).toMatch(/^Cholesterol\n[^]*4\.8/);
+  expect(words()).toMatch(/^Cholesterol\n[^]*Your record is saved\.\n[^]*4\.8/);
   answers("DELETE health/lab-results/7", [200, {}]);
   await press("Remove");
   await press("Remove it for good");
   expect(sentTo("DELETE health/lab-results/7")).toHaveLength(1);
+  expect(words()).toContain("The record is removed.");
 });
 
 describe("a sensitive record", () => {
@@ -652,6 +679,8 @@ describe("a medication", () => {
     await open(MEDICATIONS);
     await press("Ibuprofen");
     await press("Mark as completed");
+    // Where the message is, below the head: going to it would leave the head out of view.
+    moved.y = 260;
     answers("PATCH health/medications/1", (body) => {
       has("medications", ibuprofen({ ...body, updatedAt: LATER }));
       return [200, ibuprofen(body)];
@@ -662,8 +691,31 @@ describe("a medication", () => {
       stopDate: { value: todayHere(), precision: "day" },
       ifUpdatedAt: CREATED,
     });
-    expect(words()).toContain("It's marked as completed.");
+    // Below the head, which has changed, and before the facts.
+    expect(words()).toMatch(
+      /200 mg\nCompleted\nIt's marked as completed\.\nDo you take this now\?/,
+    );
+    expect(moved.scrolledTo.at(-1)).toBe(0);
+    expect(words()).toContain("\nWhen you stopped\n");
     expect(isThere("Mark as completed")).toBe(false);
+  });
+
+  it("says when they stopped or will stop only if it is known which", async () => {
+    const page = async (status: string, value: string, precision: string) => {
+      const one = ibuprofen({ status, stopDate: { value, precision } });
+      await openOne("medications", "medications", one);
+      return words();
+    };
+    expect(await page("active", "2999-01-01", "day")).toContain("\nWhen you will stop\n");
+    // Nobody said that they stopped. The day may only have been planned.
+    for (const status of ["active", "unknown", "paused"]) {
+      const over = await page(status, "2020", "year");
+      expect(over).toContain("\nWhen you stopped, or will stop\n");
+    }
+    expect(await page("completed", "2020", "year")).toContain("\nWhen you stopped\n");
+    const thisYear = todayHere().slice(0, 4);
+    expect(await page("active", thisYear, "year")).toContain("\nWhen you stopped, or will stop\n");
+    expect(await page("stopped", thisYear, "year")).toContain("\nWhen you stopped\n");
   });
 
   describe("of which nobody knows if it was marked as completed", () => {
@@ -731,10 +783,93 @@ describe("a medication", () => {
     await press("Dr. Grey, GP");
     expect(field("Who prescribed it").props.value).toBe("Dr. Grey");
   });
+
+  it("offers pharmacies last for who prescribed it, and first for the pharmacy", async () => {
+    const one = (id: string, name: string, role: string | null) => ({
+      id,
+      name,
+      role,
+      phone: null,
+    });
+    const team = [one("a", "River Pharmacy", null), one("b", "Dr. Grey", "GP")];
+    answers("GET health/care-team", [200, team]);
+    await show(<AddRecordScreen {...at("medications", "")} />);
+    await press("How, why and who");
+    await press("Choose from your care team: Who prescribed it");
+    expect(words()).toMatch(/Dr\. Grey[^]*River Pharmacy/);
+    await press("Dr. Grey, GP");
+    await press("Choose from your care team: Pharmacy");
+    expect(words()).toMatch(/River Pharmacy[^]*Dr\. Grey/);
+  });
 });
 
 describe("a visit", () => {
   const VISITS = "Visits";
+  const visit = (some: object) =>
+    record({ type: "dental", status: "planned", startTimePrecision: "day", reason: null, ...some });
+
+  it("that comes first stands first, and its day is not in one line with the reason", async () => {
+    const reason = "Yearly checkup and thyroid levels";
+    answers("GET health/visits", [
+      200,
+      [
+        visit({ id: "1", startTime: "2999-02-03T00:00:00.000Z" }),
+        visit({ id: "2", type: "specialist", startTime: "2999-01-12T00:00:00.000Z", reason }),
+        visit({ id: "3", type: "vision", startTime: null }),
+        visit({
+          id: "4",
+          type: "therapy",
+          status: "finished",
+          startTime: "2020-05-01T00:00:00.000Z",
+        }),
+        visit({
+          id: "5",
+          type: "other",
+          status: "cancelled",
+          startTime: "2019-05-01T00:00:00.000Z",
+        }),
+      ],
+    ]);
+    await open(VISITS);
+    expect(words()).toMatch(/Specialist[^]*Dentist[^]*Eye care[^]*Therapy[^]*Something else/);
+    expect(words()).toContain(`Specialist\n12 January 2999\n${reason}\nPlanned`);
+    expect(words()).toContain("1 May 2019\nCanceled");
+  });
+
+  it("that was entered by mistake says so before all else", async () => {
+    const wrong = { status: "entered_in_error", startTime: "2020-05-01T00:00:00.000Z" };
+    has("visits", visit({ ...wrong, reason: "Cleaning" }));
+    await open(VISITS);
+    expect(words()).toContain("Dentist\nEntered by mistake\n1 May 2020\nCleaning\n");
+  });
+
+  it("cuts a long reason at a word in the list, and has all of it on its page", async () => {
+    const reason = "Headaches in the morning ".repeat(8).trim();
+    has("visits", visit({ startTime: null, reason }));
+    await open(VISITS);
+    expect(words()).toMatch(/\nHeadaches in the morning [^\n]{20,60}[a-z]…\n/);
+    expect(words()).not.toContain(reason);
+    await openOne("visits", "visits", visit({ startTime: null, reason }));
+    expect(words()).toContain(reason);
+  });
+
+  it("asks nothing about itself on its page, and claims nothing that isn't known", async () => {
+    const page = async (status: string, startTime: string) => {
+      const some = { status, startTime, reason: "Cleaning", providerName: "Dr. Grey" };
+      await openOne("visits", "visits", visit(some));
+      return words();
+    };
+    const coming = await page("planned", "2999-01-01T00:00:00.000Z");
+    expect(coming).toContain("Why you're going\nCleaning\nWho you're seeing\nDr. Grey");
+    const over = await page("finished", "2020-01-01T00:00:00.000Z");
+    expect(over).toContain("Why you went\nCleaning\nWho you saw\nDr. Grey");
+    // Planned for a day that is over, and canceled: nobody said that it took place.
+    for (const status of ["planned", "cancelled"]) {
+      const unclear = await page(status, "2020-01-01T00:00:00.000Z");
+      expect(unclear).toContain("Reason for the visit\nCleaning\nDoctor or other person\nDr. Grey");
+    }
+  });
+
   const time = async () => {
     await press("Add a visit");
     await type("When it is, or when it began: Year", "2024");
@@ -764,6 +899,8 @@ describe("a visit", () => {
     await time();
     await type("When it is, or when it began: Hour", "2");
     await type("When it is, or when it began: Minute", "30");
+    // The time belongs to the date, and "I don't know" is an answer in place of both.
+    expect(words()).toMatch(/Hour\nMinute\nAM\nPM\nI don't know\n/);
     await press("When it is, or when it began: AM or PM: PM");
     expect(
       button("When it is, or when it began: AM or PM: PM").props.accessibilityState.checked,
@@ -808,6 +945,31 @@ describe("one line of a list", () => {
     );
     expect(row?.props.accessibilityLabel).toMatch(/Severe/);
     expect(row?.props.accessibilityLabel).not.toMatch(/, Severe$/);
+    // That comes before all else.
+    expect(row?.props.accessibilityLabel).toMatch(/^Peanuts, Ruled out, /);
+  });
+
+  it("begins the page of an allergy with what happens, and says how severe it is once", async () => {
+    const wasps = { allergyType: "environment", firstObserved: null };
+    await openOne("allergies", "allergies", peanuts(wasps));
+    expect(words()).toMatch(/Peanuts\nSevere\nWhat happens\nRash\nDo you have this now\?\nYes\n/);
+    expect(words()).toContain("Type\nSomething around you\n");
+    expect(words()).not.toContain("How severe it is");
+    // This one says more than the tag.
+    await openOne("allergies", "allergies", peanuts({ ...wasps, severity: "anaphylaxis" }));
+    expect(words()).toContain("Rash\nHow severe it is\nLife-threatening (anaphylaxis)\n");
+    // And a value that was changed is never only in the tag.
+    const originalValues = { severity: "mild" };
+    await openOne("allergies", "allergies", peanuts({ ...wasps, originalValues }));
+    expect(words()).toContain("How severe it is\nSevere\nBefore you changed it: Mild");
+  });
+
+  it("gives each part a line of its own with large text", async () => {
+    has("medications", ibuprofen({ status: "completed", frequencyText: "Twice a day" }));
+    await open(MEDICATIONS);
+    expect(words()).toContain("Ibuprofen\n200 mg · Twice a day · Completed\n");
+    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    expect(words()).toContain("Ibuprofen\n200 mg\nTwice a day\nCompleted\n");
   });
 });
 
@@ -973,6 +1135,28 @@ describe("a covered record leaks nothing", () => {
     await press("Show");
     expect(hides()).toHaveLength(1);
   });
+
+  it("and has Hide in view after it was marked as completed", async () => {
+    await openOne("medications", "medications", SECRET);
+    await press("Show");
+    await press("Mark as completed");
+    moved.y = 260;
+    const completed = { ...SECRET, status: "completed", updatedAt: LATER };
+    answers("PATCH health/medications/1", () => {
+      has("medications", completed);
+      return [200, completed];
+    });
+    await press("Save");
+    expect(words()).toContain("Hide\nSecretitis\n");
+    expect(words()).toContain("Completed\nIt's marked as completed.\n");
+    // All of the head is there, with Hide in it.
+    expect(moved.scrolledTo.at(-1)).toBe(0);
+    // After it was covered, that is long ago.
+    await press("Hide");
+    expect(words()).not.toContain("It's marked as completed.");
+    await press("Show");
+    expect(words()).not.toContain("It's marked as completed.");
+  });
   const hasHide = (node: ReactTestInstance) =>
     node.findAll(({ props }) => props.accessibilityLabel === "Hide").length > 0;
   /** The innermost part that is measured. */
@@ -1032,7 +1216,7 @@ describe("a form", () => {
     await press("Since when");
     expect(() => field("When you started: Month")).toThrow();
     // The fold says what is in it, also if it isn't finished.
-    expect(button("Since when, 3")).toBeTruthy();
+    expect(button("Since when, Check the date")).toBeTruthy();
     await press("Save");
     expect(sentTo("POST health/medications")).toEqual([]);
     expect(words()).toMatch(/\nWhen you started: Add the year/);

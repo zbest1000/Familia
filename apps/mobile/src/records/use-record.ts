@@ -26,6 +26,6 @@ export function useRecord(kind: RecordKind, id: string): Loaded<Found> {
         throw err;
       }
     },
-    t("en", "records.oneLoadFailed"),
+    t("en", "phone.rec.failed.record"),
   );
 }

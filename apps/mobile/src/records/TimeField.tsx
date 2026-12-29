@@ -1,9 +1,11 @@
 import { t, type CopyKey } from "@familia/copy";
+import { NO_DATE, type DateParts } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { useRef, type RefObject } from "react";
 import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 
 import {
+  Checkbox,
   DateField,
   fieldLook,
   OneChoice,
@@ -14,8 +16,6 @@ import {
   Wrong,
 } from "../ui";
 import { cursor } from "../ui/looks";
-
-import type { DateParts } from "@familia/domain";
 
 /** As wide as the month and the day above it. */
 const WIDTH = 64;
@@ -84,28 +84,37 @@ export function TimeField({
       <DateField
         {...{ name, label, value, onChange, disabled }}
         problem={wrongPart ? null : problem}
-        canBeUnknown
       />
       <View ref={time} collapsable={false} style={styles.time}>
         <View style={styles.parts}>
           {box("hour", "date.hour", hour)}
           {box("minute", "date.minute", minute)}
           {hasHalves ? (
-            <OneChoice
-              label={`${label}: ${t("en", "date.half")}`}
-              hidesLabel
-              choices={[
-                { value: "am", label: t("en", "date.am") },
-                { value: "pm", label: t("en", "date.pm") },
-              ]}
-              value={value.clock}
-              onChange={(clock) => change({ clock: (clock ?? "") as DateParts["clock"] })}
-              disabled={disabled}
-            />
+            <View style={styles.halves}>
+              <OneChoice
+                label={`${label}: ${t("en", "date.half")}`}
+                hidesLabel
+                choices={[
+                  { value: "am", label: t("en", "date.am") },
+                  { value: "pm", label: t("en", "date.pm") },
+                ]}
+                value={value.clock}
+                onChange={(clock) => change({ clock: (clock ?? "") as DateParts["clock"] })}
+                disabled={disabled}
+              />
+            </View>
           ) : null}
         </View>
         {problemOfTime ? <Wrong ref={wrong} text={problemOfTime} /> : null}
       </View>
+      {/* Below both, because it is an answer in place of both. */}
+      <Checkbox
+        label={t("en", "date.dontKnow")}
+        accessibilityLabel={`${label}: ${t("en", "date.dontKnow")}`}
+        isOn={value.unknown}
+        disabled={disabled}
+        onChange={(unknown) => onChange({ ...NO_DATE, unknown })}
+      />
     </View>
   );
 }
@@ -155,5 +164,7 @@ const styles = StyleSheet.create({
   field: { gap: space.s3 },
   time: { gap: space.s1 },
   parts: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: space.s2 },
+  // They are 4 dp lower than the boxes, so half of that is above and half below.
+  halves: { paddingBottom: 2 },
   part: { gap: space.s1, maxWidth: "100%" },
 });
