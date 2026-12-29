@@ -14,6 +14,7 @@ import { CorrectCheckInScreen } from "../src/screens/check-ins/CorrectCheckInScr
 import { loadPeriod } from "../src/screens/check-ins/load";
 import { OneCheckInScreen } from "../src/screens/check-ins/OneCheckInScreen";
 import { PastCheckInsScreen } from "../src/screens/check-ins/PastCheckInsScreen";
+import { colors } from "../src/ui";
 
 import {
   button,
@@ -72,6 +73,13 @@ const refusal = (status: number, body: object) =>
   })
     .getCheckIn("one")
     .catch((err: unknown) => err);
+/** The color of the text that begins like this. */
+const colorOf = (begins: RegExp): unknown => {
+  const [text] = root().findAll(
+    ({ type, props }) => String(type) === "Text" && begins.test(String(props.children)),
+  );
+  return StyleSheet.flatten(text?.props.style).color;
+};
 const goTo = vi.spyOn(alone, "navigate");
 const goBack = vi.spyOn(alone, "goBack");
 
@@ -292,7 +300,7 @@ describe("the check-in", () => {
       expect(words()).toContain(
         "This check-in was already saved, and you corrected it after that.",
       );
-      expect(words()).toContain("Pain 9 of 10\nWith a note\nFrom the website");
+      expect(words()).toContain("Pain 9 of 10\nNote: From the website");
       expect(words()).not.toContain("Save check-in");
       // The question is at the end of the page, so the page goes there.
       expect(moved.scrolledTo).toHaveLength(1);
@@ -341,6 +349,8 @@ describe("the check-in", () => {
       api.updateCheckIn.mockRejectedValueOnce(await refusal(404, { error: "not_found" }));
       await press("Save what I entered");
       expect(words()).toContain("The saved check-in was deleted somewhere else.");
+      // A clear no, although it is not the API that says it like this.
+      expect(colorOf(/^The saved check-in was deleted/)).toBe(colors.alarm);
       expect(words()).toContain("3 of 10");
       await press("Save check-in");
       const [first, second] = api.submitCheckIn.mock.calls.map(([sent]) => sent.draftId);
@@ -353,6 +363,8 @@ describe("the check-in", () => {
       api.updateCheckIn.mockRejectedValueOnce(new Error("offline"));
       await press("Save what I entered");
       expect(words()).toContain("We don't know if your check-in was saved.");
+      // That is no mistake of theirs.
+      expect(colorOf(/^We don't know/)).toBe(colors.text);
       expect(words()).toContain("Pain 9 of 10");
       const current = there({ pain: 3, freeText: null, updatedAt: latest });
       api.updateCheckIn.mockRejectedValueOnce(
@@ -487,8 +499,15 @@ describe("past check-ins", () => {
       ...["May 2026", `${day("14")} at ${at("14T12:00")}`, `${day("14")} at ${at("14T09:00")}`],
       `${day("12")} at ${at("12T12:00")}`,
     ]);
-    // Two lines at most, and a screen reader hears how far the numbers go.
-    expect(words()).toContain("Pain 3 · Mood 7\nLow mood · from a watch · With a note");
+    // The numbers, and below them the rest, without a dot that could end a line.
+    const lines = ["Pain\u00a03, Mood\u00a07", "Low mood, from a watch, With a note"];
+    expect(words()).toContain(lines.join("\n").replaceAll("\u00a0", " "));
+    // All of both can be read, also where larger text needs a third line.
+    const shown = root().findAll(
+      ({ type, props }) => String(type) === "Text" && lines.includes(props.children),
+    );
+    expect(shown.map(({ props }) => props.numberOfLines)).toEqual([undefined, undefined]);
+    // A screen reader hears how far the numbers go.
     const full = "Pain 3 of 10, Mood 7 of 10, Low mood, from a watch, With a note";
     const [first] = root().findAll(
       ({ type, props }) =>
@@ -636,11 +655,25 @@ describe("the summary", () => {
     await write("Last day", todayHere());
     // Until then it says which days it is about.
     expect(words()).toContain("Days with a check-in\n1\nof 14 days");
+    moved.scrolledTo = [];
+    moved.y = 500;
     await press("Show summary");
     expect(words()).toContain("Days with a check-in\n1\nof 1 day\n");
     expect(words()).not.toContain("First day");
+    // The page has got shorter, and goes to the dates and what stands below them.
+    expect(moved.scrolledTo.at(-1)).toBe(488);
     // None of the others is chosen while these are.
     expect(button("Which days?: Last 14 days").props.accessibilityState.checked).toBe(false);
+    // The same dates once more are an answer to a press too.
+    await press("Choose the dates, " + words().match(/^\d+ \w+ \d{4} to \d+ \w+ \d{4}$/m)?.[0]);
+    for (const label of ["First day", "Last day"]) await write(label, todayHere());
+    moved.scrolledTo = [];
+    await press("Show summary");
+    expect(moved.scrolledTo.at(-1)).toBe(488);
+    // The last days stand above it, where they press for them: the page stays.
+    moved.scrolledTo = [];
+    await press("Which days?: Last 7 days");
+    expect(moved.scrolledTo).toEqual([]);
   });
 });
 
@@ -786,7 +819,7 @@ describe("correcting one", () => {
   it("asks which one to keep if it was changed somewhere else", async () => {
     await correctAndClash();
     expect(words()).toContain("Which one do you want to keep?");
-    expect(words()).toContain("Pain 9 of 10\nWith a note\nFrom the website");
+    expect(words()).toContain("Pain 9 of 10\nNote: From the website");
     await press("Save what I entered");
     expect(api.updateCheckIn).toHaveBeenLastCalledWith(
       "one",

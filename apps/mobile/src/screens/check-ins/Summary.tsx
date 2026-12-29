@@ -21,6 +21,7 @@ import {
   Facts,
   Filters,
   Fold,
+  IntoView,
   Lead,
   Loading,
   Part,
@@ -53,6 +54,8 @@ export function Summary() {
   /** Dates of their own, in place of the last days. */
   const [own, setOwn] = useState<Period | null>(null);
   const [isChoosing, setChoosing] = useState(false);
+  /** How often they asked for dates of their own. */
+  const [asked, setAsked] = useState(0);
   // From the day that it is now: the screen may be there since yesterday.
   const period = own ?? lastDays(length);
   return (
@@ -69,20 +72,30 @@ export function Summary() {
           setOwn(null);
         }}
       />
-      <Fold
-        title={t("en", "phone.day.ownDates")}
-        summary={own ? rangeInWords(locale, own) : undefined}
-        isOpen={isChoosing}
-        onOpen={setChoosing}
-      >
-        <OwnDates
-          onChoose={(chosen) => {
-            setOwn(chosen);
-            // So that what they asked for is seen, and not what they typed.
-            setChoosing(false);
-          }}
-        />
-      </Fold>
+      <View>
+        {/* The fold closes, so the page gets shorter and would stand somewhere below the answer. It
+          goes to the dates that they chose, with what they asked for below them. */}
+        {own ? (
+          <View style={styles.top}>
+            <IntoView key={asked}>{null}</IntoView>
+          </View>
+        ) : null}
+        <Fold
+          title={t("en", "phone.day.ownDates")}
+          summary={own ? rangeInWords(locale, own) : undefined}
+          isOpen={isChoosing}
+          onOpen={setChoosing}
+        >
+          <OwnDates
+            onChoose={(chosen) => {
+              setOwn(chosen);
+              setAsked(asked + 1);
+              // So that what they asked for is seen, and not what they typed.
+              setChoosing(false);
+            }}
+          />
+        </Fold>
+      </View>
       <View accessibilityLiveRegion="polite" style={styles.counted}>
         <Counted key={`${period.first} ${period.last}`} period={period} />
       </View>
@@ -253,6 +266,7 @@ function Numbers({ found, period }: { found: JournalSummary; period: Period }) {
 }
 
 const styles = StyleSheet.create({
+  top: { position: "absolute", top: 0, left: 0 },
   counted: { gap: space.s4, paddingTop: space.s2 },
   about: { gap: space.s2 },
 });

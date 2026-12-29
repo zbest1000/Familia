@@ -5,7 +5,7 @@ import { StyleSheet, View, type Text as RNText } from "react-native";
 
 import { Button, Card, IntoView, Problem, readFrom, Text } from "../../ui";
 
-import { inShort } from "./answers";
+import { inFull } from "./answers";
 
 import type { CheckIn } from "@familia/domain";
 
@@ -18,6 +18,7 @@ export function WhichOne({
   saved,
   busy,
   problem,
+  isUnsure,
   onMine,
   onSaved,
 }: {
@@ -25,6 +26,8 @@ export function WhichOne({
   saved: CheckIn;
   busy: boolean;
   problem: string | null;
+  /** Nobody knows if their choice was saved. That is no mistake, and not red. */
+  isUnsure: boolean;
   onMine: () => void;
   onSaved: () => void;
 }) {
@@ -33,13 +36,12 @@ export function WhichOne({
     <IntoView key={question} onThere={() => readFrom(there)}>
       <Card style={styles.card}>
         <Text strong>{question}</Text>
-        {problem === question ? null : <Problem text={problem} />}
+        {problem === question ? null : <Problem text={problem} isUnsure={isUnsure} />}
         <View>
           <Text ref={there} variant="bodySmall" emphasis="secondary">
             {t("en", "journal.edit.changed.there")}
           </Text>
-          <Text>{inShort(saved).join("\n")}</Text>
-          {saved.freeText?.trim() ? <Text>{saved.freeText}</Text> : null}
+          <Text>{inFull(saved).join("\n")}</Text>
         </View>
         <Button
           look="second"
