@@ -78,6 +78,12 @@ export function usePreventRemove(isStopped: boolean, stops: Stops): void {
   });
 }
 
+/**
+ * What stands beside all navigators, such as the one that opens what was pressed outside the app, has
+ * `alone` too. A test can turn this on: then it really moves the outer stack, as on a phone.
+ */
+export const outer = { moves: false };
+
 const Here = createContext<Navigation>(alone);
 const IsFocused = createContext(true);
 /** `{ screen: "Records" }` for the tabs, as the stack was asked for them. */
@@ -234,6 +240,14 @@ export const createNativeStackNavigator = () => ({
         return [...all.slice(0, at), { ...next, key: (all[at] as Route).key }];
       });
     };
+    const goNow = useRef(go);
+    goNow.current = go;
+    useEffect(() => {
+      if (!outer.moves || parent !== alone) return undefined;
+      const before = alone.navigate;
+      alone.navigate = (...to) => goNow.current(...to);
+      return () => void (alone.navigate = before);
+    }, [parent]);
     const push: Go = (name, params) => {
       const screen = find(name);
       if (!screen) return parent.push(name, params);

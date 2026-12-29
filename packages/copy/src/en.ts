@@ -11,6 +11,7 @@ import { doctorAccess } from "./features/doctor-access.js";
 import { emergency } from "./features/emergency.js";
 import { familySharing } from "./features/family-sharing.js";
 import { familyTreeTexts } from "./features/family-tree.js";
+import { glance } from "./features/glance.js";
 import { insurance } from "./features/insurance.js";
 import { journal } from "./features/journal.js";
 import { labResults } from "./features/lab-results.js";
@@ -2094,4 +2095,5 @@ export const en = {
   ...phoneHelp,
   ...phoneCare,
   ...phoneAcct,
+  ...glance,
 } as const;

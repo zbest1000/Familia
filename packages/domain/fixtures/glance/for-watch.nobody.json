@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "n": 8,
+  "turn": null,
+  "owner": null,
+  "dropActions": true,
+  "doses": null,
+  "face": null,
+  "card": { "is": "remove" },
+  "settled": []
+}

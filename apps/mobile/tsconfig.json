@@ -8,5 +8,5 @@
     "noUncheckedIndexedAccess": false,
     "exactOptionalPropertyTypes": false
   },
-  "include": ["index.js", "App.tsx", "src/**/*", "tests/**/*"]
+  "include": ["index.js", "App.tsx", "src/**/*", "modules/**/*.ts", "tests/**/*"]
 }

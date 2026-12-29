@@ -9,7 +9,7 @@
     "start": "pnpm expo start",
     "ios": "pnpm expo run:ios",
     "android": "pnpm expo run:android",
-    "lint": "eslint '{src,tests}/**/*.{ts,tsx}' vitest.config.ts",
+    "lint": "eslint '{src,modules,tests}/**/*.{ts,tsx}' vitest.config.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rm -rf .expo dist"

@@ -8,7 +8,7 @@ import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 import { reachable } from "./address";
-import { forgetAll } from "./at-sign-out";
+import { forgetAll, type WhyOver } from "./at-sign-out";
 
 const baseUrl = reachable(
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??
@@ -19,7 +19,7 @@ const ACCESS_KEY = "familia.accessToken";
 const REFRESH_KEY = "familia.refreshToken";
 const USER_KEY = "familia.userId";
 const DEVICE_KEY = "familia.deviceId";
-/** There while the tokens of a session that is over may still be kept. */
+/** There while the tokens of a session that is over may still be kept. It says why it is over. */
 const OVER_KEY = "familia.sessionOver";
 /** There only for a moment, to see whether anything can be kept now. */
 const TEST_KEY = "familia.canKeep";
@@ -129,13 +129,13 @@ export async function storeAgain(): Promise<void> {
  * again. It knows from `OVER_KEY`, which goes only when nothing is left. What the features keep
  * of the person goes with the session, and whose it is stays known until that is done.
  */
-function removeStored(userId: string | null): Promise<void> {
+function removeStored(userId: string | null, why: WhyOver): Promise<void> {
   return inTurn(async () => {
-    await SecureStore.setItemAsync(OVER_KEY, "1").catch(() => undefined);
+    await SecureStore.setItemAsync(OVER_KEY, why).catch(() => undefined);
     const removed = await Promise.allSettled([
       SecureStore.deleteItemAsync(ACCESS_KEY),
       SecureStore.deleteItemAsync(REFRESH_KEY),
-      forgetAll(userId).then(() => SecureStore.deleteItemAsync(USER_KEY)),
+      forgetAll(userId, why).then(() => SecureStore.deleteItemAsync(USER_KEY)),
     ]);
     if (removed.some(({ status }) => status === "rejected")) {
       throw new Error("could not remove all of the session");
@@ -150,7 +150,7 @@ async function readStored() {
     access: await SecureStore.getItemAsync(ACCESS_KEY),
     refresh: await SecureStore.getItemAsync(REFRESH_KEY),
     userId: await SecureStore.getItemAsync(USER_KEY),
-    isOver: (await SecureStore.getItemAsync(OVER_KEY)) !== null,
+    over: await SecureStore.getItemAsync(OVER_KEY),
   };
 }
 
@@ -165,11 +165,15 @@ export async function bootstrapSession(): Promise<
   current = null;
   const kept = await readStored().catch(() => null);
   if (!kept) return "cantRead";
-  const { access, refresh, userId, isOver } = kept;
-  if (access && !isOver) startSession(userId, access, refresh).stored = access;
+  const { access, refresh, userId, over } = kept;
+  if (access && over === null) startSession(userId, access, refresh).stored = access;
   // They signed out, and something could not be removed then. Nothing is shown before this. If it
   // still can't be, the next start tries again.
-  else if (access || refresh || userId || isOver) await removeStored(userId).catch(() => undefined);
+  else if (access || refresh || userId || over !== null) {
+    // If nobody knows why, as if they had signed out: then the most goes.
+    const why = over === "ended" ? "ended" : "signedOut";
+    await removeStored(userId, why).catch(() => undefined);
+  }
   cachedDeviceId = await deviceId();
   return { accessToken: getAccessToken(), userId: getUserId() };
 }
@@ -203,10 +207,10 @@ export async function setSession(args: {
 }
 
 /** Only if it is still the one that is used here. Someone else may have signed in. */
-async function endHere(session: Session): Promise<void> {
+async function endHere(session: Session, why: WhyOver): Promise<void> {
   if (session !== current) return;
   current = null;
-  const removed = removeStored(session.userId);
+  const removed = removeStored(session.userId, why);
   notify(null);
   // What can't be removed now is not used at the next start, which removes it. Only if the
   // phone can't note that either is it used again, unless the API ended the session.
@@ -285,7 +289,7 @@ async function sendSignedIn(input: RequestInfo | URL, init?: RequestInit): Promi
   if (response.status !== 401 || isOver()) return response;
 
   if (session.access === used && (await renew(session)) === "refused") {
-    void endHere(session);
+    void endHere(session, "ended");
     return response;
   }
   if (isOver()) return response;
@@ -319,7 +323,7 @@ export function signOut(): Promise<boolean> {
 
 async function endEverywhere(session: Session): Promise<boolean> {
   const told = await endAtApi(session).catch(() => false);
-  await endHere(session);
+  await endHere(session, "signedOut");
   return told;
 }
 

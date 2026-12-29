@@ -24,12 +24,19 @@ import { WhichOne } from "./WhichOne";
 import type { ScreenProps } from "../../features/types";
 import type { CheckIn } from "@familia/domain";
 
-/** `fromList`: they came from their past check-ins, which are below this screen. */
-export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean }>) {
+/**
+ * `fromList`: they came from their past check-ins, which are below this screen. `asked`: when a
+ * widget or Siri asked for a new one. If this screen is in front with a saved one, it begins anew.
+ */
+export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean; asked?: number }>) {
+  const { fromList = false, asked } = route.params;
+  return <NewCheckIn key={asked ?? "row"} fromList={fromList} />;
+}
+
+function NewCheckIn({ fromList }: { fromList: boolean }) {
   const [saved, setSaved] = useState<CheckIn | null>(null);
   const { form, corrected, onChange, onKeepSaved } = useCheckIn(setSaved);
   const go = useGo();
-  const fromList = route.params.fromList ?? false;
   return (
     <Screen
       // What it asks, and after that the one that they did.
