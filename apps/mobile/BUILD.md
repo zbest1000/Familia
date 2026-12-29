@@ -259,6 +259,15 @@ Every other `expo` or `eas` command also needs `EXPO_PUBLIC_ENV`, such as
 Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
 (deploy/k8s/60-ingress.yaml) terminates.
 
+## Letters
+
+Mona Sans is built into the app: three files in `src/assets/fonts`, which the plugin
+`expo-font` in `app.json` puts into both builds. They come from
+`@expo-google-fonts/mona-sans` 0.4.1, and `OFL.txt` is their licence. Each file has the
+name that the font has inside, because Android uses the one and an iPhone the other.
+An app that was built before the fonts were added needs a new build: an update over the
+air can't bring them, and the app would show the letters of the phone.
+
 ## What's deferred
 
 - **App icons + splash**: the pictures in `src/assets` are placeholders (the hills

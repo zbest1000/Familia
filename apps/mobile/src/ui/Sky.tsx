@@ -1,9 +1,18 @@
 import { space } from "@familia/tokens";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { AppState, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from "react-native-svg";
 
-import type { ReactNode } from "react";
+import { corners } from "./looks";
 
 export type TimeOfDay = "morning" | "day" | "evening" | "night";
 
@@ -12,6 +21,28 @@ export function timeAt(hour: number): TimeOfDay {
   if (hour < 5 || hour >= 21) return "night";
   if (hour < 10) return "morning";
   return hour < 17 ? "day" : "evening";
+}
+
+/**
+ * What time of day it is, and again when they come back to the app. A screen that stays, such as
+ * Home, gives its `navigation`, so that it is also asked when they come back to it.
+ */
+export function useTimeOfDay(page?: {
+  addListener: (event: "focus", heard: () => void) => () => void;
+}): TimeOfDay {
+  const [time, setTime] = useState(() => timeAt(new Date().getHours()));
+  useEffect(() => {
+    const look = () => setTime(timeAt(new Date().getHours()));
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") look();
+    });
+    const stop = page?.addListener("focus", look);
+    return () => {
+      front.remove();
+      stop?.();
+    };
+  }, [page]);
+  return time;
 }
 
 /** The clock and the battery of the phone are over the sky: white on a dark one. */
@@ -85,8 +116,20 @@ const SKIES: Record<
   },
 };
 
-const HEIGHT = 190;
+const HEIGHT = 200;
 const HILLS = 120;
+const STRIP = 96;
+
+/** Still ones, at night. `x` is a part of the width and `y` one of the height. */
+const STARS: { x: `${number}%`; y: number; size: number }[] = [
+  { x: "9%", y: 0.16, size: 1 },
+  { x: "22%", y: 0.34, size: 0.75 },
+  { x: "34%", y: 0.11, size: 0.75 },
+  { x: "47%", y: 0.26, size: 1 },
+  { x: "60%", y: 0.09, size: 0.5 },
+  { x: "66%", y: 0.36, size: 0.75 },
+  { x: "93%", y: 0.13, size: 0.5 },
+];
 
 /**
  * A quiet view that follows the day, with something to read below it, on the nearest hill. That
@@ -105,49 +148,93 @@ export function Sky({
 }) {
   const { top } = useSafeAreaInsets();
   // eslint-disable-next-line security/detect-object-injection -- one of four names
-  const { high, low, far, middle, near, sun } = SKIES[time];
-  const height = HEIGHT + top;
+  const { near } = SKIES[time];
   return (
     <View
       onLayout={({ nativeEvent }) => onHeight?.(nativeEvent.layout.height)}
       style={[styles.sky, { backgroundColor: near }]}
     >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ height }}
-      >
-        <Svg width="100%" height={height} style={StyleSheet.absoluteFill}>
-          <Defs>
-            <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={high} />
-              <Stop offset="1" stopColor={low} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#sky)" />
-          <Circle cx={sun.x} cy={sun.y + top} r={sun.size + 32} fill={sun.glow} opacity={0.18} />
-          <Circle cx={sun.x} cy={sun.y + top} r={sun.size + 14} fill={sun.glow} opacity={0.3} />
-          <Circle cx={sun.x} cy={sun.y + top} r={sun.size} fill={sun.color} />
-        </Svg>
-        <Svg
-          width="100%"
-          height={HILLS}
-          viewBox="0 0 400 120"
-          preserveAspectRatio="none"
-          style={styles.hills}
-        >
-          <Path fill={far} d="M0 58C60 18 110 22 170 48S300 74 400 20V121H0z" />
-          <Path fill={middle} d="M0 88C70 92 120 50 200 58S330 96 400 66V121H0z" />
-          <Path fill={near} d="M0 96C90 74 170 116 260 108S360 92 400 100V121H0z" />
-        </Svg>
-      </View>
+      <Picture time={time} height={HEIGHT} top={top} />
       <View style={styles.words}>{children}</View>
     </View>
   );
 }
 
+/** A narrow piece of it without words, such as above "Your check-in is saved". */
+export function SkyStrip({ time }: { time: TimeOfDay }) {
+  return (
+    <View style={styles.strip}>
+      <Picture time={time} height={STRIP} />
+    </View>
+  );
+}
+
+/** `top` is the room behind the clock of the phone, which only the sky fills. */
+function Picture({ time, height, top = 0 }: { time: TimeOfDay; height: number; top?: number }) {
+  // eslint-disable-next-line security/detect-object-injection -- one of four names
+  const { high, low, far, middle, near, sun } = SKIES[time];
+  const id = useId();
+  // The strip is the same picture, only smaller.
+  const part = height / HEIGHT;
+  const [y, size] = [top + sun.y * part, sun.size * part];
+  const glow = size * 3.2;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ height: height + top }}
+    >
+      <Svg width="100%" height={height + top} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={`${id}sky`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={high} />
+            <Stop offset="1" stopColor={low} />
+          </LinearGradient>
+          <RadialGradient id={`${id}glow`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={sun.glow} stopOpacity={0.75} />
+            <Stop offset="0.32" stopColor={sun.glow} stopOpacity={0.5} />
+            <Stop offset="0.62" stopColor={sun.glow} stopOpacity={0.16} />
+            <Stop offset="1" stopColor={sun.glow} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id}sky)`} />
+        {time === "night"
+          ? STARS.map((star) => (
+              <Circle
+                key={star.x}
+                cx={star.x}
+                cy={top + star.y * height}
+                r={star.size}
+                fill={sun.color}
+                opacity={0.8}
+              />
+            ))
+          : null}
+        <Circle cx={sun.x} cy={y} r={glow} fill={`url(#${id}glow)`} />
+        <Circle cx={sun.x} cy={y} r={size} fill={sun.color} />
+      </Svg>
+      <Svg
+        width="100%"
+        height={HILLS * part}
+        viewBox="0 0 400 120"
+        preserveAspectRatio="none"
+        style={styles.hills}
+      >
+        <Path fill={far} d="M0 58C60 18 110 22 170 48S300 74 400 20V121H0z" />
+        <Path fill={middle} d="M0 88C70 92 120 50 200 58S330 96 400 66V121H0z" />
+        <Path fill={near} d="M0 96C90 74 170 116 260 108S360 92 400 100V121H0z" />
+      </Svg>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  sky: { overflow: "hidden", borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  strip: { overflow: "hidden", borderRadius: corners.card },
+  sky: {
+    overflow: "hidden",
+    borderBottomLeftRadius: corners.sheet,
+    borderBottomRightRadius: corners.sheet,
+  },
   hills: { position: "absolute", left: 0, right: 0, bottom: 0 },
   words: { paddingHorizontal: space.s4, paddingBottom: space.s7, gap: space.s2 },
 });

@@ -1,54 +1,112 @@
 import { t } from "@familia/copy";
-import { ink, radius, space } from "@familia/tokens";
+import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { Children, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Children, createContext, type ReactNode } from "react";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, ICONS, KindIcon, type Kind } from "./Icon";
-import { MIN_TARGET } from "./looks";
+import { colors, corners } from "./looks";
+import { useLargeText } from "./phone";
+import { Tag, type TagLook } from "./Tag";
 
-/** A row that can be pressed all over. Put it in `Rows`. */
-export function Row({
-  title,
-  note,
-  kind,
-  onPress,
-  opensWebsite = false,
-}: {
+/** Whether something is one of `Rows`, which draw the frame. */
+export const InRows = createContext(false);
+
+type Props = {
   title: string;
   /** What is there, in a few words. Never what a sensitive record says. */
   note?: string | undefined;
-  /** For the icon in front. */
+  /** For the icon in front. Only where the rows are of different kinds. */
   kind?: Kind | undefined;
-  onPress: () => void;
+  /** At the right. It goes below the title if both don't fit. */
+  value?: string | undefined;
+  tag?: { text: string; look?: TagLook } | undefined;
+  /** Without one it is only read. */
+  onPress?: (() => void) | undefined;
   /** Says so, because it leaves the app. */
   opensWebsite?: boolean;
-}) {
+  /** Something else to press, such as a switch. It is not a part of what the row opens. */
+  beside?: ReactNode;
+  /** In place of all of the above, for a screen reader. */
+  accessibilityLabel?: string;
+};
+
+/** A row that can be pressed all over. Put it in `Rows`. */
+export function Row({ beside, ...row }: Props) {
+  if (!beside) return <Pressed {...row} />;
+  return (
+    <View style={styles.two}>
+      <View style={styles.first}>
+        <Pressed {...row} />
+      </View>
+      <View style={styles.beside}>{beside}</View>
+    </View>
+  );
+}
+
+function Pressed({
+  title,
+  note,
+  kind,
+  value,
+  tag,
+  onPress,
+  opensWebsite = false,
+  accessibilityLabel,
+}: Omit<Props, "beside">) {
+  const isLarge = useLargeText();
   const mark = opensWebsite ? t("en", "phone.onWebsite") : null;
+  const name =
+    accessibilityLabel ?? [title, note, value, tag?.text, mark].filter(Boolean).join(", ");
+  const inside = (
+    <>
+      {kind ? <KindIcon kind={kind} /> : null}
+      <View style={[styles.middle, isLarge && styles.below]}>
+        <View style={isLarge ? undefined : styles.words}>
+          <Text strong>{title}</Text>
+          {note ? (
+            <Text
+              variant="bodySmall"
+              emphasis="secondary"
+              // All of it with large text, where two lines are only a few words.
+              {...(!isLarge && { numberOfLines: 2 })}
+            >
+              {note}
+            </Text>
+          ) : null}
+          {mark ? (
+            <Text variant="label" emphasis="secondary">
+              {mark}
+            </Text>
+          ) : null}
+        </View>
+        {value ? <Text variant="value">{value}</Text> : null}
+        {tag ? (
+          <View>
+            <Tag {...tag} />
+          </View>
+        ) : null}
+      </View>
+    </>
+  );
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={name} style={styles.row}>
+        {inside}
+      </View>
+    );
+  }
   return (
     <Pressable
       accessibilityRole={opensWebsite ? "link" : "button"}
-      accessibilityLabel={[title, note, mark].filter(Boolean).join(", ")}
+      accessibilityLabel={name}
       accessibilityHint={opensWebsite ? t("en", "phone.onWebsite.hint") : undefined}
       onPress={onPress}
-      android_ripple={{ color: ink[200] }}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      android_ripple={{ color: colors.hairline }}
+      style={({ pressed }) => [styles.row, pressed && Platform.OS === "ios" && styles.pressed]}
     >
-      {kind ? <KindIcon kind={kind} /> : null}
-      <View style={styles.words}>
-        <Text style={styles.title}>{title}</Text>
-        {note ? (
-          <Text variant="bodySmall" style={styles.note}>
-            {note}
-          </Text>
-        ) : null}
-        {mark ? (
-          <Text variant="label" style={styles.note}>
-            {mark}
-          </Text>
-        ) : null}
-      </View>
-      <Icon lines={opensWebsite ? ICONS.website : ICONS.goOn} color={ink[500]} />
+      {inside}
+      <Icon lines={opensWebsite ? ICONS.website : ICONS.goOn} color={colors.chevron} />
     </Pressable>
   );
 }
@@ -56,35 +114,50 @@ export function Row({
 /** Rows below each other, in one frame, with a line between them. */
 export function Rows({ children }: { children: ReactNode }) {
   return (
-    <View style={styles.rows}>
-      {Children.toArray(children).map((row, at) => (
-        <View key={at} style={at > 0 ? styles.line : undefined}>
-          {row}
-        </View>
-      ))}
-    </View>
+    <InRows value={true}>
+      <View style={styles.rows}>
+        {Children.toArray(children).map((row, at) => (
+          <View key={at} style={at > 0 ? styles.line : undefined}>
+            {row}
+          </View>
+        ))}
+      </View>
+    </InRows>
   );
 }
 
 const styles = StyleSheet.create({
   rows: {
     borderWidth: 1,
-    borderColor: ink[200],
-    borderRadius: radius.xl,
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.hairline,
+    borderRadius: corners.card,
+    backgroundColor: colors.page,
     overflow: "hidden",
   },
-  line: { borderTopWidth: 1, borderTopColor: ink[200] },
+  line: { borderTopWidth: 1, borderTopColor: colors.hairline },
+  two: { flexDirection: "row", alignItems: "center" },
+  first: { flex: 1 },
+  // Clearly apart from what the row opens.
+  beside: { paddingLeft: space.s2, paddingRight: space.s4 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.s4,
-    minHeight: MIN_TARGET + space.s3,
+    gap: space.s3,
+    minHeight: 64,
     paddingHorizontal: space.s4,
     paddingVertical: space.s3,
   },
-  pressed: { backgroundColor: ink[50] },
-  words: { flex: 1, minWidth: 0 },
-  title: { color: ink[900], fontWeight: "500", fontSize: 18, lineHeight: 25 },
-  note: { color: ink[600] },
+  pressed: { backgroundColor: colors.soft },
+  middle: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: space.s3,
+    rowGap: space.s1,
+  },
+  below: { flexDirection: "column", flexWrap: "nowrap", alignItems: "flex-start" },
+  // A value that needs more than what is left goes below.
+  words: { flexGrow: 1, flexShrink: 1, flexBasis: "55%" },
 });

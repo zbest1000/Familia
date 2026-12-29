@@ -12,6 +12,8 @@ import { HomeScreen } from "../screens/HomeScreen";
 import { AddScreen, MeScreen, RecordsScreen } from "../screens/PlaceScreens";
 import { Icon, ICONS } from "../ui/Icon";
 
+import { theme } from "./theme";
+
 import type { ComponentType } from "react";
 
 type PlaceTab = {
@@ -115,6 +117,7 @@ export function MainNavigator() {
     <Stack.Navigator
       screenOptions={{
         headerTintColor: ink[900],
+        headerTitleStyle: { ...theme.fonts.medium, fontSize: 17 },
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,
         contentStyle: styles.page,

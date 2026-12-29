@@ -1,0 +1,125 @@
+// The care team.
+
+import { t } from "@familia/copy";
+import { Linking } from "react-native";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  CareTeamEditScreen,
+  CareTeamMemberScreen,
+  CareTeamScreen,
+} from "../src/screens/me/CareTeamScreens";
+
+import {
+  button,
+  close,
+  field,
+  press,
+  pressablesWithoutNameOrRoom,
+  show,
+  type,
+  words,
+} from "./helpers";
+import { DETAILS, offline, refuse } from "./me";
+import { at, haveNothing, MADE, on } from "./me-records";
+import { alone } from "./navigation";
+
+vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
+vi.mock("../src/lib/api", async () => (await import("./me-records")).asModule);
+const opened = vi.spyOn(Linking, "openURL");
+
+beforeEach(haveNothing);
+afterEach(async () => {
+  await close();
+  vi.clearAllMocks();
+});
+
+describe("the care team", () => {
+  const DOCTOR = {
+    ...{ id: "d", profileId: "p", name: "Dr. Made Up", role: "Family doctor", practice: null },
+    ...{ phone: "+44 20 7946 0000", address: null, portalUrl: "https://portal.example.org/in" },
+    ...{ notes: null, isPrimary: true, source: "manual", sensitivity: "standard", ...MADE },
+  };
+
+  it("calls with one press, and opens their website", async () => {
+    on("listCareTeam").mockResolvedValue([DOCTOR]);
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    await show(<CareTeamScreen />, DETAILS);
+    await press("Call +44 20 7946 0000, Dr. Made Up");
+    expect(opened).toHaveBeenLastCalledWith("tel:+442079460000");
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+    await press("Open portal.example.org");
+    expect(opened).toHaveBeenLastCalledWith("https://portal.example.org/in");
+  });
+
+  it("says that nobody is there only if it knows", async () => {
+    on("listCareTeam").mockResolvedValue([]);
+    await show(<CareTeamScreen />, DETAILS);
+    expect(words()).toContain("Nobody here yet.");
+    on("listCareTeam").mockImplementation(offline);
+    await show(<CareTeamScreen />, DETAILS);
+    expect(words()).not.toContain("Nobody here yet.");
+    expect(button("Try again")).toBeTruthy();
+  });
+
+  it("has a form, of which only the name is needed", async () => {
+    const back = vi.spyOn(alone, "goBack");
+    on("addCareTeamMember").mockResolvedValue(DOCTOR);
+    await show(<CareTeamEditScreen route={{ params: {} }} />, DETAILS);
+    await press("Save");
+    expect(words()).toContain("Write a name.");
+    await type("Name of the person or place", " Dr. New ");
+    await type("Website where you sign in", "not a website");
+    await press("Save");
+    expect(words()).toContain(t("en", "careTeam.portalUrl.wrong"));
+    await type("Website where you sign in", "");
+    await press("Save");
+    expect(on("addCareTeamMember")).toHaveBeenCalledExactlyOnceWith({
+      ...{ name: "Dr. New", role: null, phone: null, practice: null, address: null },
+      ...{ portalUrl: null, notes: null, isPrimary: false, draftId: expect.any(String) },
+    });
+    expect(back).toHaveBeenCalledOnce();
+  });
+
+  it("keeps what they typed when it was changed on another device", async () => {
+    const newer = { ...DOCTOR, phone: "111", updatedAt: "2026-02-02T12:00:00.000Z" };
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    on("updateCareTeamMember").mockImplementationOnce(() =>
+      refuse(409, { error: "changed_since", current: newer }),
+    );
+    await show(<CareTeamEditScreen {...at("d")} />, DETAILS);
+    await type("What they do", "Dentist");
+    await press("Save");
+    expect(words()).toContain(t("en", "form.changedElsewhere"));
+    expect(field("Phone").props.value).toBe("111");
+    expect(field("What they do").props.value).toBe("Dentist");
+    on("updateCareTeamMember").mockResolvedValue(newer);
+    await press("Save");
+    expect(on("updateCareTeamMember")).toHaveBeenLastCalledWith("d", {
+      ...{ role: "Dentist", ifUpdatedAt: newer.updatedAt },
+    });
+  });
+
+  it("asks before it removes someone", async () => {
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    on("deleteCareTeamMember").mockImplementationOnce(offline);
+    on("deleteCareTeamMember").mockImplementation(() => refuse(404));
+    const back = vi.spyOn(alone, "goBack");
+    await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+    await press("Remove");
+    expect(on("deleteCareTeamMember")).not.toHaveBeenCalled();
+    await press("Remove it for good");
+    expect(back).not.toHaveBeenCalled();
+    // The first one worked after all: it is gone.
+    await press("Remove it for good");
+    expect(back).toHaveBeenCalledOnce();
+  });
+});
+
+it("says so if a doctor is not there any more", async () => {
+  on("getCareTeamMember").mockImplementation(() => refuse(404));
+  await show(<CareTeamMemberScreen {...at("x")} />, DETAILS);
+  expect(words()).toContain("We can't find this");
+  expect(() => button("Try again")).toThrow();
+});

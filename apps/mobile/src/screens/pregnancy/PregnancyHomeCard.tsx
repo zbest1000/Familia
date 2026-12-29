@@ -26,7 +26,7 @@ function Shown() {
   return (
     <Card style={styles.card}>
       <Heading>{t("en", "pregnancy.title")}</Heading>
-      <Text style={styles.strong}>{progressInWords(progress)}</Text>
+      <Text strong>{progressInWords(progress)}</Text>
       <Text>{t("en", "pregnancy.due", { date: day(shown.dueDate) })}</Text>
       <Button
         look="second"
@@ -39,4 +39,4 @@ function Shown() {
   );
 }
 
-const styles = StyleSheet.create({ card: { gap: space.s2 }, strong: { fontWeight: "600" } });
+const styles = StyleSheet.create({ card: { gap: space.s2 } });

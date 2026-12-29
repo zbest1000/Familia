@@ -1,0 +1,94 @@
+// How the parts of a page find each other: the navigator, `Screen`, its title, its fields and the
+// button that saves them.
+
+import { createContext, useContext, useEffect, useRef, type RefObject } from "react";
+import { AccessibilityInfo, type HostInstance, type View } from "react-native";
+
+import type { Kind } from "./Icon";
+
+/** What the navigator knows of a page. `Screen` draws the title of the route with it. */
+export type PageAround = {
+  /** The title of the route, which is never the name of a record. */
+  title?: string | undefined;
+  /** For the tile above the title. */
+  kind?: Kind | undefined;
+  /** How much a bar that floats over the page takes from its lower end. */
+  roomBelow?: number;
+  /** Whether something of the page is under the header now, or its title is no longer seen. */
+  onUnderHeader?: (is: boolean) => void;
+};
+
+/** The navigator puts it around each screen. Without it a page has the title that it gives. */
+export const Around = createContext<PageAround>({});
+
+/** A field that the page can go to. */
+export type Findable = {
+  /** The question, without "(optional)". */
+  label: string;
+  /** All of the field, with its question. */
+  box: RefObject<HostInstance | null>;
+  /** Puts the line for typing there, or a screen reader. */
+  focus: () => void;
+};
+
+type Page = {
+  addField: (name: string, field: Findable) => () => void;
+  /** `open` opens it if the field with this name is in it, and says whether it is. */
+  addFold: (open: (name: string) => boolean) => () => void;
+  /** Goes on to a field: with the keyboard, if it has one. */
+  focusField: (name: string) => void;
+  /**
+   * Scrolls to a field and focuses it. One that is not there yet, as in a fold that opens now, is
+   * waited for. If it doesn't come, `otherwise` is read aloud.
+   */
+  showField: (name: string, otherwise: string) => void;
+  labelOf: (name: string) => string | undefined;
+  setTitle: (title: RefObject<HostInstance | null>) => () => void;
+  /** A `Foot` is there, and keeps clear of the lower edge of the phone. */
+  setFoot: (isThere: boolean) => void;
+};
+
+const nowhere: Page = {
+  addField: () => () => {},
+  addFold: () => () => {},
+  focusField: () => {},
+  showField: (_name, otherwise) => AccessibilityInfo.announceForAccessibility(otherwise),
+  labelOf: () => undefined,
+  setTitle: () => () => {},
+  setFoot: () => {},
+};
+
+/** The page that a part is on. A part that is shown alone has one that does nothing. */
+export const PageContext = createContext<Page>(nowhere);
+export const usePage = (): Page => useContext(PageContext);
+
+/** Whether there is no `Screen` around it, so that it needs margins of its own. */
+export const useIsAlone = (): boolean => usePage() === nowhere;
+
+/** Moves a screen reader there. Without one, nothing happens. */
+export function readFrom(ref: RefObject<HostInstance | null>): void {
+  if (ref.current) AccessibilityInfo.sendAccessibilityEvent(ref.current, "focus");
+}
+
+/** Without "(optional)", for a sentence. */
+export const plainLabel = (label: string): string => label.replace(/ \(.*\)$/, "");
+
+/** Lets the page find a field by its name. Put `box` around all of it. */
+export function useFindable(
+  name: string | undefined,
+  label: string,
+  focus: () => void,
+): RefObject<View | null> {
+  const box = useRef<View>(null);
+  const now = useRef(focus);
+  now.current = focus;
+  const { addField } = usePage();
+  useEffect(
+    () =>
+      name === undefined
+        ? undefined
+        : addField(name, { label: plainLabel(label), box, focus: () => now.current() }),
+    [name, label, addField],
+  );
+  return box;
+}

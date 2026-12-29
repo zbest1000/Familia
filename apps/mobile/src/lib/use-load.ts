@@ -16,6 +16,10 @@ export type Loaded<T> = {
   failed: string | null;
   /** Asks again. What was wrong goes away meanwhile, but not what is there. */
   reload: () => Promise<void>;
+  /** Asks again, and what is there stays, also if that fails. For `refresh` of `Screen`. */
+  refresh: () => Promise<void>;
+  /** The last time that it asked, nobody knew. So what is there may be old. */
+  isOld: boolean;
 };
 
 /** The API said no. Without an answer, with a broken server or too many requests, nobody knows. */
@@ -35,6 +39,7 @@ export function useLoad<T>(
 ): Loaded<T> {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [isOld, setOld] = useState(false);
   const navigation = useNavigation();
 
   const now = useRef({ load, otherwise });
@@ -52,12 +57,16 @@ export function useLoad<T>(
       hasData.current = true;
       setData(answer);
       setFailed(null);
+      setOld(false);
     } catch (err) {
       if (mine !== asked.current) return;
       if (isRefused(err)) {
         hasData.current = false;
         setData(null);
-      } else if (quietly && hasData.current) return;
+      } else if (hasData.current) {
+        setOld(true);
+        if (quietly) return;
+      }
       setFailed(whyFailed(err, now.current.otherwise));
     }
   }, []);
@@ -65,21 +74,21 @@ export function useLoad<T>(
   useEffect(() => {
     void ask(false);
     // One that is under another screen waits until they come back to it.
-    let isOld = false;
+    let isLeft = false;
     const again = () => {
-      isOld = false;
+      isLeft = false;
       void ask(true);
     };
     const front = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
       if (navigation.isFocused()) again();
-      else isOld = true;
+      else isLeft = true;
     });
     const stopBlur = navigation.addListener("blur", () => {
-      isOld = true;
+      isLeft = true;
     });
     const stopFocus = navigation.addListener("focus", () => {
-      if (isOld) again();
+      if (isLeft) again();
     });
     return () => {
       front.remove();
@@ -90,5 +99,6 @@ export function useLoad<T>(
   }, [ask, navigation]);
 
   const reload = useCallback(() => ask(false), [ask]);
-  return { data, failed, reload };
+  const refresh = useCallback(() => ask(true), [ask]);
+  return { data, failed, reload, refresh, isOld };
 }

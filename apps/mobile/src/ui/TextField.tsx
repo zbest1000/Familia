@@ -1,8 +1,17 @@
 import { space } from "@familia/tokens";
-import { Text } from "@familia/ui-mobile";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { FONTS, LETTERS, Text } from "@familia/ui-mobile";
+import { useRef } from "react";
+import {
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+  type TextInputProps,
+} from "react-native";
 
-import { looks } from "./looks";
+import { fieldLook, Question, useFocus } from "./field-parts";
+import { cursor } from "./looks";
+import { usePage } from "./page";
 
 type Props = Pick<
   TextInputProps,
@@ -22,10 +31,21 @@ type Props = Pick<
   hint?: string | undefined;
   /** What is wrong with it, below it. */
   problem?: string | null;
-  /** How many lines it shows. More than one: they can write several. */
+  /** How many lines it shows. More than one: they can write several, and it grows up to 8. */
   lines?: number;
   disabled?: boolean;
+  /** Its name in `useForm`, so that the page can go to it if something is wrong with it. */
+  name?: string;
+  /** The `name` of the field that Return goes to. Without one, it closes the keyboard. */
+  next?: string | undefined;
+  hidesLabel?: boolean;
+  /** For the one number that a page is about. */
+  big?: boolean;
+  /** Behind what they type, such as "kg". Say it in the label or the hint too. */
+  unit?: string | undefined;
 };
+
+const MOST_LINES = 8;
 
 /** A field with its label, and with what is wrong with it. */
 export function TextField({
@@ -36,43 +56,67 @@ export function TextField({
   problem,
   lines = 1,
   disabled = false,
+  name,
+  next,
+  hidesLabel = false,
+  big = false,
+  unit,
+  onSubmitEditing,
   ...rest
 }: Props) {
+  const input = useRef<TextInput>(null);
+  const { isFocused, ...focus } = useFocus();
+  const { focusField } = usePage();
+  const { fontScale } = useWindowDimensions();
+  const highOf = (count: number) => count * LETTERS.body.lineHeight * fontScale + 2 * space.s3;
   return (
-    <View style={styles.field}>
-      <Text variant="bodySmall" style={styles.label}>
-        {label}
-      </Text>
-      {hint ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {hint}
-        </Text>
-      ) : null}
-      <TextInput
-        {...rest}
-        accessibilityLabel={label}
-        accessibilityHint={problem ?? hint}
-        accessibilityState={{ disabled }}
-        editable={!disabled}
-        value={value}
-        onChangeText={onChange}
-        multiline={lines > 1}
-        style={[
-          looks.field,
-          lines > 1 && { minHeight: lines * 24 + 20, textAlignVertical: "top" as const },
-          problem ? looks.fieldWrong : undefined,
-        ]}
-      />
-      {problem ? (
-        <Text variant="bodySmall" style={looks.problem}>
-          {problem}
-        </Text>
-      ) : null}
-    </View>
+    <Question {...{ label, hint, problem, name, hidesLabel, input }}>
+      <View style={styles.line}>
+        <TextInput
+          {...(next !== undefined && {
+            returnKeyType: "next" as const,
+            // The keyboard stays open for the next one.
+            submitBehavior: "submit" as const,
+          })}
+          {...rest}
+          {...cursor}
+          {...focus}
+          ref={input}
+          accessibilityLabel={label}
+          accessibilityHint={problem ?? hint}
+          accessibilityState={{ disabled }}
+          editable={!disabled}
+          value={value}
+          onChangeText={onChange}
+          onSubmitEditing={(event) => {
+            onSubmitEditing?.(event);
+            if (next !== undefined) focusField(next);
+          }}
+          multiline={lines > 1}
+          style={[
+            ...fieldLook({ focused: isFocused, wrong: !!problem, disabled }),
+            styles.input,
+            big && styles.big,
+            lines > 1 && {
+              minHeight: highOf(lines),
+              maxHeight: highOf(Math.max(lines, MOST_LINES)),
+              textAlignVertical: "top" as const,
+            },
+          ]}
+        />
+        {unit ? (
+          // Their screen reader has it from the label.
+          <Text emphasis="secondary" accessible={false} importantForAccessibility="no">
+            {unit}
+          </Text>
+        ) : null}
+      </View>
+    </Question>
   );
 }
 
 const styles = StyleSheet.create({
-  field: { gap: space.s1 },
-  label: { fontWeight: "500" },
+  line: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  input: { flex: 1 },
+  big: { minHeight: 72, fontFamily: FONTS.medium, fontSize: 36, fontVariant: ["tabular-nums"] },
 });

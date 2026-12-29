@@ -1,31 +1,30 @@
 // What several screens of Me and Records share.
 
 import { t, type CopyKey } from "@familia/copy";
-import { ink, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
-import { useEffect, useState, type ReactNode } from "react";
+import { space } from "@familia/tokens";
+import { FONTS } from "@familia/ui-mobile";
+import { useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { findCountries, countryName } from "../../lib/me/countries";
-import { Button, Heading, Problem, TextField } from "../../ui";
+import { AskSheet, Button, Card, colors, Fact, Fold, Heading, Text, TextField } from "../../ui";
 
 import type { CountryCode } from "@familia/domain";
 
+export { Said } from "../../ui";
+
 export const styles = StyleSheet.create({
   gap: { gap: space.s3 },
-  strong: { fontWeight: "600" },
+  strong: { fontFamily: FONTS.semibold },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
   line: { gap: 2 },
-  apart: { borderTopWidth: 1, borderTopColor: ink[200], paddingTop: space.s3, gap: space.s3 },
+  apart: {
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    paddingTop: space.s3,
+    gap: space.s3,
+  },
 });
-
-/** What became of something, which a screen reader says at once. */
-export function Said({ text }: { text: string | null }) {
-  useEffect(() => {
-    if (text) AccessibilityInfo.announceForAccessibility(text);
-  }, [text]);
-  return text ? <Text style={styles.strong}>{text}</Text> : null;
-}
 
 /** A question and its answer, or a field of a record. Nothing if there is no answer. */
 export function Known({
@@ -42,13 +41,14 @@ export function Known({
   /** It can be selected, to be copied. */
   copies?: boolean;
 }) {
+  if (!large) return <Fact {...{ name, value, about, copies }} />;
   if (!value) return null;
   return (
     <View accessible={!copies} style={styles.line}>
       <Text variant="bodySmall" emphasis="secondary">
         {name}
       </Text>
-      <Text selectable={copies} variant={large ? "h1" : "body"} style={styles.strong}>
+      <Text selectable={copies} variant="h1">
         {value}
       </Text>
       {about ? (
@@ -60,7 +60,7 @@ export function Known({
   );
 }
 
-/** A part of a screen with its own title, in a frame. */
+/** A part of a screen with its own title, in a frame. A new one takes `Part` of ui, without one. */
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card style={styles.gap}>
@@ -112,8 +112,8 @@ export function AskFirst({
     setBusy(false);
   }
 
-  if (!isOpen) {
-    return (
+  return (
+    <>
       <Button
         look="second"
         label={open}
@@ -121,21 +121,14 @@ export function AskFirst({
         onPress={() => {
           setProblem(null);
           setIsOpen(true);
-          AccessibilityInfo.announceForAccessibility(title);
         }}
       />
-    );
-  }
-  return (
-    <View style={styles.apart}>
-      <Heading level={3}>{title}</Heading>
-      {text ? <Text>{text}</Text> : null}
-      <Problem text={problem} />
-      <View style={styles.buttons}>
-        <Button label={yes} busy={busy} onPress={() => void onPress()} />
-        <Button look="second" label={no} disabled={busy} onPress={() => setIsOpen(false)} />
-      </View>
-    </View>
+      <AskSheet
+        {...{ isOpen, title, text, yes, no, busy, problem }}
+        onYes={() => void onPress()}
+        onNo={() => setIsOpen(false)}
+      />
+    </>
   );
 }
 
@@ -151,15 +144,14 @@ export function Folded({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
-    <View style={styles.gap}>
-      <Button
-        look="quiet"
-        label={`${title} ${isOpen ? "\u2212" : "+"}`}
-        accessibilityLabel={`${label ?? title}, ${t("en", isOpen ? "health.hide" : "health.show")}`}
-        onPress={() => setIsOpen(!isOpen)}
-      />
-      {isOpen ? children : null}
-    </View>
+    <Fold
+      title={title}
+      accessibilityLabel={`${label ?? title}, ${t("en", isOpen ? "health.hide" : "health.show")}`}
+      isOpen={isOpen}
+      onOpen={setIsOpen}
+    >
+      {children}
+    </Fold>
   );
 }
 
@@ -186,7 +178,7 @@ export function CountryField({
   if (!isOpen && value) {
     return (
       <View style={styles.line}>
-        <Text style={{ fontWeight: "500" }}>{label}</Text>
+        <Text strong>{label}</Text>
         {hint ? (
           <Text variant="bodySmall" emphasis="secondary">
             {t("en", hint)}
@@ -205,7 +197,7 @@ export function CountryField({
   }
   return (
     <View style={styles.gap}>
-      <Text style={{ fontWeight: "500" }}>{label}</Text>
+      <Text strong>{label}</Text>
       <TextField
         label={t("en", "phone.country.find")}
         hint={t("en", "phone.country.find.hint")}

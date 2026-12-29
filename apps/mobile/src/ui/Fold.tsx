@@ -1,0 +1,140 @@
+import { motion, space } from "@familia/tokens";
+import { Text } from "@familia/ui-mobile";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
+
+import { Icon, KindIcon, type Kind } from "./Icon";
+import { colors, corners } from "./looks";
+import { usePage } from "./page";
+import { useMove } from "./phone";
+import { InRows } from "./Row";
+
+/** Down, and up when it is open. */
+const ARROW = "M6 9l6 6 6-6";
+
+/**
+ * A title that shows and hides what is below it. It says at the right what is in it. Give it
+ * `mustOpen` as long as something in it needs them: a draft, a problem or a clash.
+ */
+export function Fold({
+  title,
+  summary,
+  kind,
+  accessibilityLabel,
+  isOpen: isOpenOutside,
+  onOpen,
+  startsOpen = false,
+  mustOpen = false,
+  holds,
+  children,
+}: {
+  title: string;
+  /** What is in it, in a few words. Never what a sensitive record says. */
+  summary?: string | undefined;
+  kind?: Kind;
+  accessibilityLabel?: string;
+  /** To open and close it from outside, together with `onOpen`. */
+  isOpen?: boolean;
+  onOpen?: (isOpen: boolean) => void;
+  startsOpen?: boolean;
+  mustOpen?: boolean;
+  /** The names of the fields in it. It opens when the page looks for one of them. */
+  holds?: readonly string[];
+  children: ReactNode;
+}) {
+  const [isOpenInside, setOpen] = useState(startsOpen || mustOpen);
+  const isOpen = isOpenOutside ?? isOpenInside;
+  const isInRows = useContext(InRows);
+  const { addFold } = usePage();
+  const turn = useMove(isOpen, motion.default.duration);
+
+  function open(next: boolean) {
+    setOpen(next);
+    onOpen?.(next);
+  }
+  const now = useRef({ open, holds });
+  now.current = { open, holds };
+  useEffect(() => {
+    if (mustOpen) now.current.open(true);
+  }, [mustOpen]);
+  useEffect(
+    () =>
+      addFold((name) => {
+        const isHere = now.current.holds?.includes(name) ?? false;
+        if (isHere) now.current.open(true);
+        return isHere;
+      }),
+    [addFold],
+  );
+
+  return (
+    <View style={isInRows ? undefined : styles.frame}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? [title, summary].filter(Boolean).join(", ")}
+        accessibilityState={{ expanded: isOpen }}
+        onPress={() => open(!isOpen)}
+        android_ripple={{ color: colors.hairline }}
+        style={({ pressed }) => [
+          styles.head,
+          !isOpen && !isInRows && styles.closed,
+          pressed && styles.pressed,
+        ]}
+      >
+        {kind ? <KindIcon kind={kind} /> : null}
+        <View style={styles.words}>
+          <Text strong style={styles.title}>
+            {title}
+          </Text>
+          {summary ? (
+            <Text variant="bodySmall" emphasis="secondary" style={styles.summary}>
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        <Animated.View
+          style={{
+            transform: [
+              { rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) },
+            ],
+          }}
+        >
+          <Icon lines={ARROW} color={colors.textFaint} />
+        </Animated.View>
+      </Pressable>
+      {isOpen ? (
+        <Animated.View style={[styles.inside, { opacity: turn }]}>{children}</Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: {
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    borderRadius: corners.card,
+    backgroundColor: colors.page,
+    overflow: "hidden",
+  },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s3,
+    minHeight: 64,
+    paddingHorizontal: space.s4,
+    paddingVertical: space.s3,
+  },
+  closed: { backgroundColor: colors.soft },
+  pressed: { backgroundColor: colors.waiting },
+  words: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: space.s3,
+  },
+  title: { flexGrow: 1, flexShrink: 1 },
+  summary: { flexShrink: 1 },
+  inside: { gap: space.s4, paddingHorizontal: space.s4, paddingBottom: space.s4 },
+});

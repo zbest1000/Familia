@@ -8,7 +8,7 @@ import { SignedInAs } from "../lib/signed-in";
 import { keepNoCopies } from "../records/picked";
 import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
 import { LoadingOrCard } from "../screens/me/KeptCard";
-import { Loading } from "../ui/states";
+import { Loading } from "../ui";
 
 import { AuthStack } from "./AuthStack";
 import { MainNavigator } from "./MainNavigator";

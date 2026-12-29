@@ -1,12 +1,10 @@
 import { t, type CopyKey } from "@familia/copy";
 import { isNotFound, isUnauthorized, mayHaveWorked } from "@familia/sdk";
-import { space } from "@familia/tokens";
 import { useState } from "react";
-import { AccessibilityInfo, Alert, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Alert } from "react-native";
 
 import { whyFailed } from "../../lib/why-failed";
-import { Button, Card, Heading, Problem, Text, useBack } from "../../ui";
-import { PROBLEM_COLOR } from "../../ui/looks";
+import { AskSheet, Button } from "../../ui";
 
 import { useHere } from "./use-here";
 
@@ -47,11 +45,6 @@ export function Removal({
     setProblem(null);
     setUnsure(false);
   }
-  useBack(() => {
-    if (!isAsking || busy) return false;
-    ask(false);
-    return true;
-  });
 
   function tell(text: string, unsure: boolean, err?: unknown) {
     if (!isHere()) {
@@ -97,50 +90,31 @@ export function Removal({
     finish();
   }
 
-  if (!isAsking) {
-    return (
+  return (
+    <>
       <Button
         look="second"
         label={t("en", words.open)}
         disabled={disabled}
         onPress={() => ask(true)}
       />
-    );
-  }
-  return (
-    <Card style={styles.card}>
-      <Heading>{t("en", words.title)}</Heading>
-      <Text>{t("en", words.about)}</Text>
-      <Problem text={problem} />
-      <View style={styles.buttons}>
-        <Button
-          look="second"
-          // It can't be kept any more if it is being deleted.
-          label={t("en", isUnsure ? "action.notNow" : words.no)}
-          disabled={busy}
-          onPress={() => ask(false)}
-        />
-        {isUnsure ? (
-          <Button
-            look="second"
-            label={t("en", "record.lookAgain")}
-            disabled={busy}
-            onPress={() => void lookAgain()}
-          />
-        ) : null}
-        <Button
-          label={t("en", words.yes)}
-          busy={busy}
-          onPress={() => void onYes()}
-          style={styles.forGood}
-        />
-      </View>
-    </Card>
+      <AskSheet
+        isOpen={isAsking}
+        title={t("en", words.title)}
+        text={t("en", words.about)}
+        yes={t("en", words.yes)}
+        // It can't be kept any more if it is being deleted.
+        no={t("en", isUnsure ? "action.notNow" : words.no)}
+        again={
+          isUnsure
+            ? { label: t("en", "record.lookAgain"), onPress: () => void lookAgain() }
+            : undefined
+        }
+        busy={busy}
+        problem={problem}
+        onYes={() => void onYes()}
+        onNo={() => ask(false)}
+      />
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { gap: space.s3 },
-  buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
-  forGood: { backgroundColor: PROBLEM_COLOR },
-});

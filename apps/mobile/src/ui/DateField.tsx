@@ -1,28 +1,53 @@
 import { t, type CopyKey } from "@familia/copy";
 import {
+  addDays,
   isCalendarDay,
   knownInWords,
   NO_DATE,
+  partsOfDate,
   problemOfParts,
+  todayHere,
   writtenParts,
   type DateParts,
 } from "@familia/domain";
-import { ink, space } from "@familia/tokens";
+import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useRef } from "react";
+import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 
+import { orderOfDate, wholeDayInWords, type DatePart } from "../lib/dates";
 import { useLocale } from "../lib/signed-in";
 
-import { Icon } from "./Icon";
-import { looks, MIN_TARGET } from "./looks";
+import { OneChoice } from "./Chips";
+import { Checkbox, fieldLook, Question, useFocus } from "./field-parts";
+import { cursor } from "./looks";
+import { useScreenReader } from "./phone";
 
-const TICK = "M5 12l5 5 9-10";
+import type { RefObject } from "react";
 
-const PARTS: { part: "year" | "month" | "day"; name: CopyKey; length: number }[] = [
-  { part: "year", name: "date.year", length: 4 },
-  { part: "month", name: "date.month", length: 2 },
-  { part: "day", name: "date.day", length: 2 },
-];
+const PARTS: Record<DatePart, { name: CopyKey; length: number; width: number }> = {
+  year: { name: "date.year", length: 4, width: 88 },
+  month: { name: "date.month", length: 2, width: 64 },
+  day: { name: "date.day", length: 2, width: 64 },
+};
+
+type Props = {
+  label: string;
+  value: DateParts;
+  onChange: (value: DateParts) => void;
+  /** Without one it says that the year alone is fine, unless it `needsDay`. */
+  hint?: string;
+  problem?: string | null;
+  needsDay?: boolean;
+  /** Offers "I don't know". Then `value.unknown` says so. */
+  canBeUnknown?: boolean;
+  /** Offers today and yesterday, where it is likely one of them. */
+  quick?: boolean;
+  disabled?: boolean;
+  /** Its name in `useForm`, so that the page can go to it if something is wrong with it. */
+  name?: string;
+  hidesLabel?: boolean;
+};
 
 /**
  * A date that is typed, as on the website. `value` is a `DateParts` of @familia/domain: begin
@@ -37,80 +62,160 @@ export function DateField({
   problem,
   needsDay = false,
   canBeUnknown = false,
+  quick = false,
   disabled = false,
-}: {
-  label: string;
-  value: DateParts;
-  onChange: (value: DateParts) => void;
-  /** Without one it says that the year alone is fine, unless it `needsDay`. */
-  hint?: string;
-  problem?: string | null;
-  needsDay?: boolean;
-  /** Offers "I don't know". Then `value.unknown` says so. */
-  canBeUnknown?: boolean;
-  disabled?: boolean;
-}) {
+  name,
+  hidesLabel = false,
+}: Props) {
   const locale = useLocale();
-  const known = writtenParts(value);
+  const isHeard = useScreenReader();
+  const order = orderOfDate(locale);
+  const first = useRef<TextInput>(null);
+  const second = useRef<TextInput>(null);
+  const third = useRef<TextInput>(null);
+  const inputs = [first, second, third];
+  /** They began with an empty date and correct nothing. */
+  const isFresh = useRef(false);
   const help = hint ?? (needsDay ? undefined : t("en", "date.hint"));
+  const inWords = dateSoFar(locale, value);
+
+  function onType(part: DatePart, at: number, typed: string) {
+    const text = typed.replace(/\D/g, "");
+    // eslint-disable-next-line security/detect-object-injection -- one of three names
+    const before = value[part];
+    if (!value.year && !value.month && !value.day) isFresh.current = true;
+    if (text.length < before.length) isFresh.current = false;
+    onChange({ ...value, [part]: text, unknown: false });
+    const next = order[at + 1];
+    // For someone who listens, a field that changes by itself is a riddle.
+    if (!isFresh.current || isHeard || next === undefined) return;
+    // eslint-disable-next-line security/detect-object-injection -- one of three names
+    if (text.length === PARTS[part].length && !value[next]) inputs.at(at + 1)?.current?.focus();
+  }
+
   return (
-    <View style={styles.field}>
-      <Text variant="bodySmall" style={styles.label}>
-        {label}
-      </Text>
-      {help ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {help}
-        </Text>
-      ) : null}
-      <View style={styles.parts}>
-        {PARTS.map(({ part, name, length }) => (
-          <View key={part} style={styles.part}>
-            <Text variant="label" emphasis="secondary">
-              {t("en", name)}
-            </Text>
-            <TextInput
-              accessibilityLabel={`${label}: ${t("en", name)}`}
-              accessibilityHint={problem ?? help}
-              editable={!disabled}
-              inputMode="numeric"
-              maxLength={length}
+    <Question {...{ label, problem, name, hidesLabel }} hint={help} input={first}>
+      <View style={styles.answer}>
+        {quick ? <Quick {...{ label, value, onChange, disabled }} /> : null}
+        <View style={styles.parts}>
+          {order.map((part, at) => (
+            <Part
+              key={part}
+              input={inputs.at(at)}
+              question={label}
+              part={part}
               // eslint-disable-next-line security/detect-object-injection -- one of three names
               value={value[part]}
-              onChangeText={(text) =>
-                onChange({ ...value, [part]: text.replace(/\D/g, ""), unknown: false })
-              }
-              style={[looks.field, problem ? looks.fieldWrong : undefined]}
+              onType={(text) => onType(part, at, text)}
+              onNext={() => inputs.at(at + 1)?.current?.focus()}
+              isLast={at === order.length - 1}
+              help={problem ?? help}
+              isWrong={!!problem}
+              disabled={disabled}
             />
-          </View>
-        ))}
+          ))}
+        </View>
+        {/* A month as a number can be taken for a day, so it is said in words. */}
+        {inWords ? (
+          <Text variant="bodySmall" emphasis="secondary">
+            {inWords}
+          </Text>
+        ) : null}
+        {canBeUnknown ? (
+          <Checkbox
+            label={t("en", "date.dontKnow")}
+            accessibilityLabel={`${label}: ${t("en", "date.dontKnow")}`}
+            isOn={value.unknown}
+            disabled={disabled}
+            onChange={(unknown) => onChange({ ...NO_DATE, unknown })}
+          />
+        ) : null}
       </View>
-      {/* A month as a number can be taken for a day, so it is said in words. */}
-      {known && !problemOfParts(value) ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "phone.dateSoFar", { date: knownInWords(locale, known) })}
-        </Text>
-      ) : null}
-      {problem ? (
-        <Text variant="bodySmall" style={looks.problem}>
-          {problem}
-        </Text>
-      ) : null}
-      {canBeUnknown ? (
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityLabel={`${label}: ${t("en", "date.dontKnow")}`}
-          accessibilityState={{ checked: value.unknown, disabled }}
-          disabled={disabled}
-          onPress={() => onChange({ ...NO_DATE, unknown: !value.unknown })}
-          style={styles.unknown}
-        >
-          <View style={[styles.box, value.unknown && styles.boxOn]}>
-            {value.unknown ? <Icon lines={TICK} color="#FFFFFF" /> : null}
-          </View>
-          <Text>{t("en", "date.dontKnow")}</Text>
-        </Pressable>
-      ) : null}
+    </Question>
+  );
+}
+
+/** Null for the year alone: that says already what it says. */
+function dateSoFar(locale: string, value: DateParts): string | null {
+  const known = writtenParts(value);
+  if (!known || !value.month || problemOfParts(value)) return null;
+  return isCalendarDay(known) ? wholeDayInWords(locale, known) : knownInWords(locale, known);
+}
+
+function Quick({
+  label,
+  value,
+  onChange,
+  disabled,
+}: Pick<Props, "label" | "value" | "onChange" | "disabled">) {
+  const today = todayHere();
+  return (
+    <OneChoice
+      label={label}
+      hidesLabel
+      choices={[
+        { value: today, label: t("en", "phone.ui.today") },
+        { value: addDays(today, -1), label: t("en", "phone.ui.yesterday") },
+      ]}
+      value={wholeDay(value)}
+      disabled={disabled ?? false}
+      onChange={(day) =>
+        onChange(day ? partsOfDate({ value: day, precision: "day" }) : { ...NO_DATE })
+      }
+    />
+  );
+}
+
+function Part({
+  input,
+  question,
+  part,
+  value,
+  onType,
+  onNext,
+  isLast,
+  help,
+  isWrong,
+  disabled,
+}: {
+  input: RefObject<TextInput | null> | undefined;
+  question: string;
+  part: DatePart;
+  value: string;
+  onType: (text: string) => void;
+  onNext: () => void;
+  isLast: boolean;
+  help: string | undefined;
+  isWrong: boolean;
+  disabled: boolean;
+}) {
+  const { isFocused, ...focus } = useFocus();
+  const { fontScale } = useWindowDimensions();
+  // eslint-disable-next-line security/detect-object-injection -- one of three names
+  const { name, length, width } = PARTS[part];
+  return (
+    <View style={[styles.part, { width: width * Math.max(1, fontScale) }]}>
+      <Text variant="label" emphasis="secondary">
+        {t("en", name)}
+      </Text>
+      <TextInput
+        {...cursor}
+        {...focus}
+        {...(input && { ref: input })}
+        accessibilityLabel={`${question}: ${t("en", name)}`}
+        accessibilityHint={help}
+        editable={!disabled}
+        inputMode="numeric"
+        maxLength={length}
+        value={value}
+        onChangeText={onType}
+        {...(!isLast && {
+          returnKeyType: "next" as const,
+          submitBehavior: "submit" as const,
+          onSubmitEditing: onNext,
+        })}
+        style={fieldLook({ focused: isFocused, wrong: isWrong, disabled })}
+      />
     </View>
   );
 }
@@ -129,25 +234,7 @@ export function wholeDay(value: DateParts): string | null {
 }
 
 const styles = StyleSheet.create({
-  field: { gap: space.s1 },
-  label: { fontWeight: "500" },
+  answer: { gap: space.s2 },
   parts: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
-  part: { flexGrow: 1, flexBasis: 88, gap: space.s1 },
-  unknown: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: space.s3,
-    minHeight: MIN_TARGET,
-  },
-  box: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: ink[400],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  boxOn: { backgroundColor: ink[900], borderColor: ink[900] },
+  part: { gap: space.s1, maxWidth: "100%" },
 });

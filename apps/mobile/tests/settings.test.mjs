@@ -3,7 +3,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,6 +73,58 @@ it.each(["production", undefined])("NODE_ENV %s needs to know what it is for", (
 it("reads Apple Health only while the app is open", () => {
   const plugin = expo.plugins.find(([name]) => name === "@kingstinct/react-native-healthkit");
   expect(plugin[1]).toEqual({ background: false });
+});
+
+describe("the letters", () => {
+  const plugin = expo.plugins.find(([name]) => name === "expo-font");
+  const { fonts } = plugin[1];
+  /** The PostScript name inside a font file, which is name 6 of its table "name". */
+  function nameIn(file) {
+    const all = readFileSync(file);
+    const tables = Array.from({ length: all.readUInt16BE(4) }, (_, i) => 12 + i * 16);
+    const at = tables.find((one) => all.toString("latin1", one, one + 4) === "name");
+    const table = all.readUInt32BE(at + 8);
+    const texts = table + all.readUInt16BE(table + 4);
+    const names = Array.from({ length: all.readUInt16BE(table + 2) }, (_, i) => table + 6 + i * 12);
+    // As Windows and Unicode have it: two bytes for each letter.
+    const one = names.find((i) => all.readUInt16BE(i) === 3 && all.readUInt16BE(i + 6) === 6);
+    const start = texts + all.readUInt16BE(one + 10);
+    const text = Buffer.from(all.subarray(start, start + all.readUInt16BE(one + 8)));
+    return text.swap16().toString("utf16le");
+  }
+
+  it("are built in, each under its PostScript name, with their licence", () => {
+    // Android finds a font by the name of its file, and an iPhone by the name inside it.
+    const root = new URL("../", import.meta.url);
+    const names = fonts.map((font) => {
+      const file = fileURLToPath(new URL(font, root));
+      expect(nameIn(file)).toBe(basename(file, ".ttf"));
+      return basename(file, ".ttf");
+    });
+    expect(names).toEqual(["MonaSans-Regular", "MonaSans-Medium", "MonaSans-SemiBold"]);
+    const letters = new URL("../../packages/ui-mobile/src/letters.ts", root);
+    const known = [...readFileSync(letters, "utf8").matchAll(/"(MonaSans-\w+)"/g)];
+    expect(known.map(([, name]) => name)).toEqual(names);
+    const licence = readFileSync(new URL("src/assets/fonts/OFL.txt", root), "utf8");
+    expect(licence).toContain("SIL OPEN FONT LICENSE Version 1.1");
+  });
+
+  it("and the accent of Android are ink", async () => {
+    const { compileModsAsync } = require("expo/config-plugins");
+    const { ink } = await import("@familia/tokens");
+    const config = require("../plugins/with-ink")({
+      ...{ name: "a", slug: "a", android: { package: "a.b" } },
+    });
+    const { _internal } = await compileModsAsync(config, {
+      projectRoot: fileURLToPath(new URL("..", import.meta.url)),
+      introspect: true,
+    });
+    const { colors, styles } = _internal.modResults.android;
+    const accent = colors.resources.color.find(({ $ }) => $.name === "colorAccent");
+    expect(accent._).toBe(ink[900]);
+    const items = styles.resources.style.flatMap(({ item }) => item ?? []);
+    expect(items.find(({ $ }) => $.name === "colorAccent")._).toBe("@color/colorAccent");
+  });
 });
 
 describe("on Android", () => {

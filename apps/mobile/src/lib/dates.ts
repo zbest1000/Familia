@@ -1,0 +1,66 @@
+import { t } from "@familia/copy";
+import { addDays, knownInWords, todayHere } from "@familia/domain";
+import { useCallback } from "react";
+
+import { useLocale } from "./signed-in";
+
+/** The calendar day of a moment, where the phone is. */
+function dayOf(moment: Date): string {
+  const two = (number: number) => String(number).padStart(2, "0");
+  return [moment.getFullYear(), two(moment.getMonth() + 1), two(moment.getDate())].join("-");
+}
+
+/**
+ * How near a day is: "Today", "Tomorrow" or "Yesterday", and else the day and the month, with the
+ * year if it is another one. For what is about now, such as doses and check-ins. Records, the
+ * emergency card and legal pages always say the whole date: see `useDates` in me/dates.
+ */
+export function dayInWords(locale: string, day: string, today: string): string {
+  if (day === today) return t("en", "phone.ui.today");
+  if (day === addDays(today, 1)) return t("en", "phone.ui.tomorrow");
+  if (day === addDays(today, -1)) return t("en", "phone.ui.yesterday");
+  if (day.slice(0, 4) !== today.slice(0, 4)) return knownInWords(locale, day);
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00.000Z`));
+}
+
+/** `dayInWords` for a calendar day such as "2027-03-04", or for a moment, by the clock of the phone. */
+export function useDayInWords(): (day: string | Date) => string {
+  const locale = useLocale();
+  return useCallback(
+    (day) => dayInWords(locale, typeof day === "string" ? day : dayOf(day), todayHere()),
+    [locale],
+  );
+}
+
+/** "Monday, 3 March 2025". */
+export function wholeDayInWords(locale: string, day: string): string {
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
+  return `${weekday.format(new Date(`${day}T00:00:00.000Z`))}, ${knownInWords(locale, day)}`;
+}
+
+export type DatePart = "day" | "month" | "year";
+const isDatePart = (type: string): type is DatePart =>
+  type === "day" || type === "month" || type === "year";
+
+/** In which order a country writes a date. A phone that can't say it gets day, month, year. */
+export function orderOfDate(locale: string): DatePart[] {
+  try {
+    const format = new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "numeric",
+      year: "numeric",
+    });
+    const order = format
+      .formatToParts(new Date(0))
+      .map(({ type }) => type)
+      .filter(isDatePart);
+    if (new Set(order).size === 3) return order;
+  } catch {
+    // Not every phone has it.
+  }
+  return ["day", "month", "year"];
+}

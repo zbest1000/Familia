@@ -14,6 +14,8 @@ type Options<V extends object> = {
   start: V;
   /** The first thing that can't be saved like this, or null. */
   check?: (values: V) => { field: (keyof V & string) | null; message: string } | null;
+  /** What to call a field in a sentence. Without it, that is the label that the page shows. */
+  labels?: Partial<Record<keyof V & string, string>>;
   /**
    * Sends it. Give `draftId` to the API if the request takes one: it is the same each time
    * until the form is saved, so that a repeat after a lost answer is not saved twice.
@@ -48,6 +50,11 @@ export type Form<V extends object> = {
   isChanged: boolean;
   /** What is wrong, for `Problem` near the button. Null if a field already says it. */
   problem: string | null;
+  /**
+   * The field that is wrong, or null. With `SaveFoot` or `SaveButton` the page goes to it, if the
+   * field has the same `name`.
+   */
+  wrong: { name: string; label: string | null; problem: string } | null;
   /** What is wrong with one field, for its `problem`. */
   problemOf: (field: keyof V & string) => string | null;
   /**
@@ -62,8 +69,11 @@ export type Form<V extends object> = {
     /** Saves what is typed as one more. */
     another: () => Promise<boolean>;
   } | null;
-  /** True once it is saved. */
-  submit: () => Promise<boolean>;
+  /**
+   * True once it is saved. `quietly`: whoever calls it goes to the field that is wrong, so that is
+   * not read aloud here too. Everything else always is.
+   */
+  submit: (how?: { quietly?: boolean }) => Promise<boolean>;
   /** Back to `start`. */
   discard: () => void;
 };
@@ -115,10 +125,10 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
 
   const valuesNow = () => (latest(name).values as V | undefined) ?? now.current.start;
 
-  function tell(next: FormProblem) {
+  function tell(next: FormProblem, isShown = false) {
     change(name, { problem: next, busy: false });
     // A screen reader doesn't notice it by itself, nor the same one again.
-    if (isHere.current) AccessibilityInfo.announceForAccessibility(next.message);
+    if (isHere.current && !isShown) AccessibilityInfo.announceForAccessibility(next.message);
   }
 
   async function tellWhy(err: unknown): Promise<false> {
@@ -134,12 +144,12 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
     return true;
   }
 
-  async function submit(): Promise<boolean> {
+  async function submit({ quietly = false } = {}): Promise<boolean> {
     if (latest(name).busy) return false;
     const values = valuesNow();
     const wrong = now.current.check?.(values);
     if (wrong) {
-      tell(wrong);
+      tell(wrong, quietly && wrong.field !== null);
       return false;
     }
     const tried = tryAgain(latest(name).tried, values, now.current.correctsFor);
@@ -199,6 +209,14 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
     busy,
     isChanged: typed !== undefined && JSON.stringify(typed) !== JSON.stringify(start),
     problem: problem && problem.field === null ? problem.message : null,
+    wrong:
+      problem?.field == null
+        ? null
+        : {
+            name: problem.field,
+            label: options.labels?.[problem.field as keyof V & string] ?? null,
+            problem: problem.message,
+          },
     problemOf: (field) => (problem?.field === field ? problem.message : null),
     savedAlready: savedAs
       ? {

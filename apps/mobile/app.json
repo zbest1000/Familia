@@ -70,6 +70,17 @@
     "plugins": [
       ["expo-secure-store"],
       [
+        "expo-font",
+        {
+          "fonts": [
+            "./src/assets/fonts/MonaSans-Regular.ttf",
+            "./src/assets/fonts/MonaSans-Medium.ttf",
+            "./src/assets/fonts/MonaSans-SemiBold.ttf"
+          ]
+        }
+      ],
+      "./plugins/with-ink",
+      [
         "expo-splash-screen",
         {
           "image": "./src/assets/splash.png",

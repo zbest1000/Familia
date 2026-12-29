@@ -1,6 +1,6 @@
 // The parts that every screen is built from, and what loads and keeps its data.
 
-import { NO_DATE, type DateParts } from "@familia/domain";
+import { addDays, NO_DATE, todayHere, type DateParts } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
@@ -31,10 +31,12 @@ import {
   close,
   comeBack,
   field,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
   root,
   show,
+  turnOn,
   type,
   words,
 } from "./helpers";
@@ -43,6 +45,9 @@ afterEach(async () => {
   await close();
   vi.clearAllMocks();
 });
+
+const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+const wait = (time: number) => act(async () => new Promise((resolve) => setTimeout(resolve, time)));
 
 /** What a call to the API fails with when it answers like this. */
 const answer =
@@ -66,12 +71,41 @@ describe("what is loaded", () => {
     );
   }
 
-  it("has a spinner with a name until there is an answer", async () => {
-    await show(<List load={() => new Promise(() => {})} />);
-    expect(root().findByType("ActivityIndicator" as never).props.accessibilityLabel).toBe(
-      "Loading…",
-    );
+  it("shows nothing at first, and then still shapes with a name, until there is an answer", async () => {
+    const waiting = () =>
+      root().findAll(({ props }) => props.accessibilityRole === "progressbar" && props.accessible);
+    let come = (_: string[]) => {};
+    await show(<List load={() => new Promise((resolve) => (come = resolve))} />);
+    expect(waiting()).toEqual([]);
+    await wait(320);
+    expect(waiting()[0]?.props.accessibilityLabel).toBe("Loading");
+    expect(announced.mock.calls).toEqual([["Loading"]]);
     expect(words()).not.toContain("None yet.");
+    await act(async () => come([]));
+    expect(waiting()).toEqual([]);
+    expect(words()).toContain("None yet.");
+  });
+
+  it("stays when it can't be loaded again, and says that it may be old", async () => {
+    function Pulled({ load }: { load: () => Promise<string[]> }) {
+      const list = useLoad(load, "We couldn't load the list.");
+      return (
+        <Screen>
+          <Button label="Load" onPress={() => void list.refresh()} />
+          <WhenLoaded of={list}>{(names) => <Empty text={names.join()} />}</WhenLoaded>
+        </Screen>
+      );
+    }
+    const load = vi.fn().mockResolvedValue(["one"]);
+    await show(<Pulled load={load} />);
+    load.mockRejectedValue(new Error("offline"));
+    await press("Load");
+    expect(words()).toContain("one");
+    expect(words()).toContain("This may be out of date.");
+    load.mockResolvedValue(["two"]);
+    await press("Load");
+    expect(words()).toContain("two");
+    expect(words()).not.toContain("out of date");
   });
 
   it("never looks empty when it failed, and can try again", async () => {
@@ -140,7 +174,6 @@ describe("a form", () => {
   const save = vi.fn();
   const update = vi.fn();
   const onSaved = vi.fn();
-  const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
   const start = { name: "", note: "" };
 
   function Form() {
@@ -416,14 +449,13 @@ describe("a date", () => {
     await show(<When />);
     expect(words()).toContain("The year alone is fine.");
     await type("When: Year", "2019");
-    expect(words()).toContain("This says 2019.");
     await type("When: Month", "3.");
-    expect(words()).toContain("This says March 2019.");
+    expect(words()).toContain("\nMarch 2019");
     await type("When: Day", "4");
-    expect(words()).toContain("This says 4 March 2019.");
+    expect(words()).toContain("\nMonday, 4 March 2019");
     await type("When: Month", "13");
     expect(words()).toContain("Write the month as a number from 1 to 12.");
-    expect(words()).not.toContain("This says");
+    expect(words()).not.toContain("2019");
   });
 
   it("can be something that they don't know", async () => {
@@ -435,6 +467,47 @@ describe("a date", () => {
     await type("When: Year", "2020");
     expect(button("When: I don't know").props.accessibilityState.checked).toBe(false);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  const order = () =>
+    root()
+      .findAll(({ type }) => String(type) === "TextInput")
+      .map(({ props }) => props.accessibilityLabel);
+
+  it("is asked for in the order of their country, and goes on by itself while it is new", async () => {
+    await show(<When />);
+    expect(order()).toEqual(["When: Day", "When: Month", "When: Year"]);
+    await type("When: Day", "0");
+    expect(moved.focused).toEqual([]);
+    await type("When: Day", "04");
+    await type("When: Month", "03");
+    expect(moved.focused).toEqual(["When: Month", "When: Year"]);
+    await type("When: Year", "2019");
+    // Someone who corrects a date stays where they are.
+    await type("When: Day", "0");
+    await type("When: Day", "05");
+    expect(moved.focused).toHaveLength(2);
+    await show(<When />, { country: "US" });
+    expect(order()).toEqual(["When: Month", "When: Day", "When: Year"]);
+  });
+
+  it("stays in its field for someone who listens", async () => {
+    await show(<When />);
+    await turnOn("screenReaderChanged");
+    await type("When: Day", "04");
+    expect(field("When: Day").props.value).toBe("04");
+    expect(moved.focused).toEqual([]);
+  });
+
+  it("offers today and yesterday where that is likely", async () => {
+    const onChange = vi.fn();
+    await show(<DateField label="When" value={NO_DATE} onChange={onChange} needsDay quick />);
+    await press("When: Today");
+    const today = onChange.mock.lastCall?.[0];
+    await press("When: Yesterday");
+    const [a, b] = [today, onChange.mock.lastCall?.[0]].map(wholeDay);
+    expect(a).toBe(todayHere());
+    expect(b).toBe(addDays(todayHere(), -1));
   });
 
   it("is a whole day only if all of it is there", () => {

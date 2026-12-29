@@ -384,11 +384,14 @@ it("coming back to the front shares a check that is running, unless the app was 
   expect(words()).toContain(COUNT);
 });
 
-it("the spinner has a name", async () => {
+it("what shows that it loads has a name", async () => {
   nextMe = () => new Promise<Response>(() => {});
   await start();
-  const spinner = shown.root.findByType("ActivityIndicator" as never);
-  expect(spinner.props.accessibilityLabel).toBe("Loading…");
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 320)));
+  const [waiting] = shown.root.findAll(
+    ({ type, props }) => String(type) === "View" && props.accessibilityRole === "progressbar",
+  );
+  expect(waiting?.props.accessibilityLabel).toBe("Loading");
 });
 
 it("a kept emergency card follows the one on the website, wherever they are in the app", async () => {

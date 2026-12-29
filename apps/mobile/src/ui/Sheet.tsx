@@ -1,0 +1,167 @@
+import { t } from "@familia/copy";
+import { motion, space } from "@familia/tokens";
+import { Text } from "@familia/ui-mobile";
+import { useRef, type ReactNode } from "react";
+import {
+  Animated,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  type Text as RNText,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Button } from "./Button";
+import { colors, corners, looks, MIN_TARGET, MOST_WIDE, MOST_WIDE_BUTTON } from "./looks";
+import { readFrom } from "./page";
+import { useMove } from "./phone";
+import { Problem } from "./states";
+
+type Props = {
+  isOpen: boolean;
+  title: string;
+  /** Pressing beside it, or Back. Never while it is `busy`. */
+  onClose: () => void;
+  /** It works on something, and stays. */
+  busy?: boolean;
+  /** Never move on emergency pages. */
+  still?: boolean;
+  children: ReactNode;
+};
+
+/** Something small over the page, from its lower edge. */
+export function Sheet({ isOpen, ...rest }: Props) {
+  return isOpen ? <Open {...rest} /> : null;
+}
+
+function Open({ title, onClose, busy = false, still = false, children }: Omit<Props, "isOpen">) {
+  const { height } = useWindowDimensions();
+  const { bottom, left, right } = useSafeAreaInsets();
+  const move = useMove(true, motion.sensitive.duration, { arrives: !still });
+  const heading = useRef<RNText>(null);
+  const close = () => {
+    if (!busy) onClose();
+  };
+  return (
+    <Modal
+      transparent
+      visible
+      // It moves by itself, so that it doesn't where the phone should not move.
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={close}
+      onShow={() => readFrom(heading)}
+    >
+      <Animated.View style={[styles.veil, { opacity: move }]} />
+      <KeyboardAvoidingView behavior="padding" style={styles.all}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("en", "phone.ui.close")}
+          disabled={busy}
+          onPress={close}
+          style={styles.beside}
+        />
+        <Animated.View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            looks.floats,
+            {
+              maxHeight: height * 0.85,
+              paddingLeft: left,
+              paddingRight: right,
+              transform: [
+                {
+                  translateY: move.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [height / 2, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            alwaysBounceVertical={false}
+            contentContainerStyle={[styles.inside, { paddingBottom: bottom + space.s5 }]}
+          >
+            <Text ref={heading} variant="h2" accessibilityRole="header">
+              {title}
+            </Text>
+            {children}
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/**
+ * The question before something that can't be undone. If nobody knows whether it worked, it stays,
+ * says so as its `problem`, and offers to look again. For something sensitive, the title doesn't
+ * name it.
+ */
+export function AskSheet({
+  isOpen,
+  title,
+  text,
+  yes,
+  no,
+  look = "danger",
+  busy = false,
+  problem = null,
+  again,
+  still = false,
+  onYes,
+  onNo,
+}: {
+  isOpen: boolean;
+  title: string;
+  text?: string | undefined;
+  yes: string;
+  no: string;
+  /** `main` for what can be undone, or only ends something. */
+  look?: "danger" | "main";
+  busy?: boolean;
+  problem?: string | null;
+  /** Only when nobody knows whether it worked. */
+  again?: { label: string; onPress: () => void } | undefined;
+  still?: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  return (
+    <Sheet {...{ isOpen, title, busy, still }} onClose={onNo}>
+      {text ? <Text>{text}</Text> : null}
+      <Problem text={problem} />
+      <View style={styles.buttons}>
+        <Button look={look} label={yes} busy={busy} onPress={onYes} />
+        {again ? <Button look="second" disabled={busy} {...again} style={styles.wide} /> : null}
+        <Button look="second" label={no} disabled={busy} onPress={onNo} style={styles.wide} />
+      </View>
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  veil: { ...StyleSheet.absoluteFill, backgroundColor: colors.veil },
+  all: { flex: 1, justifyContent: "flex-end" },
+  beside: { ...StyleSheet.absoluteFill, minHeight: MIN_TARGET },
+  sheet: {
+    width: "100%",
+    maxWidth: MOST_WIDE,
+    alignSelf: "center",
+    backgroundColor: colors.page,
+    borderTopLeftRadius: corners.sheet,
+    borderTopRightRadius: corners.sheet,
+  },
+  inside: { gap: space.s3, paddingTop: space.s6, paddingHorizontal: space.s5 },
+  buttons: { gap: space.s3, paddingTop: space.s2 },
+  wide: { alignSelf: "stretch", minHeight: 52, maxWidth: MOST_WIDE_BUTTON },
+});

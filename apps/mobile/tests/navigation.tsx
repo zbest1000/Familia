@@ -48,6 +48,7 @@ const InnerScreen = createContext<{ screen?: string } | undefined>(undefined);
 export const useNavigation = () => useContext(Here);
 export const useIsFocused = () => useContext(IsFocused);
 export const NavigationContainer = ({ children }: { children: ReactNode }) => children;
+export const DefaultTheme = { dark: false, colors: {}, fonts: {} };
 
 function screensIn(children: ReactNode): ScreenElement[] {
   return Children.toArray(children)

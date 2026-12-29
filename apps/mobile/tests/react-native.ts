@@ -1,19 +1,96 @@
 // The parts of React Native that the tested screens use, without a phone.
 
+import { createElement, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+
 export const ActivityIndicator = "ActivityIndicator";
 export const KeyboardAvoidingView = "KeyboardAvoidingView";
 export const Pressable = "Pressable";
+export const RefreshControl = "RefreshControl";
 export const ScrollView = "ScrollView";
+export const Switch = "Switch";
 export const Text = "Text";
 export const TextInput = "TextInput";
 export const View = "View";
 export const Alert = { alert: () => {} };
-export const AccessibilityInfo = { announceForAccessibility: (_words: string) => {} };
+
+const nobodyHears = () => ({ remove: () => {} });
+const settings = new Map<string, Set<(is: boolean) => void>>();
+/** The settings of the phone are off, until a test turns one on. */
+export const AccessibilityInfo = {
+  announceForAccessibility: (_words: string) => {},
+  sendAccessibilityEvent: (_node: object, _event: string) => {},
+  isReduceMotionEnabled: async () => false,
+  isScreenReaderEnabled: async () => false,
+  isBoldTextEnabled: async () => false,
+  addEventListener: (event: string, heard: (is: boolean) => void) => {
+    const all = settings.get(event) ?? new Set();
+    settings.set(event, all.add(heard));
+    return { remove: () => void all.delete(heard) };
+  },
+  /** Only here: someone turns a setting on or off. */
+  say: (event: string, is: boolean) => settings.get(event)?.forEach((heard) => heard(is)),
+};
 export const AppState = { addEventListener: () => ({ remove: () => {} }) };
 export const Linking = { openURL: async () => true, openSettings: async () => {} };
 /** A test for the other one changes `OS`. */
 export const Platform = { OS: "ios", Version: 26 };
-export const useWindowDimensions = () => ({ width: 390, height: 844, scale: 3, fontScale: 1 });
+
+const NORMAL = { width: 390, height: 844, scale: 3, fontScale: 1 };
+let phone = NORMAL;
+const watching = new Set<() => void>();
+/** Only here: another phone, or another size of text. Without anything, the normal one again. */
+export function changePhone(some: Partial<typeof NORMAL> = {}): void {
+  phone = { ...NORMAL, ...some };
+  watching.forEach((heard) => heard());
+}
+export const Dimensions = { get: (_: "window" | "screen") => phone, addEventListener: nobodyHears };
+export const useWindowDimensions = () =>
+  useSyncExternalStore(
+    (heard) => {
+      watching.add(heard);
+      return () => watching.delete(heard);
+    },
+    () => phone,
+  );
+
+const typing = new Map<string, Set<() => void>>();
+export const Keyboard = {
+  dismiss: () => {},
+  addListener: (event: string, heard: () => void) => {
+    const all = typing.get(event) ?? new Set();
+    typing.set(event, all.add(heard));
+    return { remove: () => void all.delete(heard) };
+  },
+  /** Only here: the keyboard of the phone comes or goes. */
+  say: (event: string) => typing.get(event)?.forEach((heard) => heard()),
+};
+
+type Move = { toValue: number; duration?: number };
+class Value {
+  constructor(public now: number) {}
+  setValue(next: number) {
+    this.now = next;
+  }
+  /** Where it is between two ends. Good enough to look at: nothing is drawn. */
+  interpolate({ outputRange }: { inputRange: number[]; outputRange: unknown[] }): object {
+    return { of: this.now, outputRange };
+  }
+}
+/** Whatever moves is there at once. A test can watch `Animated.timing`. */
+export const Animated = {
+  Value,
+  View: "Animated.View",
+  Text: "Animated.Text",
+  timing: (value: Value, { toValue }: Move) => ({
+    start: (done?: (end: { finished: boolean }) => void) => {
+      value.setValue(toValue);
+      done?.({ finished: true });
+    },
+    stop: () => {},
+  }),
+};
+const straight = (at: number) => at;
+export const Easing = { ease: straight, linear: straight, out: () => straight, in: () => straight };
 export const StyleSheet = {
   create: <T>(styles: T): T => styles,
   flatten: (style: unknown): object =>
@@ -34,5 +111,25 @@ export const BackHandler = {
 };
 
 export const Image = "Image";
-export const Modal = "Modal";
+/** Over everything, until it is not `visible`. The Back button of an Android phone asks it first. */
+export function Modal(props: {
+  visible?: boolean;
+  onRequestClose?: () => void;
+  onShow?: () => void;
+  children?: ReactNode;
+}) {
+  const { visible = true } = props;
+  const now = useRef(props);
+  now.current = props;
+  useEffect(() => {
+    if (!visible) return undefined;
+    now.current.onShow?.();
+    const button = BackHandler.addEventListener("hardwareBackPress", () => {
+      now.current.onRequestClose?.();
+      return true;
+    });
+    return () => button.remove();
+  }, [visible]);
+  return createElement("Modal", props, visible ? props.children : null);
+}
 export const Share = { share: async (_content: { message: string }) => ({ action: "shared" }) };

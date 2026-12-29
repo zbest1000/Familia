@@ -1,8 +1,14 @@
-import { ink } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { StyleSheet, type TextStyle } from "react-native";
+import { useEffect, useRef } from "react";
 
-/** A title that a screen reader can jump to. `level` 1 is the one of the screen. */
+import { usePage } from "./page";
+
+import type { Text as RNText, TextStyle } from "react-native";
+
+/**
+ * A title that a screen reader can jump to. `level` 1 is the one of the page, and there is one:
+ * `Screen` draws it, unless it has `head="own"`.
+ */
 export function Heading({
   level = 2,
   children,
@@ -12,16 +18,18 @@ export function Heading({
   children: string;
   style?: TextStyle;
 }) {
-  const variant = level === 1 ? "h1" : level === 2 ? "h2" : "h3";
+  const ref = useRef<RNText>(null);
+  const { setTitle } = usePage();
+  // When the page changes below it, a screen reader goes on from here.
+  useEffect(() => (level === 1 ? setTitle(ref) : undefined), [level, setTitle]);
   return (
     <Text
-      variant={variant}
+      ref={ref}
+      variant={level === 1 ? "h1" : level === 2 ? "h2" : "h3"}
       accessibilityRole="header"
-      style={StyleSheet.flatten([styles.title, style])}
+      {...(style && { style })}
     >
       {children}
     </Text>
   );
 }
-
-const styles = StyleSheet.create({ title: { color: ink[900] } });

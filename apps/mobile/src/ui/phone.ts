@@ -1,0 +1,74 @@
+// What the person set on their phone, which changes how the app moves and what it does by itself.
+
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { AccessibilityInfo, Animated, Easing, useWindowDimensions } from "react-native";
+
+import { LARGE_TEXT } from "./looks";
+
+/** One answer of the phone, asked once for the whole app. */
+function answer(event: "reduceMotionChanged" | "screenReaderChanged", ask: () => Promise<boolean>) {
+  let is = false;
+  let isAsked = false;
+  const hearing = new Set<() => void>();
+  function set(next: boolean) {
+    if (next === is) return;
+    is = next;
+    hearing.forEach((heard) => heard());
+  }
+  function subscribe(heard: () => void) {
+    hearing.add(heard);
+    if (!isAsked) {
+      isAsked = true;
+      AccessibilityInfo.addEventListener(event, set);
+      // If the phone doesn't say, it stays off.
+      ask().then(set, () => {});
+    }
+    return () => void hearing.delete(heard);
+  }
+  return () => useSyncExternalStore(subscribe, () => is);
+}
+
+/** "Reduce motion". Then nothing moves. */
+export const useReduceMotion = answer("reduceMotionChanged", () =>
+  AccessibilityInfo.isReduceMotionEnabled(),
+);
+
+/** Whether TalkBack or VoiceOver reads the screen. */
+export const useScreenReader = answer("screenReaderChanged", () =>
+  AccessibilityInfo.isScreenReaderEnabled(),
+);
+
+/** Whether the text of the phone is so large that things go below each other. */
+export const useLargeText = (from: number = LARGE_TEXT): boolean =>
+  useWindowDimensions().fontScale >= from;
+
+/**
+ * Goes from 0 to 1 while `isOn`, and back. `duration` is one of `motion` in @familia/tokens. It is
+ * there at once if the phone should not move, and when it is shown for the first time, unless it
+ * `arrives`.
+ */
+export function useMove(
+  isOn: boolean,
+  duration: number,
+  { arrives = false }: { arrives?: boolean } = {},
+): Animated.Value {
+  const isStill = useReduceMotion();
+  const value = useRef<Animated.Value>(null);
+  value.current ??= new Animated.Value(isOn && !arrives ? 1 : 0);
+  const { current } = value;
+  useEffect(() => {
+    if (isStill) {
+      current.setValue(isOn ? 1 : 0);
+      return undefined;
+    }
+    const move = Animated.timing(current, {
+      toValue: isOn ? 1 : 0,
+      duration,
+      easing: Easing.out(Easing.ease),
+      useNativeDriver: true,
+    });
+    move.start();
+    return () => move.stop();
+  }, [isOn, isStill, duration, current]);
+  return current;
+}

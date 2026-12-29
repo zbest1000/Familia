@@ -1,21 +1,25 @@
-import { ink, space } from "@familia/tokens";
+import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
-import { looks, MIN_TARGET } from "./looks";
+import { Question, type Asked } from "./field-parts";
+import { Icon, ICONS } from "./Icon";
+import { colors, corners, MIN_TARGET } from "./looks";
+
+import type { ReactNode } from "react";
 
 export type Choice<V> = { value: V; label: string };
 
-type Shared<V> = {
-  /** The question. */
-  label: string;
-  hint?: string | undefined;
+type Shared<V> = Asked & {
   choices: readonly Choice<V>[];
-  problem?: string | null;
   disabled?: boolean;
-  /** For when it is above already. A screen reader still says it with each answer. */
-  hidesLabel?: boolean;
+  /** One on each line, over the whole width. By itself, that is so for up to five long ones. */
+  stacked?: boolean;
 };
+
+/** Longer ones than this are read more easily below each other. */
+const LONG = 24;
+const MOST_STACKED = 5;
 
 /** One of several answers. Pressing the same one again takes it back, unless `needed`. */
 export function OneChoice<V extends string | number | boolean>({
@@ -31,13 +35,14 @@ export function OneChoice<V extends string | number | boolean>({
 }) {
   return (
     <Group {...shared}>
-      {(choice) => (
+      {(choice, isStacked) => (
         <Chip
           key={String(choice.value)}
           role="radio"
           choice={choice}
           question={shared.label}
           isOn={choice.value === value}
+          isStacked={isStacked}
           disabled={shared.disabled}
           onPress={() => onChange(choice.value === value && !needed ? undefined : choice.value)}
         />
@@ -54,7 +59,7 @@ export function ManyChoices<V extends string | number>({
 }: Shared<V> & { values: readonly V[]; onChange: (values: V[]) => void }) {
   return (
     <Group {...shared}>
-      {(choice) => {
+      {(choice, isStacked) => {
         const isOn = values.includes(choice.value);
         const others = values.filter((value) => value !== choice.value);
         return (
@@ -64,6 +69,7 @@ export function ManyChoices<V extends string | number>({
             choice={choice}
             question={shared.label}
             isOn={isOn}
+            isStacked={isStacked}
             disabled={shared.disabled}
             onPress={() => onChange(isOn ? others : [...values, choice.value])}
           />
@@ -74,32 +80,20 @@ export function ManyChoices<V extends string | number>({
 }
 
 function Group<V>({
-  label,
-  hint,
   choices,
-  problem,
-  hidesLabel = false,
+  stacked,
   children,
-}: Shared<V> & { children: (choice: Choice<V>) => React.ReactNode }) {
+  disabled: _,
+  ...asked
+}: Shared<V> & { children: (choice: Choice<V>, isStacked: boolean) => ReactNode }) {
+  const isStacked =
+    stacked ?? (choices.length <= MOST_STACKED && choices.some(({ label }) => label.length > LONG));
   return (
-    <View style={styles.group}>
-      {hidesLabel ? null : (
-        <Text variant="bodySmall" style={styles.label}>
-          {label}
-        </Text>
-      )}
-      {hint ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {hint}
-        </Text>
-      ) : null}
-      <View style={styles.chips}>{choices.map(children)}</View>
-      {problem ? (
-        <Text variant="bodySmall" style={looks.problem}>
-          {problem}
-        </Text>
-      ) : null}
-    </View>
+    <Question {...asked}>
+      <View style={isStacked ? styles.stack : styles.chips}>
+        {choices.map((choice) => children(choice, isStacked))}
+      </View>
+    </Question>
   );
 }
 
@@ -108,6 +102,7 @@ function Chip<V>({
   choice,
   question,
   isOn,
+  isStacked,
   disabled = false,
   onPress,
 }: {
@@ -115,6 +110,7 @@ function Chip<V>({
   choice: Choice<V>;
   question: string;
   isOn: boolean;
+  isStacked: boolean;
   disabled?: boolean | undefined;
   onPress: () => void;
 }) {
@@ -125,29 +121,139 @@ function Chip<V>({
       accessibilityState={{ checked: isOn, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.chip, isOn ? styles.on : styles.off, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        styles.chip,
+        isStacked && styles.stacked,
+        pressed && styles.pressed,
+        isOn && (isStacked ? styles.stackedOn : styles.on),
+        disabled && styles.off,
+      ]}
     >
-      <Text style={isOn ? looks.light : undefined}>{choice.label}</Text>
+      {isStacked || isOn ? (
+        <View style={styles.tick}>
+          {isOn ? (
+            <Icon
+              lines={ICONS.tick}
+              color={disabled ? colors.offText : colors.chosenEdge}
+              size={16}
+            />
+          ) : (
+            // Only where they stand below each other: there it has a place of its own.
+            <View style={[styles.mark, role === "checkbox" && styles.markOfMany]} />
+          )}
+        </View>
+      ) : null}
+      <Text style={disabled ? styles.offWords : styles.words}>{choice.label}</Text>
     </Pressable>
   );
 }
 
+/**
+ * What a list shows, in one line that moves sideways. Only for that, and not for an answer. It
+ * goes to the edges of the page, so that the last one is cut off and it is clear that there is more.
+ */
+export function Filters<V extends string | number>({
+  label,
+  choices,
+  value,
+  onChange,
+}: {
+  /** What is chosen here, for a screen reader. */
+  label: string;
+  choices: readonly Choice<V>[];
+  value: V;
+  onChange: (value: V) => void;
+}) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={styles.filters}
+      contentContainerStyle={styles.filtersIn}
+    >
+      {choices.map((choice) => {
+        const isOn = choice.value === value;
+        return (
+          <Pressable
+            key={String(choice.value)}
+            accessibilityRole="radio"
+            accessibilityLabel={`${label}: ${choice.label}`}
+            accessibilityState={{ checked: isOn }}
+            onPress={() => onChange(choice.value)}
+            style={({ pressed }) => [
+              styles.chip,
+              styles.filter,
+              pressed && styles.pressed,
+              isOn && styles.on,
+            ]}
+          >
+            {isOn ? (
+              <View style={styles.tick}>
+                <Icon lines={ICONS.tick} color={colors.chosenEdge} size={16} />
+              </View>
+            ) : null}
+            <Text style={styles.words}>{choice.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+// As wide with the tick as without it, so that no other answer moves: the tick and the wider edge
+// take their room from both sides.
+const TICK = 16;
+const BESIDE_TICK = space.s1;
+const SIDE = 22;
+
 const styles = StyleSheet.create({
-  group: { gap: space.s2 },
-  label: { fontWeight: "500" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
+  stack: { gap: space.s2 },
   chip: {
+    flexDirection: "row",
     minHeight: MIN_TARGET,
     minWidth: MIN_TARGET,
     maxWidth: "100%",
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: space.s3,
+    paddingHorizontal: SIDE,
     paddingVertical: space.s2,
-    borderRadius: 24,
+    borderRadius: corners.answer,
     borderWidth: 1,
+    borderColor: colors.edge,
+    backgroundColor: colors.page,
   },
-  on: { backgroundColor: ink[900], borderColor: ink[900] },
-  off: { backgroundColor: "#FFFFFF", borderColor: ink[400] },
-  disabled: { opacity: 0.5 },
+  on: {
+    paddingHorizontal: SIDE - 1 - (TICK + BESIDE_TICK) / 2,
+    paddingVertical: space.s2 - 1,
+    borderWidth: 2,
+    borderColor: colors.chosenEdge,
+    backgroundColor: colors.chosen,
+  },
+  // Here there is room for the tick from the start.
+  stacked: { justifyContent: "flex-start", paddingHorizontal: space.s3, gap: space.s1 },
+  stackedOn: {
+    paddingHorizontal: space.s3 - 1,
+    paddingVertical: space.s2 - 1,
+    borderWidth: 2,
+    borderColor: colors.chosenEdge,
+    backgroundColor: colors.chosen,
+  },
+  pressed: { backgroundColor: colors.soft },
+  off: { backgroundColor: colors.off, borderColor: colors.off },
+  tick: { width: TICK, marginRight: BESIDE_TICK },
+  mark: {
+    width: TICK,
+    height: TICK,
+    borderRadius: TICK / 2,
+    borderWidth: 1,
+    borderColor: colors.edge,
+  },
+  markOfMany: { borderRadius: 4 },
+  words: { flexShrink: 1 },
+  offWords: { flexShrink: 1, color: colors.offText },
+  filters: { flexGrow: 0, marginHorizontal: -space.s4 },
+  filtersIn: { gap: space.s2, paddingHorizontal: space.s4 },
+  filter: { borderRadius: corners.pill },
 });
