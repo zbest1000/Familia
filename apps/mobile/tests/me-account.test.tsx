@@ -1,30 +1,35 @@
 // The profile, the health answers, sign-in security, and the three lists that are only read.
 
 import { t } from "@familia/copy";
-import { Linking, Share } from "react-native";
+import { space } from "@familia/tokens";
+import { useState, type ReactElement } from "react";
+import { AccessibilityInfo, Linking, Share, StyleSheet } from "react-native";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { numberIn } from "../src/lib/me/health";
-import { ActivityScreen } from "../src/screens/me/ActivityScreen";
+import { ActivityScreen, inDays, withNewest } from "../src/screens/me/ActivityScreen";
 import { DevicesScreen } from "../src/screens/me/DevicesScreen";
 import { HealthScreen } from "../src/screens/me/HealthScreen";
 import { PrivacyScreen } from "../src/screens/me/PrivacyScreen";
 import { ProfileScreen } from "../src/screens/me/ProfileScreen";
 import { howItIs, inFours, SecurityScreen } from "../src/screens/me/SecurityScreen";
+import { Button, colors } from "../src/ui";
 
 import {
   button,
   close,
   field,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
   show,
   type,
   words,
 } from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
-
-import type { ReactElement } from "react";
 
 const { api, askAgain } = vi.hoisted(() => ({
   api: {
@@ -60,12 +65,64 @@ afterEach(async () => {
 });
 
 describe("the profile", () => {
+  const CHANGE = "Change your profile";
+
+  it("is there to read first, with what they never said", async () => {
+    await show(<ProfileScreen />, { ...DETAILS, sexAtBirth: null, genderIdentity: null });
+    for (const one of ["Ada", "1 May 1985", "United Kingdom", "Kilograms and centimeters"]) {
+      expect(words()).toContain(one);
+    }
+    expect(words().match(/Not answered/g)).toHaveLength(2);
+    expect(() => button("Save")).toThrow();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("doesn't look wrong when nothing was changed", async () => {
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    await press("Save");
+    const [line] = root().findAll(
+      (node) =>
+        String(node.type) === "Text" && node.props.children === t("en", "profile.nothingChanged"),
+    );
+    const { color } = StyleSheet.flatten(line?.props.style) as { color?: string };
+    expect(color).toBe(colors.textSoft);
+    await press("Cancel");
+    expect(() => button("Save")).toThrow();
+  });
+
+  it("keeps what they typed when they look at another page", async () => {
+    function TwoPages() {
+      const [isHere, setHere] = useState(true);
+      return (
+        <>
+          <Button label="Other page" onPress={() => setHere(!isHere)} />
+          {isHere ? <ProfileScreen /> : null}
+        </>
+      );
+    }
+    await show(<TwoPages />, DETAILS);
+    await press(CHANGE);
+    await type("First name", "Grace");
+    await press("Other page");
+    expect(() => field("First name")).toThrow();
+    await press("Other page");
+    expect(field("First name").props.value).toBe("Grace");
+  });
+
+  it("goes to the field that is wrong", async () => {
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    await type("First name", " ");
+    await press("Save");
+    expect(moved.focused).toEqual(["First name"]);
+  });
+
   it("saves only what they changed, and shows it everywhere", async () => {
     api.changeAccount.mockResolvedValue({});
     await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
     expect(field("First name").props.value).toBe("Ada");
-    expect(words()).toContain("1 May 1985");
-    expect(words()).toContain("United Kingdom");
     await press("Save");
     expect(api.changeAccount).not.toHaveBeenCalled();
     await type("First name", " Grace ");
@@ -73,11 +130,13 @@ describe("the profile", () => {
     expect(api.changeAccount).toHaveBeenCalledExactlyOnceWith({ firstName: "Grace" });
     expect(askAgain).toHaveBeenCalledOnce();
     expect(words()).toContain("Saved.");
+    expect(button(CHANGE)).toBeTruthy();
   });
 
   it("changes the units with the country, unless they chose others", async () => {
     api.changeAccount.mockResolvedValue({});
     await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
     const change = `Choose another country, ${t("en", "details.country")}: `;
     await press(`${change}United Kingdom`);
     await type("Find a country", "united st");
@@ -90,6 +149,7 @@ describe("the profile", () => {
 
   it("asks for a name and a real date, and keeps what was typed if it can't be saved", async () => {
     await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
     await type("First name", " ");
     await press("Save");
     expect(words()).toContain("Write your first name.");
@@ -103,7 +163,9 @@ describe("the profile", () => {
     await press("Save");
     expect(words()).toContain(t("en", "profile.unsure"));
     expect(field("First name").props.value).toBe("Grace");
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await press(t("en", "form.discard"));
+    await press(CHANGE);
     expect(field("First name").props.value).toBe("Ada");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
@@ -242,12 +304,98 @@ describe("the second sign-in step", () => {
     api.confirmFreshAuth.mockResolvedValue({});
     await show(<SecurityScreen />, DETAILS);
     await press("Turn off the second step");
+    expect(words()).toContain(t("en", "secondStep.turnOffConfirm"));
+    await press("Keep it on");
+    await press("Turn off the second step");
     expect(api.turnOffSecondStep).not.toHaveBeenCalled();
     await press("Turn off");
     await type(t("en", "auth.secondStep.label"), "123456");
     await press("Confirm");
     expect(api.turnOffSecondStep).toHaveBeenCalledTimes(2);
+    expect(words()).toContain("The second step is off\n");
     expect(words()).toContain("The second step is off.");
+  });
+
+  /** Where the text of this key is, among all that can be read. */
+  const placeOf = (key: Parameters<typeof t>[1]) => words().indexOf(t("en", key));
+  const isBusy = (label: string) => button(label).props.accessibilityState.busy;
+
+  it("says beside the button that setting it up didn't work", async () => {
+    const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockImplementation(() => refuse(500));
+    await show(<SecurityScreen />, DETAILS);
+    const before = moved.scrolledTo.length;
+    await press("Set up the second step");
+    // Below all there is to read, and right above the button. The page doesn't move.
+    expect(placeOf("secondStep.failed")).toBeGreaterThan(placeOf("secondStep.undoNote"));
+    expect(words()).toContain(`${t("en", "secondStep.failed")}\nSet up the second step`);
+    expect(moved.scrolledTo).toHaveLength(before);
+    expect(announced.mock.calls).toEqual([[t("en", "secondStep.failed")]]);
+    expect(button("Set up the second step").props.disabled).toBe(false);
+  });
+
+  it("says it at the top when the page began anew after the question for a code", async () => {
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockImplementationOnce(() =>
+      refuse(403, { error: "fresh_auth_required", methods: ["totp"] }),
+    );
+    api.setUpSecondStep.mockImplementation(() => refuse(500));
+    api.confirmFreshAuth.mockResolvedValue({});
+    await show(<SecurityScreen />, DETAILS);
+    await press("Set up the second step");
+    await type(t("en", "auth.secondStep.label"), "123456");
+    await press("Confirm");
+    expect(placeOf("secondStep.failed")).toBeGreaterThan(-1);
+    expect(placeOf("secondStep.failed")).toBeLessThan(placeOf("secondStep.intro"));
+    expect(moved.scrolledTo.at(-1)).toBe(0);
+  });
+
+  it("says beside the button that there are no new codes, which is busy until then", async () => {
+    const NEW = "Get new recovery codes";
+    let fail = () => {};
+    api.secondStepStatus.mockResolvedValue(ON);
+    api.newRecoveryCodes.mockImplementation(
+      () => new Promise((_, no) => (fail = () => no(new TypeError("offline")))),
+    );
+    await show(<SecurityScreen />, DETAILS);
+    await press(NEW);
+    expect(isBusy(NEW)).toBe(true);
+    expect(isBusy("Turn off the second step")).toBe(false);
+    expect(button("Turn off the second step").props.disabled).toBe(true);
+    await act(async () => fail());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(isBusy(NEW)).toBe(false);
+    expect(words()).toContain(`${t("en", "secondStep.failed")}\n${NEW}`);
+  });
+
+  it("asks in a sheet that is busy while it turns off, and says there that it didn't", async () => {
+    const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const sheet = () => root().findAll((node) => String(node.type) === "Modal");
+    let fail = () => {};
+    api.secondStepStatus.mockResolvedValue(ON);
+    api.turnOffSecondStep.mockImplementation(
+      () => new Promise((_, no) => (fail = () => no(new TypeError("offline")))),
+    );
+    await show(<SecurityScreen />, DETAILS);
+    await press("Turn off the second step");
+    await press("Turn off");
+    expect(isBusy("Turn off")).toBe(true);
+    expect(button("Keep it on").props.disabled).toBe(true);
+    await act(async () => fail());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    const why = t("en", "secondStep.stillOn");
+    const isInSheet = () =>
+      sheet()[0]?.findAll((node) => String(node.type) === "Text" && node.props.children === why);
+    expect(isInSheet()).toHaveLength(1);
+    expect(announced.mock.calls.filter(([text]) => text === why)).toHaveLength(1);
+    expect(isBusy("Turn off")).toBe(false);
+    // It stays beside the button, until they ask for it again.
+    await press("Keep it on");
+    expect(sheet()).toEqual([]);
+    expect(words()).toContain(`${why}\nTurn off the second step`);
+    await press("Turn off the second step");
+    expect(words()).not.toContain(why);
   });
 
   it("says nothing about how it is when it doesn't know", async () => {
@@ -258,6 +406,29 @@ describe("the second sign-in step", () => {
     api.secondStepStatus.mockResolvedValue(ON);
     await press(t("en", "action.checkAgain"));
     expect(words()).toContain("2 January 2026");
+  });
+
+  it("doesn't say that it is off when turning it off got no answer", async () => {
+    api.secondStepStatus.mockResolvedValueOnce(ON);
+    api.secondStepStatus.mockImplementation(offline);
+    api.turnOffSecondStep.mockImplementation(offline);
+    await show(<SecurityScreen />, DETAILS);
+    await press("Turn off the second step");
+    await press("Turn off");
+    expect(words()).toContain(t("en", "secondStep.unsure"));
+    expect(words()).not.toMatch(/The second step is (on|off)/);
+  });
+
+  it("the key can be selected, in groups of four", async () => {
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockResolvedValue(SETUP);
+    await show(<SecurityScreen />, DETAILS);
+    await press("Set up the second step");
+    const key = root().find(
+      (node) => String(node.type) === "Text" && node.props.children === "ABCD ABCD ABCD MNOP",
+    );
+    expect(key.props.selectable).toBe(true);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
   it("compares the codes that work with those that they have", () => {
@@ -280,8 +451,8 @@ describe("the lists that are only read", () => {
         { ...consent, kind: "family_name_age", withdrawnAt: consent.acceptedAt },
       ],
     } as never);
-    expect(words()).toContain("You agreed on 2 January 2026.");
-    expect(words().match(/You agreed/g)).toHaveLength(1);
+    expect(words()).toContain("2 January 2026");
+    expect(words().match(/Version 3/g)).toHaveLength(1);
     await press("Open the website");
     expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/me/privacy");
   });
@@ -292,12 +463,18 @@ describe("the lists that are only read", () => {
       ...{ signedInAt: "2026-01-02T12:00:00.000Z", lastSeenAt: "2026-01-03T12:00:00.000Z" },
     };
     api.listSessions.mockResolvedValue([
-      one,
       { ...one, id: "2", kind: "web", browser: "Firefox", system: "Windows", current: false },
+      one,
     ]);
     await show(<DevicesScreen />, DETAILS);
     expect(words()).toContain("Firefox on Windows");
-    expect(words().match(/This device/g)).toHaveLength(1);
+    expect(words().match(/This phone/g)).toHaveLength(1);
+    expect(words().indexOf("This phone")).toBeLessThan(words().indexOf("Firefox on Windows"));
+    // To tell apart two that signed in within a minute.
+    expect(words()).toMatch(/Signed in 2 Jan 2026, \d\d:00:00/);
+    // That is only on the website.
+    expect(() => button(/sign out/i.source)).toThrow();
+    expect(words()).not.toContain(t("en", "sessions.intro"));
   });
 
   it("the activity log: a page at a time, and what they did themselves", async () => {
@@ -309,13 +486,59 @@ describe("the lists that are only read", () => {
     api.listAudit.mockResolvedValueOnce({ items: [entry("2")], nextCursor: null });
     await show(<ActivityScreen />, DETAILS);
     await press("Load more");
-    expect(words().match(/Something else happened in your account/g)).toHaveLength(2);
+    // Each day is a part of the page: its title, the part, and then all of them, as far from each
+    // other as the parts of the other pages.
+    const gaps: unknown[] = [];
+    let node = root().findAll(
+      ({ type: is, props }) => String(is) === "Text" && /2 January 2026/.test(props.children),
+    )[0]?.parent;
+    for (; node; node = node.parent) {
+      const gap = String(node.type) === "View" && StyleSheet.flatten(node.props.style)?.gap;
+      if (gap) gaps.push(gap);
+    }
+    expect(gaps.slice(0, 2)).toEqual([space.s3, space.s7]);
+    // The same again within the hour is one row, with all of them in it.
+    expect(words().match(/Something else happened in your account/g)).toHaveLength(1);
+    expect(words()).toContain("2 times in this hour");
+    const [fold] = root().findAll(
+      (node) =>
+        String(node.type) === "Pressable" && node.props.accessibilityState?.expanded === false,
+    );
+    await act(async () => fold?.props.onPress());
+    expect(words().match(/\d\d:00:00/g)).toHaveLength(2);
     expect(() => button("Load more")).toThrow();
     expect(words()).not.toMatch(/family/i);
     api.listAudit.mockResolvedValue({ items: [], nextCursor: null });
     await press("Activity log: What I did");
     expect(api.listAudit.mock.lastCall?.[0]).toMatchObject({ scope: "by_me" });
     expect(words()).toContain("No activity yet.");
+  });
+
+  it("the activity log leaves nothing out, and keeps days and hours apart", () => {
+    const at = (id: string, time: string) => ({ id, createdAt: new Date(time).toISOString() });
+    const all = [
+      at("a", "2026-01-03T10:59:00"),
+      at("b", "2026-01-03T10:01:00"),
+      at("c", "2026-01-03T09:59:00"),
+      at("d", "2026-01-02T10:30:00"),
+    ];
+    const days = inDays(all, () => "other" as never);
+    expect(days.map(({ day }) => day)).toEqual(["2026-01-03", "2026-01-02"]);
+    const ids = days.map(({ groups }) => groups.map(({ entries }) => entries.map(({ id }) => id)));
+    expect(ids).toEqual([[["a", "b"], ["c"]], [["d"]]]);
+    const kinds = inDays(all.slice(0, 2), ({ id }) => id as never);
+    expect(kinds[0]?.groups).toHaveLength(2);
+  });
+
+  it("the activity log puts newer ones in front, and begins anew if some may be missing", () => {
+    const page = (ids: string, nextCursor: string | null) =>
+      ({ items: [...ids].map((eventId) => ({ eventId })), nextCursor }) as never;
+    const idsOf = ({ items }: ReturnType<typeof withNewest>) =>
+      items.map(({ eventId }) => eventId).join("");
+    const joined = withNewest(page("xab", "2"), page("abcd", "3"));
+    expect([idsOf(joined), joined.nextCursor]).toEqual(["xabcd", "3"]);
+    const anew = withNewest(page("xyz", "2"), page("abcd", "3"));
+    expect([idsOf(anew), anew.nextCursor]).toEqual(["xyz", "2"]);
   });
 
   it.each<[string, () => ReactElement, () => void]>([
@@ -327,4 +550,18 @@ describe("the lists that are only read", () => {
     expect(button("Try again")).toBeTruthy();
     expect(words()).not.toContain("No activity yet.");
   });
+});
+
+it("all pages of the account are there with text twice as large on a narrow phone", async () => {
+  api.secondStepStatus.mockResolvedValue({ on: false, turnedOnAt: null, recoveryCodesLeft: 0 });
+  api.listSessions.mockResolvedValue([]);
+  api.listAudit.mockResolvedValue({ items: [], nextCursor: null });
+  const all = [ProfileScreen, SecurityScreen, PrivacyScreen, DevicesScreen, ActivityScreen];
+  for (const One of all) {
+    await show(<One />, { ...DETAILS, consents: [] } as never);
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // Nothing is cut after some lines.
+    expect(root().findAll((node) => Number(node.props.numberOfLines) > 0)).toEqual([]);
+  }
 });
