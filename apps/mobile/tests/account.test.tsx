@@ -43,7 +43,13 @@ Object.assign(globalThis, {
 /** As it is without the second setting above, and as in the app. */
 const CONCURRENT = { createNodeMock: () => null, unstable_isConcurrent: true };
 
-type State = "ready" | "needs_details" | "needs_consent" | "consent_withdrawn" | "restricted";
+type State =
+  | "ready"
+  | "needs_details"
+  | "needs_consent"
+  | "needs_guardian"
+  | "consent_withdrawn"
+  | "restricted";
 
 let state: State;
 let offline: boolean;
@@ -133,6 +139,7 @@ const FINISH = "Finish setting up on the website";
 const NOT_READY: [State, string][] = [
   ["needs_details", FINISH],
   ["needs_consent", FINISH],
+  ["needs_guardian", "Ask a parent or guardian"],
   ["consent_withdrawn", "You withdrew your agreement"],
   ["restricted", "You can't use this account right now"],
 ];
@@ -195,6 +202,7 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title) => {
 it.each([
   ["needs_details", "/setup/account"],
   ["needs_consent", "/setup/account"],
+  ["needs_guardian", "/setup/guardian"],
   ["consent_withdrawn", "/home"],
 ] as const)("opens the website for %s, with nothing about the account", async (notReady, path) => {
   state = notReady;

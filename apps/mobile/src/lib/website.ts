@@ -11,7 +11,7 @@ const extra = Constants.expoConfig?.extra as
 const WEBSITE = (extra?.webBaseUrl ?? "http://localhost:3001").replace(/\/$/, "");
 export const SUPPORT_EMAIL = extra?.supportEmail ?? "";
 
-type Page = "/signup" | "/setup/account" | "/home" | "/family";
+type Page = "/signup" | "/setup/account" | "/setup/guardian" | "/home" | "/family";
 
 /** Opens a page in the browser. Nothing about the person goes into the address. */
 export function openWebsite(page: Page): Promise<void> {

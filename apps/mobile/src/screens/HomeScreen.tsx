@@ -1,5 +1,6 @@
 import { doseOf, t } from "@familia/copy";
 import { isCurrent, isSensitive, recordMarks } from "@familia/domain";
+import { isTeen } from "@familia/sdk";
 import { color, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -87,7 +88,7 @@ export function HomeScreen() {
         <SignOutButton />
       </View>
       <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        {t("en", "home.intro")}
+        {t("en", me && isTeen(me) ? "teen.home.intro" : "home.intro")}
       </Text>
 
       {failed ? (

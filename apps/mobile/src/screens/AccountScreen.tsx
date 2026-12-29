@@ -47,6 +47,18 @@ export function AccountNotReadyScreen({
       </Screen>
     );
   }
+  if (state === "needs_guardian") {
+    return (
+      <Screen
+        title={t("en", "phone.guardian.title")}
+        texts={[t("en", "phone.guardian")]}
+        checkLabel={t("en", "phone.checkAgain")}
+        check={check}
+      >
+        <OpenWebsite page="/setup/guardian" />
+      </Screen>
+    );
+  }
   return (
     <Screen
       title={t("en", "phone.finish.title")}
@@ -127,7 +139,7 @@ function Screen({
   );
 }
 
-function OpenWebsite({ page }: { page: "/setup/account" | "/home" }) {
+function OpenWebsite({ page }: { page: "/setup/account" | "/setup/guardian" | "/home" }) {
   return (
     <Pressable
       accessibilityRole="link"
