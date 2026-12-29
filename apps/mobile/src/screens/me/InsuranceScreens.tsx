@@ -40,6 +40,7 @@ import {
   type PlanValues,
 } from "../../lib/me/plan-form";
 import { useCarried, useVersions } from "../../lib/me/versions";
+import { sayNext } from "../../lib/say-next";
 import { useMe } from "../../lib/signed-in";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
@@ -68,12 +69,14 @@ import {
   OneChoice,
   Part,
   RoundButton,
+  Rows,
   Said,
   SavedAlready,
   SaveFoot,
   Screen,
   Text,
   TextField,
+  useLargeText,
   WhenLoaded,
 } from "../../ui";
 
@@ -333,8 +336,12 @@ export function InsuranceCardScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
   const loaded = useLoad(() => loadPlan(id), t("en", "insurance.oneLoadFailed"));
   return (
-    // The insurer is the title, once it is there.
-    <Screen head={loaded.data?.plan ? "own" : "page"} parts>
+    // The insurer is the title, once it is there. The header says it when the card has moved away.
+    <Screen
+      head={loaded.data?.plan ? "own" : "page"}
+      title={loaded.data?.plan ? shownName(loaded.data.plan.insurer) : undefined}
+      parts
+    >
       <WhenLoaded of={loaded}>
         {({ plan }) =>
           plan ? <OnCard plan={plan} /> : <Empty text={t("en", "insurance.notFound")} />
@@ -387,7 +394,8 @@ function OnCard({ plan }: { plan: InsurancePlan }) {
           </Facts>
         </Part>
       ) : null}
-      <Buttons>
+      {/* Removing is quiet, and below the button that changes it. */}
+      <View>
         <Button
           look="second"
           label={t("en", "insurance.change")}
@@ -397,10 +405,11 @@ function OnCard({ plan }: { plan: InsurancePlan }) {
           title={t("en", "insurance.removeTitle")}
           text={t("en", "insurance.removeAbout")}
           unsure={t("en", "record.removeUnsure")}
+          done={t("en", "phone.help.plan.removed")}
           remove={() => api.deleteInsurancePlan(id)}
           look={() => api.getInsurancePlan(id)}
         />
-      </Buttons>
+      </View>
     </>
   );
 }
@@ -455,15 +464,36 @@ function LargeCard({ plan }: { plan: InsurancePlan }) {
         />
         <Printed isQuiet={isQuiet} name={t("en", "insurance.rxBin")} value={plan.rxBin} />
         <Printed isQuiet={isQuiet} name={t("en", "insurance.rxPcn")} value={plan.rxPcn} />
+        <Printed
+          isQuiet={isQuiet}
+          name={t("en", "phone.help.startedOn")}
+          value={startsOn && startsOn <= todayHere() ? dates.date(startsOn) : null}
+        />
+        <Printed
+          isQuiet={isQuiet}
+          name={planLabel("endsOn")}
+          value={endsOn && !isQuiet ? dates.date(endsOn) : null}
+        />
       </View>
-      {startsOn && startsOn <= todayHere()
-        ? write(t("en", "insurance.card.started", { date: dates.date(startsOn) }))
-        : null}
-      {endsOn && !isQuiet
-        ? write(t("en", "insurance.card.ends", { date: dates.date(endsOn) }))
-        : null}
     </PlanCard>
   );
+}
+
+/** How wide a letter of a value is on average, and how much of the card one of two columns has. */
+const LETTER = 10;
+const HALF = 0.47;
+
+/**
+ * Two columns of the same width, so that what stands below each other begins at the same place. One
+ * with a word that has no room in half of the card takes all of it, and so does each with very large
+ * text: a number must never be broken.
+ */
+function usePairWidth(words: string): `${number}%` {
+  const { width, fontScale } = useWindowDimensions();
+  const isOne = useLargeText(1.6);
+  const half = (Math.min(width - 2 * space.s4, WIDEST) - 2 * space.s5) * HALF;
+  const longest = Math.max(...words.split(/\s+/).map((word) => word.length));
+  return isOne || longest * LETTER * Math.max(1, fontScale) > half ? "100%" : `${HALF * 100}%`;
 }
 
 /** One thing on the card, small above and large below, as it is printed. It can be copied. */
@@ -478,10 +508,11 @@ function Printed({
   isQuiet: boolean;
   large?: boolean;
 }) {
+  const width = usePairWidth(value ?? "");
   if (!value) return null;
   const ink = isQuiet ? undefined : looks.light;
   return (
-    <View style={large ? styles.near : styles.pair}>
+    <View style={large ? styles.near : [styles.pair, { width }]}>
       <Text variant="bodySmall" {...(ink && { style: ink })}>
         {name}
       </Text>
@@ -629,10 +660,9 @@ const styles = StyleSheet.create({
   lower: { gap: space.s4 },
   member: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   number: { flex: 1, gap: 2 },
-  pairs: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s6, rowGap: space.s4 },
-  pair: { gap: 2, flexShrink: 1, minWidth: 96 },
+  pairs: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s3, rowGap: space.s4 },
+  pair: { gap: 2 },
   fields: { gap: space.s5 },
-  folds: { gap: space.s3 },
 });
 
 // ─── Adding and changing ────────────────────────
@@ -699,7 +729,10 @@ function Fields({
           })
         : api.addInsurancePlan({ ...planToSend(values), draftId }),
     update: (id, values) => api.updateInsurancePlan(id, planToSend(values)),
-    onSaved: go.back,
+    onSaved: () => {
+      sayNext(t("en", "phone.help.plan.saved"));
+      go.back();
+    },
     explain: async (err) => {
       if ((await insurancePlanProblem(err)) === "too_many_entries") {
         return t("en", "insurance.tooMany");
@@ -783,7 +816,7 @@ function Fields({
         disabled={busy}
       />
       <TextField {...field("insurer")} hint={t("en", "insurance.insurer.hint")} />
-      <View style={styles.folds}>
+      <Rows>
         {/* For a new plan it is open, because the number is what a counter asks for. */}
         <Fold {...fold("card")} startsOpen={!plan || plan.memberIdUnreadable}>
           <View style={styles.fields}>
@@ -809,7 +842,11 @@ function Fields({
               onChange={(relation) => form.set({ relationToHolder: relation ?? null })}
               disabled={busy}
             />
-            <TextField {...field("holderName")} />
+            {/* Not for who holds it themselves, unless there is a name already. */}
+            {(values.relationToHolder && values.relationToHolder !== "self") ||
+            values.holderName ? (
+              <TextField {...field("holderName")} />
+            ) : null}
           </View>
         </Fold>
         <Fold {...fold("phones")}>
@@ -836,7 +873,7 @@ function Fields({
           />
           <TextField {...field("copays")} hint={t("en", "insurance.copays.hint")} lines={3} />
         </Fold>
-      </View>
+      </Rows>
       {plan?.isPrimary ? (
         <Text>{t("en", "insurance.main.is")}</Text>
       ) : (
@@ -851,14 +888,21 @@ function Fields({
         />
       )}
       <Part title={t("en", "insurance.form.photos")}>
-        <Text>{t("en", "phone.insurance.photos")}</Text>
-        <Button
-          look="second"
-          role="link"
-          icon={ICONS.website}
-          label={t("en", "phone.manageOnWebsite")}
-          onPress={() => void openWebsite("/records/insurance")}
-        />
+        {plan ? (
+          <>
+            <Text>{t("en", "phone.insurance.photos")}</Text>
+            <Button
+              look="second"
+              role="link"
+              icon={ICONS.website}
+              label={t("en", "phone.manageOnWebsite")}
+              onPress={() => void openWebsite("/records/insurance")}
+            />
+          </>
+        ) : (
+          // No button: it would lead away from a form that isn't saved, to a plan that isn't there.
+          <Text>{t("en", "phone.help.photosLater")}</Text>
+        )}
       </Part>
       <SavedAlready form={form} />
       {form.isChanged ? (

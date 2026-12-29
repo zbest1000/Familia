@@ -3,6 +3,7 @@ import { isNotFound, mayHaveWorked } from "@familia/sdk";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
+import { sayNext } from "../../lib/say-next";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import { AskSheet, Button } from "../../ui";
@@ -15,6 +16,7 @@ export function RemoveForGood({
   title,
   text,
   unsure,
+  done,
   remove,
   look,
 }: {
@@ -22,6 +24,8 @@ export function RemoveForGood({
   text: string;
   /** What to say if nobody knows, and looking again didn't help either. */
   unsure: string;
+  /** That it is gone, for the page that they come back to. */
+  done: string;
   remove: () => Promise<unknown>;
   /** Loads it once more. It fails with "not found" if it is gone. */
   look: () => Promise<unknown>;
@@ -44,8 +48,9 @@ export function RemoveForGood({
     AccessibilityInfo.announceForAccessibility(words);
   }
   function onGone() {
-    AccessibilityInfo.announceForAccessibility(t("en", "left.removal.done"));
-    if (isHere.current) go.back();
+    if (!isHere.current) return;
+    sayNext(done);
+    go.back();
   }
 
   /** Only "gone" is certain: what they asked for may still be on its way. */
@@ -81,7 +86,8 @@ export function RemoveForGood({
   return (
     <>
       <Button
-        look="second"
+        // Changing is the usual thing to do, and this is not.
+        look="quiet"
         label={t("en", "record.remove")}
         onPress={() => {
           setProblem(null);

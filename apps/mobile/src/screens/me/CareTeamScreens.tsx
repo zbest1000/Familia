@@ -9,7 +9,7 @@ import {
   type CareTeamMember,
 } from "@familia/domain";
 import { changedSince, isCareTeamFull, isNotFound } from "@familia/sdk";
-import { Linking } from "react-native";
+import { Linking, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { callNumber } from "../../lib/me/call";
@@ -17,6 +17,7 @@ import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
 import { changedIn, useCarried, useVersions } from "../../lib/me/versions";
 import { notice } from "../../lib/notice";
+import { sayNext } from "../../lib/say-next";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
@@ -187,7 +188,8 @@ function Details({ member }: { member: CareTeamMember }) {
           <Fact name={t("en", "field.notes")} value={notes} />
         </Facts>
       ) : null}
-      <Buttons>
+      {/* Removing is quiet, and below the button that changes it. */}
+      <View>
         <Button
           look="second"
           label={t("en", "record.change")}
@@ -197,10 +199,11 @@ function Details({ member }: { member: CareTeamMember }) {
           title={t("en", "careTeam.remove.title")}
           text={t("en", "careTeam.remove.about")}
           unsure={t("en", "careTeam.remove.unsure")}
+          done={t("en", "phone.help.member.removed")}
           remove={() => api.deleteCareTeamMember(id)}
           look={() => api.getCareTeamMember(id)}
         />
-      </Buttons>
+      </View>
       <Closing>{t("en", "phone.help.added", { date: day(createdAt) })}</Closing>
     </>
   );
@@ -309,7 +312,10 @@ function Fields({
           })
         : api.addCareTeamMember({ ...toSend(values), draftId }),
     update: (id, values) => api.updateCareTeamMember(id, toSend(values)),
-    onSaved: go.back,
+    onSaved: () => {
+      sayNext(t("en", "phone.help.member.saved"));
+      go.back();
+    },
     explain: async (err) => {
       if (await isCareTeamFull(err)) return t("en", "careTeam.tooMany");
       if (member && isNotFound(err)) return t("en", "careTeam.notFound");

@@ -4,6 +4,7 @@ import { t } from "@familia/copy";
 import { Linking } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { takeNext } from "../src/lib/say-next";
 import {
   CareTeamEditScreen,
   CareTeamMemberScreen,
@@ -111,6 +112,7 @@ describe("the care team", () => {
       ...{ portalUrl: null, notes: null, isPrimary: false, draftId: expect.any(String) },
     });
     expect(back).toHaveBeenCalledOnce();
+    expect(takeNext()).toBe("Your care team is saved.");
   });
 
   it("goes to the question whether it is a change or another one", async () => {
@@ -170,6 +172,7 @@ describe("the care team", () => {
     // The first one worked after all: it is gone.
     await press("Remove it for good");
     expect(back).toHaveBeenCalledOnce();
+    expect(takeNext()).toBe("The person or place is removed.");
   });
 });
 

@@ -5,11 +5,13 @@ import { Image } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { takeNext } from "../src/lib/say-next";
 import {
   InsuranceCardScreen,
   InsuranceEditScreen,
   InsuranceScreen,
 } from "../src/screens/me/InsuranceScreens";
+import { Around } from "../src/ui/page";
 
 import {
   button,
@@ -249,7 +251,70 @@ describe("insurance", () => {
     on("getInsurancePlan").mockImplementation(() => refuse(404));
     await press("Look again");
     expect(back).toHaveBeenCalledOnce();
+    expect(takeNext()).toBe("The plan is removed.");
     back.mockRestore();
+  });
+
+  it("says in the header whose costs these are, once the card has moved away", async () => {
+    on("getInsurancePlan").mockResolvedValue(PLAN);
+    const onUnderHeader = vi.fn();
+    await show(
+      <Around value={{ title: "Insurance card", onUnderHeader }}>
+        <InsuranceCardScreen {...at("i")} />
+      </Around>,
+      DETAILS,
+    );
+    const page = root().findByType("ScrollView" as never).props;
+    await act(async () => {
+      page.onContentSizeChange?.(300, 2000);
+      page.onScroll({ nativeEvent: { contentOffset: { y: 600 } } });
+    });
+    expect(onUnderHeader).toHaveBeenLastCalledWith("Made Up Mutual");
+  });
+
+  it("prints what is on the card in two columns, and a long number over all of it", async () => {
+    on("getInsurancePlan").mockResolvedValue({
+      ...{ ...PLAN, groupNumber: "GR-20418", rxBin: "610000", rxPcn: "BHHRX-0123456789-LONG" },
+      ...{ startsOn: "2020-01-01", endsOn: "2999-12-31" },
+    });
+    await show(<InsuranceCardScreen {...at("i")} />, DETAILS);
+    /** How wide the pair with this name is. */
+    const width = (name: string) => {
+      const [label] = root().findAll(
+        ({ type, props }) => String(type) === "Text" && props.children === name,
+      );
+      let up = label!.parent;
+      while (up && String(up.type) !== "View") up = up.parent;
+      return Object.assign({}, ...[up!.props.style].flat()).width;
+    };
+    for (const name of ["Group number", "BIN", "Started on", "Ends on"]) {
+      expect(width(name)).toBe("47%");
+    }
+    expect(width("PCN")).toBe("100%");
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    expect(width("BIN")).toBe("100%");
+  });
+
+  it("asks for the holder's name only if that is someone else", async () => {
+    await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
+    expect(() => field("Name of the plan holder")).toThrow();
+    await press("Who holds the plan?: I hold it myself");
+    expect(() => field("Name of the plan holder")).toThrow();
+    await press("Who holds the plan?: My parent");
+    await type("Name of the plan holder", "Tomas");
+    // What is typed is never hidden.
+    await press("Who holds the plan?: I hold it myself");
+    expect(field("Name of the plan holder").props.value).toBe("Tomas");
+  });
+
+  it("leads to the website for photos only from a plan that is saved", async () => {
+    await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
+    expect(words()).toContain("once the plan is saved");
+    expect(words()).not.toContain("Those you have");
+    expect(() => button("Open the website")).toThrow();
+    on("getInsurancePlan").mockResolvedValue(PLAN);
+    await show(<InsuranceEditScreen {...at("i")} />, DETAILS);
+    expect(button("Open the website")).toBeTruthy();
   });
 
   it("says that there is none only if it knows", async () => {
