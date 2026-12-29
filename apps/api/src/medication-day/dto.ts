@@ -19,12 +19,14 @@ export const ComingQuery = z.object({
 export type ComingQuery = z.infer<typeof ComingQuery>;
 
 const MOST_AT_ONE_TIME = 100;
+/** Swift writes a UUID in upper case and Postgres in lower case, and here they are compared. */
+const DeviceUuid = Uuid.transform((id) => id.toLowerCase());
 /** All doses of one time. `id` is that of the action. */
 export const LateMarkDto = z.strictObject({
-  id: Uuid,
+  id: DeviceUuid,
   at: DoseTime,
   medicationIds: z
-    .array(Uuid)
+    .array(DeviceUuid)
     .min(1)
     .max(MOST_AT_ONE_TIME)
     .transform((ids) => [...new Set(ids)]),
@@ -33,7 +35,7 @@ export const LateMarkDto = z.strictObject({
 });
 export type LateMarkDto = z.infer<typeof LateMarkDto>;
 /** The ID of the mark, and not one of its own. */
-export const LateUndoDto = z.strictObject({ id: Uuid });
+export const LateUndoDto = z.strictObject({ id: DeviceUuid });
 
 export const MarkDto = z.union([
   z.strictObject({ medicationId: Uuid, dueAt: DoseTime, state: DoseState, timeZone }),

@@ -93,11 +93,13 @@ export class LateActionsService {
       }
       const where = { userId, actionId: id };
       const about = await tx.doseMark.findMany({ where, select: { medicationId: true } });
-      // As for each change of a mark, so that one at the same moment is saved before or after.
+      // As for each change of a mark, so that one at the same moment is saved before or after. A
+      // removal takes no such lock, so only what is really deleted here counts.
       const medicationIds = about.map(({ medicationId }) => medicationId);
       await lockRecords(tx, "medication", medicationIds);
-      const marks = await tx.doseMark.findMany({ where, select: { id: true } });
-      await tx.doseMark.deleteMany({ where });
+      const marks = await tx.$queryRaw<{ id: string }[]>`
+        DELETE FROM "DoseMark" WHERE "userId" = ${userId} AND "actionId" = ${id}::uuid
+        RETURNING id`;
       for (const mark of marks) {
         await this.days.wasChanged(tx, "deleted", "dose_mark", mark.id, meta);
       }

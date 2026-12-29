@@ -1675,7 +1675,8 @@ export class FamiliaClient {
 
   /**
    * Takes back what `markLateDoses` saved with this `id`, but nothing that was changed since. It
-   * may come first: then that mark saves nothing any more.
+   * may come first: then that mark saves nothing any more. Also with `removed: true`, some of the
+   * doses may still be marked: read `getComingDoses` before you say that the time is open.
    */
   async undoLateDoses(id: string): Promise<LateUndo> {
     return this.http.post("medication-day/actions/undo", { json: { id } }).json();

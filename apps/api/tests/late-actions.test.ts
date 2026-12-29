@@ -7,7 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, createUser, type TestDb } from "./support/db";
+import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
 import { FOR_GOOD, sender, type TestUser } from "./support/records";
 
 import type { ComingDoses, MedicationDay } from "@familia/domain";
@@ -97,6 +97,19 @@ describe("a mark", () => {
     expect(await marks()).toHaveLength(1);
   });
 
+  // Swift writes them like this, and Postgres in lower case.
+  it("knows its IDs also in upper case", async () => {
+    const ids = [await medication(), await medication()];
+    const upper = ids.map((id) => id.toUpperCase());
+    const sent = action([...upper, ...ids], { id: randomUUID().toUpperCase() });
+    const doses = ids.map((medicationId) => ({ medicationId, went: "created", state: "taken" }));
+    for (let copy = 0; copy < 2; copy += 1) expect(await mark(sent)).toEqual(doses);
+    expect(await marks()).toHaveLength(2);
+    for (let copy = 0; copy < 2; copy += 1) expect(await undo(sent.id)).toEqual(UNDONE);
+    expect(await mark(sent)).toMatchObject([{ went: "removed" }, { went: "removed" }]);
+    expect(await marks()).toEqual([]);
+  });
+
   it("never changes a mark that is there, and says for each dose what became of it", async () => {
     const [same, other, open, elsewhere] = [
       await medication(),
@@ -183,6 +196,49 @@ describe("an undo", () => {
       await Promise.all([mark(sent), undo(sent.id), mark(sent), undo(sent.id)]);
       expect(await marks()).toEqual([]);
     }
+  });
+
+  it("at the same moment as a removal on the website is logged once", async () => {
+    const sent = action([await medication()]);
+    await mark(sent);
+    const [saved] = await marks();
+    // Holds the mark until both wait for it.
+    const both = await owner.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "DoseMark" WHERE id = ${saved?.id} FOR UPDATE`;
+        const onPage = send(me, "delete", `/medication-day/marks/${saved?.id}`).then(
+          ({ status }) => status,
+        );
+        await waitUntilBlocked(owner, 1);
+        const late = undo(sent.id);
+        await waitUntilBlocked(owner, 2);
+        return { onPage, late };
+      },
+      { timeout: 20_000 },
+    );
+    const [status, answer] = [await both.onPage, await both.late];
+    expect(answer).toEqual(status === 200 ? CHANGED : UNDONE);
+    expect(await marks()).toEqual([]);
+    const deleted = { actorUserId: me.userId, eventType: "record.deleted" };
+    expect(await owner.auditEntry.count({ where: deleted })).toBe(1);
+  });
+
+  it("takes back only the doses that nobody has changed", async () => {
+    const [left, changed] = [await medication(), await medication()];
+    const sent = action([left, changed]);
+    await mark(sent);
+    await markOnPage(changed, "skipped");
+    for (let copy = 0; copy < 2; copy += 1) expect(await undo(sent.id)).toEqual(UNDONE);
+    // So only the doses themselves say whether the whole time is open again.
+    expect(await marks()).toMatchObject([{ medicationId: changed, state: "skipped" }]);
+    const { doses } = await coming(ZONE);
+    const ofTime = doses.filter(({ at }) => at === sent.at);
+    expect(new Map(ofTime.map(({ medicationId, state }) => [medicationId, state]))).toEqual(
+      new Map([
+        [left, "open"],
+        [changed, "skipped"],
+      ]),
+    );
   });
 
   it("leaves a mark alone that was changed since, also if it was changed back", async () => {

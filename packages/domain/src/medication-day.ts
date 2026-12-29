@@ -380,7 +380,11 @@ export type LateDose = {
 
 /** What became of an undo. Both are false if it came before its mark, which then saves nothing. */
 export type LateUndo = {
-  /** Marks of that action were taken away, now or by an earlier copy of this undo. */
+  /**
+   * Marks of that action were taken away, now or by an earlier copy of this undo. Not always all:
+   * a dose that someone had changed stays marked, and `changed` is false all the same. So read the
+   * coming doses before you say that the whole time is open again.
+   */
   removed: boolean;
   /** Nothing was left to undo: someone had changed or removed all that it marked. */
   changed: boolean;
