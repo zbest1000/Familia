@@ -258,7 +258,7 @@ describe("the doctor packet", () => {
       ["past", "unknown", past, "not known if it took place"],
       ["past", "planned", past, "planned"],
       ["past", "finished", past, ""],
-      ["past", "cancelled", future, "cancelled"],
+      ["past", "cancelled", future, "canceled"],
       ["nowhere", "entered_in_error", past, ""],
     ] as const;
     await owner.encounter.createMany({
