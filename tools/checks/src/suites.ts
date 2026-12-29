@@ -43,6 +43,7 @@ export const SUITES: Suite[] = [
     "packages/domain",
     "packages/fhir",
     "packages/observability",
+    "packages/records",
     "packages/sdk",
     "packages/state-machines",
     "services/notifier",

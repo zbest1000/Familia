@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { isSensitive, TEXT_LIMITS } from "@familia/domain";
+import { NO_DOCUMENT } from "@familia/records";
 import { isTooLarge, MAX_DOCUMENT_BYTES, type StoredDocument } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -18,7 +19,6 @@ import {
   documentSwitch,
   fileOf,
   kindOf,
-  NO_DOCUMENT,
   readingOf,
 } from "@/lib/documents";
 import { useDraft } from "@/lib/drafts";
@@ -111,7 +111,7 @@ function Item({ document }: { document: StoredDocument }) {
 
 /** What was chosen and typed stays while they look at other pages, the file too. */
 function Upload({ onUploaded }: { onUploaded: () => Promise<void> }) {
-  const [draft, setDraft, forget] = useDraft("document", NO_DOCUMENT);
+  const [draft, setDraft, forget] = useDraft<DocumentForm>("document", NO_DOCUMENT);
   const { file, kind, title } = draft;
   const { busy, begin, end, isHere, tell } = useSaving("document");
   const [problem, setProblem] = useState<FieldProblem | null>(null);

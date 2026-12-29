@@ -28,6 +28,7 @@ const nextConfig = {
   transpilePackages: [
     "@familia/copy",
     "@familia/domain",
+    "@familia/records",
     "@familia/sdk",
     "@familia/tokens",
     "@familia/ui-web",

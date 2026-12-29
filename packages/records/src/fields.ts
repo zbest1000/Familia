@@ -3,8 +3,8 @@
 
 import { TEXT_LIMITS } from "@familia/domain";
 
-import type { RecordKind } from "@/lib/records/kinds";
 import type { CopyKey } from "@familia/copy";
+import type { RecordKind } from "@familia/domain";
 
 type Shared = {
   /** As the API calls it. */
