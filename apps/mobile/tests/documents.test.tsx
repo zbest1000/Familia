@@ -1,6 +1,7 @@
 // The documents on the phone: the list, one of them, and the upload from the camera or the files.
 
 import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
@@ -14,6 +15,7 @@ import {
   moved,
   press,
   pressablesWithoutNameOrRoom,
+  root,
   setPhone,
   show,
   type,
@@ -217,6 +219,31 @@ describe("one document", () => {
     expect(words().split("Lists don't show its title.")).toHaveLength(2);
     expect(words()).not.toContain("its name");
     expect(isThere("Not sensitive any more")).toBe(true);
+  });
+
+  it("has its title in the header once that has moved away, but not while it is sensitive", async () => {
+    has(stored());
+    answers("PATCH vault/documents/1", (body) => {
+      has(stored(body));
+      return [200, stored(body)];
+    });
+    await open();
+    await press("Blood test");
+    const last = (is: string) =>
+      root()
+        .findAll((node) => String(node.type) === is)
+        .at(-1)?.props;
+    await act(async () => {
+      moved.y = 60;
+      last("ScrollView")?.onContentSizeChange();
+    });
+    await act(async () =>
+      last("ScrollView")?.onScroll({ nativeEvent: { contentOffset: { y: 200 } } }),
+    );
+    expect(last("HeaderBar")?.title).toBe("Blood test");
+    await press("Mark as sensitive");
+    expect(last("HeaderBar")?.title).toBe("Document");
+    moved.y = 0;
   });
 
   it("says when it was added once, at its end, and nothing of a text that we don't have", async () => {

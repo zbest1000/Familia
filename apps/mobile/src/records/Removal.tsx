@@ -134,7 +134,8 @@ export function Removal({
       />
       <AskSheet
         isOpen={isAsking}
-        title={t("en", words.title)}
+        // While nobody knows, the title is the same everywhere: some pages remove, others delete.
+        title={t("en", isUnsure && !isStillThere ? "phone.rec.isItGone" : words.title)}
         text={t("en", words.about)}
         yes={t("en", words.yes)}
         no={t("en", words.no)}

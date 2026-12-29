@@ -30,7 +30,9 @@ import type { TagLook } from "../ui";
 
 type About = {
   tag: { text: string; look: TagLook } | undefined;
-  /** Its status, and where it is from. That they added it themselves is true for nearly all. */
+  /** How it is now, such as "Resolved". Null if the heading of its part says it, or the tag. */
+  state: string | null;
+  /** What else to know, and where it is from. That they added it themselves is true for nearly all. */
   marks: string[];
   /** A doctor ruled it out, or it is a mistake. That comes before all else about it. */
   isDenied: boolean;
@@ -55,42 +57,63 @@ export function aboutOf(kind: RecordKind, record: SavedRecord, { onItsPage = fal
   if (kind === "visits" && marks.includes(planned)) {
     return {
       tag: { text: t("en", "phone.rec.planned"), look: "quiet" },
+      state: null,
       marks: marks.filter((mark) => mark !== planned).map(alone),
       isDenied,
     };
   }
+  // The marks have it only where there is something to say about it.
+  const status = t("en", `record.status.${record.status}` as CopyKey);
+  const state = marks.find((mark) => mark === status);
   const severe = kind === "allergies" && !isDenied && SEVERE[textOf(record, "severity")];
   return {
     tag: severe ? { text: t("en", severe), look: "severe" } : undefined,
-    marks: marks.map(alone),
+    state: state === undefined ? null : alone(state),
+    marks: marks.filter((mark) => mark !== state).map(alone),
     isDenied,
   };
 }
 
-/** With more letters than this, the marks have a line of their own. */
+/** So many letters have room in one line. With more, the marks have a line of their own. */
 const FITS = 36;
 /** A longer reason for a visit goes on only on its page. */
 const MOST_OF_REASON = 80;
 
 /**
- * Below its name in a list. Nothing cuts off the marks: they are in a short line, or in one of their
- * own. With large text everything is in a line of its own, because a dot would be lost there.
+ * Its state is never alone in a line, and never where a long text is cut. It stands right behind how
+ * severe it is. The dose of a medication and how often it is taken belong together, so there it comes
+ * after both. If what it stands behind is too long for one line, it comes first.
+ */
+function withState(kind: RecordKind, known: string[], state: string | null): string[] {
+  if (state === null) return known;
+  const before = kind === "conditions" || kind === "allergies" ? known.slice(0, 1) : known;
+  const isShort = inOneLine([...before, state]).length <= FITS;
+  return isShort ? [...before, state, ...known.slice(before.length)] : [state, ...known];
+}
+
+/**
+ * Below its name in a list. Nothing cuts off its state or the marks: they are in the first line, or
+ * in one of their own. With large text everything is in a line of its own, because a dot would be
+ * lost there.
  */
 export function noteOf(
   kind: RecordKind,
   record: SavedRecord,
-  { tag, marks, isDenied }: About,
+  { tag, state, marks, isDenied }: About,
   locale: string,
   { isLarge = false } = {},
 ): string | string[] | undefined {
   // The day of a visit is what they look for, so its reason is not in the same line.
   if (kind === "visits") {
-    const [visit, below] = [visitOf(record, locale), isLarge ? marks : [inOneLine(marks)]];
+    const [time = "", reason = ""] = visitOf(record, locale);
+    const when = isLarge ? [time, state ?? ""] : [inOneLine(withState(kind, [time], state))];
+    const visit = [...when, reason];
+    const below = isLarge ? marks : [inOneLine(marks)];
     return linesOf(isDenied ? [...below, ...visit] : [...visit, ...below]);
   }
   const words = summaryOf(kind, record, locale);
   // How severe an allergy is comes first there, and the tag says it.
-  const known = kind === "allergies" && tag ? words.slice(1) : words;
+  const known = withState(kind, kind === "allergies" && tag ? words.slice(1) : words, state);
   const all = isDenied ? [...marks, ...known] : [...known, ...marks];
   if (isLarge) return linesOf(all);
   if (!isDenied && inOneLine(all).length <= FITS) return inOneLine(all) || undefined;
