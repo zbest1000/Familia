@@ -3,8 +3,9 @@
 import { type CopyKey, doseOf, t } from "@familia/copy";
 import {
   type EffectiveSharing,
-  type EmergencyView,
   localeOf,
+  notesIn,
+  type RecordMark,
   type SharedContents,
   type SharedKind,
   type SharedRecords,
@@ -32,6 +33,14 @@ export const kindsInWords = ({ kinds, someOf }: Pick<EffectiveSharing, "kinds" |
     ...someOf.map((kind) => t("en", "sharing.some", { kind: kindInWords(kind) })),
   ]);
 
+/** Whether their notes go along, and with what if it's only some. */
+export const notesInWords = (sharing: EffectiveSharing): string => {
+  const said = notesIn(sharing);
+  if (said === "none") return t("en", "sharing.withoutNotes");
+  if (said === "all") return t("en", "sharing.withNotes");
+  return t("en", "sharing.someNotes", { kinds: inOneList(sharing.notesOf.map(kindInWords)) });
+};
+
 /** One record: what it is, and what is known about it. */
 export type Shown = { name: string; details: string[] };
 type Maybe = string | null | undefined | false;
@@ -52,6 +61,11 @@ const statusOf = (status: string): Maybe => {
   const key = Object.entries(STATUS).find(([one]) => one === status)?.[1];
   return key && t("en", key);
 };
+/** What a reader must know before relying on it. They are not the one who added it. */
+const marksOf = ({ marks }: { marks: RecordMark[] }): Maybe =>
+  marks
+    .map((mark) => t("en", mark === "reportedByPatient" ? "shared.addedByThem" : `record.${mark}`))
+    .join(" · ");
 const severityOf = (severity: string | null): Maybe =>
   severity && severity !== "unknown" && t("en", `field.severity.${severity}` as CopyKey);
 const reactionOf = (reaction: string | null): Maybe =>
@@ -84,31 +98,38 @@ export function recordsInWords(contents: SharedContents, { locale, moment }: Dat
     case "conditions":
       return contents.records.map((one) =>
         shown(
-          ...([one.name, severityOf(one.severity), statusOf(one.status)] as const),
+          ...([one.name, marksOf(one), severityOf(one.severity), statusOf(one.status)] as const),
           ...[since(one.since), noteOf(one)],
         ),
       );
     case "medications":
       return contents.records.map((one) =>
         shown(
-          ...([one.name, doseOf(one), one.frequency, statusOf(one.status)] as const),
+          ...([one.name, marksOf(one), doseOf(one), one.frequency, statusOf(one.status)] as const),
           ...[since(one.since), reasonOf(one.reason), noteOf(one)],
         ),
       );
     case "allergies":
       return contents.records.map((one) =>
         shown(
-          ...([one.name, severityOf(one.severity), reactionOf(one.reaction)] as const),
+          ...([
+            one.name,
+            marksOf(one),
+            severityOf(one.severity),
+            reactionOf(one.reaction),
+          ] as const),
           noteOf(one),
         ),
       );
     case "vaccines":
-      return contents.records.map((one) => shown(one.name, day(one.date), noteOf(one)));
+      return contents.records.map((one) =>
+        shown(one.name, marksOf(one), day(one.date), noteOf(one)),
+      );
     case "visits":
       return contents.records.map((one) =>
         shown(
           t("en", `field.visitType.${one.type}` as CopyKey),
-          ...[day(one.date), statusOf(one.status), one.provider, one.facility],
+          ...[marksOf(one), day(one.date), statusOf(one.status), one.provider, one.facility],
           ...[reasonOf(one.reason), noteOf(one)],
         ),
       );
@@ -116,6 +137,7 @@ export function recordsInWords(contents: SharedContents, { locale, moment }: Dat
       return contents.records.map((one) =>
         shown(
           one.name,
+          marksOf(one),
           one.value && [one.value, one.unit].filter(Boolean).join(" "),
           one.referenceRange && t("en", "shared.range", { range: one.referenceRange }),
           one.flag && t("en", "shared.flag", { flag: one.flag }),
@@ -143,25 +165,23 @@ export function recordsInWords(contents: SharedContents, { locale, moment }: Dat
 export type CardPart = { title: string; items: Shown[] };
 
 /** The parts of an emergency card that have something in them. */
-export function cardInWords(
-  card: Pick<EmergencyView, "bloodType" | "allergies" | "medications" | "conditions" | "contacts">,
-): CardPart[] {
+export function cardInWords(card: SharedRecords["emergency_card"]): CardPart[] {
   const parts: CardPart[] = [
     {
       title: kindInWords("allergies"),
       items: card.allergies.map((one) =>
-        shown(one.name, reactionOf(one.reaction), severityOf(one.severity)),
+        shown(one.name, marksOf(one), reactionOf(one.reaction), severityOf(one.severity)),
       ),
     },
     {
       title: kindInWords("medications"),
       items: card.medications.map((one) =>
-        shown(one.name, doseOf(one), one.frequency, statusOf(one.status)),
+        shown(one.name, marksOf(one), doseOf(one), one.frequency, statusOf(one.status)),
       ),
     },
     {
       title: kindInWords("conditions"),
-      items: card.conditions.map((one) => shown(one.name, statusOf(one.status))),
+      items: card.conditions.map((one) => shown(one.name, marksOf(one), statusOf(one.status))),
     },
     {
       title: t("en", "shared.bloodType"),

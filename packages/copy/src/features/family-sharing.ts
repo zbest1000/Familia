@@ -44,6 +44,7 @@ export const familySharing = {
   "sharing.family.sees": "You share with this family: {kinds}.",
   "sharing.withNotes": "Your notes too.",
   "sharing.withoutNotes": "Without your notes.",
+  "sharing.someNotes": "Your notes only with: {kinds}.",
   "sharing.family.included": "This is for {names}.",
   "sharing.family.nobody": "Nobody here is included yet.",
   "sharing.family.new":
@@ -77,6 +78,8 @@ export const familySharing = {
   "sharing.person.asFamily.does":
     "What you chose for {name} ends, also single sensitive records. {name} then sees what you share with a family you're both in, if you included them there.",
   "sharing.person.asFamily.yes": "Yes, the same",
+  "sharing.person.someNotes":
+    "Now {name} sees your notes with only some of these. Here your notes go with all of them or with none, so that box starts empty.",
   "sharing.person.gone": "You no longer share a family with {name}.",
 
   // The form
@@ -99,8 +102,14 @@ export const familySharing = {
     "I looked at each sensitive record I chose, and I want {name} to see it",
   "sharing.form.sensitive.sureNeeded": "Tick this box if you want {name} to see them.",
   "sharing.form.failed": "We couldn't save this. What you shared before still counts. Try again.",
+  // The answer was lost: it may be saved, and it may still arrive. Never say how it is.
+  "sharing.form.unsure":
+    "We don't know if this was saved. Save it again to be sure, or cancel and look at what you share.",
+  "sharing.unsure":
+    "We don't know if this was saved. Look at what you share now. It can take a moment to change.",
+  "sharing.lookAgain": "Look again",
   "sharing.form.changed":
-    "One of the sensitive records changed while you were choosing, so nothing was saved. Look at them again.",
+    "One of the sensitive records changed while you were choosing, so nothing was saved. It isn't chosen any more. Look at them again, then save.",
   "sharing.saved": "Saved. This counts from now on.",
 
   // Everything at once
@@ -110,6 +119,8 @@ export const familySharing = {
     "Nobody in your families sees any of your records from then on. We tell nobody that you did this. To share again, you choose anew.",
   "sharing.stop.yes": "Stop sharing",
   "sharing.stop.failed": "We couldn't stop it. You still share what you did before. Try again.",
+  "sharing.stop.unsure":
+    "We don't know if the sharing stopped. Look at what you share now. It can take a moment to change. If something is still shared, stop it again.",
   "sharing.stop.done": "You share nothing now.",
 
   // Who looked
@@ -140,6 +151,8 @@ export const familySharing = {
   "shared.gonePreview": "You don't share this with {name}, or not any more.",
   "shared.empty": "There is nothing to show here.",
   "shared.more": "Only the newest {count} are here.",
+  // Beside a record that the person typed in. The other marks are record.….
+  "shared.addedByThem": "added by them",
   "shared.since": "Since {date}",
   "shared.reaction": "Reaction: {reaction}",
   "shared.reason": "Reason: {reason}",

@@ -3,8 +3,10 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { recordsInWords } from "../src/lib/sharing/words";
+
 import { hardToRead } from "./contrast";
-import { familyOf, idOf, send } from "./families";
+import { familyOf, idOf, join, makeFamily, send } from "./families";
 import { settled, test } from "./people";
 
 const button = (on: Page | Locator, name: string) => on.getByRole("button", { name, exact: true });
@@ -184,4 +186,172 @@ test("the pages fit a small screen with large text, and a block ends it", async 
   await send(page, "DELETE", `blocks/${other}`);
   await page.goto("/family/sharing");
   await expect(page.getByText("Grace sees none of your records.")).toBeVisible();
+});
+
+test("an uncertain record says so in the words for a reader", () => {
+  const dates = { locale: "en-US", moment: (time: string) => time };
+  const about = { severity: null, since: null, notes: null, status: "active" };
+  const one = (mark: string) => ({ ...about, name: mark, marks: [mark] });
+  const marks = [
+    ...["differential", "provisional", "unconfirmed", "confirmationNotStated"],
+    ...["statusNotStated", "reportedByPatient"],
+  ];
+  const records = [...marks.map(one), { ...about, name: "Confirmed", marks: [] }];
+  const contents = { kind: "conditions", records, more: false };
+  expect(recordsInWords(contents as Parameters<typeof recordsInWords>[0], dates)).toEqual([
+    { name: "differential", details: ["one of several possible diagnoses"] },
+    { name: "provisional", details: ["provisional diagnosis"] },
+    { name: "unconfirmed", details: ["unconfirmed"] },
+    { name: "confirmationNotStated", details: ["confirmation not stated"] },
+    { name: "statusNotStated", details: ["status not stated"] },
+    { name: "reportedByPatient", details: ["added by them"] },
+    { name: "Confirmed", details: [] },
+  ]);
+});
+
+/** The API gets the request, and the page never hears what came of it. */
+const loseAnswers = (page: Page, path: string, arrives: boolean) =>
+  page.route(`**/api/${path}`, async (route) => {
+    if (arrives) await route.fetch();
+    await route.abort();
+  });
+
+test("when an answer is lost, the page says that it doesn't know, and looks again", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  await familyOf(page, browser, "Lost", ["Grace"]);
+  await addRecords(page);
+  await page.goto("/family/sharing");
+  const stillCounts = page.getByText("What you shared before still counts");
+  const fromFamily = page.getByText("You share with this family: Allergies.");
+  const sees = page.getByText("Grace sees: Allergies.");
+  const says = (text: string) => expect(page.getByRole("alert").filter({ hasText: text }));
+
+  // A form keeps the ticks, and the rest of the page already shows how it is.
+  await loseAnswers(page, "sharing/family", true);
+  await button(page, "Choose for Lost").click();
+  await box(page, "Allergies").check();
+  await settled(page);
+  await button(page, "Save").click();
+  await says("We don't know if this was saved. Save it again to be sure").toBeVisible();
+  await expect(box(page, "Allergies")).toBeChecked();
+  await expect(sees).toBeVisible();
+  await button(page, "Cancel").click();
+  await says("We don't know if this was saved. Look at what you share now.").toBeFocused();
+  await expect(button(page, "Look again")).toBeVisible();
+  await expect(fromFamily).toBeVisible();
+  await expect(stillCounts).toHaveCount(0);
+
+  // For one person, and then as for the family. The first never arrives.
+  await loseAnswers(page, "sharing/person", false);
+  await button(page, "Choose for Grace").click();
+  await box(page, "Visits").check();
+  await settled(page);
+  await button(page, "Save").click();
+  await says("Save it again to be sure").toBeVisible();
+  await page.unroute("**/api/sharing/person");
+  await button(page, "Save").click();
+  await saysSaved(page);
+  await expect(page.getByText("Grace sees: Allergies and Visits.")).toBeVisible();
+  await loseAnswers(page, "sharing/person", true);
+  await settled(page);
+  await button(page, "Share the same as with the family: Grace").click();
+  await settled(page);
+  await button(page, "Yes, the same").click();
+  await says("We don't know if this was saved. Look at what you share now.").toBeVisible();
+  await expect(sees).toBeVisible();
+
+  // Stopping: once it didn't arrive, and once it did.
+  for (const arrives of [false, true]) {
+    await page.unroute("**/api/sharing/stop");
+    await loseAnswers(page, "sharing/stop", arrives);
+    await settled(page);
+    await button(page, "Stop sharing everything").click();
+    await settled(page);
+    await button(page, "Stop sharing").click();
+    await says("We don't know if the sharing stopped.").toBeVisible();
+    await expect(page.getByText("You still share what you did before")).toHaveCount(0);
+    await button(page, "Look again").click();
+    await expect(fromFamily).toHaveCount(arrives ? 0 : 1);
+  }
+  await expect(page.getByText("You share nothing with this family.")).toBeVisible();
+
+  // Without a connection it was never sent, and the page can say so.
+  await button(page, "Choose for Lost").click();
+  await page.context().setOffline(true);
+  await settled(page);
+  await button(page, "Save").click();
+  await expect(page.locator("form").getByRole("alert")).not.toContainText("We don't know");
+  await page.context().setOffline(false);
+});
+
+test("a form never shares more than was chosen, and an old choice never blocks it", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const { family, pages } = await familyOf(page, browser, "First", ["Grace"]);
+  const [grace] = pages as [Page];
+  const second = await makeFamily(page, "Second");
+  await join(page, grace, second);
+  await addRecords(page);
+  const people = [await idOf(grace)];
+  const share = (familyId: string, kinds: string[], notes: boolean) =>
+    send(page, "PUT", "sharing/family", { familyId, kinds, notes, people });
+  await share(family.id, ["conditions"], true);
+  await share(second.id, ["medications", "allergies"], false);
+
+  await page.goto("/family/sharing");
+  await expect(
+    page.getByText(
+      "Grace sees: Conditions, Medications and Allergies. Your notes only with: Conditions.",
+    ),
+  ).toBeVisible();
+  await button(page, "Choose for Grace").click();
+  const form = page.getByRole("form", { name: "Choose for Grace" });
+  await expect(form).toContainText("Now Grace sees your notes with only some of these.");
+  await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(3);
+  await expect(box(form, "Also share my notes")).not.toBeChecked();
+
+  // A sensitive record goes with it.
+  await button(form, "Show my sensitive records").click();
+  await box(form, "Conditions: Depression").check();
+  await settled(page);
+  await box(form, "I looked at each sensitive record").check();
+  await button(form, "Save").click();
+  await saysSaved(page);
+
+  // It is over while the form is open. The first save says so, and the next one works.
+  await button(page, "Choose for Grace").click();
+  await expect(form).toContainText("Sensitive records chosen: 1");
+  type One = { id: string; name: string };
+  const all = await send<One[] | { items: One[] }>(page, "GET", "health/conditions");
+  const found = (Array.isArray(all) ? all : all.items).find(({ name }) => name === "Depression");
+  await send(page, "PATCH", `health/conditions/${found?.id}`, { status: "resolved" });
+  await box(form, "Allergies").uncheck();
+  await settled(page);
+  await button(form, "Save").click();
+  await expect(form.getByRole("alert")).toContainText("It isn't chosen any more.");
+  await expect(form).not.toContainText("Sensitive records chosen");
+  await settled(page);
+  await button(form, "Save").click();
+  await saysSaved(page);
+  await expect(page.getByText("Grace sees: Conditions and Medications. Without")).toBeVisible();
+  await grace.goto("/family/shared");
+  await button(grace, "Show Conditions").click();
+  await expect(grace.getByText("Asthma")).toBeVisible();
+  await expect(grace.getByText("added by them")).toBeVisible();
+  await expect(grace.getByText("Depression")).toHaveCount(0);
+  await expect(button(grace, "Show Allergies")).toHaveCount(0);
+
+  // And with a form that is opened later, it is simply not there.
+  await page.reload();
+  await button(page, "Choose for Grace").click();
+  await box(form, "Medications").uncheck();
+  await settled(page);
+  await button(form, "Save").click();
+  await saysSaved(page);
+  await expect(page.getByText("Grace sees: Conditions. Without your notes.")).toBeVisible();
 });

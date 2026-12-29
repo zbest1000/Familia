@@ -7,16 +7,18 @@ import {
   type SharedItem,
   type SharedKind,
 } from "@familia/domain";
+import { haveItemsChanged } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 
+import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useRefocus } from "@/lib/refocus";
 import { Settled } from "@/lib/settled";
 import { SensitiveItems } from "@/lib/sharing/sensitive-items";
 import { Tick } from "@/lib/sharing/tick";
 import { kindInWords } from "@/lib/sharing/words";
-import { whyNotSaved } from "@/lib/why-failed";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 
 const NOTHING: PersonSharing = { kinds: [], notes: false, items: [] };
 
@@ -30,6 +32,7 @@ export function KindsForm({
   saved,
   sensitiveFor,
   onSave,
+  onUnsure,
   onCancel,
 }: {
   title: string;
@@ -38,8 +41,10 @@ export function KindsForm({
   saved: PersonSharing | null;
   /** The name of the one person who can also get single sensitive records. Never a family. */
   sensitiveFor: string | null;
-  /** A problem that it knows, or null once it is saved. */
-  onSave: (choice: PersonSharing) => Promise<string | null>;
+  /** The page then shows it, without this form. */
+  onSave: (choice: PersonSharing) => Promise<void>;
+  /** An answer was lost: the page loads how it is, and says `why` once this form is gone. */
+  onUnsure: (why?: string) => void;
   onCancel: () => void;
 }) {
   const id = useId();
@@ -47,6 +52,9 @@ export function KindsForm({
   const [sure, setSure] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [isLost, setIsLost] = useState(false);
+  /** The list of sensitive records starts anew with each. */
+  const [round, setRound] = useState(0);
   const { area, refocus } = useRefocus<HTMLDivElement>();
 
   const has = ({ kind, id: item }: SharedItem) =>
@@ -60,24 +68,60 @@ export function KindsForm({
       kinds: on ? [...choice.kinds, kind] : choice.kinds.filter((one) => one !== kind),
     });
 
+  /** Without those that can't be shared any more: they would stop every save, unseen. */
+  async function dropChanged() {
+    const now = await api.sensitiveToShare();
+    setChoice((before) => ({
+      ...before,
+      items: before.items.filter((one) =>
+        now.some(({ kind, id: item }) => one.kind === kind && one.id === item),
+      ),
+    }));
+    setSure(false);
+    setRound((n) => n + 1);
+  }
+
+  async function save(): Promise<string | null> {
+    const wasOnline = navigator.onLine;
+    const failed = t("en", "sharing.form.failed");
+    try {
+      await onSave(choice);
+      return null;
+    } catch (err) {
+      if (await haveItemsChanged(err)) {
+        try {
+          await dropChanged();
+          return t("en", "sharing.form.changed");
+        } catch {
+          return failed;
+        }
+      }
+      const unsure = t("en", "sharing.form.unsure");
+      const why = whyNotSurelySaved(err, { wasOnline, failed, unsure });
+      if (why === unsure) {
+        setIsLost(true);
+        onUnsure();
+      }
+      return why;
+    }
+  }
+
+  function cancel() {
+    onCancel();
+    if (isLost) onUnsure(t("en", "sharing.unsure"));
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    let found =
-      needsYes && !sure
-        ? t("en", "sharing.form.sensitive.sureNeeded", { name: sensitiveFor ?? "" })
-        : null;
-    if (!found) {
+    if (needsYes && !sure) {
+      setProblem(t("en", "sharing.form.sensitive.sureNeeded", { name: sensitiveFor ?? "" }));
+    } else {
       setBusy(true);
-      try {
-        found = await onSave(choice);
-      } catch (err) {
-        found = whyNotSaved(err, t("en", "sharing.form.failed"));
-      }
+      const found = await save();
       setBusy(false);
-      // The page shows it, without this form.
       if (!found) return;
+      setProblem(found);
     }
-    setProblem(found);
     refocus();
   }
 
@@ -116,6 +160,7 @@ export function KindsForm({
       />
       {sensitiveFor ? (
         <SensitiveItems
+          key={round}
           name={sensitiveFor}
           chosen={choice.items}
           onChange={(items) => {
@@ -151,7 +196,7 @@ export function KindsForm({
           <button type="submit" disabled={busy} className={MAIN_BUTTON}>
             {t("en", "action.save")}
           </button>
-          <button type="button" disabled={busy} onClick={onCancel} className={SECOND_BUTTON}>
+          <button type="button" disabled={busy} onClick={cancel} className={SECOND_BUTTON}>
             {t("en", "action.cancel")}
           </button>
         </div>

@@ -4,6 +4,7 @@
 import { z } from "./zod.js";
 
 import type { EmergencyView } from "./emergency.js";
+import type { RecordMark } from "./health.js";
 
 /**
  * The kinds of records that can be shared. The period calendar, a pregnancy, documents, health
@@ -119,15 +120,20 @@ export type SharedBy = {
 /** Null also if the person who shares it left notes out. The reader isn't told which. */
 type Notes = { notes: string | null };
 
+/** What the reader must know before relying on it, such as that a doctor only suspects it. */
+type Marks = { marks: RecordMark[] };
+type NotesAndMarks = Notes & Marks;
+type Marked<T> = (T & Marks)[];
+
 /** What a reader gets of each kind. No IDs, no documents. Dates as in `SensitiveToShare`. */
 export type SharedRecords = {
-  conditions: Notes & {
+  conditions: NotesAndMarks & {
     name: string;
     status: string;
     severity: string | null;
     since: string | null;
   };
-  medications: Notes & {
+  medications: NotesAndMarks & {
     name: string;
     status: string;
     doseText: string | null;
@@ -138,14 +144,14 @@ export type SharedRecords = {
     since: string | null;
     reason: string | null;
   };
-  allergies: Notes & {
+  allergies: NotesAndMarks & {
     name: string;
     status: string;
     reaction: string | null;
     severity: string | null;
   };
-  vaccines: Notes & { name: string; date: string | null };
-  visits: Notes & {
+  vaccines: NotesAndMarks & { name: string; date: string | null };
+  visits: NotesAndMarks & {
     type: string;
     status: string;
     date: string | null;
@@ -153,7 +159,7 @@ export type SharedRecords = {
     facility: string | null;
     reason: string | null;
   };
-  lab_results: Notes & {
+  lab_results: NotesAndMarks & {
     name: string;
     status: string;
     value: string | null;
@@ -178,10 +184,9 @@ export type SharedRecords = {
     pain: number | null;
     symptoms: string[];
   };
-  emergency_card: Pick<
-    EmergencyView,
-    "bloodType" | "allergies" | "medications" | "conditions" | "contacts"
-  >;
+  emergency_card: Pick<EmergencyView, "bloodType" | "contacts"> & {
+    [K in "allergies" | "medications" | "conditions"]: Marked<EmergencyView[K][number]>;
+  };
 };
 
 export type SharedContents = {
@@ -199,11 +204,28 @@ export type EffectiveSharing = {
   kinds: SharedKind[];
   /** Kinds of which only single sensitive records were chosen. */
   someOf: SharedKind[];
-  notes: boolean;
+  /**
+   * The kinds that they see with notes. Two families can differ, so it may be only some. Never
+   * the emergency card, which has none.
+   */
+  notesOf: SharedKind[];
 };
+
+/** Whether notes go along with all of it, with some or with none. */
+export function notesIn({
+  kinds,
+  someOf,
+  notesOf,
+}: Pick<EffectiveSharing, "kinds" | "someOf" | "notesOf">): "all" | "some" | "none" {
+  if (notesOf.length === 0) return "none";
+  const canHave = [...kinds, ...someOf].filter((kind) => kind !== "emergency_card");
+  return canHave.every((kind) => notesOf.includes(kind)) ? "all" : "some";
+}
 
 const inOrder = (chosen: readonly SharedKind[]): SharedKind[] =>
   SHARED_KINDS.filter((kind) => chosen.includes(kind));
+const withNotes = (chosen: readonly SharedKind[]): SharedKind[] =>
+  inOrder(chosen).filter((kind) => kind !== "emergency_card");
 
 /**
  * What one member can see, in the words of the person's own choices. The same rule as
@@ -219,7 +241,7 @@ export function sharedWith(userId: string, choices: SharingChoices): EffectiveSh
       from: "person",
       kinds: inOrder(personal.kinds),
       someOf: inOrder(some).filter((kind) => !personal.kinds.includes(kind)),
-      notes: personal.notes,
+      notesOf: personal.notes ? withNotes([...personal.kinds, ...some]) : [],
     };
   }
   const families = choices.families.filter(({ people }) => people.includes(userId));
@@ -228,7 +250,7 @@ export function sharedWith(userId: string, choices: SharingChoices): EffectiveSh
     from: all.length > 0 ? "family" : "nothing",
     kinds: inOrder(all),
     someOf: [],
-    notes: families.some(({ notes }) => notes),
+    notesOf: withNotes(families.flatMap((family) => (family.notes ? family.kinds : []))),
   };
 }
 

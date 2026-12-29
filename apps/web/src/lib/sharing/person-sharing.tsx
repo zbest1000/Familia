@@ -1,8 +1,8 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { sharedWith, type SharingChoices } from "@familia/domain";
-import { haveItemsChanged, isNotFound, type FamilyPerson } from "@familia/sdk";
+import { notesIn, type PersonSharing, sharedWith, type SharingChoices } from "@familia/domain";
+import { isNotFound, type FamilyPerson } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState } from "react";
 
@@ -13,18 +13,25 @@ import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { KindsForm } from "@/lib/sharing/kinds-form";
 import { SharedKinds } from "@/lib/sharing/shared-kinds";
-import { kindsInWords } from "@/lib/sharing/words";
+import { kindsInWords, notesInWords } from "@/lib/sharing/words";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 
 /** What one person gets: their own choice, or else what a family gets. */
 export function PersonSharingCard({
   person,
   choices,
+  isOld,
   onDone,
+  onUnsure,
 }: {
   person: FamilyPerson;
   choices: SharingChoices;
+  /** They are being loaded again, so nothing starts from them. */
+  isOld: boolean;
   /** What was done, or else why not. */
   onDone: (done: string | null, problem?: string) => void;
+  /** An answer was lost: loads how it is, and says `why` unless a form does. */
+  onUnsure: (why?: string) => void;
 }) {
   const { userId, firstName: name } = person;
   const [choosing, setChoosing] = useState(false);
@@ -34,17 +41,36 @@ export function PersonSharingCard({
   const now = sharedWith(userId, choices);
   const kinds = [...now.kinds, ...now.someOf];
 
-  /** Null if it is done. */
-  async function save(setting: Parameters<typeof api.shareWithPerson>[1]): Promise<string | null> {
+  const notes = notesIn(now);
+  // Without whom it is for: the API refuses a setting with anything else in it. From the
+  // family's, nothing is lost by a small change for one person. Notes only if they go with all
+  // of it now, so that such a change never shares more.
+  const saved: PersonSharing = own
+    ? { kinds: own.kinds, notes: own.notes, items: own.items }
+    : { kinds: now.kinds, notes: notes === "all", items: [] };
+
+  async function save(setting: PersonSharing | null): Promise<void> {
     try {
       await api.shareWithPerson(userId, setting);
     } catch (err) {
-      if (await haveItemsChanged(err)) return t("en", "sharing.form.changed");
       if (!isNotFound(err)) throw err;
       onDone(null, t("en", "sharing.person.gone", { name }));
-      return null;
+      return;
     }
     onDone(t("en", "sharing.saved"));
+  }
+
+  async function asFamily(): Promise<string | null> {
+    const wasOnline = navigator.onLine;
+    try {
+      await save(null);
+    } catch (err) {
+      const [failed, unsure] = [t("en", "sharing.form.failed"), t("en", "sharing.unsure")];
+      const why = whyNotSurelySaved(err, { wasOnline, failed, unsure });
+      if (why !== unsure) return why;
+      // The page says it, because this question is gone if it worked.
+      onUnsure(why);
+    }
     return null;
   }
 
@@ -57,15 +83,19 @@ export function PersonSharingCard({
         {choosing ? (
           <KindsForm
             title={t("en", "sharing.person.changeFor", { name })}
-            about={t("en", "sharing.people.about")}
-            // From the family's, so that nothing is lost by a small change for one person.
-            saved={own ?? { kinds: now.kinds, notes: now.notes, items: [] }}
+            about={
+              <>
+                {t("en", "sharing.people.about")}
+                {notes === "some" ? ` ${t("en", "sharing.person.someNotes", { name })}` : null}
+              </>
+            }
+            saved={saved}
             sensitiveFor={name}
             onSave={async (choice) => {
-              const problem = await save(choice);
-              if (!problem) setChoosing(false);
-              return problem;
+              await save(choice);
+              setChoosing(false);
             }}
+            onUnsure={onUnsure}
             onCancel={() => {
               setChoosing(false);
               refocus();
@@ -76,10 +106,7 @@ export function PersonSharingCard({
             <div className="text-sm">
               <Text>
                 {kinds.length > 0
-                  ? `${t("en", "sharing.person.sees", { name, kinds: kindsInWords(now) })} ${t(
-                      "en",
-                      now.notes ? "sharing.withNotes" : "sharing.withoutNotes",
-                    )}`
+                  ? `${t("en", "sharing.person.sees", { name, kinds: kindsInWords(now) })} ${notesInWords(now)}`
                   : t("en", "sharing.person.nothing", { name })}
               </Text>
               {now.from === "nothing" ? null : (
@@ -92,6 +119,7 @@ export function PersonSharingCard({
               <button
                 type="button"
                 data-focus
+                disabled={isOld}
                 aria-label={t("en", "sharing.person.changeFor", { name })}
                 onClick={() => {
                   setPreviewing(false);
@@ -135,7 +163,7 @@ export function PersonSharingCard({
                 yes={t("en", "sharing.person.asFamily.yes")}
                 no={t("en", "action.cancel")}
                 failed={t("en", "sharing.form.failed")}
-                onYes={() => save(null)}
+                onYes={asFamily}
               >
                 <Text className="text-sm">{t("en", "sharing.person.asFamily.does", { name })}</Text>
               </AskFirst>

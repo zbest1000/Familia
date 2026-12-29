@@ -8,6 +8,7 @@ import {
   type AuditEventType,
   type FamilySharingInput,
   type PersonSharingInput,
+  recordMarks,
   type SensitiveToShare,
   type SharedBy,
   type SharedContents,
@@ -32,6 +33,9 @@ type Choice = {
   people: string[];
   items: SharedItem[];
 };
+/** As the database gives it: what the marks are made from is still in it. */
+type Basis = Parameters<typeof recordMarks>[0];
+type Found = { records: ({ basis?: Basis } & Record<string, unknown>)[]; more: boolean };
 type Contents = Pick<SharedContents, "records" | "more">;
 
 const { terms, health_data } = countingVersions();
@@ -39,6 +43,25 @@ const MOST_VIEWS = 100;
 
 /** The same for a stranger, a block, someone who shares nothing, and a kind they don't share. */
 const notFound = () => new NotFoundException({ error: "not_found" });
+
+/** The reader gets the marks, and not where a record is from. */
+const withMarks = (records: Found["records"]): object[] =>
+  records.map(({ basis, ...record }) =>
+    basis ? { ...record, marks: recordMarks(basis) } : record,
+  );
+
+function contentsOf(kind: SharedKind, { records, more }: Found): { kind: SharedKind } & Contents {
+  const marked =
+    kind === "emergency_card"
+      ? records.map((card) => ({
+          ...card,
+          allergies: withMarks(card.allergies as Found["records"]),
+          medications: withMarks(card.medications as Found["records"]),
+          conditions: withMarks(card.conditions as Found["records"]),
+        }))
+      : withMarks(records);
+  return { kind, records: marked as Contents["records"], more };
+}
 
 @Injectable()
 export class SharingService {
@@ -83,7 +106,7 @@ export class SharingService {
       const [result] = await tx.$queryRaw<{ state: string }[]>`
         SELECT app.share_with_person(${person}, ${setting.kinds}::text[], ${setting.notes},
           ${JSON.stringify(setting.items)}::jsonb) AS state`;
-      // A record is gone, or not sensitive any more. The person looks again before it counts.
+      // A record is gone, or not sensitive or not current any more. The person looks again before it counts.
       if (result?.state === "items_changed") {
         throw new ConflictException({ error: "items_changed" });
       }
@@ -108,11 +131,11 @@ export class SharingService {
 
   preview({ userId: person, kind }: SharedKindOf, { userId, clientIp }: Meta) {
     return this.db.read(userId, async (tx) => {
-      const [row] = await tx.$queryRaw<{ contents: Contents | null }[]>`
+      const [row] = await tx.$queryRaw<{ contents: Found | null }[]>`
         SELECT app.preview_shared(${person}, ${kind}) AS contents`;
       if (!row?.contents) throw notFound();
       await this.audit.writeOwnRead(userId, { kind: "sharing_preview" }, clientIp, tx);
-      return { kind, ...row.contents };
+      return contentsOf(kind, row.contents);
     });
   }
 
@@ -136,11 +159,11 @@ export class SharingService {
   /** `run`, because the function also writes the entry in the other person's log. */
   readShared({ userId: person, kind }: SharedKindOf, userId: string) {
     return this.db.run(userId, async (tx) => {
-      const [row] = await tx.$queryRaw<{ contents: Contents | null }[]>`
+      const [row] = await tx.$queryRaw<{ contents: Found | null }[]>`
         SELECT app.read_shared(
           ${person}, ${kind}, ${terms}::text[], ${health_data}::text[]) AS contents`;
       if (!row?.contents) throw notFound();
-      return { kind, ...row.contents };
+      return contentsOf(kind, row.contents);
     });
   }
 

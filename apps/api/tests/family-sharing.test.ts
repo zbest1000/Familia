@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { NOTIFIER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 
 import { createTestApp } from "./support/app";
-import { createTestDb, type TestDb } from "./support/db";
+import { createTestDb, type TestDb, waitUntilBlocked } from "./support/db";
 import { familyApi, type Person, shareFamily } from "./support/families";
 
 import type { INestApplication } from "@nestjs/common";
@@ -260,6 +260,68 @@ describe("what is shared", () => {
     }
   });
 
+  it("says of an uncertain record that it is, to the reader and in the preview", async () => {
+    const day = new Date("2026-03-04");
+    const from = { ...mine(ada), source: "fhir_import", createdAt: day };
+    const ids: string[] = [];
+    for (const verificationStatus of [
+      ...["differential", "provisional", "unconfirmed", "unknown", "confirmed"],
+    ]) {
+      const over = { source: "fhir_import", verificationStatus };
+      ids.push(await condition(ada, verificationStatus, over));
+      await owner.allergy.create({
+        data: { ...from, allergen: verificationStatus, allergyType: "food", verificationStatus },
+      });
+    }
+    await condition(ada, "Typed in");
+    await condition(ada, "Open", {
+      ...{ source: "fhir_import", verificationStatus: "confirmed", status: "unknown" },
+    });
+    const unclear = { ...from, status: "unknown" };
+    await owner.medication.create({ data: { ...unclear, name: "Open" } });
+    await owner.immunization.create({ data: { ...unclear, name: "Open" } });
+    await owner.encounter.create({ data: { ...unclear, type: "specialist" } });
+    await owner.labResult.create({ data: { ...unclear, name: "Open" } });
+    await owner.emergencyCard.create({
+      data: {
+        userId: ada.userId,
+        choice: {
+          ...{ showName: true, showBirthDate: true, bloodType: null, contacts: [] },
+          items: ids.map((id) => ({ kind: "condition", id, sensitive: false })),
+        },
+      },
+    });
+    await withPerson(ada, ben, { kinds: [...SHARED_KINDS] }).expect(204);
+
+    const marksIn = (records: { name?: string; marks: string[] }[]) =>
+      Object.fromEntries(records.map(({ name, marks }) => [name, marks]));
+    const uncertain = {
+      ...{ differential: ["differential"], provisional: ["provisional"] },
+      ...{ unconfirmed: ["unconfirmed"], unknown: ["confirmationNotStated"], confirmed: [] },
+    };
+    const recordsOf = async (kind: string) => {
+      const { body, text } = await read(ben, ada, kind).expect(200);
+      expect((await preview(ada, ben, kind).expect(200)).body).toEqual(body);
+      // Where a record is from is not the reader's to know.
+      expect(text).not.toMatch(/basis|fhir|verificationStatus|"source"/);
+      return body.records;
+    };
+    expect(marksIn(await recordsOf("conditions"))).toEqual({
+      ...uncertain,
+      ...{ "Typed in": ["reportedByPatient"], Open: ["statusNotStated"] },
+    });
+    expect(marksIn(await recordsOf("allergies"))).toEqual(uncertain);
+    for (const kind of ["medications", "vaccines", "visits", "lab_results"]) {
+      expect(await recordsOf(kind), kind).toMatchObject([{ marks: ["statusNotStated"] }]);
+    }
+    const [card] = await recordsOf("emergency_card");
+    expect(marksIn(card.conditions)).toEqual(uncertain);
+    // In the order that the person chose.
+    expect(card.conditions.map(({ name }: { name: string }) => name)).toEqual(
+      Object.keys(uncertain),
+    );
+  });
+
   it("says when there are more than it shows", async () => {
     const at = (n: number) => new Date(Date.UTC(2026, 0, n));
     await owner.checkIn.createMany({
@@ -363,6 +425,56 @@ describe("a sensitive record", () => {
     await mark("standard");
     await mark("sensitive");
     expect(await namesOf(ben, ada, "conditions")).toEqual([]);
+  });
+
+  it("leaves the choice when it is over, and never stands in the way of sharing less", async () => {
+    await fillRecords(ada);
+    const id = await condition(ada, "Asthma", { sensitivity: "sensitive" });
+    const items = [{ kind: "conditions", id }];
+    const kinds = ["allergies", "visits"];
+    await withPerson(ada, ben, { kinds, items }).expect(204);
+    expect(await kindsFor(ben, ada)).toEqual(["conditions", "allergies", "visits"]);
+
+    const mark = (status: string) =>
+      send(ada, "patch", `/health/conditions/${id}`, { status }).expect(200);
+    await mark("resolved");
+    const now = (await get(ada, "/sharing")).people[0];
+    expect(now).toMatchObject({ kinds, items: [] });
+    // What the form sends when she takes back one kind.
+    await withPerson(ada, ben, { ...now, userId: undefined, kinds: ["visits"] }).expect(204);
+    expect(await kindsFor(ben, ada)).toEqual(["visits"]);
+    // Current again: only with a new choice.
+    await mark("active");
+    expect(await kindsFor(ben, ada)).toEqual(["visits"]);
+  });
+
+  it("leaves the choice in every kind, and stays while it is current", async () => {
+    const items = await fillRecords(ada);
+    const chosen = Object.entries(items).map(([kind, id]) => ({ kind, id }));
+    await withPerson(ada, ben, { items: chosen }).expect(204);
+    const still = async () =>
+      (await get(ada, "/sharing")).people[0].items.map(({ kind }: { kind: string }) => kind);
+
+    const at = (kind: keyof typeof items) => ({ where: { id: items[kind] } });
+    await owner.medication.update({ ...at("medications"), data: { status: "paused" } });
+    await owner.condition.update({ ...at("conditions"), data: { notes: "Changed" } });
+    expect(await still()).toEqual(Object.keys(items).sort());
+
+    await owner.condition.update({
+      ...at("conditions"),
+      data: { verificationStatus: "refuted" },
+    });
+    await owner.medication.update({ ...at("medications"), data: { status: "stopped" } });
+    await owner.allergy.update({ ...at("allergies"), data: { status: "inactive" } });
+    await owner.immunization.update({ ...at("vaccines"), data: { status: "not_done" } });
+    expect(await still()).toEqual(["lab_results", "visits"]);
+    await owner.encounter.update({ ...at("visits"), data: { status: "cancelled" } });
+    await owner.labResult.update({
+      ...at("lab_results"),
+      data: { source: "fhir_import_pending" },
+    });
+    expect(await still()).toEqual([]);
+    expect(await kindsFor(ben, ada)).toEqual([]);
   });
 
   it("can't be chosen if it is not theirs, not sensitive, gone or not checked", async () => {
@@ -645,6 +757,21 @@ describe("nothing else shows what is shared", () => {
     // Nor to someone with a family that only the reader is in.
     await shareFamily(owner, ben.userId, eve.userId);
     expect(await kindsFor(eve, ada)).toEqual([]);
+  });
+
+  it("not even by a wait, to a stranger who knows a family's ID", async () => {
+    const [eve] = (await people("Eve")) as [Person];
+    await owner
+      .$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Family" WHERE id = ${family} FOR UPDATE`;
+        // Answered while the family is locked.
+        await withFamily(eve, ["visits"], [ada]).expect(404, NOT_FOUND);
+        // A member does wait.
+        const saved = withFamily(ada, ["visits"], [ben]).then(({ status }) => status);
+        await waitUntilBlocked(owner, 1);
+        return { saved };
+      })
+      .then(async ({ saved }) => expect(await saved).toBe(204));
   });
 
   it("on any route for one's own records, to someone with whom all is shared", async () => {

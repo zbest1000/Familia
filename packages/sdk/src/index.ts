@@ -2043,7 +2043,7 @@ export function mayHaveWorked(err: unknown): boolean {
   return status >= 500 || status === 408;
 }
 
-/** True if a sensitive record that was chosen to be shared is gone, or not sensitive any more. */
+/** True if a sensitive record that was chosen to be shared is gone, or not sensitive or current any more. */
 export async function haveItemsChanged(err: unknown): Promise<boolean> {
   return hasStatus(err, 409) && (await errorCode(err.response)) === "items_changed";
 }

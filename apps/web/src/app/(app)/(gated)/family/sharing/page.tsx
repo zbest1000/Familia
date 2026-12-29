@@ -4,11 +4,11 @@ import { t } from "@familia/copy";
 import { type Family, type FamilyPerson, isNotFound } from "@familia/sdk";
 import { Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
-import { type ReactNode, type Ref, useCallback, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
-import { MAIN_LINK, SECOND_LINK } from "@/lib/buttons";
+import { MAIN_LINK, SECOND_BUTTON, SECOND_LINK } from "@/lib/buttons";
 import { useInOrder } from "@/lib/in-order";
 import { LoadFailed } from "@/lib/load-failed";
 import { fullName } from "@/lib/names";
@@ -18,6 +18,7 @@ import { Said } from "@/lib/said";
 import { FamilySharing } from "@/lib/sharing/family-sharing";
 import { PersonSharingCard } from "@/lib/sharing/person-sharing";
 import { WhoLooked } from "@/lib/sharing/who-looked";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 
 import type { SharingChoices, SharingView } from "@familia/domain";
 
@@ -62,21 +63,38 @@ export default function SharingPage() {
   const [failed, setFailed] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The answer to a change was lost, and the change may still arrive. */
+  const [unsure, setUnsure] = useState(false);
   const { area, refocus } = useRefocus<HTMLElement>();
 
+  /**
+   * Something may have changed since the choices were loaded. No form opens until they are here
+   * again: it would start from the old ones, and could share what was just taken back.
+   */
+  const [isOld, setIsOld] = useState(false);
+  const changes = useRef(0);
   const ask = useInOrder();
   /** `quietly`: what is shown stays if there is no answer. */
   const load = useCallback(
     async (quietly = false) => {
       const isNewest = ask();
-      if (!quietly) setFailed(false);
+      if (!quietly) {
+        changes.current += 1;
+        setIsOld(true);
+        setFailed(false);
+      }
+      const asked = changes.current;
+      /** An answer from before the last change says nothing about it. */
+      const isCurrent = () => asked === changes.current;
       try {
         const found = await loadAll();
         if (!isNewest()) return;
         setAll(found);
+        if (!isCurrent()) return;
+        setIsOld(false);
         setFailed(false);
       } catch {
-        if (!quietly) setFailed(true);
+        if (!quietly && isCurrent()) setFailed(true);
       }
     },
     [ask],
@@ -87,14 +105,41 @@ export default function SharingPage() {
   function onDone(done: string | null, problem?: string) {
     setSaid(done);
     setError(problem ?? null);
+    setUnsure(false);
     refocus();
     // Never what was before: this page must not say that something is over if it isn't.
     void load();
   }
 
+  function onUnsure(why?: string) {
+    setSaid(null);
+    if (why) {
+      setError(why);
+      setUnsure(true);
+      refocus();
+    }
+    void load();
+  }
+
+  /** The page says what came of it, because the question is gone once nothing is shared. */
+  async function stop(): Promise<string | null> {
+    const wasOnline = navigator.onLine;
+    try {
+      await api.stopSharing();
+      onDone(t("en", "sharing.stop.done"));
+    } catch (err) {
+      const [failed, lost] = [t("en", "sharing.stop.failed"), t("en", "sharing.stop.unsure")];
+      const why = whyNotSurelySaved(err, { wasOnline, failed, unsure: lost });
+      if (why !== lost) return why;
+      onUnsure(why);
+    }
+    return null;
+  }
+
   if (failed) {
     return (
-      <Page>
+      <Page ref={area}>
+        <Said failed>{error}</Said>
         <LoadFailed
           className="mt-6"
           message={t("en", "sharing.loadFailed")}
@@ -123,6 +168,11 @@ export default function SharingPage() {
       </Text>
       <Said>{said}</Said>
       <Said failed>{error}</Said>
+      {unsure ? (
+        <button type="button" onClick={() => void load()} className={`mt-3 ${SECOND_BUTTON}`}>
+          {t("en", "sharing.lookAgain")}
+        </button>
+      ) : null}
 
       {isSharing ? (
         <div className="mt-4">
@@ -132,10 +182,7 @@ export default function SharingPage() {
             yes={t("en", "sharing.stop.yes")}
             no={t("en", "action.cancel")}
             failed={t("en", "sharing.stop.failed")}
-            onYes={async () => {
-              await api.stopSharing();
-              onDone(t("en", "sharing.stop.done"));
-            }}
+            onYes={stop}
           >
             <Text className="text-sm">{t("en", "sharing.stop.does")}</Text>
           </AskFirst>
@@ -161,8 +208,10 @@ export default function SharingPage() {
                   <FamilySharing
                     family={family}
                     members={family.members}
+                    isOld={isOld}
                     choice={choices.families.find(({ familyId }) => familyId === family.id)}
                     onDone={onDone}
+                    onUnsure={onUnsure}
                   />
                 </li>
               ))}
@@ -178,7 +227,13 @@ export default function SharingPage() {
             <ul className="mt-4 space-y-3">
               {people.map((person) => (
                 <li key={person.userId}>
-                  <PersonSharingCard person={person} choices={choices} onDone={onDone} />
+                  <PersonSharingCard
+                    person={person}
+                    choices={choices}
+                    isOld={isOld}
+                    onDone={onDone}
+                    onUnsure={onUnsure}
+                  />
                 </li>
               ))}
             </ul>

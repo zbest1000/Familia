@@ -11,7 +11,7 @@ import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { KindsForm } from "@/lib/sharing/kinds-form";
 import { inOneList, kindsInWords } from "@/lib/sharing/words";
-import { whyNotSaved } from "@/lib/why-failed";
+import { whyNotSurelySaved } from "@/lib/why-failed";
 
 import type { FamilyPerson } from "@familia/sdk";
 
@@ -24,14 +24,20 @@ export function FamilySharing({
   family,
   members,
   choice,
+  isOld,
   onDone,
+  onUnsure,
 }: {
   family: { id: string; name: string };
   /** The others in it whom this person can share with. */
   members: FamilyPerson[];
   choice: Choice | undefined;
+  /** It is being loaded again, so nothing starts from it. */
+  isOld: boolean;
   /** What was done, or else why not. */
   onDone: (done: string | null, problem?: string) => void;
+  /** An answer was lost: loads how it is, and says `why` unless a form does. */
+  onUnsure: (why?: string) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,11 +56,15 @@ export function FamilySharing({
   async function include() {
     if (!choice) return;
     setBusy(true);
+    const wasOnline = navigator.onLine;
     try {
       await save(choice.kinds, choice.notes, members);
       onDone(t("en", "sharing.family.included.done", { names: namesOf(missing) }));
     } catch (err) {
-      onDone(null, whyNotSaved(err, t("en", "sharing.form.failed")));
+      const [failed, unsure] = [t("en", "sharing.form.failed"), t("en", "sharing.unsure")];
+      const why = whyNotSurelySaved(err, { wasOnline, failed, unsure });
+      if (why === unsure) onUnsure(why);
+      else onDone(null, why);
     }
     setBusy(false);
   }
@@ -75,8 +85,8 @@ export function FamilySharing({
               await save(kinds, notes, members);
               setChoosing(false);
               onDone(t("en", "sharing.saved"));
-              return null;
             }}
+            onUnsure={onUnsure}
             onCancel={() => {
               setChoosing(false);
               refocus();
@@ -108,7 +118,7 @@ export function FamilySharing({
                 </Text>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || isOld}
                   onClick={() => void include()}
                   className={SECOND_BUTTON}
                 >
@@ -120,6 +130,7 @@ export function FamilySharing({
               <button
                 type="button"
                 data-focus
+                disabled={isOld}
                 aria-label={t("en", "sharing.family.changeFor", { name: family.name })}
                 onClick={() => {
                   setChoosing(true);

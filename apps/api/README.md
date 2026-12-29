@@ -41,10 +41,10 @@ By choice, and nothing by default. `src/family/sharing.service.ts` calls the fun
 
 - **Kinds.** Only those in `SHARED_KINDS` (`@familia/domain`), and a CHECK in the database has the same list. The period calendar, pregnancies, documents and health answers are not in it. For a new kind, add it to both lists, to `app.shared_records()` and to the activity log.
 - **Who counts.** `app.sharing_between()` alone decides. A choice for one person counts instead of those for the families, also if it is empty. A choice for a family is for the members whom the page named (`SharingIncluded`), so someone who joins later, or comes back, sees nothing yet.
-- **Sensitive records** are never part of a kind. `SharingItem` has those chosen one by one, for one person. One that is deleted, or made standard, leaves the choice (`end_item_sharing`), so marking it as sensitive again hides it.
+- **Sensitive records** are never part of a kind. `SharingItem` has those chosen one by one, for one person. One that is deleted, made standard or no longer current leaves the choice (`end_item_sharing`), so if it is sensitive or current again, it is hidden until they choose it anew. `app.can_be_shared()` is the one rule for what is current.
 - **Notes**, and the reasons for visits and medications, only if the person chose notes too. The reader is not told that something was left out.
 - **Ending.** A block, or no family in common any more, deletes what the two shared, in both directions (`app.revoke_between`). Nobody is told, and nothing brings it back.
-- **Reading.** `app.read_shared()` gives one kind, only what is current and checked, without IDs, and writes `sharing.viewed` into the owner's log in the same transaction. A stranger, a block, a kind that isn't shared and a person who is gone all get the same 404. `preview` uses the same function for the records, so the owner sees exactly what the other one would.
+- **Reading.** `app.read_shared()` gives one kind, only what is current and checked, without IDs, and writes `sharing.viewed` into the owner's log in the same transaction. A stranger, a block, a kind that isn't shared and a person who is gone all get the same 404. `preview` uses the same function for the records, so the owner sees exactly what the other one would. A record that nobody confirmed, or whose status nobody stated, has `marks` that say so (`recordMarks`), and the page shows them.
 - Whom and what a request is about is in its body, never in its address.
 
 ## Settings

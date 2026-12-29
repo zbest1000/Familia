@@ -128,18 +128,86 @@ AS $$
     WHEN 'year' THEN 'YYYY' WHEN 'month' THEN 'YYYY-MM' ELSE 'YYYY-MM-DD' END)
 $$;
 
--- Whether one record goes along: nobody has to check it first, and it is either not sensitive
--- and of a kind that was chosen, or sensitive and chosen by itself.
+-- Whether a record can be shared at all: it is current, and nobody has to check it first. The one
+-- rule for what a reader gets, for the sensitive records to choose from, and for when a choice of
+-- one ends. `verification` is NULL for a kind that has none.
+CREATE FUNCTION app.can_be_shared(kind text, status text, verification text, source text)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT source NOT IN ('ocr_extracted_pending', 'fhir_import_pending') AND CASE
+    WHEN kind IN ('conditions', 'medications', 'allergies')
+      THEN app.is_against_none(status, verification)
+    WHEN kind = 'vaccines' THEN status IN ('completed', 'unknown')
+    ELSE status NOT IN ('cancelled', 'entered_in_error')
+  END
+$$;
+
+-- What the API makes the marks from, such as "one of several possible diagnoses": what a reader
+-- must know about a record before relying on it. See recordMarks() in @familia/domain. The API
+-- gives the reader only the marks.
+CREATE FUNCTION app.basis_of(status text, verification text, source text) RETURNS jsonb
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT jsonb_strip_nulls(jsonb_build_object(
+    'status', status, 'verificationStatus', verification, 'source', source
+  ))
+$$;
+
+-- Whether one record that can be shared goes along: it is either not sensitive and of a kind that
+-- was chosen, or sensitive and chosen by itself.
 CREATE FUNCTION app.is_shared(
-  choice_id text, kind text, whole boolean, record_id text, sensitivity text, source text
+  choice_id text, kind text, whole boolean, record_id text, sensitivity text
 ) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT source NOT IN ('ocr_extracted_pending', 'fhir_import_pending')
-    AND CASE WHEN sensitivity = 'standard' THEN whole ELSE EXISTS (
+  SELECT CASE WHEN sensitivity = 'standard' THEN whole ELSE EXISTS (
       SELECT 1 FROM public."SharingItem" i
       WHERE i."choiceId" = choice_id AND i.kind = is_shared.kind AND i."recordId" = record_id
     ) END
+$$;
+
+-- The emergency card as it is, but never a birth date, and never a sensitive record: the person
+-- said yes to those for an emergency, and not for this. app.emergency_card_view() decides which
+-- records are on it. It is asked for one at a time, to know which one an answer is about.
+CREATE FUNCTION app.shared_card(owner_id text) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH card AS (
+    SELECT c.choice, c."updatedAt" FROM public."EmergencyCard" c WHERE c."userId" = owner_id
+  ), item AS (
+    SELECT i.value->>'kind' AS kind, i.value->>'id' AS id, i.ordinality AS place,
+      app.emergency_card_view(owner_id, jsonb_set(card.choice, '{items}',
+        jsonb_build_array(i.value || '{"sensitive": false}')), card."updatedAt") AS alone
+    FROM card CROSS JOIN LATERAL jsonb_array_elements(card.choice->'items')
+      WITH ORDINALITY i
+  ), basis AS (
+    SELECT 'allergy' AS kind, r.id, app.basis_of(r.status, r."verificationStatus", r.source) AS basis
+    FROM public."Allergy" r WHERE r."userId" = owner_id
+    UNION ALL
+    SELECT 'medication', r.id, app.basis_of(r.status, NULL, r.source)
+    FROM public."Medication" r WHERE r."userId" = owner_id
+    UNION ALL
+    SELECT 'condition', r.id, app.basis_of(r.status, r."verificationStatus", r.source)
+    FROM public."Condition" r WHERE r."userId" = owner_id
+  ), shown AS (
+    SELECT item.kind, item.place,
+      one.value || jsonb_build_object('basis', basis.basis) AS record
+    FROM item JOIN basis USING (kind, id)
+    CROSS JOIN LATERAL jsonb_array_elements(
+      (item.alone->'allergies') || (item.alone->'medications') || (item.alone->'conditions')
+    ) one
+  )
+  SELECT jsonb_build_object(
+    'bloodType', card.choice->'bloodType',
+    'allergies', coalesce((SELECT jsonb_agg(record ORDER BY place) FROM shown
+      WHERE kind = 'allergy'), '[]'),
+    'medications', coalesce((SELECT jsonb_agg(record ORDER BY place) FROM shown
+      WHERE kind = 'medication'), '[]'),
+    'conditions', coalesce((SELECT jsonb_agg(record ORDER BY place) FROM shown
+      WHERE kind = 'condition'), '[]'),
+    'contacts', card.choice->'contacts'
+  ) FROM card;
 $$;
 
 -- What the reader sees of one kind, or NULL if that kind isn't shared with them. At most 100
@@ -153,42 +221,47 @@ AS $$
   ), found AS (
     SELECT jsonb_build_object(
       'name', r.name, 'status', r.status, 'severity', r.severity,
+      'basis', app.basis_of(r.status, r."verificationStatus", r.source),
       'since', app.known_date(r."onsetDate", r."onsetDatePrecision"),
       'notes', CASE WHEN a.notes THEN r.notes END
     ) AS record, r."createdAt" AS moment, r.id
     FROM access a JOIN public."Condition" r ON r."userId" = owner_id
-    WHERE a.kind = 'conditions' AND app.is_against_none(r.status, r."verificationStatus")
-      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity, r.source)
+    WHERE a.kind = 'conditions' AND app.can_be_shared(a.kind, r.status, r."verificationStatus", r.source)
+      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity)
     UNION ALL
     SELECT jsonb_build_object(
       'name', r.name, 'status', r.status, 'doseText', r."doseText", 'doseValue', r."doseValue",
+      'basis', app.basis_of(r.status, NULL, r.source),
       'doseUnit', r."doseUnit", 'route', r.route, 'frequency', r."frequencyText",
       'since', app.known_date(r."startDate", r."startDatePrecision"),
       'reason', CASE WHEN a.notes THEN r.reason END,
       'notes', CASE WHEN a.notes THEN r.notes END
     ), r."createdAt", r.id
     FROM access a JOIN public."Medication" r ON r."userId" = owner_id
-    WHERE a.kind = 'medications' AND app.is_against_none(r.status, NULL)
-      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity, r.source)
+    WHERE a.kind = 'medications' AND app.can_be_shared(a.kind, r.status, NULL, r.source)
+      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity)
     UNION ALL
     SELECT jsonb_build_object(
       'name', r.allergen, 'status', r.status, 'reaction', r.reaction, 'severity', r.severity,
+      'basis', app.basis_of(r.status, r."verificationStatus", r.source),
       'notes', CASE WHEN a.notes THEN r.notes END
     ), r."createdAt", r.id
     FROM access a JOIN public."Allergy" r ON r."userId" = owner_id
-    WHERE a.kind = 'allergies' AND app.is_against_none(r.status, r."verificationStatus")
-      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity, r.source)
+    WHERE a.kind = 'allergies' AND app.can_be_shared(a.kind, r.status, r."verificationStatus", r.source)
+      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity)
     UNION ALL
     SELECT jsonb_build_object(
       'name', r.name, 'date', app.known_date(r."administeredAt", r."administeredAtPrecision"),
+      'basis', app.basis_of(r.status, NULL, r.source),
       'notes', CASE WHEN a.notes THEN r.notes END
     ), r."administeredAt", r.id
     FROM access a JOIN public."Immunization" r ON r."userId" = owner_id
-    WHERE a.kind = 'vaccines' AND r.status IN ('completed', 'unknown')
-      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity, r.source)
+    WHERE a.kind = 'vaccines' AND app.can_be_shared(a.kind, r.status, NULL, r.source)
+      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity)
     UNION ALL
     SELECT jsonb_build_object(
       'type', r.type, 'status', r.status,
+      'basis', app.basis_of(r.status, NULL, r.source),
       -- On the day that it was there.
       'date', app.known_date(
         r."startTime" + make_interval(mins => coalesce(r."startOffsetMinutes", 0)),
@@ -198,18 +271,19 @@ AS $$
       'notes', CASE WHEN a.notes THEN r.notes END
     ), r."startTime", r.id
     FROM access a JOIN public."Encounter" r ON r."userId" = owner_id
-    WHERE a.kind = 'visits' AND r.status NOT IN ('cancelled', 'entered_in_error')
-      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity, r.source)
+    WHERE a.kind = 'visits' AND app.can_be_shared(a.kind, r.status, NULL, r.source)
+      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity)
     UNION ALL
     SELECT jsonb_build_object(
       'name', r.name, 'status', r.status, 'value', r.value, 'unit', r.unit,
+      'basis', app.basis_of(r.status, NULL, r.source),
       'referenceRange', r."referenceRange", 'flag', r.flag, 'panel', r.panel,
       'date', app.known_date(r."takenOn", r."takenOnPrecision"),
       'notes', CASE WHEN a.notes THEN r.notes END
     ), r."takenOn", r.id
     FROM access a JOIN public."LabResult" r ON r."userId" = owner_id
-    WHERE a.kind = 'lab_results' AND r.status NOT IN ('cancelled', 'entered_in_error')
-      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity, r.source)
+    WHERE a.kind = 'lab_results' AND app.can_be_shared(a.kind, r.status, NULL, r.source)
+      AND app.is_shared(a."choiceId", a.kind, a.whole, r.id, r.sensitivity)
     UNION ALL
     SELECT jsonb_build_object(
       'kind', r.kind, 'value', r.value, 'secondValue', r."secondValue", 'unit', r.unit,
@@ -229,20 +303,8 @@ AS $$
     FROM access a JOIN public."CheckIn" r ON r."userId" = owner_id
     WHERE a.kind = 'check_ins'
     UNION ALL
-    -- The card as it is, but never a birth date, and never a sensitive record: the person said
-    -- yes to those for an emergency, and not for this.
-    SELECT jsonb_build_object(
-      'bloodType', v.card->'bloodType', 'allergies', v.card->'allergies',
-      'medications', v.card->'medications', 'conditions', v.card->'conditions',
-      'contacts', v.card->'contacts'
-    ), c."updatedAt", c.id
+    SELECT app.shared_card(owner_id), c."updatedAt", c.id
     FROM access a JOIN public."EmergencyCard" c ON c."userId" = owner_id
-    CROSS JOIN LATERAL (
-      SELECT app.emergency_card_view(owner_id, jsonb_set(c.choice, '{items}', (
-        SELECT coalesce(jsonb_agg(i.value || '{"sensitive": false}' ORDER BY i.ordinality), '[]')
-        FROM jsonb_array_elements(c.choice->'items') WITH ORDINALITY i
-      )), c."updatedAt") AS card
-    ) v
     WHERE a.kind = 'emergency_card'
   ), newest AS (
     SELECT * FROM found ORDER BY moment DESC NULLS LAST, id LIMIT 100
@@ -291,39 +353,35 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT r.kind, r.id, r.name, r."visitType", r.date FROM (
     SELECT 'conditions' AS kind, c.id, c.name, NULL AS "visitType", NULL AS date,
-      c."createdAt", c.source, c.sensitivity
+      c."createdAt", c.sensitivity, c.status, c."verificationStatus" AS verification, c.source
     FROM public."Condition" c WHERE c."userId" = app.current_user_id()
-      AND app.is_against_none(c.status, c."verificationStatus")
     UNION ALL
-    SELECT 'medications', m.id, m.name, NULL, NULL, m."createdAt", m.source, m.sensitivity
+    SELECT 'medications', m.id, m.name, NULL, NULL,
+      m."createdAt", m.sensitivity, m.status, NULL, m.source
     FROM public."Medication" m WHERE m."userId" = app.current_user_id()
-      AND app.is_against_none(m.status, NULL)
     UNION ALL
-    SELECT 'allergies', a.id, a.allergen, NULL, NULL, a."createdAt", a.source, a.sensitivity
+    SELECT 'allergies', a.id, a.allergen, NULL, NULL,
+      a."createdAt", a.sensitivity, a.status, a."verificationStatus", a.source
     FROM public."Allergy" a WHERE a."userId" = app.current_user_id()
-      AND app.is_against_none(a.status, a."verificationStatus")
     UNION ALL
     SELECT 'vaccines', i.id, i.name, NULL,
       app.known_date(i."administeredAt", i."administeredAtPrecision"),
-      i."createdAt", i.source, i.sensitivity
+      i."createdAt", i.sensitivity, i.status, NULL, i.source
     FROM public."Immunization" i WHERE i."userId" = app.current_user_id()
-      AND i.status IN ('completed', 'unknown')
     UNION ALL
     SELECT 'visits', e.id, coalesce(nullif(e."providerName", ''), nullif(e."facilityName", '')),
       e.type, app.known_date(
         e."startTime" + make_interval(mins => coalesce(e."startOffsetMinutes", 0)),
         e."startTimePrecision"),
-      e."createdAt", e.source, e.sensitivity
+      e."createdAt", e.sensitivity, e.status, NULL, e.source
     FROM public."Encounter" e WHERE e."userId" = app.current_user_id()
-      AND e.status NOT IN ('cancelled', 'entered_in_error')
     UNION ALL
     SELECT 'lab_results', l.id, l.name, NULL, app.known_date(l."takenOn", l."takenOnPrecision"),
-      l."createdAt", l.source, l.sensitivity
+      l."createdAt", l.sensitivity, l.status, NULL, l.source
     FROM public."LabResult" l WHERE l."userId" = app.current_user_id()
-      AND l.status NOT IN ('cancelled', 'entered_in_error')
   ) r
   WHERE r.sensitivity <> 'standard'
-    AND r.source NOT IN ('ocr_extracted_pending', 'fhir_import_pending')
+    AND app.can_be_shared(r.kind, r.status, r.verification, r.source)
   ORDER BY r.kind, r."createdAt", r.id;
 $$;
 
@@ -339,8 +397,7 @@ DECLARE
   choice text;
   person text;
 BEGIN
-  PERFORM app.lock_families(ARRAY[family_id]);
-  IF NOT app.is_family_member(family_id, me) THEN RETURN false; END IF;
+  IF NOT app.lock_my_family(family_id, false) THEN RETURN false; END IF;
   SELECT c.id INTO choice FROM public."SharingChoice" c
   WHERE c."userId" = me AND c."familyId" = family_id;
 
@@ -543,12 +600,16 @@ CREATE TRIGGER end_family_sharing AFTER UPDATE OF state ON "FamilyMember"
   FOR EACH ROW WHEN (OLD.state = 'member' AND NEW.state <> 'member')
   EXECUTE FUNCTION app.end_family_sharing();
 
--- A record that is gone, or not sensitive any more, is not chosen by itself any more. If it is
--- marked as sensitive again later, that hides it from everyone.
+-- A record that is gone, not sensitive any more or not current any more is not chosen by itself any
+-- more. So the person's choice never has one that they can't see in their list, and none comes back
+-- to a reader without a new choice, if it is sensitive or current again later.
 CREATE FUNCTION app.end_item_sharing() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.sensitivity <> 'standard' AND app.can_be_shared(
+    TG_ARGV[0], NEW.status, to_jsonb(NEW)->>'verificationStatus', NEW.source
+  ) THEN RETURN NULL; END IF;
   DELETE FROM public."SharingItem" WHERE "recordId" = OLD.id AND kind = TG_ARGV[0];
   RETURN NULL;
 END;
@@ -562,11 +623,8 @@ BEGIN
     ('Condition', 'conditions'), ('Medication', 'medications'), ('Allergy', 'allergies'),
     ('Immunization', 'vaccines'), ('Encounter', 'visits'), ('LabResult', 'lab_results')
   ) kinds (table_name, kind) LOOP
-    EXECUTE format('CREATE TRIGGER end_item_sharing_gone AFTER DELETE ON public.%I
+    EXECUTE format('CREATE TRIGGER end_item_sharing AFTER UPDATE OR DELETE ON public.%I
       FOR EACH ROW WHEN (OLD.sensitivity <> ''standard'')
-      EXECUTE FUNCTION app.end_item_sharing(%L)', one.table_name, one.kind);
-    EXECUTE format('CREATE TRIGGER end_item_sharing_open AFTER UPDATE OF sensitivity ON public.%I
-      FOR EACH ROW WHEN (OLD.sensitivity <> ''standard'' AND NEW.sensitivity = ''standard'')
       EXECUTE FUNCTION app.end_item_sharing(%L)', one.table_name, one.kind);
   END LOOP;
 END;
@@ -576,7 +634,10 @@ REVOKE EXECUTE ON FUNCTION
   app.is_connected(text, text),
   app.sharing_between(text, text),
   app.known_date(timestamp, text),
-  app.is_shared(text, text, boolean, text, text, text),
+  app.is_shared(text, text, boolean, text, text),
+  app.can_be_shared(text, text, text, text),
+  app.basis_of(text, text, text),
+  app.shared_card(text),
   app.shared_records(text, text, text),
   app.my_sharing(),
   app.sensitive_to_share(),

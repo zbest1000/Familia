@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   FamilySharingInput,
+  notesIn,
   notIncluded,
   PersonSharingInput,
   SHARED_KINDS,
@@ -31,23 +32,40 @@ describe("the kinds", () => {
 
 describe("sharedWith", () => {
   it("is nothing as long as nothing was chosen", () => {
-    const nothing = { from: "nothing", kinds: [], someOf: [], notes: false };
+    const nothing = { from: "nothing", kinds: [], someOf: [], notesOf: [] };
     expect(sharedWith(ANN, none)).toEqual(nothing);
     // Nor for someone who joined after the choice.
     expect(sharedWith(ANN, { families: [family({ people: [BEN] })], people: [] })).toEqual(nothing);
   });
 
-  it("puts together what is chosen for the families that include them", () => {
+  it("puts together what is chosen for the families that include them, and notes by kind", () => {
     const families = [
       family(),
       family({ familyId: COUSINS, kinds: ["visits", "allergies"], notes: true, people: [ANN] }),
     ];
     expect(sharedWith(ANN, { families, people: [] })).toEqual({
-      ...{ from: "family", kinds: ["allergies", "visits"], someOf: [], notes: true },
+      ...{ from: "family", kinds: ["allergies", "visits"], someOf: [] },
+      notesOf: ["allergies", "visits"],
     });
     expect(sharedWith(BEN, { families, people: [] })).toMatchObject({
-      ...{ kinds: ["allergies"], notes: false },
+      ...{ kinds: ["allergies"], notesOf: [] },
     });
+  });
+
+  it("never says that notes go with a kind whose family has none", () => {
+    const families = [
+      family({ kinds: ["conditions"], notes: true }),
+      family({ familyId: COUSINS, kinds: ["medications", "emergency_card"] }),
+    ];
+    const now = sharedWith(ANN, { families, people: [] });
+    expect(now).toMatchObject({
+      ...{ kinds: ["conditions", "medications", "emergency_card"], notesOf: ["conditions"] },
+    });
+    expect(notesIn(now)).toBe("some");
+    // The same kind in both: the notes of one count, as in the database.
+    const both = [...families, family({ kinds: ["medications"], notes: true })];
+    expect(notesIn(sharedWith(ANN, { families: both, people: [] }))).toBe("all");
+    expect(notesIn(sharedWith(ANN, { families: [family()], people: [] }))).toBe("none");
   });
 
   it("lets a choice for the member count instead, whether it is more or less", () => {
@@ -65,9 +83,9 @@ describe("sharedWith", () => {
       { kind: "conditions" as const, id: HOME },
       { kind: "visits" as const, id: HOME },
     ];
-    const people = [{ userId: ANN, kinds: ["visits" as const], notes: false, items }];
+    const people = [{ userId: ANN, kinds: ["visits" as const], notes: true, items }];
     expect(sharedWith(ANN, { families: [], people })).toMatchObject({
-      ...{ kinds: ["visits"], someOf: ["conditions"] },
+      ...{ kinds: ["visits"], someOf: ["conditions"], notesOf: ["conditions", "visits"] },
     });
   });
 });
