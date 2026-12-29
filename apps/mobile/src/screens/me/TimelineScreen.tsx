@@ -1,7 +1,6 @@
 import { t } from "@familia/copy";
 import { byYearAndMonth, findWords, newestFirst, wordsOf } from "@familia/domain";
-import { ink, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
+import { space } from "@familia/tokens";
 import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -12,17 +11,17 @@ import { useGo } from "../../navigation/go";
 import {
   Button,
   Empty,
-  Heading,
-  KindIcon,
+  Filters,
   LoadFailed,
   Loading,
-  OneChoice,
+  Part,
+  Row,
+  Rows,
   Screen,
+  Text,
   TextField,
   type Kind,
 } from "../../ui";
-
-import { styles } from "./parts";
 
 /** The rows of each kind, or null if they couldn't be loaded. */
 type Loaded = ReadonlyMap<Kind, TimelineItem[] | null>;
@@ -58,7 +57,7 @@ export function TimelineScreen() {
   }
   /** What "Try again" asks for. All of them when the person comes back to the screen. */
   const wanted = useRef(TIMELINE);
-  const { data, reload } = useLoad(() => {
+  const { data, reload, refresh } = useLoad(() => {
     const kinds = wanted.current;
     wanted.current = TIMELINE;
     return load(kinds);
@@ -87,19 +86,15 @@ export function TimelineScreen() {
       ),
     [ofKind, words],
   );
-  const says =
-    words.length === 0 || ofKind.length === 0
-      ? null
-      : rows.length === 0
-        ? t("en", "timeline.notFound")
-        : rows.length === 1
-          ? t("en", "timeline.found.one")
-          : t("en", "timeline.found.many", { count: rows.length });
+  const isSearching = words.length > 0 && ofKind.length > 0;
+  const clear = (
+    <Button look="quiet" label={t("en", "phone.num.clear")} onPress={() => setSearch("")} />
+  );
 
   return (
-    <Screen intro={t("en", "timeline.intro")}>
+    <Screen parts intro={t("en", "timeline.intro")} refresh={refresh}>
       {all.length > 0 ? (
-        <>
+        <View style={styles.find}>
           <TextField
             label={t("en", "timeline.search")}
             hint={t("en", "timeline.search.hint")}
@@ -107,10 +102,15 @@ export function TimelineScreen() {
             onChange={setSearch}
             autoCorrect={false}
             autoCapitalize="none"
+            returnKeyType="search"
           />
-          <OneChoice<Kind | "">
+          {all.some((item) => item.isHidden) ? (
+            <Text variant="bodySmall" emphasis="secondary">
+              {t("en", "timeline.sensitiveHint")}
+            </Text>
+          ) : null}
+          <Filters<Kind | "">
             label={t("en", "timeline.show")}
-            needed
             choices={[
               { value: "", label: t("en", "timeline.everything") },
               ...TIMELINE.map((one) => ({ value: one.kind, label: t("en", one.title) })),
@@ -118,10 +118,17 @@ export function TimelineScreen() {
             value={kind ?? ""}
             onChange={(next) => setKind(next || null)}
           />
-        </>
-      ) : null}
-      {all.some((item) => item.isHidden) ? (
-        <Text variant="bodySmall">{t("en", "timeline.sensitiveHint")}</Text>
+          {isSearching && rows.length > 0 ? (
+            <View style={styles.found}>
+              <Text accessibilityLiveRegion="polite" style={styles.count}>
+                {rows.length === 1
+                  ? t("en", "timeline.found.one")
+                  : t("en", "timeline.found.many", { count: rows.length })}
+              </Text>
+              {clear}
+            </View>
+          ) : null}
+        </View>
       ) : null}
       {loading ? (
         <Loading />
@@ -133,14 +140,25 @@ export function TimelineScreen() {
           onRetry={() => void onRetry(missing)}
         />
       ) : null}
-      {says ? <Text accessibilityLiveRegion="polite">{says}</Text> : null}
       {rows.length > 0 ? (
         // Another filter or search starts again with the newest.
         <TimelineRows key={JSON.stringify([kind, words])} rows={rows} />
-      ) : ofKind.length > 0 || loading || missing.length > 0 ? null : kind ? (
-        <Text>{t("en", "timeline.noneOfKind")}</Text>
+      ) : isSearching ? (
+        <View style={styles.nothing}>
+          <Text accessibilityLiveRegion="polite">{notFound(search.trim(), kind)}</Text>
+          {clear}
+          {kind ? (
+            <Button
+              look="quiet"
+              label={t("en", "phone.num.everywhere")}
+              onPress={() => setKind(null)}
+            />
+          ) : null}
+        </View>
+      ) : loading || missing.length > 0 ? null : kind ? (
+        <Empty text={t("en", "timeline.noneOfKind")} />
       ) : (
-        <Empty text={t("en", "timeline.none")}>
+        <Empty kind="timeline" text={t("en", "timeline.none")}>
           <Button label={t("en", "timeline.add")} onPress={() => go.to("Add")} />
         </Empty>
       )}
@@ -148,40 +166,43 @@ export function TimelineScreen() {
   );
 }
 
-/** Below the year, and below the month in it. */
+/** What was looked for, and where. */
+function notFound(words: string, kind: Kind | null): string {
+  const title = TIMELINE.find((one) => one.kind === kind)?.title;
+  return title
+    ? t("en", "phone.num.notFoundIn", { words, kind: t("en", title) })
+    : t("en", "phone.num.notFound", { words });
+}
+
+/** Below the month and its year. What has no month is at the end of its year. */
 function TimelineRows({ rows }: { rows: Found[] }) {
   const { locale } = useDates();
   const [count, setCount] = useState(SOME);
-  const month = useMemo(
-    () => new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }),
+  const format = useMemo(
+    () => new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }),
     [locale],
   );
+  const titleOf = (year: string, month: string) => {
+    if (!year) return t("en", "timeline.noDate");
+    if (!month) return t("en", "phone.num.noMonth", { year });
+    return format.format(new Date(`${year}-${month}-01T00:00:00.000Z`));
+  };
   return (
     <>
-      {byYearAndMonth(rows.slice(0, count)).map(({ year, months }) => (
-        <View key={year} style={styles.gap}>
-          <Heading>{year || t("en", "timeline.noDate")}</Heading>
-          {months.map(({ month: number, items }) => (
-            <View key={number} style={styles.gap}>
-              {year ? (
-                <Heading level={3}>
-                  {number
-                    ? month.format(Date.UTC(2000, Number(number) - 1))
-                    : t("en", "timeline.noMonth")}
-                </Heading>
-              ) : null}
-              <Card style={{ gap: 0, paddingVertical: 0 }}>
-                {items.map((item, at) => (
-                  <Item key={item.key} item={item} isFirst={at === 0} />
-                ))}
-              </Card>
-            </View>
-          ))}
-        </View>
-      ))}
+      {byYearAndMonth(rows.slice(0, count)).flatMap(({ year, months }) =>
+        months.map(({ month, items }) => (
+          <Part key={`${year}-${month}`} title={titleOf(year, month)}>
+            <Rows>
+              {items.map((item) => (
+                <Item key={item.key} item={item} />
+              ))}
+            </Rows>
+          </Part>
+        )),
+      )}
       {rows.length > count ? (
         <Button
-          look="second"
+          look="quiet"
           label={t("en", "timeline.more")}
           onPress={() => setCount(count + SOME)}
         />
@@ -191,43 +212,27 @@ function TimelineRows({ rows }: { rows: Found[] }) {
 }
 
 /** A sensitive one says nothing here, and also not on its own screen until they press Show. */
-function Item({ item, isFirst }: { item: Found; isFirst: boolean }) {
+function Item({ item }: { item: Found }) {
   const go = useGo();
   const { id, kind, name, one, when, more, marks, foundIn, isHidden } = item;
+  const found = t("en", "timeline.foundIn", { fields: foundIn.join(", ") });
   // The name of a sensitive one says its kind already.
-  const about = [...(isHidden ? [] : [one]), ...(when ? [when] : []), ...more].join(" · ");
+  const about = [isHidden ? null : one, when].filter(Boolean).join(" · ");
   return (
-    <View style={[own.item, !isFirst && own.apart]}>
-      <View accessible style={own.words}>
-        <KindIcon kind={kind} />
-        <View style={own.text}>
-          <Text style={styles.strong}>{name}</Text>
-          <Text variant="bodySmall">{about}</Text>
-          {marks.length > 0 ? (
-            <Text variant="bodySmall" emphasis="secondary">
-              {marks.join(" · ")}
-            </Text>
-          ) : null}
-          {foundIn.length > 0 ? (
-            <Text variant="bodySmall" emphasis="secondary">
-              {t("en", "timeline.foundIn", { fields: foundIn.join(", ") })}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      <Button
-        look="quiet"
-        label={t("en", "phone.open")}
-        accessibilityLabel={`${t("en", "phone.open")}: ${name}`}
-        onPress={() => go.to(...screenOf(kind, id))}
-      />
-    </View>
+    <Row
+      kind={isHidden ? "covered" : kind}
+      title={name}
+      note={[about, more.join(" · "), marks.join(" · "), foundIn.length > 0 ? found : ""].filter(
+        Boolean,
+      )}
+      onPress={() => go.to(...screenOf(kind, id))}
+    />
   );
 }
 
-const own = StyleSheet.create({
-  item: { paddingVertical: space.s3 },
-  apart: { borderTopWidth: 1, borderTopColor: ink[200] },
-  words: { flexDirection: "row", gap: space.s3 },
-  text: { flex: 1, gap: 2 },
+const styles = StyleSheet.create({
+  find: { gap: space.s4 },
+  found: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.s4 },
+  count: { flexGrow: 1 },
+  nothing: { gap: space.s2 },
 });

@@ -1,12 +1,23 @@
 import { t } from "@familia/copy";
 import { healthProfileProblem } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useEffect } from "react";
-import { StyleSheet } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { StyleSheet, View, type Text as RNText } from "react-native";
 
 import { api } from "../../lib/api";
 import { useLocale, useMe } from "../../lib/signed-in";
-import { Card, SaveButton, Text, useForm } from "../../ui";
+import {
+  Card,
+  SaveButton,
+  SavedAlready,
+  SaveFoot,
+  Screen,
+  Text,
+  useFindable,
+  useForm,
+  type Form,
+} from "../../ui";
+import { readFrom, usePage } from "../../ui/page";
 import { dayInWords } from "../daily/words";
 
 import {
@@ -26,13 +37,13 @@ import { MeasurementFields } from "./MeasurementFields";
 import { valueInWords } from "./words";
 
 import type { Saved } from "../daily/use-saved";
-import type { Measurement } from "@familia/domain";
+import type { Measurement, MeasurementKind } from "@familia/domain";
 
 /** Under which the form of one is kept until it is saved. */
 export const draftOf = (id: string) => `measurement:${id}`;
 
 /**
- * For a new one, and to change a saved one. `saved` is null for a new one, and for one that was
+ * The page of the form, for a new one, and to change a saved one. `saved` is null for a new one, and for one that was
  * removed while they typed: that can only be added again.
  *
  * If it was changed somewhere else meanwhile, they keep what they changed, and the rest is as it
@@ -41,18 +52,28 @@ export const draftOf = (id: string) => `measurement:${id}`;
 export function MeasurementForm({
   id = "new",
   saved,
+  kind,
   learn,
   onSaved,
+  above,
+  below,
 }: {
   id?: string;
   saved: Measurement | null;
   /** Takes what a refused change says about the saved one. */
   learn?: (err: unknown) => Promise<Saved<Measurement> | null>;
   onSaved: () => void;
+  /** Which one a new one is at first. */
+  kind?: MeasurementKind | undefined;
+  /** What else is on the page: before the questions, and after them. */
+  above?: ReactNode;
+  below?: ReactNode;
 }) {
   const { preferredUnits } = useMe();
   const isGone = id !== "new" && saved === null;
-  const before = saved ? fieldsOf(saved) : emptyFields(preferredUnits === "metric" ? "kg" : "lb");
+  const before = saved
+    ? fieldsOf(saved)
+    : { ...emptyFields(preferredUnits === "metric" ? "kg" : "lb"), ...(kind && { kind }) };
   /** The form as it is shown, and as it is saved. */
   const now = ({ base, since, both, ...fields }: Edit) =>
     saved ? catchUp({ base, since, both, ...fields }, saved) : { fields, both, clashes: [] };
@@ -106,8 +127,30 @@ export function MeasurementForm({
   const problem = form.problem === GONE || form.problem === CHANGED ? null : form.problem;
   const isElsewhere = isGone || (isOlder && !isSavedAlready) || clashes.length > 0;
 
+  const label = t("en", isGone ? "form.addAsNew" : "action.save");
+  const saving: Form<Edit> = {
+    ...form,
+    problem,
+    // Nothing to send if they changed nothing.
+    submit: async (how) => {
+      if (!saved || form.isChanged) return form.submit(how);
+      onSaved();
+      return true;
+    },
+  };
+
   return (
-    <>
+    <Screen
+      head="compact"
+      // The kind of a saved one stays: a weight can't become a blood pressure. The field of a weight
+      // says it already.
+      intro={
+        saved && fields.kind !== "weight" ? t("en", `measurements.kind.${fields.kind}`) : undefined
+      }
+      // What needs an answer stands in the page, with the button that answers it.
+      foot={isElsewhere ? null : <SaveFoot form={saving} label={label} />}
+    >
+      {above}
       <MeasurementFields
         fields={fields}
         set={set}
@@ -115,54 +158,67 @@ export function MeasurementForm({
         disabled={form.busy}
         hasKind={saved !== null}
       />
-      {isElsewhere ? <Elsewhere saved={saved} clashes={clashes} /> : null}
-      <SaveButton
-        form={{
-          ...form,
-          problem,
-          // Nothing to send if they changed nothing.
-          submit: async () => {
-            if (!saved || form.isChanged) return form.submit();
-            onSaved();
-            return true;
-          },
-        }}
-        label={t("en", isGone ? "form.addAsNew" : "action.save")}
-      />
-    </>
+      {isElsewhere ? (
+        <Elsewhere saved={saved} clashes={clashes}>
+          {form.savedAlready ? null : <SaveButton form={saving} label={label} />}
+        </Elsewhere>
+      ) : null}
+      <SavedAlready form={saving} />
+      {below}
+    </Screen>
   );
 }
 
 const GONE = t("en", "measurements.gone");
 const CHANGED = t("en", "measurements.changedElsewhere");
 
-/** What became of the saved one meanwhile. It is here until they save or take it over. */
-function Elsewhere({ saved, clashes }: { saved: Measurement | null; clashes: Part[] }) {
+/**
+ * What became of the saved one meanwhile. It is here until they save or take it over. It is below
+ * the fields, so that they don't move while someone types, and the page goes there by itself.
+ */
+function Elsewhere({
+  saved,
+  clashes,
+  children,
+}: {
+  saved: Measurement | null;
+  clashes: Part[];
+  /** The button. */
+  children: ReactNode;
+}) {
   const locale = useLocale();
-  if (!saved || clashes.length === 0) {
-    return (
-      <Card>
-        <Text accessibilityRole="alert">{saved ? CHANGED : GONE}</Text>
-      </Card>
-    );
-  }
-  const { reading, measuredOn, notes } = saved;
-  const words: Record<Part, string> = {
-    reading: valueInWords(reading),
-    measuredOn: dayInWords(locale, measuredOn),
-    notes: notes ?? t("en", "measurements.clash.noNote"),
+  const { showField } = usePage();
+  const hasClash = saved !== null && clashes.length > 0;
+  const says = hasClash ? t("en", "measurements.clash") : saved ? CHANGED : GONE;
+  const words = useRef<RNText>(null);
+  const box = useFindable(ELSEWHERE, says, () => readFrom(words));
+  useEffect(() => showField(ELSEWHERE, says), [showField, says]);
+  const there = (part: Part): string => {
+    if (!saved) return "";
+    if (part === "reading") return valueInWords(saved.reading);
+    if (part === "measuredOn") return dayInWords(locale, saved.measuredOn);
+    return saved.notes ?? t("en", "measurements.clash.noNote");
   };
   return (
-    <Card style={styles.card}>
-      <Text accessibilityRole="alert">{t("en", "measurements.clash")}</Text>
-      {clashes.map((part) => (
-        <Text key={part} style={styles.there}>
-          {/* eslint-disable-next-line security/detect-object-injection -- one of three names */}
-          {words[part]}
+    <View ref={box} collapsable={false}>
+      <Card style={styles.card}>
+        <Text ref={words} accessibilityRole="alert">
+          {says}
         </Text>
-      ))}
-    </Card>
+        {hasClash
+          ? clashes.map((part) => (
+              <Text key={part} strong>
+                {there(part)}
+              </Text>
+            ))
+          : null}
+        {children}
+      </Card>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ card: { gap: space.s2 }, there: { fontWeight: "500" } });
+/** Its name for the page, which no field has. */
+const ELSEWHERE = "elsewhere";
+
+const styles = StyleSheet.create({ card: { gap: space.s3 } });

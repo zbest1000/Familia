@@ -5,29 +5,32 @@ import {
   type MeasurementKind,
   type TypedHeight,
 } from "@familia/domain";
-import { marksOfMeasurement } from "@familia/records";
 import { space } from "@familia/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
-import { useLocale } from "../../lib/signed-in";
+import { measurementMarks } from "../../lib/me/records";
 import { useGo } from "../../navigation/go";
 import {
+  Add,
   Button,
   Empty,
-  Heading,
-  OneChoice,
+  Filters,
+  Lead,
+  Loading,
+  Part,
+  Row,
   Rows,
   Screen,
   Text,
+  useDayInWords,
   useLoad,
   WhenLoaded,
 } from "../../ui";
-import { dayInWords } from "../daily/words";
 
 import { Chart, PART } from "./Chart";
-import { heightInWords, KINDS, valueInWords } from "./words";
+import { heightInWords, KINDS, valueAndUnit, valueInWords } from "./words";
 
 /** Null if they haven't said one. */
 type Height = TypedHeight | null | "failed";
@@ -52,44 +55,83 @@ export function MeasurementsScreen() {
   const go = useGo();
   const loaded = useLoad(load, t("en", "measurements.loadFailed"));
   const [chosen, setChosen] = useState<MeasurementKind | null>(null);
+  // What they measured last, until they choose.
+  const kind = chosen ?? loaded.data?.all[0]?.reading.kind ?? "weight";
+  // The form begins with the kind that they look at.
+  const onAdd = () =>
+    go.to("AddMeasurement", { fromList: true, ...(loaded.data?.all.length && { kind }) });
+  const add = t("en", "measurements.add");
   return (
-    <Screen intro={t("en", "measurements.intro")}>
-      <Button
-        label={t("en", "measurements.add")}
-        onPress={() => go.to("AddMeasurement", { fromList: true })}
-      />
-      <WhenLoaded of={loaded}>
-        {({ all, height }) => {
-          // What they measured last, until they choose.
-          const kind = chosen ?? all[0]?.reading.kind ?? "weight";
-          const entries = all.filter(({ reading }) => reading.kind === kind);
-          return (
-            <>
-              <OneChoice
-                label={t("en", "measurements.which")}
-                choices={KINDS.map((value) => ({
-                  value,
-                  label: t("en", `measurements.kind.${value}`),
-                }))}
-                value={kind}
-                onChange={(value) => value && setChosen(value)}
-                needed
-              />
-              {entries.length === 0 ? (
-                <Empty text={t("en", `measurements.none.${kind}`)} />
-              ) : (
-                // Another one for each kind, so that it starts again as a chart and with the newest.
-                <Entries key={kind} kind={kind} entries={entries} height={height} />
-              )}
-            </>
-          );
-        }}
+    <Screen
+      parts
+      intro={t("en", "measurements.intro")}
+      action={<Add label={t("en", "phone.ui.add")} name={add} onPress={onAdd} />}
+      refresh={loaded.refresh}
+    >
+      <WhenLoaded of={loaded} loading={<Loading as="number" />}>
+        {({ all, height }) =>
+          all.length === 0 ? (
+            <Empty kind="measurements" text={t("en", "phone.num.none")}>
+              <Button label={add} onPress={onAdd} />
+            </Empty>
+          ) : (
+            // Another one for each kind, so that it starts again as a chart and with the newest.
+            <OfKind
+              key={kind}
+              kind={kind}
+              entries={all.filter(({ reading }) => reading.kind === kind)}
+              height={height}
+              onKind={setChosen}
+            />
+          )
+        }
       </WhenLoaded>
     </Screen>
   );
 }
 
-function Entries({
+function OfKind({
+  kind,
+  entries,
+  height,
+  onKind,
+}: {
+  kind: MeasurementKind;
+  entries: Measurement[];
+  height: Height;
+  onKind: (kind: MeasurementKind) => void;
+}) {
+  const inWords = useDayInWords();
+  const [newest] = entries;
+  const typed = height === "failed" ? null : height;
+  return (
+    <>
+      <View style={styles.top}>
+        <Filters
+          label={t("en", "measurements.which")}
+          choices={KINDS.map((value) => ({ value, label: t("en", `measurements.kind.${value}`) }))}
+          value={kind}
+          onChange={onKind}
+        />
+        {newest ? (
+          <>
+            <Lead
+              above={t("en", "phone.num.newest")}
+              {...valueAndUnit(newest.reading)}
+              below={inWords(newest.measuredOn)}
+            />
+            <Chart kind={kind} entries={entries} height={typed} />
+          </>
+        ) : (
+          <Empty text={t("en", `measurements.none.${kind}`)} />
+        )}
+      </View>
+      {newest ? <Values kind={kind} entries={entries} height={height} /> : null}
+    </>
+  );
+}
+
+function Values({
   kind,
   entries,
   height,
@@ -99,25 +141,22 @@ function Entries({
   height: Height;
 }) {
   const [shown, setShown] = useState(PART);
-  const typed = height === "failed" ? null : height;
   return (
-    <>
-      <Chart kind={kind} entries={entries} height={typed} />
-      <Heading>{t("en", "measurements.list")}</Heading>
+    <Part title={t("en", "phone.num.values")}>
       {kind === "weight" ? <AboutBmi height={height} /> : null}
       <Rows>
         {entries.slice(0, shown).map((entry) => (
-          <Entry key={entry.id} entry={entry} height={typed} />
+          <Entry key={entry.id} entry={entry} height={height === "failed" ? null : height} />
         ))}
       </Rows>
       {entries.length > shown ? (
         <Button
-          look="second"
+          look="quiet"
           label={t("en", "measurements.more")}
           onPress={() => setShown(shown + PART)}
         />
       ) : null}
-    </>
+    </Part>
   );
 }
 
@@ -129,7 +168,7 @@ function AboutBmi({ height }: { height: Height }) {
     return t("en", "measurements.bmi.about", { height: heightInWords(height) });
   };
   return (
-    <>
+    <View>
       <Text variant="bodySmall" emphasis="secondary">
         {words()}
       </Text>
@@ -140,54 +179,29 @@ function AboutBmi({ height }: { height: Height }) {
           onPress={() => go.to("Health")}
         />
       )}
-    </>
-  );
-}
-
-function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | null }) {
-  const locale = useLocale();
-  const go = useGo();
-  const { id, reading, measuredOn, notes } = entry;
-  const [value, date] = [valueInWords(reading), dayInWords(locale, measuredOn)];
-  const bmi = bmiOfReading(reading, height);
-  const marks = marksOfMeasurement(entry);
-  return (
-    <View style={styles.entry}>
-      <View accessible style={styles.words}>
-        <Text style={styles.value}>{value}</Text>
-        {bmi === null ? null : (
-          <Text emphasis="secondary">{t("en", "measurements.bmi", { value: bmi })}</Text>
-        )}
-        <Text variant="bodySmall" emphasis="secondary">
-          {date}
-        </Text>
-        {marks.length > 0 ? (
-          <Text variant="bodySmall" emphasis="secondary">
-            {marks.join(" · ")}
-          </Text>
-        ) : null}
-        {notes ? <Text variant="bodySmall">{notes}</Text> : null}
-      </View>
-      <Button
-        look="quiet"
-        label={t("en", "measurements.change")}
-        accessibilityLabel={t("en", "measurements.changeOne", { value, date })}
-        onPress={() => go.to("ChangeMeasurement", { id })}
-      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  // The button goes below the words if both do not fit, as with large text.
-  entry: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    columnGap: space.s4,
-    paddingHorizontal: space.s4,
-    paddingVertical: space.s3,
-  },
-  words: { flexShrink: 1, flexGrow: 1, flexBasis: 200 },
-  value: { fontWeight: "500", fontSize: 18, lineHeight: 25 },
-});
+/** Pressing it opens the form that changes it, which has all of a long note. */
+function Entry({ entry, height }: { entry: Measurement; height: TypedHeight | null }) {
+  const inWords = useDayInWords();
+  const go = useGo();
+  const { id, reading, measuredOn, notes } = entry;
+  const bmi = bmiOfReading(reading, height);
+  const marks = measurementMarks(entry).join(" · ");
+  const more = [bmi === null ? null : t("en", "measurements.bmi", { value: bmi }), notes]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Row
+      title={inWords(measuredOn)}
+      // A mark is never cut off.
+      note={marks ? [marks, more].filter(Boolean) : more || undefined}
+      value={valueInWords(reading)}
+      onPress={() => go.to("ChangeMeasurement", { id })}
+    />
+  );
+}
+
+const styles = StyleSheet.create({ top: { gap: space.s5 } });

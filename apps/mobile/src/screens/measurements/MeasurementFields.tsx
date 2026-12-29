@@ -1,7 +1,8 @@
 import { t } from "@familia/copy";
-import { StyleSheet } from "react-native";
+import { space } from "@familia/tokens";
+import { StyleSheet, View } from "react-native";
 
-import { DateField, OneChoice, Text, TextField } from "../../ui";
+import { DateField, OneChoice, Text, TextField, useLargeText } from "../../ui";
 
 import { KINDS } from "./words";
 
@@ -14,14 +15,12 @@ type Props = {
   disabled: boolean;
 };
 
-/** The kind of a saved one stays: a weight can't become a blood pressure. */
+/** `hasKind`: it is a saved one, whose kind stays. */
 export function MeasurementFields({ hasKind, ...props }: Props & { hasKind: boolean }) {
   const { fields, set, problemOf, disabled } = props;
   return (
     <>
-      {hasKind ? (
-        <Text style={styles.kind}>{t("en", `measurements.kind.${fields.kind}`)}</Text>
-      ) : (
+      {hasKind ? null : (
         <OneChoice
           label={t("en", "measurements.kind")}
           choices={KINDS.map((value) => ({ value, label: t("en", `measurements.kind.${value}`) }))}
@@ -33,54 +32,79 @@ export function MeasurementFields({ hasKind, ...props }: Props & { hasKind: bool
       )}
       <ReadingFields {...props} />
       <DateField
+        name="date"
         label={t("en", "measurements.date")}
         value={fields.date}
         onChange={(date) => set({ date })}
         problem={problemOf("date")}
         needsDay
+        quick
         disabled={disabled}
       />
       <TextField
+        name="notes"
         label={t("en", "measurements.notes")}
         hint={t("en", "measurements.notes.hint")}
         value={fields.notes}
         onChange={(notes) => set({ notes })}
         problem={problemOf("notes")}
-        lines={2}
+        lines={3}
         disabled={disabled}
       />
     </>
   );
 }
 
+/** The number, as large as it is on the page that shows it. */
 function ReadingFields({ fields, set, problemOf, disabled }: Props) {
-  const whole = (field: "systolic" | "diastolic" | "perMinute") => (
-    <TextField
-      key={field}
-      label={t("en", `measurements.${field}`)}
-      hint={t("en", `measurements.${field}.hint`)}
-      inputMode="numeric"
-      // eslint-disable-next-line security/detect-object-injection -- one of three names
-      value={fields[field]}
-      onChange={(text) => set({ [field]: text })}
-      problem={problemOf(field)}
-      disabled={disabled}
-    />
-  );
-  if (fields.kind === "heart_rate") return whole("perMinute");
-  if (fields.kind === "blood_pressure") return <>{[whole("systolic"), whole("diastolic")]}</>;
-  return (
-    <>
+  const isLarge = useLargeText();
+  const shared = (field: "weight" | "systolic" | "diastolic" | "perMinute") => ({
+    name: field,
+    label: t("en", `measurements.${field}`),
+    // eslint-disable-next-line security/detect-object-injection -- one of four names
+    value: fields[field],
+    onChange: (text: string) => set({ [field]: text }),
+    problem: problemOf(field),
+    big: true,
+    disabled,
+  });
+  if (fields.kind === "heart_rate") {
+    return (
       <TextField
-        label={t("en", "measurements.weight")}
-        inputMode="decimal"
-        value={fields.weight}
-        onChange={(weight) => set({ weight })}
-        problem={problemOf("weight")}
-        disabled={disabled}
+        {...shared("perMinute")}
+        hint={t("en", "measurements.perMinute.hint")}
+        inputMode="numeric"
       />
+    );
+  }
+  if (fields.kind === "blood_pressure") {
+    return (
+      <View style={styles.together}>
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "phone.num.pressure.hint")}
+        </Text>
+        <View style={isLarge ? styles.below : styles.beside}>
+          <View style={!isLarge && styles.half}>
+            <TextField {...shared("systolic")} inputMode="numeric" next="diastolic" />
+          </View>
+          <View style={!isLarge && styles.half}>
+            <TextField {...shared("diastolic")} inputMode="numeric" />
+          </View>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.together}>
+      <TextField
+        {...shared("weight")}
+        inputMode="decimal"
+        unit={t("en", `phone.num.unit.${fields.unit}`)}
+      />
+      {/* Close below the number, because it says what the number is. */}
       <OneChoice
         label={t("en", "measurements.unit")}
+        hidesLabel
         choices={(["kg", "lb"] as const).map((value) => ({
           value,
           label: t("en", `measurements.unit.${value}`),
@@ -90,8 +114,13 @@ function ReadingFields({ fields, set, problemOf, disabled }: Props) {
         needed
         disabled={disabled}
       />
-    </>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ kind: { fontWeight: "500" } });
+const styles = StyleSheet.create({
+  together: { gap: space.s3 },
+  beside: { flexDirection: "row", gap: space.s3 },
+  below: { gap: space.s5 },
+  half: { flex: 1 },
+});

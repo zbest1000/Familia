@@ -1,8 +1,8 @@
 // Weight, blood pressure and resting heart rate: the list, the chart, the table, and the form.
 
-import { partsOfDate, todayHere, type Measurement } from "@familia/domain";
+import { t } from "@familia/copy";
+import { addDays, partsOfDate, todayHere, type Measurement } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import * as native from "react-native";
 import { Alert, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,20 +21,23 @@ import {
 } from "../src/screens/measurements/form";
 import { MeasurementsScreen } from "../src/screens/measurements/MeasurementsScreen";
 import { heightInWords } from "../src/screens/measurements/words";
+import { colors, SaveFoot } from "../src/ui";
 
 import {
+  button,
   close,
+  comeBack,
   field,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
   root,
+  setPhone,
   show,
   type,
   words,
 } from "./helpers";
 import { alone } from "./navigation";
-
-import type { ReactTestInstance } from "react-test-renderer";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -70,7 +73,11 @@ const refusal = (status: number, body: object) =>
 const goTo = vi.spyOn(alone, "navigate");
 const goBack = vi.spyOn(alone, "goBack");
 
+/** What a day is called depends on today. */
+const TODAY = new Date(2026, 4, 14, 12);
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: TODAY });
   api.listMeasurements.mockResolvedValue([]);
   api.getMeasurement.mockResolvedValue(measured());
   api.addMeasurement.mockResolvedValue({});
@@ -80,7 +87,10 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await close();
-  vi.resetAllMocks();
+  // Not all mocks: `comeBack` listens with one of its own.
+  for (const call of Object.values(api)) call.mockReset();
+  vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("the measurements", () => {
@@ -90,20 +100,42 @@ describe("the measurements", () => {
     measured({ id: "three", reading: pressure, measuredOn: "2026-04-01" }),
   ];
 
-  it("have the BMI beside a weight when the height is known", async () => {
+  it("lead with the newest, and have all values as rows below", async () => {
     api.listMeasurements.mockResolvedValue(three);
     api.getHealthProfile.mockResolvedValue(height(180));
     await show(<MeasurementsScreen />);
-    expect(words()).toContain("70 kg\nBMI 21.6\n14 May 2026\nAfter breakfast");
+    expect(words()).toContain("Newest\n70\nkg\nToday\n");
+    expect(words()).toContain("All values");
+    expect(words()).toContain("Today\nBMI 21.6 · After breakfast\n70 kg");
+    expect(words()).toContain("1 May\nBMI 22.1\n71.5 kg");
     expect(words()).toContain("the height in your health answers, 180 cm.");
     expect(words()).not.toMatch(/normal|healthy|overweight/i);
     await press("What do you want to see?: Blood pressure");
-    expect(words()).toContain("121 over 79 mmHg");
+    expect(words()).toContain("Newest\n121 over 79\nmmHg\n1 April\n");
     expect(words()).not.toContain("BMI");
-    expect(words()).toContain("The chart starts when there are two.");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
-    await press("Change 121 over 79 mmHg, 1 April 2026");
+    await press("1 April, 121 over 79 mmHg");
     expect(goTo).toHaveBeenCalledWith("ChangeMeasurement", { id: "three" });
+  });
+
+  it("have no chart of a single one", async () => {
+    api.listMeasurements.mockResolvedValue(three.slice(2));
+    await show(<MeasurementsScreen />);
+    expect(words()).toContain("121 over 79");
+    expect(root().findAllByProps({ accessibilityRole: "image" })).toEqual([]);
+    expect(() => button("Show it as a table")).toThrow();
+    // The other kinds have nothing yet, and say so.
+    await press("What do you want to see?: Resting heart rate");
+    expect(words()).toContain("You haven't added a resting heart rate yet.");
+    // The form begins with the kind that they look at.
+    await press("Add a measurement");
+    expect(goTo).toHaveBeenLastCalledWith("AddMeasurement", { fromList: true, kind: "heart_rate" });
+  });
+
+  it("say which one came from a health app", async () => {
+    api.listMeasurements.mockResolvedValue([measured({ source: "wearable" }), three[1]]);
+    await show(<MeasurementsScreen />);
+    expect(words().match(/From a health app/g)).toHaveLength(1);
   });
 
   it("say which one a clinician wrote, and that it is not verified", async () => {
@@ -134,7 +166,7 @@ describe("the measurements", () => {
 
   it("say so when there are none, or they can't be loaded", async () => {
     await show(<MeasurementsScreen />);
-    expect(words()).toContain("You haven't added a weight yet.");
+    expect(words()).toContain(t("en", "phone.num.none"));
     await press("Add a measurement");
     expect(goTo).toHaveBeenCalledWith("AddMeasurement", { fromList: true });
     api.listMeasurements.mockRejectedValueOnce(new Error("offline"));
@@ -142,7 +174,7 @@ describe("the measurements", () => {
     expect(words()).toContain("We couldn't load your measurements.");
     expect(words()).not.toContain("You haven't added");
     await press("Try again");
-    expect(words()).toContain("You haven't added a weight yet.");
+    expect(words()).toContain(t("en", "phone.num.none"));
   });
 
   it("are drawn as lines, which a screen reader hears about, and shown as a table", async () => {
@@ -152,70 +184,67 @@ describe("the measurements", () => {
       measured({ id: "two", reading: other, measuredOn: "2026-05-01" }),
     ]);
     await show(<MeasurementsScreen />);
-    const drawing = root()
-      .findAll(({ props }) => typeof props.onLayout === "function")
-      .at(-1);
-    await act(async () => drawing?.props.onLayout({ nativeEvent: { layout: { width: 300 } } }));
-    const lines = drawing?.findAll(({ type, props }) => String(type) === "Path" && props.fill);
-    expect(lines).toHaveLength(2);
-    // They differ in more than the color. From the left to the right.
-    expect(lines?.map(({ props }) => Boolean(props.strokeDasharray))).toEqual([false, true]);
-    expect(lines?.[0]?.props.d).toMatch(/^M6\.0 [\d.]+L294\.0 [\d.]+$/);
-    expect(drawing?.findAll(({ type }) => String(type) === "Circle")).toHaveLength(4);
     const image = root().find(
       ({ type, props }) => String(type) === "View" && props.accessibilityRole === "image",
     );
-    expect(image.props.accessibilityLabel).toMatch(/from 1 May 2026 to 14 May 2026. It has 2/);
+    const drawing = image.find(({ props }) => typeof props.onLayout === "function");
+    await act(async () => drawing.props.onLayout({ nativeEvent: { layout: { width: 300 } } }));
+    const lines = drawing.findAll(({ type, props }) => String(type) === "Path" && props.fill);
+    expect(lines).toHaveLength(2);
+    // They differ in more than the place. From the left to the right.
+    expect(lines.map(({ props }) => Boolean(props.strokeDasharray))).toEqual([false, true]);
+    expect(lines[0]?.props.d).toMatch(/^M7\.0 [\d.]+L293\.0 [\d.]+$/);
+    expect(drawing.findAll(({ type }) => String(type) === "Circle")).toHaveLength(4);
+    // One color, which says nothing about the numbers.
+    const colorsOf = lines.map(({ props }) => props.stroke);
+    expect(new Set(colorsOf)).toEqual(new Set([colors.text]));
+    expect(image.props.accessibilityLabel).toContain(
+      "Upper number. Newest: 121, Today. Lowest: 121, Today. Highest: 130, 1 May.",
+    );
+    expect(image.props.accessibilityLabel).toContain("Lower number. Newest: 79, Today.");
     await press("Show it as a table");
-    const row = "14 May 2026, Upper number (mmHg): 121, Lower number (mmHg): 79";
+    const row = "Today, Upper number (mmHg): 121, Lower number (mmHg): 79";
     expect(root().findAllByProps({ accessibilityLabel: row }).length).toBeGreaterThan(0);
     await press("Show it as a chart");
     expect(words()).toContain("Show it as a table");
   });
-});
 
-describe("the numbers beside the chart", () => {
-  const styleOf = (node: ReactTestInstance | undefined) =>
-    StyleSheet.flatten(node?.props.style) as { height: number; lineHeight: number };
-
-  it.each([0.85, 1, 2, 3.1])("stand beside their lines with text of size %s", async (fontScale) => {
-    const size = { width: 390, height: 844, scale: 3, fontScale };
-    vi.spyOn(native, "useWindowDimensions").mockReturnValue(size);
-    // From 60 to 80 in steps of 5: five numbers.
-    api.listMeasurements.mockResolvedValue([
-      measured({ reading: kg(80) }),
-      measured({ id: "two", reading: kg(60), measuredOn: "2026-05-01" }),
-    ]);
-    await show(<MeasurementsScreen />);
-    const drawing = root()
-      .findAll(({ props }) => typeof props.onLayout === "function")
-      .at(-1);
-    await act(async () => drawing?.props.onLayout({ nativeEvent: { layout: { width: 300 } } }));
-    const lines = (
-      drawing?.findAll(({ type, props }) => String(type) === "Path" && !props.fill) ?? []
-    ).map(({ props }) => Number(/^M0 ([\d.]+)H/.exec(String(props.d))?.[1]));
-    const column = drawing?.parent?.children[0] as ReactTestInstance;
-    const boxes = column.findAll(
-      ({ type, props }) => String(type) === "View" && props.style !== column.props.style,
+  it("are all in the table, in the unit that they used last", async () => {
+    const many = Array.from({ length: 34 }, (_, i) =>
+      measured({ id: `m${i}`, reading: kg(100 - i), measuredOn: addDays("2026-05-14", -i) }),
     );
-    expect(boxes).toHaveLength(5);
-    expect(lines).toHaveLength(5);
-    const { height } = styleOf(column);
-    expect(height).toBe(styleOf(drawing).height);
-    const box = styleOf(boxes[0]).height;
-    // The phone makes the text this high.
-    const { lineHeight } = styleOf(boxes[0]?.find(({ type }) => String(type) === "Text"));
-    expect(box).toBeGreaterThanOrEqual(lineHeight * fontScale);
-    expect(5 * box).toBeLessThanOrEqual(height);
-    // They are spread evenly from the top to the bottom.
-    lines.forEach((line, i) => expect(line).toBeCloseTo(box / 2 + (i * (height - box)) / 4, 0));
+    const pounds = { kind: "weight", typed: { value: 154.5, unit: "lb" } } as const;
+    api.listMeasurements.mockResolvedValue([...many, measured({ id: "lb", reading: pounds })]);
+    await show(<MeasurementsScreen />);
+    await press("Show it as a table");
+    const inTable = () =>
+      root()
+        .findAll(({ type }) => String(type) === "View")
+        .map(({ props }) => String(props.accessibilityLabel))
+        .filter((label) => label.includes("Weight (kg): "));
+    expect(inTable()).toHaveLength(30);
+    await press("Show older ones");
+    expect(inTable()).toHaveLength(35);
+    expect(inTable()[0]).toBe("Today, Weight (kg): 100");
+    expect(inTable().at(-1)).toMatch(/Weight \(kg\): 70\.0\d$/);
+  });
+
+  it("stand below each other with large text on a narrow phone", async () => {
+    await setPhone({ width: 360, fontScale: 2 });
+    api.listMeasurements.mockResolvedValue(three.map((one) => ({ ...one, reading: pressure })));
+    // `show` begins with the normal phone again.
+    await show(<MeasurementsScreen />);
+    await setPhone({ width: 360, fontScale: 2 });
+    await press("Show it as a table");
+    // Without columns, each number has its name.
+    expect(words()).toContain("Today\nUpper number (mmHg): 121\nLower number (mmHg): 79\n");
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 });
 
 describe("adding one", () => {
-  const Add = ({ fromList }: { fromList?: boolean }) => (
-    <AddMeasurementScreen route={{ params: fromList ? { fromList } : {} }} />
-  );
+  type Params = Parameters<typeof AddMeasurementScreen>[0]["route"]["params"];
+  const Add = (params: Params) => <AddMeasurementScreen route={{ params }} />;
 
   it("sends what was measured today, in the unit that they use", async () => {
     await show(<Add />, { preferredUnits: "imperial" });
@@ -236,6 +265,47 @@ describe("adding one", () => {
     expect(field("Weight").props.value).toBe("");
   });
 
+  it("says which field is wrong, and goes there", async () => {
+    await show(<Add kind="blood_pressure" />);
+    await type("Upper number", "121");
+    moved.y = 500;
+    await press("Save");
+    expect(words()).toMatch(/Lower number: Write/);
+    expect(moved.focused).toEqual(["Lower number"]);
+    expect(moved.scrolledTo).toHaveLength(1);
+    expect(api.addMeasurement).not.toHaveBeenCalled();
+    await type("Lower number", "79");
+    expect(words()).not.toMatch(/Lower number: Write/);
+    await press("Save");
+    expect(api.addMeasurement.mock.lastCall?.[0].reading).toEqual(pressure);
+  });
+
+  it("takes yesterday with one press", async () => {
+    await show(<Add />);
+    await type("Weight", "70");
+    await press("Date: Yesterday");
+    expect(words()).toContain("Wednesday, 13 May 2026");
+    await press("Save");
+    expect(api.addMeasurement.mock.lastCall?.[0].measuredOn).toBe("2026-05-13");
+  });
+
+  it("has the two numbers of a blood pressure below each other with large text", async () => {
+    await show(<Add kind="blood_pressure" />);
+    const rowOf = () =>
+      field("Upper number").findAllByType("TextInput" as never).length &&
+      root()
+        .findAll(({ type, props }) => String(type) === "View" && Boolean(props.style))
+        .filter(
+          (view) =>
+            Reflect.get(StyleSheet.flatten(view.props.style), "flexDirection") === "row" &&
+            view.findAll(({ type }) => String(type) === "TextInput").length === 2,
+        ).length;
+    expect(rowOf()).toBe(1);
+    await setPhone({ width: 360, fontScale: 2 });
+    expect(rowOf()).toBe(0);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
   it("goes back to the list if they came from there", async () => {
     await show(<Add fromList />);
     await press("What did you measure?: Resting heart rate");
@@ -253,6 +323,8 @@ describe("adding one", () => {
     api.addMeasurement.mockRejectedValueOnce(new Error("offline"));
     await press("Save");
     expect(field("Weight").props.value).toBe("70");
+    // Nobody knows if it arrived.
+    expect(words()).toContain(t("en", "form.unsure"));
     api.addMeasurement.mockRejectedValueOnce(await refusal(409, { error: "too_many_entries" }));
     await press("Save");
     expect(words()).toContain("You have as many measurements as we can keep.");
@@ -284,6 +356,9 @@ describe("changing one", () => {
     api.updateMeasurement.mockRejectedValueOnce(refused);
     await press("Save");
     expect(words()).toContain("If you save, you replace this:\n80 kg");
+    // The answer is in the page, and there is no other button for it.
+    expect(root().findAllByType(SaveFoot)).toEqual([]);
+    expect(moved.scrolledTo).toHaveLength(1);
     expect(field("Weight").props.value).toBe("69.5");
     expect(field("Note (optional)").props.value).toBe("From the website");
     await press("Save");
@@ -303,6 +378,26 @@ describe("changing one", () => {
     expect(api.addMeasurement).toHaveBeenCalledWith(
       expect.objectContaining({ reading: kg(69.5), measuredOn: "2026-05-14" }),
     );
+  });
+
+  it("keeps what they typed if it was changed somewhere else and they come back", async () => {
+    await show(<ChangeMeasurementScreen {...one} />);
+    await type("Weight", "69.5");
+    api.getMeasurement.mockResolvedValue(measured({ notes: "From the website", updatedAt: later }));
+    await comeBack();
+    expect(words()).toContain("Nothing is saved yet.");
+    expect(field("Weight").props.value).toBe("69.5");
+    expect(field("Note (optional)").props.value).toBe("From the website");
+    // While they type on, the button is at the lower edge again.
+    await type("Weight", "69.6");
+    expect(root().findAllByType(SaveFoot)).toHaveLength(1);
+  });
+
+  it("says of which kind it is, which stays", async () => {
+    api.getMeasurement.mockResolvedValue(measured({ reading: pressure }));
+    await show(<ChangeMeasurementScreen {...one} />);
+    expect(words()).toMatch(/^Blood pressure\n/);
+    expect(field("Upper number").props.value).toBe("121");
   });
 
   it("removes it after a question", async () => {
