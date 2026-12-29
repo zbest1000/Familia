@@ -232,12 +232,12 @@ it("a restricted account gets the support address, and nothing to do on the webs
   const names = shown.root
     .findAll((node) => String(node.type) === "Pressable")
     .map((node) => String(node.props.accessibilityLabel));
-  expect(names).toEqual([
-    "Write to support",
-    "Check again",
-    "Write to help@example.com",
-    "Sign out",
-  ]);
+  // Once, with the address below it to copy, as it is and without signs that nobody sees.
+  expect(names).toEqual(["Write to support", "Check again", "Sign out"]);
+  const [address] = shown.root.findAll(
+    (node) => String(node.type) === "Text" && node.props.children === "help@example.com",
+  );
+  expect(address?.props.selectable).toBe(true);
   await press("Write to support");
   expect(open.mock.calls).toEqual([["mailto:help@example.com"]]);
 });
@@ -531,6 +531,17 @@ describe("the kept emergency card", () => {
     offline = false;
     await comeBack();
     expect(words()).toBe(before);
+    await tap("Close the card");
+    await settle();
+    expect(words()).toContain(COUNT);
+  });
+
+  it("asks again who is signed in as soon as it is closed", async () => {
+    keepCard();
+    offline = true;
+    await start();
+    await tap("Open my emergency card");
+    offline = false;
     await tap("Close the card");
     await settle();
     expect(words()).toContain(COUNT);

@@ -1,6 +1,6 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { emailToRead } from "../lib/email";
@@ -88,6 +88,13 @@ export function AccountLoadingScreen({ check }: { check: Check }) {
 
 /** When we couldn't ask whether the account can be used. */
 export function AccountUnknownScreen({ why, check }: { why: string; check: Check }) {
+  const { wasOpen } = useOpenCard();
+  // It is here again because they closed the card. The connection may have come back meanwhile.
+  const now = useRef(check);
+  now.current = check;
+  useEffect(() => {
+    if (wasOpen) void now.current();
+  }, [wasOpen]);
   return (
     <Instead
       title={t("en", "phone.acct.title")}
@@ -156,11 +163,17 @@ function Instead({
             />
           ) : null}
           {needsSupport ? (
-            <Button
-              role="link"
-              label={t("en", "phone.acct.support")}
-              onPress={() => void writeToSupport()}
-            />
+            <View style={styles.support}>
+              <Button
+                role="link"
+                label={t("en", "phone.acct.support")}
+                onPress={() => void writeToSupport()}
+              />
+              {/* To copy, on a phone without an email app. So it is the address itself. */}
+              <Text selectable emphasis="secondary">
+                {SUPPORT_EMAIL}
+              </Text>
+            </View>
           ) : null}
           <Button
             look={page || needsSupport || isWaiting ? "second" : "main"}
@@ -181,7 +194,7 @@ function Instead({
           />
         </Rows>
       ) : null}
-      {asksSupport || needsSupport ? (
+      {asksSupport ? (
         <Part title={t("en", "support.title")}>
           <Button
             look="quiet"
@@ -200,4 +213,5 @@ function Instead({
 const styles = StyleSheet.create({
   near: { gap: space.s4 },
   ways: { gap: space.s3, paddingTop: space.s1 },
+  support: { gap: space.s2 },
 });

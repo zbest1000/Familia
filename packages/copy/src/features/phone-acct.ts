@@ -61,7 +61,10 @@ export const phoneAcct = {
   "phone.acct.privacy": "Each text, with the day you agreed to it.",
   "phone.acct.privacy.textOf": "Text of {date}",
 
-  // Activity log
+  // Activity log. Two short names, so that both are seen beside each other. What the second one
+  // leaves out stands below it.
+  "phone.acct.activity.all": "Everything",
+  "phone.acct.activity.byMe": "What I did",
   "phone.acct.again": "{count} times in that hour",
   // Several within the same second.
   "phone.acct.times": "{count} times",

@@ -4,7 +4,7 @@ import { freshAuthMethod, secondStepProblem, type FreshAuthMethod } from "@famil
 import { space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
 import { Button, Heading, Problem, Said, useBack, usePage, useScreenReader } from "../../ui";
 import { api } from "../api";
@@ -64,6 +64,9 @@ export function useFreshAuth(): {
   return { withFreshAuth, freshAuth: question ? <Ask {...question} isHeard={isHeard} /> : null };
 }
 
+/** How long the phone needs to take a sheet away, in milliseconds. */
+const SHEET_GOES = 400;
+
 type Wrong = { text: string; is: "code" | Failure };
 
 function Ask({ method: firstMethod, answer, isHeard }: Question & { isHeard: boolean }) {
@@ -87,9 +90,20 @@ function Ask({ method: firstMethod, answer, isHeard }: Question & { isHeard: boo
   const isComplete = (method === "totp" ? SecondStepCode : SignInCode).safeParse(code).success;
   const wrongCode = wrong?.is === "code" ? wrong.text : null;
   useWrongCode(wrongCode);
-  // As when they sign in: the keyboard comes with the field, but not for someone who listens.
+  // As when they sign in: the keyboard comes with the field, but not for someone who listens. Where
+  // this is the first thing asked, the sheet that led here may still be going away, and Android opens
+  // no keyboard until it has. So it asks once more then.
+  const isFirst = useRef(true);
   useEffect(() => {
-    if (!needsEmail && !isHeard) showField(CODE, "");
+    const mayFollowSheet = isFirst.current;
+    isFirst.current = false;
+    if (needsEmail || isHeard) return undefined;
+    showField(CODE, "");
+    if (!mayFollowSheet) return undefined;
+    const wait = setTimeout(() => {
+      if (!Keyboard.isVisible()) showField(CODE, "");
+    }, SHEET_GOES);
+    return () => clearTimeout(wait);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for each new field
   }, [needsEmail, method]);
 
