@@ -11,6 +11,7 @@ import { act } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dayInWords } from "../src/lib/dates";
+import { AskFirst } from "../src/screens/me/parts";
 import {
   Add,
   AskSheet,
@@ -452,6 +453,46 @@ describe("a fold and a sheet", () => {
   });
 });
 
+describe("the button that asks first", () => {
+  const moves = vi.spyOn(Animated, "timing");
+  const ask = (some: Partial<Parameters<typeof AskFirst>[0]> = {}) => (
+    <AskFirst
+      {...{ open: "End it", title: "End this?", yes: "Yes", no: "No" }}
+      why={() => "Not now."}
+      onYes={async () => {}}
+      {...some}
+    />
+  );
+
+  /** Opens it, and says from where it moves to 1, which is where it is seen. */
+  async function open(): Promise<number> {
+    let from = Number.NaN;
+    moves.mockImplementationOnce((value) => {
+      from = (value as unknown as { now: number }).now;
+      return { start: () => {}, stop: () => {} } as never;
+    });
+    await press("End it");
+    return from;
+  }
+
+  it("is red and moves, unless it only ends something, or the page is a still one", async () => {
+    await show(ask());
+    expect(await open()).toBe(0);
+    expect(styleOf(button("Yes")).backgroundColor).toBe(colors.alarm);
+    await show(ask({ look: "main", still: true }));
+    expect(await open()).toBe(1);
+    expect(styleOf(button("Yes")).backgroundColor).toBe(colors.act);
+  });
+
+  it("stays and says why if it did not work", async () => {
+    await show(ask({ onYes: () => Promise.reject(new Error("offline")) }));
+    await press("End it");
+    await press("Yes");
+    expect(words()).toContain("End this?");
+    expect(words()).toContain("Not now.");
+  });
+});
+
 describe("a phone that should not move", () => {
   const moves = vi.spyOn(Animated, "timing");
   function All() {
@@ -689,6 +730,43 @@ describe("the head of a page", () => {
     expect(onUnderHeader.mock.calls).toEqual([[true], [false]]);
   });
 
+  it("takes the title out of the header if the page begins anew, or loses its title", async () => {
+    // As the navigator: it stays, whatever becomes of the page.
+    let headerTitle = "";
+    const around = {
+      title: "Medications",
+      onUnderHeader: (is: boolean) => void (headerTitle = is ? "Medications" : ""),
+    };
+    const page = (key: string, head: "page" | "own" = "page") => (
+      <Around value={around}>
+        <Screen key={key} head={head}>
+          {null}
+        </Screen>
+      </Around>
+    );
+    let turn = (_: ReactElement) => {};
+    function Pages() {
+      const [now, setNow] = useState(page("1"));
+      turn = setNow;
+      return now;
+    }
+    const scrollDown = () =>
+      act(async () => {
+        const { onScroll } = root().findByType("ScrollView" as never).props;
+        onScroll({ nativeEvent: { contentOffset: { y: 100 } } });
+      });
+    await show(<Pages />);
+    for (const next of [page("2"), page("2", "own")]) {
+      await scrollDown();
+      expect(headerTitle).toBe("Medications");
+      await act(async () => turn(next));
+      expect(headerTitle).toBe("");
+    }
+    // One that has its own title never says it.
+    await scrollDown();
+    expect(headerTitle).toBe("");
+  });
+
   it("begins at the top and is read from its title when it becomes another page", async () => {
     function Steps() {
       const [step, setStep] = useState(1);
@@ -736,6 +814,7 @@ describe("a chart", () => {
     [[72.4, 72.6], 5],
     [[5, 5], 0],
     [[0, 0], 0],
+    [[0, 0], 5],
     [[0.001, 0.0042], 0],
     [[-3, 4], 0],
     [[12_000, 480_000], 0],
@@ -746,6 +825,13 @@ describe("a chart", () => {
     expect(high - low).toBeGreaterThanOrEqual(span);
     expect(middle - low).toBeCloseTo(high - middle, 9);
     if (Math.min(...values) >= 0) expect(low).toBeGreaterThanOrEqual(0);
+  });
+
+  it("has numbers beside it that can be read if all values are 0", async () => {
+    expect(threeTicks([0, 0])).toEqual([0, 1, 2]);
+    const none = POINTS.map(({ at }) => ({ at, values: [0] }));
+    await show(<LineChart points={none} />);
+    expect(words()).toMatch(/^2\n1\n0\n/);
   });
 });
 

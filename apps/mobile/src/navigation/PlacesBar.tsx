@@ -1,6 +1,6 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { Text } from "@familia/ui-mobile";
+import { LETTERS, Text } from "@familia/ui-mobile";
 import { useMemo, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,13 +17,33 @@ const HEIGHT = 64;
 const BELOW = space.s2;
 /** On a phone that is held on its side, a floating bar would hide too much. */
 const LOW_SCREEN = 480;
-/** The words get no larger than this, so that five of them still fit beside each other. */
+const MOST_WIDE = 480;
+/** The words get no larger than this. */
 const LARGEST = 1.5;
+/** How wide a letter of the bar is at most, on average, as a part of its size. With some air. */
+const LETTER = 0.6;
 
 /** Whether it stands below the page, over the whole width, and doesn't float. */
 function useIsFlat(): boolean {
   const { height } = useWindowDimensions();
   return useLargeText() || height < LOW_SCREEN;
+}
+
+/**
+ * How much the words may grow with the text of the phone: as far as the longest one has room, so
+ * that all of them have one size.
+ */
+function useMostGrown(titles: string[]): number {
+  const { width } = useWindowDimensions();
+  const { left, right } = useSafeAreaInsets();
+  const isFlat = useIsFlat();
+  const bar = isFlat
+    ? width - left - right
+    : Math.min(MOST_WIDE, width - 2 * space.s3) - 2 * (space.s2 + 1);
+  const longest = Math.max(...titles.map((title) => title.length));
+  const fits = bar / titles.length / (longest * LETTER * LETTERS.label.fontSize);
+  // The phone takes nothing below 1.
+  return Math.min(LARGEST, Math.max(1, fits));
 }
 
 /** Tells a place how much of its lower end the bar takes. Put it around each one. */
@@ -41,12 +61,16 @@ export function AboveBar({ children }: { children: ReactNode }) {
 export function PlacesBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const { bottom, left, right } = useSafeAreaInsets();
   const isFlat = useIsFlat();
+  const titles = state.routes.map(({ key, name }) =>
+    String(descriptors[key]?.options.title ?? name),
+  );
+  const mostGrown = useMostGrown(titles);
   // It would sit on top of the keyboard, and take the room of the form.
   if (useKeyboard()) return null;
 
   const places = state.routes.map((route, at) => {
     const isHere = at === state.index;
-    const title = String(descriptors[route.key]?.options.title ?? route.name);
+    const title = titles.at(at) ?? route.name;
     function onPress() {
       const { defaultPrevented } = navigation.emit({
         type: "tabPress",
@@ -79,8 +103,9 @@ export function PlacesBar({ state, descriptors, navigation }: BottomTabBarProps)
           variant="label"
           strong={isHere}
           numberOfLines={1}
+          // Only if a phone draws wider letters than ours. All of them fit as they are.
           adjustsFontSizeToFit
-          maxFontSizeMultiplier={LARGEST}
+          maxFontSizeMultiplier={mostGrown}
           style={{ color: isHere ? colors.text : colors.textSoft }}
         >
           {title}
@@ -114,7 +139,7 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: "row",
     width: "100%",
-    maxWidth: 480,
+    maxWidth: MOST_WIDE,
     height: HEIGHT,
     paddingHorizontal: space.s2,
     borderRadius: corners.pill,

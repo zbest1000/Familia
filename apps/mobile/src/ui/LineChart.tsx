@@ -25,7 +25,8 @@ const clean = (number: number) => Number(number.toPrecision(12));
 /** Three quiet lines across, with even numbers, so that all values are between them. */
 export function threeTicks(values: readonly number[], leastSpan = 0): [number, number, number] {
   const [least, most] = [Math.min(...values), Math.max(...values)];
-  const span = Math.max(most - least, leastSpan, Math.abs(most) / 100, 1e-9);
+  // If all of them are 0, there is nothing to go by: 0, 1 and 2, which suit whole numbers too.
+  const span = Math.max(most - least, leastSpan, Math.abs(most) / 100) || 2;
   // In the middle of the drawing, if they hardly differ. No number is below nothing by that.
   const middle = (least + most) / 2;
   const from = least >= 0 ? Math.max(0, middle - span / 2) : middle - span / 2;

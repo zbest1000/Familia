@@ -21,7 +21,14 @@ import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
 import { dayInWords, todayInWords, useNow, dayOf } from "../lib/dates";
 import { visitAfterToday } from "../lib/home-day";
-import { countInWords, isNew, KnowsMyHealth, useMyHealth, type Lists } from "../lib/my-health";
+import {
+  countAnswered,
+  countInWords,
+  isNew,
+  KnowsMyHealth,
+  useMyHealth,
+  type Lists,
+} from "../lib/my-health";
 import { useLocale, useMe } from "../lib/signed-in";
 import { useGo } from "../navigation/go";
 import { recordRoutes } from "../records/routes";
@@ -47,8 +54,6 @@ import {
   timeAt,
 } from "../ui";
 import { looks } from "../ui/looks";
-
-import { countAnswered } from "./me/HealthScreen";
 
 import type { HealthProfile } from "@familia/domain";
 
@@ -302,7 +307,6 @@ function useAnswered(): number | null {
     records.some((record) => !isDenied({ verificationStatus: "", ...record }));
   return countAnswered({
     profile,
-    records: { allergies: 0, medications: 0, conditions: 0 },
     hasAny: {
       allergies: has(allergies),
       medications: has(medications),

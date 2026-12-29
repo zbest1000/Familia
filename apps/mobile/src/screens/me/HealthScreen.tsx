@@ -33,6 +33,7 @@ import {
   type AnswerValues,
   type Typed,
 } from "../../lib/me/health";
+import { countAnswered, type HasAny } from "../../lib/my-health";
 import { useMe } from "../../lib/signed-in";
 import { useForm, type Form } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
@@ -60,30 +61,13 @@ type Records = Record<"allergies" | "medications" | "conditions", number>;
 type Health = {
   profile: HealthProfile;
   records: Records;
-  /** Whether there are any records of a kind, also those that are over. */
-  hasAny: Record<keyof Records, boolean>;
+  hasAny: HasAny;
 };
 
 type Listed = { status: string; verificationStatus?: string };
 const count = (records: Listed[]) => records.filter(isCurrent).length;
 /** Not one that a doctor has ruled out. */
 const isTheirs = (record: Listed) => !isDenied({ verificationStatus: "", ...record });
-
-/** In how many of the seven groups they said something, as the website counts it. */
-export function countAnswered({ profile, hasAny }: Health): number {
-  const { answers, familyHistory } = profile;
-  // eslint-disable-next-line security/detect-object-injection -- our own names
-  const has = (...keys: AnswerKey[]) => keys.some((key) => answers[key] !== undefined);
-  return [
-    has("sexAtBirth", "organs", "heightCm", "weightKg"),
-    hasAny.allergies || has("noAllergies"),
-    hasAny.medications || has("noMedications"),
-    hasAny.conditions || has("noConditions"),
-    has("smoking"),
-    has("hadCancer", "riskGene"),
-    familyHistory.length > 0 || has("familyHistoryNone"),
-  ].filter(Boolean).length;
-}
 
 async function loadHealth(): Promise<Health> {
   const [profile, allergies, medications, conditions] = await Promise.all([

@@ -26,6 +26,7 @@ export const phoneUi = {
   "phone.home.visit": "Visit",
   "phone.home.noTimes": "No dose times today.",
   "phone.home.dosesFailed": "We couldn't load today's medications.",
+  "phone.home.noEstimate": "No estimate yet.",
   "phone.home.start": "A good start",
   "phone.home.start.about": "Add what you know. You can stop at any time.",
   "phone.home.start.medication": "Add a medication",

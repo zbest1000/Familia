@@ -72,7 +72,8 @@ export function Part({ title, children }: { title: string; children: ReactNode }
 
 /**
  * A button that asks before it does something that can't be taken back. `onYes` fails if it did
- * not work: then it says `why`, or `failed`, and the question stays.
+ * not work: then it says `why`, and the question stays. Where they may need to look again, because
+ * nobody knows whether it worked, use an `AskSheet` with `again`.
  */
 export function AskFirst({
   open,
@@ -81,6 +82,8 @@ export function AskFirst({
   text,
   yes,
   no,
+  look,
+  still,
   why,
   onYes,
 }: {
@@ -91,6 +94,10 @@ export function AskFirst({
   text?: string;
   yes: string;
   no: string;
+  /** `main` for what can be undone, or only ends something. Without it, `danger`. */
+  look?: "danger" | "main";
+  /** Never move, on emergency pages. */
+  still?: boolean;
   why: (err: unknown) => string;
   onYes: () => Promise<unknown>;
 }) {
@@ -124,7 +131,7 @@ export function AskFirst({
         }}
       />
       <AskSheet
-        {...{ isOpen, title, text, yes, no, busy, problem }}
+        {...{ isOpen, title, text, yes, no, look, still, busy, problem }}
         onYes={() => void onPress()}
         onNo={() => setIsOpen(false)}
       />

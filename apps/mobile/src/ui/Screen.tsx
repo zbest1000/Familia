@@ -243,6 +243,15 @@ function useTitleGone(hasTitle: boolean) {
   const bottom = useRef(0);
   const isGone = useRef(false);
   const [isUnder, setUnder] = useState(false);
+  // The header outlives a page that begins anew with another `key`, and one that loses its title.
+  useEffect(
+    () => () => {
+      if (!isGone.current) return;
+      isGone.current = false;
+      onUnderHeader?.(false);
+    },
+    [hasTitle, onUnderHeader],
+  );
   return {
     isUnder,
     onBottom: (y: number) => {

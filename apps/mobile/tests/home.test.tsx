@@ -236,6 +236,15 @@ describe("for someone new", () => {
   });
 });
 
+it("says of the period calendar in a few words that there is no estimate", async () => {
+  api.getCycleSettings.mockResolvedValue({ on: true, showOnHome: true });
+  api.getCycle.mockResolvedValue({ on: true, days: [] });
+  await show(<HomeScreen />);
+  // What it needs for one stands in the calendar.
+  expect(button("Your period calendar, No estimate yet.")).toBeTruthy();
+  expect(words()).not.toContain("full cycles");
+});
+
 it("asks no more to finish setting up once they closed that", async () => {
   api.getHealthProfile.mockResolvedValue({
     ...{ answers: {}, familyHistory: [], promptDismissedAt: "2026-01-01T00:00:00Z" },

@@ -289,6 +289,28 @@ describe("the bar with the places", () => {
     }
   });
 
+  it("has words of one size, which all have room", async () => {
+    await show(<MainNavigator />, { familyEnabled: true });
+    // As wide as "Records" is in SemiBold, in parts of its size: measured in the font.
+    const longest = 4;
+    for (const [width, fontScale, room] of [
+      [360, 2, 360 / 5],
+      [320, 2, 320 / 5],
+      [360, 1.25, (360 - 24 - 18) / 5],
+      [360, 1, (360 - 24 - 18) / 5],
+    ] as const) {
+      await setPhone({ width, height: 740, fontScale });
+      const mosts = bar()
+        .findAll((node) => String(node.type) === "Text")
+        .map(({ props }) => props.maxFontSizeMultiplier as number);
+      expect(mosts).toHaveLength(5);
+      expect(new Set(mosts).size).toBe(1);
+      const grown = Math.min(fontScale, mosts[0] ?? 0);
+      expect(grown).toBeGreaterThanOrEqual(1);
+      expect(longest * 13 * grown).toBeLessThan(room);
+    }
+  });
+
   it("goes away while they type", async () => {
     await show(<MainNavigator />);
     await keyboard("there");

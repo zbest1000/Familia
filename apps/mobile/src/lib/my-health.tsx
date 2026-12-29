@@ -4,6 +4,7 @@ import { t } from "@familia/copy";
 import {
   partOf,
   RECORD_KINDS,
+  type AnswerKey,
   type Encounter,
   type HealthProfile,
   type RecordKind,
@@ -81,6 +82,30 @@ function saidNone(kind: RecordKind, profile: HealthProfile | null): boolean {
     default:
       return false;
   }
+}
+
+/** Whether there are any records of a kind, also those that are over. */
+export type HasAny = Record<"allergies" | "medications" | "conditions", boolean>;
+
+/** In how many of the seven groups of questions they said something, as the website counts it. */
+export function countAnswered({
+  profile: { answers, familyHistory },
+  hasAny,
+}: {
+  profile: HealthProfile;
+  hasAny: HasAny;
+}): number {
+  // eslint-disable-next-line security/detect-object-injection -- our own names
+  const has = (...keys: AnswerKey[]) => keys.some((key) => answers[key] !== undefined);
+  return [
+    has("sexAtBirth", "organs", "heightCm", "weightKg"),
+    hasAny.allergies || has("noAllergies"),
+    hasAny.medications || has("noMedications"),
+    hasAny.conditions || has("noConditions"),
+    has("smoking"),
+    has("hadCancer", "riskGene"),
+    familyHistory.length > 0 || has("familyHistoryNone"),
+  ].filter(Boolean).length;
 }
 
 /** What is in one list, in a few words. Never a number that could be taken for "I have none". */

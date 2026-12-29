@@ -33,7 +33,8 @@ export const CycleHomeCard = () => (useIsFocused() ? <Shown /> : null);
 
 /** What the calendar says, without the word "late", which could frighten someone. */
 function estimateInWords(locale: string, estimate: CycleSummary["estimate"]): string {
-  if (!estimate) return t("en", "cycle.estimates.none");
+  // What it needs for one stands in the calendar. Here that would be longer than the day itself.
+  if (!estimate) return t("en", "phone.home.noEstimate");
   if (estimate.isOver) return t("en", "cycle.estimates.over");
   const [start, end] = [estimate.period.start, estimate.period.end].map((day) =>
     knownInWords(locale, day),
