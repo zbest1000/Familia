@@ -1,0 +1,130 @@
+import { ActivityScreen } from "../screens/me/ActivityScreen";
+import {
+  CareTeamEditScreen,
+  CareTeamMemberScreen,
+  CareTeamScreen,
+} from "../screens/me/CareTeamScreens";
+import { CheckupsScreen } from "../screens/me/CheckupsScreen";
+import { DevicesScreen } from "../screens/me/DevicesScreen";
+import { EmergencyCodeScreen } from "../screens/me/EmergencyCodeScreen";
+import { EmergencyEditScreen } from "../screens/me/EmergencyEditScreen";
+import { EmergencyScreen } from "../screens/me/EmergencyScreen";
+import { HealthScreen } from "../screens/me/HealthScreen";
+import {
+  InsuranceCardScreen,
+  InsuranceEditScreen,
+  InsuranceScreen,
+} from "../screens/me/InsuranceScreens";
+import { PrivacyScreen } from "../screens/me/PrivacyScreen";
+import { ProfileScreen } from "../screens/me/ProfileScreen";
+import { ResultScreen, ResultsScreen } from "../screens/me/ResultsScreens";
+import { SecurityScreen } from "../screens/me/SecurityScreen";
+import { TimelineScreen } from "../screens/me/TimelineScreen";
+
+import type { Feature } from "./types";
+
+// ─── Me ─────────────────────────────────────────
+
+export const profile: Feature = {
+  key: "profile",
+  place: "me",
+  title: "profile.title",
+  route: "Profile",
+  screen: ProfileScreen,
+};
+export const health: Feature = {
+  key: "health",
+  place: "me",
+  title: "health.title",
+  route: "Health",
+  screen: HealthScreen,
+};
+export const checkups: Feature = {
+  key: "checkups",
+  place: "me",
+  title: "checkups.title",
+  route: "Checkups",
+  screen: CheckupsScreen,
+};
+export const emergency: Feature = {
+  key: "emergency",
+  place: "me",
+  title: "emergency.title",
+  route: "Emergency",
+  screen: EmergencyScreen,
+  more: [
+    { route: "EmergencyEdit", title: "emergency.edit.title", screen: EmergencyEditScreen },
+    { route: "EmergencyCode", title: "emergency.code.title", screen: EmergencyCodeScreen },
+  ],
+};
+export const privacy: Feature = {
+  key: "privacy",
+  place: "me",
+  title: "privacy.title",
+  route: "Privacy",
+  screen: PrivacyScreen,
+};
+export const security: Feature = {
+  key: "security",
+  place: "me",
+  title: "me.security",
+  route: "Security",
+  screen: SecurityScreen,
+};
+export const devices: Feature = {
+  key: "devices",
+  place: "me",
+  title: "me.devices",
+  route: "Devices",
+  screen: DevicesScreen,
+};
+export const activity: Feature = {
+  key: "activity",
+  place: "me",
+  title: "nav.activity",
+  route: "Activity",
+  screen: ActivityScreen,
+};
+
+// ─── Records ────────────────────────────────────
+
+export const careTeam: Feature = {
+  key: "careTeam",
+  place: "records",
+  title: "careTeam.title",
+  kind: "careTeam",
+  route: "CareTeam",
+  screen: CareTeamScreen,
+  more: [
+    { route: "CareTeamMember", title: "careTeam.one", screen: CareTeamMemberScreen },
+    { route: "CareTeamEdit", title: "careTeam.title", screen: CareTeamEditScreen },
+  ],
+};
+export const insurance: Feature = {
+  key: "insurance",
+  place: "records",
+  title: "insurance.title",
+  kind: "insurance",
+  route: "Insurance",
+  screen: InsuranceScreen,
+  more: [
+    { route: "InsuranceCard", title: "insurance.card", screen: InsuranceCardScreen },
+    { route: "InsuranceEdit", title: "insurance.title", screen: InsuranceEditScreen },
+  ],
+};
+export const results: Feature = {
+  key: "results",
+  place: "records",
+  title: "results.title",
+  kind: "results",
+  route: "LabResults",
+  screen: ResultsScreen,
+  more: [{ route: "LabResult", title: "results.one", screen: ResultScreen }],
+};
+export const timeline: Feature = {
+  key: "timeline",
+  place: "records",
+  title: "timeline.title",
+  route: "Timeline",
+  screen: TimelineScreen,
+};

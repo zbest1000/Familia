@@ -1,0 +1,338 @@
+// Everything that the timeline shows, in the order of its filter. The search works on the phone:
+// what someone looks for goes nowhere.
+
+import { doseOf, t, type CopyKey } from "@familia/copy";
+import {
+  isSensitive,
+  knownOf,
+  visitTimeOf,
+  type CheckIn,
+  type OnTimeline,
+  type PartialDate,
+  type Reading,
+} from "@familia/domain";
+
+import { api } from "../api";
+
+import { marksOf, testValue, visitInWords } from "./records";
+
+import type { Dates } from "./dates";
+import type { Kind } from "../../ui";
+
+type Shown = {
+  name: string;
+  /** Each makes a row of its own. With none, there is one row, where the date is not known. */
+  when: { at: string; words: string }[];
+  /** The most useful of the rest, in a few words. */
+  more: string[];
+  /** What to know before relying on it. */
+  marks: string[];
+  /** What the row doesn't show. The search looks at it too, and names the `label`. */
+  details: { label: string; text: string }[];
+};
+
+export type TimelineItem = OnTimeline &
+  Omit<Shown, "when"> & {
+    id: string;
+    kind: Kind;
+    one: string;
+    when: string | null;
+    /** It is sensitive, and the row has nothing of it. */
+    isHidden: boolean;
+  };
+
+export type TimelineKind = {
+  kind: Kind;
+  title: CopyKey;
+  load: (dates: Dates) => Promise<TimelineItem[]>;
+};
+
+type Saved = { id: string; createdAt: string; sensitivity: string };
+
+const two = (number: number) => String(number).padStart(2, "0");
+/** A moment as the clock shows it where the phone is. */
+export function momentHere(time: string): string {
+  const d = new Date(time);
+  const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  return `${day}T${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/**
+ * Of a sensitive record, a row has nothing that the record says, not even that it has a date:
+ * only its kind, on the day it was added. That is decided here, for every kind, and one that
+ * doesn't say how sensitive it is counts as sensitive.
+ */
+export function source<T extends Saved>(one: {
+  kind: Kind;
+  title: CopyKey;
+  one: CopyKey;
+  /** What stands in place of the name of a sensitive one. */
+  sensitive: CopyKey;
+  list: () => Promise<T[]>;
+  /** Never asked about a sensitive one. */
+  show: (record: T, dates: Dates) => Shown;
+}): TimelineKind {
+  return {
+    kind: one.kind,
+    title: one.title,
+    load: async (dates) =>
+      (await one.list()).flatMap((record): TimelineItem[] => {
+        const { id, createdAt } = record;
+        const shared = { id, kind: one.kind, one: t("en", one.one), addedAt: createdAt };
+        if (isSensitive(record)) {
+          return [
+            {
+              ...shared,
+              ...{ key: `${one.kind}:${id}:0`, at: momentHere(createdAt) },
+              name: t("en", one.sensitive),
+              when: t("en", "records.addedOn", { date: dates.day(createdAt) }),
+              ...{ more: [], marks: [], details: [], isHidden: true },
+            },
+          ];
+        }
+        const { when, ...rest } = one.show(record, dates);
+        const rows = when.length > 0 ? when : [{ at: "", words: null }];
+        return rows.map(({ at, words }, i) => ({
+          ...shared,
+          ...rest,
+          ...{ key: `${one.kind}:${id}:${i}`, at, when: words, isHidden: false },
+        }));
+      }),
+  };
+}
+
+const known = (...all: (string | null | false | undefined)[]): string[] =>
+  all.filter((one): one is string => Boolean(one));
+
+const on = (dates: Dates, date: PartialDate | undefined, words?: CopyKey) => {
+  if (!date) return [];
+  const said = dates.date(date.value);
+  return [{ at: date.value, words: words ? t("en", words, { date: said }) : said }];
+};
+
+const details = (...all: [CopyKey, string | null | undefined][]): Shown["details"] =>
+  all.flatMap(([label, text]) => (text ? [{ label: t("en", label), text }] : []));
+
+const severity = (value: string | null) =>
+  value && value !== "unknown" ? t("en", `field.severity.${value}` as CopyKey) : null;
+
+/** Nobody can mark one of these as sensitive: their own list shows what they say, too. */
+const neverSensitive = <T extends object>(one: T) => ({ ...one, sensitivity: "standard" });
+
+/** As many as the API gives at once. */
+const AT_ONCE = 200;
+async function allCheckIns(): Promise<CheckIn[]> {
+  const all = new Map<string, CheckIn>();
+  for (;;) {
+    const [before, last] = [all.size, [...all.values()].at(-1)];
+    // With the last one again, because another can be of the same moment.
+    const found = await api.listCheckIns(AT_ONCE, last && { until: last.scoredAt });
+    for (const one of found) all.set(one.id, one);
+    if (found.length < AT_ONCE || all.size === before) return [...all.values()];
+  }
+}
+
+const SYMPTOMS: ReadonlyMap<string, CopyKey> = new Map([
+  ["headache", "journal.symptom.headache"],
+  ["nausea", "journal.symptom.nausea"],
+  ["fatigue", "journal.symptom.fatigue"],
+  ["anxious", "journal.symptom.anxious"],
+  ["low mood", "journal.symptom.lowMood"],
+  ["joint pain", "journal.symptom.jointPain"],
+  ["back pain", "journal.symptom.backPain"],
+  ["insomnia", "journal.symptom.insomnia"],
+  ["dizziness", "journal.symptom.dizziness"],
+  ["shortness of breath", "journal.symptom.shortBreath"],
+]);
+
+function checkInInWords(checkIn: CheckIn): string {
+  const scores = (["physical", "mental", "energy", "pain"] as const).flatMap((question) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of four names
+    const value = checkIn[question];
+    if (value === null) return [];
+    return [t("en", "journal.answer", { question: t("en", `journal.${question}`), value })];
+  });
+  const symptoms = checkIn.symptoms.map((saved) => {
+    const key = SYMPTOMS.get(saved);
+    return key ? t("en", key) : saved;
+  });
+  // One with neither has a note.
+  return [...scores, ...symptoms].join(" · ") || t("en", "journal.hasNote");
+}
+
+/** "70 kg", "121 over 79 mmHg" or "61 beats a minute". */
+export function readingInWords(reading: Reading): string {
+  if (reading.kind === "weight") {
+    const { value, unit } = reading.typed;
+    return t("en", `measurements.value.${unit}`, { value: String(Number(value.toFixed(2))) });
+  }
+  if (reading.kind === "heart_rate") {
+    return t("en", "measurements.value.heart_rate", { value: reading.perMinute });
+  }
+  const { systolic, diastolic } = reading;
+  return t("en", "measurements.value.blood_pressure", { systolic, diastolic });
+}
+
+export const TIMELINE: TimelineKind[] = [
+  source({
+    kind: "conditions",
+    title: "conditions.title",
+    one: "conditions.one",
+    sensitive: "conditions.sensitive",
+    list: () => api.listConditions(),
+    show: (one, dates) => ({
+      name: one.name,
+      when: [...on(dates, one.onset, "timeline.start"), ...on(dates, one.resolved, "timeline.end")],
+      more: known(severity(one.severity)),
+      marks: marksOf("conditions", one),
+      details: details(["field.notes", one.notes]),
+    }),
+  }),
+  source({
+    kind: "medications",
+    title: "medications.title",
+    one: "medications.one",
+    sensitive: "medications.sensitive",
+    list: () => api.listMedications(),
+    show: (one, dates) => ({
+      name: one.name,
+      when: [
+        ...on(dates, one.startDate, "timeline.start"),
+        ...on(dates, one.stopDate, "timeline.end"),
+      ],
+      more: known(doseOf(one), one.route, one.frequencyText),
+      marks: marksOf("medications", one),
+      details: details(
+        ["field.reason", one.reason],
+        ["field.prescriber", one.prescriber],
+        ["field.pharmacy", one.pharmacy],
+        ["field.notes", one.notes],
+      ),
+    }),
+  }),
+  source({
+    kind: "allergies",
+    title: "allergies.title",
+    one: "allergies.one",
+    sensitive: "allergies.sensitive",
+    list: () => api.listAllergies(),
+    show: (one, dates) => ({
+      name: one.allergen,
+      when: on(dates, one.firstObserved, "timeline.firstNoticed"),
+      more: known(severity(one.severity), one.reaction),
+      marks: marksOf("allergies", one),
+      details: details(["field.notes", one.notes]),
+    }),
+  }),
+  source({
+    kind: "vaccines",
+    title: "vaccines.title",
+    one: "vaccines.one",
+    sensitive: "vaccines.sensitive",
+    list: () => api.listImmunizations(),
+    show: (one, dates) => ({
+      name: one.name,
+      when: on(dates, one.administeredAt),
+      more: [],
+      marks: marksOf("vaccines", one),
+      details: details(["field.lotNumber", one.lotNumber], ["field.notes", one.notes]),
+    }),
+  }),
+  source({
+    kind: "visits",
+    title: "visits.title",
+    one: "visits.one",
+    sensitive: "visits.sensitive",
+    list: () => api.listVisits(),
+    show: (one, dates) => {
+      const start = visitTimeOf(one, "startTime");
+      const time = start ?? visitTimeOf(one, "endTime");
+      const date = time && visitInWords(dates.locale, time);
+      return {
+        name: t("en", `field.visitType.${one.type}`),
+        // A visit is on the timeline once, also a long one.
+        when: time
+          ? [
+              {
+                at: time.precision === "time" ? time.time.slice(0, 16) : knownOf(time),
+                words: start ? (date ?? "") : t("en", "timeline.end", { date: date ?? "" }),
+              },
+            ]
+          : [],
+        more: known(one.reason && t("en", "record.visitReason", { reason: one.reason })),
+        marks: marksOf("visits", one),
+        details: details(
+          ["field.providerName", one.providerName],
+          ["field.facilityName", one.facilityName],
+          ["field.location", one.location],
+          ["field.notes", one.notes],
+        ),
+      };
+    },
+  }),
+  source({
+    kind: "results",
+    title: "results.title",
+    one: "results.one",
+    sensitive: "results.sensitive",
+    list: () => api.listLabResults(),
+    show: (one, dates) => ({
+      name: one.name,
+      when: on(dates, one.takenOn),
+      more: known(testValue(one)),
+      marks: marksOf("results", one),
+      details: details(
+        ["field.performedBy", one.performedBy],
+        ["field.panel", one.panel],
+        ["field.notes", one.notes],
+      ),
+    }),
+  }),
+  source({
+    kind: "measurements",
+    title: "measurements.title",
+    one: "measurements.add.short",
+    sensitive: "measurements.add.short",
+    list: async () => (await api.listMeasurements()).map(neverSensitive),
+    show: ({ reading, measuredOn, notes }, dates) => ({
+      name: readingInWords(reading),
+      when: [{ at: measuredOn, words: dates.date(measuredOn) }],
+      more: [t("en", `measurements.kind.${reading.kind}`)],
+      marks: [],
+      details: details(["journal.note", notes]),
+    }),
+  }),
+  source({
+    kind: "checkIns",
+    title: "journal.title",
+    one: "journal.one",
+    sensitive: "journal.one",
+    list: async () => (await allCheckIns()).map(neverSensitive),
+    show: (checkIn, dates) => ({
+      name: checkInInWords(checkIn),
+      when: [{ at: momentHere(checkIn.scoredAt), words: dates.day(checkIn.scoredAt) }],
+      more: [],
+      marks: [],
+      details: details(["journal.note", checkIn.freeText]),
+    }),
+  }),
+  source({
+    kind: "documents",
+    title: "nav.documents",
+    one: "vault.oneTitle",
+    sensitive: "vault.sensitive",
+    list: () => api.listDocuments(),
+    show: ({ title, createdAt }, dates) => ({
+      name: title,
+      when: [
+        {
+          at: momentHere(createdAt),
+          words: t("en", "records.addedOn", { date: dates.day(createdAt) }),
+        },
+      ],
+      more: [],
+      marks: [],
+      details: [],
+    }),
+  }),
+];

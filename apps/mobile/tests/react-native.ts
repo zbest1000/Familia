@@ -32,3 +32,7 @@ export const BackHandler = {
   /** Only here: presses the Back button of an Android phone. False if that leaves the app. */
   press: () => [...onBack].reverse().some((handler) => handler()),
 };
+
+export const Image = "Image";
+export const Modal = "Modal";
+export const Share = { share: async (_content: { message: string }) => ({ action: "shared" }) };

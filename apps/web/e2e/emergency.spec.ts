@@ -121,6 +121,33 @@ test("someone makes a card, and sees first what a stranger will see", async ({ p
   await look(page, "emergency", (file) => info.outputPath(file));
 });
 
+test("a choice for an older card is not saved over a newer one", async ({ page, context }) => {
+  const email = "emergency-older@example.com";
+  await signUp(page, email);
+  await addHealth(page, email);
+  await makeCard(page);
+  await saveCard(page);
+  // Something is chosen and not saved, and then the card is changed in another tab.
+  await page.getByRole("link", { name: "Change the card" }).click();
+  await page.getByLabel("Blood type").selectOption("O-");
+  await page.getByRole("link", { name: "Me", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/me$/);
+  const other = await context.newPage();
+  await other.goto(`${PAGE}/edit`);
+  await other.getByLabel(/^Penicillin/).uncheck();
+  await other.getByRole("button", { name: "See the card" }).click();
+  await saveCard(other);
+
+  await page.getByRole("link", { name: /^Emergency card/ }).click();
+  await page.getByRole("link", { name: "Change the card" }).click();
+  await expect(page.getByText(en["phone.changedElsewhere"])).toBeVisible();
+  await expect(page.getByLabel(/^Penicillin/)).not.toBeChecked();
+  await expect(page.getByLabel("Blood type")).toHaveValue("");
+  await page.getByRole("button", { name: "See the card" }).click();
+  await expect(card(page)).not.toContainText("Penicillin");
+  await saveCard(page);
+});
+
 test("what is not checked yet is not on the card, and both pages say so", async ({ page }) => {
   const email = "emergency-check@example.com";
   await signUp(page, email);

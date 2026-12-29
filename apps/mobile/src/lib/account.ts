@@ -15,6 +15,11 @@ export type AccountView =
   | { is: "failed"; why: string }
   | { is: "known"; me: Me };
 
+let checkNow: (() => Promise<string | null>) | null = null;
+
+/** Asks again who is signed in, after they changed something about their account here. */
+export const askAgain = (): Promise<string | null> => checkNow?.() ?? Promise.resolve(null);
+
 /**
  * Whether the account of the person who is signed in can be used. It asks at the start,
  * when the app comes back to the front, and when `check` is called. The answer that was
@@ -77,7 +82,9 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
       if (state === "active" && !running.current) void check();
     });
     void check();
+    checkNow = check;
     return () => {
+      checkNow = null;
       stopNotReady();
       front.remove();
       forgetQuestions();

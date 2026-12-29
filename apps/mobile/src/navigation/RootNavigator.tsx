@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
+import { KeepsCardCopy } from "../lib/me/follow-card";
 import { SignedInAs } from "../lib/signed-in";
 import { keepNoCopies } from "../records/picked";
 import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
+import { LoadingOrCard } from "../screens/me/KeptCard";
 import { Loading } from "../ui/states";
 
 import { AuthStack } from "./AuthStack";
@@ -16,7 +18,7 @@ import { MainNavigator } from "./MainNavigator";
  */
 function SignedIn() {
   const { view, check } = useAccount();
-  if (view.is === "loading") return <Loading />;
+  if (view.is === "loading") return <LoadingOrCard />;
   if (view.is === "failed") return <AccountUnknownScreen why={view.why} check={check} />;
   const { me } = view;
   if (me.accountState !== "ready") {
@@ -24,6 +26,7 @@ function SignedIn() {
   }
   return (
     <SignedInAs me={me}>
+      <KeepsCardCopy />
       <MainNavigator />
     </SignedInAs>
   );

@@ -84,6 +84,7 @@ beforeEach(() => {
       nextMe = undefined;
       return instead ? instead() : me();
     }
+    if (path === "/emergency/shown") return json(200, { card: null });
     if (path === "/auth/signout") return new Response(null, { status: 204 });
     if (state !== "ready") return json(403, { error: "account_not_ready", state });
     if (path === "/medication-day") return json(200, { doses: [], medications: [] });
@@ -351,4 +352,18 @@ it("the spinner has a name", async () => {
   await start();
   const spinner = shown.root.findByType("ActivityIndicator" as never);
   expect(spinner.props.accessibilityLabel).toBe("Loading…");
+});
+
+it("a kept emergency card follows the one on the website, wherever they are in the app", async () => {
+  const lists = { allergies: [], medications: [], conditions: [], contacts: [] };
+  const card = { ...lists, name: "Ada", updatedAt: "2026-05-01T10:00:00.000Z" };
+  kept.set("familia.userId", "ada");
+  kept.set("familia.card", "1");
+  kept.set("familia.card.0", JSON.stringify({ owner: "ada", card }));
+  await start();
+  expect(words()).toContain(COUNT);
+  expect(got).toContain("GET /emergency/shown");
+  // It was deleted there.
+  expect(kept.has("familia.card")).toBe(false);
+  expect(kept.has("familia.card.0")).toBe(false);
 });

@@ -4,6 +4,7 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 
 - Runs on Android and on iPhone from this one code base.
 - Works: signing in, with the second step for people who turned it on on the website; the five places of the website (Home, Records, Add, Family, Me); a check-in; conditions, medications, allergies, vaccines and visits (list, detail, add, change, remove); and documents (list, open, upload from the camera, the photos or the files). The fields and rules of a record come from `@familia/records`, which the website uses too. Home only counts records, so it names nothing. Records, Add and Me list every area that the website has. An area without a screen on the phone opens its page on the website, and its row says so. Not built: the other areas, turning the second step on or off, Apple Health and Health Connect.
+- Works: signing in, with the second step for people who turned it on on the website; the five places of the website (Home, Records, Add, Family, Me); a check-in; and, from `src/features/me.ts`, the Me area with the profile, the health answers, checkups, the emergency card and the second sign-in step, and the care team, insurance, lab results and the timeline under Records. Privacy choices, devices and the activity log can only be read, and lab results and photos of insurance cards are added on the website. Home only counts records, so it names nothing. Records, Add and Me list every area that the website has. An area without a screen on the phone opens its page on the website, and its row says so. Not built: the other areas, Apple Health and Health Connect.
 - Accounts are made and finished on the website. "New here? Create an account" opens its sign-up in the browser. Someone whose account is not ready, or not any more, gets a screen that says what to do in place of the five places (`src/lib/account.ts`). The app asks for the state of the account when it starts, when it comes back to the front, and when the API answers `account_not_ready`.
 - Family shows only if the API says `familyEnabled` (`GET /users/me`).
 - The app's name and the texts of the permission questions come from `@familia/copy`, through `app.config.js`. Everything else is in `app.json`. Build the packages before you run any `expo` or `eas` command.
@@ -17,6 +18,8 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - Never show what a sensitive record says (`isSensitive` in `@familia/domain`): someone else may see the screen.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything. Colors and spacing come from `@familia/tokens`.
 - The daily things are on the phone too: past check-ins with a summary, today's doses and past ones, and measurements with a chart (`src/features/daily.ts`). Dose times, refills and the height for the BMI are still set on the website.
+- The only health data that the app keeps is a copy of the emergency card, which opens without a connection. It is in `expo-secure-store` (`src/lib/me/card-copy.ts`), only after the person asks for it, and goes when they sign out or the session ends. `KeepsCardCopy` (`src/lib/me/follow-card.ts`) brings it up to date when the app starts and when it comes back to the front.
+- What no doctor has reviewed, such as the emergency numbers, is only in builds with `EXPO_PUBLIC_ENV` set to `development` or `preview` (`src/lib/me/test-version.ts`). For the checkups the API decides.
 
 ## Local
 
@@ -97,4 +100,4 @@ All from `src/ui`:
 
 `useMe()` and `useLocale()` are in `src/lib/signed-in.tsx`, and `whyFailed(err, otherwise)` is in `src/lib/why-failed.ts`.
 
-A test shows a screen with `show(<MyScreen … />)` of `tests/helpers.tsx`, and then uses `press`, `type`, `field`, `button`, `words` and `comeBack`. React Navigation has a stand-in that really goes from screen to screen (`tests/navigation.tsx`), so don't mock it. Mock `../src/lib/api` and `expo-constants`, as `tests/screens.test.tsx` does.
+A test shows a screen with `show(<MyScreen … />)` of `tests/helpers.tsx`, and then uses `press`, `type`, `field`, `button`, `words` and `comeBack`. React Navigation has a stand-in that really goes from screen to screen (`tests/navigation.tsx`), so don't mock it. Mock `../src/lib/api` and `expo-constants`, as `tests/screens.test.tsx` does. `expo-secure-store` has a stand-in too (`tests/secure-store.ts`).

@@ -13,6 +13,8 @@ type Shared<V> = {
   choices: readonly Choice<V>[];
   problem?: string | null;
   disabled?: boolean;
+  /** For when it is above already. A screen reader still says it with each answer. */
+  hidesLabel?: boolean;
 };
 
 /** One of several answers. Pressing the same one again takes it back, unless `needed`. */
@@ -76,13 +78,16 @@ function Group<V>({
   hint,
   choices,
   problem,
+  hidesLabel = false,
   children,
 }: Shared<V> & { children: (choice: Choice<V>) => React.ReactNode }) {
   return (
     <View style={styles.group}>
-      <Text variant="bodySmall" style={styles.label}>
-        {label}
-      </Text>
+      {hidesLabel ? null : (
+        <Text variant="bodySmall" style={styles.label}>
+          {label}
+        </Text>
+      )}
       {hint ? (
         <Text variant="bodySmall" emphasis="secondary">
           {hint}
