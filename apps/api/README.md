@@ -221,6 +221,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - Every change returns the whole list. The audit trail says that a reminder changed, and never which kind it was.
 - Times are what the clock shows, like dose times. For the emails they become moments in the time zone of `ReminderSettings`, which comes from the browser with the first reminder. After that only `PATCH /reminders/settings` changes it. When the clocks change, a time that is skipped comes an hour later, and one that comes twice counts once.
 - The other parts of the API don't know of the reminders: when one is due is worked out from the records each time. So a change of a dose time or a visit needs nothing here.
+- Each checkup that is due or overdue comes once, at 9:00 on the first morning on which it is due, or on the next morning if it is due already. As it stays due, `checkupDays` in `ReminderSettings` keeps on which day each comes. The emails and the plan for the phone save it, the page doesn't. A checkup with a new date comes again, and turning the reminder on, or its email, begins anew.
 
 ### Emails
 

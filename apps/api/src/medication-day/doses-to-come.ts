@@ -19,10 +19,13 @@ import type { ReadTx } from "../common/user-db.service";
  *
  * A schedule counts from the minute in which it was saved. The page also shows what was due
  * earlier on that day, but nobody needs a reminder of that.
+ *
+ * Only for days from `since` on: someone can have years of marks before it.
  */
 export async function unmarkedDosesOn(
   tx: ReadTx,
   userId: string,
+  since: string,
 ): Promise<(day: string) => string[]> {
   const rows = await tx.medication.findMany({
     where: { userId, schedules: { some: { endedAt: null } } },
@@ -33,7 +36,7 @@ export async function unmarkedDosesOn(
       stopDate: true,
       stopDatePrecision: true,
       schedules: { where: { endedAt: null } },
-      doseMarks: { where: { dueAt: { not: null } }, select: { dueAt: true } },
+      doseMarks: { where: { dueAt: { gte: since } }, select: { dueAt: true } },
     },
   });
   const taken = rows

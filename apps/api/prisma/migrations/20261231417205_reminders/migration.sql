@@ -34,8 +34,12 @@ CREATE TABLE "ReminderSettings" (
     "timeZone" TEXT NOT NULL,
     "lookedUntil" TIMESTAMP(3) NOT NULL,
     "lookAt" TIMESTAMP(3),
+    -- On which day each checkup that is due is reminded of, so that each comes once.
+    "checkupDays" JSONB NOT NULL DEFAULT '{}',
 
-    CONSTRAINT "ReminderSettings_pkey" PRIMARY KEY ("userId")
+    CONSTRAINT "ReminderSettings_pkey" PRIMARY KEY ("userId"),
+    CONSTRAINT "ReminderSettings_checkupDays_check"
+      CHECK (jsonb_typeof("checkupDays") = 'object')
 );
 CREATE INDEX "ReminderSettings_lookAt_idx" ON "ReminderSettings"("lookAt");
 ALTER TABLE "ReminderSettings" ADD CONSTRAINT "ReminderSettings_userId_fkey"

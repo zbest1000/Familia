@@ -101,7 +101,8 @@ export const reminders = {
   "reminders.automatic.dose.about":
     "At each dose time of your current medications that you haven't marked yet.",
   "reminders.automatic.checkup": "Checkups",
-  "reminders.automatic.checkup.about": "At 9 in the morning of the day a checkup becomes due.",
+  "reminders.automatic.checkup.about":
+    "Once for each checkup that is due, at 9 in the morning. A checkup is due from 60 days before its date. For those that are due already, the reminder comes on the next morning after you turn this on.",
   "reminders.automatic.visit": "Visits",
   "reminders.automatic.visit.about": "At 9 in the morning of the day before a planned visit.",
 

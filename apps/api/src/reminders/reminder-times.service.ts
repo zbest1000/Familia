@@ -1,7 +1,14 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   addDays,
+  dayOfDose,
+  doseTimeAt,
+  DueReminders,
   isUncheckedSource,
+  LATEST_MINUTES,
   momentsBetween,
+  planDueReminders,
   REMINDER_DAY_CLOCK,
   type ReminderKind,
   type ReminderMoment,
@@ -15,29 +22,54 @@ import { fromStoredTime } from "../health-records/stored-date";
 import { unmarkedDosesOn } from "../medication-day/doses-to-come";
 
 import type { ReadTx } from "../common/user-db.service";
-import type { Reminder as Row } from "@prisma/client";
+import type { Prisma, Reminder as Row } from "@prisma/client";
+
+type Tx = Prisma.TransactionClient;
+type When = { timeZone: string; now: Date; upTo: Date };
 
 /** Gives what is due of one reminder after one moment and up to another. */
 export type TimesOf = (stretch: { after: Date; upTo: Date }) => ReminderMoment[];
 
-/** When the reminders of a person are due. Nothing about it is saved. */
+/**
+ * When the reminders of a person are due. It is worked out from the records each time. Only of
+ * checkups it is saved when each is reminded of, because they stay due.
+ */
 @Injectable()
 export class ReminderTimesService {
   constructor(private readonly checkups: CheckupsService) {}
 
-  /** For a reminder that is on. Reads once what it needs. */
-  async timesOf(tx: ReadTx, row: Row, timeZone: string): Promise<TimesOf> {
-    const onDay = await this.#clocksOf(tx, row);
-    return (stretch) => momentsBetween(onDay, { timeZone, ...stretch });
+  /**
+   * For a reminder that is on. Reads once what it needs for any stretch from `now` to `upTo`,
+   * and for what is a little late.
+   *
+   * With `saveIn`, it keeps on which day each checkup is reminded of. Do so when the answer goes
+   * out as emails or notifications, with the row of the settings locked, and not for a page:
+   * then nobody would be reminded on that day.
+   */
+  async timesOf(tx: ReadTx, row: Row, { saveIn, ...when }: When & { saveIn?: Tx }) {
+    const onDay = await this.#clocksOf(tx, row, when, saveIn);
+    const { timeZone } = when;
+    const times: TimesOf = (stretch) => momentsBetween(onDay, { timeZone, ...stretch });
+    return times;
   }
 
-  async #clocksOf(tx: ReadTx, row: Row): Promise<(day: string) => string[]> {
+  async #clocksOf(
+    tx: ReadTx,
+    row: Row,
+    when: When,
+    saveIn: Tx | undefined,
+  ): Promise<(day: string) => string[]> {
     const { userId } = row;
     const kind = row.kind as ReminderKind;
-    if (kind === "dose") return unmarkedDosesOn(tx, userId);
+    if (kind === "dose") {
+      const earliest = new Date(when.now.getTime() - LATEST_MINUTES.dose * 60_000);
+      // One day more, as momentsBetween looks at that too.
+      const since = addDays(dayOfDose(doseTimeAt(earliest, when.timeZone)), -1);
+      return unmarkedDosesOn(tx, userId, since);
+    }
     if (kind === "checkup") {
-      const becomesDue = await this.checkups.becomesDueOn(tx, userId);
-      return (day) => (becomesDue(day) ? [`${day}T${REMINDER_DAY_CLOCK}`] : []);
+      const days = new Set(Object.values(await this.#checkupDays(tx, userId, when, saveIn)));
+      return (day) => (days.has(day) ? [`${day}T${REMINDER_DAY_CLOCK}`] : []);
     }
     if (kind === "visit") {
       const visits = await plannedVisitDays(tx, userId);
@@ -45,6 +77,16 @@ export class ReminderTimesService {
     }
     const schedule = ReminderSchedule.parse(row.schedule);
     return (day) => remindersOnDay(schedule, day);
+  }
+
+  async #checkupDays(tx: ReadTx, userId: string, when: When, saveIn: Tx | undefined) {
+    const settings = await tx.reminderSettings.findUnique({ where: { userId } });
+    const saved = DueReminders.parse(settings?.checkupDays ?? {});
+    const days = planDueReminders(await this.checkups.dueOn(tx, userId), saved, when);
+    if (saveIn && !isDeepStrictEqual(days, saved)) {
+      await saveIn.reminderSettings.update({ where: { userId }, data: { checkupDays: days } });
+    }
+    return days;
   }
 }
 

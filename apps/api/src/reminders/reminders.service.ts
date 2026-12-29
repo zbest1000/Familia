@@ -57,7 +57,9 @@ export class RemindersService {
    * each time it is opened, and that would bury everything else.
    */
   async plan({ days, timeZone }: Zone & { days: number }, userId: string): Promise<ReminderPlan> {
-    return this.db.snapshot(userId, async (tx) => {
+    return this.db.run(userId, async (tx) => {
+      // It saves which checkups it tells of. See #change for the lock.
+      await lockSettings(tx, userId);
       // The phone knows where it is.
       const zone = timeZone ?? (await zoneOf(tx, userId, {}));
       const after = new Date();
@@ -66,7 +68,11 @@ export class RemindersService {
       for (const row of await tx.reminder.findMany({ where: { userId, isOn: true } })) {
         const { id: reminderId, text } = row;
         const kind = row.kind as ReminderKind;
-        const moments = (await this.times.timesOf(tx, row, zone))({ after, upTo });
+        const when = { timeZone: zone, now: after, upTo };
+        const moments = (await this.times.timesOf(tx, row, { ...when, saveIn: tx }))({
+          after,
+          upTo,
+        });
         // More than that never fit, whatever the others have.
         for (const { at, local } of moments.slice(0, MOST_PLANNED + 1)) {
           planned.push({ id: `${reminderId}@${local}`, reminderId, kind, text, at, local });
@@ -110,6 +116,9 @@ export class RemindersService {
     return this.#change(meta, {}, async (tx) => {
       const { count } = await tx.reminder.deleteMany({ where: { id, userId } });
       if (count === 0) throw new NotFoundException();
+      if ((await tx.reminder.count({ where: { userId, kind: "checkup" } })) === 0) {
+        await forgetCheckups(tx, userId);
+      }
       return { what: "deleted", id };
     });
   }
@@ -157,6 +166,10 @@ export class RemindersService {
     if (saysTheSame(saved, dto)) return null;
     const { isOn = saved.isOn, byEmail = saved.byEmail, ...content } = dto;
     await tx.reminder.update({ where: { id: saved.id }, data: { ...content, isOn, byEmail } });
+    // Turned on, it begins anew, with what is due already.
+    if (saved.kind === "checkup" && (isOn !== saved.isOn || (byEmail && !saved.byEmail))) {
+      await forgetCheckups(tx, saved.userId);
+    }
     return { what: "updated", id: saved.id };
   }
 
@@ -169,7 +182,7 @@ export class RemindersService {
         data: { userId, timeZone, lookedUntil: new Date() },
         skipDuplicates: true,
       });
-      await tx.$queryRaw`SELECT 1 FROM "ReminderSettings" WHERE "userId" = ${userId} FOR UPDATE`;
+      await lockSettings(tx, userId);
       const change = await fn(tx);
       if (change) {
         // The mailer works out when the next one is.
@@ -209,7 +222,7 @@ export class RemindersService {
     const place = ({ kind }: Row) => AUTOMATIC.indexOf(kind);
     for (const row of rows.sort((a, b) => place(a) - place(b))) {
       const { id, kind, text, isOn, byEmail } = row;
-      const times = isOn ? await this.times.timesOf(tx, row, timeZone) : null;
+      const times = isOn ? await this.times.timesOf(tx, row, { timeZone, now: after, upTo }) : null;
       reminders.push({
         ...{ id, text, isOn, byEmail, kind: kind as ReminderKind },
         schedule: row.schedule === null ? null : ReminderSchedule.parse(row.schedule),
@@ -219,6 +232,12 @@ export class RemindersService {
     return { timeZone, reminders };
   }
 }
+
+const lockSettings = (tx: Tx, userId: string) =>
+  tx.$queryRaw`SELECT 1 FROM "ReminderSettings" WHERE "userId" = ${userId} FOR UPDATE`;
+
+const forgetCheckups = (tx: Tx, userId: string) =>
+  tx.reminderSettings.update({ where: { userId }, data: { checkupDays: {} } });
 
 /** What became of which reminder. Null if nothing changed. */
 type Change = { what: "created" | "updated" | "deleted"; id: string } | null;

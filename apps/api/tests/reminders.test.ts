@@ -2,11 +2,13 @@
 
 import { randomUUID } from "node:crypto";
 
-import { LEGAL } from "@familia/copy";
-import { activityOf, addDays, MOST_REMINDERS } from "@familia/domain";
+import { DUE_DAYS } from "@familia/checkups";
+import { en, LEGAL } from "@familia/copy";
+import { activityOf, addDays, doseTimeAt, MOST_REMINDERS } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { unmarkedDosesOn } from "../src/medication-day/doses-to-come";
 import { REMINDER_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 import { ReminderMailService } from "../src/reminders/reminder-mail.service";
 import { ReminderClockService } from "../src/sweep/reminder-clock.service";
@@ -16,7 +18,7 @@ import { createTestDb, createUser, type TestDb } from "./support/db";
 import { startFakeSes, type FakeSes } from "./support/fake-ses";
 import { importRecord, KINDS, sender, type TestUser } from "./support/records";
 
-import type { ActivitySource, ReminderPlan, Reminders } from "@familia/domain";
+import type { ActivitySource, Checkups, ReminderPlan, Reminders } from "@familia/domain";
 import type { INestApplication } from "@nestjs/common";
 import type { Queue } from "bullmq";
 
@@ -52,6 +54,8 @@ beforeAll(async () => {
   Object.assign(process.env, ses.env);
   // Of its own: other APIs on this Redis server must not take the jobs.
   process.env.REMINDER_QUEUE_NAME = `reminders-test-${randomUUID()}`;
+  // With suggested checkups, which no doctor has reviewed yet.
+  process.env.TESTERS_ONLY = "1";
   app = await createTestApp(db);
   owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
   mail = app.get(ReminderMailService, { strict: false });
@@ -238,7 +242,9 @@ describe("managing them", () => {
     });
     const said = entries.map((e) => activityOf(e as ActivitySource, { familyEnabled: false }));
     expect(said).toEqual(["reminderAdded", "reminderChanged", "reminderDeleted"]);
-    expect(JSON.stringify(entries)).not.toMatch(/zebra|own"|08:00/i);
+    // Without the times of the entries: they can have an 08:00 in them.
+    const kept = entries.map(({ createdAt: _, ...rest }) => rest);
+    expect(JSON.stringify(kept)).not.toMatch(/zebra|own"|08:00/i);
   });
 });
 
@@ -298,6 +304,27 @@ describe("what a phone plans", () => {
     expect((await plan("timeZone=UTC&days=3")).planned).toEqual([]);
   });
 
+  it("reads only the marks of the days it is about", async () => {
+    const medication = { name: ZEBRA, status: "active" };
+    const { body } = await send(a, "post", "/health/medications", medication).expect(201);
+    const doses = { medicationId: body.id, schedule: at("08:00"), timeZone: "UTC" };
+    await send(a, "post", "/medication-day/dose-times", doses).expect(200);
+    await owner.medicationSchedule.updateMany({
+      where: { medicationId: body.id },
+      data: { startedAt: new Date("2026-01-01T00:00:00Z") },
+    });
+    const days = ["2026-03-01", "2026-03-02", "2026-03-03"];
+    await owner.doseMark.createMany({
+      data: days.map((day) => ({
+        ...{ medicationId: body.id, userId: a.userId, state: "taken", markedAt: new Date() },
+        ...{ dueAt: `${day}T08:00`, at: `${day}T08:00` },
+      })),
+    });
+    const unmarked = await unmarkedDosesOn(owner, a.userId, "2026-03-02");
+    // The mark of the day before was not read.
+    expect(days.map((day) => unmarked(day).length)).toEqual([1, 0, 0]);
+  });
+
   it("has the day before a planned visit, if its day is known and it was checked", async () => {
     await automatic("visit").expect(200);
     const today = new Date().toISOString().slice(0, 10);
@@ -335,6 +362,118 @@ describe("what a phone plans", () => {
     const checkup = { name: ZEBRA, nextOn: addDays(day, 60), draftId: randomUUID() };
     await send(a, "post", "/checkups", checkup).expect(201);
     expect((await planned()).filter((local) => !before.includes(local))).toEqual([`${day}T09:00`]);
+  });
+});
+
+describe("checkups that are due already", () => {
+  const today = () => new Date().toISOString().slice(0, 10);
+  /** The next 9:00 in UTC. */
+  const nextMorning = () => {
+    const day = new Date().toISOString().slice(11, 16) < "09:00" ? today() : addDays(today(), 1);
+    return `${day}T09:00`;
+  };
+  const planned = async () => (await plan()).planned.map(({ local }) => local);
+  const next = async () => (await list()).reminders[0]!.next?.local ?? null;
+  const checkup = (more: object) =>
+    send(a, "post", "/checkups", { name: ZEBRA, draftId: randomUUID(), ...more }).expect(201);
+  /** As if what was planned had been on the day before. */
+  const wasYesterday = async () => {
+    const { checkupDays } = await settings();
+    const keys = Object.keys(checkupDays as object);
+    expect(keys).not.toEqual([]);
+    const days = Object.fromEntries(keys.map((key) => [key, addDays(today(), -1)]));
+    await owner.reminderSettings.update({
+      where: { userId: a.userId },
+      data: { checkupDays: days },
+    });
+  };
+  /** Only what they add themselves: elsewhere there are no suggestions. */
+  const withoutSuggestions = () =>
+    owner.user.update({ where: { id: a.userId }, data: { country: "DE" } });
+
+  it("come once on the next morning, also with a date in less than 60 days", async () => {
+    await withoutSuggestions();
+    await checkup({ nextOn: addDays(today(), 21) });
+    await automatic("checkup").expect(200);
+    expect(await planned()).toEqual([nextMorning()]);
+    // The same again, until it has come.
+    expect(await planned()).toEqual([nextMorning()]);
+    expect(await next()).toBe(nextMorning());
+    await wasYesterday();
+    expect(await planned()).toEqual([]);
+    expect(await next()).toBeNull();
+  });
+
+  it("come for a suggested one that was never done", async () => {
+    await owner.user.update({ where: { id: a.userId }, data: { country: "US" } });
+    const { body } = await send(a, "get", "/checkups").expect(200);
+    const never = (body as Checkups).checkups.filter(
+      ({ rule, status, done }) => rule && status === "due" && done.length === 0,
+    );
+    expect(never).not.toEqual([]);
+    await automatic("checkup").expect(200);
+    expect(await planned()).toContain(nextMorning());
+  });
+
+  it("come again with a new date, and when the reminder is turned on again", async () => {
+    await withoutSuggestions();
+    await checkup({ nextOn: addDays(today(), 20) });
+    await automatic("checkup").expect(200);
+    expect(await planned()).toHaveLength(1);
+    await wasYesterday();
+    expect(await planned()).toEqual([]);
+    const { body } = await send(a, "get", "/checkups").expect(200);
+    const change = { checkup: (body as Checkups).checkups[0]!.id, nextOn: addDays(today(), 30) };
+    await send(a, "patch", "/checkups", change).expect(200);
+    expect(await planned()).toEqual([nextMorning()]);
+    await wasYesterday();
+    await automatic("checkup", { isOn: false }).expect(200);
+    expect((await settings()).checkupDays).toEqual({});
+    await automatic("checkup").expect(200);
+    expect(await planned()).toEqual([nextMorning()]);
+    await send(a, "delete", `/reminders/${await idOf("checkup")}`).expect(200);
+    expect((await settings()).checkupDays).toEqual({});
+  });
+
+  it("aren't used up by looking at the page, or by a plan that ends before", async () => {
+    await withoutSuggestions();
+    const day = addDays(today(), 4);
+    await checkup({ nextOn: addDays(day, DUE_DAYS) });
+    await automatic("checkup").expect(200);
+    expect(await next()).toBe(`${day}T09:00`);
+    expect((await plan("timeZone=UTC&days=1")).planned).toEqual([]);
+    expect((await settings()).checkupDays).toEqual({});
+  });
+
+  it("are emailed once, without which one it is", async () => {
+    await withoutSuggestions();
+    await checkup({ nextOn: addDays(today(), 20) });
+    await automatic("checkup", { byEmail: true }).expect(200);
+    expect(await mail.look(a.userId)).toBe("nothing");
+    const { checkupDays } = await settings();
+    expect(Object.values(checkupDays as object)).toEqual([nextMorning().slice(0, 10)]);
+    // In a place where it became 9:00 less than an hour ago.
+    const zone = Array.from(
+      { length: 24 },
+      (_, i) => `Etc/GMT${i < 12 ? `+${i}` : `-${i - 11}`}`,
+    ).find((name) => doseTimeAt(new Date(), name).slice(11, 13) === "09")!;
+    const there = doseTimeAt(new Date(), zone).slice(0, 10);
+    const days = Object.fromEntries(Object.keys(checkupDays as object).map((key) => [key, there]));
+    const data = { timeZone: zone, checkupDays: days };
+    await owner.reminderSettings.update({ where: { userId: a.userId }, data });
+    await letTimePass();
+    expect(await mail.look(a.userId)).toBe("sent");
+    expect(ses.requests[0]!.text).toMatch(/^You have a checkup to review\.\n\n/);
+    expect(JSON.stringify(ses.requests)).not.toMatch(/zebra/i);
+    await owner.reminderSettings.updateMany({ data: { lookAt: new Date() } });
+    expect(await mail.look(a.userId)).toBe("nothing");
+    expect(ses.requests).toHaveLength(1);
+  });
+
+  it("are what the page says", () => {
+    const said = en["reminders.automatic.checkup.about"];
+    expect(said).toContain(`${DUE_DAYS} days before its date`);
+    expect(said).toMatch(/due already.*next morning after you turn this on/);
   });
 });
 

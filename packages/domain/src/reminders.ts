@@ -229,6 +229,40 @@ export function momentsBetween(
 }
 
 /**
+ * On which day each thing that is due is reminded of, by its key. Each comes once. The key says
+ * what it is and its date, so with a new date it comes again.
+ */
+export const DueReminders = z.record(z.string(), z.string());
+export type DueReminders = z.infer<typeof DueReminders>;
+
+/**
+ * Goes on from what was planned so far. What is due already comes on the next morning, and what
+ * becomes due later on that morning. What isn't due any more is left out, so it comes again if
+ * it is due again. `dueOn` gives the keys of all that is due on a day.
+ */
+export function planDueReminders(
+  dueOn: (day: string) => readonly string[],
+  planned: DueReminders,
+  { timeZone, now, upTo }: { timeZone: string; now: Date; upTo: Date },
+): DueReminders {
+  const today = dayOfDose(doseTimeAt(now, timeZone));
+  const morningOf = (day: string) => momentOf(`${day}T${REMINDER_DAY_CLOCK}`, timeZone).at;
+  const next = morningOf(today) > now.toISOString() ? today : addDays(today, 1);
+  const before = new Map(Object.entries(planned));
+  const days = new Map<string, string>();
+  for (const key of dueOn(today)) {
+    const day = before.get(key);
+    // It has come already.
+    if (day !== undefined && day < next) days.set(key, day);
+  }
+  const last = upTo.toISOString();
+  for (let day = next; morningOf(day) <= last; day = addDays(day, 1)) {
+    for (const key of dueOn(day)) if (!days.has(key)) days.set(key, day);
+  }
+  return Object.fromEntries(days);
+}
+
+/**
  * For how many minutes after its time each can still be emailed. After that, it isn't sent any
  * more. One for a day, such as a visit tomorrow, is still of use in the evening.
  */

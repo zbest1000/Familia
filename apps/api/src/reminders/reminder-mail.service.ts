@@ -116,7 +116,10 @@ export class ReminderMailService implements OnApplicationBootstrap, OnModuleDest
     let lookAt = now.getTime() + LONGEST_MS;
     for (const row of rows) {
       const kind = row.kind as ReminderKind;
-      const times = await this.times.timesOf(tx, row, settings.timeZone);
+      const times = await this.times.timesOf(tx, row, {
+        ...{ timeZone: settings.timeZone, now, upTo: new Date(now.getTime() + LONGEST_MS) },
+        saveIn: tx,
+      });
       // eslint-disable-next-line security/detect-object-injection -- one of our own names
       const earliest = now.getTime() - LATEST_MINUTES[kind] * MINUTE;
       const after = new Date(

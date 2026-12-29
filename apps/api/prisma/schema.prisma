@@ -1434,6 +1434,9 @@ model ReminderSettings {
   lookedUntil DateTime
   /// When to look again. Null if nothing is to be emailed.
   lookAt      DateTime?
+  /// DueReminders in @familia/domain: which checkups are due, and the day each is reminded of.
+  /// It says which checkups they are. Never email or log it.
+  checkupDays Json      @default("{}")
 
   @@index([lookAt])
 }

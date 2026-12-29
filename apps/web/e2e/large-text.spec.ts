@@ -405,7 +405,7 @@ for (const width of [375, 320]) {
     await button("Save").click();
     await expect(alert).toBeVisible();
     await check("a relative, with a mistake");
-    // Checkups: a date, what the doctor said, and one of their own.
+    // Reminders: one of their own, and before it is deleted.
     await page.goto("/me/reminders");
     await button("Add a reminder").click();
     await page.getByLabel("Something else").check();
@@ -421,6 +421,7 @@ for (const width of [375, 320]) {
     await check("the reminders");
     await button(/^Delete: Wolfe/).click();
     await check("before a reminder is deleted");
+    // Checkups: a date, what the doctor said, and one of their own.
     await page.goto("/me/checkups");
     await button("I had this done: Eye exam").click();
     await button("Save").click();

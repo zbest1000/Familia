@@ -6,6 +6,7 @@ import {
   EVERY_WEEKDAY,
   momentOf,
   momentsBetween,
+  planDueReminders,
   ReminderInput,
   ReminderSchedule,
   remindersOnDay,
@@ -170,5 +171,58 @@ describe("the ends of months", () => {
     expect(days("2026-12-31T00:00:00Z", "2027-01-02T00:00:00Z")).toEqual([
       ...["2026-12-31", "2027-01-01"],
     ]);
+  });
+});
+
+describe("what is due from a day on", () => {
+  const at = (now: string, timeZone = "UTC", days = 8) => ({
+    ...{ timeZone, now: new Date(now), upTo: new Date(Date.parse(now) + days * 86_400_000) },
+  });
+  /** Due from the day that is given on. */
+  const from = (all: Record<string, string>) => (day: string) =>
+    Object.keys(all).filter((key) => all[key]! <= day);
+
+  it("comes on the next morning if it is due already", () => {
+    const dueOn = from({ old: "2020-01-01" });
+    const early = planDueReminders(dueOn, {}, at("2026-01-15T08:59:59Z"));
+    expect(early).toEqual({ old: "2026-01-15" });
+    expect(planDueReminders(dueOn, {}, at("2026-01-15T09:00:00Z"))).toEqual({ old: "2026-01-16" });
+    // It is still the 14th in New York, and the 15th in Tokyo.
+    const night = "2026-01-15T03:00:00Z";
+    expect(planDueReminders(dueOn, {}, at(night, NEW_YORK))).toEqual({ old: "2026-01-15" });
+    expect(planDueReminders(dueOn, {}, at(night, "Asia/Tokyo"))).toEqual({ old: "2026-01-16" });
+  });
+
+  it("comes once, however often it is planned", () => {
+    const dueOn = from({ old: "2020-01-01", soon: "2026-01-18" });
+    const first = planDueReminders(dueOn, {}, at("2026-01-15T12:00:00Z"));
+    expect(first).toEqual({ old: "2026-01-16", soon: "2026-01-18" });
+    let planned = first;
+    for (const day of ["16", "17", "18", "19", "30"]) {
+      for (const hour of ["00", "09", "10", "23"]) {
+        planned = planDueReminders(dueOn, planned, at(`2026-01-${day}T${hour}:30:00Z`));
+        expect(planned, `${day} ${hour}`).toEqual(first);
+      }
+    }
+  });
+
+  it("comes sooner if it is due now and was to be due later", () => {
+    const planned = { one: "2026-01-20" };
+    const now = at("2026-01-15T12:00:00Z");
+    expect(planDueReminders(from({ one: "2026-01-02" }), planned, now)).toEqual({
+      one: "2026-01-16",
+    });
+  });
+
+  it("is forgotten when it isn't due any more, and comes again if it is again", () => {
+    const planned = { one: "2026-01-10" };
+    const now = at("2026-01-15T12:00:00Z");
+    expect(planDueReminders(from({}), planned, now)).toEqual({});
+    expect(planDueReminders(from({ one: "2026-01-01" }), {}, now)).toEqual({ one: "2026-01-16" });
+  });
+
+  it("isn't planned for after the stretch that was asked for", () => {
+    const dueOn = from({ soon: "2026-01-18" });
+    expect(planDueReminders(dueOn, {}, at("2026-01-15T12:00:00Z", "UTC", 2))).toEqual({});
   });
 });
