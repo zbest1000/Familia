@@ -2,6 +2,7 @@
 
 import { APP_NAME } from "@familia/copy";
 import { FamiliaClient } from "@familia/sdk";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forgetAll } from "../src/lib/at-sign-out";
@@ -18,6 +19,7 @@ import {
   comeBack,
   press,
   pressablesWithoutNameOrRoom,
+  setPhone,
   show,
   words,
 } from "./helpers";
@@ -80,18 +82,24 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+/** The name of each switch is only what it brings in. A screen reader says if it is on. */
+const KINDS = ["Steps", "Sleep", "Heart rate", "Blood oxygen", "Weight", "Blood pressure"];
+const isOn = (kind: string) => button(kind).props.accessibilityState.checked as boolean;
 const showScreen = () => show(<HealthAppsScreen />, me);
 
 describe("the screen", () => {
   it("explains first, and asks the phone only after a press", async () => {
     await showScreen();
     expect(words()).toContain("It never adds, changes or deletes anything in Health Connect.");
+    expect(words()).toContain("Nobody else can see them unless you share them yourself.");
+    await press("How it works");
     expect(words()).toContain("Nothing is read while it's closed.");
     expect(nativeHealth.ask).not.toHaveBeenCalled();
     expect(nativeHealth.read).not.toHaveBeenCalled();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    for (const kind of KINDS) expect(isOn(kind)).toBe(false);
 
-    await press("Turn on Steps");
+    await press("Steps");
     expect(nativeHealth.ask.mock.calls).toEqual([["steps"]]);
     expect(nativeHealth.read.mock.calls.map(([type]) => type)).toEqual(["steps"]);
     expect(api.ingestWearableSamples.mock.calls).toEqual([
@@ -106,7 +114,7 @@ describe("the screen", () => {
       ],
     ]);
     expect(words()).toMatch(/Brought in last: \d+ \w+ \d{4}/);
-    button("Turn off Steps");
+    expect(KINDS.filter(isOn)).toEqual(["Steps"]);
     // How far it was read is kept, and no number.
     expect(keptOfMe()).toEqual({ steps: { last: { at: expect.any(String) } } });
     expect(JSON.stringify([...kept])).not.toContain("5120");
@@ -114,28 +122,61 @@ describe("the screen", () => {
 
   it("says that each kind has to be turned on again after signing in again", async () => {
     await showScreen();
+    await press("How it works");
     expect(words()).toContain("After you sign in again, turn on each kind that you want.");
   });
 
   it("says so if the phone doesn't allow it", async () => {
     phone.saysYes = false;
     await showScreen();
-    await press("Turn on Weight");
+    await press("Weight");
     expect(words()).toContain(NOT_ALLOWED);
-    button("Turn on Weight");
+    expect(isOn("Weight")).toBe(false);
     expect(nativeHealth.read).not.toHaveBeenCalled();
     nativeHealth.ask.mockRejectedValueOnce(new Error("no"));
-    await press("Turn on Weight");
+    await press("Weight");
     expect(words()).toContain("That didn't work. Try again.");
+    expect(isOn("Weight")).toBe(false);
+  });
+
+  it("is on only after the phone has said yes, and shows that it waits until then", async () => {
+    let answer = (_: boolean) => {};
+    nativeHealth.ask.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await showScreen();
+    await press("Steps");
+    expect(button("Steps").props.accessibilityState).toEqual({
+      ...{ checked: false, disabled: true, busy: true },
+    });
+    phone.allowed = ["steps"];
+    await act(async () => answer(true));
+    await vi.waitFor(() => expect(button("Steps").props.accessibilityState.busy).toBe(false));
+    expect(isOn("Steps")).toBe(true);
+  });
+
+  it("has room for the largest text", async () => {
+    await setPhone({ width: 360, fontScale: 2 });
+    await showScreen();
+    await press("Steps");
+    phone.allowed = [];
+    await comeBack();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("says so if the health app can't be opened", async () => {
+    nativeHealth.open.mockRejectedValueOnce(new Error("no"));
+    await showScreen();
+    await press("Open Health Connect");
+    expect(words()).toContain("We couldn't open Health Connect.");
   });
 
   it("goes on from the last time, and stops when a kind is turned off", async () => {
     await showScreen();
-    await press("Turn on Steps");
-    await press("Turn on Weight");
+    await press("Steps");
+    await press("Weight");
     expect(api.importMeasurements).toHaveBeenCalledTimes(1);
     nativeHealth.read.mockClear();
-    await press("Turn off Steps");
+    await press("Steps");
+    expect(isOn("Steps")).toBe(false);
     const { weight } = keptOfMe();
     await press("Bring in new numbers now");
     expect(nativeHealth.read.mock.calls).toEqual([
@@ -149,7 +190,7 @@ describe("the screen", () => {
     ["GB", "imperial", "lb"],
   ] as const)("asks for weights in the unit they chose: %s, %s", async (country, units, unit) => {
     await show(<HealthAppsScreen />, { ...me, country, preferredUnits: units });
-    await press("Turn on Weight");
+    await press("Weight");
     expect(nativeHealth.read.mock.calls[0]?.[1].weightUnit).toBe(unit);
   });
 
@@ -163,28 +204,44 @@ describe("the screen", () => {
 
   it("says that deleting a number in the health app may not remove it here", async () => {
     await showScreen();
+    await press("How it works");
     expect(words()).toContain("If you delete something in Health Connect, what came in before can");
   });
 
   it("shows what the phone no longer allows, and doesn't read it", async () => {
     await showScreen();
-    await press("Turn on Steps");
+    await press("Steps");
     phone.allowed = [];
     nativeHealth.read.mockClear();
     await comeBack();
     expect(words()).toContain(NOT_ALLOWED);
+    // It doesn't come in, so the switch doesn't say that it does.
+    expect(isOn("Steps")).toBe(false);
     await press("Bring in new numbers now");
     expect(nativeHealth.read).not.toHaveBeenCalled();
-    await press("Ask again for Steps");
+    await press("Allow again: Steps");
     expect(words()).not.toContain(NOT_ALLOWED);
+    expect(isOn("Steps")).toBe(true);
     expect(nativeHealth.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("can turn off one that the phone no longer allows, without asking it", async () => {
+    await showScreen();
+    await press("Steps");
+    phone.allowed = [];
+    await comeBack();
+    nativeHealth.ask.mockClear();
+    await press("Turn off Steps");
+    expect(nativeHealth.ask).not.toHaveBeenCalled();
+    expect(keptOfMe()).toEqual({});
+    expect(words()).not.toContain(NOT_ALLOWED);
   });
 
   it("says that Apple doesn't tell if they said no", async () => {
     Object.assign(nativeHealth, { app: "apple_health", tellsRefusal: false });
     await showScreen();
     expect(words()).not.toContain("Apple doesn't tell us");
-    await press("Turn on Steps");
+    await press("Steps");
     expect(words()).toContain("Apple doesn't tell us if you said no.");
     await press("Open Apple Health");
     expect(nativeHealth.open).toHaveBeenCalledTimes(1);
@@ -194,7 +251,7 @@ describe("the screen", () => {
     phone.state = "missing";
     await showScreen();
     expect(words()).toContain("This phone has no Health Connect");
-    expect(() => button("Turn on Steps")).toThrow();
+    expect(() => button("Steps")).toThrow();
     phone.state = "needs_update";
     await comeBack();
     await press("Get Health Connect");
@@ -206,7 +263,7 @@ describe("the screen", () => {
     await showScreen();
     expect(words()).toContain("We couldn't read on this phone what is turned on.");
     await press("Try again");
-    button("Turn on Steps");
+    expect(isOn("Steps")).toBe(false);
   });
 });
 
@@ -214,7 +271,7 @@ describe("if it can't be saved", () => {
   it("says so, and sends the same again the next time", async () => {
     api.ingestWearableSamples.mockRejectedValueOnce(new Error("no connection"));
     await showScreen();
-    await press("Turn on Steps");
+    await press("Steps");
     expect(words()).toMatch(/couldn't|connection/);
     expect(keptOfMe()).toEqual({ steps: { last: null } });
     await press("Bring in new numbers now");
@@ -224,8 +281,8 @@ describe("if it can't be saved", () => {
 
   it("still brings in the others if one can't be read", async () => {
     await showScreen();
-    await press("Turn on Steps");
-    await press("Turn on Weight");
+    await press("Steps");
+    await press("Weight");
     api.importMeasurements.mockClear();
     nativeHealth.read.mockRejectedValueOnce(new Error("broken"));
     await press("Bring in new numbers now");
@@ -238,7 +295,7 @@ describe("if it can't be saved", () => {
     const bad = { ...good, reading: { kind: "weight", typed: { value: 0, unit: "kg" } } } as const;
     phone.has.weight = { days: [], measurements: [bad, good] };
     await showScreen();
-    await press("Turn on Weight");
+    await press("Weight");
     expect(api.importMeasurements.mock.calls).toEqual([[[good]]]);
     expect(words()).toContain("Some weights or blood pressures were left out");
   });
@@ -247,7 +304,7 @@ describe("if it can't be saved", () => {
 describe("deleting", () => {
   it("asks first, turns everything off and deletes", async () => {
     await showScreen();
-    await press("Turn on Steps");
+    await press("Steps");
     await press("Delete what was brought in");
     expect(api.deleteBroughtIn).not.toHaveBeenCalled();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -257,25 +314,26 @@ describe("deleting", () => {
     expect(api.deleteBroughtIn).toHaveBeenCalledTimes(1);
     expect(keptOfMe()).toEqual({});
     expect(words()).toContain("Everything that was brought in is deleted");
-    button("Turn on Steps");
+    expect(isOn("Steps")).toBe(false);
   });
 
   it("says if it failed, and stays off", async () => {
     api.deleteBroughtIn.mockRejectedValue(new Error("no connection"));
     await showScreen();
-    await press("Turn on Steps");
+    await press("Steps");
     await press("Delete what was brought in");
     await press("Delete them for good");
     expect(words()).toContain("Everything is off, but we couldn't delete");
-    button("Turn on Steps");
     button("Delete them for good");
+    await press("Keep them");
+    expect(isOn("Steps")).toBe(false);
   });
 });
 
 describe("deleting on a phone that can't keep that everything is off", () => {
   const deleteThem = async () => {
     await showScreen();
-    await press("Turn on Steps");
+    await press("Steps");
     setItemAsync.mockRejectedValueOnce(new Error("no room"));
     await press("Delete what was brought in");
     await press("Delete them for good");
@@ -286,7 +344,7 @@ describe("deleting on a phone that can't keep that everything is off", () => {
     await deleteThem();
     expect(words()).toContain("Everything that was brought in is deleted");
     expect(words()).toContain("It's off now, but your phone couldn't keep that.");
-    button("Turn on Steps");
+    expect(isOn("Steps")).toBe(false);
   });
 
   it("says so if that failed too, and can try both again", async () => {
@@ -444,12 +502,12 @@ describe("what was brought in", () => {
     });
     await show(<BroughtInScreen />, me);
     for (const line of [
-      "14 May 2026: 70.25 kg",
-      "13 May 2026: 121 over 79",
-      "5,120 steps",
-      "Asleep: 7 h 11 min",
-      "Heart rate: 52 to 133 beats a minute",
-      "Blood oxygen: 97 %",
+      "14 May 2026\n70.25 kg",
+      "13 May 2026\n121 over 79",
+      "Steps\n5,120",
+      "Asleep\n7 h 11 min",
+      "Heart rate\n52 to 133 a minute",
+      "Blood oxygen\n97 %",
       "Health Connect",
     ]) {
       expect(words()).toContain(line);

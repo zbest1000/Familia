@@ -15,6 +15,9 @@ export const phoneCare = {
   "phone.care.everyDay.alone": "Every day",
   "phone.care.next": "Next: {day} at {time}",
 
+  // Health apps: the phone said no before
+  "phone.care.allowAgain": "Allow again",
+
   // What was brought in. The name stands at the left, and this at the right.
   "phone.care.asleep": "Asleep",
   "phone.care.asleep.value": "{hours} h {minutes} min",
