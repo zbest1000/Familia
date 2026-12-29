@@ -168,8 +168,10 @@ computer. The build itself takes its values from the profile in `eas.json`.
 
 ### An app made on your own computer
 
-Needs Java 17 or 21 and the Android SDK, both of which come with Android Studio.
-`ANDROID_HOME` must say where the SDK is. Then, from the top folder:
+Needs Java 17 and the Android SDK, which comes with Android Studio. `ANDROID_HOME`
+must say where the SDK is. If only a newer Java is there, Gradle downloads version
+17 for itself. The first build also downloads the Android NDK, and all of it takes
+about 6 GB. Then, from the top folder:
 
 ```bash
 pnpm install

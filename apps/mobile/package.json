@@ -43,6 +43,7 @@
     "@familia/tsconfig": "workspace:*",
     "@types/react": "~19.2.10",
     "@types/react-test-renderer": "^19.1.0",
+    "babel-preset-expo": "~57.0.17",
     "eslint": "^8.57.0",
     "eslint-plugin-react-native": "^4.1.0",
     "react-test-renderer": "19.2.3",

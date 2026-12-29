@@ -265,6 +265,9 @@ importers:
       '@types/react-test-renderer':
         specifier: ^19.1.0
         version: 19.3.1
+      babel-preset-expo:
+        specifier: ~57.0.17
+        version: 57.0.17(@babel/core@7.29.21)(@babel/runtime@7.29.20)(expo@57.0.34)(react-refresh@0.14.2)
       eslint:
         specifier: ^8.57.0
         version: 8.57.1
