@@ -17,6 +17,7 @@ import { labResults } from "./features/lab-results.js";
 import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
 import { mobileRecords } from "./features/mobile-records.js";
+import { mobileDaily } from "./features/mobile-daily.js";
 import { mobileShell } from "./features/mobile-shell.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
@@ -2059,4 +2060,5 @@ export const en = {
   ...doctorAccess,
   ...walletCards,
   ...mobileRecords,
+  ...mobileDaily,
 } as const;

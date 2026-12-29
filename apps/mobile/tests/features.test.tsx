@@ -13,7 +13,12 @@ vi.mock("../src/lib/api", () => ({
   // Nothing yet in any list. Home asks for the answers besides.
   api: new Proxy(
     {},
-    { get: (_, call) => async () => (call === "getHealthProfile" ? { answers: {} } : []) },
+    {
+      get: (_, call) => async () => {
+        if (call === "getHealthProfile") return { answers: {} };
+        return call === "getMedicationDay" ? { doses: [], medications: [] } : [];
+      },
+    },
   ),
   signOut: vi.fn(),
 }));

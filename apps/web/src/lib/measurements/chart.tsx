@@ -13,14 +13,12 @@ import { useState } from "react";
 
 import { SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
-import { heightIn, placesOf, ticksFor } from "@/lib/measurements/scale";
+import { heightIn, leastSpan, placesOf, ticksFor } from "@/lib/measurements/scale";
 import { dayInWords, plain, valueInWords } from "@/lib/measurements/words";
 
 type Unit = "kg" | "lb";
 type Point = { id: string; x: number; y: number; title: string };
 
-/** The least that the chart spans from the bottom to the top. */
-const LEAST = { weight: { kg: 10, lb: 20 }, blood_pressure: 40, heart_rate: 20 } as const;
 /** With more, the dots would hide the line. */
 const MOST_DOTS = 60;
 
@@ -91,9 +89,7 @@ function Drawing({
   const { locale } = useDates();
   const inOrder = [...entries].reverse();
   const numbers = inOrder.map(({ reading }) => numbersOf(reading, unit));
-  // eslint-disable-next-line security/detect-object-injection -- one of our own names
-  const least = kind === "weight" ? LEAST.weight[unit] : LEAST[kind];
-  const ticks = ticksFor(numbers.flat(), least);
+  const ticks = ticksFor(numbers.flat(), leastSpan(kind, unit));
   const places = placesOf(inOrder.map(({ measuredOn }) => measuredOn));
   const lines = LINES.slice(0, numbers[0]?.length ?? 1).map((look, line) => ({
     ...look,

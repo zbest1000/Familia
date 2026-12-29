@@ -17,7 +17,12 @@ vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", () => ({
   api: new Proxy(
     {},
-    { get: (_, call) => async () => (call === "getHealthProfile" ? { answers: {} } : []) },
+    {
+      get: (_, call) => async () => {
+        if (call === "getHealthProfile") return { answers: {} };
+        return call === "getMedicationDay" ? { doses: [], medications: [] } : [];
+      },
+    },
   ),
   signOut: vi.fn(),
 }));

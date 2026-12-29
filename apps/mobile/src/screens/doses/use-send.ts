@@ -1,0 +1,75 @@
+import { t } from "@familia/copy";
+import { isUnauthorized } from "@familia/sdk";
+import { randomUUID } from "expo-crypto";
+import { useRef, useState } from "react";
+import { AccessibilityInfo, Alert } from "react-native";
+
+import { useDrafts } from "../../lib/drafts";
+import { whyNotSurelySaved } from "../../lib/why-failed";
+import { useHere } from "../daily/use-here";
+
+/** The second tap of a double tap would undo what the first one did. */
+const DOUBLE_TAP_MS = 700;
+/** Not either if the clock was set back in between: then they could not tap for long. */
+const isDoubleTap = (endedAt: number) => Math.abs(Date.now() - endedAt) < DOUBLE_TAP_MS;
+/** Whoever says after this time that they took one as needed means another one. */
+const SAME_FOR_MS = 5 * 60 * 1000;
+
+/**
+ * Sends one tap, such as "Taken", and says what became of it. `reload` runs after every try, so
+ * that the screen shows what is saved also if the answer was lost. The same tap can't be sent
+ * twice at once, also if they leave the screen and come back meanwhile.
+ */
+export function useSend(name: string, reload: () => Promise<void>) {
+  const { all, latest, change, forget } = useDrafts();
+  const { busy = false } = all.get(name) ?? {};
+  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
+  const isHere = useHere();
+  const endedAt = useRef(0);
+
+  function say(text: string, failed: boolean) {
+    setSaid({ text, failed });
+    AccessibilityInfo.announceForAccessibility(text);
+  }
+
+  function tellWhy(err: unknown) {
+    const why = (failed: string, unsure: string) => whyNotSurelySaved(err, { failed, unsure });
+    if (isHere()) return say(why(t("en", "doses.failed"), t("en", "doses.unsure")), true);
+    // Someone else may look at the phone by now, so it says nothing about health.
+    if (isUnauthorized(err)) return;
+    Alert.alert(why(t("en", "doses.left.failed"), t("en", "doses.left.unsure")));
+  }
+
+  /**
+   * `done` is what a screen reader says once it is saved, and the screen too if `show`. `draftId`
+   * is the same for a try that follows soon on one that was not answered.
+   */
+  async function send(
+    request: (draftId: string) => Promise<unknown>,
+    { done, show = false }: { done: string; show?: boolean },
+  ): Promise<void> {
+    if (latest(name).busy || isDoubleTap(endedAt.current)) return;
+    const { tried: before } = latest(name);
+    const age = Date.now() - (before?.since ?? 0);
+    const isSame = before && age >= 0 && age <= SAME_FOR_MS;
+    const tried = isSame ? before : { id: randomUUID(), since: Date.now(), answers: [] };
+    change(name, { busy: true, tried });
+    setSaid(null);
+    try {
+      await request(tried.id);
+      if (isHere()) {
+        if (show) say(done, false);
+        else AccessibilityInfo.announceForAccessibility(done);
+      }
+      change(name, { tried: undefined });
+    } catch (err) {
+      tellWhy(err);
+    }
+    if (isHere()) await reload();
+    if (latest(name).tried) change(name, { busy: false });
+    else forget(name);
+    endedAt.current = Date.now();
+  }
+
+  return { busy, said, send };
+}

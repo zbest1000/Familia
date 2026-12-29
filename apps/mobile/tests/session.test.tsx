@@ -341,6 +341,7 @@ describe("starting", () => {
     const answers: Record<string, object> = {
       "/users/me": { accountState: "ready", firstName: "Ada" },
       "/health-profile": { answers: {} },
+      "/medication-day": { doses: [], medications: [] },
     };
     // eslint-disable-next-line security/detect-object-injection -- a path of our own API
     answer((path) => json(200, answers[path] ?? []));

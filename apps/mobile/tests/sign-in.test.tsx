@@ -8,7 +8,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { SignedInAs } from "../src/lib/signed-in";
-import { CheckInScreen } from "../src/screens/CheckInScreen";
+import { CheckInScreen } from "../src/screens/check-ins/CheckInScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { SignInScreen } from "../src/screens/SignInScreen";
 
@@ -176,7 +176,7 @@ it("opens the website to sign up, without anything that was typed", async () => 
 });
 
 it("a check-in says when its note is too long, or when to try again", async () => {
-  await show(<CheckInScreen />);
+  await show(<CheckInScreen route={{ params: {} }} />);
   const note = "Anything else (optional)";
   await type(note, "x".repeat(TEXT_LIMITS.checkInNote + 1));
   await press("Save check-in");
@@ -200,9 +200,15 @@ it("every field has a name, and nothing is in the lightest grey", async () => {
   checkAll();
   await askForCode();
   checkAll();
-  await show(<CheckInScreen />);
+  await show(<CheckInScreen route={{ params: {} }} />);
   checkAll();
-  reply = (path) => json(200, path === "/health-profile" ? { answers: {} } : []);
+  // These two are no lists.
+  const others: Record<string, object> = {
+    "/health-profile": { answers: {} },
+    "/medication-day": { doses: [], medications: [] },
+  };
+  // eslint-disable-next-line security/detect-object-injection -- a path of our own API
+  reply = (path) => json(200, others[path] ?? []);
   await show(<HomeScreen />);
   expect(button("Sign out")).toBeTruthy();
   checkAll();

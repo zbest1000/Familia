@@ -38,3 +38,4 @@ export * from "./reminders.js";
 export * from "./sharing.js";
 export * from "./teen.js";
 export * from "./doctor-access.js";
+export * from "./chart-scale.js";
