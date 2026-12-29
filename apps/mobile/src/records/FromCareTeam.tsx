@@ -1,0 +1,92 @@
+import { t } from "@familia/copy";
+import { withCareTeamMember, type CareTeamMember } from "@familia/domain";
+import { space } from "@familia/tokens";
+import { useState } from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
+
+import { api } from "../lib/api";
+import { Button, LoadFailed, Text } from "../ui";
+
+import type { FieldSpec } from "@familia/records";
+
+/** Below these fields of a visit and a medication. */
+const FIELDS = ["providerName", "prescriber", "pharmacy"];
+
+type Props = {
+  field: FieldSpec;
+  texts: Record<string, string>;
+  onPick: (texts: Record<string, string>) => void;
+  disabled: boolean;
+};
+
+/**
+ * Fills in a name from the care team, so that they needn't type it, and it is the same in both
+ * places. The team is loaded when they ask for it.
+ */
+export function FromCareTeam(props: Props) {
+  return FIELDS.includes(props.field.name) ? <Pick {...props} /> : null;
+}
+
+function Pick({ field, texts, onPick, disabled }: Props) {
+  const [isOpen, setOpen] = useState(false);
+  const [team, setTeam] = useState<CareTeamMember[] | "loading" | "failed">("loading");
+  const [isFilled, setFilled] = useState(false);
+  /** Whom they picked before, so that nothing of that one is left if they pick another. */
+  const [last, setLast] = useState<CareTeamMember>();
+
+  async function load() {
+    setTeam("loading");
+    try {
+      setTeam(await api.listCareTeam());
+    } catch {
+      setTeam("failed");
+    }
+  }
+
+  function onOpen() {
+    setOpen(!isOpen);
+    setFilled(false);
+    if (!isOpen) void load();
+  }
+
+  function onChoose(member: CareTeamMember) {
+    const known = Array.isArray(team) ? team : [];
+    onPick(withCareTeamMember(texts, field.name, member, { known, last }));
+    setLast(member);
+    setOpen(false);
+    setFilled(true);
+    AccessibilityInfo.announceForAccessibility(t("en", "careTeam.pick.filled"));
+  }
+
+  return (
+    <View style={styles.pick}>
+      <Button
+        look="quiet"
+        label={t("en", "careTeam.pick")}
+        accessibilityLabel={t("en", "careTeam.pick.for", { field: t("en", field.label) })}
+        disabled={disabled}
+        onPress={onOpen}
+      />
+      {isFilled ? <Text variant="bodySmall">{t("en", "careTeam.pick.filled")}</Text> : null}
+      {!isOpen ? null : team === "failed" ? (
+        <LoadFailed message={t("en", "careTeam.loadFailed")} onRetry={() => void load()} />
+      ) : team === "loading" || team.length === 0 ? (
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", team === "loading" ? "state.loading" : "careTeam.none")}
+        </Text>
+      ) : (
+        team.map((member) => (
+          <Button
+            key={member.id}
+            look="second"
+            label={[member.name, member.role].filter(Boolean).join(" · ")}
+            disabled={disabled}
+            onPress={() => onChoose(member)}
+          />
+        ))
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ pick: { gap: space.s2 } });
