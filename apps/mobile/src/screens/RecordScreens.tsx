@@ -267,7 +267,7 @@ export function AddRecordScreen({ route }: OfKind) {
   return (
     <Screen {...(changes && { title: t("en", label(kind, "edit")) })}>
       {changes ? (
-        <EditRecord key={changes} id={changes} {...ways} />
+        <EditRecord key={changes} id={changes} isFromForm {...ways} />
       ) : (
         <RecordForm id={null} loaded={null} {...ways} />
       )}
@@ -311,6 +311,7 @@ export function EditRecordScreen({ route }: OfOne) {
         key={id}
         kind={kind}
         id={id}
+        isFromForm={id !== route.params.id}
         onSaved={onSaved}
         onOpen={setId}
         onDiscarded={go.back}

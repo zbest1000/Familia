@@ -147,6 +147,70 @@ describe("a sensitive record", () => {
     // What they typed is still there.
     expect(field("Name").props.value).toBe("Secretitis B");
   });
+
+  it("covers a new one that they are typing when they leave the app, not before", async () => {
+    await open(CONDITIONS);
+    await press("Add a condition");
+    await type("Name", "HI");
+    // Nothing to hide yet, and it stays open when a word turns the switch on after that.
+    await comeBack();
+    await type("Name", "HIV");
+    expect(button("Sensitive").props.accessibilityState.checked).toBe(true);
+    expect(field("Name").props.value).toBe("HIV");
+    await comeBack();
+    expect(() => field("Name")).toThrow();
+    expect(words()).toContain("Sensitive condition");
+    expect(isThere("Save")).toBe(false);
+    await press("Show");
+    expect(field("Name").props.value).toBe("HIV");
+    // Nor is it there at once when the form is opened again.
+    await goBack();
+    await press("Add a condition");
+    expect(() => field("Name")).toThrow();
+    await press("Show");
+    await press("Throw away what I typed");
+    await press("Add a condition");
+    expect(field("Name").props.value).toBe("");
+  });
+
+  it("covers a change that makes a record sensitive, also when it is opened again", async () => {
+    has("conditions", asthma());
+    await open(CONDITIONS);
+    await press("Asthma, Mild · added by you");
+    await press("Change");
+    await type("Notes", "Hush");
+    await press("Sensitive");
+    expect(field("Name").props.value).toBe("Asthma");
+    await comeBack();
+    expect(() => field("Name")).toThrow();
+    await press("Show");
+    expect(field("Notes").props.value).toBe("Hush");
+    await goBack();
+    await press("Change");
+    expect(words()).not.toContain("Hush");
+    expect(() => field("Name")).toThrow();
+  });
+
+  it("says that it was saved, also if it was covered before the answer came", async () => {
+    let send = () => {};
+    const sent = new Promise<void>((resolve) => (send = resolve));
+    const { api } = await import("./server");
+    const add = vi.spyOn(api, "addCondition").mockImplementation((async () => {
+      await sent;
+      return { id: "9" };
+    }) as never);
+    await open(CONDITIONS);
+    await press("Add a condition");
+    await type("Name", "HIV");
+    await press("Save");
+    await comeBack();
+    expect(() => field("Name")).toThrow();
+    send();
+    await comeBack();
+    expect(add).toHaveBeenCalledOnce();
+    expect(isThere("Look at it")).toBe(true);
+    add.mockRestore();
+  });
 });
 
 describe("adding a record", () => {

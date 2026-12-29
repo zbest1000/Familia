@@ -1,4 +1,5 @@
 import { t } from "@familia/copy";
+import { isSensitive, type RecordKind } from "@familia/domain";
 import {
   catchUp,
   draftKey,
@@ -23,8 +24,6 @@ import { whyFailed } from "../lib/why-failed";
 
 import { callsFor } from "./calls";
 import { useDates } from "./use-dates";
-
-import type { RecordKind } from "@familia/domain";
 
 /** What was saved, and whether it ended an answer, such as "I have no allergies". */
 export type Saved = { id: string; hasEnded: boolean };
@@ -216,6 +215,8 @@ export function useRecordForm({
         clashes.filter((other) => other !== field),
       ),
     switched: switchOf(form, saved),
+    /** Whether the saved record is sensitive, or was when they began if it is gone. */
+    wasSensitive: record ? isSensitive(record) : typing.values.base.sensitive,
     /** What is wrong with one field. Of a date, `problemOf` names the part. */
     problemWith: (field: string): string | null =>
       ["", "-year", "-month", "-day", "-hour", "-minute", "-clock"]

@@ -1,6 +1,7 @@
 import { t } from "@familia/copy";
 import {
   inWords,
+  label as labelOf,
   NEEDED,
   textIn,
   dateIn,
@@ -12,17 +13,23 @@ import { StyleSheet, View } from "react-native";
 
 import { Button, Card, DateField, Heading, OneChoice, SaveButton, Text, TextField } from "../ui";
 
+import { Cover } from "./Cover";
 import { FromCareTeam } from "./FromCareTeam";
 import { SensitiveSwitch } from "./SensitiveSwitch";
 import { TimeField } from "./TimeField";
 import { useDates } from "./use-dates";
 import { useRecordForm, type RecordFormState, type Saved } from "./use-record-form";
+import { useFormShown } from "./use-shown";
 
 import type { RecordKind } from "@familia/domain";
 
-/** One form for a new record and for a saved one. See `useRecordForm` for what it is given. */
+/**
+ * One form for a new record and for a saved one. See `useRecordForm` for what it is given. If it
+ * is sensitive, it is covered after they left the app, and when an old draft is opened again.
+ */
 export function RecordForm({
   onDiscarded,
+  isFromForm = false,
   ...about
 }: {
   kind: RecordKind;
@@ -32,10 +39,29 @@ export function RecordForm({
   onOpen: (id: string) => void;
   /** They threw away what they typed, or let a removed record go. */
   onDiscarded: () => void;
+  /** They come from another form, which put what they typed just now into this one. */
+  isFromForm?: boolean;
 }) {
   const { kind, id } = about;
   const state = useRecordForm(about);
   const { fields, record, form, clashes, isGone, set, switched, busy, message } = state;
+  const { day } = useDates();
+  const { isShown, show } = useFormShown({
+    isSaved: state.wasSensitive,
+    isTyped: switched.on,
+    atFirst: isFromForm || !state.isTyped,
+  });
+  // In place of the fields only, so that the form still hears that it was saved.
+  if (!isShown) {
+    return (
+      <Cover
+        title={labelOf(kind, "sensitive")}
+        about="phone.records.hidden"
+        addedOn={record && day(record.createdAt)}
+        onShow={show}
+      />
+    );
+  }
 
   // The form is long, and what is wrong with a field can be far above the button.
   const wrong = fields
