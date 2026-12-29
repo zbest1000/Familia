@@ -374,7 +374,9 @@ function fill(me: Person, ben: Person, cem: Person) {
       const mine = { userId, readerId: ben.userId, kinds: ["visits"] };
       await owner.sharingChoice.create({ data: mine });
       // And what others chose for her.
-      const familyId = await shareFamily(owner, ben.userId, cem.userId, userId);
+      const { id: familyId } = await owner.family.findFirstOrThrow({
+        where: { creatorUserId: ben.userId },
+      });
       await owner.sharingChoice.create({
         data: {
           ...{ userId: ben.userId, familyId, kinds: ["visits"] },
