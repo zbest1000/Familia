@@ -178,7 +178,8 @@ describe("the checkups", () => {
       ]),
     );
     await show(<CheckupsScreen />, DETAILS);
-    const inOrder = () => words().match(/^(Due now|Later|(Not suggested for|Hidden by) you.*|Test .)$/gm);
+    const inOrder = () =>
+      words().match(/^(Due now|Later|(Not suggested for|Hidden by) you.*|Test .)$/gm);
     expect(inOrder()).toEqual([
       ...["Due now", "Test c", "Test b", "Later", "Test d", "Test h", "Test g", "Test a"],
       ...["Not suggested for you (1)", "Hidden by you (1)"],
