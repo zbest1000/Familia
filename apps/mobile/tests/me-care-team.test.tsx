@@ -13,6 +13,7 @@ import {
   CareTeamScreen,
 } from "../src/screens/me/CareTeamScreens";
 import { colorsOf } from "../src/ui";
+import { Around } from "../src/ui/page";
 
 import {
   button,
@@ -112,6 +113,23 @@ describe("the care team", () => {
       .findAll((node) => String(node.type) === "View")
       .map(({ props }) => StyleSheet.flatten(props.style as ViewStyle));
     expect(grounds).toContainEqual({ backgroundColor: colorsOf("careTeam").soft });
+  });
+
+  it("says in the header whose page it is, once the head has moved away", async () => {
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    const onUnderHeader = vi.fn();
+    await show(
+      <Around value={{ title: "Care team", onUnderHeader }}>
+        <CareTeamMemberScreen {...at("d")} />
+      </Around>,
+      DETAILS,
+    );
+    const page = root().findByType("ScrollView" as never).props;
+    await act(async () => {
+      page.onContentSizeChange?.(300, 2000);
+      page.onScroll({ nativeEvent: { contentOffset: { y: 600 } } });
+    });
+    expect(onUnderHeader).toHaveBeenLastCalledWith("Dr. Made Up");
   });
 
   it("can be changed with the button that a record has, and says when it was added", async () => {

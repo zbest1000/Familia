@@ -115,7 +115,9 @@ export function Button({
         <ActivityIndicator
           size="small"
           color={color}
-          style={isOver ? styles.over : [styles.spinner, look === "quiet" && { width: SPINNER * scale }]}
+          style={
+            isOver ? styles.over : [styles.spinner, look === "quiet" && { width: SPINNER * scale }]
+          }
         />
       ) : lines ? (
         <Icon grows lines={lines} color={color} size={look === "call" ? 28 : 20} />
