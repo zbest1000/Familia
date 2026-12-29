@@ -11,32 +11,54 @@ const configFor = require("../app.config.js");
 const { expo } = require("../app.json");
 const settings = () => configFor({ config: expo }).extra;
 
+/** As the owner would write them. */
+const REAL = {
+  EXPO_PUBLIC_API_BASE_URL: "https://api.our-app.test",
+  EXPO_PUBLIC_WEB_BASE_URL: "https://app.our-app.test",
+  EXPO_PUBLIC_SUPPORT_EMAIL: "help@our-app.org",
+};
+const stubReal = () => Object.entries(REAL).forEach(([name, value]) => vi.stubEnv(name, value));
+
 beforeEach(() => vi.stubEnv("NODE_ENV", "development")); // as with `expo start`
 afterEach(() => vi.unstubAllEnvs());
 
-it("the website and the support address come from the build", () => {
-  expect(settings().webBaseUrl).toBe("http://localhost:3001");
-  vi.stubEnv("EXPO_PUBLIC_WEB_BASE_URL", "https://app.example.com");
-  vi.stubEnv("EXPO_PUBLIC_SUPPORT_EMAIL", "help@example.com");
+it("the addresses of the API, the website and support come from the build", () => {
+  expect(settings()).toMatchObject({
+    apiBaseUrl: "http://localhost:3000",
+    webBaseUrl: "http://localhost:3001",
+  });
+  stubReal();
   vi.stubEnv("EXPO_PUBLIC_ENV", "production");
   expect(settings()).toMatchObject({
-    webBaseUrl: "https://app.example.com",
-    supportEmail: "help@example.com",
+    apiBaseUrl: REAL.EXPO_PUBLIC_API_BASE_URL,
+    webBaseUrl: REAL.EXPO_PUBLIC_WEB_BASE_URL,
+    supportEmail: REAL.EXPO_PUBLIC_SUPPORT_EMAIL,
   });
 });
 
-it.each(["preview", "production"])("a %s build needs a real support address", (profile) => {
+describe.each(["preview", "production"])("a %s build", (profile) => {
   const { env } = require("../eas.json").build[profile];
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
-  expect(settings).toThrow("SUPPORT_EMAIL");
-  vi.stubEnv("EXPO_PUBLIC_SUPPORT_EMAIL", undefined);
-  expect(settings).toThrow("SUPPORT_EMAIL");
-  vi.stubEnv("EXPO_PUBLIC_SUPPORT_EMAIL", "help@example.com");
-  expect(settings().supportEmail).toBe("help@example.com");
-  for (const address of [undefined, "", "http://app.example.com", "app.example.com"]) {
-    vi.stubEnv("EXPO_PUBLIC_WEB_BASE_URL", address);
-    expect(settings, address).toThrow("EXPO_PUBLIC_WEB_BASE_URL");
-  }
+
+  it.each(Object.keys(REAL))("needs a real %s, and not the one in eas.json", (name) => {
+    stubReal();
+    vi.stubEnv("EXPO_PUBLIC_ENV", profile);
+    expect(settings()).toMatchObject({ supportEmail: REAL.EXPO_PUBLIC_SUPPORT_EMAIL });
+    const isEmail = name.endsWith("EMAIL");
+    const wrong = isEmail
+      ? ["help@example.com", "help@mail.example.com", "help"]
+      : ["http://app.our-app.test", "app.our-app.test", "https://example.com", "https://"];
+    for (const value of [env[name], undefined, "", ...wrong]) {
+      vi.stubEnv(name, value);
+      expect(settings, value).toThrow(isEmail ? "SUPPORT_EMAIL" : name);
+    }
+  });
+
+  it("takes an address that only looks a little like an example", () => {
+    stubReal();
+    vi.stubEnv("EXPO_PUBLIC_ENV", profile);
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://api.myexample.com");
+    expect(settings().apiBaseUrl).toBe("https://api.myexample.com");
+  });
 });
 
 it.each(["production", undefined])("NODE_ENV %s needs to know what it is for", (mode) => {
@@ -78,8 +100,7 @@ describe("on Android", () => {
     const plain = () =>
       configFor({ config: expo }).plugins.filter((plugin) => typeof plugin === "function");
     expect(plain()).toHaveLength(1);
-    vi.stubEnv("EXPO_PUBLIC_WEB_BASE_URL", "https://app.example.com");
-    vi.stubEnv("EXPO_PUBLIC_SUPPORT_EMAIL", "help@example.com");
+    stubReal();
     for (const profile of ["preview", "production"]) {
       vi.stubEnv("EXPO_PUBLIC_ENV", profile);
       expect(plain()).toEqual([]);

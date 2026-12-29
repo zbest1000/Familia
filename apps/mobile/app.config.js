@@ -5,31 +5,61 @@ const { APP_NAME, t } = require("@familia/copy");
 const { supportEmail } = require("@familia/domain");
 const { withAndroidManifest } = require("expo/config-plugins");
 
+/** The names in eas.json until someone writes the real ones there. Nothing is behind them. */
+const PLACEHOLDERS = ["example.com", "example.org", "example.net"];
+/** @param {string} host */
+const isPlaceholder = (host) =>
+  PLACEHOLDERS.some((name) => host === name || host.endsWith(`.${name}`));
+
 /**
- * The addresses that people whose account can't be used are sent to. Only development has
+ * An address that a build for other people can use, or it stops here: an app that can't reach the
+ * API looks fine until someone signs in.
+ * @param {"EXPO_PUBLIC_API_BASE_URL" | "EXPO_PUBLIC_WEB_BASE_URL"} name
+ */
+function realAddress(name) {
+  // eslint-disable-next-line security/detect-object-injection -- one of two names
+  const address = process.env[name] ?? "";
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (url?.protocol !== "https:") {
+    throw new Error(`Refusing to build: ${name} must be an https address`);
+  }
+  if (isPlaceholder(url.hostname)) {
+    throw new Error(`Refusing to build: ${name} is still the example. Write the real address`);
+  }
+  return address;
+}
+
+function realSupportEmail() {
+  const email = supportEmail(process.env.EXPO_PUBLIC_SUPPORT_EMAIL);
+  if (isPlaceholder(email.slice(email.lastIndexOf("@") + 1).toLowerCase())) {
+    throw new Error("Refusing to build: EXPO_PUBLIC_SUPPORT_EMAIL is still the example");
+  }
+  return email;
+}
+
+/**
+ * Where the API and the website are, and where people write for help. Only development has
  * defaults for them, from app.json. `expo start` sets NODE_ENV, and says so in that way.
- * @param {{ webBaseUrl: string, supportEmail: string }} defaults
+ * @param {{ apiBaseUrl: string, webBaseUrl: string, supportEmail: string }} defaults
  */
 function addresses(defaults) {
-  const { EXPO_PUBLIC_ENV, EXPO_PUBLIC_WEB_BASE_URL, EXPO_PUBLIC_SUPPORT_EMAIL, NODE_ENV } =
-    process.env;
-  if (!EXPO_PUBLIC_ENV && NODE_ENV !== "development") {
+  const { env } = process;
+  if (!env.EXPO_PUBLIC_ENV && env.NODE_ENV !== "development") {
     throw new Error(
       "Refusing to build: EXPO_PUBLIC_ENV must say what this is for: development, preview or production",
     );
   }
   if (isDevelopment()) {
     return {
-      webBaseUrl: EXPO_PUBLIC_WEB_BASE_URL ?? defaults.webBaseUrl,
-      supportEmail: supportEmail(EXPO_PUBLIC_SUPPORT_EMAIL ?? defaults.supportEmail),
+      apiBaseUrl: env.EXPO_PUBLIC_API_BASE_URL ?? defaults.apiBaseUrl,
+      webBaseUrl: env.EXPO_PUBLIC_WEB_BASE_URL ?? defaults.webBaseUrl,
+      supportEmail: supportEmail(env.EXPO_PUBLIC_SUPPORT_EMAIL ?? defaults.supportEmail),
     };
   }
-  if (!/^https:\/\/[^/]+/.test(EXPO_PUBLIC_WEB_BASE_URL ?? "")) {
-    throw new Error("Refusing to build: EXPO_PUBLIC_WEB_BASE_URL must be an https address");
-  }
   return {
-    webBaseUrl: EXPO_PUBLIC_WEB_BASE_URL,
-    supportEmail: supportEmail(EXPO_PUBLIC_SUPPORT_EMAIL),
+    apiBaseUrl: realAddress("EXPO_PUBLIC_API_BASE_URL"),
+    webBaseUrl: realAddress("EXPO_PUBLIC_WEB_BASE_URL"),
+    supportEmail: realSupportEmail(),
   };
 }
 
@@ -56,7 +86,6 @@ module.exports = ({ config }) => ({
   extra: {
     ...config.extra,
     // Set for each build profile in eas.json.
-    apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? config.extra.apiBaseUrl,
     ...addresses(config.extra),
   },
   ios: {

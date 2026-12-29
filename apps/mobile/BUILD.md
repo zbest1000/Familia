@@ -139,7 +139,8 @@ Play Console says what applies.
 
 1. Do step 3 (EAS / Expo) and step 4 (placeholders) above, once.
 2. In `eas.json`, under `preview`, write the real addresses of the API and the
-   website, and a real support address. The build stops if one is missing.
+   website, and a real support address. The build stops if one is missing or still an
+   example, such as an address that ends in `example.com`.
 3. In `apps/mobile`:
 
    ```bash
@@ -224,9 +225,9 @@ default in `app.json:extra.apiBaseUrl`. So:
 - `production` → `https://api.familia.example.com`
 
 `EXPO_PUBLIC_WEB_BASE_URL` is the address of the website in the same way.
-`app-staging.familia.example.com` is only an example. `EXPO_PUBLIC_SUPPORT_EMAIL` is
-where people write for help. Preview and production builds fail until `eas.json` has
-a real address there, or if the website's address is not https.
+`EXPO_PUBLIC_SUPPORT_EMAIL` is where people write for help. What `eas.json` has for
+preview and production are only examples. Those builds fail until it has a real
+support address and the real addresses of the API and the website, both https.
 
 Every other `expo` or `eas` command also needs `EXPO_PUBLIC_ENV`, such as
 `EXPO_PUBLIC_ENV=development eas init`.
