@@ -388,7 +388,7 @@ describe("the lists that are only read", () => {
     expect(words().match(/This phone/g)).toHaveLength(1);
     expect(words().indexOf("This phone")).toBeLessThan(words().indexOf("Firefox on Windows"));
     // To tell apart two that signed in within a minute.
-    expect(words()).toMatch(/Signed in 2 January 2026 at \d\d:00:00/);
+    expect(words()).toMatch(/Signed in 2 Jan 2026, \d\d:00:00/);
     // That is only on the website.
     expect(() => button(/sign out/i.source)).toThrow();
     expect(words()).not.toContain(t("en", "sessions.intro"));

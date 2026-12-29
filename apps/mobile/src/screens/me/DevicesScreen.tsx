@@ -50,8 +50,10 @@ export function DevicesScreen() {
 }
 
 function Devices({ sessions }: { sessions: SessionSummary[] }) {
-  // Two devices of the same kind can have signed in within a minute.
-  const { second } = useDates();
+  const { locale } = useDates();
+  // With the seconds: two devices of the same kind can have signed in within a minute.
+  const words = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
+  const second = (time: string) => words.format(new Date(time));
   return (
     <Rows>
       {sessions.map((one) => (

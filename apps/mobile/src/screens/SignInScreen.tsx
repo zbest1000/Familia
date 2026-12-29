@@ -4,7 +4,7 @@ import { codeProblem, secondStepProblem, type SessionTokens } from "@familia/sdk
 import { space } from "@familia/tokens";
 import { LETTERS } from "@familia/ui-mobile";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,7 +14,6 @@ import { whyFailed, whyNotSent, whyRefused } from "../lib/why-failed";
 import {
   Button,
   clockOver,
-  Foot,
   Heading,
   Problem,
   Question,
@@ -30,7 +29,7 @@ import {
   type TimeOfDay,
 } from "../ui";
 import { fieldLook, useFocus } from "../ui/field-parts";
-import { corners, cursor, looks, MOST_WIDE } from "../ui/looks";
+import { colors, corners, cursor, looks, MOST_WIDE } from "../ui/looks";
 import { usePage } from "../ui/page";
 import { useKeyboard, useScreenReader } from "../ui/phone";
 
@@ -193,7 +192,7 @@ export function SignInScreen() {
       clockGround={sky.clockGround}
       onScroll={sky.onScroll}
       // While they type, it stands on the keyboard, also on a small phone with large text.
-      foot={isTyping ? <Foot>{button}</Foot> : null}
+      foot={isTyping ? <AboveKeyboard>{button}</AboveKeyboard> : null}
     >
       <StatusBar style={sky.signs} />
       <Title mode={mode} email={email} />
@@ -255,6 +254,15 @@ export function SignInScreen() {
       {mode === "secondStep" ? null : <SignUp />}
       <Follows mode={mode} isTyping={isTyping} wrong={wrong} />
     </Screen>
+  );
+}
+
+/** As a `Foot`, but one that comes when the keyboard is there already. A `Foot` misses that. */
+function AboveKeyboard({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.foot}>
+      <View style={styles.footIn}>{children}</View>
+    </View>
   );
 }
 
@@ -473,6 +481,14 @@ const styles = StyleSheet.create({
   form: { gap: space.s4, paddingTop: space.s1 },
   code: { minHeight: 72 },
   ways: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s6 },
+  foot: {
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    backgroundColor: colors.page,
+    paddingVertical: space.s3,
+    paddingHorizontal: space.s4,
+  },
+  footIn: { width: "100%", maxWidth: MOST_WIDE - 2 * space.s4, alignSelf: "center" },
   signUp: { paddingTop: space.s4 },
   sky: {
     overflow: "hidden",

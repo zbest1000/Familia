@@ -170,7 +170,6 @@ export function ProfileScreen() {
   });
   // What they typed before they looked at another page is there again.
   const isForm = isOpen || form.isChanged;
-  const isSame = Object.keys(changedIn({ ...stored, ...form.values }, stored)).length === 0;
 
   if (!isForm) {
     return (
@@ -195,7 +194,7 @@ export function ProfileScreen() {
     );
   }
   return (
-    <Screen head="compact" resetOn="form" foot={<Save form={form} isSame={isSame} />}>
+    <Screen head="compact" resetOn="form" foot={<Save form={form} />}>
       <Fields form={form} stored={stored} />
       <Button
         look="quiet"
@@ -246,17 +245,16 @@ function Known({ me }: { me: Ready }) {
 
 type ProfileForm = Form<Partial<ProfileValues>>;
 
-function Save({ form, isSame }: { form: ProfileForm; isSame: boolean }) {
+function Save({ form }: { form: ProfileForm }) {
   const label = t("en", "action.save");
-  if (!isSame) return <SaveFoot form={form} label={label} />;
+  if (form.problem !== t("en", "profile.nothingChanged"))
+    return <SaveFoot form={form} label={label} />;
   // Nothing went wrong, so it is not in red.
   return (
     <Foot>
-      {form.problem ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {form.problem}
-        </Text>
-      ) : null}
+      <Text variant="bodySmall" emphasis="secondary">
+        {form.problem}
+      </Text>
       <Button label={label} busy={form.busy} onPress={() => void form.submit()} />
     </Foot>
   );
