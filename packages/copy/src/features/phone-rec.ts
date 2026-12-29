@@ -10,8 +10,9 @@ export const phoneRec = {
   "phone.rec.callAlone": "Call",
   "phone.rec.notCalled": "Your phone couldn't start the call. The number is {phone}.",
 
-  // The title of the question, in place of "Remove this record?", while nobody knows whether it was
-  "phone.rec.wasRemoved": "Was it removed?",
+  // The title of the question, in place of "Remove this record?" or "Delete this check-in?", while
+  // nobody knows whether it was. It fits both words.
+  "phone.rec.isItGone": "Is it gone?",
 
   // Above the conditions that they have now, if one of them is in remission
   "phone.rec.nowOrRemission": "Now or in remission",

@@ -8,6 +8,7 @@ import { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
+import { Removal } from "../src/records/Removal";
 import { AddRecordScreen, EditRecordScreen, RecordScreen } from "../src/screens/RecordScreens";
 import { colors } from "../src/ui/looks";
 
@@ -844,6 +845,21 @@ describe("a visit", () => {
     expect(words()).toContain("1 May 2019 · Canceled\n");
   });
 
+  it("that was canceled says so first if its day and time are long", async () => {
+    const canceled = { type: "other", status: "cancelled", startTimePrecision: "time" };
+    answers("GET health/visits", [
+      200,
+      [
+        visit({ ...canceled, id: "1", reason: "Cleaning", startTime: "2020-09-17T11:15:00.000Z" }),
+        visit({ ...canceled, id: "2", reason: "Cleaning", startTime: "2019-05-01T11:15:00.000Z" }),
+      ],
+    ]);
+    await open(VISITS);
+    // Behind so long a time it would be alone in the next line.
+    expect(words()).toMatch(/\nCanceled · 17 September 2020 at \d\d:\d\d\nCleaning\n/);
+    expect(words()).toMatch(/\n1 May 2019 at \d\d:\d\d · Canceled\nCleaning\n/);
+  });
+
   it("that was entered by mistake says so before all else", async () => {
     const wrong = { status: "entered_in_error", startTime: "2020-05-01T00:00:00.000Z" };
     has("visits", visit({ ...wrong, reason: "Cleaning" }));
@@ -1104,13 +1120,29 @@ describe("the page of a record", () => {
     const { api } = await import("./server");
     const get = vi.spyOn(api, "getCondition").mockRejectedValue(new TypeError("no network"));
     await press("Remove it for good");
-    expect(words()).toContain("Was it removed?\nWe don't know if it was removed.");
+    expect(words()).toContain("Is it gone?\nWe don't know if it was removed.");
     expect(words()).not.toContain("Remove this record?");
     // It is still there, so the question is the first one again.
     get.mockRestore();
     await press("Look again");
     expect(words()).toContain("Remove this record?\nIt's deleted for good.");
-    expect(words()).not.toContain("Was it removed?");
+    expect(words()).not.toContain("Is it gone?");
+  });
+
+  it("has a title that fits, while nobody knows, where a page deletes and doesn't remove", async () => {
+    const lost = () => Promise.reject(new TypeError("no network"));
+    const deletes = {
+      open: "journal.delete",
+      title: "journal.delete.title",
+      yes: "journal.delete.yes",
+      unsure: "journal.delete.unsure",
+    } as const;
+    await show(<Removal words={deletes} remove={lost} look={lost} onGone={vi.fn()} />);
+    await press("Delete");
+    await press("Delete it for good");
+    expect(words()).toContain("Is it gone?\nWe don't know if it was deleted.");
+    expect(words()).not.toContain("Delete this check-in?");
+    expect(words()).not.toMatch(/remove/i);
   });
 
   it("has the number in words if the phone can't call", async () => {

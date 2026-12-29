@@ -106,7 +106,8 @@ export function noteOf(
   // The day of a visit is what they look for, so its reason is not in the same line.
   if (kind === "visits") {
     const [time = "", reason = ""] = visitOf(record, locale);
-    const visit = [...(isLarge ? [time, state ?? ""] : [inOneLine([time, state])]), reason];
+    const when = isLarge ? [time, state ?? ""] : [inOneLine(withState(kind, [time], state))];
+    const visit = [...when, reason];
     const below = isLarge ? marks : [inOneLine(marks)];
     return linesOf(isDenied ? [...below, ...visit] : [...visit, ...below]);
   }
