@@ -263,6 +263,9 @@ importers:
       react-native:
         specifier: 0.86.3
         version: 0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3)
+      react-native-android-widget:
+        specifier: 0.26.1
+        version: 0.26.1(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       react-native-health-connect:
         specifier: ^5.2.0
         version: 5.2.0(@expo/config-plugins@57.0.13(typescript@5.9.3))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
@@ -7159,6 +7162,16 @@ packages:
 
   react-is@19.3.1:
     resolution: {integrity: sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==}
+
+  react-native-android-widget@0.26.1:
+    resolution: {integrity: sha512-4YbqquoYcpnYmO9wEtiY7N/WXdZHhHij/8sx913hbExfDSiunn+DHl03m2RznX6+OgbzdirG3K/ve9pGsn4Mew==}
+    peerDependencies:
+      expo: '>=54.0.0'
+      react: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      expo:
+        optional: true
 
   react-native-health-connect@5.2.0:
     resolution: {integrity: sha512-cBcr1VAKWMtyeOFxwJJGJhrD+3Cu1Q8VL//e6GU4Bl7bbx7j+FnGQaLyTB1gAHhiNMIsO5H4pT4MOc9BbspDfA==}
@@ -15776,6 +15789,13 @@ snapshots:
   react-is@18.3.1: {}
 
   react-is@19.3.1: {}
+
+  react-native-android-widget@0.26.1(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+    dependencies:
+      react: 19.2.3
+      react-native: 0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3)
+    optionalDependencies:
+      expo: 57.0.34(@babel/core@7.29.21)(@expo/dom-webview@57.0.1)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
 
   react-native-health-connect@5.2.0(@expo/config-plugins@57.0.13(typescript@5.9.3))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:

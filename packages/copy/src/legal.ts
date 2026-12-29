@@ -75,6 +75,8 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     // page that says who can then see what. The lawyer should look at both.
     // The numbers from a phone's health app. Each kind comes in only after the person turns
     // it on. Whether that is enough, or everyone has to agree again, is a question for the lawyer.
+    // Widgets, the Apple Watch and Siri: what they show is only on the person's own devices, and off
+    // until they turn it on.
     asksAgain: true,
     title: "Keeping your health data",
     body: [
@@ -95,6 +97,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "We keep what you chose to show, when it was opened and what was written to you, also after it has ended.",
       "You can put the code of your emergency card in Google Wallet or Apple Wallet. Google or Apple then keeps a copy of that card, under its own rules. The card has our app's name, the words “Emergency information”, your code with its link, and your first name if you want that. Nothing about your health is on it.",
       "Anyone who has that code or its link can open your emergency card, which does say something about your health. If you switch the code off, the card in the wallet opens nothing. It stays there until you delete it on your phone.",
+      "The phone app can show a little outside the app: in widgets, on an Apple Watch and through Siri, as far as your phone has them. All of it is off until you turn it on there.",
+      "For doses it shows the times and how many, and never the name of a medication. For check-ins it shows when you saved one that day. For your emergency card it shows the allergies on it, or only how many. If you ask for it, your watch keeps the whole card.",
+      "This is kept on your phone and your watch, not in your account. Anyone who can see them can read it. It goes when you turn it off or sign out. Your watch follows the next time the app opens there.",
+      "If the app hears nothing new, dose times go after a day, and allergies on a widget after 30 days. If you lose a phone or a watch, signing it out from another device doesn't empty it at once.",
       "Some of what we keep, you can't see in the app yet: the text from your documents.",
       "You can delete a condition, medication, allergy, vaccine, visit or check-in in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a document yet.",
       "If you change a record that came from somewhere else, we also keep what it said before, and show it to you.",

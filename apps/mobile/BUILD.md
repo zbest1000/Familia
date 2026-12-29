@@ -219,7 +219,17 @@ Install it with `adb install -r <file>`, or drop it on the emulator.
 - The Back button goes back a screen, then to Home, and then out of the app.
 - It is not part of the person's Google backup, because it is about their health.
 - It needs Android 8 or newer, because Health Connect does.
-- Permissions: only the ones that something uses.
+- Permissions: only the ones that something uses. Libraries bring some of their own, so
+  look at the finished app, with the reason for each:
+
+  ```bash
+  node tools/android-permissions.mjs apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+  ```
+
+- It has three widgets for the home screen: Next dose, Check-in and Emergency card. They
+  come with `plugins/with-glance.js`, and are never on the lock screen. After a change of
+  them, look at a Pixel and a Samsung: at what is in the list of widgets, after a restart,
+  while the phone saves power, with large text, and with TalkBack.
 
 ### Health Connect
 
@@ -329,7 +339,9 @@ air can't bring them, and the app would show the letters of the phone.
 ## CI integration
 
 On every change, CI bundles the app for Android (`expo export --platform android`)
-and makes its Android project (`expo prebuild`). It makes no file to install.
+and makes its Android project (`expo prebuild`). If something in `apps/mobile`, in
+`packages` or in the lock file has changed, it also builds the app for one kind of phone
+(`./gradlew assembleRelease`) and looks at its permissions. It keeps no file to install.
 
 The recommended pattern: trigger preview builds on every PR to main,
 production builds on tagged releases. This sketch has not been run.

@@ -101,6 +101,7 @@ export type Kind =
   | "checkups"
   | "reminders"
   | "healthApps"
+  | "glance"
   | "profile"
   | "security"
   | "devices"
@@ -193,6 +194,11 @@ const LOOKS: Record<Kind, { soft: string; deep: string; icon: string }> = {
     ...PLAIN,
     icon: "M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326",
   },
+  // Three tiles, and a place for one more.
+  glance: {
+    ...PLAIN,
+    icon: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6",
+  },
   healthApps: {
     ...PLAIN,
     icon: "M12 10v2.2l1.6 1M16.13 7.66l-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05M7.88 16.36l.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05M6 12a6 6 0 1 0 12 0 6 6 0 1 0-12 0",
@@ -246,6 +252,10 @@ const LOOKS: Record<Kind, { soft: string; deep: string; icon: string }> = {
 /** The colors of a kind, such as for the head of one record. */
 // eslint-disable-next-line security/detect-object-injection -- one of our own names
 export const colorsOf = (kind: Kind): { soft: string; deep: string } => LOOKS[kind];
+
+/** The lines of its icon alone, for the widgets of Android, which can't draw a `KindIcon`. */
+// eslint-disable-next-line security/detect-object-injection -- one of our own names
+export const iconOf = (kind: Kind): string => LOOKS[kind].icon;
 
 /** The icon of a kind of record, on its color. Never alone: its name is always there too. */
 export function KindIcon({

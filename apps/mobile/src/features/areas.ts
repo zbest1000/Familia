@@ -118,6 +118,8 @@ export const AREAS: Record<Place, Group[]> = {
         { ...area("questions", "health.title", "me.health.about", "/me/health"), key: "health" },
         area("checkups", "checkups.title", "checkups.link", "/me/checkups"),
         area("reminders", "reminders.title", "reminders.about", "/me/reminders"),
+        // Only on a phone that has them: see glance.ts.
+        area("glance", "phone.out.title", "phone.out.about", null),
         area("healthApps", "healthApps.title", "healthApps.about", null),
         // How it differs from the doctor packet, which its name doesn't say.
         { ...area("doctor", "doctor.title", "doctor.about", "/me/doctor"), explains: true },

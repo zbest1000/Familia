@@ -8,11 +8,13 @@ import { Glance, readGlanceFile, type GlanceWhose } from "@familia/domain";
 import { Platform } from "react-native";
 
 import * as phone from "../../../modules/glance";
+import { drawWidgets } from "../../widgets/draw";
 import { api, getUserId } from "../api";
 import { atSignOut, type WhyOver } from "../at-sign-out";
-import { inParts, oneByOne, type InParts } from "../in-parts";
+import { oneByOne, type InParts } from "../in-parts";
 import { zoneHere } from "../reminders/phone";
 
+import { forWidgets } from "./file";
 import { headOf, makeAllergies, makeDoses, makeGlance, type Asked } from "./make";
 import {
   readSwitches,
@@ -35,13 +37,11 @@ const ON_IPHONE: InParts = {
   },
   remove: () => phone.remove("glance"),
 };
-const file = phone.canKeep ? ON_IPHONE : inParts("familia.glance");
+const file = phone.canKeep ? ON_IPHONE : forWidgets;
 const readGlance = async () => readGlanceFile(Glance, await file.read());
 
-/** After each change. On Android the app will draw them here itself. */
-const drawAgain = async (): Promise<void> => {
-  if (phone.canKeep) await phone.reloadWidgets();
-};
+/** After each change. On Android the app draws them itself. */
+const drawAgain = (): Promise<void> => (phone.canKeep ? phone.reloadWidgets() : drawWidgets());
 
 // ---- What the page shows ----
 

@@ -40,6 +40,7 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.FOREGROUND_SERVICE",
         "com.google.android.c2dm.permission.RECEIVE",
         "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
         "com.android.launcher.permission.READ_SETTINGS",
@@ -87,6 +88,7 @@
         }
       ],
       "./plugins/with-health-connect",
+      "./plugins/with-glance",
       ["@kingstinct/react-native-healthkit", { "background": false }],
       [
         "expo-notifications",

@@ -11,6 +11,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { dayOf, wholeDayInWords } from "../../lib/dates";
+import { useOffer } from "../../lib/glance/offer";
 import { clockFor } from "../../lib/home-day";
 import { useLocale } from "../../lib/signed-in";
 import { openWebsite } from "../../lib/website";
@@ -18,6 +19,7 @@ import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
 import {
   Button,
+  Buttons,
   Card,
   Closing,
   Empty,
@@ -76,6 +78,7 @@ export function TodayScreen() {
   return (
     <Touched page={page}>
       <Screen intro={intro} refresh={refresh} parts>
+        <WidgetOffer />
         <WhenLoaded of={loaded}>
           {(shown) => <Day day={shown} clock={clockFor(now, shown.now)} page={page} />}
         </WhenLoaded>
@@ -89,6 +92,30 @@ export function TodayScreen() {
         </View>
       </Screen>
     </Touched>
+  );
+}
+
+/** Once, for someone who comes from a widget that says nothing yet. */
+function WidgetOffer() {
+  const go = useGo();
+  const { isShown, close } = useOffer();
+  if (!isShown) return null;
+  return (
+    <Card style={styles.card}>
+      <Text>{t("en", "phone.out.offer")}</Text>
+      <Buttons>
+        <Button
+          compact
+          look="second"
+          label={t("en", "phone.out.offer.choose")}
+          onPress={() => {
+            close();
+            go.to("Glance");
+          }}
+        />
+        <Button compact look="quiet" label={t("en", "action.notNow")} onPress={close} />
+      </Buttons>
+    </Card>
   );
 }
 
