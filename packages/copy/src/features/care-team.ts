@@ -33,7 +33,7 @@ export const careTeam = {
 
   "careTeam.remove.title": "Remove this person or place?",
   "careTeam.remove.about":
-    "It's deleted from your care team for good. This can't be undone. Visits and medications that say this name keep it.",
+    "It's deleted from your care team for good. You can't undo this. Visits and medications that say this name keep it.",
   "careTeam.remove.unsure":
     "We don't know if it was removed. Remove it again to be sure. That does no harm if it's gone.",
 

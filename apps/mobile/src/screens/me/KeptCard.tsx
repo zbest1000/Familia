@@ -1,12 +1,14 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, BackHandler, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getUserId } from "../../lib/api";
 import { readCardCopy, type CardCopy } from "../../lib/me/card-copy";
 import { datesIn } from "../../lib/me/dates";
-import { Button, ICONS, Loading, Screen, Text } from "../../ui";
+import { Button, colors, ICONS, Loading, RoundButton, Screen, Text } from "../../ui";
+import { Around } from "../../ui/page";
 
 import { CallNumber } from "./CallNumber";
 import { CardView } from "./CardView";
@@ -26,34 +28,87 @@ export function useKeptCard(): CardCopy | null {
   return copy;
 }
 
-/** For where nothing else can be shown: a button that opens the copy, if there is one. */
-export function KeptCard() {
-  const copy = useKeptCard();
-  const [isOpen, setIsOpen] = useState(false);
-  if (!copy) return null;
-  if (!isOpen) {
-    return (
-      <Button
-        icon={ICONS.emergency}
-        label={t("en", "phone.card.openOffline")}
-        onPress={() => setIsOpen(true)}
-      />
-    );
-  }
+/**
+ * The copy, on a page of its own, for where nothing else can be shown: without a connection, or for
+ * an account that can't be used. There is no navigator there, so it brings its own way back, which
+ * looks like the one of every other page and stays in sight. Back on an Android phone does the same.
+ */
+export function KeptCardScreen({ copy, onClose }: { copy: CardCopy; onClose: () => void }) {
+  const { top, left } = useSafeAreaInsets();
+  const title = t("en", "phone.home.emergency");
+  const [inHeader, setInHeader] = useState<string | null>(null);
+  const now = useRef(onClose);
+  now.current = onClose;
+  useEffect(() => {
+    const button = BackHandler.addEventListener("hardwareBackPress", () => {
+      now.current();
+      return true;
+    });
+    return () => button.remove();
+  }, []);
+  // It takes the place of what was there, which a screen reader doesn't notice.
+  useEffect(() => AccessibilityInfo.announceForAccessibility(title), [title]);
+  const around = useMemo(() => ({ title, onUnderHeader: setInHeader }), [title]);
   return (
-    <View style={styles.parts}>
-      <CallNumber country={copy.card.country} />
-      <Copy copy={copy} />
-      <Button look="second" label={t("en", "phone.card.close")} onPress={() => setIsOpen(false)} />
+    <View style={styles.page}>
+      <View style={[styles.header, { paddingTop: top, paddingLeft: left + space.s1 }]}>
+        <RoundButton
+          hasEdge={false}
+          icon={ICONS.back}
+          label={t("en", "phone.card.close")}
+          onPress={onClose}
+        />
+        {inHeader ? (
+          // The page says it as its title. Here it is only for the eyes.
+          <Text
+            strong
+            numberOfLines={1}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={styles.inHeader}
+          >
+            {inHeader}
+          </Text>
+        ) : null}
+      </View>
+      <Around value={around}>
+        <Screen parts>
+          <Copy copy={copy} />
+        </Screen>
+      </Around>
     </View>
   );
 }
 
-/** The card, and above it that this is only the copy of it, and of when. */
-export function Copy({ copy: { card } }: { copy: CardCopy }) {
+/**
+ * All that a page needs to show the copy: the number to call, and then the card. They are one part,
+ * so that no page can have the card without the number. Neither asks a server for anything.
+ */
+export function Copy({ copy }: { copy: CardCopy }) {
+  return (
+    <View style={styles.parts}>
+      <CallNumber country={copy.card.country} />
+      <OnlyCard copy={copy} />
+    </View>
+  );
+}
+
+/**
+ * The card, and above it that this is only the copy of it, and of when. Only for a page that has
+ * `CallNumber` itself already: any other one takes `Copy`.
+ */
+export function OnlyCard({
+  copy: { card },
+  why,
+}: {
+  copy: CardCopy;
+  /** Why it is not the card itself, and what to do about it. */
+  why?: ReactNode;
+}) {
   const { moment } = datesIn(card.country);
   return (
     <View style={styles.copy}>
+      {why}
       <View style={styles.near}>
         <Text strong>{t("en", "phone.card.isCopy")}</Text>
         <Text emphasis="secondary">
@@ -80,16 +135,29 @@ export function useIsLong(): boolean {
 /** While the app asks who is signed in. With a bad connection that can take a minute. */
 export function LoadingOrCard() {
   const isLong = useIsLong();
+  const copy = useKeptCard();
+  const [isOpen, setIsOpen] = useState(false);
+  if (copy && isOpen) return <KeptCardScreen copy={copy} onClose={() => setIsOpen(false)} />;
   if (!isLong) return <Loading />;
   return (
     <Screen is="alone">
       <Loading />
-      <KeptCard />
+      {copy ? (
+        <Button
+          icon={ICONS.emergency}
+          label={t("en", "phone.card.openOffline")}
+          onPress={() => setIsOpen(true)}
+        />
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.page },
+  // As high as the one of the navigator.
+  header: { flexDirection: "row", alignItems: "center", gap: space.s2, minHeight: 56 },
+  inHeader: { flexShrink: 1 },
   parts: { gap: space.s7 },
   copy: { gap: space.s3 },
   near: { gap: space.s1 },

@@ -206,7 +206,7 @@ function On({
         <NewCode url={url} />
       ) : since ? (
         <>
-          <Text strong>{t("en", "emergency.code.on", { time: moment(since) })}</Text>
+          <Text strong>{t("en", "phone.help.code.on", { time: moment(since) })}</Text>
           {isSaid ? null : <Text emphasis="secondary">{t("en", "emergency.code.once")}</Text>}
         </>
       ) : null}
@@ -223,11 +223,11 @@ function On({
         />
         <AskFirst
           still
-          open={t("en", "emergency.code.turnOff")}
-          title={t("en", "emergency.code.turnOff.sure")}
+          open={t("en", "phone.help.code.turnOff")}
+          title={t("en", "phone.help.code.turnOff.sure")}
           text={t("en", "emergency.code.turnOff.means")}
-          yes={t("en", "emergency.code.turnOff")}
-          no={t("en", "emergency.code.keepOn")}
+          yes={t("en", "phone.help.code.turnOff")}
+          no={t("en", "phone.help.code.keepOn")}
           why={why}
           onYes={onTurnOff}
         />
@@ -249,15 +249,17 @@ function NewCode({ url }: { url: string }) {
   }
   return (
     <>
+      {/* Above the code, so that both are seen at once: no button can save the code itself. */}
+      <Text>{t("en", "phone.help.code.screenshot")}</Text>
       <CardFrame>
         <QrCode text={url} label={t("en", "emergency.code.label")} />
       </CardFrame>
+      <Text>{t("en", "phone.help.code.linkMeans")}</Text>
+      <Button label={t("en", "phone.card.share")} onPress={() => void onShare()} />
+      <Problem text={problem} />
       <Facts>
         <Fact copies name={t("en", "emergency.code.link")} value={url} />
       </Facts>
-      <Text>{t("en", "phone.card.shareMeans")}</Text>
-      <Button label={t("en", "phone.card.share")} onPress={() => void onShare()} />
-      <Problem text={problem} />
     </>
   );
 }

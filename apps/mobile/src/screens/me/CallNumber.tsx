@@ -30,10 +30,11 @@ export function CallNumber({ country: home }: { country: string | null }) {
     setChoosing(false);
     // The number is above what they pressed, where a screen reader doesn't notice it.
     const number = numberIn(next)?.number;
+    const country = countryName(next);
     AccessibilityInfo.announceForAccessibility(
       number
-        ? `${t("en", "emergency.call.in", { country: countryName(next) })} ${number}`
-        : t("en", "emergency.call.unknown"),
+        ? `${t("en", "phone.help.numberIn", { country })}, ${number}`
+        : t("en", "phone.help.noNumber", { country }),
     );
   }
   const limits = <Text>{t("en", "emergency.call.limits")}</Text>;
@@ -50,12 +51,11 @@ export function CallNumber({ country: home }: { country: string | null }) {
   if (!found || !country) {
     return (
       <View style={styles.all}>
-        <View style={styles.near}>
-          {country ? <Text emphasis="secondary">{countryName(country)}</Text> : null}
-          <Text variant="h3">
-            {t("en", country ? "emergency.call.unknown" : "emergency.call.noCountry")}
-          </Text>
-        </View>
+        <Text variant="h3">
+          {country
+            ? t("en", "phone.help.noNumber", { country: countryName(country) })
+            : t("en", "emergency.call.noCountry")}
+        </Text>
         {limits}
         {choice}
       </View>
@@ -71,7 +71,7 @@ export function CallNumber({ country: home }: { country: string | null }) {
         onPress={() => void callNumber(found.number)}
       />
       <View style={styles.near}>
-        <Text>{t("en", "emergency.call.in", { country: countryName(country) })}</Text>
+        <Text>{t("en", "phone.help.numberIn", { country: countryName(country) })}</Text>
         {found.isReviewed ? null : <Text strong>{t("en", "emergency.call.notReviewed")}</Text>}
         {limits}
       </View>
@@ -93,10 +93,39 @@ export function CallNumber({ country: home }: { country: string | null }) {
         />
       )}
       {/* Not a link: the app doesn't lead to other sites. */}
-      <Text variant="legal" emphasis="secondary">
-        {t("en", "emergency.call.source", { source: t("en", `emergency.source.${found.source}`) })}{" "}
-        {found.url.replace("https://", "")}
+      <View>
+        <Text variant="legal" emphasis="secondary">
+          {t("en", "emergency.call.source", {
+            source: t("en", `emergency.source.${found.source}`),
+          })}
+        </Text>
+        <Text variant="legal" emphasis="secondary">
+          {found.url.replace("https://", "")}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * What the page behind the code says of the number, in words. For the preview: whoever only checks
+ * a form there must not call by mistake.
+ */
+export function NumberInWords({ country: home }: { country: string | null }) {
+  const country = CountryCode.safeParse(home).data;
+  if (!country) return <Text>{t("en", "phone.help.check.noCountry")}</Text>;
+  const found = numberIn(country);
+  const name = countryName(country);
+  return (
+    <View style={styles.near}>
+      <Text>
+        {found
+          ? t("en", "phone.help.check.number", { country: name, number: found.number })
+          : t("en", "phone.help.check.noNumber", { country: name })}
       </Text>
+      {found && !found.isReviewed ? (
+        <Text strong>{t("en", "emergency.call.notReviewed")}</Text>
+      ) : null}
     </View>
   );
 }

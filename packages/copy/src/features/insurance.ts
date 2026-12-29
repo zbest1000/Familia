@@ -29,9 +29,9 @@ export const insurance = {
   "insurance.main": "Main plan",
   "insurance.main.label": "This is my main plan of this kind",
   "insurance.main.hint":
-    "Tick this if you have several of the same kind and this one is used first. If it's your only one, you don't need to.",
+    "Check this box if you have several of the same kind and this one is used first. If it's your only one, you don't need to.",
   "insurance.main.is":
-    "This is your main plan of this kind. To change that, open another plan and tick the box there.",
+    "This is your main plan of this kind. To change that, open another plan and check the box there.",
 
   // The list.
   "insurance.memberIdEnds": "Member ID ending in {end}",
@@ -132,7 +132,7 @@ export const insurance = {
   "insurance.said": "{label}: {value}",
   "insurance.removeTitle": "Remove this plan?",
   "insurance.removeAbout":
-    "It's deleted for good. This can't be undone. The photos of the card stay in your documents.",
+    "It's deleted for good. You can't undo this. The photos of the card stay in your documents.",
 
   "activity.insuranceViewed": "Your insurance was viewed.",
   "activity.insurancePhotoViewed": "A photo of your insurance card was viewed.",

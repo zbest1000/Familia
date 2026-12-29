@@ -16,13 +16,14 @@ import {
 import { isChangedSince, mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View, type Text as RNText } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
 import { followCard } from "../../lib/me/follow-card";
+import { sayNext } from "../../lib/say-next";
 import { useMe } from "../../lib/signed-in";
 import { useForm } from "../../lib/use-form";
 import { useLoad, type Loaded } from "../../lib/use-load";
@@ -36,6 +37,7 @@ import {
   Fold,
   Foot,
   Heading,
+  IntoView,
   looks,
   ManyChoices,
   Note,
@@ -43,6 +45,7 @@ import {
   Part,
   plainLabel,
   Problem,
+  readFrom,
   Row,
   Rows,
   Said,
@@ -53,9 +56,10 @@ import {
   useBack,
   usePage,
   WhenLoaded,
+  whichField,
 } from "../../ui";
 
-import { CallNumber } from "./CallNumber";
+import { NumberInWords } from "./CallNumber";
 import { CardView, originOf, severityOf } from "./CardView";
 import { ToCheck } from "./EmergencyScreen";
 
@@ -69,7 +73,12 @@ const KINDS = [
 
 const NEW_CONTACT: EmergencyContact = { name: "", relation: "", phone: "" };
 
-export function EmergencyEditScreen() {
+type Kind = EmergencyCandidate["kind"];
+
+/** `added`: the kinds that have something new for the card. Then the page begins at the records. */
+type Opened = { route?: { params?: { added?: Kind[] } | undefined } };
+
+export function EmergencyEditScreen({ route }: Opened) {
   const loaded = useLoad(() => api.emergencyCard(), t("en", "emergency.loadFailed"));
   const { data } = loaded;
   if (!data) {
@@ -80,7 +89,14 @@ export function EmergencyEditScreen() {
     );
   }
   // From the start again if something else is saved now, also without what was typed.
-  return <EditCard key={data.savedAt ?? "new"} data={data} loaded={loaded} />;
+  return (
+    <EditCard
+      key={data.savedAt ?? "new"}
+      data={data}
+      loaded={loaded}
+      added={route?.params?.added}
+    />
+  );
 }
 
 /** Such as "Penicillin, Severe, paused", where it helps to choose. */
@@ -140,7 +156,7 @@ function wrongContact(contacts: EmergencyContact[]): Wrong | null {
       return {
         name: nameOf(index, part),
         problem,
-        words: t("en", "phone.records.fix", { field, problem }),
+        words: whichField(field, problem),
       };
     }
   }
@@ -172,7 +188,15 @@ function useHadOlderDraft(name: string): boolean {
  * Choosing what is on the card. Then it shows the card as a stranger sees it, and only from
  * there can it be saved.
  */
-function EditCard({ data, loaded }: { data: EmergencyCard; loaded: Loaded<EmergencyCard> }) {
+function EditCard({
+  data,
+  loaded,
+  added,
+}: {
+  data: EmergencyCard;
+  loaded: Loaded<EmergencyCard>;
+  added: Kind[] | undefined;
+}) {
   const me = useMe();
   const go = useGo();
   const { choice: stored, savedAt, candidates, bloodType } = data;
@@ -186,6 +210,8 @@ function EditCard({ data, loaded }: { data: EmergencyCard; loaded: Loaded<Emerge
   const [wrong, setWrong] = useState<Wrong | null>(null);
   /** What changed elsewhere, in words. Then nothing can be saved until it is loaded again. */
   const [outdated, setOutdated] = useState<string | null>(null);
+  /** The page asks something. Until they answer, its foot is away: it looks like the answer. */
+  const [isAsking, setIsAsking] = useState(false);
 
   // With when the card was saved: a choice for an older one is never saved over a newer one.
   const name = `${DRAFT}${savedAt ?? "new"}`;
@@ -205,7 +231,7 @@ function EditCard({ data, loaded }: { data: EmergencyCard; loaded: Loaded<Emerge
       return mayHaveWorked(err) ? null : whyFailed(err, t("en", "emergency.saveFailed"));
     },
     onSaved: () => {
-      AccessibilityInfo.announceForAccessibility(t("en", "emergency.saved"));
+      sayNext(t("en", "emergency.saved"));
       go.back();
     },
   });
@@ -271,7 +297,7 @@ function EditCard({ data, loaded }: { data: EmergencyCard; loaded: Loaded<Emerge
       // Each step begins at its top, and so does what they must answer first.
       resetOn={`${preview ? "check" : "choose"} ${outdated ?? ""}`}
       foot={
-        outdated ? null : preview ? (
+        outdated || (isAsking && !preview) ? null : preview ? (
           <SaveFoot form={form} label={t("en", "emergency.preview.save")} />
         ) : (
           <PreviewFoot
@@ -297,7 +323,7 @@ function EditCard({ data, loaded }: { data: EmergencyCard; loaded: Loaded<Emerge
         <>
           {/* All that the page behind the code has, in the same order. */}
           <CardView card={preview} />
-          <CallNumber country={preview.country} />
+          <NumberInWords country={preview.country} />
           <Button
             look="second"
             label={t("en", "emergency.preview.back")}
@@ -313,7 +339,11 @@ function EditCard({ data, loaded }: { data: EmergencyCard; loaded: Loaded<Emerge
             </Note>
           ) : null}
           <WhenLoaded of={loaded}>{() => null}</WhenLoaded>
-          <Choices {...{ data, choice, set, wrong }} disabled={isLoading} />
+          <Choices
+            {...{ data, choice, set, wrong, added }}
+            disabled={isLoading}
+            onAsking={setIsAsking}
+          />
         </>
       )}
     </Screen>
@@ -370,33 +400,43 @@ function Choices({
   choice,
   set,
   wrong,
+  added = [],
   disabled,
-}: Choosing & { data: EmergencyCard; wrong: Wrong | null }) {
+  onAsking,
+}: Choosing & {
+  data: EmergencyCard;
+  wrong: Wrong | null;
+  added: Kind[] | undefined;
+  onAsking: (isAsking: boolean) => void;
+}) {
   const open = candidates.filter((one) => !one.isSensitive);
   const sensitive = candidates.filter((one) => one.isSensitive);
   return (
     <>
       <ToCheck {...toCheck} />
       <AboutYou {...{ choice, set, disabled }} />
-      <Part title={t("en", "phone.help.records")}>
-        <Rows>
-          {KINDS.map(([kind, title]) => (
-            <OfKind
-              key={kind}
-              title={t("en", title)}
-              // The first thing that someone who helps asks for.
-              startsOpen={kind === "allergy"}
-              all={open.filter((one) => one.kind === kind)}
-              {...{ choice, set, disabled }}
-            />
-          ))}
-        </Rows>
-      </Part>
+      <IntoView stays={added.length === 0}>
+        <Part title={t("en", "phone.help.records")}>
+          <Rows>
+            {KINDS.map(([kind, title]) => (
+              <OfKind
+                key={kind}
+                title={t("en", title)}
+                // The first thing that someone who helps asks for.
+                startsOpen={kind === "allergy" || added.includes(kind)}
+                all={open.filter((one) => one.kind === kind)}
+                {...{ choice, set, disabled }}
+              />
+            ))}
+          </Rows>
+        </Part>
+      </IntoView>
       {sensitive.length > 0 ? (
         <Sensitive
           candidates={sensitive}
           choice={choice}
           disabled={disabled}
+          onAsking={onAsking}
           onChange={(one, on) => set({ items: withItem(choice, one, { on, sensitive: true }) })}
         />
       ) : null}
@@ -575,15 +615,28 @@ function Sensitive({
   candidates,
   choice,
   disabled,
+  onAsking,
   onChange,
 }: {
   candidates: EmergencyCandidate[];
   choice: EmergencyChoice;
   disabled: boolean;
+  /** Whether a question of this list waits for its answer. */
+  onAsking: (isAsking: boolean) => void;
   onChange: (one: EmergencyCandidate, on: boolean) => void;
 }) {
   const { isShown, show, hide } = useShown(true);
   const [asked, setAsked] = useState<string | null>(null);
+  const question = useRef<RNText>(null);
+  // Once the list is covered, its question is gone too, and not there again when it is opened.
+  useEffect(() => {
+    if (!isShown) setAsked(null);
+  }, [isShown]);
+  const isAsking = isShown && candidates.some((one) => one.id === asked && !isOnCard(choice, one));
+  useEffect(() => {
+    onAsking(isAsking);
+    return () => onAsking(false);
+  }, [isAsking, onAsking]);
   return (
     <Part title={t("en", "emergency.edit.sensitive")}>
       <Text>{t("en", "emergency.edit.sensitive.about")}</Text>
@@ -593,14 +646,13 @@ function Sensitive({
         onPress={() => {
           if (isShown) hide();
           else show();
-          setAsked(null);
         }}
       />
       {(isShown ? candidates : []).map((one) => (
         <Card key={one.id} style={styles.gap}>
-          <Text strong>{labelOf(one)}</Text>
           {isOnCard(choice, one) ? (
             <>
+              <Text strong>{labelOf(one)}</Text>
               <Text>{t("en", "emergency.edit.sensitive.isOn")}</Text>
               <Button
                 look="second"
@@ -613,34 +665,43 @@ function Sensitive({
               />
             </>
           ) : asked === one.id ? (
-            <>
-              <Text strong>{t("en", "emergency.edit.sensitive.sure")}</Text>
-              <Text>{t("en", "emergency.edit.sensitive.means")}</Text>
-              <Buttons>
-                <Button
-                  look="second"
-                  label={t("en", "emergency.edit.sensitive.add")}
-                  disabled={disabled}
-                  onPress={() => {
-                    setAsked(null);
-                    onChange(one, true);
-                  }}
-                />
-                <Button
-                  look="quiet"
-                  label={t("en", "emergency.edit.sensitive.leaveOut")}
-                  onPress={() => setAsked(null)}
-                />
-              </Buttons>
-            </>
+            // With what it is about, and with both answers.
+            <IntoView onThere={() => readFrom(question)}>
+              <View style={styles.gap}>
+                <Text strong>{labelOf(one)}</Text>
+                <Text ref={question} variant="h3" accessibilityRole="header">
+                  {t("en", "emergency.edit.sensitive.sure")}
+                </Text>
+                <Text>{t("en", "emergency.edit.sensitive.means")}</Text>
+                <Buttons>
+                  <Button
+                    look="second"
+                    label={t("en", "emergency.edit.sensitive.add")}
+                    disabled={disabled}
+                    onPress={() => {
+                      setAsked(null);
+                      onChange(one, true);
+                    }}
+                  />
+                  <Button
+                    look="quiet"
+                    label={t("en", "emergency.edit.sensitive.leaveOut")}
+                    onPress={() => setAsked(null)}
+                  />
+                </Buttons>
+              </View>
+            </IntoView>
           ) : (
-            <Button
-              look="second"
-              label={t("en", "emergency.edit.sensitive.add")}
-              accessibilityLabel={t("en", "emergency.edit.sensitive.addOne", { name: one.name })}
-              disabled={disabled}
-              onPress={() => setAsked(one.id)}
-            />
+            <>
+              <Text strong>{labelOf(one)}</Text>
+              <Button
+                look="second"
+                label={t("en", "emergency.edit.sensitive.add")}
+                accessibilityLabel={t("en", "emergency.edit.sensitive.addOne", { name: one.name })}
+                disabled={disabled}
+                onPress={() => setAsked(one.id)}
+              />
+            </>
           )}
         </Card>
       ))}

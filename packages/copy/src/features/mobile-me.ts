@@ -281,8 +281,6 @@ export const mobileMe = {
     "This is the copy on this phone. The card may have changed since it was updated.",
   "phone.card.share": "Send or save the link",
   "phone.card.shareFailed": "We couldn't open the list of apps. Try again.",
-  "phone.card.shareMeans":
-    "Anyone who gets this link can read your card. Take a screenshot of the code to keep it as a picture.",
   "phone.card.check": "Check them on the website",
 
   // What is changed on the website
