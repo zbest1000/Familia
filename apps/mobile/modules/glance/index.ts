@@ -16,7 +16,7 @@ export type Why = "locked" | "noRoom" | "noWatch" | "notHere" | "failed";
 
 /**
  * What came from the watch or Siri. `id` is the name of its file, so that one whose content nobody
- * can read can be removed too: section 8.6 doesn't have it yet. `triedAt`: when it was first sent.
+ * can read can be removed too. `triedAt`: when it was first sent.
  */
 export type KeptAction = { id: string; json: string; triedAt: string | null };
 

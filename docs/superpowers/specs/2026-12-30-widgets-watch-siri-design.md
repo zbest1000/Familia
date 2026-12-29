@@ -1260,7 +1260,10 @@ export function read(what: Kept): Promise<string | null>;
 /** Whole or not at all. */
 export function write(what: Kept, json: string): Promise<void>;
 export function remove(what: Kept): Promise<void>;
-export function actions(): Promise<{ json: string; triedAt: string | null }[]>;
+/** `id` is the name of its file, so that one whose content nobody can read can be removed too. */
+export function actions(): Promise<
+  { id: string; json: string; triedAt: string | null }[]
+>;
 export function noteTry(id: string): Promise<void>;
 export function removeAction(id: string): Promise<void>;
 /** Tells a shortcut that is waiting for this action. */
