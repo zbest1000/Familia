@@ -7,8 +7,12 @@ import { notice } from "../lib/notice";
 import { KeepReminders, useForgetReminders, useZoneOfPhone } from "../lib/reminders/KeepReminders";
 import { SignedInAs } from "../lib/signed-in";
 import { keepNoCopies } from "../records/picked";
-import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
-import { LoadingOrCard } from "../screens/me/KeptCard";
+import {
+  AccountLoadingScreen,
+  AccountNotReadyScreen,
+  AccountUnknownScreen,
+} from "../screens/AccountScreen";
+import { KeptCardOver } from "../screens/me/KeptCard";
 import { Loading, Notices } from "../ui";
 
 import { AuthStack } from "./AuthStack";
@@ -19,9 +23,18 @@ import { MainNavigator } from "./MainNavigator";
  * of them stays on the screen or in memory.
  */
 function SignedIn() {
-  const { view, check } = useAccount();
+  const account = useAccount();
+  const { view } = account;
   useForgetReminders(view.is === "known" && view.me.accountState !== "ready");
-  if (view.is === "loading") return <LoadingOrCard />;
+  return (
+    <KeptCardOver>
+      <ForAccount {...account} />
+    </KeptCardOver>
+  );
+}
+
+function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
+  if (view.is === "loading") return <AccountLoadingScreen check={check} />;
   if (view.is === "failed") return <AccountUnknownScreen why={view.why} check={check} />;
   const { me } = view;
   if (me.accountState !== "ready") {

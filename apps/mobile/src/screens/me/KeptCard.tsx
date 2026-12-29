@@ -1,13 +1,21 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AccessibilityInfo, BackHandler, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getUserId } from "../../lib/api";
 import { readCardCopy, type CardCopy } from "../../lib/me/card-copy";
 import { datesIn } from "../../lib/me/dates";
-import { Button, colors, ICONS, Loading, RoundButton, Screen, Text } from "../../ui";
+import { colors, ICONS, RoundButton, Screen, Text } from "../../ui";
 import { Around } from "../../ui/page";
 
 import { CallNumber } from "./CallNumber";
@@ -132,25 +140,40 @@ export function useIsLong(): boolean {
   return isLong;
 }
 
-/** While the app asks who is signed in. With a bad connection that can take a minute. */
-export function LoadingOrCard() {
-  const isLong = useIsLong();
-  const copy = useKeptCard();
-  const [isOpen, setIsOpen] = useState(false);
-  if (copy && isOpen) return <KeptCardScreen copy={copy} onClose={() => setIsOpen(false)} />;
-  if (!isLong) return <Loading />;
-  return (
-    <Screen is="alone">
-      <Loading />
-      {copy ? (
-        <Button
-          icon={ICONS.emergency}
-          label={t("en", "phone.card.openOffline")}
-          onPress={() => setIsOpen(true)}
-        />
-      ) : null}
-    </Screen>
+type OpenCard = {
+  open: (copy: CardCopy) => void;
+  /** They had it open already, so they have waited long enough for whatever is below it. */
+  wasOpen: boolean;
+};
+const OpenCard = createContext<OpenCard | null>(null);
+
+/** Opens the card over whatever is there. Only for what is inside `KeptCardOver`. */
+export function useOpenCard(): OpenCard {
+  const over = useContext(OpenCard);
+  if (!over) throw new Error("There is no KeptCardOver around this");
+  return over;
+}
+
+/**
+ * Holds the open card above the pages that it can be opened from. While the app asks who is signed
+ * in, those pages take each other's place, and that must not take the card, or the number to call,
+ * away from someone who is reading it. It goes when they close it, and when they are signed out.
+ */
+export function KeptCardOver({ children }: { children: ReactNode }) {
+  const [card, setCard] = useState<{ copy: CardCopy | null; wasOpen: boolean }>({
+    copy: null,
+    wasOpen: false,
+  });
+  const over = useMemo(
+    () => ({ wasOpen: card.wasOpen, open: (copy: CardCopy) => setCard({ copy, wasOpen: true }) }),
+    [card.wasOpen],
   );
+  if (card.copy) {
+    return (
+      <KeptCardScreen copy={card.copy} onClose={() => setCard({ copy: null, wasOpen: true })} />
+    );
+  }
+  return <OpenCard value={over}>{children}</OpenCard>;
 }
 
 const styles = StyleSheet.create({

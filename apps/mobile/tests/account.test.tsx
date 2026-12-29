@@ -2,10 +2,11 @@
 // code on a pretend phone and API.
 
 import { t } from "@familia/copy";
-import { AccessibilityInfo, AppState, Linking } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { signOut } from "../src/lib/api";
 import { notice } from "../src/lib/notice";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
@@ -125,7 +126,9 @@ const button = (label: string) => {
   const [found] = shown.root.findAll(
     (node) =>
       String(node.type) === "Pressable" &&
-      node.findAll((inner) => inner.props.children === label).length > 0,
+      // An arrow has no words to see, only a name.
+      (node.props.accessibilityLabel === label ||
+        node.findAll((inner) => inner.props.children === label).length > 0),
   );
   if (!found) throw new Error(`no button "${label}" in:\n${words()}`);
   return found;
@@ -465,7 +468,7 @@ describe("the kept emergency card", () => {
     expect(words()).not.toMatch(/"Call \d/);
   });
 
-  it("can be closed at its top, before all of the card", async () => {
+  it("has its way back at the top, where it stays, and the Back button does the same", async () => {
     keepCard();
     offline = true;
     await start();
@@ -474,10 +477,50 @@ describe("the kept emergency card", () => {
       (node) =>
         String(node.type) === "Pressable" && node.props.accessibilityLabel === "Close the card",
     );
-    expect(closing).toHaveLength(2);
-    expect(words().indexOf('"Close"')).toBeLessThan(words().indexOf("Call 999"));
-    await tap("Close");
+    expect(closing).toHaveLength(1);
+    // Not on the part that scrolls away.
+    const [scrolls] = shown.root.findAll(({ type }) => String(type) === "ScrollView");
+    expect(scrolls?.findAll((node) => node === closing[0])).toEqual([]);
+    expect(words().indexOf("Close the card")).toBeLessThan(words().indexOf("Call 999"));
+    await act(async () => {
+      expect((BackHandler as unknown as { press: () => boolean }).press()).toBe(true);
+    });
     expect(button("Sign out")).toBeTruthy();
+  });
+
+  it("stays open, with its number, while the app learns who is signed in", async () => {
+    keepCard();
+    let answer: (response: Response) => void = () => {};
+    nextMe = () => new Promise<Response>((resolve) => (answer = resolve));
+    await start();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 3100)));
+    expect(words()).toContain("This is taking longer than usual. Check your connection.");
+    expect(button("Try again")).toBeTruthy();
+    await tap("Open my emergency card");
+    // They chose where they are now, and that stays too.
+    await tap("Another country");
+    const before = words();
+    offline = true;
+    await act(async () => answer(new Response(null, { status: 503 })));
+    await settle();
+    expect(words()).toBe(before);
+    // And when the app gets through after all.
+    offline = false;
+    await comeBack();
+    expect(words()).toBe(before);
+    await tap("Close the card");
+    await settle();
+    expect(words()).toContain(COUNT);
+  });
+
+  it("is gone once they are signed out", async () => {
+    keepCard();
+    offline = true;
+    await start();
+    await tap("Open my emergency card");
+    await act(async () => void (await signOut()));
+    await settle();
+    expect(words()).not.toContain("This is the copy");
   });
 
   it("is of nobody else", async () => {

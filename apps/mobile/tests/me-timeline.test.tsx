@@ -120,7 +120,7 @@ describe("the timeline", () => {
     expect(words()).toContain("Blood pressure\n3 January 2026\n118 over 76 mmHg\n");
     // In the order of the form. 0 is an answer.
     expect(words()).toContain(
-      "Check-in\n2 January 2026\nBack pain · Hiccups · Pain 0 · Mood 5 · Energy 4 · Physical 6\n",
+      "Check-in\n2 January 2026\nBack pain · Hiccups · Pain 0 · Mood 5 · Energy 4 · Body 6\n",
     );
     expect(words()).toContain("Check-in\n1 January 2026\nWith a note\n");
     // No line begins with a dot, and no number stands alone.

@@ -21,6 +21,8 @@ export const phoneAcct = {
 
   // An account that can't be used, or that we couldn't ask about
   "phone.acct.title": "Your account",
+  // While the app starts, after three seconds without an answer.
+  "phone.acct.slow": "This is taking longer than usual. Check your connection.",
   // After "Check again", when nothing has changed. One for each state.
   "phone.acct.still.setup": "This account isn't ready yet.",
   "phone.acct.still.guardian": "Your parent or guardian hasn't confirmed yet.",
@@ -28,8 +30,6 @@ export const phoneAcct = {
   "phone.acct.still.restricted": "Nothing has changed.",
   "phone.acct.support": "Write to support",
   "phone.acct.support.to": "Write to {email}",
-  // At the top of the kept emergency card. All of it is "Close the card".
-  "phone.acct.card.close": "Close",
 
   // Profile
   "phone.acct.profile.change": "Change",

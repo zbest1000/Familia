@@ -9,12 +9,16 @@ import { readCardCopy, removeCardCopy, writeCardCopy } from "../src/lib/me/card-
 import { followCard, KeepsCardCopy, takeTurn } from "../src/lib/me/follow-card";
 import { notice } from "../src/lib/notice";
 import { takeNext } from "../src/lib/say-next";
-import { AccountNotReadyScreen, AccountUnknownScreen } from "../src/screens/AccountScreen";
+import {
+  AccountLoadingScreen,
+  AccountNotReadyScreen,
+  AccountUnknownScreen,
+} from "../src/screens/AccountScreen";
 import { CallNumber } from "../src/screens/me/CallNumber";
 import { EmergencyCodeScreen } from "../src/screens/me/EmergencyCodeScreen";
 import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
 import { EmergencyScreen } from "../src/screens/me/EmergencyScreen";
-import { KeptCardScreen, LoadingOrCard } from "../src/screens/me/KeptCard";
+import { KeptCardOver, KeptCardScreen } from "../src/screens/me/KeptCard";
 import { Around } from "../src/ui/page";
 
 import {
@@ -37,6 +41,7 @@ import * as store from "./secure-store";
 import { kept } from "./secure-store";
 
 import type { EmergencyView } from "@familia/domain";
+import type { ReactElement } from "react";
 
 const { api, session } = vi.hoisted(() => ({
   api: {
@@ -262,6 +267,7 @@ describe("the card", () => {
   });
 });
 
+const over = (page: ReactElement) => <KeptCardOver>{page}</KeptCardOver>;
 const waitLong = () => act(async () => new Promise((resolve) => setTimeout(resolve, 3100)));
 /** The buttons that call the emergency number. A page has one: never none, and never two. */
 const calls = () =>
@@ -284,7 +290,7 @@ describe("the copy that opens where nothing else can be shown", () => {
     [
       "while the app still asks who they are",
       async () => {
-        await show(<LoadingOrCard />, DETAILS);
+        await show(over(<AccountLoadingScreen check={check} />), DETAILS);
         await waitLong();
         await press(OPEN);
       },
@@ -292,14 +298,14 @@ describe("the copy that opens where nothing else can be shown", () => {
     [
       "when the app starts without a connection",
       async () => {
-        await show(<AccountUnknownScreen why="No connection." check={check} />, DETAILS);
+        await show(over(<AccountUnknownScreen why="No connection." check={check} />), DETAILS);
         await press(OPEN);
       },
     ],
     ...NOT_READY.map((state): [string, () => Promise<void>] => [
       `from an account that is ${state}`,
       async () => {
-        await show(<AccountNotReadyScreen state={state} check={check} />, DETAILS);
+        await show(over(<AccountNotReadyScreen state={state} check={check} />), DETAILS);
         await press(OPEN);
       },
     ]),
@@ -431,7 +437,10 @@ describe("the copy on this phone", () => {
   it("is never shown to the next person, and is gone once they open their card", async () => {
     await keepIt();
     session.userId = "bob";
-    await show(<AccountUnknownScreen why="No connection." check={async () => null} />, DETAILS);
+    await show(
+      over(<AccountUnknownScreen why="No connection." check={async () => null} />),
+      DETAILS,
+    );
     expect(words()).not.toContain("Open my emergency card");
     expect(words()).not.toContain("Penicillin");
     await show(<EmergencyScreen />, { ...DETAILS, id: "bob" });
@@ -513,7 +522,7 @@ describe("the copy on this phone", () => {
 
   it("opens where nothing else can be shown", async () => {
     await writeCardCopy({ owner: "ada", card: CARD }, () => true);
-    await show(<LoadingOrCard />, DETAILS);
+    await show(over(<AccountLoadingScreen check={async () => null} />), DETAILS);
     await waitLong();
     expect(words()).not.toContain("Penicillin");
     await press("Open my emergency card");

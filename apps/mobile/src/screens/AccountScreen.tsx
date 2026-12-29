@@ -1,14 +1,13 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, BackHandler, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { emailToRead } from "../lib/email";
 import { openWebsite, SUPPORT_EMAIL, writeToSupport } from "../lib/website";
-import { Button, ICONS, Part, Row, Rows, Screen, Signed, Text } from "../ui";
+import { Button, ICONS, Loading, Part, Row, Rows, Screen, Signed, Text } from "../ui";
 
-import { CallNumber } from "./me/CallNumber";
-import { Copy, useKeptCard } from "./me/KeptCard";
+import { useIsLong, useKeptCard, useOpenCard } from "./me/KeptCard";
 import { SignOutButton } from "./SignOutButton";
 
 import type { AccountState } from "../lib/account";
@@ -68,6 +67,25 @@ export function AccountNotReadyScreen({
   );
 }
 
+/**
+ * While the app asks who is signed in. With a bad connection that can take a minute, so after a
+ * while it says so. It looks like the page that comes if there is no answer at all.
+ */
+export function AccountLoadingScreen({ check }: { check: Check }) {
+  const { wasOpen } = useOpenCard();
+  const isLong = useIsLong();
+  if (!isLong && !wasOpen) return <Loading />;
+  return (
+    <Instead
+      title={t("en", "phone.acct.title")}
+      texts={[t("en", "phone.acct.slow")]}
+      checkLabel={t("en", "page.tryAgain")}
+      check={check}
+      isWaiting
+    />
+  );
+}
+
 /** When we couldn't ask whether the account can be used. */
 export function AccountUnknownScreen({ why, check }: { why: string; check: Check }) {
   return (
@@ -93,25 +111,27 @@ type Props = {
   asksSupport?: boolean;
   /** Only support can help, so that is the main button. */
   needsSupport?: boolean;
+  /** The app still waits for an answer, so there is nothing that they must do. */
+  isWaiting?: boolean;
 };
 
-function Instead({ title, texts, checkLabel, check, page, asksSupport, needsSupport }: Props) {
+function Instead({
+  title,
+  texts,
+  checkLabel,
+  check,
+  page,
+  asksSupport,
+  needsSupport,
+  isWaiting,
+}: Props) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
   const kept = useKeptCard();
-  const [showsCard, setShowsCard] = useState(false);
+  const { open } = useOpenCard();
 
   // It takes the place of what was there, which a screen reader doesn't notice.
   useEffect(() => AccessibilityInfo.announceForAccessibility(title), [title]);
-  // The Back button of Android closes the card, and not the app. There is no navigator here.
-  useEffect(() => {
-    if (!showsCard) return undefined;
-    const button = BackHandler.addEventListener("hardwareBackPress", () => {
-      setShowsCard(false);
-      return true;
-    });
-    return () => button.remove();
-  }, [showsCard]);
 
   async function onCheck() {
     setBusy(true);
@@ -123,32 +143,6 @@ function Instead({ title, texts, checkLabel, check, page, asksSupport, needsSupp
     if (words) AccessibilityInfo.announceForAccessibility(words);
   }
 
-  // Alone on the page: whoever opens it needs nothing else now. The number to call comes first, as
-  // on every page with this card: a call can still work when nothing else does.
-  if (kept && showsCard) {
-    const close = { look: "second", onPress: () => setShowsCard(false) } as const;
-    return (
-      <Screen
-        is="alone"
-        title={t("en", "phone.home.emergency")}
-        resetOn="card"
-        // There is no arrow, so the way out is at the top too, and not only below all of the card.
-        action={
-          <Button
-            {...close}
-            compact
-            label={t("en", "phone.acct.card.close")}
-            accessibilityLabel={t("en", "phone.card.close")}
-          />
-        }
-        parts
-      >
-        <CallNumber country={kept.card.country} />
-        <Copy copy={kept} />
-        <Button {...close} label={t("en", "phone.card.close")} />
-      </Screen>
-    );
-  }
   return (
     <Screen is="alone" title={title} resetOn="account" parts>
       <View style={styles.near}>
@@ -169,7 +163,7 @@ function Instead({ title, texts, checkLabel, check, page, asksSupport, needsSupp
             />
           ) : null}
           <Button
-            look={page || needsSupport ? "second" : "main"}
+            look={page || needsSupport || isWaiting ? "second" : "main"}
             busy={busy}
             busyLabel={t("en", "action.checking")}
             label={checkLabel}
@@ -183,7 +177,7 @@ function Instead({ title, texts, checkLabel, check, page, asksSupport, needsSupp
           <Row
             kind="emergency"
             title={t("en", "phone.card.openOffline")}
-            onPress={() => setShowsCard(true)}
+            onPress={() => open(kept)}
           />
         </Rows>
       ) : null}
