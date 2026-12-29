@@ -7,10 +7,10 @@ import { StyleSheet, View } from "react-native";
 import { useDrafts } from "../../lib/drafts";
 import { useMe } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Button, Fold, Heading, Row, Rows, Screen, Text, WhenLoaded } from "../../ui";
+import { Button, Fold, Foot, Row, Rows, Said, Screen, Text, WhenLoaded } from "../../ui";
 
 import { isSavingDay, unsavedDays, useForgetDays } from "./drafts";
-import { EstimateLead, FertileDays, useDayInWords } from "./Estimates";
+import { EstimateLead, FertileDays, useNearDay } from "./Estimates";
 import { Month } from "./Month";
 import { useOnceSaved } from "./parts/use-once-saved";
 import { usePage } from "./parts/use-page";
@@ -20,6 +20,7 @@ import { useCycle } from "./use-cycle";
 import type { ReactNode } from "react";
 
 export function CycleScreen() {
+  const go = useGo();
   const calendar = useCycle();
   const page = usePage();
   const forgetDays = useForgetDays();
@@ -36,8 +37,24 @@ export function CycleScreen() {
 
   return (
     // Another one if it was turned on or off: then it begins at the top.
-    <Screen key={`${page.key} ${calendar.data?.on}`} intro={t("en", "cycle.private")} parts>
-      {page.said ? <Text strong>{page.said}</Text> : null}
+    <Screen
+      key={`${page.key} ${calendar.data?.on}`}
+      // Without the icon: the month is what they come for, and it should be seen at once.
+      head="compact"
+      intro={t("en", "cycle.private")}
+      parts
+      foot={
+        calendar.data?.on ? (
+          <Foot>
+            <Button
+              label={t("en", "phone.body.addToday")}
+              onPress={() => go.to("CycleDay", { date: todayHere() })}
+            />
+          </Foot>
+        ) : null
+      }
+    >
+      <Said text={page.said} />
       <WhenLoaded of={calendar}>
         {(data) =>
           data.on ? (
@@ -62,7 +79,7 @@ function Calendar({
   children: ReactNode;
 }) {
   const go = useGo();
-  const inWords = useDayInWords();
+  const near = useNearDay();
   const today = todayHere();
   const [month, setMonth] = useState(today.slice(0, 7));
   const { testersOnly } = useMe();
@@ -72,6 +89,19 @@ function Calendar({
 
   return (
     <>
+      {/* First of all, or they would believe that it is saved. */}
+      {unsaved.length > 0 ? (
+        <Rows>
+          {unsaved.map((date) => (
+            <Row
+              key={date}
+              title={t("en", "phone.body.unsaved", { date: near(date) })}
+              note={t("en", "phone.body.unsaved.open")}
+              onPress={() => open(date)}
+            />
+          ))}
+        </Rows>
+      ) : null}
       <EstimateLead estimate={estimate} />
       <View style={styles.month}>
         <Month
@@ -84,23 +114,12 @@ function Calendar({
           unsaved={unsaved}
           onOpen={open}
         />
-        <Button label={t("en", "phone.cycle.today")} onPress={() => open(today)} />
         {estimate ? null : (
           <Text variant="bodySmall" emphasis="secondary">
             {t("en", "phone.body.none.how")}
           </Text>
         )}
       </View>
-      {unsaved.length > 0 ? (
-        <View style={styles.unsaved}>
-          <Heading level={3}>{t("en", "cycle.day.unsaved")}</Heading>
-          <Rows>
-            {unsaved.map((date) => (
-              <Row key={date} title={inWords(date)} onPress={() => open(date)} />
-            ))}
-          </Rows>
-        </View>
-      ) : null}
       <FertileDays estimate={estimate} />
       <Rows>
         <Row
@@ -114,4 +133,4 @@ function Calendar({
   );
 }
 
-const styles = StyleSheet.create({ month: { gap: space.s5 }, unsaved: { gap: space.s3 } });
+const styles = StyleSheet.create({ month: { gap: space.s5 } });

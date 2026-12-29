@@ -25,7 +25,7 @@ export const cycle = {
   "cycle.settings.failed": "We couldn't change this. Try again.",
   "cycle.deleteAll": "Delete all entries",
   "cycle.deleteAll.title": "Delete everything in this calendar?",
-  "cycle.deleteAll.about": "All your entries are deleted for good. You can't get them back.",
+  "cycle.deleteAll.about": "All your entries are deleted for good. You can't undo this.",
   "cycle.deleteAll.done": "All entries are deleted.",
   "cycle.delete.no": "Keep it",
   "cycle.delete.failed": "We couldn't delete it. Try again.",
@@ -85,7 +85,7 @@ export const cycle = {
   "cycle.day.turnedOff": "The calendar was turned off somewhere else, so this day is not saved.",
   "cycle.day.delete": "Delete this day",
   "cycle.day.delete.title": "Delete what you wrote for this day?",
-  "cycle.day.delete.about": "It is deleted for good. You can't get it back.",
+  "cycle.day.delete.about": "It's deleted for good. You can't undo this.",
   "cycle.day.deleted": "What you wrote for this day is deleted.",
   "cycle.day.unsaved": "Not saved yet",
 

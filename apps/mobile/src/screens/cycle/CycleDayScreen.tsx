@@ -15,6 +15,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
+import { sayNext } from "../../lib/say-next";
 import { useLocale } from "../../lib/signed-in";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
@@ -31,11 +32,10 @@ import {
 } from "../../ui";
 
 import { answersOf, draftName, draftOf, isUnsaved, type DayDraft } from "./drafts";
-import { useDayInWords } from "./Estimates";
+import { useDayInWords, useNearDay } from "./Estimates";
 import { AskFirst } from "./parts/AskFirst";
 import { Clash } from "./parts/Clash";
 import { goneIsFine } from "./parts/use-ask";
-import { say } from "./parts/use-page";
 import { useStart } from "./parts/use-start";
 import { useCycle } from "./use-cycle";
 
@@ -46,13 +46,14 @@ import type { Loaded } from "../../lib/use-load";
 export function CycleDayScreen({ route }: ScreenProps<{ date: string }>) {
   const { date } = route.params;
   const calendar = useCycle();
+  const nearDay = useNearDay()(date);
   const hasDraft = useDrafts().all.get(draftName(date))?.values !== undefined;
   if (calendar.data?.on) {
     const saved = calendar.data.days.find((day) => day.date === date);
     return <Day {...{ date, saved, calendar }} loaded={calendar.data} />;
   }
   return (
-    <Screen head="own">
+    <Screen head="own" title={nearDay}>
       <Title date={date} />
       <WhenLoaded of={calendar}>
         {() => <Empty text={t("en", hasDraft ? "cycle.day.turnedOff" : "cycle.past.off")} />}
@@ -77,13 +78,13 @@ function Title({ date }: { date: string }) {
   );
 }
 
-/** "Medium, Cramps, Pain 4" */
+/** "Medium, Cramps, Pain 4 of 10" */
 const inShort = ({ bleeding, body, mood, pain }: CycleAnswers): string =>
   [
     ...(bleeding ? [t("en", `cycle.bleeding.${bleeding}`)] : []),
     ...body.map((sign) => t("en", `cycle.body.${sign}`)),
     ...mood.map((one) => t("en", `cycle.mood.${one}`)),
-    ...(pain === null ? [] : [t("en", "cycle.day.pain.said", { pain })]),
+    ...(pain === null ? [] : [t("en", "phone.body.pain", { pain })]),
   ].join(", ");
 
 /**
@@ -102,6 +103,7 @@ function Day({
   loaded: CycleCalendar;
 }) {
   const go = useGo();
+  const nearDay = useNearDay()(date);
   const { reload } = calendar;
   const { change } = useDrafts();
   const name = draftName(date);
@@ -119,7 +121,7 @@ function Day({
       api.saveCycleDay({ ...answers, date, ifUpdatedAt: there?.updatedAt ?? seen }),
     explain,
     onSaved: () => {
-      say(t("en", "cycle.day.saved"));
+      sayNext(t("en", "phone.body.daySaved", { date: nearDay }));
       go.back();
     },
   });
@@ -164,6 +166,8 @@ function Day({
   return (
     <Screen
       head="own"
+      // Which day it is, also where the questions have pushed its name away.
+      title={nearDay}
       // What they must answer stands at the top, so the page goes there.
       resetOn={theirs?.updatedAt ?? ""}
       foot={theirs ? null : <SaveFoot form={form} label={t("en", "cycle.day.save")} />}
@@ -228,8 +232,9 @@ function Day({
               {saved && !busy ? (
                 <AskFirst
                   key={saved.id}
+                  look="quiet"
                   open={t("en", "cycle.day.delete")}
-                  title={t("en", "cycle.day.delete.title")}
+                  title={t("en", "phone.body.deleteDay")}
                   text={t("en", "cycle.day.delete.about")}
                   yes={t("en", "cycle.day.delete")}
                   no={t("en", "cycle.delete.no")}
@@ -242,7 +247,7 @@ function Day({
                   }}
                   onDone={() => {
                     form.discard();
-                    say(t("en", "cycle.day.deleted"));
+                    sayNext(t("en", "phone.body.dayDeleted"));
                     go.back();
                   }}
                 />

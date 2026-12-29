@@ -106,7 +106,7 @@ export const pregnancy = {
   "pregnancy.checkIns.delete": "Delete",
   "pregnancy.checkIns.deleteOf": "Delete the check-in of {date}",
   "pregnancy.checkIns.deleteTitle": "Delete this check-in?",
-  "pregnancy.checkIns.deleteAbout": "It is deleted for good. You can't undo this.",
+  "pregnancy.checkIns.deleteAbout": "It's deleted for good. You can't undo this.",
   "pregnancy.checkIns.keep": "Keep it",
   "pregnancy.checkIns.deleted": "The check-in is deleted.",
   "pregnancy.deleteFailed": "We couldn't delete it. Try again in a moment.",

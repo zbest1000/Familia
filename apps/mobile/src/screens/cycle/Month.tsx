@@ -91,7 +91,7 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
         }}
         after={{ label: t("en", "cycle.month.after"), onPress: () => goTo(shiftMonth(month, 1)) }}
         today={back}
-        note={t("en", "phone.cycle.tapDay")}
+        note={t("en", "phone.body.tapDay")}
       />
       {fitsWeek(width, fontScale) ? (
         <>
@@ -107,7 +107,7 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
           <Legend days={shown} isHere={isHere} />
           {isHere && isLarge ? (
             <Text variant="bodySmall" emphasis="secondary" style={styles.hint}>
-              {t("en", "phone.cycle.tapDay")}
+              {t("en", "phone.body.tapDay")}
             </Text>
           ) : null}
         </>
@@ -196,7 +196,7 @@ function Legend({ days, isHere }: { days: readonly Shown[]; isHere: boolean }) {
     <View style={styles.legend}>
       {has("period") ? <Sign look={{ period: "alone" }} means="cycle.legend.period" /> : null}
       {isHere ? <Sign look={{ isToday: true }} means="phone.ui.today" /> : null}
-      {hasDots ? <Sign look={{ hasNote: true }} means="cycle.legend.entry" /> : null}
+      {hasDots ? <Sign look={{ hasNote: true }} means="phone.body.legend.entry" /> : null}
       {has("estimatedPeriod") ? (
         <Sign look={{ estimated: true }} means="cycle.legend.estimatedPeriod" />
       ) : null}

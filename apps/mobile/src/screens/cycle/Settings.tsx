@@ -6,7 +6,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { whyFailed } from "../../lib/why-failed";
-import { Button, Heading, Problem, Switch, Text } from "../../ui";
+import { Button, colors, Heading, Problem, Switch, Text } from "../../ui";
 
 import { AskFirst } from "./parts/AskFirst";
 import { say } from "./parts/use-page";
@@ -92,10 +92,11 @@ export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
         onChange={(showOnHome) => void change({ showOnHome })}
       />
       <Problem text={problem} />
-      <View style={styles.part}>
+      {/* Apart from the switch: this is about the whole calendar, and not only about Home. */}
+      <View style={styles.turnOff}>
         <Button
           look="second"
-          label={t("en", "cycle.turnOff")}
+          label={t("en", "phone.body.turnOff")}
           busy={busy === "on"}
           disabled={busy !== null}
           onPress={() => void change({ on: false })}
@@ -109,4 +110,12 @@ export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
   );
 }
 
-const styles = StyleSheet.create({ settings: { gap: space.s4 }, part: { gap: space.s2 } });
+const styles = StyleSheet.create({
+  settings: { gap: space.s4 },
+  turnOff: {
+    gap: space.s2,
+    paddingTop: space.s4,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+  },
+});

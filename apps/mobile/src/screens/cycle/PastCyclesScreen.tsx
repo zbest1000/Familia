@@ -24,7 +24,7 @@ import {
   WhenLoaded,
 } from "../../ui";
 
-import { Estimates, useDayInWords, useShortDay } from "./Estimates";
+import { Estimates, useDayInWords, useRange } from "./Estimates";
 import { useCycle } from "./use-cycle";
 
 /** "28 days" */
@@ -125,13 +125,7 @@ function Past({ calendar }: { calendar: CycleCalendar }) {
 
 /** From when to when, how long at the right, and why it is not used if it isn't. */
 function OneCycle({ cycle: { start, end, days, periodDays, leftOut } }: { cycle: Cycle }) {
-  const inWords = useDayInWords();
-  const short = useShortDay();
-  const isInOneYear = start.slice(0, 4) === end.slice(0, 4);
-  const range = t("en", "cycle.past.range", {
-    start: isInOneYear ? short(start) : inWords(start),
-    end: inWords(end),
-  });
+  const range = t("en", "cycle.past.range", useRange()({ start, end }));
   // eslint-disable-next-line security/detect-object-injection -- one of three names
   const why = leftOut ? [NOTES[leftOut]] : [];
   return (

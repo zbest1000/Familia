@@ -37,7 +37,7 @@ export function marksOf(
   return [
     ...(isToday ? (["cycle.mark.today"] as const) : []),
     ...looks.map((look) => `cycle.mark.${look}` as const),
-    ...(hasDot ? (["cycle.mark.entry"] as const) : []),
+    ...(hasDot ? (["phone.body.mark.entry"] as const) : []),
     ...(isUnsaved ? (["cycle.mark.unsaved"] as const) : []),
   ];
 }
