@@ -97,15 +97,14 @@ function TabIcon({
   );
 }
 
-/** Each screen of a feature once, also if several features open it. */
-const SCREENS = new Map(
-  features
-    .flatMap(({ route, title, screen, params, more = [] }) => [
-      { route, title, screen, params },
-      ...more.map((one) => ({ ...one, params: undefined })),
-    ])
-    .map((one) => [one.route, one]),
-);
+/**
+ * Every screen of the features. Each has a route of its own, also if one component serves several
+ * features, so that the title and the `params` are always those of the feature that was opened.
+ */
+const SCREENS = features.flatMap(({ route, title, screen, params, more = [] }) => [
+  { route, title, screen, params },
+  ...more.map((one) => ({ ...one, params: undefined })),
+]);
 
 /**
  * The five places, and over them every screen of the features. They are all beside each other,
@@ -122,7 +121,7 @@ export function MainNavigator() {
       }}
     >
       <Stack.Screen name="Places" component={Places} options={{ headerShown: false }} />
-      {[...SCREENS.values()].map(({ route, title, screen, params }) => (
+      {SCREENS.map(({ route, title, screen, params }) => (
         <Stack.Screen
           key={route}
           name={route}

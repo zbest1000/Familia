@@ -25,10 +25,10 @@ export type Feature = {
   about?: CopyKey;
   /** For the icon of a new row. Those of `AREAS` have theirs. */
   kind?: Kind;
-  /** The name of the screen for `go.to`. No other screen may have it. */
+  /** The name of the screen for `go.to`. No other one may have it, also not with the same `screen`. */
   route: string;
   screen: AnyScreen;
-  /** What the row opens it with, if one screen serves several features. */
+  /** What it is always opened with, if the same `screen` serves several features. */
   params?: object;
   /** Screens behind the first one, such as one record or a form. Open them with `go.to`. */
   more?: { route: string; title: CopyKey; screen: AnyScreen }[];

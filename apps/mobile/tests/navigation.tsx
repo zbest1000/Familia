@@ -17,8 +17,9 @@ import {
 import { BackHandler } from "react-native";
 
 type Heard = "focus" | "blur";
+type Go = (name: string, params?: object, options?: { pop?: boolean }) => void;
 type Navigation = {
-  navigate: (name: string, params?: object) => void;
+  navigate: Go;
   goBack: () => void;
   isFocused: () => boolean;
   addListener: (event: Heard, fn: () => void) => () => void;
@@ -64,7 +65,7 @@ function OneScreen({
   screen: ScreenElement;
   route: Route;
   isTop: boolean;
-  go: (name: string, params?: object) => void;
+  go: Go;
   back: () => void;
 }) {
   const focused = useContext(IsFocused) && isTop;
@@ -84,7 +85,7 @@ function OneScreen({
   ways.current = { go, back };
   const navigation = useMemo<Navigation>(
     () => ({
-      navigate: (name, params) => ways.current.go(name, params),
+      navigate: (...to) => ways.current.go(...to),
       goBack: () => ways.current.back(),
       isFocused: () => isFocused.current,
       addListener: (event, fn) => {
@@ -129,6 +130,8 @@ let keys = 0;
 
 function useScreens(children: ReactNode) {
   const screens = screensIn(children);
+  const names = screens.map(({ name }) => name);
+  if (new Set(names).size < names.length) throw new Error(`two screens have one name: ${names}`);
   const parent = useNavigation();
   const find = (name: string) => screens.find((screen) => screen.name === name);
   const routeTo = (screen: ScreenElement, params?: object): Route => ({
@@ -155,14 +158,16 @@ export const createNativeStackNavigator = () => ({
       });
       return () => button.remove();
     }, []);
-    const go = (name: string, params?: object) => {
+    // As StackRouter 7 does: one more, unless it is the current one, or `pop` goes back to it.
+    const go: Go = (name, params, options) => {
       const screen = find(name);
-      if (!screen) return parent.navigate(name, params);
+      if (!screen) return parent.navigate(name, params, options);
       setRoutes((all) => {
-        const at = all.findIndex((route) => route.name === name);
-        // The first one is there already, with what is inside it.
-        if (at !== 0) return [...all, routeTo(screen, params)];
-        return [{ ...(all[0] as Route), params: params ?? {} }];
+        const next = routeTo(screen, params);
+        const isTop = all.at(-1)?.name === name;
+        const at = isTop || options?.pop ? all.map((one) => one.name).lastIndexOf(name) : -1;
+        if (at < 0) return [...all, next];
+        return [...all.slice(0, at), { ...next, key: (all[at] as Route).key }];
       });
     };
     return routes.map((route, at) => (
@@ -206,8 +211,7 @@ export const createBottomTabNavigator = () => ({
         isTab: true,
       });
     }
-    const go = (to: string, params?: object) =>
-      find(to) ? setName(to) : parent.navigate(to, params);
+    const go: Go = (to, ...rest) => (find(to) ? setName(to) : parent.navigate(to, ...rest));
     return (
       <>
         {[...visited.current.values()].map((route) => {

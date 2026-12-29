@@ -23,7 +23,8 @@ export function useGo(): Go {
   return useMemo(() => {
     const to = (route: string, params?: object) =>
       PLACES.includes(route)
-        ? navigation.navigate("Places", { screen: route })
+        ? // Back to the ones that are there. Without `pop` there would be a second Home on top.
+          navigation.navigate("Places", { screen: route }, { pop: true })
         : navigation.navigate(route, params);
     return {
       to,

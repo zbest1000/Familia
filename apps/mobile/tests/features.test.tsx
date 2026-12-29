@@ -23,14 +23,12 @@ afterEach(close);
 const screensOf = (feature: Feature) => [feature, ...(feature.more ?? [])];
 
 describe("every feature", () => {
-  it("has a name of its own for its screens, and none of the app's", () => {
-    const byRoute = new Map<string, unknown>();
-    for (const { route, screen } of features.flatMap(screensOf)) {
-      expect(["Places", "Home", "Records", "Add", "Family", "Me"]).not.toContain(route);
-      // Two features may share one, if it is the same screen.
-      if (byRoute.has(route)) expect(byRoute.get(route), route).toBe(screen);
-      byRoute.set(route, screen);
-    }
+  it("has a name of its own for each of its screens, and none of the app's", () => {
+    const routes = features.flatMap(screensOf).map(({ route }) => route);
+    const own = ["Places", "Home", "Records", "Add", "Family", "Me"];
+    expect(routes.filter((route) => own.includes(route))).toEqual([]);
+    // Also if it is the same component: each has its title and params.
+    expect(routes.filter((route, at) => routes.indexOf(route) !== at)).toEqual([]);
   });
 
   it("is alone in its row", () => {
