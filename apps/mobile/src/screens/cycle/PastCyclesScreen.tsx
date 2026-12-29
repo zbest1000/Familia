@@ -89,7 +89,8 @@ function Past({ calendar }: { calendar: CycleCalendar }) {
             </View>
           </View>
         ) : null}
-        <Facts>
+        {/* Three that belong together: none stands at the right end while the others are below. */}
+        <Facts alike>
           {usual ? null : <Fact name={cycleName} value={notYet} />}
           {usual ? null : <Fact name={periodName} value={notYet} />}
           <Fact

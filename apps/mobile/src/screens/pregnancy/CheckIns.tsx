@@ -1,25 +1,29 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useState } from "react";
+import { Children, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
+import { inOneLine } from "../../lib/one-line";
 import { whyFailed } from "../../lib/why-failed";
 import {
   Button,
   Checkbox,
   colors,
   Fold,
-  Heading,
+  InRows,
+  IntoView,
   Problem,
   Rows,
   Said,
   Switch,
   Text,
+  useLargeText,
   useLoad,
   WhenLoaded,
 } from "../../ui";
+import { VERY_LARGE } from "../../ui/Row";
 import { AskFirst } from "../cycle/parts/AskFirst";
 import { goneIsFine } from "../cycle/parts/use-ask";
 import { useOnceSaved } from "../cycle/parts/use-once-saved";
@@ -76,16 +80,16 @@ export function inShort({
   ].filter((part) => typeof part === "string");
 }
 
-/** On one line, with a dot before each part but the first. No line ends with a dot. */
-export const onOneLine = (parts: readonly string[]): string => parts.join(" \u00b7\u00a0");
-
-/** All of one pregnancy. For another one, give it another `key`. */
+/**
+ * All of one pregnancy. For another one, give it another `key`. Put a `Whole` around it with its title:
+ * then the page shows both once one is deleted.
+ */
 export function CheckIns({
   pregnancyId,
   isInFold = false,
 }: {
   pregnancyId: string;
-  /** Inside of something that they opened already: then each day is open, and not one more box. */
+  /** Inside of something that they opened already: then the days have no box of their own. */
   isInFold?: boolean;
 }) {
   const checkIns = useLoad(
@@ -98,7 +102,12 @@ export function CheckIns({
   useOnceSaved(isSaving, () => void checkIns.reload());
   return (
     <>
-      <Said text={said} />
+      {/* They may have been further down in the list, which is shorter now. */}
+      {said ? (
+        <IntoView>
+          <Said text={said} />
+        </IntoView>
+      ) : null}
       <WhenLoaded of={checkIns}>
         {(all) => (
           <List
@@ -138,6 +147,23 @@ function List({
   }
   const wanted = onlyMarked ? all.filter(({ tellDoctor }) => tellDoctor) : all;
   const shown = showAll ? wanted : wanted.slice(0, SHOWN_AT_FIRST);
+  const days = shown.map((checkIn) => {
+    const date = day(checkIn.day);
+    const says = [
+      ...inShort(checkIn),
+      ...(checkIn.tellDoctor ? [t("en", "phone.body.checkIns.marked")] : []),
+    ];
+    return (
+      <Fold
+        key={checkIn.id}
+        title={date}
+        summary={inOneLine(says)}
+        accessibilityLabel={[date, ...says].join(", ")}
+      >
+        <OneDay checkIn={checkIn} {...rest} />
+      </Fold>
+    );
+  });
   return (
     <View style={styles.list}>
       {/* With only one there is nothing to look for. */}
@@ -152,36 +178,7 @@ function List({
       {wanted.length === 0 ? (
         <Text emphasis="secondary">{t("en", "pregnancy.checkIns.noneMarked")}</Text>
       ) : null}
-      {isInFold ? (
-        <View>
-          {shown.map((checkIn, at) => (
-            <View key={checkIn.id} style={[styles.day, at > 0 && styles.next]}>
-              <Heading level={3}>{day(checkIn.day)}</Heading>
-              <OneDay checkIn={checkIn} {...rest} />
-            </View>
-          ))}
-        </View>
-      ) : shown.length > 0 ? (
-        <Rows>
-          {shown.map((checkIn) => {
-            const date = day(checkIn.day);
-            const says = [
-              ...inShort(checkIn),
-              ...(checkIn.tellDoctor ? [t("en", "phone.body.checkIns.marked")] : []),
-            ];
-            return (
-              <Fold
-                key={checkIn.id}
-                title={date}
-                summary={onOneLine(says)}
-                accessibilityLabel={[date, ...says].join(", ")}
-              >
-                <OneDay checkIn={checkIn} {...rest} />
-              </Fold>
-            );
-          })}
-        </Rows>
-      ) : null}
+      {shown.length === 0 ? null : isInFold ? <RowsInFold>{days}</RowsInFold> : <Rows>{days}</Rows>}
       {shown.length < wanted.length ? (
         <Button
           look="second"
@@ -190,6 +187,25 @@ function List({
         />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * As `Rows`, inside of an open `Fold`: only the lines between them, from edge to edge, and no frame in
+ * a frame. The words begin where those of the fold do.
+ */
+function RowsInFold({ children }: { children: ReactNode }) {
+  const isVeryLarge = useLargeText(VERY_LARGE);
+  return (
+    <InRows value={true}>
+      <View style={[styles.flat, isVeryLarge && styles.flatClose]}>
+        {Children.toArray(children).map((row, at) => (
+          <View key={at} style={styles.line}>
+            {row}
+          </View>
+        ))}
+      </View>
+    </InRows>
   );
 }
 
@@ -263,7 +279,13 @@ function OneDay({
 
 const styles = StyleSheet.create({
   list: { gap: space.s3 },
-  next: { borderTopWidth: 1, borderTopColor: colors.hairline },
-  day: { gap: space.s2, paddingVertical: space.s4 },
+  // As wide as the fold: it takes back the room that `Fold` has at its sides.
+  flat: {
+    marginHorizontal: -space.s4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  flatClose: { marginHorizontal: -space.s3 },
+  line: { borderTopWidth: 1, borderTopColor: colors.hairline },
   answers: { gap: space.s1 },
 });

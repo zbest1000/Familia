@@ -20,7 +20,7 @@ export function Clash({
   text: string;
   /** What is saved now, in words. */
   theirs: string;
-  form: Pick<Form<object>, "busy" | "problem" | "wrong" | "submit">;
+  form: Pick<Form<object>, "busy" | "problem" | "isUnsure" | "wrong" | "submit">;
   save: string;
   onTheirs: () => void;
 }) {
@@ -33,7 +33,7 @@ export function Clash({
         {theirs ? t("en", "form.clash.there", { value: theirs }) : t("en", "form.clash.nothing")}
       </Text>
       {/* Only something new, such as that saving failed again. */}
-      <Problem text={problem === text ? null : problem} />
+      <Problem text={problem === text ? null : problem} isUnsure={form.isUnsure} />
       <Button label={label} busy={busy} onPress={() => void save()} />
       <Button
         look="second"
