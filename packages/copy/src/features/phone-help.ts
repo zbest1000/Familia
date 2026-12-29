@@ -21,6 +21,9 @@ export const phoneHelp = {
     "The page also shows your country, {country}, and a button to call {number}.",
   "phone.help.check.noNumber":
     "The page also shows your country, {country}. We don't know the emergency number there.",
+  /** The page then asks whoever opens it for the country. */
+  "phone.help.check.noCountry":
+    "We don't know your country. The page shows no emergency number until the reader chooses a country.",
   "phone.help.code.on": "The code has been on since {time}.",
   "phone.help.code.screenshot": "Take a screenshot now to keep the code.",
   "phone.help.code.linkMeans": "Anyone who gets the link can read your card too.",

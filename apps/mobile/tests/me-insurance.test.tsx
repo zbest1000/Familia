@@ -307,6 +307,23 @@ describe("insurance", () => {
     expect(field("Name of the plan holder").props.value).toBe("Tomas");
   });
 
+  it("keeps the field of a holder's name while they clear it to type another one", async () => {
+    for (const relationToHolder of ["self", null]) {
+      on("getInsurancePlan").mockResolvedValue({ ...PLAN, relationToHolder, holderName: "Tomas" });
+      await show(<InsuranceEditScreen {...at("i")} />, DETAILS);
+      await press(`What's on the card, ${relationToHolder ? 3 : 2} filled in`);
+      await type("Name of the plan holder", "");
+      expect(field("Name of the plan holder").props.value).toBe("");
+      await type("Name of the plan holder", "Tomás");
+      expect(field("Name of the plan holder").props.value).toBe("Tomás");
+      // Empty, it goes once they say again that nobody else holds the plan.
+      await type("Name of the plan holder", "");
+      await press("Who holds the plan?: My parent");
+      await press("Who holds the plan?: I hold it myself");
+      expect(() => field("Name of the plan holder")).toThrow();
+    }
+  });
+
   it("leads to the website for photos only from a plan that is saved", async () => {
     await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
     expect(words()).toContain("once the plan is saved");

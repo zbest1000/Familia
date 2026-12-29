@@ -629,6 +629,19 @@ describe("changing the card", () => {
     expect(words()).not.toContain("999");
   });
 
+  it("says in the preview that the page shows no number without a country", async () => {
+    // Also for one that the app doesn't know.
+    for (const country of [null, "XX"]) {
+      api.previewEmergencyCard.mockResolvedValue({ card: { ...CARD, country } });
+      await show(<EmergencyEditScreen />, DETAILS);
+      await press("See the card");
+      expect(words()).toContain(
+        "We don't know your country. The page shows no emergency number until the reader chooses a country.",
+      );
+      expect(words()).not.toContain("a button to call");
+    }
+  });
+
   it("goes to the question about a sensitive record, and has no other button for it", async () => {
     const secret = candidate({ id: "s", name: "Secretol", isSensitive: true });
     api.emergencyCard.mockResolvedValue({ ...SAVED, candidates: [candidate({}), secret] });

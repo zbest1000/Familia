@@ -113,7 +113,7 @@ export function CallNumber({ country: home }: { country: string | null }) {
  */
 export function NumberInWords({ country: home }: { country: string | null }) {
   const country = CountryCode.safeParse(home).data;
-  if (!country) return null;
+  if (!country) return <Text>{t("en", "phone.help.check.noCountry")}</Text>;
   const found = numberIn(country);
   const name = countryName(country);
   return (

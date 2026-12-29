@@ -747,6 +747,11 @@ function Fields({
   useCarried(form, carried);
   const { values, busy } = form;
   const start = planValuesOf(plan);
+  // A name that is there keeps its field, also while they clear it to type another one. Only a new
+  // answer to who holds the plan can take an empty field away.
+  const [keepsHolder, setKeepsHolder] = useState(false);
+  if (values.holderName && !keepsHolder) setKeepsHolder(true);
+  const isHeldByOther = values.relationToHolder !== null && values.relationToHolder !== "self";
   /** A fold says how much is in it, but not what. It opens for what is not saved yet. */
   const fold = (name: keyof typeof IN) => {
     // eslint-disable-next-line security/detect-object-injection -- one of our own names
@@ -839,14 +844,14 @@ function Fields({
                 label: t("en", `insurance.holder.${value}`),
               }))}
               value={values.relationToHolder}
-              onChange={(relation) => form.set({ relationToHolder: relation ?? null })}
+              onChange={(relation) => {
+                setKeepsHolder(values.holderName !== "");
+                form.set({ relationToHolder: relation ?? null });
+              }}
               disabled={busy}
             />
             {/* Not for who holds it themselves, unless there is a name already. */}
-            {(values.relationToHolder && values.relationToHolder !== "self") ||
-            values.holderName ? (
-              <TextField {...field("holderName")} />
-            ) : null}
+            {isHeldByOther || keepsHolder ? <TextField {...field("holderName")} /> : null}
           </View>
         </Fold>
         <Fold {...fold("phones")}>
