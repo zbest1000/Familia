@@ -11,6 +11,7 @@ import { MAIN_BUTTON, SECOND_BUTTON, SECOND_LINK } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { download } from "@/lib/download";
 import { pictureOf } from "@/lib/emergency/picture";
+import { WalletCards } from "@/lib/emergency/wallet-cards";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { LoadFailed } from "@/lib/load-failed";
 import { QrCode } from "@/lib/qr-code";
@@ -148,6 +149,7 @@ export default function EmergencyCodePage() {
           )}
         </Card>
       ) : null}
+      {url ? <WalletCards key={url} url={url} /> : null}
       {data ? (
         <section aria-labelledby="openings" className="mt-8">
           <Heading level={2} id="openings" className="!text-xl">

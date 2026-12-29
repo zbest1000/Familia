@@ -12,6 +12,7 @@ import { CallNumber } from "@/lib/emergency/call-number";
 import { CardView } from "@/lib/emergency/card-view";
 import { OnThisDevice } from "@/lib/emergency/on-device";
 import { ToCheck } from "@/lib/emergency/to-check";
+import { WalletCards } from "@/lib/emergency/wallet-cards";
 import { LinkList } from "@/lib/link-list";
 import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
@@ -103,6 +104,7 @@ function Saved({ data: { card, choice, savedAt, candidates } }: { data: Emergenc
         ]}
       />
       <OnThisDevice />
+      <WalletCards />
     </>
   );
 }
