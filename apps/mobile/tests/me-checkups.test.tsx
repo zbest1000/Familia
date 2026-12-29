@@ -1,8 +1,11 @@
 import { t } from "@familia/copy";
+import { BackHandler } from "react-native";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { everyInWords, timesInWords } from "../src/lib/me/checkups";
 import { datesIn } from "../src/lib/me/dates";
+import { MainNavigator } from "../src/navigation/MainNavigator";
 import { CheckupsScreen } from "../src/screens/me/CheckupsScreen";
 import { HealthScreen } from "../src/screens/me/HealthScreen";
 import { Tag } from "../src/ui";
@@ -43,10 +46,15 @@ const { api } = vi.hoisted(() => ({
     listAllergies: vi.fn(),
     listMedications: vi.fn(),
     listConditions: vi.fn(),
+    getMedicationDay: vi.fn(async () => ({ doses: [], medications: [] })),
   },
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
-vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }));
+// The five places ask for more, and get nothing.
+vi.mock("../src/lib/api", () => ({
+  api: new Proxy(api, { get: (all, call) => Reflect.get(all, call) ?? (async () => []) }),
+  signOut: vi.fn(),
+}));
 
 const SOURCE = {
   organization: "A made up organization",
@@ -82,6 +90,23 @@ const tags = () =>
   root()
     .findAllByType(Tag)
     .map(({ props }) => [props.text, props.look]);
+
+/** The list as they reach it, so that the page to add one opens over it. */
+async function openCheckups() {
+  // Home comes first, and has nothing to say.
+  for (const list of [api.listAllergies, api.listMedications, api.listConditions]) {
+    list.mockResolvedValue([]);
+  }
+  api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
+  await show(<MainNavigator />, DETAILS);
+  await press("Me");
+  await press("Checkups");
+}
+/** The arrow of the header, and the swipe of an iPhone. The page isn't asked, as on a phone. */
+async function goBack() {
+  const pages = root().findAllByType(CheckupsScreen);
+  await act(async () => pages.at(-1)?.props.navigation.goBack());
+}
 
 beforeEach(() => void api.getCheckups.mockResolvedValue(all([BY_RULE, checkup({})])));
 afterEach(async () => {
@@ -207,7 +232,10 @@ describe("the checkups", () => {
         other("e", { status: "not_applicable" }),
         other("f", { status: "due", isHidden: true }),
         other("g", { status: "discuss" }),
-        other("h", { status: "needs_info" }),
+        other("h", {
+          status: "needs_info",
+          missing: [{ fact: "bmi", answer: "not_answered" }],
+        }),
       ]),
     );
     await show(<CheckupsScreen />, DETAILS);
@@ -258,10 +286,45 @@ describe("the checkups", () => {
     expect(words()).toContain(
       "Nothing that we know of is due now. This doesn't count what is sensitive or hidden below.",
     );
-    // They answered that they don't know, so there is nothing to answer.
-    const missing = [{ fact: "bmi" as const, answer: "unknown" as const }];
-    api.getCheckups.mockResolvedValue(all([{ ...unknown, missing }]));
+  });
+
+  it.each(["unknown", "declined"] as const)(
+    "don't press for an answer that they gave: %s",
+    async (answer) => {
+      const status = "needs_info" as const;
+      const theirs = { ...BY_RULE, status, missing: [{ fact: "bmi" as const, answer }] };
+      api.getCheckups.mockResolvedValue(all([theirs]));
+      await show(<CheckupsScreen />, DETAILS);
+      expect(words()).toMatch(
+        /Due now\nNothing that we know of is due now\.\nWe can't tell if these are due\n.*That is fine\. Ask your doctor about these\.\nBlood pressure check\n/,
+      );
+      await press("Blood pressure check");
+      expect(words()).not.toMatch(/We need an answer|Answer needed|^Later$/m);
+      for (const label of ["Answer now", "Answer the question"]) {
+        expect(() => button(label)).toThrow();
+      }
+      // Where something else is still open, they can do something, so it is asked for.
+      const open = { fact: "ever_smoked" as const, answer: "not_answered" as const };
+      const mixed = { ...theirs, id: "mixed", missing: [...theirs.missing, open] };
+      api.getCheckups.mockResolvedValue(all([theirs, mixed]));
+      await show(<CheckupsScreen />, DETAILS);
+      expect(words()).toMatch(
+        /We need an answer first\n[^]*Blood pressure check\nWe can't tell if these are due\n[^]*Blood pressure check\n/,
+      );
+      expect(button("Answer now")).toBeTruthy();
+      // Among those about sexual health and the hidden ones there is no such title, only the tag.
+      api.getCheckups.mockResolvedValue(all([{ ...theirs, isHidden: true }]));
+      await show(<CheckupsScreen />, DETAILS);
+      await press("Hidden by you (1)");
+      expect(tags()).toEqual([["Ask your doctor", "quiet"]]);
+    },
+  );
+
+  it("ask for an answer about sexual health that is missing, which is on this page", async () => {
+    const missing = [{ fact: "higher_chance" as const, answer: "not_answered" as const }];
+    api.getCheckups.mockResolvedValue(all([{ ...BY_RULE, status: "needs_info", missing }]));
     await show(<CheckupsScreen />, DETAILS);
+    expect(words()).toContain("We need an answer first");
     expect(() => button("Answer now")).toThrow();
   });
 
@@ -309,14 +372,16 @@ describe("the checkups", () => {
     async (suggestions) => {
       const none = all([], { suggestions, hasUnreviewed: false });
       api.getCheckups.mockResolvedValue(none);
-      await show(<CheckupsScreen />, DETAILS);
+      await openCheckups();
       expect(words()).toContain("You haven't added a checkup yet.\nAdd a checkup\n");
       expect(words()).not.toMatch(/^(Later|Due now|Add)$/m);
       await press("Add a checkup");
       expect(words()).not.toContain("You haven't added a checkup yet.");
       await type("Name", "Skin check");
       const { suggestions: _, ...rest } = all([checkup({ name: "Skin check" })]);
-      api.addCheckup.mockResolvedValue({ ...none, checkups: rest.checkups });
+      const some = { ...none, checkups: rest.checkups };
+      api.addCheckup.mockResolvedValue(some);
+      api.getCheckups.mockResolvedValue(some);
       await press("Save");
       expect(words()).toContain("The checkup was added.");
       expect(words()).toMatch(/^Later\nSkin check$/m);
@@ -481,7 +546,7 @@ it("a next date that changes elsewhere stays while they type how often", async (
 });
 
 it("one of their own can be added, and only its name is needed", async () => {
-  await show(<CheckupsScreen />, DETAILS);
+  await openCheckups();
   await press("Add a checkup");
   await press("Save");
   expect(api.addCheckup).not.toHaveBeenCalled();
@@ -490,7 +555,9 @@ it("one of their own can be added, and only its name is needed", async () => {
   await press("Save");
   expect(api.addCheckup).not.toHaveBeenCalled();
   await type("Every how many months?", "12");
-  api.addCheckup.mockResolvedValue(all([checkup({ name: "Skin check" })]));
+  const skin = all([checkup({ name: "Skin check" })]);
+  api.addCheckup.mockResolvedValue(skin);
+  api.getCheckups.mockResolvedValue(skin);
   await press("Save");
   expect(api.addCheckup).toHaveBeenCalledExactlyOnceWith({
     ...{ name: "Skin check", intervalMonths: 12, nextOn: null, draftId: expect.any(String) },
@@ -499,7 +566,7 @@ it("one of their own can be added, and only its name is needed", async () => {
 });
 
 it("a new one has a page of its own, and is said at the new one", async () => {
-  await show(<CheckupsScreen />, DETAILS);
+  await openCheckups();
   await press("Add a checkup");
   expect(words()).toMatch(/^Add your own checkup\n/);
   expect(words()).not.toContain("Eye test");
@@ -509,17 +576,20 @@ it("a new one has a page of its own, and is said at the new one", async () => {
   await type("Name", "Skin check");
   const skin = checkup({ id: "new", name: "Skin check" });
   api.addCheckup.mockResolvedValue(all([BY_RULE, checkup({}), skin]));
+  // The answer to the change is enough, also if the list can't be loaded again.
+  api.getCheckups.mockImplementation(offline);
   await press("Save");
   expect(isExpanded("Skin check, No date yet")).toBe(true);
   expect(words()).toMatch(/Skin check\nNo date yet\nThe checkup was added\./);
 });
 
 it("a new one that is sensitive is not opened or named", async () => {
-  await show(<CheckupsScreen />, DETAILS);
+  await openCheckups();
   await press("Add a checkup");
   await type("Name", "Secret test");
   const secret = checkup({ id: "new", name: "Secret test", isSensitive: true });
   api.addCheckup.mockResolvedValue(all([checkup({}), secret]));
+  api.getCheckups.mockResolvedValue(all([checkup({}), secret]));
   await press("Save");
   expect(words()).toContain("The checkup was added.");
   expect(words()).not.toContain("Secret test");
@@ -553,7 +623,7 @@ it("the questions about sexual health begin with no answer, and one can be taken
 });
 
 it("what was typed for a new one is covered when they leave, and kept", async () => {
-  await show(<CheckupsScreen />, DETAILS);
+  await openCheckups();
   await press("Add a checkup");
   await type("Name", "Secret test");
   const typed = () =>
@@ -562,8 +632,33 @@ it("what was typed for a new one is covered when they leave, and kept", async ()
   await comeBack();
   expect(typed()).toBe(false);
   expect(words()).not.toContain("Add your own checkup");
+  // It is the list, and not the page before it.
+  expect(words()).toContain("Eye test");
   await press("Add a checkup");
   expect(field("Name").props.value).toBe("Secret test");
+});
+
+it("the arrow of the header leads from a new one back to the list, and keeps what was typed", async () => {
+  await openCheckups();
+  const androidBack = () =>
+    act(async () => void (BackHandler as unknown as { press: () => boolean }).press());
+  for (const back of [goBack, androidBack]) {
+    await press("Add a checkup");
+    await type("Name", "Skin check");
+    await back();
+    expect(words()).not.toContain("Add your own checkup");
+    expect(words()).toMatch(/Tests and visits that can find a problem early\.[^]*Eye test/);
+    await press("Add a checkup");
+    expect(field("Name").props.value).toBe("Skin check");
+    // Only this forgets it.
+    await press("Cancel");
+    await press("Add a checkup");
+    expect(field("Name").props.value).toBe("");
+    await goBack();
+  }
+  // From the list, the same arrow leads to the page before it.
+  await goBack();
+  expect(words()).not.toContain("Tests and visits that can find a problem early.");
 });
 
 it("sexual health is not there until they turn it on", async () => {

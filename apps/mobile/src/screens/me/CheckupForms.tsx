@@ -100,11 +100,6 @@ function useCheckupForm(
     form.discard();
     onCancel();
   }
-  // The Back button of Android closes the form, not the screen.
-  useBack(() => {
-    if (!form.busy) onClose();
-    return true;
-  });
   return { form, onClose };
 }
 
@@ -121,6 +116,11 @@ function Frame({
   onClose: () => void;
   children: ReactNode;
 }) {
+  // It opens in place, so the Back button of Android closes the form, not the screen.
+  useBack(() => {
+    if (!form.busy) onClose();
+    return true;
+  });
   return (
     <View style={styles.form}>
       <FormTitle>{t("en", title)}</FormTitle>
@@ -290,7 +290,7 @@ export function NextForm({ checkup, ...props }: FormProps & { checkup: Checkup }
   );
 }
 
-/** One of their own, on a page that has nothing else. */
+/** One of their own, on a page of its own. Going back keeps what they typed, and Cancel doesn't. */
 export function AddForm(props: FormProps) {
   const { form, onClose } = useCheckupForm("checkup:new", props, {
     check: (values) => {

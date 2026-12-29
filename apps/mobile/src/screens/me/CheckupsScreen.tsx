@@ -2,16 +2,20 @@ import { t, type CopyKey } from "@familia/copy";
 import { todayHere } from "@familia/domain";
 import { mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useState, type ReactNode } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import {
   aboutOf,
   everyInWords,
+  hearAdded,
+  isUnanswered,
   missingInWords,
   nameOf,
   reasonInWords,
+  tellAdded,
   timesInWords,
 } from "../../lib/me/checkups";
 import { useDates, type Dates } from "../../lib/me/dates";
@@ -39,7 +43,9 @@ import { AskQuietly, CareFold, Line, SaidHere, useHasDraft, useWhenLeft } from "
 import { AddForm, DoneForm, NextForm, whyRefused } from "./CheckupForms";
 import { Folded, styles } from "./parts";
 
+import type { ScreenProps } from "../../features/types";
 import type { Checkup, Checkups, CheckupStatus, SexualHealthChanges } from "@familia/domain";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 /** Within a group, what comes first. What needs an answer or a doctor has no date, so it is later. */
 const DUE: CheckupStatus[] = ["overdue", "due"];
@@ -60,21 +66,65 @@ const [TOP, SEXUAL] = ["#top", "#sexual"];
 type OnChanged = (checkups: Checkups, said: CopyKey, place: Place) => void;
 type Said = { text: string; place: Place } | null;
 
+type Params = {
+  /** The page where one is added, for the list with this name. Without it, a list. */
+  addFor?: string;
+};
+
+/**
+ * The list, or over it the page where they add one of their own. That is one more page in the
+ * navigator, so the arrow of the header and the swipe of an iPhone lead back to the list.
+ */
+export function CheckupsScreen({ route }: Partial<ScreenProps<Params>>) {
+  // The navigator gives no `params` to a page that was opened without any.
+  const addFor = (route?.params as Params | undefined)?.addFor;
+  return addFor ? <AddPage list={addFor} /> : <ListPage />;
+}
+
+function AddPage({ list }: { list: string }) {
+  const go = useGo();
+  const [isLeft, setLeft] = useState(false);
+  const isGone = useRef(false);
+  // The name alone can be sensitive. What they typed is kept, and is there when they add again.
+  useWhenLeft(() => {
+    // A phone says more than once that they leave. Going back twice would also close the list.
+    if (isGone.current) return;
+    isGone.current = true;
+    // At once: the page may still be seen while it moves away.
+    setLeft(true);
+    go.back();
+  });
+  if (isLeft) return <Screen head="none">{null}</Screen>;
+  return (
+    <AddForm
+      onSaved={(next) => {
+        tellAdded(list, next);
+        go.back();
+      }}
+      onCancel={go.back}
+    />
+  );
+}
+
 /**
  * What may be due, why, and when it was done last. Only the person sees it. The API decides
  * which suggestions there are: those that no doctor has reviewed come only in the test version.
  */
-export function CheckupsScreen() {
+function ListPage() {
+  const navigation = useNavigation<NativeStackNavigationProp<{ Checkups: Params }>>();
+  const id = useId();
   const loaded = useLoad(() => api.getCheckups(), t("en", "checkups.failed"));
   /** The newer of the two: what was loaded, or the answer to a change here. */
   const [changed, setChanged] = useState<{ from: Checkups; to: Checkups } | null>(null);
   const [said, setSaid] = useState<Said>(null);
-  const [adds, setAdds] = useState(false);
+  /** How many were added here. The list begins anew with each, at the new one. */
+  const [added, setAdded] = useState(0);
   const { data, failed } = loaded;
   const list = changed && changed.from === data ? changed.to : data;
   const add = () => {
     setSaid(null);
-    setAdds(true);
+    // Not `navigate`, which would only change this page.
+    navigation.push("Checkups", { addFor: id });
   };
   // Where there is nothing yet, the page has a main button for it. Until we know, it stands here.
   const canAdd = list ? !isEmpty(list) : !failed;
@@ -82,24 +132,15 @@ export function CheckupsScreen() {
     if (data) setChanged({ from: data, to: checkups });
     setSaid({ text: t("en", text), place });
   };
-  // The name alone can be sensitive. What they typed is kept, and is there when they add again.
-  useWhenLeft(() => setAdds(false));
-  if (adds) {
-    return (
-      <AddForm
-        onSaved={(next) => {
-          const added = next.checkups.find(
-            ({ id }) => !list?.checkups.some((one) => one.id === id),
-          );
-          setAdds(false);
-          // At the new one, which is open then. One that is covered stays so.
-          const isShown = added !== undefined && !isCovered(added) && !isSexual(added);
-          onChanged(next, "checkups.add.saved", isShown ? added.id : TOP);
-        }}
-        onCancel={() => setAdds(false)}
-      />
-    );
-  }
+  const hear = useRef((_: Checkups) => {});
+  hear.current = (next) => {
+    const one = list && next.checkups.find(({ id }) => !list.checkups.some((old) => old.id === id));
+    // At the new one, which is open then. One that is covered stays so.
+    const isShown = one && !isCovered(one) && !isSexual(one);
+    onChanged(next, "checkups.add.saved", isShown ? one.id : TOP);
+    setAdded((count) => count + 1);
+  };
+  useEffect(() => hearAdded(id, (next) => hear.current(next)), [id]);
   return (
     <Screen
       parts
@@ -113,6 +154,7 @@ export function CheckupsScreen() {
       <WhenLoaded of={loaded}>
         {(all) => (
           <All
+            key={added}
             all={changed?.from === all ? changed.to : all}
             said={said}
             onAdd={add}
@@ -245,6 +287,9 @@ function All({
   const sexual = checkups.filter(isSexual);
   const due = inGroup(others, DUE);
   const unknown = inGroup(others, UNKNOWN);
+  const unanswered = unknown.filter(isUnanswered);
+  /** They said that they don't know, or would rather not say. Nobody asks them again. */
+  const cantTell = unknown.filter((one) => !isUnanswered(one));
   const later = inGroup(others, LATER);
   const folded = foldedGroups(others, "");
   const intro = INTRO[all.suggestions];
@@ -280,17 +325,23 @@ function All({
           )}
         </Part>
       ) : null}
-      {unknown.length > 0 ? (
+      {unanswered.length > 0 ? (
         <Part title={t("en", "phone.care.needsInfo")}>
           <Text>{t("en", "phone.care.needsInfo.about")}</Text>
-          {unknown.some(isAsked) ? (
+          {unanswered.some(isAsked) ? (
             <Button
               look="second"
               label={t("en", "phone.care.answerNow")}
               onPress={() => go.to("Health")}
             />
           ) : null}
-          <Rows>{lines(unknown, true)}</Rows>
+          <Rows>{lines(unanswered, true)}</Rows>
+        </Part>
+      ) : null}
+      {cantTell.length > 0 ? (
+        <Part title={t("en", "phone.care.cantTell")}>
+          <Text>{t("en", "phone.care.cantTell.about")}</Text>
+          <Rows>{lines(cantTell, true)}</Rows>
         </Part>
       ) : null}
       {isEmpty(all) ? (
@@ -335,10 +386,14 @@ const Lines = ({ children }: { children: ReactNode[] }) =>
 
 /** Its status, or the day that it is planned for. Nothing here is red: late is no danger. */
 function tagOf(
-  { status, next }: Checkup,
+  checkup: Checkup,
   dates: Dates,
   isSaid: boolean,
 ): { text: string; look: TagLook } | undefined {
+  const { next } = checkup;
+  // No "Answer needed" where they gave one, such as "I'd rather not say".
+  const isAnswered = checkup.status === "needs_info" && !isUnanswered(checkup);
+  const status = isAnswered ? "discuss" : checkup.status;
   const isDue = DUE.includes(status);
   const hasDay = !isDue && status !== "not_applicable" && next !== null && next >= todayHere();
   if (isSaid && !hasDay) return undefined;
