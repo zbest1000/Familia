@@ -36,7 +36,9 @@
   "pnpm": {
     "overrides": {
       "@types/react": "~19.2.10",
-      "next>postcss": "^8.5.18"
+      "next>postcss": "^8.5.18",
+      "domutils": "^4.1.2",
+      "node-forge": "^1.5.0"
     },
     "packageExtensions": {
       "next": {
