@@ -5,8 +5,8 @@
 // A teen without a guardian can't use their account yet, so their side works in
 // any state of an account. It reads and saves nothing about health.
 
-import { countingVersions } from "@familia/copy";
 import { POLICY_VERSION } from "@familia/consent-engine";
+import { countingVersions } from "@familia/copy";
 import { decryptField, encryptField, generateToken, sha256 } from "@familia/crypto";
 import {
   type EmergencyView,
