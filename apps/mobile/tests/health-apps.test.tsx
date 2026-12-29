@@ -10,6 +10,7 @@ import { HealthSync, healthSyncOf, PAUSE } from "../src/lib/health-sync";
 import { BringInOnOpen } from "../src/screens/health-apps/BringInOnOpen";
 import { BroughtInScreen } from "../src/screens/health-apps/BroughtInScreen";
 import { HealthAppsScreen } from "../src/screens/health-apps/HealthAppsScreen";
+import { Problem } from "../src/ui";
 
 import { emptyPhone, nativeHealth, phone } from "./health-source";
 import {
@@ -19,6 +20,7 @@ import {
   comeBack,
   press,
   pressablesWithoutNameOrRoom,
+  root,
   setPhone,
   show,
   words,
@@ -82,6 +84,18 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+/** Turns steps on, and goes to the page with the numbers. */
+const showNumbers = async () => {
+  await showScreen();
+  await press("Steps");
+  const steps = { source: "google_health_connect", ...STEPS.days[0] };
+  api.broughtIn.mockImplementation(async () =>
+    api.deleteBroughtIn.mock.settledResults.some(({ type }) => type === "fulfilled")
+      ? { days: [], measurements: [] }
+      : { days: [steps], measurements: [] },
+  );
+  await show(<BroughtInScreen />, me);
+};
 /** The name of each switch is only what it brings in. A screen reader says if it is on. */
 const KINDS = ["Steps", "Sleep", "Heart rate", "Blood oxygen", "Weight", "Blood pressure"];
 const isOn = (kind: string) => button(kind).props.accessibilityState.checked as boolean;
@@ -90,9 +104,10 @@ const showScreen = () => show(<HealthAppsScreen />, me);
 describe("the screen", () => {
   it("explains first, and asks the phone only after a press", async () => {
     await showScreen();
+    expect(words()).toContain("Nothing comes in until you turn it on.");
+    await press("How it works");
     expect(words()).toContain("It never adds, changes or deletes anything in Health Connect.");
     expect(words()).toContain("Nobody else can see them unless you share them yourself.");
-    await press("How it works");
     expect(words()).toContain("Nothing is read while it's closed.");
     expect(nativeHealth.ask).not.toHaveBeenCalled();
     expect(nativeHealth.read).not.toHaveBeenCalled();
@@ -133,6 +148,13 @@ describe("the screen", () => {
     expect(words()).toContain(NOT_ALLOWED);
     expect(isOn("Weight")).toBe(false);
     expect(nativeHealth.read).not.toHaveBeenCalled();
+    // It is what they chose, so it isn't drawn as if something broke. The way out is right there.
+    expect(
+      root()
+        .findAllByType(Problem)
+        .filter(({ props }) => props.text),
+    ).toEqual([]);
+    expect(words()).toMatch(/allow it in Health Connect\.\nOpen Health Connect\nBlood pressure\n/);
     nativeHealth.ask.mockRejectedValueOnce(new Error("no"));
     await press("Weight");
     expect(words()).toContain("That didn't work. Try again.");
@@ -154,8 +176,8 @@ describe("the screen", () => {
   });
 
   it("has room for the largest text", async () => {
-    await setPhone({ width: 360, fontScale: 2 });
     await showScreen();
+    await setPhone({ width: 360, fontScale: 2 });
     await press("Steps");
     phone.allowed = [];
     await comeBack();
@@ -225,13 +247,47 @@ describe("the screen", () => {
     expect(nativeHealth.read).toHaveBeenCalledTimes(1);
   });
 
+  it("says it once if the phone allows none of them any more", async () => {
+    await showScreen();
+    for (const kind of KINDS) await press(kind);
+    phone.allowed = [];
+    await comeBack();
+    expect(words().split("Your phone doesn't let")).toHaveLength(2);
+    expect(words()).toContain(
+      "read these: Steps, Sleep, Heart rate, Blood oxygen, Weight and Blood pressure. You can allow them in Health Connect.\nOpen Health Connect\nSteps\n",
+    );
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+    expect(KINDS.filter(isOn)).toEqual([]);
+    for (const kind of KINDS) {
+      expect(button(`Allow again: ${kind}`)).toBeTruthy();
+      expect(button(`Leave it off: ${kind}`)).toBeTruthy();
+    }
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // After a press the answer is also there, where they look.
+    phone.saysYes = false;
+    await press("Allow again: Weight");
+    expect(words().split(NOT_ALLOWED)).toHaveLength(2);
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+    // The last one says it in its row again.
+    for (const kind of KINDS.slice(1)) await press(`Leave it off: ${kind}`);
+    expect(words()).not.toContain("read these");
+    expect(words()).toMatch(
+      /Steps\n[^]*allow it in Health Connect\.\n[^]*Open Health Connect\nSleep\n/,
+    );
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+    await press("Leave it off: Steps");
+    expect(words()).not.toContain("Your phone doesn't let");
+    expect(words().split("Open Health Connect")).toHaveLength(2);
+  });
+
   it("can turn off one that the phone no longer allows, without asking it", async () => {
     await showScreen();
     await press("Steps");
     phone.allowed = [];
     await comeBack();
     nativeHealth.ask.mockClear();
-    await press("Turn off Steps");
+    expect(words()).not.toMatch(/^Turn off$/m);
+    await press("Leave it off: Steps");
     expect(nativeHealth.ask).not.toHaveBeenCalled();
     expect(keptOfMe()).toEqual({});
     expect(words()).not.toContain(NOT_ALLOWED);
@@ -303,47 +359,52 @@ describe("if it can't be saved", () => {
 
 describe("deleting", () => {
   it("asks first, turns everything off and deletes", async () => {
-    await showScreen();
-    await press("Steps");
-    await press("Delete what was brought in");
+    await showNumbers();
+    await press("Delete the numbers from your phone");
     expect(api.deleteBroughtIn).not.toHaveBeenCalled();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await press("Keep them");
-    await press("Delete what was brought in");
+    await press("Delete the numbers from your phone");
     await press("Delete them for good");
     expect(api.deleteBroughtIn).toHaveBeenCalledTimes(1);
     expect(keptOfMe()).toEqual({});
-    expect(words()).toContain("Everything that was brought in is deleted");
+    expect(words()).toContain("All numbers from your phone are deleted");
+    // There is nothing left to delete.
+    expect(words()).toContain("There are no numbers from your phone here.");
+    expect(() => button("Delete the numbers from your phone")).toThrow();
+    expect(keptOfMe()).toEqual({});
+    await showScreen();
     expect(isOn("Steps")).toBe(false);
   });
 
   it("says if it failed, and stays off", async () => {
     api.deleteBroughtIn.mockRejectedValue(new Error("no connection"));
-    await showScreen();
-    await press("Steps");
-    await press("Delete what was brought in");
+    await showNumbers();
+    await press("Delete the numbers from your phone");
     await press("Delete them for good");
     expect(words()).toContain("Everything is off, but we couldn't delete");
     button("Delete them for good");
     await press("Keep them");
+    expect(keptOfMe()).toEqual({});
+    await showScreen();
     expect(isOn("Steps")).toBe(false);
   });
 });
 
 describe("deleting on a phone that can't keep that everything is off", () => {
   const deleteThem = async () => {
-    await showScreen();
-    await press("Steps");
+    await showNumbers();
     setItemAsync.mockRejectedValueOnce(new Error("no room"));
-    await press("Delete what was brought in");
+    await press("Delete the numbers from your phone");
     await press("Delete them for good");
     expect(api.deleteBroughtIn).toHaveBeenCalledTimes(1);
   };
 
   it("deletes all the same, and says that it may be on the next time", async () => {
     await deleteThem();
-    expect(words()).toContain("Everything that was brought in is deleted");
+    expect(words()).toContain("All numbers from your phone are deleted");
     expect(words()).toContain("It's off now, but your phone couldn't keep that.");
+    await showScreen();
     expect(isOn("Steps")).toBe(false);
   });
 
@@ -353,7 +414,7 @@ describe("deleting on a phone that can't keep that everything is off", () => {
     expect(words()).toContain("your phone couldn't keep that everything is off. Try again.");
     await press("Delete them for good");
     expect(keptOfMe()).toEqual({});
-    expect(words()).toContain("Everything that was brought in is deleted");
+    expect(words()).toContain("All numbers from your phone are deleted");
     expect(words()).not.toContain("couldn't");
   });
 });
@@ -506,29 +567,52 @@ describe("what was brought in", () => {
       "13 May 2026\n121 over 79",
       "Steps\n5,120",
       "Asleep\n7 h 11 min",
-      "Heart rate\n52 to 133 a minute",
+      "Heart rate\n52 to 133 beats a minute",
       "Blood oxygen\n97 %",
-      "Health Connect",
+      "From Health Connect\n14 May 2026\n",
     ]) {
       expect(words()).toContain(line);
     }
     expect(words()).not.toMatch(/normal|good|bad|healthy|too (low|high)/i);
   });
 
+  it("says at each day where it is from, if that is not the same", async () => {
+    const steps = { metric: "steps", value: 1 };
+    api.broughtIn.mockResolvedValue({
+      days: [
+        { ...steps, day: "2026-05-14", source: "google_health_connect" },
+        { ...steps, day: "2026-05-13", source: "apple_health" },
+      ],
+      measurements: [],
+    });
+    await show(<BroughtInScreen />, me);
+    expect(words()).toMatch(
+      /14 May 2026\n[^]*From Health Connect\n13 May 2026\n[^]*From Apple Health/,
+    );
+  });
+
+  it("is deleted there, and not where nobody knows if there is something", async () => {
+    await showScreen();
+    expect(api.broughtIn).not.toHaveBeenCalled();
+    expect(words()).not.toContain("Delete");
+  });
+
   it("says that there is nothing, or that it couldn't be loaded", async () => {
     api.broughtIn.mockResolvedValue({ days: [], measurements: [] });
     await show(<BroughtInScreen />, me);
-    expect(words()).toContain("Nothing has been brought in yet.");
+    expect(words()).toContain("There are no numbers from your phone here.");
+    expect(() => button("Delete the numbers from your phone")).toThrow();
     api.broughtIn.mockImplementation(refuse(500, "broken"));
     await show(<BroughtInScreen />, me);
-    expect(words()).toContain("We couldn't load what was brought in.");
+    expect(words()).not.toContain("There are no numbers");
+    expect(words()).toContain("We couldn't load the numbers from your phone.");
     button("Try again");
   });
 
   it("opens from the screen about health apps", async () => {
     const navigate = vi.spyOn(alone, "navigate");
     await showScreen();
-    await press("What was brought in");
+    await press("Numbers from your phone");
     expect(navigate).toHaveBeenCalledWith("BroughtIn", undefined);
   });
 });

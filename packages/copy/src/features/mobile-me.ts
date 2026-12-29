@@ -307,8 +307,6 @@ export const mobileMe = {
     "This was changed somewhere else meanwhile. This shows what is saved now. Look at it and make your change again.",
   "phone.health.records": "These answers come from your records. You can change them there.",
   "phone.health.addRecords": "Yes, I have some to add",
-  "phone.health.addRecords.how":
-    "Add them to your records. Then this question is answered by itself.",
   "phone.health.toRecords": "Open my records",
   "phone.health.relative.add": "Add a relative",
   "phone.health.relative.age.wrong": "Write an age from 1 to 120, or leave it empty.",

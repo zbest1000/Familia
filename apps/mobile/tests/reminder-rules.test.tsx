@@ -8,9 +8,15 @@ import {
 } from "@familia/domain";
 import { describe, expect, it } from "vitest";
 
-import { clockToType, readValues, typedClock, valuesOf } from "../src/lib/reminders/form";
+import {
+  clockToType,
+  readValues,
+  timeToShow,
+  typedClock,
+  valuesOf,
+} from "../src/lib/reminders/form";
 import { changesFrom, inZone, isOwn, notesOf } from "../src/lib/reminders/planning";
-import { scheduleInWords } from "../src/lib/reminders/words";
+import { scheduleInWords, timeAndDays } from "../src/lib/reminders/words";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 
@@ -203,7 +209,7 @@ describe("a typed time", () => {
 describe("the form", () => {
   const start = valuesOf("en-US", null);
   const wrong = (some: Partial<typeof start>) => {
-    const read = readValues({ ...start, kind: "walk", times: ["8:00 AM"], ...some });
+    const read = readValues("en-US", { ...start, kind: "walk", times: ["8:00 AM"], ...some });
     return "wrong" in read ? read.wrong.field : read.value;
   };
 
@@ -234,7 +240,7 @@ describe("the form", () => {
         ...{ id: "a", kind: "own", text: "Call Ben", schedule, isOn: true },
         ...{ byEmail: false, next: null },
       };
-      expect(readValues(valuesOf("en-US", saved))).toEqual({
+      expect(readValues("en-US", valuesOf("en-US", saved))).toEqual({
         value: { kind: "own", text: "Call Ben", schedule },
       });
     }
@@ -247,7 +253,25 @@ describe("the form", () => {
     );
     const every = { kind: "every" as const, minutes: 60, from: "09:00", to: "17:00" };
     expect(scheduleInWords("en-GB", { ...every, weekdays: [1, 5] })).toBe(
-      "Monday and Friday, every 60 minutes from 09:00 to 17:00",
+      "Monday and Friday, Every hour, 09:00 to 17:00",
     );
+  });
+
+  it("is short to look at, and nobody has to turn minutes into hours", () => {
+    const every = (minutes: number, weekdays: number[]) =>
+      timeAndDays("en-US", { kind: "every", minutes, from: "09:00", to: "17:00", weekdays });
+    expect(every(120, [1, 2, 3, 4, 5])).toEqual({
+      ...{ time: "Every 2 hours", days: "9:00 AM to 5:00 PM, Monday to Friday" },
+    });
+    expect(every(60, [6, 7])).toEqual({
+      ...{ time: "Every hour", days: "9:00 AM to 5:00 PM, Sat and Sun" },
+    });
+    expect(every(90, [1, 2, 3, 4, 5, 6, 7])).toEqual({
+      ...{ time: "Every 90 minutes", days: "9:00 AM to 5:00 PM, every day" },
+    });
+  });
+
+  it("shows a time as this phone has it, of 12 or 24 hours", () => {
+    expect([timeToShow("en-US"), timeToShow("en-GB")]).toEqual(["8:30 PM", "20:30"]);
   });
 });

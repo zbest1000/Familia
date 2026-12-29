@@ -8,6 +8,7 @@ import {
   type CheckupInterval,
   type CheckupMissing,
   type CheckupReason,
+  type Checkups,
 } from "@familia/domain";
 
 import type { Dates } from "./dates";
@@ -44,6 +45,10 @@ const MISSING = {
 export const missingInWords = ({ fact, answer }: CheckupMissing): string =>
   // eslint-disable-next-line security/detect-object-injection -- one of three names
   t("en", MISSING[answer], { what: text(`checkups.missing.${fact}`) });
+
+/** They can still answer something. "I don't know" and "I'd rather not say" are answers too. */
+export const isUnanswered = ({ missing }: Checkup): boolean =>
+  missing.some(({ answer }) => answer === "not_answered");
 
 /** All of our rules count in whole years. */
 export function everyInWords(
@@ -93,3 +98,15 @@ export function timesInWords(checkup: Checkup, dates: Dates): string[] {
   if (status === "needs_info") lines.push(t("en", "checkups.needsInfo"));
   return lines.filter((line) => line !== false);
 }
+
+/** The lists that are open, each by a name of its own. */
+const lists = new Map<string, (checkups: Checkups) => void>();
+
+/** For a list, which stays under the page where one is added. Call the answer to stop. */
+export function hearAdded(list: string, hear: (checkups: Checkups) => void): () => void {
+  lists.set(list, hear);
+  return () => void lists.delete(list);
+}
+
+/** Gives the list that opened the page the checkups as they are now. Nothing of them is kept. */
+export const tellAdded = (list: string, checkups: Checkups): void => lists.get(list)?.(checkups);

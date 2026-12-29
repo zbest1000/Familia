@@ -8,7 +8,7 @@ export const mobileHealth = {
   "healthApps.about": "Bring in steps, sleep and more from your phone or watch",
   "healthApps.apple_health": "Apple Health",
   "healthApps.google_health_connect": "Health Connect",
-  "healthApps.intro": `${APP_NAME} can bring in numbers that your phone keeps in {app}. Nothing comes in until you turn it on.`,
+  "healthApps.intro": `${APP_NAME} can bring in numbers from {app}. Nothing comes in until you turn it on.`,
 
   "healthApps.how": "How it works",
   "healthApps.how.choose":
@@ -18,7 +18,7 @@ export const mobileHealth = {
     "New numbers come in when you open the app. Nothing is read while it's closed. The first time, the last 30 days come in.",
   "healthApps.how.private": `The numbers are saved in your ${APP_NAME} account. Nobody else can see them unless you share them yourself.`,
   "healthApps.how.deleted":
-    "If you delete something in {app}, what came in before can stay here. You can remove a weight or a blood pressure in your measurements. To remove other numbers, delete everything that was brought in.",
+    "If you delete something in {app}, what came in before can stay here. You can remove a weight or a blood pressure in your measurements. To remove other numbers, delete them all in Numbers from your phone.",
   "healthApps.how.signIn":
     "Signing out turns off every kind on this phone. After you sign in again, turn on each kind that you want.",
   "healthApps.how.devices":
@@ -55,8 +55,7 @@ export const mobileHealth = {
   "healthApps.notOpened": "We couldn't open {app}. Look for it in the settings of your phone.",
   // Apple doesn't tell an app if the person said no.
   "healthApps.appleSilent": `If a kind stays empty, open Apple Health and look at what ${APP_NAME} may read. Apple doesn't tell us if you said no.`,
-  "healthApps.phoneStillAllows":
-    "Turning a kind off here stops the reading at once. Your phone still allows it until you change that in {app}.",
+  "healthApps.phoneStillAllows": `If you turn one off here, ${APP_NAME} stops reading it at once. Your phone still allows it until you change that in {app}.`,
   "healthApps.askFailed": "That didn't work. Try again.",
   "healthApps.notKept":
     "It's off now, but your phone couldn't keep that. Turn it on and off again, or it may be on the next time you open the app.",
@@ -79,12 +78,12 @@ export const mobileHealth = {
   "healthApps.needsUpdate": "Your phone needs the newest {app} first.",
   "healthApps.getApp": "Get {app}",
 
-  "healthApps.broughtIn": "What was brought in",
+  "healthApps.broughtIn": "Numbers from your phone",
   "healthApps.broughtIn.about": "The newest 31 days with numbers",
   "healthApps.broughtIn.intro":
     "As your phone has them. We don't say what they mean. Your doctor can tell you that.",
-  "healthApps.broughtIn.none": "Nothing has been brought in yet.",
-  "healthApps.broughtIn.loadFailed": "We couldn't load what was brought in.",
+  "healthApps.broughtIn.none": "There are no numbers from your phone here.",
+  "healthApps.broughtIn.loadFailed": "We couldn't load the numbers from your phone.",
   "healthApps.broughtIn.measurements": "Weights and blood pressures",
   "healthApps.broughtIn.measurements.about":
     "You can also change or remove them one by one, in your measurements.",
@@ -95,7 +94,7 @@ export const mobileHealth = {
   "healthApps.value.one.heart_rate": "Heart rate: {value} beats a minute",
   "healthApps.value.one.oxygen": "Blood oxygen: {value} %",
 
-  "healthApps.delete": "Delete what was brought in",
+  "healthApps.delete": "Delete the numbers from your phone",
   "healthApps.delete.about":
     "This deletes every number that came from a phone, also from another phone of yours and also those you corrected. It turns everything off here too. What you typed yourself stays. Nothing changes in {app}.",
   "healthApps.delete.otherPhone":
@@ -103,11 +102,10 @@ export const mobileHealth = {
   "healthApps.delete.sure": "Delete them for good",
   "healthApps.delete.keep": "Keep them",
   "healthApps.delete.busy": "Deleting…",
-  "healthApps.delete.done": "Everything that was brought in is deleted, and everything is off.",
+  "healthApps.delete.done": "All numbers from your phone are deleted, and everything is off.",
   "healthApps.delete.notKeptEither":
-    "We couldn't delete what was brought in, and your phone couldn't keep that everything is off. Try again.",
-  "healthApps.delete.failed":
-    "Everything is off, but we couldn't delete what was brought in. Try again.",
+    "We couldn't delete the numbers, and your phone couldn't keep that everything is off. Try again.",
+  "healthApps.delete.failed": "Everything is off, but we couldn't delete the numbers. Try again.",
 
   "activity.importedNumbersDeleted": "Everything brought in from a phone's health app was deleted.",
 } as const;

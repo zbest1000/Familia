@@ -22,7 +22,18 @@ import { StyleSheet, View } from "react-native";
 import { api } from "../../lib/api";
 import { whyNotWhole, whyWrongText } from "../../lib/me/fields";
 import { useForm, type Form } from "../../lib/use-form";
-import { Button, DateField, OneChoice, SaveButton, Text, TextField, useBack } from "../../ui";
+import {
+  Button,
+  DateField,
+  OneChoice,
+  SaveButton,
+  SavedAlready,
+  SaveFoot,
+  Screen,
+  Text,
+  TextField,
+  useBack,
+} from "../../ui";
 
 import { FormTitle } from "./care-parts";
 
@@ -89,11 +100,6 @@ function useCheckupForm(
     form.discard();
     onCancel();
   }
-  // The Back button of Android closes the form, not the screen.
-  useBack(() => {
-    if (!form.busy) onClose();
-    return true;
-  });
   return { form, onClose };
 }
 
@@ -110,6 +116,11 @@ function Frame({
   onClose: () => void;
   children: ReactNode;
 }) {
+  // It opens in place, so the Back button of Android closes the form, not the screen.
+  useBack(() => {
+    if (!form.busy) onClose();
+    return true;
+  });
   return (
     <View style={styles.form}>
       <FormTitle>{t("en", title)}</FormTitle>
@@ -230,6 +241,7 @@ function NextFields({ form }: { form: Form<Values> }) {
         value={values.interval}
         onChange={(interval) => set({ interval })}
         inputMode="numeric"
+        keyboardType="number-pad"
         maxLength={3}
         problem={form.problemOf("interval")}
         disabled={busy}
@@ -278,6 +290,7 @@ export function NextForm({ checkup, ...props }: FormProps & { checkup: Checkup }
   );
 }
 
+/** One of their own, on a page of its own. Going back keeps what they typed, and Cancel doesn't. */
 export function AddForm(props: FormProps) {
   const { form, onClose } = useCheckupForm("checkup:new", props, {
     check: (values) => {
@@ -298,7 +311,13 @@ export function AddForm(props: FormProps) {
       }),
   });
   return (
-    <Frame title="checkups.add.title" hint="checkups.add.hint" form={form} onClose={onClose}>
+    <Screen
+      head="compact"
+      title={t("en", "checkups.add.title")}
+      intro={t("en", "checkups.add.hint")}
+      foot={<SaveFoot form={form} label={t("en", "action.save")} />}
+    >
+      <SavedAlready form={form} />
       <TextField
         name="name"
         label={t("en", "checkups.add.name")}
@@ -308,7 +327,13 @@ export function AddForm(props: FormProps) {
         disabled={form.busy}
       />
       <NextFields form={form} />
-    </Frame>
+      <Button
+        look="quiet"
+        label={t("en", "action.cancel")}
+        disabled={form.busy}
+        onPress={onClose}
+      />
+    </Screen>
   );
 }
 

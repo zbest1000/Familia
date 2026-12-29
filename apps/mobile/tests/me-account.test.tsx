@@ -218,6 +218,8 @@ describe("the health answers", () => {
   it("don't say that there are none beside a record that says something else", async () => {
     api.listAllergies.mockResolvedValue([{ id: "a", status: "active" }]);
     await show(<HealthScreen />, DETAILS);
+    expect(words()).toContain("1 in your records");
+    await press("Allergies, 1 in your records");
     expect(words()).toContain(t("en", "phone.health.records"));
     expect(() => button("Answer: Do you have any allergies?")).toThrow();
   });

@@ -1,4 +1,4 @@
-import { t } from "@familia/copy";
+import { t, type CopyKey } from "@familia/copy";
 import {
   AutomaticReminderKind,
   dayOfDose,
@@ -40,7 +40,14 @@ import {
   WhenLoaded,
 } from "../../ui";
 
-import { PhoneLimits, PhoneProblem } from "./ThisPhone";
+import {
+  PhoneLimits,
+  PhoneProblem,
+  useReminderSwitch,
+  useThisPhone,
+  whyNotShown,
+  type ThisPhone,
+} from "./ThisPhone";
 import { TimeRow } from "./TimeRow";
 
 import type { ScreenProps } from "../../features/types";
@@ -60,15 +67,22 @@ export function RemindersScreen({ route }: ScreenProps<Partial<Tapped>>) {
     },
     t("en", "reminders.loadFailed"),
   );
+  const go = useGo();
   return (
-    <Screen parts intro={t("en", "phone.care.reminders.intro")} refresh={loaded.refresh}>
-      <View style={styles.card}>
-        {/* Always in sight, also if the reminders can't be loaded. */}
-        <Text strong>{t("en", "phone.care.dontRely")}</Text>
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "reminders.phone.private")}
-        </Text>
-      </View>
+    <Screen
+      parts
+      intro={t("en", "phone.care.reminders.intro")}
+      refresh={loaded.refresh}
+      action={
+        <Add
+          label={t("en", "phone.ui.add")}
+          name={t("en", "reminders.add")}
+          onPress={() => go.to("NewReminder")}
+        />
+      }
+    >
+      {/* Always in sight, also if the reminders can't be loaded. */}
+      <Text strong>{t("en", "phone.care.dontRely")}</Text>
       <WhenLoaded of={loaded}>
         {(data) => (
           <Lists
@@ -109,7 +123,7 @@ function Lists({
   tapped: Tapped;
   onChanged: (all: Reminders) => void;
 }) {
-  const go = useGo();
+  const phone = useThisPhone();
   const mine = all.reminders.filter(({ schedule }) => schedule !== null);
   const now = mine.filter(
     ({ kind, schedule }) => kind === "own" && schedule !== null && cameAt(schedule, tapped),
@@ -117,7 +131,7 @@ function Lists({
   const isHere = all.timeZone === zoneHere();
   return (
     <>
-      {all.reminders.some(({ isOn }) => isOn) ? <PhoneProblem /> : null}
+      {all.reminders.some(({ isOn }) => isOn) ? <PhoneProblem phone={phone} /> : null}
       {tapped.local !== null ? (
         <Card style={styles.card}>
           <Heading>{t("en", "reminders.phone.now")}</Heading>
@@ -129,22 +143,13 @@ function Lists({
           {now.length === 0 ? <Text>{t("en", "reminders.phone.now.gone")}</Text> : null}
         </Card>
       ) : null}
-      <Part
-        title={t("en", "reminders.mine")}
-        action={
-          <Add
-            label={t("en", "phone.ui.add")}
-            name={t("en", "reminders.add")}
-            onPress={() => go.to("NewReminder")}
-          />
-        }
-      >
+      <Part title={t("en", "reminders.mine")}>
         {mine.length === 0 ? (
           <Empty text={t("en", "reminders.none")} />
         ) : (
           <Rows>
             {mine.map((reminder) => (
-              <OwnRow key={reminder.id} {...{ reminder, onChanged }} />
+              <OwnRow key={reminder.id} {...{ reminder, phone, onChanged }} />
             ))}
           </Rows>
         )}
@@ -158,7 +163,7 @@ function Lists({
             <AutomaticRow
               key={kind}
               reminder={all.reminders.find((one) => one.kind === kind)}
-              {...{ kind, isHere, onChanged }}
+              {...{ kind, isHere, phone, onChanged }}
             />
           ))}
         </Rows>
@@ -196,83 +201,106 @@ function useChange(onChanged: (all: Reminders) => void) {
 /** One that they made. It leads to its form, and the switch beside it turns it on and off. */
 function OwnRow({
   reminder,
+  phone,
   onChanged,
 }: {
   reminder: Reminder;
+  phone: ThisPhone;
   onChanged: (all: Reminders) => void;
 }) {
   const locale = useLocale();
   const go = useGo();
-  const nextOne = useNext();
+  const nextOne = useNext(phone);
   const { busy, problem, send } = useChange(onChanged);
   const { id, schedule, isOn, byEmail } = reminder;
+  const shown = useReminderSwitch({
+    ...{ phone, isOn, byEmail },
+    turn: async (on) => {
+      if ((await send(() => api.changeReminder(id, { isOn: on }))) && on) await turnedOn();
+    },
+  });
   if (!schedule) return null;
   const title = nameOf(reminder);
   const { time, days } = timeAndDays(locale, schedule);
-  const next = nextOne(isOn, isOn ? nextOf(schedule) : null);
-  const email = byEmail ? [t("en", "reminders.phone.byEmail")] : [];
+  const notes = [
+    ...(isOn ? nextOne(nextOf(schedule)) : []),
+    ...(byEmail ? [t("en", "reminders.phone.byEmail")] : []),
+  ];
   // Several can be alike but for their times.
   const name = t("en", "reminders.named", {
     name: title,
     schedule: scheduleInWords(locale, schedule),
   });
-
-  async function turn(on: boolean) {
-    if ((await send(() => api.changeReminder(id, { isOn: on }))) && on) await turnedOn();
-  }
   return (
     <>
       <TimeRow
-        title={title}
-        time={time}
-        notes={[days, next, ...email]}
-        label={[t("en", "reminders.change.label", { name }), next, ...email].join(", ")}
+        {...{ title, time, days, notes }}
+        label={[
+          t("en", "reminders.change.label", { name }),
+          ...(isOn ? [] : [t("en", "reminders.isOff")]),
+          ...notes,
+        ].join(", ")}
         onPress={() => go.to("ChangeReminder", { id })}
-        beside={
-          <Switch hidesLabel label={name} {...{ isOn, busy }} onChange={(on) => void turn(on)} />
-        }
+        beside={<Switch hidesLabel label={name} {...{ busy }} {...shown.asSwitch} />}
       />
       <WhyNot text={problem} />
+      {shown.sheet}
     </>
   );
 }
+
+const ABOUT = {
+  dose: "phone.care.automatic.dose",
+  checkup: "phone.care.automatic.checkup",
+  visit: "phone.care.automatic.visit",
+} as const satisfies Record<AutomaticReminderKind, CopyKey>;
 
 /** One that takes its times from the records. `reminder` is undefined before it was ever on. */
 function AutomaticRow({
   kind,
   reminder,
   isHere,
+  phone,
   onChanged,
 }: {
   kind: AutomaticReminderKind;
   reminder: Reminder | undefined;
   /** Whether the API goes by the clock of this phone, so that `next` is right here too. */
   isHere: boolean;
+  phone: ThisPhone;
   onChanged: (all: Reminders) => void;
 }) {
-  const nextOne = useNext();
+  const nextOne = useNext(phone);
   const { busy, problem, send } = useChange(onChanged);
   const { isOn = false, byEmail = false, next = null } = reminder ?? {};
   const name = t("en", `reminders.automatic.${kind}`);
-
-  async function turn(on: boolean) {
-    const input = { kind, timeZone: zoneHere(), isOn: on };
-    if ((await send(() => api.switchAutomaticReminder(input))) && on) await turnedOn();
-  }
+  const shown = useReminderSwitch({
+    ...{ phone, isOn, byEmail },
+    turn: async (on) => {
+      const input = { kind, timeZone: zoneHere(), isOn: on };
+      if ((await send(() => api.switchAutomaticReminder(input))) && on) await turnedOn();
+    },
+  });
+  // eslint-disable-next-line security/detect-object-injection -- one of three names
+  const about = t("en", ABOUT[kind]);
+  const notes = [
+    about,
+    ...(isOn ? nextOne(next, isHere) : []),
+    ...(byEmail ? [t("en", "reminders.phone.byEmail")] : []),
+  ];
   return (
     <>
       <Row
         title={name}
-        note={[
-          t("en", `reminders.automatic.${kind}.about`),
-          ...(isOn && !isHere ? [] : [nextOne(isOn, next)]),
-          ...(byEmail ? [t("en", "reminders.phone.byEmail")] : []),
-        ]}
-        beside={
-          <Switch hidesLabel label={name} {...{ isOn, busy }} onChange={(on) => void turn(on)} />
-        }
+        note={notes}
+        // The switch beside it shows that it is off.
+        {...(!isOn && {
+          accessibilityLabel: [name, ...notes, t("en", "reminders.isOff")].join(", "),
+        })}
+        beside={<Switch hidesLabel label={name} {...{ busy }} {...shown.asSwitch} />}
       />
       <WhyNot text={problem} />
+      {shown.sheet}
     </>
   );
 }
@@ -285,13 +313,18 @@ const WhyNot = ({ text }: { text: string | null }) =>
     </View>
   ) : null;
 
-/** When one comes next, or that it is off. */
-function useNext() {
+/**
+ * When one that is on comes next, or why this phone may not show it: a time would be a promise.
+ * `isKnown` is false if the time is by another clock.
+ */
+function useNext(phone: ThisPhone) {
   const locale = useLocale();
   const dayInWords = useDayInWords();
-  return (isOn: boolean, next: ReminderMoment | null): string => {
-    if (!isOn) return t("en", "reminders.isOff");
-    return next ? nextInWords(locale, dayInWords, next) : t("en", "reminders.noNext");
+  return (next: ReminderMoment | null, isKnown = true): string[] => {
+    const whyNot = whyNotShown(phone.shows);
+    if (whyNot) return [whyNot];
+    if (phone.shows === null || !isKnown) return [];
+    return [next ? nextInWords(locale, dayInWords, next) : t("en", "reminders.noNext")];
   };
 }
 

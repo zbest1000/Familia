@@ -2,6 +2,7 @@ import { t, type CopyKey } from "@familia/copy";
 import {
   isCurrent,
   isDenied,
+  NO_DATE,
   type AnswerKey,
   type FamilyCondition,
   type FamilyHistoryEntry,
@@ -15,8 +16,8 @@ import {
 } from "@familia/domain";
 import { healthProfileProblem, isNotFound, mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRef, useState, type RefObject } from "react";
+import { StyleSheet, TextInput, View } from "react-native";
 
 import { askAgain } from "../../lib/account";
 import { api } from "../../lib/api";
@@ -32,6 +33,7 @@ import {
   ORGANS,
   QUESTIONS,
   STATEMENTS,
+  toAnswer,
   type AnswerValues,
   type Typed,
 } from "../../lib/me/health";
@@ -41,25 +43,31 @@ import { useForm, type Form } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
+import { recordRoutes } from "../../records/routes";
 import {
   Add,
   Button,
+  Checkbox,
   colors,
   DateField,
-  Heading,
+  fieldLook,
   ManyChoices,
   OneChoice,
   Problem,
+  Question as Asks,
+  Row,
   Rows,
   SaveButton,
   Screen,
   Text,
   TextField,
   useBack,
+  useFocus,
   useLargeText,
   WhenLoaded,
   type Choice,
 } from "../../ui";
+import { cursor } from "../../ui/looks";
 
 import {
   AskQuietly,
@@ -216,16 +224,17 @@ function Questions({ health, reload }: Pick<Shared, "health" | "reload">) {
     if (isSensitive(open)) show(null);
   });
 
-  const isFromRecords = ({ records: kind }: PartOf) =>
-    // eslint-disable-next-line security/detect-object-injection -- one of three names
-    kind !== undefined && records[kind] > 0;
+  /** How many records say more than an answer here could. */
+  // eslint-disable-next-line security/detect-object-injection -- one of three names
+  const inRecords = ({ records: kind }: PartOf) => (kind === undefined ? 0 : records[kind]);
 
   function noteOf(name: PartName): string {
     // eslint-disable-next-line security/detect-object-injection -- one of our own names
     const part = PARTS[name];
     const hasEnded = profile.endedAnswers.some((one) => part.questions.includes(one));
     if (isSensitive(name)) return t("en", hasEnded ? "health.endedHidden" : "health.hidden");
-    if (isFromRecords(part)) return t("en", "phone.health.records");
+    const count = inRecords(part);
+    if (count > 0) return t("en", "phone.care.inRecords", { count });
     if (hasEnded) return t("en", "health.endedOpen");
     return partInWords(part.questions, answers, dates) ?? t("en", "health.notAnswered");
   }
@@ -242,7 +251,7 @@ function Questions({ health, reload }: Pick<Shared, "health" | "reload">) {
       question !== undefined &&
       others.length === 0 &&
       !isHidden &&
-      !isFromRecords(part) &&
+      inRecords(part) === 0 &&
       Reflect.get(answers, question) === undefined;
     return (
       <CareFold
@@ -271,8 +280,8 @@ function Questions({ health, reload }: Pick<Shared, "health" | "reload">) {
         <Text variant="bodySmall" emphasis="secondary">
           {t("en", part.why)}
         </Text>
-        {isFromRecords(part) ? (
-          <FromRecords />
+        {part.records && inRecords(part) > 0 ? (
+          <FromRecords kind={part.records} />
         ) : (
           <>
             {name === "relatives" ? <Relatives {...shared} /> : null}
@@ -311,7 +320,7 @@ function Bmi({ answers }: { answers: HealthAnswers }) {
 }
 
 /** The records say more than an answer here could. */
-function FromRecords() {
+function FromRecords({ kind }: { kind: keyof Records }) {
   const go = useGo();
   return (
     <>
@@ -319,7 +328,7 @@ function FromRecords() {
       <Button
         look="second"
         label={t("en", "phone.health.toRecords")}
-        onPress={() => go.to("Records")}
+        onPress={() => go.to(recordRoutes(kind).list, { kind })}
       />
     </>
   );
@@ -330,12 +339,19 @@ function FromRecords() {
 function Question({ question, health, reload, asked, setAsked }: Shared & { question: AnswerKey }) {
   const dates = useDates();
   const isLarge = useLargeText();
-  const { answers, endedAnswers } = health.profile;
+  const { answers, endedAnswers, familyHistory } = health.profile;
   const [note, setNote] = useState<string | null>(null);
   const rows = answerInWords(question, answers, dates);
   const isAnswered = rows[0]?.value != null;
+  const isOthers = isAboutOthers(question, familyHistory);
+  // "These" are only there in the form.
+  const name: CopyKey | undefined = isOthers
+    ? "health.relatives.others"
+    : question === "organs"
+      ? "phone.care.organs"
+      : undefined;
   // eslint-disable-next-line security/detect-object-injection -- one of our own names
-  const title = t("en", QUESTIONS[question]);
+  const title = t("en", name ?? QUESTIONS[question]);
 
   if (asked === question) {
     return (
@@ -361,13 +377,15 @@ function Question({ question, health, reload, asked, setAsked }: Shared & { ques
           {rows.map(({ label, value, about }) => (
             <View key={label} accessible>
               <Text variant="bodySmall" emphasis="secondary">
-                {t("en", label)}
+                {t("en", name ?? label)}
               </Text>
               <Text
                 variant={value === null ? "body" : "value"}
                 emphasis={value === null ? "secondary" : "primary"}
               >
-                {value ?? t("en", "health.notAnswered")}
+                {value ??
+                  // They answered with those that are listed.
+                  t("en", isOthers ? "phone.care.others.optional" : "health.notAnswered")}
               </Text>
               {about ? (
                 <Text variant="bodySmall" emphasis="secondary">
@@ -392,6 +410,10 @@ function Question({ question, health, reload, asked, setAsked }: Shared & { ques
     </View>
   );
 }
+
+/** Beside relatives that are listed, only the others are left to say something about. */
+const isAboutOthers = (question: AnswerKey, listed: FamilyHistoryEntry[]) =>
+  question === "familyHistoryNone" && listed.length > 0;
 
 /** "I have none" ended, because a record that came in since says something else. */
 function Ended({ statement, reload }: { statement: NoneStatement; reload: () => Promise<void> }) {
@@ -439,13 +461,18 @@ function AnswerForm({
   const me = useMe();
   const { answers, familyHistory } = health.profile;
   const start = answerValuesOf(question, answers, me.preferredUnits);
+  const isAnswered = Reflect.get(answers, question) !== undefined;
+  const isMeasure = question === "heightCm" || question === "weightKg";
   const form = useForm<AnswerValues>({
     name: draftOf(question, answers),
     start,
-    check: (values) =>
-      JSON.stringify(values) === JSON.stringify(start)
-        ? { field: null, message: t("en", "profile.nothingChanged") }
-        : checkAnswer(question, values, me.dateOfBirth),
+    check: (values) => {
+      const wrong = checkAnswer(question, values, me.dateOfBirth);
+      if (wrong || isAnswered || toAnswer(question, values)) return wrong;
+      return isMeasure
+        ? { field: "a", message: t("en", "phone.care.measure.needed") }
+        : { field: "choice", message: t("en", "phone.care.answer.needed") };
+    },
     save: async (values) => {
       await api.changeHealthProfile(healthChange(question, values, answers));
       // It belongs to the account, which the profile shows.
@@ -463,7 +490,6 @@ function AnswerForm({
       return why === "changed_since" || why === "has_records" ? OUTDATED[why]() : null;
     },
   });
-  const isMeasure = question === "heightCm" || question === "weightKg";
   // eslint-disable-next-line security/detect-object-injection -- one of our own names
   useFirstQuestion(isMeasure ? "a" : "choice", t("en", QUESTIONS[question]));
   const isOutdated =
@@ -479,9 +505,19 @@ function AnswerForm({
     return true;
   });
 
+  // The answer that is saved is the one they want, so there is nothing to send and nothing wrong.
+  const saving: typeof form = {
+    ...form,
+    submit: async (how) => {
+      if (!isAnswered || form.isChanged) return form.submit(how);
+      onClose();
+      return true;
+    },
+  };
+
   return (
     <View style={own.form}>
-      <Fields question={question} form={form} hasRelatives={familyHistory.length > 0} />
+      <Fields question={question} form={form} isOthers={isAboutOthers(question, familyHistory)} />
       {isOutdated ? (
         <>
           <Problem text={form.problem} />
@@ -494,7 +530,7 @@ function AnswerForm({
           />
         </>
       ) : (
-        <SaveButton form={form} label={t("en", "action.save")} />
+        <SaveButton form={saving} label={t("en", "action.save")} />
       )}
       <Button
         look="quiet"
@@ -552,7 +588,6 @@ const CHOICES: Partial<Record<AnswerKey, Choice<string>[]>> = {
   ],
   familyHistoryNone: [choice("answered", "health.relatives.none"), DONT_KNOW, RATHER_NOT],
 };
-/** Beside relatives that are listed, only the others are left to say something about. */
 const ABOUT_OTHERS = [
   choice("unknown", "health.relatives.othersUnknown"),
   choice("declined", "health.relatives.othersDeclined"),
@@ -560,43 +595,63 @@ const ABOUT_OTHERS = [
 
 type FieldsProps = { form: Form<AnswerValues> };
 
+/** What they add in place of an answer, if they have some. */
+const TO_ADD: Partial<Record<AnswerKey, { kind: keyof Records; how: CopyKey }>> = {
+  noAllergies: { kind: "allergies", how: "phone.care.add.allergies" },
+  noMedications: { kind: "medications", how: "phone.care.add.medications" },
+  noConditions: { kind: "conditions", how: "phone.care.add.conditions" },
+};
+
 function Fields({
   question,
   form,
-  hasRelatives,
-}: FieldsProps & { question: AnswerKey; hasRelatives: boolean }) {
+  isOthers,
+}: FieldsProps & { question: AnswerKey; isOthers: boolean }) {
   const go = useGo();
   const { values, set, busy } = form;
   if (question === "organs") return <OrganFields form={form} />;
   if (question === "heightCm" || question === "weightKg") {
     return <MeasureFields form={form} isHeight={question === "heightCm"} />;
   }
-  const isRecords =
-    question === "noAllergies" || question === "noMedications" || question === "noConditions";
-  const isOthers = question === "familyHistoryNone" && hasRelatives;
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
+  const toAdd = TO_ADD[question];
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
+  const label = t("en", isOthers ? "health.relatives.others" : QUESTIONS[question]);
+  const answers = {
+    label,
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    choices: isOthers ? ABOUT_OTHERS : (CHOICES[question] ?? []),
+    value: values.choice,
+    onChange: (next?: string) => set({ choice: next ?? null }),
+    disabled: busy,
+  };
+  const problem = form.problemOf("choice");
   return (
     <>
-      <OneChoice
-        name="choice"
-        label={t("en", isOthers ? "health.relatives.others" : QUESTIONS[question])}
-        hint={question === "sexAtBirth" ? t("en", "health.sex.hint") : undefined}
-        // eslint-disable-next-line security/detect-object-injection -- one of our own names
-        choices={isOthers ? ABOUT_OTHERS : (CHOICES[question] ?? [])}
-        value={values.choice}
-        onChange={(next) => set({ choice: next ?? null })}
-        disabled={busy}
-      />
-      {isRecords ? (
-        <>
-          <Text>{t("en", "phone.health.addRecords.how")}</Text>
-          <Button
-            look="quiet"
-            label={t("en", "phone.health.addRecords")}
-            disabled={busy}
-            onPress={() => go.to("Records")}
-          />
-        </>
-      ) : null}
+      {toAdd ? (
+        <Asks name="choice" {...{ label, problem }}>
+          <View style={own.answers}>
+            {/* The answer that says most comes first. It leads to where they can say it. */}
+            <Rows>
+              <Row
+                title={t("en", "phone.health.addRecords")}
+                note={[t("en", toAdd.how)]}
+                onPress={() => {
+                  if (!busy) go.to(recordRoutes(toAdd.kind).add, { kind: toAdd.kind });
+                }}
+              />
+            </Rows>
+            <OneChoice hidesLabel stacked {...answers} />
+          </View>
+        </Asks>
+      ) : (
+        <OneChoice
+          name="choice"
+          hint={question === "sexAtBirth" ? t("en", "health.sex.hint") : undefined}
+          problem={problem}
+          {...answers}
+        />
+      )}
       {question === "smoking" && (values.choice === "former" || values.choice === "current") ? (
         <SmokingFields form={form} />
       ) : null}
@@ -657,7 +712,10 @@ function TypedField({
         label={t("en", label)}
         {...(hint && { hint: t("en", hint) })}
         {...(lines && { lines })}
-        {...(isNumber && { inputMode: "numeric" as const, maxLength: 4 })}
+        {...(isNumber && {
+          ...{ inputMode: "numeric" as const, keyboardType: "number-pad" as const },
+          maxLength: 4,
+        })}
         value={value.text}
         onChange={(text) => onChange({ text, none: null })}
         problem={problem ?? null}
@@ -699,7 +757,8 @@ function NoAnswer({
 const isNone = (value: string | null): value is NoValue =>
   value === "unknown" || value === "declined";
 
-function OrganFields({ form: { values, set, busy } }: FieldsProps) {
+function OrganFields({ form }: FieldsProps) {
+  const { values, set, busy } = form;
   const isAnswered = values.choice === "answered";
   const chosen = isAnswered
     ? values.organs.length > 0
@@ -730,6 +789,7 @@ function OrganFields({ form: { values, set, busy } }: FieldsProps) {
       ]}
       values={chosen}
       onChange={onChange}
+      problem={form.problemOf("choice")}
       disabled={busy}
     />
   );
@@ -752,55 +812,112 @@ const UNIT_LABELS: Record<MeasureUnit, CopyKey> = {
 function MeasureFields({ form, isHeight }: FieldsProps & { isHeight: boolean }) {
   const { values, set, busy } = form;
   const { unit } = values;
+  const first = useRef<TextInput>(null);
+  const second = useRef<TextInput>(null);
   const type = (some: Partial<AnswerValues>) => set({ ...some, choice: null });
   const label = isHeight ? "health.height" : "health.weight";
+  const problem = form.problemOf("a");
   // eslint-disable-next-line security/detect-object-injection -- one of four units
   const other = OTHER_UNIT[unit];
+  const shared = { question: t("en", label), problem, disabled: busy };
   return (
-    <>
-      <View style={styles.gap}>
-        <Heading level={3}>{t("en", label)}</Heading>
-        <View style={own.fields}>
-          <View style={own.field}>
-            <TextField
-              name="a"
-              // eslint-disable-next-line security/detect-object-injection -- one of four units
-              label={t("en", UNIT_LABELS[unit])}
-              value={values.a}
-              onChange={(a) => type({ a })}
-              inputMode="decimal"
-              {...(unit === "in" && { next: "b" })}
-              problem={form.problemOf("a")}
-              disabled={busy}
-            />
-          </View>
-          {unit === "in" ? (
-            <View style={own.field}>
-              <TextField
-                name="b"
-                label={t("en", "health.height.in")}
-                value={values.b}
-                onChange={(b) => type({ b })}
-                inputMode="decimal"
-                disabled={busy}
-              />
-            </View>
-          ) : null}
+    <Asks
+      // The page goes to the question, with its name above the fields.
+      name="a"
+      label={t("en", label)}
+      problem={problem}
+      input={first}
+      after={
+        <View style={own.answers}>
+          <Button
+            look="quiet"
+            label={t("en", other.label)}
+            disabled={busy}
+            onPress={() => set(inOtherUnit(values, other.unit))}
+          />
+          <NoAnswer
+            label={label}
+            value={isNone(values.choice) ? values.choice : null}
+            onChange={(none) => set({ choice: none, ...(none && { a: "", b: "" }) })}
+            disabled={busy}
+          />
         </View>
-        <Button
-          look="quiet"
-          label={t("en", other.label)}
-          disabled={busy}
-          onPress={() => set(inOtherUnit(values, other.unit))}
+      }
+    >
+      <View style={own.fields}>
+        <Amount
+          input={first}
+          // eslint-disable-next-line security/detect-object-injection -- one of four units
+          label={t("en", UNIT_LABELS[unit])}
+          value={values.a}
+          onChange={(a) => type({ a })}
+          {...(unit === "in" && { onNext: () => second.current?.focus() })}
+          {...shared}
         />
+        {unit === "in" ? (
+          <Amount
+            input={second}
+            label={t("en", "health.height.in")}
+            value={values.b}
+            onChange={(b) => type({ b })}
+            {...shared}
+          />
+        ) : null}
       </View>
-      <NoAnswer
-        label={label}
-        value={isNone(values.choice) ? values.choice : null}
-        onChange={(none) => set({ choice: none, ...(none && { a: "", b: "" }) })}
-        disabled={busy}
+    </Asks>
+  );
+}
+
+/**
+ * One of the numbers of a measure. What is wrong is said once below them all, over the whole width,
+ * because it is about all of them.
+ */
+function Amount({
+  input,
+  label,
+  question,
+  value,
+  onChange,
+  onNext,
+  problem,
+  disabled,
+}: {
+  input: RefObject<TextInput | null>;
+  label: string;
+  /** What it is a number of, for a screen reader that begins here. */
+  question: string;
+  value: string;
+  onChange: (value: string) => void;
+  onNext?: () => void;
+  problem: string | null;
+  disabled: boolean;
+}) {
+  const { isFocused, ...focus } = useFocus();
+  return (
+    <View style={own.field}>
+      <Text variant="bodySmall" emphasis="secondary">
+        {label}
+      </Text>
+      <TextInput
+        {...cursor}
+        {...focus}
+        ref={input}
+        accessibilityLabel={label}
+        accessibilityHint={problem ?? question}
+        accessibilityState={{ disabled }}
+        editable={!disabled}
+        keyboardType="decimal-pad"
+        inputMode="decimal"
+        value={value}
+        onChangeText={onChange}
+        {...(onNext && {
+          returnKeyType: "next" as const,
+          submitBehavior: "submit" as const,
+          onSubmitEditing: onNext,
+        })}
+        style={fieldLook({ focused: isFocused, wrong: problem !== null, disabled })}
       />
-    </>
+    </View>
   );
 }
 
@@ -827,7 +944,7 @@ function SmokingFields({ form }: FieldsProps) {
         disabled={busy}
       />
       {values.choice === "former" ? (
-        <>
+        <View style={own.together}>
           <DateField
             name="stopped"
             label={t("en", "health.smoking.stopped")}
@@ -838,22 +955,17 @@ function SmokingFields({ form }: FieldsProps) {
             problem={form.problemOf("stopped")}
             disabled={busy}
           />
-          <ManyChoices<string>
-            label={t("en", "health.smoking.stopped")}
-            hidesLabel
-            choices={[RATHER_NOT]}
-            values={values.stoppedDeclined ? ["declined"] : []}
-            onChange={(on) =>
-              set({
-                stoppedDeclined: on.length > 0,
-                ...(on.length > 0 && {
-                  stopped: { ...values.stopped, year: "", month: "", day: "", unknown: false },
-                }),
-              })
+          {/* As "I don't know", which a date has below it. */}
+          <Checkbox
+            label={RATHER_NOT.label}
+            accessibilityLabel={`${t("en", "health.smoking.stopped")}: ${RATHER_NOT.label}`}
+            isOn={values.stoppedDeclined}
+            onChange={(stoppedDeclined) =>
+              set({ stoppedDeclined, ...(stoppedDeclined && { stopped: NO_DATE }) })
             }
             disabled={busy}
           />
-        </>
+        </View>
       ) : null}
     </>
   );
@@ -1115,6 +1227,7 @@ const own = StyleSheet.create({
   form: { gap: space.s5 },
   fields: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
   // Feet and inches stand beside each other, until the text is too large for that.
-  field: { flexGrow: 1, flexBasis: 120 },
+  field: { flexGrow: 1, flexBasis: 120, gap: space.s1 },
+  together: { gap: space.s1 },
   relative: { paddingVertical: space.s2, borderBottomWidth: 1, borderBottomColor: colors.hairline },
 });

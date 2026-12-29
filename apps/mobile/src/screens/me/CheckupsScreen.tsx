@@ -2,16 +2,20 @@ import { t, type CopyKey } from "@familia/copy";
 import { todayHere } from "@familia/domain";
 import { mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useState, type ReactNode } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import {
   aboutOf,
   everyInWords,
+  hearAdded,
+  isUnanswered,
   missingInWords,
   nameOf,
   reasonInWords,
+  tellAdded,
   timesInWords,
 } from "../../lib/me/checkups";
 import { useDates, type Dates } from "../../lib/me/dates";
@@ -21,7 +25,6 @@ import { useGo } from "../../navigation/go";
 import {
   Add,
   Button,
-  Card,
   colors,
   Empty,
   OneChoice,
@@ -34,16 +37,21 @@ import {
   WhenLoaded,
   type TagLook,
 } from "../../ui";
+import { InRows } from "../../ui/Row";
 
 import { AskQuietly, CareFold, Line, SaidHere, useHasDraft, useWhenLeft } from "./care-parts";
 import { AddForm, DoneForm, NextForm, whyRefused } from "./CheckupForms";
 import { Folded, styles } from "./parts";
 
+import type { ScreenProps } from "../../features/types";
 import type { Checkup, Checkups, CheckupStatus, SexualHealthChanges } from "@familia/domain";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 /** Within a group, what comes first. What needs an answer or a doctor has no date, so it is later. */
 const DUE: CheckupStatus[] = ["overdue", "due"];
-const LATER: CheckupStatus[] = ["upcoming", "needs_info", "discuss", "up_to_date", "no_schedule"];
+const LATER: CheckupStatus[] = ["upcoming", "discuss", "up_to_date", "no_schedule"];
+/** It may well be due: nobody knows before they answer. */
+const UNKNOWN: CheckupStatus[] = ["needs_info"];
 
 const INTRO = {
   shown: null,
@@ -58,28 +66,81 @@ const [TOP, SEXUAL] = ["#top", "#sexual"];
 type OnChanged = (checkups: Checkups, said: CopyKey, place: Place) => void;
 type Said = { text: string; place: Place } | null;
 
+type Params = {
+  /** The page where one is added, for the list with this name. Without it, a list. */
+  addFor?: string;
+};
+
+/**
+ * The list, or over it the page where they add one of their own. That is one more page in the
+ * navigator, so the arrow of the header and the swipe of an iPhone lead back to the list.
+ */
+export function CheckupsScreen({ route }: Partial<ScreenProps<Params>>) {
+  // The navigator gives no `params` to a page that was opened without any.
+  const addFor = (route?.params as Params | undefined)?.addFor;
+  return addFor ? <AddPage list={addFor} /> : <ListPage />;
+}
+
+function AddPage({ list }: { list: string }) {
+  const go = useGo();
+  const [isLeft, setLeft] = useState(false);
+  const isGone = useRef(false);
+  // The name alone can be sensitive. What they typed is kept, and is there when they add again.
+  useWhenLeft(() => {
+    // A phone says more than once that they leave. Going back twice would also close the list.
+    if (isGone.current) return;
+    isGone.current = true;
+    // At once: the page may still be seen while it moves away.
+    setLeft(true);
+    go.back();
+  });
+  if (isLeft) return <Screen head="none">{null}</Screen>;
+  return (
+    <AddForm
+      onSaved={(next) => {
+        tellAdded(list, next);
+        go.back();
+      }}
+      onCancel={go.back}
+    />
+  );
+}
+
 /**
  * What may be due, why, and when it was done last. Only the person sees it. The API decides
  * which suggestions there are: those that no doctor has reviewed come only in the test version.
  */
-export function CheckupsScreen() {
+function ListPage() {
+  const navigation = useNavigation<NativeStackNavigationProp<{ Checkups: Params }>>();
+  const id = useId();
   const loaded = useLoad(() => api.getCheckups(), t("en", "checkups.failed"));
   /** The newer of the two: what was loaded, or the answer to a change here. */
   const [changed, setChanged] = useState<{ from: Checkups; to: Checkups } | null>(null);
   const [said, setSaid] = useState<Said>(null);
-  const [adds, setAdds] = useState(false);
+  /** How many were added here. The list begins anew with each, at the new one. */
+  const [added, setAdded] = useState(0);
   const { data, failed } = loaded;
   const list = changed && changed.from === data ? changed.to : data;
   const add = () => {
     setSaid(null);
-    setAdds(true);
+    // Not `navigate`, which would only change this page.
+    navigation.push("Checkups", { addFor: id });
   };
   // Where there is nothing yet, the page has a main button for it. Until we know, it stands here.
-  const canAdd = !adds && (list ? !isEmpty(list) : !failed);
+  const canAdd = list ? !isEmpty(list) : !failed;
   const onChanged: OnChanged = (checkups, text, place) => {
     if (data) setChanged({ from: data, to: checkups });
     setSaid({ text: t("en", text), place });
   };
+  const hear = useRef((_: Checkups) => {});
+  hear.current = (next) => {
+    const one = list && next.checkups.find(({ id }) => !list.checkups.some((old) => old.id === id));
+    // At the new one, which is open then. One that is covered stays so.
+    const isShown = one && !isCovered(one) && !isSexual(one);
+    onChanged(next, "checkups.add.saved", isShown ? one.id : TOP);
+    setAdded((count) => count + 1);
+  };
+  useEffect(() => hearAdded(id, (next) => hear.current(next)), [id]);
   return (
     <Screen
       parts
@@ -93,11 +154,10 @@ export function CheckupsScreen() {
       <WhenLoaded of={loaded}>
         {(all) => (
           <All
+            key={added}
             all={changed?.from === all ? changed.to : all}
             said={said}
-            adds={adds}
             onAdd={add}
-            onAdded={() => setAdds(false)}
             reload={loaded.reload}
             onQuiet={() => setSaid(null)}
             onChanged={onChanged}
@@ -118,20 +178,14 @@ const isEmpty = ({ checkups }: Checkups) => checkups.every(isSexual);
 function All({
   all,
   said,
-  adds,
   onAdd,
-  onAdded,
   reload,
   onQuiet,
   onChanged,
 }: {
   all: Checkups;
   said: Said;
-  /** The form for one of their own is open. */
-  adds: boolean;
   onAdd: () => void;
-  /** It is closed again, saved or not. */
-  onAdded: () => void;
   reload: () => Promise<void>;
   /** They go on with something else. */
   onQuiet: () => void;
@@ -146,8 +200,12 @@ function All({
   const [begun] = useState(
     () => checkups.find((one) => !isCovered(one) && !isSexual(one) && formOf(one.id))?.id ?? null,
   );
-  const [open, setOpen] = useState(begun);
-  const [form, setForm] = useState(() => (begun === null ? null : formOf(begun)));
+  // One that they just added comes first.
+  const [first] = useState(
+    () => checkups.find(({ id }) => id === said?.place && said.place !== TOP)?.id ?? begun,
+  );
+  const [open, setOpen] = useState(first);
+  const [form, setForm] = useState(() => (first === null ? null : formOf(first)));
   const [groups, setGroups] = useState<readonly string[]>([]);
   /** One closed when another one opened, so the page moved. */
   const [hasMoved, setMoved] = useState(false);
@@ -165,8 +223,6 @@ function All({
   useWhenLeft(() => {
     showGroup(SEXUAL, false, checkups.filter(isSexual));
     if (checkups.some((one) => one.id === open && isCovered(one))) show(null);
-    // The name alone can be sensitive. What they typed is kept, and is there when they add again.
-    onAdded();
   });
   const change: OnChanged = (next, text, place) => {
     setMoved(false);
@@ -177,11 +233,13 @@ function All({
   const saidAt = (place: Place) =>
     said?.place === place ? <SaidHere key={said.text} text={said.text} /> : null;
 
-  const lines = (some: Checkup[]) =>
+  /** `isSaid`: the title above them says their status. */
+  const lines = (some: Checkup[], isSaid = false) =>
     some.map((one) => (
       <CheckupFold
         key={one.id}
         checkup={one}
+        isSaid={isSaid}
         isOpen={open === one.id}
         onOpen={(isOpen) => show(isOpen ? one.id : null)}
         comes={hasMoved && form === null}
@@ -218,7 +276,7 @@ function All({
               onOpen={(isOpen) => showGroup(name, isOpen, theirs)}
               flush
             >
-              <Lines>{lines(theirs)}</Lines>
+              <Lines>{lines(theirs, title === "checkups.group.notForYou")}</Lines>
             </CareFold>,
           ];
     });
@@ -228,6 +286,10 @@ function All({
   const others = checkups.filter((one) => !isSexual(one) && !isCovered(one));
   const sexual = checkups.filter(isSexual);
   const due = inGroup(others, DUE);
+  const unknown = inGroup(others, UNKNOWN);
+  const unanswered = unknown.filter(isUnanswered);
+  /** They said that they don't know, or would rather not say. Nobody asks them again. */
+  const cantTell = unknown.filter((one) => !isUnanswered(one));
   const later = inGroup(others, LATER);
   const folded = foldedGroups(others, "");
   const intro = INTRO[all.suggestions];
@@ -247,29 +309,42 @@ function All({
         ) : null}
         <Text>{t("en", "phone.care.feelsWrong")}</Text>
       </View>
-      {adds ? (
-        <Card>
-          <AddForm
-            onSaved={(next) => {
-              onAdded();
-              change(next, "checkups.add.saved", TOP);
-            }}
-            onCancel={onAdded}
-          />
-        </Card>
-      ) : null}
       {due.length > 0 || all.suggestions === "shown" ? (
         <Part title={t("en", "checkups.group.due")}>
           {due.length > 0 ? (
             <Rows>{lines(due)}</Rows>
           ) : (
             <Text>
-              {t("en", hasUncounted ? "phone.care.dueNone.others" : "checkups.group.dueNone")}
+              {unknown.length > 0
+                ? [
+                    t("en", "phone.care.dueNone.known"),
+                    ...(hasUncounted ? [t("en", "phone.care.dueNone.uncounted")] : []),
+                  ].join(" ")
+                : t("en", hasUncounted ? "phone.care.dueNone.others" : "checkups.group.dueNone")}
             </Text>
           )}
         </Part>
       ) : null}
-      {isEmpty(all) && !adds ? (
+      {unanswered.length > 0 ? (
+        <Part title={t("en", "phone.care.needsInfo")}>
+          <Text>{t("en", "phone.care.needsInfo.about")}</Text>
+          {unanswered.some(isAsked) ? (
+            <Button
+              look="second"
+              label={t("en", "phone.care.answerNow")}
+              onPress={() => go.to("Health")}
+            />
+          ) : null}
+          <Rows>{lines(unanswered, true)}</Rows>
+        </Part>
+      ) : null}
+      {cantTell.length > 0 ? (
+        <Part title={t("en", "phone.care.cantTell")}>
+          <Text>{t("en", "phone.care.cantTell.about")}</Text>
+          <Rows>{lines(cantTell, true)}</Rows>
+        </Part>
+      ) : null}
+      {isEmpty(all) ? (
         <Empty text={t("en", "phone.care.noCheckups")}>
           <Button label={t("en", "checkups.add.open")} onPress={onAdd} />
         </Empty>
@@ -291,7 +366,7 @@ function All({
         }}
         onChanged={change}
       >
-        {lines(inGroup(sexual, [...DUE, ...LATER]))}
+        {lines(inGroup(sexual, [...DUE, ...UNKNOWN, ...LATER]))}
         {foldedGroups(sexual, SEXUAL)}
       </SexualHealth>
       {intro ? null : (
@@ -299,11 +374,7 @@ function All({
           <Text variant="bodySmall" emphasis="secondary">
             {t("en", "checkups.notAll")} {t("en", "checkups.answersHint")}
           </Text>
-          <Button
-            look="quiet"
-            label={t("en", "checkups.answersLink")}
-            onPress={() => go.to("Health")}
-          />
+          <Button look="quiet" label={t("en", "health.title")} onPress={() => go.to("Health")} />
         </View>
       )}
     </>
@@ -314,9 +385,18 @@ const Lines = ({ children }: { children: ReactNode[] }) =>
   children.map((one, at) => <Line key={at}>{one}</Line>);
 
 /** Its status, or the day that it is planned for. Nothing here is red: late is no danger. */
-function tagOf({ status, next }: Checkup, dates: Dates): { text: string; look: TagLook } {
+function tagOf(
+  checkup: Checkup,
+  dates: Dates,
+  isSaid: boolean,
+): { text: string; look: TagLook } | undefined {
+  const { next } = checkup;
+  // No "Answer needed" where they gave one, such as "I'd rather not say".
+  const isAnswered = checkup.status === "needs_info" && !isUnanswered(checkup);
+  const status = isAnswered ? "discuss" : checkup.status;
   const isDue = DUE.includes(status);
   const hasDay = !isDue && status !== "not_applicable" && next !== null && next >= todayHere();
+  if (isSaid && !hasDay) return undefined;
   return {
     text: hasDay ? dates.date(next) : t("en", `checkups.status.${status}`),
     look: isDue ? "soon" : "quiet",
@@ -325,6 +405,7 @@ function tagOf({ status, next }: Checkup, dates: Dates): { text: string; look: T
 
 type FoldProps = {
   checkup: Checkup;
+  isSaid: boolean;
   isOpen: boolean;
   onOpen: (isOpen: boolean) => void;
   comes: boolean;
@@ -335,7 +416,7 @@ type FoldProps = {
   reload: () => Promise<void>;
 };
 
-function CheckupFold({ isOpen, onOpen, comes, ...inside }: FoldProps) {
+function CheckupFold({ isSaid, isOpen, onOpen, comes, ...inside }: FoldProps) {
   const dates = useDates();
   const { checkup } = inside;
   // Not its name, nor its status or date, until they open it.
@@ -354,11 +435,22 @@ function CheckupFold({ isOpen, onOpen, comes, ...inside }: FoldProps) {
     );
   }
   return (
-    <CareFold title={nameOf(checkup)} tag={tagOf(checkup, dates)} {...{ isOpen, onOpen, comes }}>
+    <CareFold
+      title={nameOf(checkup)}
+      tag={tagOf(checkup, dates, isSaid)}
+      {...{ isOpen, onOpen, comes }}
+    >
       <Inside {...inside} />
     </CareFold>
   );
 }
+
+/** The two questions about sexual health are on this screen. All others are health answers. */
+const isAsked = ({ missing }: Checkup) =>
+  missing.some(
+    ({ fact, answer }) =>
+      answer === "not_answered" && fact !== "sexually_active" && fact !== "higher_chance",
+  );
 
 function Inside({
   checkup,
@@ -367,17 +459,12 @@ function Inside({
   setForm,
   onChanged,
   reload,
-}: Omit<FoldProps, "isOpen" | "onOpen" | "comes">) {
+}: Omit<FoldProps, "isSaid" | "isOpen" | "onOpen" | "comes">) {
   const go = useGo();
   const dates = useDates();
   const name = nameOf(checkup);
   const about = aboutOf(checkup);
-  const { id, status, missing } = checkup;
-  // The two questions about sexual health are on this screen. All others are health answers.
-  const isAsked = missing.some(
-    ({ fact, answer }) =>
-      answer === "not_answered" && fact !== "sexually_active" && fact !== "higher_chance",
-  );
+  const { id, status } = checkup;
   const formProps = {
     checkup,
     onCancel: () => setForm(null),
@@ -397,7 +484,7 @@ function Inside({
       {form === "next" ? <NextForm {...formProps} /> : null}
       {form ? null : (
         <>
-          {isAsked ? (
+          {isAsked(checkup) ? (
             <Button
               look="second"
               label={t("en", "checkups.answerNow")}
@@ -412,11 +499,15 @@ function Inside({
               onPress={() => setForm("done")}
             />
           )}
-          <View style={own.more}>
-            <Folded title={t("en", "checkups.more")} label={`${t("en", "checkups.more")}: ${name}`}>
+          {/* In a frame of its own, so that it doesn't look like one more checkup. */}
+          <InRows value={false}>
+            <Folded
+              title={t("en", "phone.care.checkup.more")}
+              label={`${t("en", "phone.care.checkup.more")}: ${name}`}
+            >
               <More {...{ checkup, onChanged, reload }} onChange={() => setForm("next")} />
             </Folded>
-          </View>
+          </InRows>
         </>
       )}
     </>
@@ -520,8 +611,8 @@ function More({
       <View style={styles.buttons}>
         <Button
           look="quiet"
-          label={t("en", "checkups.change.open")}
-          accessibilityLabel={t("en", "checkups.change.openFor", { name })}
+          label={t("en", "checkups.change.title")}
+          accessibilityLabel={`${t("en", "checkups.change.title")}: ${name}`}
           onPress={onChange}
         />
         <Button
@@ -550,7 +641,7 @@ function More({
             open={t("en", "checkups.delete.open")}
             label={t("en", "checkups.delete.openFor", { name })}
             title={t("en", "checkups.delete.title")}
-            text={t("en", "checkups.delete.body")}
+            text={t("en", "phone.care.checkup.delete")}
             yes={t("en", "checkups.delete.open")}
             no={t("en", "checkups.delete.no")}
             why={whyNotRemoved}
@@ -582,9 +673,8 @@ function useSend() {
 }
 
 const ANSWERS = [
-  { value: "yes", label: "checkups.sexual.yes" },
-  { value: "no", label: "checkups.sexual.no" },
-  { value: "skip", label: "checkups.sexual.skip" },
+  { value: true, label: "checkups.sexual.yes" },
+  { value: false, label: "checkups.sexual.no" },
 ] as const;
 
 /**
@@ -649,19 +739,30 @@ function SexualHealth({
     label: CopyKey,
     answer: boolean | null,
     hint?: CopyKey,
-  ) => (
-    <OneChoice<"yes" | "no" | "skip">
-      label={t("en", label)}
-      hint={hint && t("en", hint)}
-      needed
-      choices={ANSWERS.map((one) => ({ value: one.value, label: t("en", one.label) }))}
-      value={answer === null ? "skip" : answer ? "yes" : "no"}
-      onChange={(next) =>
-        choose({ [name]: next === "skip" ? null : next === "yes" }, "checkups.sexual.saved")
-      }
-      disabled={busy}
-    />
-  );
+  ) => {
+    const answered = (next: boolean | null) => choose({ [name]: next }, "checkups.sexual.saved");
+    return (
+      <View>
+        <OneChoice<boolean>
+          label={t("en", label)}
+          hint={hint && t("en", hint)}
+          choices={ANSWERS.map((one) => ({ value: one.value, label: t("en", one.label) }))}
+          value={answer}
+          onChange={(next) => answered(next ?? null)}
+          disabled={busy}
+        />
+        {answer === null ? null : (
+          <Button
+            look="quiet"
+            label={t("en", "phone.care.clearAnswer")}
+            accessibilityLabel={t("en", "phone.care.clearAnswer.for", { question: t("en", label) })}
+            disabled={busy}
+            onPress={() => answered(null)}
+          />
+        )}
+      </View>
+    );
+  };
   return (
     <Rows>
       {covered}
@@ -702,8 +803,6 @@ function SexualHealth({
 }
 
 const own = StyleSheet.create({
-  // As wide as the checkup that it is in.
-  more: { marginHorizontal: -space.s4, marginBottom: -space.s5 },
   date: { borderBottomWidth: 1, borderBottomColor: colors.hairline, paddingVertical: space.s1 },
   beside: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   words: { flex: 1 },
