@@ -5,7 +5,7 @@ import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
-import { Button, LoadFailed, Text } from "../ui";
+import { Button, LoadFailed, Row, Rows, Text } from "../ui";
 
 import type { FieldSpec } from "@familia/records";
 
@@ -68,22 +68,24 @@ function Pick({ field, texts, onPick, disabled }: Props) {
         onPress={onOpen}
       />
       {isFilled ? <Text variant="bodySmall">{t("en", "careTeam.pick.filled")}</Text> : null}
-      {!isOpen ? null : team === "failed" ? (
+      {/* While it is saved, nothing can be changed. */}
+      {!isOpen || disabled ? null : team === "failed" ? (
         <LoadFailed message={t("en", "careTeam.loadFailed")} onRetry={() => void load()} />
       ) : team === "loading" || team.length === 0 ? (
         <Text variant="bodySmall" emphasis="secondary">
           {t("en", team === "loading" ? "state.loading" : "careTeam.none")}
         </Text>
       ) : (
-        team.map((member) => (
-          <Button
-            key={member.id}
-            look="second"
-            label={[member.name, member.role].filter(Boolean).join(" · ")}
-            disabled={disabled}
-            onPress={() => onChoose(member)}
-          />
-        ))
+        <Rows>
+          {team.map((member) => (
+            <Row
+              key={member.id}
+              title={member.name}
+              note={member.role ?? undefined}
+              onPress={() => onChoose(member)}
+            />
+          ))}
+        </Rows>
       )}
     </View>
   );

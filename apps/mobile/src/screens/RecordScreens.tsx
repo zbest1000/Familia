@@ -3,35 +3,52 @@ import { isSensitive, partOf, type RecordKind } from "@familia/domain";
 import {
   allOf,
   label,
-  marksOf,
   nameOf,
-  rowsOf,
-  summaryOf,
+  testValue,
+  textOf,
+  type Row as Known,
   type SavedRecord,
 } from "@familia/records";
+import { space } from "@familia/tokens";
 import { useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { openWebsite } from "../lib/website";
 import { useGo } from "../navigation/go";
+import { aboutOf, factsOf, isNumber, noteOf } from "../records/about";
 import { callsFor } from "../records/calls";
-import { Cover } from "../records/Cover";
-import { EditRecord } from "../records/EditRecord";
-import { Known, knownStyles } from "../records/Known";
+import { EditRecord, goneText } from "../records/EditRecord";
 import { OnCareTeam } from "../records/OnCareTeam";
+import { OnePage } from "../records/OnePage";
 import { RecordActions } from "../records/RecordActions";
 import { RecordForm } from "../records/RecordForm";
 import { recordRoutes } from "../records/routes";
 import { SavedCard } from "../records/SavedCard";
 import { useDates } from "../records/use-dates";
-import { useRecord } from "../records/use-record";
+import { useRecord, type Found } from "../records/use-record";
 import { useShown } from "../records/use-shown";
-import { Button, Card, Empty, Heading, Row, Rows, Screen, Text, useLoad, WhenLoaded } from "../ui";
+import {
+  Add,
+  Button,
+  Closing,
+  Empty,
+  Fact,
+  Facts,
+  Part,
+  Row,
+  Rows,
+  Screen,
+  Text,
+  useLoad,
+  WhenLoaded,
+  type Loaded,
+} from "../ui";
 
 import { Trend } from "./me/Trend";
 
 import type { ScreenProps } from "../features/types";
 import type { Saved } from "../records/use-record-form";
+import type { ReactNode } from "react";
 
 type OfKind = ScreenProps<{ kind: RecordKind }>;
 type OfOne = ScreenProps<{ kind: RecordKind; id: string }>;
@@ -41,16 +58,20 @@ export function RecordListScreen({ route }: OfKind) {
   const { kind } = route.params;
   const go = useGo();
   const loaded = useLoad(() => callsFor(kind).list(), t("en", "records.loadFailed"));
+  const add = t("en", label(kind, "add"));
+  const onAdd = () => go.to(recordRoutes(kind).add, { kind });
   return (
-    <Screen>
-      <Button
-        label={t("en", label(kind, "add"))}
-        onPress={() => go.to(recordRoutes(kind).add, { kind })}
-      />
+    <Screen
+      parts
+      refresh={loaded.refresh}
+      action={<Add label={t("en", "phone.ui.add")} name={add} onPress={onAdd} />}
+    >
       <WhenLoaded of={loaded}>
         {(records) =>
           records.length === 0 ? (
-            <Empty text={t("en", label(kind, "none"))} />
+            <Empty kind={kind} text={t("en", label(kind, "none"))}>
+              <Button label={add} onPress={onAdd} />
+            </Empty>
           ) : (
             <Groups kind={kind} records={records} />
           )
@@ -63,55 +84,38 @@ export function RecordListScreen({ route }: OfKind) {
 function Groups({ kind, records }: { kind: RecordKind; records: SavedRecord[] }) {
   const part = (name: "current" | "unsure" | "past") =>
     records.filter((record) => partOf(kind, record) === name);
-  const [unsure, past] = [part("unsure"), part("past")];
+  const [current, unsure, past] = [part("current"), part("unsure"), part("past")];
+  const rows = (some: SavedRecord[]) => (
+    <Rows>
+      {some.map((record) => (
+        <Item key={record.id} kind={kind} record={record} />
+      ))}
+    </Rows>
+  );
   return (
     <>
+      {current.length === records.length ? (
+        // The title of the page says all that there is to say.
+        rows(current)
+      ) : (
+        <Part title={t("en", label(kind, "current"))}>
+          {current.length > 0 ? (
+            rows(current)
+          ) : (
+            <Text emphasis="secondary">{t("en", label(kind, "noCurrent"))}</Text>
+          )}
+        </Part>
+      )}
+      {unsure.length > 0 ? (
+        <Part title={t("en", kind === "visits" ? "visits.unsure" : "vaccines.unsure")}>
+          {rows(unsure)}
+        </Part>
+      ) : null}
+      {past.length > 0 ? <Part title={t("en", label(kind, "past"))}>{rows(past)}</Part> : null}
       {records.some(isSensitive) ? (
         <Text variant="bodySmall" emphasis="secondary">
           {t("en", "phone.records.sensitiveHint")}
         </Text>
-      ) : null}
-      <Group
-        kind={kind}
-        title={label(kind, "current")}
-        records={part("current")}
-        none={label(kind, "noCurrent")}
-      />
-      {unsure.length > 0 ? (
-        <Group
-          kind={kind}
-          title={kind === "visits" ? "visits.unsure" : "vaccines.unsure"}
-          records={unsure}
-        />
-      ) : null}
-      {past.length > 0 ? <Group kind={kind} title={label(kind, "past")} records={past} /> : null}
-    </>
-  );
-}
-
-function Group({
-  kind,
-  title,
-  records,
-  none,
-}: {
-  kind: RecordKind;
-  title: CopyKey;
-  records: SavedRecord[];
-  /** What to say if there are none. */
-  none?: CopyKey;
-}) {
-  return (
-    <>
-      <Heading>{t("en", title)}</Heading>
-      {records.length > 0 ? (
-        <Rows>
-          {records.map((record) => (
-            <Item key={record.id} kind={kind} record={record} />
-          ))}
-        </Rows>
-      ) : none ? (
-        <Text emphasis="secondary">{t("en", none)}</Text>
       ) : null}
     </>
   );
@@ -124,15 +128,24 @@ function Group({
 function Item({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
   const go = useGo();
   const { locale, day } = useDates();
-  const isHidden = isSensitive(record);
-  const note = isHidden
-    ? [t("en", "records.addedOn", { date: day(record.createdAt) })]
-    : [...summaryOf(kind, record, locale), ...marksOf(kind, record)];
+  const onPress = () => go.to(recordRoutes(kind).one, { kind, id: record.id });
+  if (isSensitive(record)) {
+    return (
+      <Row
+        kind="covered"
+        title={t("en", label(kind, "sensitive"))}
+        note={t("en", "records.addedOn", { date: day(record.createdAt) })}
+        onPress={onPress}
+      />
+    );
+  }
+  const about = aboutOf(kind, record);
   return (
     <Row
-      title={isHidden ? t("en", label(kind, "sensitive")) : nameOf(kind, record)}
-      note={note.join(" · ")}
-      onPress={() => go.to(recordRoutes(kind).one, { kind, id: record.id })}
+      title={nameOf(kind, record)}
+      note={noteOf(kind, record, about, locale)}
+      tag={about.tag}
+      onPress={onPress}
     />
   );
 }
@@ -141,17 +154,11 @@ function Item({ kind, record }: { kind: RecordKind; record: SavedRecord }) {
 export function RecordScreen({ route }: OfOne) {
   const { kind, id } = route.params;
   const loaded = useRecord(kind, id);
+  const record = loaded.data?.record;
+  if (record) return <OneRecord kind={kind} record={record} loaded={loaded} />;
   return (
     <Screen head="own">
-      <WhenLoaded of={loaded}>
-        {(found) =>
-          found.record ? (
-            <OneRecord kind={kind} record={found.record} reload={loaded.reload} />
-          ) : (
-            <Empty text={t("en", found.isKnown ? "record.gone" : "record.notFound")} />
-          )
-        }
-      </WhenLoaded>
+      <WhenLoaded of={loaded}>{(found) => <Empty text={t("en", goneText(found))} />}</WhenLoaded>
     </Screen>
   );
 }
@@ -159,73 +166,162 @@ export function RecordScreen({ route }: OfOne) {
 function OneRecord({
   kind,
   record,
-  reload,
+  loaded,
 }: {
   kind: RecordKind;
   record: SavedRecord;
-  reload: () => Promise<void>;
+  loaded: Loaded<Found>;
 }) {
   const { locale, day } = useDates();
   const isHidden = isSensitive(record);
-  const { isShown, show, hide } = useShown(isHidden);
-  const { source, verificationStatus, sourceUpdatedAt, createdAt } = record;
-  if (!isShown) {
-    return (
-      <Cover
-        title={label(kind, "sensitive")}
-        about="phone.records.hidden"
-        addedOn={day(createdAt)}
-        onShow={show}
+  const shown = useShown(isHidden);
+  const { line, rows } = factsOf(kind, record, locale);
+  const added = day(record.createdAt);
+  const isTheirs = record.source === "manual";
+  return (
+    <OnePage
+      about={{
+        kind,
+        title: nameOf(kind, record),
+        line,
+        ...aboutOf(kind, record, { onItsPage: true }),
+      }}
+      cover={{ title: label(kind, "sensitive"), about: "phone.records.hidden", addedOn: added }}
+      isSensitive={isHidden}
+      shown={shown}
+    >
+      <WhenLoaded of={loaded}>
+        {() => (
+          <>
+            {kind === "results" ? (
+              <Result record={record} rows={rows}>
+                {(rest) => <Rest record={record} rows={rest} />}
+              </Result>
+            ) : (
+              <Rest record={record} rows={rows} />
+            )}
+            <OnCareTeam kind={kind} record={record} />
+            {record.source === "fhir_import_pending" ? (
+              <Button
+                look="second"
+                role="link"
+                label={t("en", "connect.check.goOne")}
+                accessibilityHint={t("en", "phone.onWebsite.hint")}
+                onPress={() => void openWebsite("/records/connect")}
+              />
+            ) : null}
+            <RecordActions kind={kind} record={record} reload={loaded.reload} />
+            <Closing>
+              {t("en", isTheirs ? "phone.rec.addedByYou" : "records.addedOn", { date: added })}
+            </Closing>
+          </>
+        )}
+      </WhenLoaded>
+    </OnePage>
+  );
+}
+
+/** What a row says, with what it said before they changed it: always there, right below it. */
+const factOf = ({ label: name, value, original }: Known) => (
+  <Fact
+    key={name}
+    name={t("en", name)}
+    value={value ?? t("en", "record.emptyNow")}
+    about={originalOf(original)}
+  />
+);
+
+const originalOf = (original: string | null | undefined): string | undefined =>
+  original === undefined
+    ? undefined
+    : original === null
+      ? t("en", "record.originalEmpty")
+      : t("en", "record.original", { value: original });
+
+/** What is known, and where it is from, unless they added it: then the last line says so. */
+function Rest({ record, rows }: { record: SavedRecord; rows: Known[] }) {
+  const { day } = useDates();
+  const { source, verificationStatus, sourceUpdatedAt } = record;
+  const isConfirmed = verificationStatus === "confirmed";
+  const saysSource = source !== "manual" || isConfirmed;
+  const isHidden = isSensitive(record);
+  if (rows.length === 0 && !saysSource && !sourceUpdatedAt && !isHidden) return null;
+  return (
+    <Facts>
+      {rows.map(factOf)}
+      {saysSource ? (
+        <Fact
+          name={t("en", "record.source")}
+          value={t("en", `record.source.${source}` as CopyKey)}
+          about={isConfirmed ? t("en", "record.confirmed") : undefined}
+        />
+      ) : null}
+      <Fact
+        name={t("en", "record.sourceUpdated")}
+        value={sourceUpdatedAt ? day(sourceUpdatedAt) : null}
       />
-    );
-  }
-  const marks = marksOf(kind, record, { onItsPage: true });
+      <Fact
+        name={t("en", "record.isSensitive")}
+        value={isHidden ? t("en", "record.isSensitive.yes") : null}
+      />
+    </Facts>
+  );
+}
+
+/** Beside the value: what the lab says about it. */
+const LAB: CopyKey[] = ["field.testUnit", "field.testRange", "field.testFlag"];
+
+/**
+ * A lab result begins with its value, exactly as they typed it, and what the lab says about it, as
+ * it is. We don't say what it means, and nothing here has a color. Then how the test went over
+ * time, and then the rest.
+ */
+function Result({
+  record,
+  rows,
+  children,
+}: {
+  record: SavedRecord;
+  rows: Known[];
+  children: (rest: Known[]) => ReactNode;
+}) {
+  const value = testValue(record) ? textOf(record, "value").trim() : null;
+  const unit = textOf(record, "unit").trim();
+  const known = rows.find((row) => row.label === "field.testValue");
+  // One that was taken out is a row, which says what it was.
+  const lab = rows.filter((row) => LAB.includes(row.label) || (row === known && value === null));
+  const before = originalOf(known?.original);
+  const said = t("en", "field.testValue");
   return (
     <>
-      <Heading level={1}>{nameOf(kind, record)}</Heading>
-      {marks.length > 0 ? <Text emphasis="secondary">{marks.join(" · ")}</Text> : null}
-      {isHidden ? (
-        <Button look="second" label={t("en", "phone.records.hide")} onPress={hide} />
+      {value !== null || lab.length > 0 ? (
+        <View style={styles.result}>
+          {value === null ? null : (
+            <View
+              accessible
+              accessibilityLabel={[said, `${value} ${unit}`.trim(), before]
+                .filter(Boolean)
+                .join(", ")}
+              style={styles.lead}
+            >
+              <Text emphasis="secondary">{said}</Text>
+              {/* One text, so that a long one goes on in the next line together with its unit. */}
+              <Text variant={isNumber(value) ? "number" : "h1"}>
+                {value}
+                {unit ? <Text emphasis="secondary">{` ${unit}`}</Text> : null}
+              </Text>
+              {before ? (
+                <Text variant="bodySmall" emphasis="secondary">
+                  {before}
+                </Text>
+              ) : null}
+            </View>
+          )}
+          {lab.length > 0 ? <Facts>{lab.map(factOf)}</Facts> : null}
+        </View>
       ) : null}
-      <Card style={knownStyles.list}>
-        {rowsOf(kind, record, locale).map(({ label: name, value, original }) => (
-          <Known
-            key={name}
-            name={name}
-            value={value ?? t("en", "record.emptyNow")}
-            {...(original !== undefined && {
-              more:
-                original === null
-                  ? t("en", "record.originalEmpty")
-                  : t("en", "record.original", { value: original }),
-            })}
-          />
-        ))}
-        <Known
-          name="record.source"
-          value={t("en", `record.source.${source}` as CopyKey)}
-          {...(verificationStatus === "confirmed" && { more: t("en", "record.confirmed") })}
-        />
-        {sourceUpdatedAt ? (
-          <Known name="record.sourceUpdated" value={day(sourceUpdatedAt)} />
-        ) : null}
-        <Known name="record.added" value={day(createdAt)} />
-        {isHidden ? (
-          <Known name="record.isSensitive" value={t("en", "record.isSensitive.yes")} />
-        ) : null}
-      </Card>
-      {kind === "results" ? <Trend key={record.updatedAt} id={record.id} /> : null}
-      <OnCareTeam kind={kind} record={record} />
-      {source === "fhir_import_pending" ? (
-        <Button
-          look="second"
-          role="link"
-          label={t("en", "connect.check.goOne")}
-          accessibilityHint={t("en", "phone.onWebsite.hint")}
-          onPress={() => void openWebsite("/records/connect")}
-        />
-      ) : null}
-      <RecordActions kind={kind} record={record} reload={reload} />
+      <Trend key={record.updatedAt} id={record.id} />
+      {children(rows.filter((row) => row !== known && !lab.includes(row)))}
     </>
   );
 }
@@ -243,7 +339,7 @@ export function AddRecordScreen({ route }: OfKind) {
   const { one, list } = recordRoutes(kind);
   if (saved) {
     return (
-      <Screen>
+      <Screen head="own">
         <SavedCard
           text={savedText(saved)}
           next={[
@@ -267,14 +363,10 @@ export function AddRecordScreen({ route }: OfKind) {
     },
     onDiscarded: () => (changes ? setChanges(null) : go.back()),
   };
-  return (
-    <Screen {...(changes && { title: t("en", label(kind, "edit")) })}>
-      {changes ? (
-        <EditRecord key={changes} id={changes} isFromForm {...ways} />
-      ) : (
-        <RecordForm id={null} loaded={null} {...ways} />
-      )}
-    </Screen>
+  return changes ? (
+    <EditRecord key={changes} id={changes} isFromForm {...ways} />
+  ) : (
+    <RecordForm id={null} loaded={null} {...ways} />
   );
 }
 
@@ -297,7 +389,7 @@ export function EditRecordScreen({ route }: OfOne) {
     const look = () =>
       isBehind ? go.back() : go.to(recordRoutes(kind).one, { kind, id: saved.id });
     return (
-      <Screen>
+      <Screen head="own">
         <SavedCard
           text={savedText(saved)}
           next={[
@@ -309,16 +401,19 @@ export function EditRecordScreen({ route }: OfOne) {
     );
   }
   return (
-    <Screen>
-      <EditRecord
-        key={id}
-        kind={kind}
-        id={id}
-        isFromForm={id !== route.params.id}
-        onSaved={onSaved}
-        onOpen={setId}
-        onDiscarded={go.back}
-      />
-    </Screen>
+    <EditRecord
+      key={id}
+      kind={kind}
+      id={id}
+      isFromForm={id !== route.params.id}
+      onSaved={onSaved}
+      onOpen={setId}
+      onDiscarded={go.back}
+    />
   );
 }
+
+const styles = StyleSheet.create({
+  result: { gap: space.s4 },
+  lead: { gap: space.s1 },
+});

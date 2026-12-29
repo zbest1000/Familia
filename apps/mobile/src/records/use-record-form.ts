@@ -2,6 +2,7 @@ import { t } from "@familia/copy";
 import { isSensitive, type RecordKind } from "@familia/domain";
 import {
   catchUp,
+  changedNames,
   draftKey,
   type Form,
   formOf,
@@ -40,6 +41,9 @@ class FirstNotLoaded extends Error {
     super("not loaded");
   }
 }
+
+const isAbout = (problemName: string, field: string): boolean =>
+  problemName === field || problemName.startsWith(`${field}-`);
 
 /** Of what the form had loaded and what the API said when it refused, the one that is newer. */
 const newest = (loaded: SavedRecord, other: SavedRecord | null): SavedRecord =>
@@ -199,8 +203,30 @@ export function useRecordForm({
     first !== null && drafts.all.get(draftKey(kind, first.id))?.values !== undefined;
   const change = first?.change ?? null;
 
+  /** What happened to the record while they typed. It stands in the page, above what it is about. */
+  const notice =
+    clashes.length > 0
+      ? t("en", "form.clash")
+      : isGone
+        ? t("en", "form.gone")
+        : isOlder && !isSavedAlready
+          ? t("en", "form.changedElsewhere")
+          : null;
+  // The same, as it was heard when they saved.
+  const isInNotice =
+    notice !== null &&
+    (["form.clash", "form.gone", "form.changedElsewhere"] as const).some(
+      (key) => typing.problem === t("en", key),
+    );
+
+  // Of a date, the name of the problem has the part of it too, as in "onset-year".
+  const { wrong } = typing;
+  // eslint-disable-next-line security/detect-object-injection -- one of six names
+  const fields = RECORD_FIELDS[kind];
+  const wrongField = wrong && fields.find(({ name: field }) => isAbout(wrong.name, field));
+
   return {
-    fields: RECORD_FIELDS[kind],
+    fields,
     record,
     form,
     clashes,
@@ -217,21 +243,19 @@ export function useRecordForm({
     switched: switchOf(form, saved),
     /** Whether the saved record is sensitive, or was when they began if it is gone. */
     wasSensitive: record ? isSensitive(record) : typing.values.base.sensitive,
-    /** What is wrong with one field. Of a date, `problemOf` names the part. */
+    /** The names of the fields that say something else than what is saved. */
+    changed: changedNames(kind, form, saved),
+    /** What is wrong with one field. */
     problemWith: (field: string): string | null =>
-      ["", "-year", "-month", "-day", "-hour", "-minute", "-clock"]
-        .map((part) => typing.problemOf(`${field}${part}` as "form"))
-        .find(Boolean) ?? null,
-    /** What to say near the button. */
-    message:
-      clashes.length > 0
-        ? t("en", "form.clash")
-        : (typing.problem ??
-          (isGone
-            ? t("en", "form.gone")
-            : isOlder && !isSavedAlready
-              ? t("en", "form.changedElsewhere")
-              : null)),
+      wrong && isAbout(wrong.name, field) ? wrong.problem : null,
+    /** The field that can't be saved like this, with what it is called on the page. */
+    wrong:
+      wrong && wrongField
+        ? { name: wrongField.name, label: t("en", wrongField.label), problem: wrong.problem }
+        : null,
+    notice,
+    /** What to say near the button, if it is not about a field. */
+    problem: isInNotice ? null : typing.problem,
     busy: typing.busy,
     submit: typing.submit,
     discard,

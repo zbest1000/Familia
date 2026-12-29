@@ -11,8 +11,10 @@ import {
   button,
   close,
   comeBack,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
+  setPhone,
   show,
   type,
   words,
@@ -96,13 +98,40 @@ describe("the list", () => {
       [stored(), stored({ id: "2", title: "HIV test", sensitivity: "sensitive" })],
     ]);
     await open();
-    expect(words()).toMatch(/Blood test\nLab report · 2 MB PDF · Uploaded 2 January 2026/);
+    expect(words()).toMatch(/Blood test\nLab report · 2 MB PDF · Added 2 January 2026/);
     expect(words()).toContain("Sensitive document\nAdded 2 January 2026");
     expect(words()).not.toContain("HIV");
   });
 });
 
+describe("on a small phone with text twice as large", () => {
+  it("the list, a document and the upload can all be used", async () => {
+    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    has(stored());
+    await open();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    await press("Blood test");
+    expect(words()).toMatch(/Lab report · 2 January 2026/);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    await open();
+    await press("Add a document");
+    expect(isThere("Choose a file")).toBe(true);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+});
+
 describe("one document", () => {
+  it("says if it can't be loaded, and doesn't say that it is gone", async () => {
+    answers("GET vault/documents", [200, [stored()]]);
+    answers("GET vault/documents/1", [403, {}]);
+    await open();
+    await press("Blood test");
+    expect(words()).not.toContain("We can't find this document.");
+    has(stored());
+    await press("Try again");
+    expect(words()).toMatch(/Blood test\nLab report · 2 January 2026/);
+  });
+
   it("shows a sensitive one only after Show, until they leave the app", async () => {
     has(stored({ title: "HIV test", kind: "mental_health", sensitivity: "highly_sensitive" }));
     await open();
@@ -289,6 +318,9 @@ describe("uploading", () => {
     await press("Choose a file");
     await press("Upload");
     expect(words()).toContain("Choose a file.");
+    // Next to the button too, with the name of what is missing, and the page goes there.
+    expect(words()).toMatch(/\nFile: Choose a file\./);
+    expect(moved.scrolledTo).toHaveLength(1);
     person.picks = { ...PDF, size: MAX_DOCUMENT_BYTES + 1 };
     await press("Choose a file");
     await press("Upload");

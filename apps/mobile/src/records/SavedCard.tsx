@@ -1,10 +1,12 @@
-import { space } from "@familia/tokens";
 import { useEffect } from "react";
-import { AccessibilityInfo, StyleSheet } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 
-import { Button, Card, Heading } from "../ui";
+import { Button, Saved } from "../ui";
 
-/** In place of a form that was saved: what became of it, and where to go from here. */
+/**
+ * In place of a form that was saved: what became of it, and where to go from here. The page has
+ * `head="own"`, because this is its title.
+ */
 export function SavedCard({
   text,
   next,
@@ -15,13 +17,16 @@ export function SavedCard({
 }) {
   useEffect(() => AccessibilityInfo.announceForAccessibility(text), [text]);
   return (
-    <Card style={styles.card}>
-      <Heading level={3}>{text}</Heading>
+    <Saved text={text}>
       {next.map(({ label, onPress }, at) => (
-        <Button key={label} look={at === 0 ? "main" : "second"} label={label} onPress={onPress} />
+        <View key={label}>
+          <Button
+            look={at === 0 ? "main" : at === 1 ? "second" : "quiet"}
+            label={label}
+            onPress={onPress}
+          />
+        </View>
       ))}
-    </Card>
+    </Saved>
   );
 }
-
-const styles = StyleSheet.create({ card: { gap: space.s3 } });

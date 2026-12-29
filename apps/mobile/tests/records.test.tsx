@@ -1,23 +1,29 @@
 // The health records on the phone, from the list to the forms, with the real client behind them.
 
-import { todayHere } from "@familia/domain";
-import { act } from "react-test-renderer";
+import { t } from "@familia/copy";
+import { todayHere, type RecordKind } from "@familia/domain";
+import { RECORD_FIELDS } from "@familia/records";
+import { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
+import { AddRecordScreen, EditRecordScreen, RecordScreen } from "../src/screens/RecordScreens";
 
 import {
   button,
   close,
   comeBack,
   field,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
   show,
   type,
   words,
 } from "./helpers";
-import { BackHandler, Linking } from "./react-native";
+import { AccessibilityInfo, BackHandler, Linking } from "./react-native";
 import { answers, forgetAll, sentTo } from "./server";
 
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
@@ -77,6 +83,35 @@ async function open(row: string) {
   await press("Records");
   await press(row);
 }
+/**
+ * All that is anywhere in the app, also what only a screen reader says, what is folded or in a
+ * sheet, and what is on the screens below: every text and every text that a part is given.
+ */
+const everything = (): string =>
+  root()
+    .findAll((node) => typeof node.type === "string")
+    .flatMap(({ props }) => [props, props.accessibilityState, props.accessibilityValue])
+    .flatMap((props) => Object.values((props ?? {}) as object))
+    .flat(3)
+    .filter((value) => typeof value === "string")
+    .join("\n");
+const isIn = (node: ReactTestInstance | null, props: object): boolean =>
+  node !== null &&
+  (Object.entries(props).every(([key, value]) => Reflect.get(node.props, key) === value) ||
+    isIn(node.parent, props));
+/** The titles of the screen that they see, in the page itself and not in the header. */
+const titles = () =>
+  root()
+    .findAll((node) => String(node.type) === "Text" && node.props.accessibilityRole === "header")
+    .filter((node) => !isIn(node, { isCovered: true }))
+    .map((node) => String(node.props.children));
+/** The page of one record, without the way there. */
+async function openOne(kind: RecordKind, path: string, one: { id: string }) {
+  answers(`GET health/${path}/${one.id}`, [200, one]);
+  await show(<RecordScreen {...at(kind, one.id)} />);
+}
+const at = (kind: RecordKind, id: string) =>
+  ({ route: { params: { kind, id } } }) as unknown as Parameters<typeof RecordScreen>[0];
 const CONDITIONS = "Conditions";
 const MEDICATIONS = "Medications";
 
@@ -206,8 +241,9 @@ describe("a sensitive record", () => {
   it("covers a change that makes a record sensitive, also when it is opened again", async () => {
     has("conditions", asthma());
     await open(CONDITIONS);
-    await press("Asthma, Mild · added by you");
+    await press("Asthma, Mild");
     await press("Change");
+    await press("Notes");
     await type("Notes", "Hush");
     await press("Sensitive");
     expect(field("Name").props.value).toBe("Asthma");
@@ -258,6 +294,7 @@ describe("adding a record", () => {
     await openForm();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await type("Name", "Hay fever");
+    await press("More details");
     await press("How severe it is: Mild");
     await type("When it began: Year", "2019");
     await press("Save");
@@ -281,7 +318,7 @@ describe("adding a record", () => {
     await show(<MainNavigator />);
     await press("Add");
     await press("Condition");
-    expect(words().split("\n")[0]).toBe("Condition");
+    expect(words().split("\n")[0]).toBe("Add a condition");
     expect(field("Name")).toBeTruthy();
   });
 
@@ -380,6 +417,7 @@ describe("adding a record", () => {
       await open(CONDITIONS);
       await press("Asthma");
       await press("Change");
+      await press("Notes");
       await type("Notes", "Earlier");
       await refuseFrom();
       await press("Change that one");
@@ -389,6 +427,7 @@ describe("adding a record", () => {
       await press("Change that one");
       await press("Use what I typed here");
       expect(field("Name").props.value).toBe("Asthma, mild");
+      await press("Notes");
       expect(field("Notes").props.value).toBe("");
     });
 
@@ -437,6 +476,7 @@ describe("changing a record", () => {
       has("conditions", asthma({ ...body, updatedAt: LATER }));
       return [200, asthma(body)];
     });
+    await press("Notes");
     await type("Notes", "Worse in spring");
     await press("Save");
     expect(sentTo("PATCH health/conditions/1")).toEqual([
@@ -453,6 +493,8 @@ describe("changing a record", () => {
     await press("Save");
     expect(words()).toContain("This record was changed somewhere else while you had it open.");
     expect(field("Name").props.value).toBe("Asthma since school");
+    // It is folded, and says what is in it now.
+    await press("Notes, From the website");
     expect(field("Notes").props.value).toBe("From the website");
     await press("Save");
     expect(sentTo("PATCH health/conditions/1").at(-1)).toEqual({
@@ -463,16 +505,21 @@ describe("changing a record", () => {
   it("lets them choose where both changed the same, and saves nothing before", async () => {
     await openEdit();
     refuse();
+    await press("Notes");
     await type("Notes", "Mine");
     await press("Save");
     expect(words()).toContain("Saved somewhere else: From the website");
     expect(field("Notes").props.value).toBe("Mine");
-    await press("Save");
-    expect(words()).toContain("Choose which one to keep.");
+    expect(words()).toContain("choose which one to keep.");
+    // The page goes there, and until they have chosen there is no way to save.
+    expect(moved.scrolledTo).not.toEqual([]);
+    expect(isThere("Save")).toBe(false);
     expect(sentTo("PATCH health/conditions/1")).toHaveLength(1);
     await press("Use what was saved, Notes");
     expect(field("Notes").props.value).toBe("From the website");
     expect(words()).not.toContain("Saved somewhere else");
+    expect(isThere("Save")).toBe(true);
+    expect(sentTo("PATCH health/conditions/1")).toHaveLength(1);
   });
 
   it("is done if somebody else's change was their own, of which the answer was lost", async () => {
@@ -480,6 +527,7 @@ describe("changing a record", () => {
     const mine = asthma({ notes: "Mine", updatedAt: LATER });
     answers("PATCH health/conditions/1", [409, { error: "changed_since", current: mine }]);
     has("conditions", mine);
+    await press("Notes");
     await type("Notes", "Mine");
     await press("Save");
     expect(words().split("\n")[0]).toBe("Asthma");
@@ -490,6 +538,7 @@ describe("changing a record", () => {
     await openEdit();
     answers("PATCH health/conditions/1", [404, {}]);
     answers("GET health/conditions/1", [404, {}]);
+    await press("Notes");
     await type("Notes", "Mine");
     await press("Save");
     expect(words()).toContain("This record was removed somewhere else");
@@ -581,8 +630,9 @@ describe("a medication", () => {
     expect(called).toHaveBeenCalledExactlyOnceWith("tel:02079460958");
     await goBack();
     await press("Add a medication");
+    await press("How, why and who");
     await press("Choose from your care team: Who prescribed it");
-    await press("Dr. Grey · GP");
+    await press("Dr. Grey, GP");
     expect(field("Who prescribed it").props.value).toBe("Dr. Grey");
   });
 });
@@ -622,5 +672,296 @@ describe("a visit", () => {
     expect(
       button("When it is, or when it began: AM or PM: PM").props.accessibilityState.checked,
     ).toBe(true);
+  });
+});
+
+describe("one line of a list", () => {
+  const peanuts = (some: object = {}) =>
+    record({ name: "Peanuts", allergen: "Peanuts", severity: "severe", reaction: "Rash", ...some });
+
+  it("has one tag for a severe allergy, and keeps all else in words", async () => {
+    answers("GET health/allergies", [
+      200,
+      [
+        peanuts(),
+        peanuts({ id: "2", allergen: "Bees", severity: "anaphylaxis", reaction: null }),
+        peanuts({ id: "3", allergen: "Pollen", severity: "mild" }),
+      ],
+    ]);
+    await open("Allergies");
+    expect(button("Peanuts, Rash, Severe")).toBeTruthy();
+    expect(button("Bees, Life-threatening")).toBeTruthy();
+    expect(button("Pollen, Mild · Rash")).toBeTruthy();
+    expect(words()).not.toContain("added by you");
+  });
+
+  it("has one tag for a visit that is planned", async () => {
+    has("visits", record({ type: "dental", status: "planned", startTime: null, reason: null }));
+    await open("Visits");
+    expect(button("Dentist, Planned")).toBeTruthy();
+    expect(words().match(/planned/gi)).toHaveLength(1);
+  });
+
+  it("gives no tag to an allergy that a doctor ruled out", async () => {
+    has("allergies", peanuts({ verificationStatus: "refuted" }));
+    await open("Allergies");
+    const [row] = root().findAll(
+      (node) =>
+        String(node.type) === "Pressable" &&
+        String(node.props.accessibilityLabel).startsWith("Peanuts"),
+    );
+    expect(row?.props.accessibilityLabel).toMatch(/Severe/);
+    expect(row?.props.accessibilityLabel).not.toMatch(/, Severe$/);
+  });
+});
+
+describe("the page of a record", () => {
+  const changed = asthma({
+    ...{ source: "fhir_import", changedByUser: true, severity: "severe", notes: "Cold air" },
+    originalValues: { severity: "mild", notes: null },
+  });
+
+  it("has its name as the only title, and ends with who added it", async () => {
+    await openOne("conditions", "conditions", asthma({ notes: "Cold air" }));
+    expect(titles()).toEqual(["Asthma"]);
+    expect(words()).toMatch(/^Asthma\nMild\n/);
+    expect(words()).toMatch(/Notes\nCold air\n/);
+    expect(words()).toMatch(/You added this on 2 January 2026\.\n$/);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("always shows what a value was before they changed it", async () => {
+    await openOne("conditions", "conditions", changed);
+    expect(words()).toContain("Severe\nBefore you changed it: Mild");
+    expect(words()).toContain("Cold air\nBefore you changed it: nothing");
+    expect(words()).toMatch(/Added 2 January 2026\n$/);
+    expect(words()).not.toContain("You added this");
+  });
+
+  it("says if it can't be loaded, and keeps what it has if that is only later", async () => {
+    answers("GET health/conditions", [200, [asthma()]]);
+    answers("GET health/conditions/1", [403, {}]);
+    await open(CONDITIONS);
+    await press("Asthma, Mild");
+    expect(words()).not.toMatch(/isn't here|can't find/);
+    answers("GET health/conditions/1", [200, asthma()]);
+    await press("Try again");
+    expect(titles()).toEqual(["Asthma"]);
+    expect(words()).not.toContain(t("en", "phone.ui.maybeOld"));
+    const { api } = await import("./server");
+    const get = vi.spyOn(api, "getCondition").mockRejectedValue(new TypeError("no network"));
+    await comeBack();
+    get.mockRestore();
+    expect(words()).toContain("Asthma");
+    expect(words()).toContain(t("en", "phone.ui.maybeOld"));
+  });
+
+  it("has the number in words if the phone can't call", async () => {
+    const member = { id: "c", name: "Dr. Grey", role: "GP", phone: "020 7946 0958" };
+    answers("GET health/care-team", [200, [{ ...member, practice: null, address: null }]]);
+    await openOne("medications", "medications", ibuprofen({ prescriber: "Dr. Grey" }));
+    vi.spyOn(Linking, "openURL").mockRejectedValueOnce(new Error("nothing to call with"));
+    await press("Call 020 7946 0958");
+    expect(words()).toContain("Your phone couldn't start the call. The number is 020 7946 0958.");
+  });
+
+  it("can be used on a small phone with text twice as large", async () => {
+    await openOne("conditions", "conditions", changed);
+    const before = words();
+    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    expect(words()).toBe(before);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+});
+
+describe("a lab result", () => {
+  const result = (some: object) =>
+    record({ id: "7", name: "Test", status: "final", unit: null, value: null, ...some });
+
+  it.each(["5.10", "<0,5", "120/80", "1:40", "Not detected", "≥ 3.0", "1.2.3 (see note)"])(
+    "leads with exactly what they typed: %s",
+    async (value) => {
+      await openOne("results", "lab-results", result({ value, unit: "mg/L" }));
+      expect(words()).toMatch(/^Test\n/);
+      expect(words().split("\n")).toContain(`${value} mg/L`);
+      expect(everything()).toContain(`Result, ${value} mg/L`);
+      // It is not a title, and stands there once.
+      expect(titles()).toEqual(["Test"]);
+      expect(words().split(value)).toHaveLength(2);
+    },
+  );
+
+  it("has what the lab says as it is, and what it was before", async () => {
+    const lab = { referenceRange: "0 to 5", flag: "high", originalValues: { value: "5.0" } };
+    await openOne("results", "lab-results", result({ value: "5.1", changedByUser: true, ...lab }));
+    expect(words()).toMatch(/5\.1\nBefore you changed it: 5\.0\nThe lab's range\n0 to 5/);
+  });
+
+  it("has no value to lead with if there is none", async () => {
+    await openOne("results", "lab-results", result({ notes: "Lost at the lab" }));
+    expect(words()).not.toContain("\nResult\n");
+    expect(words()).toContain("Lost at the lab");
+  });
+});
+
+describe("a covered record leaks nothing", () => {
+  const HUSH = /Secretitis|Hush|Dr\. Quiet|severe/i;
+  const SECRET = ibuprofen({
+    ...{ name: "Secretitis", notes: "Hush", reason: "Hush", prescriber: "Dr. Quiet" },
+    ...{ doseText: "Hush 5 mg", sensitivity: "sensitive" },
+  });
+  beforeEach(() => has("medications", SECRET));
+
+  it("in the header, in a fold, in a sheet or to a screen reader", async () => {
+    const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await open(MEDICATIONS);
+    expect(everything()).not.toMatch(HUSH);
+    await press("Sensitive medication, Added 2 January 2026");
+    expect(everything()).not.toMatch(HUSH);
+    expect(titles()).toEqual(["Sensitive medication"]);
+
+    // The question before it is removed doesn't name it, and goes with the page.
+    await press("Show, Sensitive medication");
+    expect(everything()).toMatch(HUSH);
+    await press("Remove");
+    expect(words()).toContain("Remove this record?");
+    await comeBack();
+    expect(everything()).not.toMatch(HUSH);
+    expect(words()).not.toContain("Remove this record?");
+
+    // The summary of a fold says what is in it, so the folds go too.
+    await press("Show");
+    await press("Change");
+    expect(button("Notes, Hush")).toBeTruthy();
+    await comeBack();
+    expect(everything()).not.toMatch(HUSH);
+    expect(isThere("Save")).toBe(false);
+    expect(JSON.stringify(said.mock.calls)).not.toMatch(HUSH);
+  });
+
+  it("and can be hidden from anywhere on its page", async () => {
+    await openOne("medications", "medications", SECRET);
+    await press("Show");
+    const hides = () =>
+      root().findAll(
+        (node) => String(node.type) === "Pressable" && node.props.accessibilityLabel === "Hide",
+      );
+    expect(hides()).toHaveLength(1);
+    const [page] = root().findAll((node) => String(node.type) === "ScrollView");
+    const scroll = (y: number) =>
+      act(async () => page?.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+    const [head] = root().findAll(
+      (node) => String(node.type) === "View" && Boolean(node.props.onLayout) && hasHide(node),
+    );
+    await act(async () =>
+      headOf(head).props.onLayout({ nativeEvent: { layout: { y: 0, height: 200 } } }),
+    );
+    await scroll(100);
+    expect(hides()).toHaveLength(1);
+    await scroll(300);
+    expect(hides()).toHaveLength(2);
+    await act(async () => hides().at(-1)?.props.onPress());
+    expect(everything()).not.toMatch(HUSH);
+    await press("Show");
+    expect(hides()).toHaveLength(1);
+  });
+  const hasHide = (node: ReactTestInstance) =>
+    node.findAll(({ props }) => props.accessibilityLabel === "Hide").length > 0;
+  /** The innermost part that is measured. */
+  function headOf(node: ReactTestInstance | undefined): ReactTestInstance {
+    const inner = node
+      ?.findAll(
+        (one) =>
+          one !== node &&
+          String(one.type) === "View" &&
+          Boolean(one.props.onLayout) &&
+          hasHide(one),
+      )
+      .at(-1);
+    return (inner ?? node) as ReactTestInstance;
+  }
+});
+
+describe("a form", () => {
+  const add = (kind: RecordKind) => show(<AddRecordScreen {...at(kind, "")} />);
+
+  it.each(["conditions", "medications", "allergies", "vaccines", "visits", "results"] as const)(
+    "has the switch for sensitive ones always in sight, and every field: %s",
+    async (kind) => {
+      await add(kind);
+      expect(titles()).toHaveLength(1);
+      expect(button("Sensitive")).toBeTruthy();
+      const folds = root().findAll(
+        (node) =>
+          String(node.type) === "Pressable" &&
+          typeof node.props.accessibilityState?.expanded === "boolean",
+      );
+      expect(folds.length).toBeGreaterThan(0);
+      expect(folds.every(({ props }) => props.accessibilityState.expanded === false)).toBe(true);
+      for (const { props } of folds) await act(async () => props.onPress());
+      // eslint-disable-next-line security/detect-object-injection -- one of six names
+      for (const { label } of RECORD_FIELDS[kind]) {
+        expect(everything()).toContain(t("en", label).replace(/ \(.*\)$/, ""));
+      }
+      await setPhone({ width: 360, height: 740, fontScale: 2 });
+      expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    },
+  );
+
+  it("names the field that is wrong at the button, and goes to it", async () => {
+    await add("conditions");
+    await press("Save");
+    expect(words()).toMatch(/\nName: .+/);
+    expect(moved.focused).toEqual(["Name"]);
+    expect(moved.scrolledTo).toHaveLength(1);
+  });
+
+  it("opens the fold in which something is wrong", async () => {
+    await add("medications");
+    await type("Name", "Ibuprofen");
+    await press("Since when");
+    await type("When you started: Month", "3");
+    await press("Since when");
+    expect(() => field("When you started: Month")).toThrow();
+    // The fold says what is in it, also if it isn't finished.
+    expect(button("Since when, 3")).toBeTruthy();
+    await press("Save");
+    expect(sentTo("POST health/medications")).toEqual([]);
+    expect(words()).toMatch(/\nWhen you started: Add the year/);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
+    expect(field("When you started: Month").props.value).toBe("3");
+    expect(moved.focused.at(-1)).toMatch(/^When you started/);
+  });
+
+  it("says in a fold what is in it, and never leaves out that something has ended", async () => {
+    const full = ibuprofen({
+      ...{ route: "By mouth", reason: "Headache", prescriber: "Dr. Grey", pharmacy: "Corner shop" },
+      startDate: { value: "2019", precision: "year" },
+      stopDate: { value: "2020-03", precision: "month" },
+      notes: "One in the morning and one in the evening, with food",
+    });
+    answers("GET health/medications/1", [200, full]);
+    await show(<EditRecordScreen {...at("medications", "1")} />);
+    expect(button("Since when, 2019 · Until March 2020")).toBeTruthy();
+    expect(button("How, why and who, 4 filled in")).toBeTruthy();
+    // A bare "Yes" would say nothing there.
+    answers("GET health/allergies/1", [200, record({ allergen: "Bees", allergyType: "food" })]);
+    await show(<EditRecordScreen {...at("allergies", "1")} />);
+    expect(button("Since when").props.accessibilityLabel).toBe("Since when");
+    answers("GET health/medications/1", [200, { ...full, prescriber: null, reason: null }]);
+    await show(<EditRecordScreen {...at("medications", "1")} />);
+    expect(button("How, why and who, By mouth · Corner shop")).toBeTruthy();
+    expect(button("Notes, One in the morning and one in the eveni…")).toBeTruthy();
+  });
+
+  it("says so if the record can't be loaded or isn't there, with nothing to save", async () => {
+    answers("GET health/conditions/1", [403, {}]);
+    await show(<EditRecordScreen {...at("conditions", "1")} />);
+    expect(isThere("Try again")).toBe(true);
+    expect(isThere("Save")).toBe(false);
+    answers("GET health/conditions/1", [404, {}]);
+    await press("Try again");
+    expect(isThere("Save")).toBe(false);
+    expect(words()).toContain("We can't find this record");
   });
 });
