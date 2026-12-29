@@ -29,6 +29,8 @@ const DELETE = {
   unsure: "journal.delete.unsure",
   notYet: "journal.delete.notYet",
   done: "journal.left.deleted",
+  leftFailed: "journal.left.notDeleted",
+  leftUnsure: "journal.left.deleteUnsure",
 } as const;
 
 /** All that was said in one check-in, and the way to correct or delete it. */

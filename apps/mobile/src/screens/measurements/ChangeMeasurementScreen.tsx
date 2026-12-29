@@ -21,6 +21,8 @@ const REMOVE = {
   unsure: "record.removeUnsure",
   notYet: "record.removeNotYet",
   done: "left.removal.done",
+  leftFailed: "left.removal.failed",
+  leftUnsure: "left.removal.unsure",
 } as const;
 
 export function ChangeMeasurementScreen({ route }: ScreenProps<{ id: string }>) {
