@@ -15,7 +15,7 @@ import {
   Text,
   type Kind,
 } from "../ui";
-import { MOST_WIDE } from "../ui/looks";
+import { corners, MOST_WIDE, tagColors } from "../ui/looks";
 
 import { Cover } from "./Cover";
 
@@ -114,7 +114,10 @@ function Head({
         {line ? <Text>{line}</Text> : null}
         {tag ? (
           <View style={styles.tag}>
-            <Tag {...tag} />
+            {/* Its own ground is nearly that of the head, so it has an edge in the color of its words. */}
+            <View style={[styles.edge, { borderColor: tagColors[tag.look ?? "quiet"].text }]}>
+              <Tag {...tag} />
+            </View>
           </View>
         ) : null}
         {marks.length > 0 ? (
@@ -147,4 +150,10 @@ const styles = StyleSheet.create({
   // The room around the lines of the icon goes, so that they begin where the words do.
   icon: { margin: -space.s4 },
   tag: { paddingTop: space.s2 },
+  edge: {
+    maxWidth: "100%",
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: corners.pill,
+  },
 });

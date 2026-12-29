@@ -104,6 +104,35 @@ describe("the list", () => {
   });
 });
 
+describe("a row of the list", () => {
+  const rowOf = async (some: object) => {
+    answers("GET vault/documents", [200, [stored(some)]]);
+    await open();
+    return words().split("Blood test\n")[1]?.split("\n").slice(1).filter(Boolean) ?? [];
+  };
+
+  it("says what of its text is missing, and only then", async () => {
+    expect(await rowOf({ extractionState: "extraction_unavailable" })).toContain(
+      "We couldn't read its text",
+    );
+    const partly = { extractionState: "review_pending", pagesRead: 2, pageCount: 5 };
+    const [state, whole] = await rowOf(partly);
+    expect(state).toMatch(/^Text partly read · .*2.*5/);
+    expect(whole).toBe("The file itself is saved whole.");
+    for (const extractionState of ["uploaded", "review_pending"]) {
+      expect((await rowOf({ extractionState })).join()).not.toMatch(/text/i);
+    }
+  });
+
+  it("says nothing of that about a sensitive one", async () => {
+    const some = { sensitivity: "sensitive", extractionState: "extraction_unavailable" };
+    answers("GET vault/documents", [200, [stored(some)]]);
+    await open();
+    expect(words()).toContain("Sensitive document\nAdded 2 January 2026");
+    expect(words()).not.toMatch(/read its text/);
+  });
+});
+
 describe("on a small phone with text twice as large", () => {
   it("the list, a document and the upload can all be used", async () => {
     await setPhone({ width: 360, height: 740, fontScale: 2 });

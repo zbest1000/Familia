@@ -34,7 +34,7 @@ import { FromCareTeam } from "./FromCareTeam";
 import { groupsOf, summaryIn } from "./groups";
 import { IntoView } from "./IntoView";
 import { SensitiveSwitch } from "./SensitiveSwitch";
-import { TimeField } from "./TimeField";
+import { TimeField, timeOfField } from "./TimeField";
 import { useDates } from "./use-dates";
 import { useRecordForm, type RecordFormState, type Saved } from "./use-record-form";
 import { useFormShown } from "./use-shown";
@@ -117,7 +117,13 @@ export function RecordForm({
     >
       {above}
       {notice ? (
-        <Notice key={notice} text={notice} state={state} stays={isNewPage.current}>
+        <Notice
+          key={notice.key}
+          text={notice.text}
+          names={notice.names}
+          state={state}
+          stays={isNewPage.current}
+        >
           {isGone ? (
             <Button
               look="second"
@@ -158,15 +164,17 @@ export function RecordForm({
 
 /**
  * What happened to the record while they typed. Where both changed the same, it leads to each
- * field in which they have to choose.
+ * field in which they have to choose. It is the same once they have, so that nothing moves.
  */
 function Notice({
   text,
+  names,
   stays,
   state: { clashes, fields },
   children,
 }: {
   text: string;
+  names: string[];
   stays: boolean;
   state: RecordFormState;
   children: ReactNode;
@@ -177,16 +185,19 @@ function Notice({
       <Card style={styles.notice}>
         <Text>{text}</Text>
         {fields
-          .filter(({ name }) => clashes.includes(name))
-          .map(({ name, label }) => (
-            <Button
-              key={name}
-              look="quiet"
-              label={t("en", label)}
-              accessibilityHint={t("en", "form.clash.choose")}
-              onPress={() => showField(name, t("en", "form.clash.choose"))}
-            />
-          ))}
+          .filter(({ name }) => names.includes(name))
+          .map(({ name, label }) => {
+            const hint = clashes.includes(name) ? t("en", "form.clash.choose") : undefined;
+            return (
+              <Button
+                key={name}
+                look="quiet"
+                label={t("en", label)}
+                accessibilityHint={hint}
+                onPress={() => showField(name, hint ?? t("en", label))}
+              />
+            );
+          })}
         {children}
       </Card>
     </IntoView>
@@ -253,7 +264,7 @@ function Folded({
     <Fold
       title={words}
       summary={summaryIn(fields, state.form, locale)}
-      holds={names}
+      holds={[...names, ...names.map(timeOfField)]}
       mustOpen={names.some(
         (name) =>
           state.changed.includes(name) ||
@@ -272,7 +283,7 @@ function Folded({
 function OneField({
   field,
   next,
-  state: { record, form, set, busy, problemWith },
+  state: { record, form, set, busy, problemWith, wrongPartOf },
   isNew,
   hidesLabel,
 }: {
@@ -300,7 +311,7 @@ function OneField({
         set({ dates: { ...form.dates, [name]: value } }),
     };
     return type === "time" ? (
-      <TimeField {...date} hasHalves={hasHalves} />
+      <TimeField {...date} wrongPart={wrongPartOf(name)} hasHalves={hasHalves} />
     ) : (
       <DateField {...date} canBeUnknown />
     );

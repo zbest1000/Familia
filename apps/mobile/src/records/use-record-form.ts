@@ -24,10 +24,23 @@ import { useForm } from "../lib/use-form";
 import { whyFailed } from "../lib/why-failed";
 
 import { callsFor } from "./calls";
+import { timeOfField, type TimePart } from "./TimeField";
 import { useDates } from "./use-dates";
 
 /** What was saved, and whether it ended an answer, such as "I have no allergies". */
 export type Saved = { id: string; hasEnded: boolean };
+
+const TIME_PARTS: TimePart[] = ["hour", "minute", "clock"];
+
+/** What happened to the record while they typed. */
+type Notice = {
+  text: string;
+  /** Another one each time that it happens. */
+  key: string;
+  /** The fields that were changed in both places when it came, also once they have chosen. */
+  names: string[];
+  isOver: boolean;
+};
 
 /** The record says something else than when they began. `now` is what it says. */
 class ChangedElsewhere extends Error {
@@ -203,8 +216,8 @@ export function useRecordForm({
     first !== null && drafts.all.get(draftKey(kind, first.id))?.values !== undefined;
   const change = first?.change ?? null;
 
-  /** What happened to the record while they typed. It stands in the page, above what it is about. */
-  const notice =
+  /** What happened to the record while they typed, until they type on in what it says now. */
+  const news =
     clashes.length > 0
       ? t("en", "form.clash")
       : isGone
@@ -212,18 +225,38 @@ export function useRecordForm({
         : isOlder && !isSavedAlready
           ? t("en", "form.changedElsewhere")
           : null;
+  // It stands above what they type in. If it went as soon as they went on, all of that would move
+  // away under their fingers, so it stays as it came until the form is saved or thrown away.
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const key = `${since}: ${news}`;
+  if (news !== null && notice?.key !== key) {
+    setNotice({ text: news, key, names: clashes, isOver: false });
+  }
   // The same, as it was heard when they saved.
   const isInNotice =
-    notice !== null &&
+    news !== null &&
     (["form.clash", "form.gone", "form.changedElsewhere"] as const).some(
-      (key) => typing.problem === t("en", key),
+      (one) => typing.problem === t("en", one),
     );
+
+  // It says that nothing is saved yet. That can't go on standing there once they hear that nobody
+  // knows if it was saved, or once it is. That a record is gone stays true, and lets them let it go.
+  const [heard, setHeard] = useState(typing.problem);
+  const hearsMore = typing.problem !== heard && typing.problem !== null && !isInNotice;
+  if (typing.problem !== heard) setHeard(typing.problem);
+  if (notice && !notice.isOver && ((hearsMore && !isGone) || isSavedAlready)) {
+    setNotice({ ...notice, isOver: true });
+  }
 
   // Of a date, the name of the problem has the part of it too, as in "onset-year".
   const { wrong } = typing;
   // eslint-disable-next-line security/detect-object-injection -- one of six names
   const fields = RECORD_FIELDS[kind];
   const wrongField = wrong && fields.find(({ name: field }) => isAbout(wrong.name, field));
+  const wrongPart =
+    (wrongField?.type === "time" &&
+      TIME_PARTS.find((part) => wrong?.name === `${wrongField.name}-${part}`)) ||
+    null;
 
   return {
     fields,
@@ -248,12 +281,20 @@ export function useRecordForm({
     /** What is wrong with one field. */
     problemWith: (field: string): string | null =>
       wrong && isAbout(wrong.name, field) ? wrong.problem : null,
+    /** Which part of its time that is about, if it is not about its date. */
+    wrongPartOf: (field: string): TimePart | null =>
+      wrongField?.name === field ? wrongPart : null,
     /** The field that can't be saved like this, with what it is called on the page. */
     wrong:
       wrong && wrongField
-        ? { name: wrongField.name, label: t("en", wrongField.label), problem: wrong.problem }
+        ? {
+            // The page goes to the line with the time, if that is what is wrong.
+            name: wrongPart ? timeOfField(wrongField.name) : wrongField.name,
+            label: t("en", wrongField.label),
+            problem: wrong.problem,
+          }
         : null,
-    notice,
+    notice: notice?.isOver ? null : notice,
     /** What to say near the button, if it is not about a field. */
     problem: isInNotice ? null : typing.problem,
     busy: typing.busy,

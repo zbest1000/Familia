@@ -26,6 +26,9 @@ import {
 import { AccessibilityInfo, BackHandler, Linking } from "./react-native";
 import { answers, forgetAll, sentTo } from "./server";
 
+import type { ReactElement } from "react";
+import type { TextProps } from "react-native";
+
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", async () => ({
   api: (await import("./server")).api,
@@ -520,6 +523,51 @@ describe("changing a record", () => {
     expect(words()).not.toContain("Saved somewhere else");
     expect(isThere("Save")).toBe(true);
     expect(sentTo("PATCH health/conditions/1")).toHaveLength(1);
+    // What stands above stays, so that nothing moves under their finger. It asks nothing any more.
+    expect(words()).toContain("choose which one to keep.");
+    expect(button("Notes").props.accessibilityHint).toBeUndefined();
+  });
+
+  it("keeps what it said about that where it is while they type, so that nothing moves", async () => {
+    const NOTICE = t("en", "form.changedElsewhere");
+    await openEdit();
+    refuse();
+    await type("Name", "Asthma since school");
+    await press("Save");
+    expect(words()).toContain(NOTICE);
+    const times = moved.scrolledTo.length;
+    await type("Name", "Asthma since then");
+    expect(words()).toContain(NOTICE);
+    expect(moved.scrolledTo).toHaveLength(times);
+
+    // Changed once more: the same words, but they are new, so the page goes to them again.
+    const again = { ...now, notes: "Newer", updatedAt: "2026-02-04T10:00:00.000Z" };
+    answers("PATCH health/conditions/1", [409, { error: "changed_since", current: again }]);
+    await press("Save");
+    expect(words()).toContain(NOTICE);
+    expect(moved.scrolledTo.length).toBeGreaterThan(times);
+
+    // It says that nothing is saved yet, so it goes if nobody knows that any more.
+    await type("Name", "Asthma for years");
+    answers("PATCH health/conditions/1", "lost");
+    await press("Save");
+    expect(words()).toContain("We don't know if this was saved.");
+    expect(words()).not.toContain(NOTICE);
+    await type("Name", "Asthma for long");
+    expect(words()).not.toContain(NOTICE);
+  });
+
+  it("says so when they open it again too, also if the last try had no answer", async () => {
+    await openEdit();
+    answers("PATCH health/conditions/1", "lost");
+    await type("Name", "Asthma since school");
+    await press("Save");
+    expect(words()).toContain("We don't know if this was saved.");
+    await goBack();
+    has("conditions", now);
+    await press("Change");
+    expect(words()).toContain(t("en", "form.changedElsewhere"));
+    expect(field("Name").props.value).toBe("Asthma since school");
   });
 
   it("is done if somebody else's change was their own, of which the answer was lost", async () => {
@@ -617,6 +665,55 @@ describe("a medication", () => {
     });
     expect(words()).toContain("It's marked as completed.");
     expect(isThere("Mark as completed")).toBe(false);
+  });
+
+  describe("of which nobody knows if it was marked as completed", () => {
+    const PATH = "health/medications/1";
+    const QUESTION = "When did you stop taking it?";
+    const ask = async () => {
+      has("medications", ibuprofen());
+      await open(MEDICATIONS);
+      await press("Ibuprofen");
+      await press("Mark as completed");
+    };
+
+    it("says so, stays open, and is only done once that is certain", async () => {
+      await ask();
+      answers(`PATCH ${PATH}`, "lost");
+      expect(isThere("Look again")).toBe(false);
+      await press("Save");
+      expect(words()).toContain(t("en", "record.completeNotYet"));
+      expect(words()).toContain(QUESTION);
+      expect(words()).not.toContain("It's marked as completed.");
+
+      // Looking can fail too, and then they know even less.
+      const { api } = await import("./server");
+      const get = vi.spyOn(api, "getMedication").mockRejectedValue(new TypeError("no network"));
+      await press("Look again");
+      get.mockRestore();
+      expect(words()).toContain(t("en", "record.completeUnsure"));
+      expect(words()).toContain(QUESTION);
+
+      const stopDate = { value: todayHere(), precision: "day" };
+      has("medications", ibuprofen({ status: "completed", stopDate, updatedAt: LATER }));
+      await press("Look again");
+      expect(words()).toContain("It's marked as completed.");
+      expect(words()).not.toContain(QUESTION);
+      expect(isThere("Look again")).toBe(false);
+      expect(isThere("Mark as completed")).toBe(false);
+      // It only looked, and sent nothing a second time.
+      expect(sentTo(`PATCH ${PATH}`)).toHaveLength(1);
+    });
+
+    it("says something else if it was refused, with nothing to look for", async () => {
+      await ask();
+      answers(`PATCH ${PATH}`, [403, {}]);
+      await press("Save");
+      expect(words()).toContain(t("en", "record.completeFailed"));
+      expect(words()).toContain(QUESTION);
+      expect(isThere("Look again")).toBe(false);
+      expect(isThere("Save")).toBe(true);
+    });
   });
 
   it("gets a name from the care team, and its phone number can be called", async () => {
@@ -728,6 +825,18 @@ describe("the page of a record", () => {
     expect(words()).toMatch(/Notes\nCold air\n/);
     expect(words()).toMatch(/You added this on 2 January 2026\.\n$/);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("has an edge around its tag, which has nearly the ground of the head", async () => {
+    const bees = record({ allergen: "Bees", severity: "severe", reaction: null });
+    await openOne("allergies", "allergies", bees);
+    const edges = root().findAll(
+      (node) =>
+        String(node.type) === "View" &&
+        [node.props.style].flat(5).some((style) => style?.borderColor === "#A03A4A"),
+    );
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.findAll((node) => node.props.children === "Severe")).not.toHaveLength(0);
   });
 
   it("always shows what a value was before they changed it", async () => {
@@ -931,6 +1040,84 @@ describe("a form", () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
     expect(field("When you started: Month").props.value).toBe("3");
     expect(moved.focused.at(-1)).toMatch(/^When you started/);
+  });
+
+  describe("with a wrong time", () => {
+    const WHEN = "When it is, or when it began";
+    const WRONG = "That isn't a time. Check the hour and the minutes.";
+    const NOT_WHOLE = "This isn't filled in completely. Fill in all of it, or empty it.";
+    const fill = async (question: string, parts: Record<string, string>) => {
+      for (const [part, text] of Object.entries(parts)) await type(`${question}: ${part}`, text);
+    };
+    const DAY = { Year: "2024", Month: "3", Day: "4" };
+    const isRed = (label: string) =>
+      [field(label).props.style].flat(5).some((style) => style?.borderColor === "#B91C1C");
+    const PARTS = ["Year", "Month", "Day", "Hour", "Minute"];
+    const redOf = (question: string) => PARTS.filter((part) => isRed(`${question}: ${part}`));
+
+    it.each([
+      ["Hour", { Hour: "25", Minute: "30" }, WRONG],
+      ["Minute", { Hour: "14", Minute: "75" }, WRONG],
+      ["Minute", { Hour: "14" }, NOT_WHOLE],
+    ])("goes to the %s, and says it below the time: %o", async (part, time, problem) => {
+      await add("visits");
+      await press("Kind of visit: Specialist");
+      await fill(WHEN, { ...DAY, ...time });
+      moved.focused = [];
+      await press("Save");
+      expect(sentTo("POST health/visits")).toEqual([]);
+      expect(moved.focused).toEqual([`${WHEN}: ${part}`]);
+      expect(moved.scrolledTo).toHaveLength(1);
+      expect(redOf(WHEN)).toEqual([part]);
+      expect(field(`${WHEN}: ${part}`).props.accessibilityHint).toBe(problem);
+      // Below the hour and the minutes, and at the button.
+      expect(words().indexOf(problem)).toBeGreaterThan(words().indexOf("Minute"));
+      expect(words()).toContain(`${WHEN}: ${problem}`);
+      await type(`${WHEN}: ${part}`, "12");
+      expect(words()).not.toContain(problem);
+      expect(redOf(WHEN)).toEqual([]);
+    });
+
+    it("goes to the date if that is what is wrong", async () => {
+      await add("visits");
+      await press("Kind of visit: Specialist");
+      await fill(WHEN, { Month: "3", Day: "4", Hour: "14", Minute: "30" });
+      moved.focused = [];
+      await press("Save");
+      expect(moved.focused).toHaveLength(1);
+      expect(moved.focused[0]).toMatch(/: (Day|Month|Year)$/);
+      expect(redOf(WHEN)).toEqual(["Year", "Month", "Day"]);
+    });
+
+    it("reads aloud that AM or PM is missing, which nobody types", async () => {
+      await show(<AddRecordScreen {...at("visits", "")} />, { country: "US" });
+      await press("Kind of visit: Specialist");
+      await fill(WHEN, { ...DAY, Hour: "2", Minute: "30" });
+      const read = vi.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+      moved.focused = [];
+      await press("Save");
+      expect(moved.focused).toEqual([]);
+      expect(moved.scrolledTo).toHaveLength(1);
+      expect(read).toHaveBeenCalledOnce();
+      const { says } = read.mock.calls[0]?.[0] as unknown as { says: ReactElement<TextProps>[] };
+      expect(says.map(({ props }) => props.children)).toContain(NOT_WHOLE);
+      expect(redOf(WHEN)).toEqual([]);
+    });
+
+    it("opens the fold with the end of the visit, and goes to its hour", async () => {
+      await add("visits");
+      await press("Kind of visit: Specialist");
+      await press("More details");
+      const END = t("en", "field.endTime").replace(/ \(.*\)$/, "");
+      await fill(END, { ...DAY, Hour: "25", Minute: "30" });
+      await press("More details");
+      expect(() => field(`${END}: Hour`)).toThrow();
+      moved.focused = [];
+      await press("Save");
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
+      expect(moved.focused).toEqual([`${END}: Hour`]);
+      expect(redOf(END)).toEqual(["Hour"]);
+    });
   });
 
   it("says in a fold what is in it, and never leaves out that something has ended", async () => {

@@ -103,8 +103,19 @@ function Item({ document }: { document: StoredDocument }) {
   if (isSensitive(document)) {
     return <Row kind="covered" title={t("en", "vault.sensitive")} note={added} onPress={onPress} />;
   }
-  const note = [kindOf(document), fileOf(document), added].filter(Boolean).join(" · ");
-  return <Row title={title} note={note} onPress={onPress} />;
+  const line = [kindOf(document), fileOf(document), added].filter(Boolean).join(" · ");
+  const missing = missingOf(document);
+  return <Row title={title} note={missing ? [line, ...missing] : line} onPress={onPress} />;
+}
+
+/**
+ * If a part of its text could not be read, or all of it. That we read it, or that we don't read
+ * such files, is only on its page: in a list it would be the same in nearly every row.
+ */
+function missingOf(document: StoredDocument): string[] | null {
+  const { state, isPartial } = readingOf(document);
+  if (isPartial) return [state, t("en", "vault.savedWhole")];
+  return document.extractionState === "extraction_unavailable" ? [state] : null;
 }
 
 export function DocumentScreen({ route }: ScreenProps<{ id: string }>) {
