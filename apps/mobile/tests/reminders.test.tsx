@@ -251,7 +251,8 @@ describe("the form", () => {
   });
 
   it("asks the phone when the first one is saved", async () => {
-    phone.may = { status: "undetermined", canAskAgain: true };
+    // As Android 13 says it before the first question.
+    phone.may = { status: "denied", canAskAgain: true };
     api.addReminder.mockResolvedValue(all(one()));
     await show(<ReminderFormScreen route={{ params: {} }} />);
     await press("What should we remind you of?: Drink water");

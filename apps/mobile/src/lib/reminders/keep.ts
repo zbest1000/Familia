@@ -106,10 +106,13 @@ export function forget(): Promise<void> {
   }).catch(() => undefined);
 }
 
-/** They turned a reminder on. The first time, the phone asks whether it may show them. */
+/**
+ * They turned a reminder on. If the phone may not show any yet, it asks them. It stops doing so
+ * by itself: an iPhone after the first no, and Android after the second one.
+ */
 export async function turnedOn(): Promise<void> {
   try {
-    if ((await phone.permission()) === "not_asked") await phone.ask();
+    if ((await phone.permission()) === "can_ask") await phone.ask();
   } catch {
     // The screen says that the phone doesn't show any.
   }

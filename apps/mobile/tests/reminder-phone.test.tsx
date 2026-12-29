@@ -116,14 +116,18 @@ describe("the phone", () => {
     expect(keptNow()).toBe("off");
   });
 
-  it("asks once, when the first one is turned on", async () => {
-    phone.may = { status: "undetermined", canAskAgain: true };
-    await turnedOn();
-    expect(phone.asked).toBe(1);
-    expect(locals()).toHaveLength(2);
-    await turnedOn();
-    expect(phone.asked).toBe(1);
-  });
+  it.each(["undetermined", "denied"] as const)(
+    "asks once if it says %s at first",
+    async (status) => {
+      // An iPhone says the first one before it has asked, and Android 13 the other one.
+      phone.may = { status, canAskAgain: true };
+      await turnedOn();
+      expect(phone.asked).toBe(1);
+      expect(locals()).toHaveLength(2);
+      await turnedOn();
+      expect(phone.asked).toBe(1);
+    },
+  );
 
   it("doesn't ask again after a no", async () => {
     phone.may = { status: "undetermined", canAskAgain: true };

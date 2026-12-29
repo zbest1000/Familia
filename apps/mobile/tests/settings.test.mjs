@@ -80,11 +80,16 @@ describe("on Android", () => {
       "android.permission.RECEIVE_BOOT_COMPLETED",
     ]);
     expect(android.permissions).toHaveLength(6);
-    expect(android.blockedPermissions).toEqual([
+    // The others come with expo-notifications: for messages from Google's servers, and for a
+    // number on the icon of the app, which it doesn't show.
+    const [files, moreFiles, window, ...others] = android.blockedPermissions;
+    expect([files, moreFiles, window]).toEqual([
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
       "android.permission.SYSTEM_ALERT_WINDOW",
     ]);
+    expect(others).toContain("com.google.android.c2dm.permission.RECEIVE");
+    expect(others.filter((one) => android.permissions.includes(one))).toEqual([]);
   });
 
   it("is not copied into the person's Google backup", () => {

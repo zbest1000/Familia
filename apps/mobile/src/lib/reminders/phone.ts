@@ -24,20 +24,18 @@ Notifications.setNotificationHandler({
 /** Where the phone is now, such as "America/New_York". */
 export const zoneHere = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-export type Permission = "allowed" | "not_asked" | "can_ask" | "refused";
+export type Permission = "allowed" | "can_ask" | "refused";
 
+/**
+ * Before the first question, an iPhone says "undetermined", but Android 13 "denied" like after a
+ * no. On both, `canAskAgain` tells whether asking still does something.
+ */
 const permissionOf = ({
-  granted,
-  canAskAgain,
   status,
-}: Pick<
-  Notifications.NotificationPermissionsStatus,
-  "granted" | "canAskAgain" | "status"
->): Permission => {
-  // Android can have the permission and still have them turned off in its settings.
-  if (granted && status === "granted") return "allowed";
-  if (status === "undetermined") return "not_asked";
-  return canAskAgain && !granted ? "can_ask" : "refused";
+  canAskAgain,
+}: Pick<Notifications.NotificationPermissionsStatus, "canAskAgain" | "status">): Permission => {
+  if (status === "granted") return "allowed";
+  return canAskAgain ? "can_ask" : "refused";
 };
 
 export const permission = async (): Promise<Permission> =>
