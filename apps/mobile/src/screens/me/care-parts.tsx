@@ -36,6 +36,8 @@ import {
 const ARROW = "M6 9l6 6 6-6";
 /** As long as a fold needs at most to show what is in it, in milliseconds. */
 const OPENS = 50;
+/** A slow phone has drawn a field by then, so its keyboard is the one that the field asks for. */
+const DRAWN = 150;
 const FROM_HERE = () => {};
 
 /** Lets the page go to a part. `isDue`: it does so now, without taking the keyboard. */
@@ -174,7 +176,7 @@ export function useFirstQuestion(name: string, label: string): void {
   const now = useRef({ name, label, showField });
   useEffect(() => {
     const { current } = now;
-    const wait = setTimeout(() => current.showField(current.name, current.label), OPENS);
+    const wait = setTimeout(() => current.showField(current.name, current.label), DRAWN);
     return () => clearTimeout(wait);
   }, []);
 }

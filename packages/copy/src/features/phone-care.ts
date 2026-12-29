@@ -1,6 +1,19 @@
 // The phone app: health questions, checkups, reminders and health apps. Every key begins with "phone.care.".
 
 export const phoneCare = {
+  // Health questions
+  "phone.care.add.allergies":
+    "If you have allergies, add them to your records. That answers this question.",
+  "phone.care.add.medications":
+    "If you take any, add them to your records. That answers this question.",
+  "phone.care.add.conditions":
+    "If you have any, add them to your records. That answers this question.",
+  "phone.care.inRecords": "{count} in your records",
+  "phone.care.organs": "Organs you have",
+  "phone.care.others.optional": "You can leave this out.",
+  "phone.care.answer.needed": "Choose an answer.",
+  "phone.care.measure.needed": "Write a number, or choose one of the answers below.",
+
   // Checkups
   "phone.care.later": "Later",
   "phone.care.feelsWrong": "If something feels wrong, don't wait. Call your doctor.",

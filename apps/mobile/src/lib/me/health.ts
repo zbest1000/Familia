@@ -123,6 +123,9 @@ export function measureInWords({ value, unit }: { value: number; unit: MeasureUn
   return t("en", `health.${key}Value`, { value: plain(value) });
 }
 
+/** A number and its unit stay in one line. */
+const inOnePiece = (words: string) => words.replace(/ /g, "\u00a0");
+
 function whyWrongMeasure(values: AnswerValues): string | null {
   if (isEmpty(values)) return null;
   const { unit } = values;
@@ -132,11 +135,12 @@ function whyWrongMeasure(values: AnswerValues): string | null {
   const { min, max } = MEASURE_LIMITS[unit];
   if (value >= min && value <= max) return null;
   if (unit === "in") {
-    const words = (inches: number) => t("en", "health.height.inValue", feetOf(inches));
+    const words = (inches: number) => inOnePiece(t("en", "health.height.inValue", feetOf(inches)));
     return t("en", "health.height.inRange", { min: words(min), max: words(max) });
   }
   const key = unit === "cm" ? "height.cm" : unit === "kg" ? "weight.kg" : "weight.lb";
-  return t("en", `health.${key}Range`, { min, max });
+  // "300 centimeters" too.
+  return t("en", `health.${key}Range`, { min, max }).replace(` ${max} `, ` ${max}\u00a0`);
 }
 
 // ─── From and to the API ────────────────────────

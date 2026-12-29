@@ -562,6 +562,108 @@ describe("the health questions", () => {
     expect(words().split(CANCER)[1]).toBe(nothing);
   });
 
+  it.each([
+    ["Do you have any allergies?", "allergies", "AddAllergy", "Allergies"],
+    ["Do you take any medications?", "medications", "AddMedication", "Medications"],
+    ["Do you have any conditions?", "conditions", "AddCondition", "Conditions"],
+  ] as const)(
+    "begin with yes, which leads to where it is said: %s",
+    async (asked, kind, add, list) => {
+      const went = vi.spyOn(alone, "navigate");
+      await show(<HealthScreen />, DETAILS);
+      await press(`Answer: ${asked}`);
+      // Before the other answers, and with what it does.
+      const [before = ""] = words().split(t("en", `health.${kind}.none`));
+      expect(before).toMatch(/Yes, I have some to add\nIf you [^]*That answers this question\.\n$/);
+      await press("Yes, I have some to add");
+      expect(went).toHaveBeenLastCalledWith(add, { kind });
+      // Once there are some, their own list has more to say than the page with all of them.
+      const some = { status: "active", verificationStatus: "confirmed" };
+      for (const load of [api.listAllergies, api.listMedications, api.listConditions]) {
+        load.mockResolvedValue([some, some]);
+      }
+      await show(<HealthScreen />, DETAILS);
+      await press(`${list}, 2 in your records`);
+      await press("Open my records");
+      expect(went).toHaveBeenLastCalledWith(list, { kind });
+    },
+  );
+
+  it("say what to do if nothing is chosen, at the answers and not as a reproach", async () => {
+    await show(<HealthScreen />, DETAILS);
+    for (const [label, needed] of [
+      ["Sex at birth", "Choose an answer."],
+      ["Organs you have", "Choose an answer."],
+      ["Height", "Write a number, or choose one of the answers below."],
+      ["Do you have any allergies?", "Choose an answer."],
+    ]) {
+      await press(`Answer: ${label}`);
+      await press("Save");
+      expect(words()).toContain(needed);
+      expect(words()).not.toContain("You haven't changed anything.");
+    }
+    // Another unit is no answer either.
+    await press("Allergies");
+    await press("The basics, Not answered");
+    await press("Answer: Height");
+    await press("Use feet and inches");
+    await press("Save");
+    expect(words()).toContain("Write a number, or choose");
+    expect(api.changeHealthProfile).not.toHaveBeenCalled();
+  });
+
+  it("just close if the saved answer stays as it is", async () => {
+    const smoking = { state: "answered", value: { status: "never" }, at };
+    api.getHealthProfile.mockResolvedValue(profile({ answers: { smoking } }));
+    await show(<HealthScreen />, DETAILS);
+    await press("Smoking, Never");
+    await press("Change: Do you smoke, or did you?");
+    await press("Save");
+    expect(() => button("Save")).toThrow();
+    expect(words()).not.toContain("You haven't changed anything.");
+    expect(api.changeHealthProfile).not.toHaveBeenCalled();
+  });
+
+  it("say what is wrong with a height once, below feet and inches", async () => {
+    await show(<HealthScreen />, { ...DETAILS, preferredUnits: "imperial" });
+    await press("Answer: Height");
+    expect(field("Feet").props.keyboardType).toBe("decimal-pad");
+    expect(field("Feet").props.accessibilityHint).toBe("Height");
+    await type("Feet", "9");
+    await type("Inches", "30");
+    await press("Save");
+    const wrong = "Write a height from 1 ft 8 in to 9 ft 2 in.";
+    expect(words().split(wrong)).toHaveLength(2);
+    expect(field("Inches").props.accessibilityHint).toMatch(/^Write a height from 1.ft.8.in to/);
+  });
+
+  it("offer both ways out of a date in the same way", async () => {
+    await show(<HealthScreen />, DETAILS);
+    await press("Answer: Do you smoke, or did you?");
+    await press("Do you smoke, or did you?: I used to");
+    const out = ["I don't know", "I'd rather not say"].map((one) => `When did you stop?: ${one}`);
+    const states = () => out.map((one) => button(one).props.accessibilityState.checked);
+    for (const one of out) expect(button(one).props.accessibilityRole).toBe("checkbox");
+    await press(out[0]!);
+    expect(states()).toEqual([true, false]);
+    await press(out[1]!);
+    expect(states()).toEqual([false, true]);
+  });
+
+  it("ask only for the others once a relative is listed, and that can be left out", async () => {
+    api.getHealthProfile.mockResolvedValue(profile({ familyHistory: [mother] }));
+    await show(<HealthScreen />, DETAILS);
+    await press(`Show: ${RELATIVES}`);
+    expect(words()).toContain("And the others?\nYou can leave this out.");
+    expect(words().split(RELATIVES)[1]).not.toMatch(/Has a parent|Not answered/);
+    await press("Answer: And the others?");
+    expect(button("And the others?: I don't know about the others")).toBeTruthy();
+    api.getHealthProfile.mockResolvedValue(profile());
+    await show(<HealthScreen />, DETAILS);
+    await press(`Show: ${RELATIVES}`);
+    expect(words()).toMatch(/Has a parent[^]*Not answered/);
+  });
+
   it("cover them again when they leave the app", async () => {
     api.getHealthProfile.mockResolvedValue(profile({ familyHistory: [mother] }));
     await show(<HealthScreen />, DETAILS);
