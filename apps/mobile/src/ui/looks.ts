@@ -75,10 +75,8 @@ export const MIN_TARGET = touch.minMobile;
 /** Only for the days of the calendar and the numbers of a scale. */
 export const SMALL_TARGET = 44;
 
-/** The widest that a page gets, as on a tablet. */
+/** The widest that a page gets, as on a tablet. Its fields and its main button are as wide as it. */
 export const MOST_WIDE = 640;
-/** The widest that a button gets. */
-export const MOST_WIDE_BUTTON = 480;
 
 /** From this size of text on, what stood beside each other stands below each other. */
 export const LARGE_TEXT = 1.3;

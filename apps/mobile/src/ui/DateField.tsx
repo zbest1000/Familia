@@ -13,13 +13,14 @@ import {
 import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
 import { useRef } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View, type TextInput } from "react-native";
 
 import { orderOfDate, wholeDayInWords, type DatePart } from "../lib/dates";
 import { useLocale } from "../lib/signed-in";
 
 import { OneChoice } from "./Chips";
 import { Checkbox, fieldLook, Question, useFocus } from "./field-parts";
+import { Input } from "./Input";
 import { cursor } from "./looks";
 import { useBoxWidth, useScreenReader } from "./phone";
 
@@ -219,7 +220,7 @@ function Part({
       <Text variant="label" emphasis="secondary">
         {t("en", name)}
       </Text>
-      <TextInput
+      <Input
         {...cursor}
         {...focus}
         {...(input && { ref: input })}

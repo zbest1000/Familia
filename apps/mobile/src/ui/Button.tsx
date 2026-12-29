@@ -14,7 +14,7 @@ import {
 import { keepNumber } from "../lib/one-line";
 
 import { Icon, ICONS } from "./Icon";
-import { colors, corners, MIN_TARGET, MOST_WIDE_BUTTON } from "./looks";
+import { colors, corners, MIN_TARGET } from "./looks";
 import { useLargeText, useSignScale } from "./phone";
 
 /**
@@ -308,23 +308,20 @@ const styles = StyleSheet.create({
   main: {
     minHeight: 52,
     alignSelf: "stretch",
-    maxWidth: MOST_WIDE_BUTTON,
     backgroundColor: colors.act,
   },
   danger: {
     minHeight: 52,
     alignSelf: "stretch",
-    maxWidth: MOST_WIDE_BUTTON,
     backgroundColor: colors.alarm,
   },
   call: {
     minHeight: 64,
     alignSelf: "stretch",
-    maxWidth: MOST_WIDE_BUTTON,
     gap: space.s3,
     backgroundColor: colors.alarm,
   },
-  fills: { minHeight: 52, alignSelf: "stretch", maxWidth: MOST_WIDE_BUTTON },
+  fills: { minHeight: 52, alignSelf: "stretch" },
   second: { backgroundColor: colors.page, borderWidth: 1.5, borderColor: colors.edge },
   light: { backgroundColor: colors.page },
   quiet: { paddingHorizontal: 0, borderRadius: 0, justifyContent: "flex-start" },

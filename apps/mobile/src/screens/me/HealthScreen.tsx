@@ -17,7 +17,7 @@ import {
 import { healthProfileProblem, isNotFound, mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useRef, useState, type RefObject } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View, type TextInput } from "react-native";
 
 import { askAgain } from "../../lib/account";
 import { api } from "../../lib/api";
@@ -51,6 +51,7 @@ import {
   colors,
   DateField,
   fieldLook,
+  Input,
   ManyChoices,
   OneChoice,
   Problem,
@@ -676,6 +677,7 @@ function Fields({
         <TypedField
           name="which"
           label="health.gene.which"
+          isName
           hint="health.gene.whichHint"
           value={values.which}
           onChange={(which) => set({ which })}
@@ -696,6 +698,7 @@ function TypedField({
   onChange,
   problem,
   isNumber = false,
+  isName = false,
   lines,
   disabled,
 }: {
@@ -707,6 +710,8 @@ function TypedField({
   onChange: (value: Typed) => void;
   problem?: string | null;
   isNumber?: boolean;
+  /** As in `TextField`. */
+  isName?: boolean;
   lines?: number;
   disabled: boolean;
 }) {
@@ -717,6 +722,7 @@ function TypedField({
         label={t("en", label)}
         {...(hint && { hint: t("en", hint) })}
         {...(lines && { lines })}
+        isName={isName}
         {...(isNumber && {
           ...{ inputMode: "numeric" as const, keyboardType: "number-pad" as const },
           maxLength: 4,
@@ -903,7 +909,7 @@ function Amount({
       <Text variant="bodySmall" emphasis="secondary">
         {label}
       </Text>
-      <TextInput
+      <Input
         {...cursor}
         {...focus}
         ref={input}

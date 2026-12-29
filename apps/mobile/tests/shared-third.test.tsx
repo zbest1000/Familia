@@ -155,8 +155,10 @@ describe("letters that Android makes larger", () => {
     ]) {
       Object.assign(Platform, phone);
       await show(<DateField label="When" value={NO_DATE} onChange={nothing} />);
+      const boxAround = (one: ReactTestInstance | null): ReactTestInstance | null =>
+        one === null || String(one.type) === "View" ? one : boxAround(one.parent);
       const boxes = () =>
-        ofType("TextInput").map((one) => Number(styleOf(one.parent?.parent as never).width));
+        ofType("TextInput").map((one) => Number(styleOf(boxAround(one) as never).width));
       expect(boxes().sort()).toEqual([64, 64, 88]);
       await setPhone({ width: 360, fontScale: 2 });
       const all = boxes();

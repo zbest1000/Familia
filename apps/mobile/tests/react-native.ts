@@ -1,6 +1,14 @@
 // The parts of React Native that the tested screens use, without a phone.
 
-import { createElement, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createElement,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 export const ActivityIndicator = "ActivityIndicator";
 export const KeyboardAvoidingView = "KeyboardAvoidingView";
@@ -13,12 +21,60 @@ export const View = "View";
 export const Alert = { alert: () => {} };
 export const Appearance = { setColorScheme: () => {} };
 
+type FieldProps = {
+  value?: string;
+  defaultValue?: string;
+  style?: unknown;
+  accessibilityLabel?: string;
+  onChangeText?: (text: string) => void;
+};
+/** Only here: what the app wrote into the fields of the phone itself, over what was there. */
+export const written: string[] = [];
+/**
+ * A text field of a phone. Its `value` is what stands in it, whoever wrote it last. As in React
+ * Native (TextInput.js and BaseTextInputShadowNode.h), the app writes its text into it when that text
+ * is another one than before, when its letters change, or when `value` is not what was typed.
+ */
+export function NativeField(props: FieldProps): ReactNode {
+  const { value, defaultValue, style, onChangeText } = props;
+  const text = value ?? defaultValue ?? "";
+  const { color, fontFamily, fontSize, letterSpacing } = StyleSheet.flatten(style) as TextLook;
+  const letters = JSON.stringify([color, fontFamily, fontSize, letterSpacing, phone.fontScale]);
+  const inField = useRef(text);
+  const before = useRef({ text, letters });
+  const [, drawAgain] = useReducer((count: number) => count + 1, 0);
+  const isWritten =
+    text !== before.current.text ||
+    (text !== "" && letters !== before.current.letters) ||
+    (value !== undefined && value !== inField.current);
+  useLayoutEffect(() => {
+    before.current = { text, letters };
+    if (!isWritten) return;
+    inField.current = text;
+    written.push(text);
+  });
+  return createElement(
+    "TextInput" as "input",
+    {
+      ...props,
+      value: isWritten ? text : inField.current,
+      onChangeText: (typed: string) => {
+        inField.current = typed;
+        drawAgain();
+        onChangeText?.(typed);
+      },
+    } as object,
+  );
+}
+type TextLook = Partial<
+  Record<"color" | "fontFamily" | "fontSize" | "letterSpacing", string | number>
+>;
+
 /** Whether they type somewhere. */
 let isTyping = false;
-export const TextInput = Object.assign(
-  (props: object) => createElement("TextInput" as "input", props),
-  { State: { currentlyFocusedInput: () => (isTyping ? {} : null) } },
-);
+export const TextInput = Object.assign(NativeField, {
+  State: { currentlyFocusedInput: () => (isTyping ? {} : null) },
+});
 /** Only here: a field has the focus now, or none. */
 export function sayTyping(is: boolean): void {
   isTyping = is;
@@ -66,11 +122,14 @@ export const useWindowDimensions = () =>
 
 /** Whether the keyboard is there, as the last event said. */
 let isOpen = false;
-const typing = new Map<string, Set<() => void>>();
+type KeyboardSays = { endCoordinates: { screenY: number; height: number } };
+/** That of most phones, in dp. */
+const KEYBOARD = 300;
+const typing = new Map<string, Set<(says: KeyboardSays) => void>>();
 export const Keyboard = {
   dismiss: () => {},
   isVisible: () => isOpen,
-  addListener: (event: string, heard: () => void) => {
+  addListener: (event: string, heard: (says: KeyboardSays) => void) => {
     const all = typing.get(event) ?? new Set();
     typing.set(event, all.add(heard));
     return { remove: () => void all.delete(heard) };
@@ -79,7 +138,9 @@ export const Keyboard = {
   say: (event: string) => {
     if (/Show$/.test(event)) isOpen = true;
     if (/Hide$/.test(event)) isOpen = false;
-    typing.get(event)?.forEach((heard) => heard());
+    const height = isOpen ? KEYBOARD : 0;
+    const says = { endCoordinates: { screenY: phone.height - height, height } };
+    typing.get(event)?.forEach((heard) => heard(says));
   },
 };
 

@@ -187,7 +187,7 @@ White, corners 16, hairline, 16 dp inside. For an object (a visit, an insurance 
 
 | Look                  | How it looks                                                         | When                                 |
 | --------------------- | -------------------------------------------------------------------- | ------------------------------------ |
-| `main`                | Ink 900 pill, white, 52 dp, over the whole width (at most 480)       | What this page is for. At most one   |
+| `main`                | Ink 900 pill, white, 52 dp, as wide as the page (at most 640)        | What this page is for. At most one   |
 | `main` with `compact` | The same, 48 dp, as wide as its words                                | In a card or a row                   |
 | `second`              | White pill, 1.5 dp `edge`, 48 dp                                     | Beside or below it                   |
 | `quiet`               | Underlined words, 48 dp high                                         | Ways on, "Clear", "Show older"       |
@@ -322,6 +322,10 @@ Where this differs from what stands above, this counts.
 - **Week by week (8.4)**: a check-in that isn't saved is a row above the main button, as an unsaved day of the calendar is. Of an ended pregnancy, the days are closed rows inside the fold, one below the other and without a frame.
 - **The preview of the emergency card (8.5)**: has no button to call, neither the emergency number nor a person, because whoever only checks the card must not call by mistake. It says in words what the page has.
 - **Sign-in security and the activity log (8.7)**: the page keeps its name, "Sign-in security", as the title. "The second step is off" or "on", with "Since {date}", stands below it as `h2` and is no lead. The filters of the activity log are called "Everything" and "What I did".
+- **Signing in, with the keyboard (8.7)**: the low sky and the name stay on phones from 700 dp on, and 240 dp more at 200 % text. On lower ones the page moves up to the field. The sun and the moon are always at least 8 dp below the clock or the Dynamic Island.
+- **The keyboard on Android (5.1)**: the foot goes up and down with it, in 200 ms, and at once for who wants less motion.
+- **Fields (5.7)**: names of medicines, people and places are not corrected and get no red line.
+- **Tablet (4)**: no layout of its own. The column of 640 dp stands in the middle, and fields, main buttons and the words on the sky are as wide as it.
 - **Looking for a country in the profile (8.7)**: "Save" is not there while they type, because on a small phone what was found would have no room. It is back once a country is chosen or kept, or the keyboard is gone.
 - **The kept emergency card (8.7)**: opens as a page over the sign-in and while the account loads, and stays open when that ends. It has the emergency number. If the account takes more than three seconds, the page says so and offers the card.
 

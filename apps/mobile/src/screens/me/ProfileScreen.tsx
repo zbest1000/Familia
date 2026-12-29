@@ -315,6 +315,7 @@ function Fields({
         onChange={(firstName) => form.set({ firstName })}
         problem={form.problemOf("firstName")}
         disabled={busy}
+        isName
         autoComplete="given-name"
         autoCapitalize="words"
       />
@@ -325,6 +326,7 @@ function Fields({
         onChange={(lastName) => form.set({ lastName })}
         problem={form.problemOf("lastName")}
         disabled={busy}
+        isName
         autoComplete="family-name"
         autoCapitalize="words"
       />

@@ -357,11 +357,11 @@ function Fields({
           <Said text={t("en", "form.changedElsewhere")} />
         </Note>
       ) : null}
-      <TextField {...field("name", "role")} autoCapitalize="words" />
+      <TextField {...field("name", "role")} isName autoCapitalize="words" />
       <TextField {...field("role", "phone")} hint={t("en", "careTeam.role.hint")} />
       <TextField {...field("phone", "practice")} keyboardType="phone-pad" />
-      <TextField {...field("practice", "address")} />
-      <TextField {...field("address")} lines={3} />
+      <TextField {...field("practice", "address")} isName />
+      <TextField {...field("address")} isName lines={3} />
       <TextField
         {...field("portalUrl", "notes")}
         hint={t("en", "careTeam.portalUrl.hint")}

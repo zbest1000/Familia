@@ -3,8 +3,8 @@
 import { TEXT_LIMITS } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { color } from "@familia/tokens";
-import { createElement, type ComponentProps } from "react";
 import { AccessibilityInfo, BackHandler, Linking, StyleSheet } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,7 @@ import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
 import { SignInScreen } from "../src/screens/SignInScreen";
 import { colors } from "../src/ui";
+import { grownBy } from "../src/ui/phone";
 
 import {
   button,
@@ -32,6 +33,8 @@ import {
   words,
 } from "./helpers";
 
+import type * as ReactNative from "./react-native";
+
 const held = vi.hoisted(() => ({ api: undefined as unknown, setSession: vi.fn() }));
 vi.mock("../src/lib/api", () => ({
   get api() {
@@ -46,13 +49,15 @@ vi.mock("expo-constants", () => ({
 }));
 
 // Which field has the focus, as the phone would say it.
-vi.mock("react-native", async (original) => ({
-  ...(await original<object>()),
-  TextInput: Object.assign(
-    (props: ComponentProps<"input">) => createElement("TextInput" as "input", props),
-    { State: { currentlyFocusedInput: () => moved.focused.at(-1) ?? null } },
-  ),
-}));
+vi.mock("react-native", async (original) => {
+  const phone = await original<typeof ReactNative>();
+  return {
+    ...phone,
+    TextInput: Object.assign(phone.NativeField.bind(null), {
+      State: { currentlyFocusedInput: () => moved.focused.at(-1) ?? null },
+    }),
+  };
+});
 
 let sent: { path: string; body: Record<string, unknown> }[];
 let reply: (path: string) => Response | Promise<Response>;
@@ -408,6 +413,74 @@ describe("with the keyboard open on a small phone", () => {
       expect(node === null).toBe(isAtButton);
     },
   );
+
+  /** The disc of the sun or the moon, from the top of the picture, and how much of that is cut away. */
+  const disc = () => {
+    const [{ cy, r } = { cy: 0, r: 0 }] = root()
+      .findAll(({ props }) => typeof props.cx === "string" && Number(props.r) > 2)
+      .map(({ props }) => props as { cy: number; r: number })
+      .sort((a, b) => a.r - b.r);
+    return { top: cy - r, bottom: cy + r };
+  };
+
+  it.each([4, 7, 12, 19])(
+    "the sun and the moon keep clear of the clock and of the Dynamic Island, at %s o'clock",
+    async (hour) => {
+      const clock = vi.spyOn(Date.prototype, "getHours").mockReturnValue(hour);
+      const clocks = [24, 47, 59, 62];
+      for (const top of clocks) {
+        for (const fontScale of [1, 1.3, 2]) {
+          for (const is of ["gone", "there"] as const) {
+            await show(
+              <SafeAreaInsetsContext value={{ top, bottom: 34, left: 0, right: 0 }}>
+                {signIn}
+              </SafeAreaInsetsContext>,
+            );
+            await setPhone({ width: 390, height: 844, fontScale });
+            await keyboard(is);
+            // What stands above the frame isn't seen: the picture, the name and 16 below it.
+            const name = grownBy(fontScale, 27) + 20;
+            const views = root()
+              .findAll((node) => String(node.type) === "View")
+              .map(styleOf);
+            const lowerEnd = views.find(
+              ({ position, bottom }) => position === "absolute" && Number(bottom) < 0,
+            );
+            const picture = views.find(
+              ({ height, overflow }) => Number(height) >= top + 48 && !overflow,
+            );
+            const below = is === "there" ? 20 : 32;
+            const all = Number(picture?.height) + (name - 20) + below;
+            const cut = Math.max(0, all + Number(lowerEnd?.bottom) - Number(skyHeight()));
+            expect(disc().top - cut).toBeGreaterThanOrEqual(top + 8 - 0.5);
+          }
+        }
+      }
+      clock.mockRestore();
+    },
+  );
+
+  it.each([
+    // An iPhone SE and a low Android phone need the room. The others keep the sky and the name.
+    [667, 1, true],
+    [640, 1, true],
+    // A Galaxy S23, with and without the bars of the phone, and with the next sizes of text.
+    [708, 1, false],
+    [756, 1, false],
+    [780, 1.3, false],
+    [812, 1, false],
+    [844, 1.3, false],
+    [844, 2, true],
+  ])("on a phone %s dp high, with text of size %s, the page moves up: %s", async (...of) => {
+    const [height, fontScale, isUp] = of;
+    await show(signIn);
+    await setPhone({ width: 360, height, fontScale });
+    moved.y = 300;
+    moved.scrolledTo = [];
+    await keyboard("there");
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+    expect(moved.scrolledTo.length > 0).toBe(isUp);
+  });
 
   it("moves up to the field where not all of it fits", async () => {
     await show(signIn);

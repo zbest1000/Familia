@@ -41,6 +41,13 @@ import { useFormShown } from "./use-shown";
 
 import type { RecordKind } from "@familia/domain";
 
+/** What stays as it is typed: names, and what is on a label or a lab report. */
+const NO_WORDS: ReadonlySet<string> = new Set([
+  ...["name", "allergen", "doseText", "lotNumber"],
+  ...["prescriber", "pharmacy", "providerName", "facilityName", "location", "performedBy"],
+  ...["panel", "value", "unit", "referenceRange", "flag"],
+]);
+
 /**
  * The page with the form for a new record or for a saved one. See `useRecordForm` for what it is
  * given. If it is sensitive, it is covered after they left the app, and when an old draft is
@@ -327,6 +334,7 @@ function OneField({
         hidesLabel={hidesLabel}
         hint={hint}
         next={next}
+        isName={NO_WORDS.has(name)}
         autoComplete="off"
         value={textIn(form, name)}
         onChange={setText}

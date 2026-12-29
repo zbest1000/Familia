@@ -57,7 +57,7 @@ export function SignInScreen() {
   const { height, fontScale } = useWindowDimensions();
   const isLarge = useLargeText();
   /** The page moves up to the field then, and its title is out of sight. */
-  const isMoved = isTyping && height < HIGH_ENOUGH * Math.max(1, fontScale);
+  const isMoved = isTyping && height < highEnough(fontScale);
 
   function startAgain() {
     wasWrong.current = false;
@@ -321,8 +321,19 @@ function SignUp() {
   );
 }
 
-/** From this height on, all of it fits above the keyboard, with the usual size of text. */
-const HIGH_ENOUGH = 760;
+/**
+ * From this height on, the page stays where it is while they type, with a low sky and the name of the
+ * app. The sky, the title, the field and the button need about 430 dp, and a keyboard 260 to 300.
+ *
+ * Heights of phones, in dp: iPhone SE 667, 8 Plus 736, 13 mini 812, 16 874. Samsung Galaxy S22 to S25
+ * 780, and most others from 800 on. Android may leave out its bars, up to 24 and 48 dp, so a Galaxy S23
+ * says 708 to 780. If a little doesn't fit, such as what is wrong, the page moves by just that much.
+ */
+const HIGH_ENOUGH = 700;
+/** How much higher the words on it are if they are twice as large. The keyboard stays as it is. */
+const WORDS_GROW = 240;
+const highEnough = (fontScale: number): number =>
+  HIGH_ENOUGH + WORDS_GROW * Math.max(0, fontScale - 1);
 /** How long the page needs to make room for the keyboard, in milliseconds. */
 const MAKES_ROOM = 120;
 
@@ -382,6 +393,8 @@ function useSky(isLow: boolean) {
   const { signs, ground, moved } = useClockOverSky(time, picture);
   /** Its upper part is cut away. */
   const hidden = Math.max(0, height - shown);
+  // The same, but known before anything is drawn, so that the sun doesn't jump.
+  const cut = Math.max(0, picture + name - (isLow ? LOW : HIGH));
   useEffect(() => moved(scrolled.current + hidden, height), [moved, hidden, height]);
 
   return {
@@ -395,7 +408,7 @@ function useSky(isLow: boolean) {
       <View style={[styles.sky, { height: shown }]}>
         {/* At its lower end, so that the name is there with any size of text. */}
         <View style={[styles.lowerEnd, { bottom: -lessBelow(isLow) }]}>
-          <Sky time={time} height={picture} onHeight={setAll}>
+          <Sky time={time} height={picture} cut={cut} onHeight={setAll}>
             <Text variant="h2" style={looks.light}>
               {APP_NAME}
             </Text>
