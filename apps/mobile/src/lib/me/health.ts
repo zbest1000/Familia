@@ -424,6 +424,30 @@ export function answerInWords(key: AnswerKey, answers: HealthAnswers, dates: Dat
   }
 }
 
+/**
+ * What was answered in one part, on one line, for while it is closed. Null if nothing was. That
+ * they don't know or would rather not say is only there if it is all that they said.
+ */
+export function partInWords(
+  keys: readonly AnswerKey[],
+  answers: HealthAnswers,
+  dates: Dates,
+): string | null {
+  const saved = keys.flatMap((key) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    const answer = answers[key];
+    const words = answerInWords(key, answers, dates)[0]?.value;
+    return answer && words ? [{ key, words, isKnown: answer.state === "answered" }] : [];
+  });
+  const known = saved.filter(({ isKnown }) => isKnown);
+  // The organs are the longest, so they come last.
+  const inOrder = [
+    ...known.filter(({ key }) => key !== "organs"),
+    ...known.filter(({ key }) => key === "organs"),
+  ];
+  return inOrder.map(({ words }) => words).join(", ") || (saved[0]?.words ?? null);
+}
+
 function smokingInWords(
   row: (value: string) => AnswerRow,
   { smoking }: HealthAnswers,

@@ -5,6 +5,7 @@ import {
   type AnswerKey,
   type FamilyCondition,
   type FamilyHistoryEntry,
+  type HealthAnswers,
   type HealthProfile,
   type MeasureUnit,
   type NoneStatement,
@@ -13,9 +14,9 @@ import {
   type Relative,
 } from "@familia/domain";
 import { healthProfileProblem, isNotFound, mayHaveWorked } from "@familia/sdk";
-import { Card, Text } from "@familia/ui-mobile";
-import { useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { space } from "@familia/tokens";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { askAgain } from "../../lib/account";
 import { api } from "../../lib/api";
@@ -27,6 +28,7 @@ import {
   checkAnswer,
   healthChange,
   inOtherUnit,
+  partInWords,
   ORGANS,
   QUESTIONS,
   STATEMENTS,
@@ -40,21 +42,34 @@ import { useLoad } from "../../lib/use-load";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
+  Add,
   Button,
+  colors,
   DateField,
   Heading,
   ManyChoices,
   OneChoice,
   Problem,
+  Rows,
   SaveButton,
   Screen,
+  Text,
   TextField,
   useBack,
+  useLargeText,
   WhenLoaded,
   type Choice,
 } from "../../ui";
 
-import { AskFirst, Known, Said, styles } from "./parts";
+import {
+  AskQuietly,
+  CareFold,
+  FormTitle,
+  useFirstQuestion,
+  useHasDraft,
+  useWhenLeft,
+} from "./care-parts";
+import { Known, Said, styles } from "./parts";
 
 /** How many records there are that "I have none" can't stand beside. */
 type Records = Record<"allergies" | "medications" | "conditions", number>;
@@ -91,17 +106,13 @@ async function loadHealth(): Promise<Health> {
   };
 }
 
-/** What someone answered about their health, and a small form for each question. */
+/** What someone answered about their health, in seven parts, and a small form for each question. */
 export function HealthScreen() {
   const { familyEnabled } = useMe();
   const loaded = useLoad(loadHealth, t("en", "health.loadFailed"));
+  const whoSees = t("en", familyEnabled ? "health.onlyYou" : "health.onlyYou.noFamily");
   return (
-    <Screen>
-      {loaded.data ? (
-        <Text>{t("en", "health.intro", { count: countAnswered(loaded.data) })}</Text>
-      ) : null}
-      <Text>{t("en", familyEnabled ? "health.onlyYou" : "health.onlyYou.noFamily")}</Text>
-      <Text>{t("en", "health.optional")}</Text>
+    <Screen intro={`${whoSees} ${t("en", "health.optional")}`}>
       <WhenLoaded of={loaded}>
         {(health) => <Questions health={health} reload={loaded.reload} />}
       </WhenLoaded>
@@ -109,80 +120,191 @@ export function HealthScreen() {
   );
 }
 
-type Shared = { health: Health; reload: () => Promise<void> };
+type PartName =
+  | "basics"
+  | "allergies"
+  | "medications"
+  | "conditions"
+  | "smoking"
+  | "cancer"
+  | "relatives";
+type PartOf = {
+  title: CopyKey;
+  why: CopyKey;
+  questions: AnswerKey[];
+  /** Records that say more than an answer here could. */
+  records?: keyof Records;
+};
+const PARTS: Record<PartName, PartOf> = {
+  basics: {
+    title: "health.basics",
+    why: "health.basics.why",
+    questions: ["sexAtBirth", "organs", "heightCm", "weightKg"],
+  },
+  allergies: {
+    title: "allergies.title",
+    why: "health.allergies.why",
+    questions: ["noAllergies"],
+    records: "allergies",
+  },
+  medications: {
+    title: "medications.title",
+    why: "health.medications.why",
+    questions: ["noMedications"],
+    records: "medications",
+  },
+  conditions: {
+    title: "conditions.title",
+    why: "health.conditions.why",
+    questions: ["noConditions"],
+    records: "conditions",
+  },
+  smoking: { title: "health.smoking", why: "health.smoking.why", questions: ["smoking"] },
+  cancer: {
+    title: "health.cancer",
+    why: "health.cancer.why",
+    questions: ["hadCancer", "riskGene"],
+  },
+  relatives: {
+    title: "health.relatives",
+    why: "health.relatives.why",
+    questions: ["familyHistoryNone"],
+  },
+};
+const OPEN_ONES = ["basics", "allergies", "medications", "conditions", "smoking"] as const;
+/** Covered until they ask for it: someone may stand beside them. */
+const SENSITIVE_ONES = ["cancer", "relatives"] as const;
+const isSensitive = (part: PartName | null) => SENSITIVE_ONES.some((one) => one === part);
 
-function Questions(shared: Shared) {
-  const { locale } = useDates();
-  const { profile, records } = shared.health;
-  const bmi = bmiInWords(profile.answers, locale);
-  const ask = (key: AnswerKey) => <Question key={key} question={key} {...shared} />;
+/** The form that is open: a question, a relative, or a new one. There is one at a time. */
+type Asked = AnswerKey | `relative:${string}` | null;
+type Shared = {
+  health: Health;
+  reload: () => Promise<void>;
+  asked: Asked;
+  setAsked: (asked: Asked) => void;
+};
+
+/** With when it was answered: what was typed over an older answer is never saved over a newer. */
+const draftOf = (question: AnswerKey, answers: HealthAnswers) =>
+  `health:${question}:${JSON.stringify(Reflect.get(answers, question) ?? null)}`;
+
+function Questions({ health, reload }: Pick<Shared, "health" | "reload">) {
+  const { profile, records } = health;
+  const { answers } = profile;
+  const dates = useDates();
+  const hasDraft = useHasDraft();
+  const begun = ({ questions }: PartOf): AnswerKey | null =>
+    questions.find((question) => hasDraft(draftOf(question, answers))) ?? null;
+  // What they had begun is there again, but nothing sensitive before they ask for it.
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
+  const [first] = useState(() => OPEN_ONES.find((part) => begun(PARTS[part])) ?? "basics");
+  const [open, setOpen] = useState<PartName | null>(first);
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
+  const [asked, setAsked] = useState<Asked>(() => begun(PARTS[first]));
+  /** One closed when another one opened, so the page moved. */
+  const [hasMoved, setMoved] = useState(false);
+  const shared: Shared = { health, reload, asked, setAsked };
+
+  function show(part: PartName | null, question?: AnswerKey) {
+    setMoved(open !== null);
+    setOpen(part);
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    setAsked(question ?? (part && begun(PARTS[part])));
+  }
+  useWhenLeft(() => {
+    if (isSensitive(open)) show(null);
+  });
+
+  const isFromRecords = ({ records: kind }: PartOf) =>
+    // eslint-disable-next-line security/detect-object-injection -- one of three names
+    kind !== undefined && records[kind] > 0;
+
+  function noteOf(name: PartName): string {
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    const part = PARTS[name];
+    const hasEnded = profile.endedAnswers.some((one) => part.questions.includes(one));
+    if (isSensitive(name)) return t("en", hasEnded ? "health.endedHidden" : "health.hidden");
+    if (isFromRecords(part)) return t("en", "phone.health.records");
+    if (hasEnded) return t("en", "health.endedOpen");
+    return partInWords(part.questions, answers, dates) ?? t("en", "health.notAnswered");
+  }
+
+  function line(name: PartName) {
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    const part = PARTS[name];
+    const [question, ...others] = part.questions;
+    const title = t("en", part.title);
+    const isOpen = open === name;
+    const isHidden = isSensitive(name);
+    // The one question of a part can be answered at once.
+    const canAnswer =
+      question !== undefined &&
+      others.length === 0 &&
+      !isHidden &&
+      !isFromRecords(part) &&
+      Reflect.get(answers, question) === undefined;
+    return (
+      <CareFold
+        key={name}
+        title={title}
+        note={noteOf(name)}
+        {...(isHidden && {
+          kind: "covered" as const,
+          label: `${t("en", isOpen ? "health.hide" : "health.show")}: ${title}`,
+        })}
+        beside={
+          canAnswer ? (
+            <Button
+              look="quiet"
+              label={t("en", "health.answer")}
+              // eslint-disable-next-line security/detect-object-injection -- one of our own names
+              accessibilityLabel={`${t("en", "health.answer")}: ${t("en", QUESTIONS[question])}`}
+              onPress={() => show(name, question)}
+            />
+          ) : undefined
+        }
+        isOpen={isOpen}
+        onOpen={(next) => show(next ? name : null)}
+        comes={hasMoved && asked === null}
+      >
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", part.why)}
+        </Text>
+        {isFromRecords(part) ? (
+          <FromRecords />
+        ) : (
+          <>
+            {name === "relatives" ? <Relatives {...shared} /> : null}
+            {part.questions.map((one, at) => (
+              <View key={one} style={at > 0 || name === "relatives" ? own.next : undefined}>
+                <Question question={one} {...shared} />
+              </View>
+            ))}
+            {name === "basics" ? <Bmi answers={answers} /> : null}
+          </>
+        )}
+      </CareFold>
+    );
+  }
+
   return (
     <>
-      <Group title="health.basics" why="health.basics.why">
-        {ask("sexAtBirth")}
-        {ask("organs")}
-        {ask("heightCm")}
-        {ask("weightKg")}
-        <Known name={t("en", "health.bmi")} value={bmi} about={t("en", "health.bmi.about")} />
-      </Group>
-      <Group title="allergies.title" why="health.allergies.why">
-        {records.allergies > 0 ? <FromRecords /> : ask("noAllergies")}
-      </Group>
-      <Group title="medications.title" why="health.medications.why">
-        {records.medications > 0 ? <FromRecords /> : ask("noMedications")}
-      </Group>
-      <Group title="conditions.title" why="health.conditions.why">
-        {records.conditions > 0 ? <FromRecords /> : ask("noConditions")}
-      </Group>
-      <Group title="health.smoking" why="health.smoking.why">
-        {ask("smoking")}
-      </Group>
-      <Group title="health.cancer" why="health.cancer.why" isSensitive>
-        {ask("hadCancer")}
-        {ask("riskGene")}
-      </Group>
-      <Group title="health.relatives" why="health.relatives.why" isSensitive>
-        <Relatives {...shared} />
-        {ask("familyHistoryNone")}
-      </Group>
+      <Text>{t("en", "health.intro", { count: countAnswered(health) })}</Text>
+      <Rows>{OPEN_ONES.map(line)}</Rows>
+      <Rows>{SENSITIVE_ONES.map(line)}</Rows>
     </>
   );
 }
 
-function Group({
-  title,
-  why,
-  isSensitive = false,
-  children,
-}: {
-  title: CopyKey;
-  why: CopyKey;
-  /** Hidden until they ask for it: someone may stand beside them. */
-  isSensitive?: boolean;
-  children: ReactNode;
-}) {
-  const [isOpen, setIsOpen] = useState(!isSensitive);
+function Bmi({ answers }: { answers: HealthAnswers }) {
+  const { locale } = useDates();
+  const bmi = bmiInWords(answers, locale);
+  if (bmi === null) return null;
   return (
-    <Card style={{ gap: 20 }}>
-      <View style={styles.line}>
-        <Heading>{t("en", title)}</Heading>
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", why)}
-        </Text>
-      </View>
-      {isSensitive ? (
-        <>
-          {isOpen ? null : <Text>{t("en", "health.hidden")}</Text>}
-          <Button
-            look="second"
-            label={t("en", isOpen ? "health.hide" : "health.show")}
-            accessibilityLabel={`${t("en", isOpen ? "health.hide" : "health.show")}: ${t("en", title)}`}
-            onPress={() => setIsOpen(!isOpen)}
-          />
-        </>
-      ) : null}
-      {isOpen ? children : null}
-    </Card>
+    <View style={own.next}>
+      <Known name={t("en", "health.bmi")} value={bmi} about={t("en", "health.bmi.about")} />
+    </View>
   );
 }
 
@@ -203,16 +325,17 @@ function FromRecords() {
 
 // ─── One question ───────────────────────────────
 
-function Question({ question, health, reload }: Shared & { question: AnswerKey }) {
+function Question({ question, health, reload, asked, setAsked }: Shared & { question: AnswerKey }) {
   const dates = useDates();
+  const isLarge = useLargeText();
   const { answers, endedAnswers } = health.profile;
-  const [isOpen, setIsOpen] = useState(false);
-  const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const rows = answerInWords(question, answers, dates);
   const isAnswered = rows[0]?.value != null;
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
   const title = t("en", QUESTIONS[question]);
 
-  if (isOpen) {
+  if (asked === question) {
     return (
       <AnswerForm
         // Another answer came from elsewhere: then what they typed was for the one before.
@@ -220,36 +343,50 @@ function Question({ question, health, reload }: Shared & { question: AnswerKey }
         question={question}
         health={health}
         onDone={async (next) => {
-          setIsOpen(false);
+          setAsked(null);
           setNote(next);
           await reload();
         }}
-        onCancel={() => setIsOpen(false)}
+        onCancel={() => setAsked(null)}
       />
     );
   }
   const ended = endedAnswers.find((one) => one === question);
   return (
     <View style={styles.gap}>
-      {rows.map(({ label, value, about }) => (
-        <Known
-          key={label}
-          name={t("en", label)}
-          value={value ?? t("en", "health.notAnswered")}
-          about={about}
+      <View style={isLarge ? undefined : own.beside}>
+        <View style={[own.answers, !isLarge && own.words]}>
+          {rows.map(({ label, value, about }) => (
+            <View key={label} accessible>
+              <Text variant="bodySmall" emphasis="secondary">
+                {t("en", label)}
+              </Text>
+              <Text
+                variant={value === null ? "body" : "value"}
+                emphasis={value === null ? "secondary" : "primary"}
+              >
+                {value ?? t("en", "health.notAnswered")}
+              </Text>
+              {about ? (
+                <Text variant="bodySmall" emphasis="secondary">
+                  {about}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </View>
+        <Button
+          look="quiet"
+          label={t("en", isAnswered ? "health.change" : "health.answer")}
+          accessibilityLabel={`${t("en", isAnswered ? "health.change" : "health.answer")}: ${title}`}
+          onPress={() => {
+            setNote(null);
+            setAsked(question);
+          }}
         />
-      ))}
-      {note?.failed ? <Problem text={note.text} /> : <Said text={note?.text ?? null} />}
+      </View>
+      <Said text={note} />
       {ended ? <Ended statement={ended} reload={reload} /> : null}
-      <Button
-        look="second"
-        label={t("en", isAnswered ? "health.change" : "health.answer")}
-        accessibilityLabel={`${t("en", isAnswered ? "health.change" : "health.answer")}: ${title}`}
-        onPress={() => {
-          setNote(null);
-          setIsOpen(true);
-        }}
-      />
     </View>
   );
 }
@@ -294,15 +431,14 @@ function AnswerForm({
 }: {
   question: AnswerKey;
   health: Health;
-  onDone: (note: { text: string; failed: boolean }) => Promise<void>;
+  onDone: (note: string) => Promise<void>;
   onCancel: () => void;
 }) {
   const me = useMe();
   const { answers, familyHistory } = health.profile;
   const start = answerValuesOf(question, answers, me.preferredUnits);
   const form = useForm<AnswerValues>({
-    // With when it was answered: what was typed over an older answer is never saved over a newer.
-    name: `health:${question}:${JSON.stringify(Reflect.get(answers, question) ?? null)}`,
+    name: draftOf(question, answers),
     start,
     check: (values) =>
       JSON.stringify(values) === JSON.stringify(start)
@@ -316,7 +452,7 @@ function AnswerForm({
     onSaved: () => {
       const isKept = question === "sexAtBirth" && answers.organs !== undefined;
       const text = [t("en", "phone.savedShort"), isKept && t("en", "phone.health.checkOrgans")];
-      void onDone({ text: text.filter(Boolean).join(" "), failed: false });
+      void onDone(text.filter(Boolean).join(" "));
     },
     explain: async (err) => {
       const why = await healthProfileProblem(err);
@@ -325,6 +461,9 @@ function AnswerForm({
       return why === "changed_since" || why === "has_records" ? OUTDATED[why]() : null;
     },
   });
+  const isMeasure = question === "heightCm" || question === "weightKg";
+  // eslint-disable-next-line security/detect-object-injection -- one of our own names
+  useFirstQuestion(isMeasure ? "a" : "choice", t("en", QUESTIONS[question]));
   const isOutdated =
     form.problem !== null && Object.values(OUTDATED).some((text) => text() === form.problem);
 
@@ -339,7 +478,7 @@ function AnswerForm({
   });
 
   return (
-    <View style={styles.apart}>
+    <View style={own.form}>
       <Fields question={question} form={form} hasRelatives={familyHistory.length > 0} />
       {isOutdated ? (
         <>
@@ -348,7 +487,7 @@ function AnswerForm({
             label={t("en", "phone.startAgain")}
             onPress={() => {
               form.discard();
-              void onDone({ text: t("en", "phone.changedElsewhere"), failed: false });
+              void onDone(t("en", "phone.changedElsewhere"));
             }}
           />
         </>
@@ -436,6 +575,7 @@ function Fields({
   return (
     <>
       <OneChoice
+        name="choice"
         label={t("en", isOthers ? "health.relatives.others" : QUESTIONS[question])}
         hint={question === "sexAtBirth" ? t("en", "health.sex.hint") : undefined}
         // eslint-disable-next-line security/detect-object-injection -- one of our own names
@@ -460,6 +600,7 @@ function Fields({
       ) : null}
       {question === "hadCancer" && values.choice === "yes" ? (
         <TypedField
+          name="which"
           label="health.cancer.which"
           hint="phone.health.cancer.hint"
           lines={3}
@@ -471,6 +612,7 @@ function Fields({
       ) : null}
       {question === "riskGene" && values.choice === "yes" ? (
         <TypedField
+          name="which"
           label="health.gene.which"
           hint="health.gene.whichHint"
           value={values.which}
@@ -485,6 +627,7 @@ function Fields({
 
 /** Something that is typed, or one of the two answers without a value. */
 function TypedField({
+  name,
   label,
   hint,
   value,
@@ -494,6 +637,8 @@ function TypedField({
   lines,
   disabled,
 }: {
+  /** As in `check` of the form. */
+  name: string;
   label: CopyKey;
   hint?: CopyKey;
   value: Typed;
@@ -506,10 +651,11 @@ function TypedField({
   return (
     <View style={styles.gap}>
       <TextField
+        name={name}
         label={t("en", label)}
         {...(hint && { hint: t("en", hint) })}
         {...(lines && { lines })}
-        {...(isNumber && { inputMode: "numeric" as const })}
+        {...(isNumber && { inputMode: "numeric" as const, maxLength: 4 })}
         value={value.text}
         onChange={(text) => onChange({ text, none: null })}
         problem={problem ?? null}
@@ -571,6 +717,7 @@ function OrganFields({ form: { values, set, busy } }: FieldsProps) {
   }
   return (
     <ManyChoices<string>
+      name="choice"
       label={t("en", "health.organs")}
       hint={t("en", "health.organs.hint")}
       choices={[
@@ -586,15 +733,12 @@ function OrganFields({ form: { values, set, busy } }: FieldsProps) {
   );
 }
 
-const UNITS: Record<"height" | "weight", { value: MeasureUnit; label: CopyKey }[]> = {
-  height: [
-    { value: "cm", label: "health.height.toCm" },
-    { value: "in", label: "health.height.toIn" },
-  ],
-  weight: [
-    { value: "kg", label: "health.weight.toKg" },
-    { value: "lb", label: "health.weight.toLb" },
-  ],
+/** The other unit, and the words that change to it. */
+const OTHER_UNIT: Record<MeasureUnit, { unit: MeasureUnit; label: CopyKey }> = {
+  cm: { unit: "in", label: "health.height.toIn" },
+  in: { unit: "cm", label: "health.height.toCm" },
+  kg: { unit: "lb", label: "health.weight.toLb" },
+  lb: { unit: "kg", label: "health.weight.toKg" },
 };
 const UNIT_LABELS: Record<MeasureUnit, CopyKey> = {
   cm: "health.height.cm",
@@ -608,37 +752,46 @@ function MeasureFields({ form, isHeight }: FieldsProps & { isHeight: boolean }) 
   const { unit } = values;
   const type = (some: Partial<AnswerValues>) => set({ ...some, choice: null });
   const label = isHeight ? "health.height" : "health.weight";
+  // eslint-disable-next-line security/detect-object-injection -- one of four units
+  const other = OTHER_UNIT[unit];
   return (
     <>
-      <OneChoice<MeasureUnit>
-        label={t("en", label)}
-        needed
-        choices={UNITS[isHeight ? "height" : "weight"].map((one) => ({
-          value: one.value,
-          label: t("en", one.label),
-        }))}
-        value={unit}
-        onChange={(next) => next && set(inOtherUnit(values, next))}
-        disabled={busy}
-      />
-      <TextField
-        // eslint-disable-next-line security/detect-object-injection -- one of four units
-        label={t("en", UNIT_LABELS[unit])}
-        value={values.a}
-        onChange={(a) => type({ a })}
-        inputMode="decimal"
-        problem={form.problemOf("a")}
-        disabled={busy}
-      />
-      {unit === "in" ? (
-        <TextField
-          label={t("en", "health.height.in")}
-          value={values.b}
-          onChange={(b) => type({ b })}
-          inputMode="decimal"
+      <View style={styles.gap}>
+        <Heading level={3}>{t("en", label)}</Heading>
+        <View style={own.fields}>
+          <View style={own.field}>
+            <TextField
+              name="a"
+              // eslint-disable-next-line security/detect-object-injection -- one of four units
+              label={t("en", UNIT_LABELS[unit])}
+              value={values.a}
+              onChange={(a) => type({ a })}
+              inputMode="decimal"
+              {...(unit === "in" && { next: "b" })}
+              problem={form.problemOf("a")}
+              disabled={busy}
+            />
+          </View>
+          {unit === "in" ? (
+            <View style={own.field}>
+              <TextField
+                name="b"
+                label={t("en", "health.height.in")}
+                value={values.b}
+                onChange={(b) => type({ b })}
+                inputMode="decimal"
+                disabled={busy}
+              />
+            </View>
+          ) : null}
+        </View>
+        <Button
+          look="quiet"
+          label={t("en", other.label)}
           disabled={busy}
+          onPress={() => set(inOtherUnit(values, other.unit))}
         />
-      ) : null}
+      </View>
       <NoAnswer
         label={label}
         value={isNone(values.choice) ? values.choice : null}
@@ -654,6 +807,7 @@ function SmokingFields({ form }: FieldsProps) {
   return (
     <>
       <TypedField
+        name="perDay"
         label="health.smoking.perDay"
         isNumber
         value={values.perDay}
@@ -662,6 +816,7 @@ function SmokingFields({ form }: FieldsProps) {
         disabled={busy}
       />
       <TypedField
+        name="years"
         label="health.smoking.years"
         isNumber
         value={values.years}
@@ -672,6 +827,7 @@ function SmokingFields({ form }: FieldsProps) {
       {values.choice === "former" ? (
         <>
           <DateField
+            name="stopped"
             label={t("en", "health.smoking.stopped")}
             value={values.stopped}
             onChange={(stopped) => set({ stopped, stoppedDeclined: false })}
@@ -719,74 +875,108 @@ export function relativeInWords({ relative, condition, ageAtDiagnosis: age }: Fa
   return { name, age: t("en", "health.relatives.ageValue", { age }) };
 }
 
-function Relatives({ health, reload }: Shared) {
+function Relatives({ health, reload, asked, setAsked }: Shared) {
   const { familyHistory } = health.profile;
-  /** The one that they change, or "new". */
-  const [open, setOpen] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   async function onDone(text: string | null) {
-    setOpen(null);
+    setAsked(null);
     setSaid(text);
     if (text) await reload();
   }
+  const open = (which: string) => {
+    setSaid(null);
+    setAsked(`relative:${which}`);
+  };
   return (
     <>
       <Text>{t("en", "health.relatives.hint")}</Text>
       <Said text={said} />
-      {familyHistory.map((entry) => {
-        const { name, age } = relativeInWords(entry);
-        if (open === entry.id) return <RelativeForm key={entry.id} entry={entry} onDone={onDone} />;
-        return (
-          <View key={entry.id} style={styles.gap}>
-            <Known name={name} value={age ?? t("en", "health.notAnswered")} />
-            <Button
-              look="quiet"
-              label={t("en", "health.change")}
-              accessibilityLabel={t("en", "health.relatives.changeOne", { entry: name })}
-              onPress={() => setOpen(entry.id)}
-            />
-            <AskFirst
-              open={t("en", "health.relatives.remove")}
-              label={t("en", "health.relatives.removeOne", { entry: name })}
-              title={t("en", "health.relatives.removeSure")}
-              yes={t("en", "health.relatives.remove")}
-              no={t("en", "record.removeNo")}
-              why={(err) =>
-                whyFailed(
-                  err,
-                  t(
-                    "en",
-                    mayHaveWorked(err)
-                      ? "health.relatives.removeUnsure"
-                      : "health.relatives.removeFailed",
-                  ),
-                )
-              }
-              onYes={async () => {
-                try {
-                  await api.deleteFamilyHistory(entry.id);
-                } catch (err) {
-                  if (!isNotFound(err)) throw err;
-                }
-                await onDone(t("en", "health.relatives.removed"));
-              }}
-            />
-          </View>
-        );
-      })}
-      {open === "new" ? (
+      {familyHistory.length > 0 ? (
+        <View>
+          {familyHistory.map((entry) => (
+            <View key={entry.id} style={own.relative}>
+              {asked === `relative:${entry.id}` ? (
+                <RelativeForm entry={entry} onDone={onDone} />
+              ) : (
+                <OneRelative entry={entry} onChange={() => open(entry.id)} />
+              )}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {asked === "relative:new" ? (
         <RelativeForm entry={null} onDone={onDone} />
       ) : (
-        <Button
-          look="second"
-          label={t("en", "phone.health.relative.add")}
-          onPress={() => {
-            setSaid(null);
-            setOpen("new");
-          }}
+        <Add
+          label={t("en", "phone.ui.add")}
+          name={t("en", "phone.health.relative.add")}
+          onPress={() => open("new")}
         />
       )}
     </>
+  );
+}
+
+function OneRelative({ entry, onChange }: { entry: FamilyHistoryEntry; onChange: () => void }) {
+  const isLarge = useLargeText();
+  const { name, age } = relativeInWords(entry);
+  return (
+    <View style={isLarge ? undefined : own.beside}>
+      <View accessible style={isLarge ? undefined : own.words}>
+        <Text strong>{name}</Text>
+        {age ? (
+          <Text variant="bodySmall" emphasis="secondary">
+            {age}
+          </Text>
+        ) : null}
+      </View>
+      <Button
+        look="quiet"
+        label={t("en", "health.change")}
+        accessibilityLabel={t("en", "health.relatives.changeOne", { entry: name })}
+        onPress={onChange}
+      />
+    </View>
+  );
+}
+
+/** At the end of the form of one relative. */
+function RemoveRelative({
+  entry,
+  disabled,
+  onRemoved,
+}: {
+  entry: FamilyHistoryEntry;
+  disabled: boolean;
+  onRemoved: () => void;
+}) {
+  const { name } = relativeInWords(entry);
+  return (
+    <AskQuietly
+      open={t("en", "health.relatives.remove")}
+      label={t("en", "health.relatives.removeOne", { entry: name })}
+      title={t("en", "health.relatives.removeSure")}
+      yes={t("en", "health.relatives.remove")}
+      no={t("en", "record.removeNo")}
+      disabled={disabled}
+      why={(err) =>
+        whyFailed(
+          err,
+          t(
+            "en",
+            mayHaveWorked(err) ? "health.relatives.removeUnsure" : "health.relatives.removeFailed",
+          ),
+        )
+      }
+      onYes={async () => {
+        try {
+          await api.deleteFamilyHistory(entry.id);
+        } catch (err) {
+          if (!isNotFound(err)) throw err;
+        }
+        onRemoved();
+      }}
+    />
   );
 }
 
@@ -851,11 +1041,10 @@ function RelativeForm({
     return true;
   });
   return (
-    <View style={styles.apart}>
-      <Heading level={3}>
-        {t("en", entry ? "health.relatives.edit" : "health.relatives.add")}
-      </Heading>
+    <View style={own.form}>
+      <FormTitle>{t("en", entry ? "health.relatives.edit" : "health.relatives.add")}</FormTitle>
       <OneChoice<Relative>
+        name="relative"
         label={t("en", "health.relatives.who")}
         choices={RELATIVES.map((value) => ({ value, label: t("en", `health.relative.${value}`) }))}
         value={values.relative}
@@ -864,6 +1053,7 @@ function RelativeForm({
         disabled={busy}
       />
       <OneChoice<FamilyCondition>
+        name="condition"
         label={t("en", "health.relatives.which")}
         choices={CANCERS.map((value) => ({ value, label: t("en", `health.relative.${value}`) }))}
         value={values.condition}
@@ -872,6 +1062,7 @@ function RelativeForm({
         disabled={busy}
       />
       <TypedField
+        name="age"
         label="health.relatives.age"
         hint="health.relatives.ageHint"
         isNumber
@@ -881,7 +1072,32 @@ function RelativeForm({
         disabled={busy}
       />
       <SaveButton form={form} label={t("en", "action.save")} />
-      <Button look="quiet" label={t("en", "action.cancel")} disabled={busy} onPress={onClose} />
+      <View style={styles.buttons}>
+        <Button look="quiet" label={t("en", "action.cancel")} disabled={busy} onPress={onClose} />
+        {entry ? (
+          <RemoveRelative
+            entry={entry}
+            disabled={busy}
+            onRemoved={() => {
+              form.discard();
+              void onDone(t("en", "health.relatives.removed"));
+            }}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }
+
+const own = StyleSheet.create({
+  /** The next question of the same part. */
+  next: { borderTopWidth: 1, borderTopColor: colors.hairline, paddingTop: space.s3 },
+  beside: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  words: { flex: 1 },
+  answers: { gap: space.s3 },
+  form: { gap: space.s5 },
+  fields: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
+  // Feet and inches stand beside each other, until the text is too large for that.
+  field: { flexGrow: 1, flexBasis: 120 },
+  relative: { paddingVertical: space.s2, borderBottomWidth: 1, borderBottomColor: colors.hairline },
+});
