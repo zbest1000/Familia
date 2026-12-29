@@ -20,7 +20,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
-import { api } from "../lib/api";
 import { dayInWords, todayInWords, useNow, dayOf } from "../lib/dates";
 import { visitAfterToday } from "../lib/home-day";
 import {
@@ -56,12 +55,9 @@ import {
   type SkyPart,
   Text,
   timeAt,
-  useLoad,
   useSkyHeight,
 } from "../ui";
 import { looks } from "../ui/looks";
-
-import { timeInWords } from "./daily/words";
 
 /** What each kind of record is. Only how many: others can see it. */
 const KINDS = RECORD_KINDS.map((kind) => ({ kind, entry: entryAt("records", kind) }));
@@ -157,6 +153,7 @@ function Page({ children }: { children: ReactNode }) {
       top={
         <Sky
           time={time}
+          height={picture}
           onHeight={(height) => (skyHeight.current = height)}
           corner={
             <RoundButton
@@ -175,42 +172,19 @@ function Page({ children }: { children: ReactNode }) {
               {t("en", "home.hello", { name: shownName(me.firstName) })}
             </Heading>
           </View>
-          <CheckIn today={dayOf(now)} />
+          <Text style={looks.light}>{t("en", "home.checkIn")}</Text>
+          <Button
+            look="light"
+            label={t("en", "home.startCheckIn")}
+            onPress={() => go.open(entryAt("add", "checkIns"))}
+            style={styles.button}
+          />
         </Sky>
       }
     >
       {isHere ? <StatusBar style={signs} /> : null}
       {children}
     </Screen>
-  );
-}
-
-/**
- * The question of the day, until they have answered it. After that it says when, and opens what they
- * said: a question that comes again after each answer seems not to have heard it. Another check-in
- * can still be started from Add. If nobody knows whether there is one, it asks.
- */
-function CheckIn({ today }: { today: string }) {
-  const go = useGo();
-  const locale = useLocale();
-  const { data } = useLoad(async () => (await api.listCheckIns(1))[0] ?? null);
-  const at = data && dayOf(new Date(data.scoredAt)) === today ? data : null;
-  return (
-    <>
-      <Text style={looks.light}>
-        {at
-          ? t("en", "phone.home.checkIn.done", { time: timeInWords(locale, at.scoredAt) })
-          : t("en", "home.checkIn")}
-      </Text>
-      <Button
-        look="light"
-        label={t("en", at ? "phone.home.checkIn.open" : "home.startCheckIn")}
-        onPress={() =>
-          at ? go.to("OneCheckIn", { id: at.id }) : go.open(entryAt("add", "checkIns"))
-        }
-        style={styles.button}
-      />
-    </>
   );
 }
 

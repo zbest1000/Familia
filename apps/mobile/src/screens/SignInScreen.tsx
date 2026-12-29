@@ -22,9 +22,9 @@ import {
   Said,
   Screen,
   Sky,
+  SKY_HEIGHT,
   type SkyPart,
   skyPartAt,
-  useSkyHeight,
   Text,
   TextField,
   type TimeOfDay,
@@ -413,7 +413,7 @@ function Follows({
 }
 
 /** How high the sky is, below the clock of the phone. */
-const HIGH = 200;
+const HIGH = SKY_HEIGHT;
 /** And while they type. */
 const LOW = 96;
 /** The sky has room for more words below than the name of the app needs. */
@@ -426,7 +426,6 @@ const LESS_BELOW = space.s4;
 function useSky(isLow: boolean) {
   const time = useTimeOfDay();
   const { top } = useSafeAreaInsets();
-  const picture = useSkyHeight();
   const [height, setHeight] = useState(0);
   const scrolled = useRef(0);
   const [part, setPart] = useState<SkyPart>("picture");
@@ -434,10 +433,10 @@ function useSky(isLow: boolean) {
   const shown = (isLow ? LOW : HIGH) + top;
   const partNow = () => {
     const hidden = Math.max(0, height - shown);
-    return skyPartAt(scrolled.current + hidden, height, top, picture);
+    return skyPartAt(scrolled.current + hidden, height, top, SKY_HEIGHT);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `partNow` is made of these
-  useEffect(() => setPart(partNow()), [isLow, height, top, picture]);
+  useEffect(() => setPart(partNow()), [isLow, height, top]);
 
   const { signs, ground } = clockOver(time, part);
   return {

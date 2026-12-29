@@ -286,7 +286,6 @@ it("coming back asks again for a finished account, and changes nothing without a
       "GET /cycle/settings",
       "GET /weeks/home",
       // Whether there is one of today.
-      "GET /health/check-ins",
       "GET /health/conditions",
       "GET /health/medications",
       "GET /health/allergies",

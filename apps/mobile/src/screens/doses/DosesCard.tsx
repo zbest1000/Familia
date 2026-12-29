@@ -103,7 +103,6 @@ export function DosesCard() {
       {!SHOW_TIMES_ON_HOME && doses.length > 0 ? (
         <Left count={doses.length - countMarked(doses)} />
       ) : null}
-      {isRefillSoon ? <Tag look="soon" text={t("en", "doses.home.refill")} /> : null}
       {isAboutDoses || visit ? (
         <Buttons>
           {isAboutDoses ? (
@@ -126,6 +125,8 @@ export function DosesCard() {
           ) : null}
         </Buttons>
       ) : null}
+      {/* Below the button, which on a low phone would stand behind the bar with the places. */}
+      {isRefillSoon ? <Tag look="soon" text={t("en", "doses.home.refill")} /> : null}
     </Part>
   );
 }
@@ -186,7 +187,7 @@ function Day({
   const shown = folds && !showsAll ? before.filter(({ at }) => at === null) : before;
   const isFirst = !folds && shown.length === 0;
   return (
-    <View>
+    <View style={styles.day}>
       {folds ? (
         <Earlier lines={isOver} isOpen={showsAll} onPress={() => setShowsAll(!showsAll)} />
       ) : null}
@@ -338,6 +339,8 @@ function Rail({
 }
 
 const styles = StyleSheet.create({
+  // Each line has room above and below its words. With that of the part, it would be a hole.
+  day: { marginVertical: -space.s2 },
   line: {
     minHeight: MIN_TARGET,
     flexDirection: "row",

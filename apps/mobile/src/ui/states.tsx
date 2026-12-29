@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   rowShape: { height: 64, borderRadius: corners.card },
   numberShape: { height: 42, width: "35%" },
   chartShape: { height: 200, borderRadius: corners.card },
-  asLines: { minHeight: 264, gap: 0 },
+  asLines: { minHeight: 264, gap: 0, marginTop: -space.s2 },
   asCells: { minHeight: 312 },
   // With the room around it, as high as one time of the day.
   lineShape: { height: 24, marginVertical: space.s3 },

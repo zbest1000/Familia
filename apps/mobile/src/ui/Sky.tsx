@@ -53,7 +53,9 @@ export type SkyPart = "picture" | "hills" | "words" | "gone";
 
 /**
  * `height` is that of all of the sky, with the words, `clock` that of the bar with the clock, and
- * `picture` that of the sky above the words: see `useSkyHeight`.
+ * `picture` that of the sky between that bar and the words: see `useSkyHeight`. So the picture ends
+ * at `clock + picture`, and once the page has moved by `picture`, all that is left of it is behind
+ * the clock.
  */
 export function skyPartAt(
   scrolled: number,
@@ -65,7 +67,9 @@ export function skyPartAt(
   if (height === 0) return "picture";
   if (scrolled >= height - clock) return "gone";
   if (scrolled >= picture) return "words";
-  return scrolled >= picture - NEAREST ? "hills" : "picture";
+  // The signs stand in the middle half of the bar. Their upper end is below the pale hills here.
+  const signs = scrolled + clock / 4;
+  return signs >= clock + picture - NEAREST * (picture / SKY_HEIGHT) ? "hills" : "picture";
 }
 
 /**
@@ -79,7 +83,7 @@ export function clockOver(
   if (part === "gone") return { signs: "dark", ground: "#FFFFFF" };
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   if (part === "words") return { signs: "light", ground: SKIES[time].near };
-  // The hill in front is dark at every time of day. Those behind it are pale by day.
+  // The hill in front is dark at every time of day. The one at the back is pale by day.
   return { signs: part === "hills" || isDarkSky(time) ? "light" : "dark" };
 }
 
@@ -112,7 +116,7 @@ const SKIES: Record<
     far: "#b4657f",
     middle: "#633f70",
     near: "#2a2148",
-    sun: { color: "#ffe0b0", glow: "#ffc48c", x: "79%", y: 108, size: 34 },
+    sun: { color: "#ffe0b0", glow: "#ffc48c", x: "71%", y: 108, size: 34 },
   },
   night: {
     high: "#0c1735",
@@ -124,12 +128,18 @@ const SKIES: Record<
   },
 };
 
-const HEIGHT = 200;
-/** On a low phone there is less sky, so that the next thing to do is seen without moving the page. */
-const LOWER = 150;
-const LOW_PHONE = 830;
-/** The hill in front, at its lowest. */
-const NEAREST = 24;
+/** How high the sky above the words is, below the clock of the phone. */
+export const SKY_HEIGHT = 200;
+/** Any lower, and the button in the corner would stand on the hills. */
+const LOWEST = 120;
+/**
+ * What else has to fit on Home, so that "Open today's medications" is seen without moving the page:
+ * the words of the sky (174), "Today" with five times, now and the button (387), and the bar with
+ * the five places (72). A little is left over.
+ */
+const REST_OF_HOME = 640;
+/** How far above the end of the picture the hill in front begins, at the side with the clock. */
+const NEAREST = 30;
 const HILLS = 120;
 const STRIP = 96;
 
@@ -144,9 +154,12 @@ const STARS: { x: `${number}%`; y: number; size: number }[] = [
   { x: "95%", y: 0.36, size: 0.5 },
 ];
 
-/** How high the sky above the words is, below the clock of the phone. */
-export const useSkyHeight = (): number =>
-  useWindowDimensions().height < LOW_PHONE ? LOWER : HEIGHT;
+/** How high the sky of Home is. A low phone has less of it, so that the next thing to do is seen. */
+export function useSkyHeight(): number {
+  const { height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
+  return Math.round(Math.min(SKY_HEIGHT, Math.max(LOWEST, height - top - bottom - REST_OF_HOME)));
+}
 
 /**
  * A quiet view that follows the day, with something to read below it, on the nearest hill. That
@@ -155,11 +168,14 @@ export const useSkyHeight = (): number =>
  */
 export function Sky({
   time,
+  height = SKY_HEIGHT,
   onHeight,
   corner,
   children,
 }: {
   time: TimeOfDay;
+  /** That of the picture, below the clock of the phone: see `useSkyHeight`. */
+  height?: number;
   /** Says how high it is, with the words. */
   onHeight?: (height: number) => void;
   /** One thing to press, at the right in the top corner. */
@@ -167,7 +183,6 @@ export function Sky({
   children: ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
-  const height = useSkyHeight();
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { near } = SKIES[time];
   return (
@@ -177,7 +192,7 @@ export function Sky({
     >
       <Picture time={time} height={height} top={top} />
       {corner ? <View style={[styles.corner, { top: top + space.s2 }]}>{corner}</View> : null}
-      <View style={[styles.words, height === LOWER && styles.lower]}>{children}</View>
+      <View style={[styles.words, height < SKY_HEIGHT && styles.lower]}>{children}</View>
     </View>
   );
 }
@@ -197,7 +212,7 @@ function Picture({ time, height, top = 0 }: { time: TimeOfDay; height: number; t
   const { high, low, far, middle, near, sun } = SKIES[time];
   const id = useId();
   // The strip is the same picture, only smaller.
-  const part = height / HEIGHT;
+  const part = height / SKY_HEIGHT;
   const [y, size] = [top + sun.y * part, sun.size * part];
   const glow = size * 3.2;
   return (

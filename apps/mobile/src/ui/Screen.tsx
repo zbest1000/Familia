@@ -117,9 +117,10 @@ export function Screen({
   const [offers, setOffers] = useState(false);
   const insets = useSafeAreaInsets();
   const around = useContext(Around);
-  // What goes up to the top edge moves behind the clock.
+  // What goes up to the top edge moves behind the clock. An opened page is below its header.
+  const clock = top && is !== "opened" ? insets.top : 0;
   const kindInHead = head === "page" ? (kind ?? around.kind) : undefined;
-  const page = usePageParts(scroll, all, { setFoot, setOffers }, top ? insets.top : 0, kindInHead);
+  const page = usePageParts(scroll, all, { setFoot, setOffers }, clock, kindInHead);
   useReset(resetOn, scroll, page.title);
   const said = around.said ?? null;
   // It stands at the top, and they may have been further down in the list.

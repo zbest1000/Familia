@@ -102,6 +102,8 @@ describe("the home screen", () => {
   it("keeps the clock of the phone readable while the page moves", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1, 12) });
     await show(<HomeScreen />);
+    // High enough for all of the sky.
+    await setPhone({ height: 932 });
     const all = (type: string) => root().findAllByType(type as never);
     const sky = all("View").find(({ props }) => props.onLayout && props.style[1]?.backgroundColor);
     act(() => sky?.props.onLayout({ nativeEvent: { layout: { height: 460 } } }));
@@ -111,9 +113,10 @@ describe("the home screen", () => {
       return [all("StatusBar")[0]?.props.style, strip?.props.style[1].backgroundColor];
     };
     expect(look(0)).toEqual(["dark", undefined]);
-    // The far hills are pale by day. Only the one in front is dark.
+    // The hill at the back is pale by day, and here it is still behind the clock.
     expect(look(150)).toEqual(["dark", undefined]);
-    expect(look(180)).toEqual(["light", undefined]);
+    expect(look(180)).toEqual(["dark", undefined]);
+    expect(look(199)).toEqual(["dark", undefined]);
     expect(look(200)).toEqual(["light", "#17474f"]);
     expect(look(413)).toEqual(["dark", "#FFFFFF"]);
     expect(look(0)).toEqual(["dark", undefined]);

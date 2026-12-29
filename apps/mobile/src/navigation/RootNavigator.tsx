@@ -61,10 +61,5 @@ export function RootNavigator() {
   }, []);
 
   if (!hydrated) return <Loading />;
-  return (
-    <>
-      {signedIn ? <SignedIn /> : <AuthStack />}
-      <Notices />
-    </>
-  );
+  return <Notices>{signedIn ? <SignedIn /> : <AuthStack />}</Notices>;
 }

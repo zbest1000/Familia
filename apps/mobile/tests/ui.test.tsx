@@ -13,6 +13,7 @@ import {
   DateField,
   Empty,
   clockOver,
+  skyPartAt,
   ManyChoices,
   OneChoice,
   SaveButton,
@@ -569,17 +570,54 @@ it("the sky follows the clock, as on the website", () => {
   expect(signs).toEqual(["dark", "dark", "light", "light"]);
 });
 
+describe("the clock over the sky, as the page moves", () => {
+  // Where the hills begin at its left end, above the end of the picture. From their curves in `Sky`:
+  // the dark one at 74 to 96 of 120, and the one behind it, on which white can be read, at 88.
+  const [NEAR, MIDDLE] = [30, 32];
+
+  it.each([
+    [24, 200],
+    [24, 120],
+    [36, 160],
+    [47, 200],
+    [59, 120],
+  ])("is never white on the pale hill: %s dp of clock, %s dp of sky", (clock, picture) => {
+    const part = picture / 200;
+    const parts = new Set<string>();
+    for (let scrolled = 0; scrolled < picture + 60; scrolled++) {
+      const is = skyPartAt(scrolled, picture + clock + 200, clock, picture);
+      parts.add(is);
+      const { signs, ground } = clockOver("day", is);
+      // The signs stand in the middle half of the bar.
+      const [top, bottom] = [scrolled + clock / 4, scrolled + (clock * 3) / 4];
+      const ends = clock + picture;
+      if (signs === "light" && !ground) expect(top).toBeGreaterThanOrEqual(ends - MIDDLE * part);
+      // Nor dark while all of them are on the dark one, but for the last bit of it.
+      if (signs === "dark") expect(top).toBeLessThan(ends - NEAR * part);
+      if (ground) expect(bottom).toBeGreaterThan(ends - NEAR * part);
+    }
+    expect([...parts]).toContain("words");
+  });
+});
+
 it("has neither the sun nor the moon behind the button in its corner", async () => {
   // The button is 48 wide, 16 from the side and 8 from the top, on a phone 360 wide.
   const [left, bottom] = [360 - 16 - 48, 8 + 48];
   for (const time of ["morning", "day", "evening", "night"] as const) {
-    await show(<Sky time={time}>{null}</Sky>);
-    const discs = root().findAll(({ props }) => typeof props.cx === "string" && props.r > 2);
-    // The disc. The glow around it is bigger, and soft.
-    const { cx, cy, r } = discs.map(({ props }) => props).sort((a, b) => a.r - b.r)[0]!;
-    const isBeside = (parseFloat(cx) / 100) * 360 + r < left;
-    // 47 is the bar of the phone.
-    expect(isBeside || cy - 47 - r > bottom).toBe(true);
+    // The usual one, and the lowest.
+    for (const height of [200, 120]) {
+      await show(
+        <Sky time={time} height={height}>
+          {null}
+        </Sky>,
+      );
+      const discs = root().findAll(({ props }) => typeof props.cx === "string" && props.r > 2);
+      // The disc. The glow around it is bigger, and soft.
+      const { cx, cy, r } = discs.map(({ props }) => props).sort((a, b) => a.r - b.r)[0]!;
+      const isBeside = (parseFloat(cx) / 100) * 360 + r < left;
+      // 47 is the bar of the phone.
+      expect(isBeside || cy - 47 - r > bottom).toBe(true);
+    }
   }
 });
 

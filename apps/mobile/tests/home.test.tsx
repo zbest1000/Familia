@@ -35,7 +35,6 @@ const { api } = vi.hoisted(() => ({
     pregnancyOnHome: vi.fn(),
     getCycleSettings: vi.fn(),
     getCycle: vi.fn(),
-    listCheckIns: vi.fn(),
   },
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
@@ -85,7 +84,6 @@ beforeEach(() => {
   for (const list of LISTS) list.mockResolvedValue([]);
   api.listMedications.mockResolvedValue([record()]);
   api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
-  api.listCheckIns.mockResolvedValue([]);
   api.pregnancyOnHome.mockResolvedValue(null);
   api.getCycleSettings.mockResolvedValue({ on: false, showOnHome: false });
   setDay([dose("08:00", { state: "taken" }), dose("08:00", { state: "skipped" }), dose("11:00")]);
@@ -180,7 +178,8 @@ describe("today", () => {
     setDay([], { medications: [{ ...MEDICATION, refill }] });
     await show(<HomeScreen />);
     expect(words()).toContain("No dose times today.");
-    expect(words()).toContain(t("en", "doses.home.refill"));
+    // After the button, which has to be seen first on a low phone.
+    expect(words()).toContain(`Open today's medications\n${t("en", "doses.home.refill")}`);
   });
 });
 
@@ -205,28 +204,16 @@ it("names no record, no condition and no doctor", async () => {
   expect(`${words()}${said.join()}`).not.toMatch(/secret/i);
 });
 
-describe("the check-in", () => {
-  const done = (at: Date) =>
-    api.listCheckIns.mockResolvedValue([{ id: "c", scoredAt: at.toISOString() }]);
-
-  it("is not asked for again once there is one of today", async () => {
-    done(new Date(2026, 5, 1, 8, 25));
-    await show(<HomeScreen />);
-    expect(words()).toContain("You did a check-in today at 08:25.");
-    expect(() => button("Start a check-in")).toThrow();
-    await press("Open the check-in");
-    expect(goTo).toHaveBeenLastCalledWith("OneCheckIn", { id: "c" });
-  });
-
-  it("is asked for if the last one is of yesterday, or if nobody knows", async () => {
-    done(new Date(2026, 4, 31, 23, 59));
-    await show(<HomeScreen />);
-    expect(button("Start a check-in")).toBeDefined();
-    api.listCheckIns.mockRejectedValue(new Error("offline"));
-    await show(<HomeScreen />);
-    expect(button("Start a check-in")).toBeDefined();
-    expect(words()).not.toContain("You did a check-in");
-  });
+it("asks how they are and starts a check-in with one press, before and after anything loads", async () => {
+  let answer = () => {};
+  api.listVisits.mockReturnValue(new Promise((resolve) => (answer = () => resolve([]))));
+  await show(<HomeScreen />);
+  for (let loaded = 0; loaded < 2; loaded++) {
+    expect(words()).toContain("How are you today?\nStart a check-in\n");
+    await press("Start a check-in");
+    expect(goTo.mock.lastCall?.[0]).toBe("CheckIn");
+    await act(async () => answer());
+  }
 });
 
 it("one Try again asks for all that failed, not only for the part it stands in", async () => {

@@ -291,11 +291,11 @@ Where this differs from what stands above, this counts.
 - **Nothing (5.12)**: without its tile if the head of the page has the same one, and the head has no "+ Add" while there is a button here.
 - **Old data (5.12)**: one line with the sign for no connection and "Try again". One press loads again all that failed on the page.
 - **What was just done (5.11, 5.12)**: the page that they come back to says it at its top, with a tick, until they leave it: `sayNext`.
-- **Windows of the phone**: none. `notice.show` shows a sheet of ours, after any other sheet.
-- **Calendar (5.14)**: what the signs mean shows the sun for today. With large text "Go to today" stands below the days.
-- **Sky (5.15)**: 150 dp on a phone less than 830 dp high, so that the button below the day can be seen. The signs of the clock turn white only over the nearest hill.
+- **Windows of the phone**: none. `notice.show` shows a soft card at the lower edge, below the page and never over it, until it is closed. It is no sheet: those are only for questions (3, 5.11).
+- **Calendar (5.14)**: what the signs mean shows only the ring of today, because there is one sun on a page (3). With large text "Go to today" stands below the days.
+- **Sky (5.15)**: on Home, 200 dp only where all of the day still fits: the height of the phone without its bars, less 640 dp, but at least 120 dp. So "Open today's medications" is seen above the bar with up to five times on a phone that has 760 dp between its bars, and with fewer times on a lower one. When signing in it is always 200 dp. The signs of the clock turn white only when the pale hill is above them.
 - **Tab bar (5.2)**: a white fade from behind the bar to the edge of the phone, so that no words are seen below it.
-- **Home (6.1)**: after a check-in of today it says so, with "Open the check-in". While the doses load, grey lines keep their place. The period calendar says "may start around", as its own page does.
+- **Home (6.1)**: "You need a refill soon." stands below the button and not above it. While the doses load, grey lines keep their place. The period calendar says "may start around", as its own page does.
 
 ## 6. Home
 

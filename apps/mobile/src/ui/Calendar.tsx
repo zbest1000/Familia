@@ -261,14 +261,14 @@ export function ToToday({ today }: { today: { label: string; onPress: () => void
 }
 
 /**
- * What one look means, for below the month. Only those that it shows, and each as it is there. So
- * the sun stands here once more: this line is what explains it.
+ * What one look means, for below the month. Only those that it shows. Today is its ring alone: there
+ * is one sun on a page, and that is on the day itself.
  */
 export function Meaning({ look, text }: { look: DayLook; text: string }) {
   return (
     <View style={styles.meaning}>
       <Signs look={look} style={styles.sign}>
-        {look.isToday ? <Sun size={22} /> : null}
+        {look.isToday ? <View style={styles.ring} /> : null}
         {look.hasNote ? <View style={[styles.dot, styles.dotOn]} /> : null}
       </Signs>
       <Text variant="bodySmall" style={styles.meaningWords}>
@@ -339,5 +339,6 @@ const styles = StyleSheet.create({
   // At most as wide as the page, so that long words go on below.
   meaning: { flexDirection: "row", alignItems: "center", gap: space.s2, maxWidth: "100%" },
   sign: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.sunRing },
   meaningWords: { flexShrink: 1 },
 });

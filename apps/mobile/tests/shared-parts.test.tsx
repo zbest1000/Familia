@@ -2,7 +2,8 @@
 // app, a question that must be answered, and what a wrong field is called.
 
 import { NO_DATE } from "@familia/domain";
-import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, StyleSheet, View } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { act } from "react-test-renderer";
 import { describe, expect, it, vi, afterEach } from "vitest";
 
@@ -26,6 +27,7 @@ import {
   Screen,
   Sheet,
   Switch,
+  TextField,
   useForm,
   useSkyHeight,
   whichField,
@@ -33,7 +35,17 @@ import {
 } from "../src/ui";
 import { Around } from "../src/ui/page";
 
-import { button, close, moved, press, root, setPhone, show, words } from "./helpers";
+import {
+  button,
+  close,
+  moved,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
+  show,
+  words,
+} from "./helpers";
 import { createNativeStackNavigator, useNavigation } from "./navigation";
 
 import type { ReactTestInstance } from "react-test-renderer";
@@ -64,7 +76,37 @@ describe("a notice of the app", () => {
     expect(words()).toBe("");
   });
 
-  it("waits until no sheet is open, because a phone shows only one", async () => {
+  it("covers nothing: it stands below the app, which gets lower for it", async () => {
+    const dismissed = vi.spyOn(Keyboard, "dismiss");
+    let bottom = 0;
+    const Page = () => {
+      ({ bottom } = useSafeAreaInsets());
+      return <Button label="Call 911" onPress={nothing} />;
+    };
+    await show(
+      <Notices>
+        <Page />
+      </Notices>,
+    );
+    expect(bottom).toBe(34);
+    await act(async () => notice.show("This phone can't call.", "The number is 911."));
+    expect(ofType("Modal")).toEqual([]);
+    expect(ofType("View").filter((view) => styleOf(view).position === "absolute")).toEqual([]);
+    // The page can still be used, and the card keeps clear of the lower edge in its place.
+    expect(button("Call 911")).toBeDefined();
+    expect(words()).toBe("Call 911\nThis phone can't call.\nThe number is 911.\nClose\n");
+    expect(bottom).toBe(0);
+    expect(dismissed).toHaveBeenCalledOnce();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // Pressed once more, it is read again, and is still only one.
+    await act(async () => notice.show("This phone can't call.", "The number is 911."));
+    expect(dismissed).toHaveBeenCalledTimes(2);
+    await press("Close");
+    expect(words()).toBe("Call 911\n");
+    expect(bottom).toBe(34);
+  });
+
+  it("waits until no sheet is open, because it would be behind it", async () => {
     const page = (isOpen: boolean) => (
       <>
         <Sheet isOpen={isOpen} title="A question" onClose={nothing} />
@@ -355,16 +397,66 @@ it("a row that leaves the app says that it is a link", async () => {
   expect(button("Write to us").props.accessibilityRole).toBe("link");
 });
 
-it("a low phone has a lower sky, so that what matters is seen below it", async () => {
-  let height = 0;
+describe("the sky of Home", () => {
+  let sky = 0;
   const Looks = () => {
-    height = useSkyHeight();
+    sky = useSkyHeight();
     return null;
   };
-  await show(<Looks />);
-  expect(height).toBe(200);
-  await setPhone({ height: 667 });
-  expect(height).toBe(150);
+  const on = async (height: number, top: number, bottom: number) => {
+    await show(
+      <SafeAreaInsetsContext.Provider value={{ top, bottom, left: 0, right: 0 }}>
+        <Looks />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    await setPhone({ height });
+    return sky;
+  };
+
+  it("is whole on a high phone, and never lower than the button in its corner needs", async () => {
+    expect(await on(923, 24, 24)).toBe(200);
+    expect(await on(667, 20, 0)).toBe(120);
+    expect(await on(360, 0, 0)).toBe(120);
+  });
+
+  // The phones: how high, the bar with the clock, the lower edge, and how many times fit.
+  it.each([
+    [808, 24, 24, 5],
+    [812, 50, 34, 4],
+    [844, 47, 34, 5],
+    [852, 59, 34, 5],
+    [874, 62, 34, 5],
+    [923, 24, 24, 5],
+  ])("leaves room for the button of the day: %s dp", async (height, top, bottom, times) => {
+    // Measured on the phone of 808 dp: the words of the sky, and "Today" with its times and now.
+    const [greeting, today, line, bar] = [174, 99, 48, 72];
+    const ends = top + (await on(height, top, bottom)) + greeting + today + (times + 1) * line;
+    expect(ends).toBeLessThanOrEqual(height - bottom - bar);
+  });
+});
+
+it("a record page goes to a field below its header, where no clock is in the way", async () => {
+  const errors = { name: "Write a name." };
+  const Form = ({ is }: { is: "opened" | "tab" }) => {
+    const form = useForm({
+      ...{ name: `one:${is}`, start: { name: "" }, save: async () => {} },
+      check: () => ({ field: "name" as const, message: errors.name }),
+    });
+    return (
+      <Screen is={is} head="own" top={<View />} foot={<SaveFoot form={form} label="Save" />}>
+        <TextField name="name" label="Name" value="" onChange={nothing} />
+      </Screen>
+    );
+  };
+  for (const [is, to] of [
+    ["opened", 900 - 24],
+    ["tab", 900 - 24 - 47],
+  ] as const) {
+    await show(<Form is={is} />);
+    moved.y = 900;
+    await press("Save");
+    expect(moved.scrolledTo.at(-1)).toBe(to);
+  }
 });
 
 it("a day has its year only if it isn't near", () => {

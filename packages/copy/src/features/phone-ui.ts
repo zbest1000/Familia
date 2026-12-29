@@ -37,9 +37,6 @@ export const phoneUi = {
   "phone.home.noTimes": "No dose times today.",
   "phone.home.dosesFailed": "We couldn't load today's medications.",
   "phone.home.listsFailed": "We couldn't load your health records.",
-  // In place of "How are you today?" once there is one of today.
-  "phone.home.checkIn.done": "You did a check-in today at {time}.",
-  "phone.home.checkIn.open": "Open the check-in",
   "phone.home.support": "Write to support",
   "phone.home.noEstimate": "No estimate yet.",
   "phone.home.start": "A good start",

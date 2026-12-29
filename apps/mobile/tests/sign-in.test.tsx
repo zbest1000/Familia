@@ -328,6 +328,26 @@ describe("with the keyboard open on a small phone", () => {
     expect(skyHeight()).toBe(200 + 47);
   });
 
+  it.each([568, 640, 667, 808, 812, 932])(
+    "the sky fills its frame up to the edge, on a phone %s dp high",
+    async (height) => {
+      await show(signIn);
+      await setPhone({ width: 360, height });
+      const views = root()
+        .findAll((node) => String(node.type) === "View")
+        .map(styleOf);
+      const lowerEnd = views.find(
+        ({ position, bottom }) => position === "absolute" && Number(bottom) < 0,
+      );
+      const picture = views.find((style) => style.height === 200 + 47 && !style.overflow);
+      const words = views.find(({ paddingBottom, gap }) => paddingBottom === 32 && gap === 8);
+      expect(picture).toBeDefined();
+      // Without the line with the name, which is more in any size of text.
+      const drawn = Number(picture?.height) + Number(words?.paddingBottom);
+      expect(drawn + Number(lowerEnd?.bottom)).toBeGreaterThanOrEqual(Number(skyHeight()));
+    },
+  );
+
   it("moves up to the field where not all of it fits", async () => {
     await show(signIn);
     await setPhone({ width: 360, height: 640 });

@@ -41,6 +41,7 @@ export { AskSheet, Sheet } from "./Sheet";
 export {
   clockOver,
   Sky,
+  SKY_HEIGHT,
   skyPartAt,
   useSkyHeight,
   SkyStrip,

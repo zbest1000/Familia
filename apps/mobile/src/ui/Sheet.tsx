@@ -32,14 +32,12 @@ type Props = {
   busy?: boolean;
   /** Never move on emergency pages. */
   still?: boolean;
-  /** Only for `Notices`, which wait for every other sheet. */
-  isNotice?: boolean;
   /** Its buttons. They stay in sight, whatever is above them and however large the text is. */
   foot?: ReactNode;
   children?: ReactNode;
 };
 
-/** Something small over the page, from its lower edge. */
+/** A question over the page, from its lower edge. What only has to be said is a `notice`. */
 export function Sheet({ isOpen, ...rest }: Props) {
   return isOpen ? <Open {...rest} /> : null;
 }
@@ -49,7 +47,6 @@ function Open({
   onClose,
   busy = false,
   still = false,
-  isNotice = false,
   foot,
   children,
 }: Omit<Props, "isOpen">) {
@@ -57,7 +54,7 @@ function Open({
   const { bottom, left, right } = useSafeAreaInsets();
   const move = useMove(true, motion.sensitive.duration, { arrives: !still });
   const heading = useRef<RNText>(null);
-  useEffect(() => (isNotice ? undefined : notice.sheetOpens()), [isNotice]);
+  useEffect(() => notice.sheetOpens(), []);
   const close = () => {
     if (!busy) onClose();
   };

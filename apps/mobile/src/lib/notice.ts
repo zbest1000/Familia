@@ -1,10 +1,10 @@
 // What the app has to say when no screen is there for it, such as after signing out: `Notices` shows
-// it over everything. In place of the window that the phone itself draws.
+// it below whatever is there. In place of the window that the phone itself draws.
 
 export type Notice = { title: string; text?: string | undefined };
 
 let waiting: Notice[] = [];
-/** How many sheets are open. A phone shows only one at a time, and would drop the other. */
+/** How many sheets are open. A notice would be behind them. */
 let sheets = 0;
 const hearing = new Set<() => void>();
 
@@ -16,7 +16,15 @@ function change(next: () => void): void {
 export const notice = {
   /** Someone else may look at the phone by then, so it says nothing about their health. */
   show(title: string, text?: string): void {
-    change(() => (waiting = [...waiting, { title, text }]));
+    const next = { title, text };
+    const isSame = (one: Notice) => one.title === title && one.text === text;
+    // They can press again while it is there. Then it is read again, and closed only once.
+    change(
+      () =>
+        (waiting = waiting.some(isSame)
+          ? waiting.map((one) => (isSame(one) ? next : one))
+          : [...waiting, next]),
+    );
   },
   /** They have read the one that is there. */
   close(): void {

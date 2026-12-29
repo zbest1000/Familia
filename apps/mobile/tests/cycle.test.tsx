@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { unsavedDays } from "../src/screens/cycle/drafts";
 import { hasNote, looksOf, marksOf, placeOf, weekStartIn } from "../src/screens/cycle/month-looks";
-import { fitsWeek, MonthHead, Week, Weeks } from "../src/ui";
+import { fitsWeek, Meaning, MonthHead, Week, Weeks } from "../src/ui";
 import { colors } from "../src/ui/looks";
 
 import { button, close, press, pressablesWithoutNameOrRoom, root, show, words } from "./helpers";
@@ -332,6 +332,21 @@ describe("the month", () => {
     // Behind it the day is still solid, without an edge.
     expect(drawn(onPeriod).borderWidth).toBeUndefined();
     expect(drawn(onPeriod).backgroundColor).toBeTruthy();
+  });
+
+  it("has one sun on the page: what the signs mean shows only its ring", async () => {
+    await open();
+    const suns = root()
+      .findAll((node) => typeof node.type === "string")
+      .filter(({ props }) => flat(props.style).backgroundColor === colors.sun);
+    expect(suns).toHaveLength(1);
+    const [today] = root().findAll((node) => node.type === Meaning && node.props.look.isToday);
+    const ring = today
+      ?.findAll((node) => typeof node.type === "string")
+      .map(({ props }) => flat(props.style))
+      .find(({ borderColor }) => borderColor === colors.sunRing);
+    expect(ring?.borderWidth).toBe(2);
+    expect(ring?.backgroundColor).toBeUndefined();
   });
 
   it("says that days to come can't be chosen, and draws them softer", async () => {
