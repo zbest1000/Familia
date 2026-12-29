@@ -1,39 +1,37 @@
 import { t } from "@familia/copy";
-import { space } from "@familia/tokens";
 import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo } from "react-native";
 
 import { useGo } from "../../navigation/go";
-import { Button, Card, Heading, Screen, Text } from "../../ui";
+import { Button, Saved, Screen } from "../../ui";
 
 import { MeasurementForm } from "./MeasurementForm";
 
 import type { ScreenProps } from "../../features/types";
+import type { MeasurementKind } from "@familia/domain";
 
-/** `fromList`: they came from the measurements, which are below this screen and show the new one. */
-export function AddMeasurementScreen({ route }: ScreenProps<{ fromList?: boolean }>) {
+/**
+ * `fromList`: they came from the measurements, which are below this screen and show the new one.
+ * `kind`: the one that they looked at there.
+ */
+export function AddMeasurementScreen({
+  route,
+}: ScreenProps<{ fromList?: boolean; kind?: MeasurementKind }>) {
   const go = useGo();
   const [done, setDone] = useState(false);
-  if (!done) {
-    return (
-      <Screen>
-        <MeasurementForm
-          saved={null}
-          onSaved={() => (route.params.fromList ? go.back() : setDone(true))}
-        />
-      </Screen>
-    );
+  const { fromList = false, kind } = route.params;
+  function onSaved() {
+    AccessibilityInfo.announceForAccessibility(t("en", "phone.measurements.saved"));
+    if (fromList) go.back();
+    else setDone(true);
   }
+  if (!done) return <MeasurementForm saved={null} kind={kind} onSaved={onSaved} />;
   return (
-    <Screen>
-      <Heading>{t("en", "checkin.savedTitle")}</Heading>
-      <Card style={styles.card}>
-        <Text emphasis="secondary">{t("en", "phone.measurements.saved")}</Text>
+    <Screen head="compact">
+      <Saved text={t("en", "phone.measurements.saved")}>
         <Button label={t("en", "measurements.all")} onPress={() => go.to("Measurements")} />
-        <Button look="second" label={t("en", "measurements.add")} onPress={() => setDone(false)} />
-      </Card>
+        <Button look="quiet" label={t("en", "measurements.add")} onPress={() => setDone(false)} />
+      </Saved>
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({ card: { gap: space.s4 } });

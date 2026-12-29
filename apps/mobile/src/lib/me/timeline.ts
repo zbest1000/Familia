@@ -16,7 +16,7 @@ import {
 import { DOCUMENTS, recordRoutes } from "../../records/routes";
 import { api } from "../api";
 
-import { marksOf, marksOfMeasurement, testValue, visitInWords } from "./records";
+import { marksOf, measurementMarks, testValue, visitInWords } from "./records";
 
 import type { Dates } from "./dates";
 import type { Kind } from "../../ui";
@@ -310,7 +310,7 @@ export const TIMELINE: TimelineKind[] = [
       name: readingInWords(reading),
       when: [{ at: measuredOn, words: dates.date(measuredOn) }],
       more: [t("en", `measurements.kind.${reading.kind}`)],
-      marks: marksOfMeasurement(from),
+      marks: measurementMarks(from),
       details: details(["journal.note", notes]),
     }),
   }),

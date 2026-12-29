@@ -22,6 +22,18 @@ export function valueInWords(reading: Reading): string {
   return t("en", "measurements.value.blood_pressure", { systolic, diastolic });
 }
 
+/** The same in two parts, for where the number stands large: "121 over 79" and "mmHg". */
+export function valueAndUnit(reading: Reading): { number: string; unit: string } {
+  if (reading.kind === "weight") {
+    const { value, unit } = reading.typed;
+    return { number: plain(value), unit: t("en", `phone.num.unit.${unit}`) };
+  }
+  const unit = t("en", `phone.num.unit.${reading.kind}`);
+  if (reading.kind === "heart_rate") return { number: String(reading.perMinute), unit };
+  const { systolic, diastolic } = reading;
+  return { number: t("en", "phone.num.pressure", { systolic, diastolic }), unit };
+}
+
 /** "180 cm" or "5 ft 11 in", as it was typed. */
 export function heightInWords({ value, unit }: TypedHeight): string {
   // With one decimal if it came from elsewhere with more than anyone types.

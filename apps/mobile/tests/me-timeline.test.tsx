@@ -15,6 +15,7 @@ import {
   press,
   pressablesWithoutNameOrRoom,
   root,
+  setPhone,
   show,
   type,
   words,
@@ -32,6 +33,18 @@ afterEach(async () => {
   await close();
   vi.clearAllMocks();
 });
+
+/** The whole name of the row that begins with this. */
+const row = (title: string): string => {
+  const found = root().findAll(
+    ({ type, props }): boolean =>
+      String(type) === "Pressable" &&
+      String(props.accessibilityLabel).startsWith(title) &&
+      props.accessibilityRole !== "tab",
+  );
+  if (!found[0]) throw new Error(`no row "${title}" in:\n${words()}`);
+  return String(found[0].props.accessibilityLabel);
+};
 
 describe("the timeline", () => {
   const condition = (id: string, some: object = {}) => ({
@@ -82,7 +95,7 @@ describe("the timeline", () => {
     expect(words()).not.toContain("Cholesterol");
     // What a sensitive record says can't be found either.
     await type("Search", "777");
-    expect(words()).toContain("Nothing found.");
+    expect(words()).toContain('Nothing found for "777".');
     expect(LISTS.map((name) => on(name).mock.calls.length)).toEqual(asked);
   });
 
@@ -116,9 +129,49 @@ describe("the timeline", () => {
     for (const [list, one] of some) on(list).mockResolvedValue([{ id: list, ...one }]);
     await show(<TimelineScreen />, DETAILS);
     for (const [id, , name, route, params] of some) {
-      await press(`Open: ${name}`);
+      await press(row(name));
       expect(goTo).toHaveBeenLastCalledWith(route, { ...params, id });
     }
+  });
+
+  it("has the months, and at the end of its year what has none", async () => {
+    fill();
+    await show(<TimelineScreen />, DETAILS);
+    expect(words()).toMatch(/January 2026\n[^]*Cholesterol\n[^]*2019, month not known\n[^]*Asthma/);
+  });
+
+  it("says by the search what it doesn't find: only if there is something sensitive", async () => {
+    fill();
+    await show(<TimelineScreen />, DETAILS);
+    // Between the search and everything else.
+    const shown = words();
+    const hint = shown.indexOf(t("en", "timeline.sensitiveHint"));
+    expect(hint).toBeGreaterThan(shown.indexOf("Search\n"));
+    expect(hint).toBeLessThan(shown.indexOf("Everything"));
+    on("listLabResults").mockResolvedValue([result("r")]);
+    await show(<TimelineScreen />, DETAILS);
+    expect(words()).not.toContain(t("en", "timeline.sensitiveHint"));
+  });
+
+  it("says for what and where nothing was found, with a way on", async () => {
+    fill();
+    await show(<TimelineScreen />, DETAILS);
+    await press("Show: Lab results");
+    await type("Search", "move");
+    expect(words()).toContain('Nothing found for "move" in Lab results.');
+    await press("Search in everything");
+    expect(words()).toContain("Asthma");
+    await press("Clear the search");
+    expect(field("Search").props.value).toBe("");
+    expect(words()).toContain("Cholesterol");
+  });
+
+  it("can be read with large text on a narrow phone", async () => {
+    fill();
+    await show(<TimelineScreen />, DETAILS);
+    await setPhone({ width: 360, fontScale: 2 });
+    expect(words()).toMatch(/Cholesterol[^]*Asthma/);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
   it("can show one kind", async () => {
@@ -172,19 +225,10 @@ it("their rows open screens of the app, and those of the website still lead ther
   on("getLabResult").mockResolvedValue(result("r"));
   await show(<MainNavigator />, DETAILS);
   await press("Records");
-  const row = (title: string) => {
-    const [found] = root().findAll(
-      (node): boolean =>
-        String(node.type) === "Pressable" &&
-        String(node.props.accessibilityLabel).startsWith(title) &&
-        node.props.accessibilityRole !== "tab",
-    );
-    return String(found?.props.accessibilityLabel);
-  };
   expect(row("Lab results")).not.toContain("On the website");
   expect(row("Connect")).toContain("On the website");
   await press(row("Timeline"));
-  await press("Open: Cholesterol");
+  await press(row("Cholesterol"));
   // One title: the one of the page itself.
   expect(words().trim().split("\n")[0]).toBe("Cholesterol");
   await press("Change");
