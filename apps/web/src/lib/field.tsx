@@ -1,15 +1,14 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { canBeSeen } from "@familia/domain";
+import { type FieldProblem, problemOfText } from "@familia/records";
 import { Text } from "@familia/ui-web";
 
 import { isHiddenIn } from "@/lib/names";
 
 import type { ChangeEvent, InputHTMLAttributes, ReactNode } from "react";
 
-/** Why a form was not sent. One at a time, below the field that it is about. */
-export type FieldProblem = { id: string; message: string };
+export type { FieldProblem };
 
 const BOX = "min-h-11 w-full min-w-0 rounded-md border border-ink-400 bg-white px-3 py-2 text-base";
 
@@ -112,13 +111,12 @@ type Checked = {
 /** The first field that the API would refuse. Its limits count what is left after trimming. */
 export function findProblem(fields: Checked[]): FieldProblem | null {
   for (const { id, label, value, limit, needed, isName } of fields) {
-    const { length } = value.trim();
-    if (needed && !canBeSeen(value)) return { id, message: needed };
+    // A name is refused for what nobody can see in it before it is for its length.
+    const missing = problemOfText({ label, value, limit: Infinity, needed });
+    if (missing) return { id, message: missing };
     if (isName && isHiddenIn(value)) return { id, message: t("en", "name.hidden") };
-    if (length > limit) {
-      const name = label.replace(/ \(.*\)$/, "");
-      return { id, message: t("en", "form.tooLong", { label: name, limit, length }) };
-    }
+    const message = problemOfText({ label, value, limit });
+    if (message) return { id, message };
   }
   return null;
 }

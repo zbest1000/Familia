@@ -19,14 +19,14 @@ import { KindHead } from "@/lib/record-looks";
 import { CALLS } from "@/lib/records/calls";
 import { type FieldSpec, RECORD_FIELDS } from "@/lib/records/fields";
 import {
-  carryOver,
-  changedNames,
-  clashesOf,
+  catchUp,
   dateIn,
   type Form,
   formOf,
+  NEEDED,
   onClock,
   problemOf,
+  type RecordDraft as Draft,
   saysTheSame,
   switchOf,
   textIn,
@@ -55,43 +55,6 @@ import { whyNotSaved, whyNotSurelySaved } from "@/lib/why-failed";
 
 import type { EndsAnswers } from "@familia/domain";
 import type { Route } from "next";
-
-/** What was typed, and into what. */
-type Draft = {
-  form: Form;
-  /** The form as it was before, so that it is known what they changed. */
-  base: Form;
-  /** `updatedAt` of the record that it began with. */
-  since: string | null;
-  /**
-   * The names of fields that were changed here and also somewhere else, of which they haven't
-   * chosen yet which one to keep. `form` has theirs.
-   */
-  clashes?: string[];
-};
-
-/** A draft together with what the record says now, if that is something else than before. */
-function catchUp(kind: RecordKind, draft: Draft, record: SavedRecord | null, saved: Form) {
-  const { form, base, since, clashes = [] } = draft;
-  if (!record || since === record.updatedAt) {
-    // Also if they typed the same as is there by now.
-    const differs = changedNames(kind, form, saved);
-    return { form, clashes: clashes.filter((name) => differs.includes(name)) };
-  }
-  const merged = carryOver(kind, form, base, saved);
-  const differs = changedNames(kind, merged, saved);
-  const all = new Set([...clashes, ...clashesOf(kind, form, base, saved)]);
-  return { form: merged, clashes: differs.filter((name) => all.has(name)) };
-}
-
-const NEEDED: Record<RecordKind, CopyKey> = {
-  conditions: "form.onlyName",
-  medications: "form.onlyName",
-  allergies: "form.onlyNameAndType",
-  vaccines: "form.onlyName",
-  visits: "form.onlyType",
-  results: "form.oneTest",
-};
 
 /** For the form inside another page, which stays: see `RecordInside`. */
 type Inside = {

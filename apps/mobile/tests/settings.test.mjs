@@ -73,14 +73,33 @@ describe("on Android", () => {
 
   it("asks for nothing that the app doesn't use, besides the health data to come", () => {
     // Health Connect's are declared already. Unlocking adds its own (expo-local-authentication).
-    expect(android.permissions.filter((one) => !one.includes(".permission.health.READ_"))).toEqual(
-      [],
-    );
-    expect(android.permissions).toHaveLength(4);
+    // The camera is for a photo of a document. The person is asked when they press the button.
+    expect(android.permissions.filter((one) => !one.includes(".permission.health.READ_"))).toEqual([
+      "android.permission.CAMERA",
+    ]);
+    expect(android.permissions).toHaveLength(5);
     expect(android.blockedPermissions).toEqual([
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
       "android.permission.SYSTEM_ALERT_WINDOW",
+    ]);
+  });
+
+  it("takes photos without the microphone, and runs on a tablet that has no camera", async () => {
+    const { plugins } = configFor({ config: expo });
+    const [, options] = plugins.find(([name]) => name === "expo-image-picker");
+    expect(options.microphonePermission).toBe(false);
+    const [withOptionalCamera] = plugins.find(
+      (plugin) => typeof plugin[0] === "function" && plugin[0].name === "withOptionalCamera",
+    );
+    const { mods } = withOptionalCamera({ name: "a", slug: "a" });
+    const manifest = { "uses-feature": [{ $: { "android:name": "android.hardware.camera" } }] };
+    const run = (context) =>
+      mods.android.manifest({ ...context, modRequest: { nextMod: (next) => next } });
+    const { modResults } = await run({ modResults: { manifest } });
+    expect(modResults.manifest["uses-feature"].map(({ $ }) => Object.values($))).toEqual([
+      ["android.hardware.camera", "false"],
+      ["android.hardware.camera.autofocus", "false"],
     ]);
   });
 

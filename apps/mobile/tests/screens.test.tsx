@@ -81,7 +81,7 @@ describe("the home screen", () => {
     api.listLabResults.mockResolvedValue([record("final")]);
     await show(<HomeScreen />);
     expect(words()).toMatch(
-      /Conditions\n1 now\nOn the website\nMedications\n2 now\n.*\nAllergies\nNothing yet\n.*\nVaccines\n1 on your list\n.*\nVisits\n1 coming up\n.*\nLab results\n1 on your list/,
+      /Conditions\n1 now\nMedications\n2 now\nAllergies\nNothing yet\nVaccines\n1 on your list\nVisits\n1 coming up\nLab results\n1 on your list\nOn the website/,
     );
     expect(words()).not.toMatch(/Secretol|sensitive/i);
   });
@@ -173,8 +173,8 @@ describe("the places at the bottom", () => {
     await show(<MainNavigator />);
     await press("Records");
     expect(words()).toContain("What you've written down and uploaded.");
-    await press("Medications, What you take now, and what you took before, On the website");
-    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/records/medications");
+    await press("Lab results, Tests of your blood, urine and more, On the website");
+    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/records/results");
     await press("Me");
     expect(words()).toContain("Activity log");
     expect(words()).toContain("help@example.com");

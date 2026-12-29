@@ -76,6 +76,27 @@ const withPlainHttp = (config) =>
     return context;
   });
 
+/** What a phone must have, as Google Play understands it, if an app asks for the camera. */
+const CAMERA_FEATURES = ["android.hardware.camera", "android.hardware.camera.autofocus"];
+
+/**
+ * Lets tablets and laptops without a camera have the app too: Google Play hides it from them
+ * otherwise. The camera is only one of three ways to add a document.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+const withOptionalCamera = (config) =>
+  withAndroidManifest(config, (context) => {
+    const { manifest } = context.modResults;
+    const others = (manifest["uses-feature"] ?? []).filter(
+      (feature) => !CAMERA_FEATURES.includes(feature.$["android:name"]),
+    );
+    const optional = CAMERA_FEATURES.map((name) => ({
+      $: { "android:name": name, "android:required": "false" },
+    }));
+    manifest["uses-feature"] = [...others, ...optional];
+    return context;
+  });
+
 const isDevelopment = () =>
   !process.env.EXPO_PUBLIC_ENV || process.env.EXPO_PUBLIC_ENV === "development";
 
@@ -102,6 +123,16 @@ module.exports = ({ config }) => ({
   plugins: [
     ...config.plugins,
     ["expo-local-authentication", { faceIDPermission: t("en", "permission.faceId") }],
+    [
+      "expo-image-picker",
+      {
+        cameraPermission: t("en", "permission.camera"),
+        photosPermission: t("en", "permission.photos"),
+        // It could make videos too, and would ask for this. The app only takes photos.
+        microphonePermission: false,
+      },
+    ],
+    [withOptionalCamera, {}],
     ...(isDevelopment() ? [withPlainHttp] : []),
   ],
 });

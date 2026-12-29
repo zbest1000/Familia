@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange } from "../lib/api";
 import { SignedInAs } from "../lib/signed-in";
+import { keepNoCopies } from "../records/picked";
 import { AccountNotReadyScreen, AccountUnknownScreen } from "../screens/AccountScreen";
 import { Loading } from "../ui/states";
 
@@ -31,6 +32,9 @@ function SignedIn() {
 export function RootNavigator() {
   const [hydrated, setHydrated] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+
+  // Before anyone can choose a file: also if Android closed the app during an upload.
+  useEffect(keepNoCopies, []);
 
   useEffect(() => {
     void (async () => {
