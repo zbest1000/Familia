@@ -13,6 +13,7 @@ import { DevicesScreen } from "../src/screens/me/DevicesScreen";
 import { HealthScreen } from "../src/screens/me/HealthScreen";
 import { PrivacyScreen } from "../src/screens/me/PrivacyScreen";
 import { ProfileScreen } from "../src/screens/me/ProfileScreen";
+import { sideOfCode } from "../src/screens/me/QrCode";
 import { howItIs, inFours, SecurityScreen } from "../src/screens/me/SecurityScreen";
 import { Button, colors } from "../src/ui";
 
@@ -20,6 +21,7 @@ import {
   button,
   close,
   field,
+  keyboard,
   moved,
   press,
   pressablesWithoutNameOrRoom,
@@ -163,6 +165,46 @@ describe("the profile", () => {
     await press(`Choose another country, ${t("en", "details.country")}: United Kingdom`);
     expect(words()).not.toContain(t("en", "profile.nothingChanged"));
     expect(button("Keep United Kingdom")).toBeTruthy();
+  });
+
+  it("gives what is found the room of Save while they type, until they chose or kept one", async () => {
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    const other = `Choose another country, ${t("en", "details.country")}: United Kingdom`;
+    const search = async () => {
+      await press(other);
+      expect(moved.focused.at(-1)).toBe("Country");
+      await keyboard("there");
+      await type("Country", "united st");
+      expect(button("United States")).toBeTruthy();
+      expect(() => button("Save")).toThrow();
+    };
+    await search();
+    // "Save" is back while the keyboard is still there: only the search has ended.
+    await press("Keep United Kingdom");
+    expect(button("Save")).toBeTruthy();
+    expect(() => field("Country")).toThrow();
+    await search();
+    await press("United States");
+    expect(button("Save")).toBeTruthy();
+    expect(words()).toContain("United States");
+    expect(() => button("Keep United States")).toThrow();
+  });
+
+  it("has Save during a search too, once the keyboard is gone", async () => {
+    await show(<ProfileScreen />, DETAILS);
+    await press(CHANGE);
+    await press(`Choose another country, ${t("en", "details.country")}: United Kingdom`);
+    await keyboard("there");
+    expect(() => button("Save")).toThrow();
+    await keyboard("gone");
+    expect(button("Save")).toBeTruthy();
+    expect(button("Keep United Kingdom")).toBeTruthy();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // Opened anew, the form begins without the search.
+    await press("Cancel");
+    await press(CHANGE);
+    expect(() => button("Keep United Kingdom")).toThrow();
   });
 
   it("goes to the field that is wrong", async () => {
@@ -387,6 +429,92 @@ describe("the second sign-in step", () => {
     expect(api.turnOffSecondStep).toHaveBeenCalledTimes(2);
     expect(words().match(/The second step is off/g)).toHaveLength(1);
     expect(words()).toContain(t("en", "phone.acct.step.nowOff"));
+  });
+
+  it("is called what the row in Me is called, and says below that whether the step is on", async () => {
+    const titles = () =>
+      root()
+        .findAll(
+          ({ type: is, props }) => String(is) === "Text" && props.accessibilityRole === "header",
+        )
+        .map(({ props }) => props.children);
+    api.secondStepStatus.mockResolvedValue(OFF);
+    await show(<SecurityScreen />, DETAILS);
+    expect(titles().slice(0, 2)).toEqual([t("en", "me.security"), "The second step is off"]);
+    api.secondStepStatus.mockResolvedValue(ON);
+    await show(<SecurityScreen />, DETAILS);
+    expect(titles()).toEqual([t("en", "me.security"), "The second step is on"]);
+    expect(words()).toContain("The second step is on\nSince 2 January 2026\n");
+  });
+
+  describe("the code from the app, when it is asked for behind a sheet", () => {
+    const CODE = t("en", "auth.secondStep.label");
+    beforeEach(async () => {
+      api.secondStepStatus.mockResolvedValue(ON);
+      api.turnOffSecondStep.mockImplementationOnce(() =>
+        refuse(403, { error: "fresh_auth_required", methods: ["totp"] }),
+      );
+      await show(<SecurityScreen />, DETAILS);
+      await press("Turn off the second step");
+      await press("Turn off");
+    });
+    const sheetGoes = () => act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+
+    it("asks for the keyboard once more when the sheet has gone, if it didn't come", async () => {
+      expect(moved.focused).toEqual([CODE]);
+      await sheetGoes();
+      expect(moved.focused).toEqual([CODE, CODE]);
+      await sheetGoes();
+      expect(moved.focused).toHaveLength(2);
+    });
+
+    it("leaves a keyboard alone that is there", async () => {
+      await keyboard("there");
+      await sheetGoes();
+      expect(moved.focused).toEqual([CODE]);
+    });
+  });
+
+  it("keeps the button of the setup above the keyboard while they type the code", async () => {
+    api.secondStepStatus.mockResolvedValue(OFF);
+    api.setUpSecondStep.mockResolvedValue(SETUP);
+    await show(<SecurityScreen />, DETAILS);
+    await press("Set up the second step");
+    const holds = (name: string) => (node: ReturnType<typeof root>) =>
+      node.findAll(({ props }) => props.accessibilityLabel === name).length > 0;
+    const views = root().findAll(
+      (node) => String(node.type) === "View" && node.props.collapsable === false,
+    );
+    // The nearest one around both is what stays in sight. The way out is not in it.
+    const both = views.filter(holds("Six-digit code")).filter(holds("Turn on")).at(-1);
+    expect(both && holds("Cancel")(both)).toBe(false);
+    const question = views.filter(holds("Six-digit code")).at(-1);
+    expect(question).not.toBe(both);
+    moved.placeOf = (props) =>
+      props.children === both?.props.children
+        ? [2000, 240]
+        : props.children === question?.props.children
+          ? [2040, 110]
+          : [0, 48];
+    const seen = (height: number) =>
+      act(async () => {
+        const [page] = root().findAll((node) => String(node.type) === "ScrollView");
+        page?.props.onLayout({ nativeEvent: { layout: { height } } });
+      });
+    await seen(720);
+    moved.focused.push("Six-digit code");
+    await act(async () => question?.props.onFocus());
+    await seen(400);
+    expect(moved.scrolledTo.at(-1)).toBe(2000 + 240 + 8 - 400);
+  });
+
+  it("the square code has a frame that is as high as it is wide, with room in every phone", () => {
+    expect(sideOfCode(411, false)).toBe(280 + 48);
+    expect(sideOfCode(360, false)).toBe(360 - 32);
+    expect(sideOfCode(360, true)).toBe(360 - 64 - 4);
+    // Never smaller than a camera can read.
+    expect(sideOfCode(320, true)).toBe(240 + 48);
+    expect(sideOfCode(1000, false)).toBe(280 + 48);
   });
 
   /** Where the text of this key is, among all that can be read. */
@@ -682,6 +810,15 @@ describe("the lists that are only read", () => {
     await press("Activity log: What I did");
     expect(api.listAudit.mock.lastCall?.[0]).toMatchObject({ scope: "by_me" });
     expect(words()).toContain("No activity yet.");
+  });
+
+  it("the activity log has two short names, and says below what the second one leaves out", async () => {
+    api.listAudit.mockResolvedValue({ items: [], nextCursor: null });
+    await show(<ActivityScreen />, { ...DETAILS, familyEnabled: true });
+    expect(button("Activity log: Everything").props.accessibilityState.checked).toBe(true);
+    expect(words()).not.toContain(t("en", "audit.byMeNoteFamily"));
+    await press("Activity log: What I did");
+    expect(words()).toContain(t("en", "audit.byMeNoteFamily"));
   });
 
   it("the activity log leaves nothing out, and keeps days and hours apart", () => {

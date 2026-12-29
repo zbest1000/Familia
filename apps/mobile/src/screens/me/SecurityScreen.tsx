@@ -22,7 +22,7 @@ import {
   corners,
   Fact,
   Facts,
-  Lead,
+  Heading,
   Loading,
   LoadFailed,
   Part,
@@ -31,6 +31,7 @@ import {
   Screen,
   Text,
   useBack,
+  Whole,
 } from "../../ui";
 
 import { QrCode } from "./QrCode";
@@ -214,7 +215,7 @@ export function SecurityScreen() {
     const acts = { working, outcome };
     if (status?.on) {
       return {
-        head: { head: "own", resetOn: "on" },
+        head: { ...plain, resetOn: "on" },
         content: (
           <TurnedOn
             {...acts}
@@ -226,7 +227,7 @@ export function SecurityScreen() {
     }
     if (status) {
       return {
-        head: { head: "own", resetOn: "off" },
+        head: { ...plain, resetOn: "off" },
         content: <TurnedOff {...acts} onSetUp={onSetUp} />,
       };
     }
@@ -262,7 +263,7 @@ export function SecurityScreen() {
   );
 }
 
-type Head = Pick<ComponentProps<typeof Screen>, "title" | "head" | "resetOn">;
+type Head = Pick<ComponentProps<typeof Screen>, "title" | "resetOn">;
 
 type Acts = { working: Action | null; outcome: Outcome | null };
 
@@ -306,7 +307,7 @@ function TurnedOff({ working, outcome, onSetUp }: Acts & { onSetUp: () => Promis
   return (
     <>
       <View style={styles.part}>
-        <Lead name={t("en", "phone.acct.step.off")} />
+        <Heading>{t("en", "phone.acct.step.off")}</Heading>
         <Became outcome={outcome} at="top" />
         <Text>{t("en", "secondStep.intro")}</Text>
         <Text>{t("en", "secondStep.need")}</Text>
@@ -349,12 +350,14 @@ function TurnedOn({
   return (
     <>
       <View style={styles.part}>
-        <Lead
-          name={t("en", "phone.acct.step.on")}
-          below={
-            turnedOnAt ? t("en", "phone.acct.step.since", { date: day(turnedOnAt) }) : undefined
-          }
-        />
+        <View style={styles.status}>
+          <Heading>{t("en", "phone.acct.step.on")}</Heading>
+          {turnedOnAt ? (
+            <Text emphasis="secondary">
+              {t("en", "phone.acct.step.since", { date: day(turnedOnAt) })}
+            </Text>
+          ) : null}
+        </View>
         <Became outcome={outcome} at="top" />
       </View>
       <View style={styles.part}>
@@ -505,38 +508,44 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
       <Part title={t("en", "secondStep.saveTitle")}>
         <SaveCodes codes={setup.recoveryCodes} saved={saved} onSaved={setSaved} />
       </Part>
-      <Part title={t("en", "secondStep.codeTitle")}>
-        <CodeField
-          onlyDigits
-          label={t("en", "secondStep.codeLabel")}
-          value={code}
-          onChange={(text) => {
-            // It stays as it was sent.
-            if (busy) return;
-            setCode(text);
-            // It was about the code before. That nobody knows how it is stays true.
-            if (error !== "secondStep.noAnswer") setError(null);
-          }}
-          onReturn={() => void onConfirm()}
-          problem={wrongCode}
-        />
-        {saved ? null : (
-          <Text variant="bodySmall" emphasis="secondary">
-            {t("en", "secondStep.saveFirst")}
-          </Text>
-        )}
-        <Aloud
-          text={error && !wrongCode ? t("en", error) : null}
-          isUnsure={error === "secondStep.noAnswer"}
-        />
-        <Button
-          label={t("en", "secondStep.turnOn")}
-          busy={busy}
-          disabled={!saved || !isAppCode}
-          onPress={() => void onConfirm()}
-        />
+      <View style={styles.last}>
+        {/* The code is good for a few seconds. So while they type it, "Turn on" stays in sight, with
+          what is wrong or still missing. Cancel is not a part of that: it would need the room. */}
+        <Whole>
+          <Part title={t("en", "secondStep.codeTitle")}>
+            <CodeField
+              onlyDigits
+              label={t("en", "secondStep.codeLabel")}
+              value={code}
+              onChange={(text) => {
+                // It stays as it was sent.
+                if (busy) return;
+                setCode(text);
+                // It was about the code before. That nobody knows how it is stays true.
+                if (error !== "secondStep.noAnswer") setError(null);
+              }}
+              onReturn={() => void onConfirm()}
+              problem={wrongCode}
+            />
+            {saved ? null : (
+              <Text variant="bodySmall" emphasis="secondary">
+                {t("en", "secondStep.saveFirst")}
+              </Text>
+            )}
+            <Aloud
+              text={error && !wrongCode ? t("en", error) : null}
+              isUnsure={error === "secondStep.noAnswer"}
+            />
+            <Button
+              label={t("en", "secondStep.turnOn")}
+              busy={busy}
+              disabled={!saved || !isAppCode}
+              onPress={() => void onConfirm()}
+            />
+          </Part>
+        </Whole>
         <Button look="quiet" label={t("en", "action.cancel")} disabled={busy} onPress={onCancel} />
-      </Part>
+      </View>
     </>
   );
 }
@@ -644,6 +653,8 @@ function SaveCodes({
 
 const styles = StyleSheet.create({
   part: { gap: space.s4 },
+  status: { gap: space.s1 },
+  last: { gap: space.s3 },
   turnOff: { gap: space.s2 },
   codes: { padding: space.s4, borderRadius: corners.answer, backgroundColor: colors.soft },
 });

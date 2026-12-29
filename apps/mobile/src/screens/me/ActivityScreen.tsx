@@ -6,8 +6,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { dayOf, wholeDayInWords } from "../../lib/dates";
-import { keepTime } from "../../lib/one-line";
-import { inOneLine } from "../../lib/one-line";
+import { inOneLine, keepTime } from "../../lib/one-line";
 import { useLocale, useMe } from "../../lib/signed-in";
 import { useLoad } from "../../lib/use-load";
 import { whyFailed } from "../../lib/why-failed";
@@ -41,8 +40,8 @@ export function ActivityScreen() {
         value={scope}
         onChange={setScope}
         choices={[
-          { value: "mine", label: t("en", "audit.aboutMe") },
-          { value: "by_me", label: t("en", familyEnabled ? "audit.byMeFamily" : "audit.byMe") },
+          { value: "mine", label: t("en", "phone.acct.activity.all") },
+          { value: "by_me", label: t("en", "phone.acct.activity.byMe") },
         ]}
       />
       {familyEnabled && scope === "by_me" ? (
