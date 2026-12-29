@@ -20,7 +20,8 @@ import type { DoctorView } from "@familia/domain";
 /** As the API makes them: 32 random bytes. */
 const WELL_FORMED = /^[A-Za-z0-9_-]{43}$/;
 
-type Opened = { token: string; code: string; view: DoctorView };
+/** `view` is null once it is over. What the doctor is writing stays. */
+type Opened = { token: string; code: string; view: DoctorView | null; until: number };
 
 /**
  * What a person shows a doctor. As on the page of an emergency card, nobody signs in here, a
@@ -53,6 +54,26 @@ export default function DoctorPage() {
     return () => window.removeEventListener("hashchange", read);
   }, []);
 
+  const until = opened?.view ? opened.until : null;
+  useEffect(() => {
+    if (until === null) return;
+    const close = () => {
+      const isWriting = document.activeElement?.closest("form");
+      setOpened((now) => now && { ...now, view: null });
+      if (!isWriting) refocus();
+    };
+    const timer = window.setTimeout(close, Math.max(0, until - Date.now()));
+    // A timer stands still while the computer sleeps.
+    const look = () => Date.now() >= until && close();
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("focus", look);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("focus", look);
+    };
+  }, [until, refocus]);
+
   async function onOpen(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -66,12 +87,13 @@ export default function DoctorPage() {
     if (!token) return;
     setBusy(true);
     let isOpen = false;
+    const asked = Date.now();
     try {
       const { view } = await apiSignedOut.openDoctorShare(token, code);
       if (window.location.hash === `#${token}`) {
         isOpen = true;
         setTyped("");
-        setOpened({ token, code, view });
+        setOpened({ token, code, view, until: asked + view.openForMs });
       }
     } catch (err) {
       setError(
@@ -94,8 +116,12 @@ export default function DoctorPage() {
     <main ref={area} className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
       {opened ? (
         <>
-          <SharedView view={opened.view} />
-          <Write token={opened.token} code={opened.code} />
+          {opened.view ? <SharedView view={opened.view} /> : <Over />}
+          <Write
+            token={opened.token}
+            code={opened.code}
+            onOver={() => setOpened({ ...opened, view: null })}
+          />
           <div>
             <button type="button" onClick={onClose} className={SECOND_BUTTON}>
               {t("en", "doctor.view.close")}
@@ -136,5 +162,17 @@ export default function DoctorPage() {
         </>
       )}
     </main>
+  );
+}
+
+/** In place of the records, so that nobody reads them later on a computer that others use. */
+function Over() {
+  return (
+    <div role="status">
+      <Heading level={1} data-focus tabIndex={-1} className="outline-none">
+        {t("en", "doctor.view.over.title")}
+      </Heading>
+      <Text className="mt-2">{t("en", "doctor.view.over")}</Text>
+    </div>
   );
 }

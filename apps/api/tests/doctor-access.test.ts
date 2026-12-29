@@ -14,7 +14,7 @@ import {
 import { Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../src/common/user-db.service";
 
@@ -300,6 +300,69 @@ describe("what the doctor sees", () => {
     expect(text).not.toContain("Zebra");
   });
 
+  describe("on another day where the person is", () => {
+    afterEach(() => void vi.useRealTimers());
+
+    /** Opens it when it is `now` for the API. The database still has the real time. */
+    const viewAt = async (now: string, secret: Secret) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+      const shown = await view(secret);
+      vi.useRealTimers();
+      return shown;
+    };
+
+    it.each([
+      // 14 hours ahead: it is November 21 there.
+      ["Pacific/Kiritimati", "2026-11-20T11:00:00Z", "2026-10-22T10:00:00Z"],
+      // Still November 19 there, and an hour was put back on November 1.
+      ["America/Los_Angeles", "2026-11-20T07:30:00Z", "2026-10-21T07:00:00Z"],
+      // An hour was put forward on March 8.
+      ["America/Los_Angeles", "2026-03-20T06:30:00Z", "2026-02-18T08:00:00Z"],
+      // The day itself on which it was put back, in its 25th hour.
+      ["America/Los_Angeles", "2026-11-02T07:59:00Z", "2026-10-03T07:00:00Z"],
+      // As in UTC, if we don't know it.
+      ["Mars/Olympus", "2026-11-20T23:59:00Z", "2026-10-22T00:00:00Z"],
+      [null, "2026-11-20T00:00:00Z", "2026-10-22T00:00:00Z"],
+    ])("counts 30 days in %s at %s, from %s on", async (timezone, now, first) => {
+      const { userId, profileId } = me;
+      await owner.user.update({ where: { id: userId }, data: { timezone } });
+      const at = (moment: number, pain: number) => ({
+        ...{ userId, profileId, cadence: "daily", scoredAt: new Date(moment), pain },
+      });
+      const start = Date.parse(first);
+      await owner.checkIn.createMany({
+        data: [at(start - 1, 9), at(start, 2), at(Date.parse(now) - 1000, 5)],
+      });
+      const shown = await viewAt(now, await make({ sections: ["checkIns"] }));
+      const text = JSON.stringify(shown);
+      expect(text).toContain("lowest 2 of 10, highest 5 of 10");
+      expect(text).toContain("Check-ins on 2 of 30 days.");
+    });
+
+    it.each([
+      ["Pacific/Kiritimati", "10 weeks and 1 day today"],
+      ["America/Los_Angeles", "9 weeks and 6 days today"],
+      ["Mars/Olympus", "10 weeks today"],
+    ])("counts the weeks of a pregnancy in %s", async (timezone, weeks) => {
+      const { userId } = me;
+      await owner.user.update({ where: { id: userId }, data: { timezone } });
+      // 280 days are 40 weeks, so on November 20 there are 210 left.
+      const basisDate = new Date(Date.UTC(2026, 10, 20 + 210));
+      await owner.pregnancy.create({ data: { userId, basis: "due_date", basisDate } });
+      // 2 hours too early in Los Angeles for the 20th, and in Kiritimati it is the 21st.
+      const secret = await make({ sections: ["pregnancy"] });
+      const hour = timezone === "America/Los_Angeles" ? "06" : "11";
+      const shown = await viewAt(`2026-11-20T${hour}:00:00Z`, secret);
+      expect(JSON.stringify(shown).toLowerCase()).toContain(weeks);
+    });
+  });
+
+  it("says how long it is still open", async () => {
+    const { openForMs } = await view(await make({ sections: ["allergies"], hours: 2 }));
+    expect(openForMs).toBeGreaterThan(7_100_000);
+    expect(openForMs).toBeLessThanOrEqual(7_200_000);
+  });
+
   it("shows of a pregnancy only the check-ins that were marked, and names it only if chosen", async () => {
     const day = (ago: number) => new Date(Date.now() - ago * 86_400_000);
     await owner.pregnancy.create({
@@ -307,15 +370,23 @@ describe("what the doctor sees", () => {
         ...{ userId: me.userId, basis: "due_date", basisDate: day(-100) },
         checkIns: {
           create: [
-            { day: day(2), note: "Told note", tellDoctor: true },
+            { day: day(2), pain: 4, note: "Told note", tellDoctor: true },
             { day: day(3), note: "Zebranote", tellDoctor: false },
           ],
         },
       },
     });
-    const text = JSON.stringify(await view(await make({ sections: ["pregnancy"] })));
-    expect(text).toContain("Told note");
+    const plain = await view(await make({ sections: ["pregnancy"] }));
+    const text = JSON.stringify(plain);
+    expect(text).toContain("Check-ins that the patient marked for you");
+    expect(text).toContain("Pain: 4 out of 10");
+    // What they wrote is a note, as on a record.
+    expect(text).not.toContain("Told note");
     expect(text).not.toContain("Zebra");
+    expect(plain.isIncomplete).toBe(true);
+    const withNotes = await view(await make({ sections: ["pregnancy", "notes"] }));
+    expect(JSON.stringify(withNotes)).toContain("Told note");
+    expect(JSON.stringify(withNotes)).not.toContain("Zebra");
     const others = await view(await make({ sections: ["allergies"] }));
     expect(JSON.stringify(others)).not.toMatch(/pregnan|check-in/i);
   });
@@ -576,6 +647,34 @@ describe("what the doctor writes", () => {
     expect(await owner.allergy.count({ where })).toBe(1);
     expect(await owner.encounter.count({ where })).toBe(1);
     expect(await entries("doctor_note.accepted")).toBe(SUGGESTIONS.length);
+  });
+
+  it("says so when its person changes a measurement that a doctor wrote", async () => {
+    const secret = await make({ sections: ["measurements", "notes"] });
+    await leave(secret, [SUGGESTIONS[3] ?? {}]).expect(204);
+    const [note] = await inbox();
+    const { body } = await send(me, "post", `${NOTES}/${note?.id}/accept`).expect(200);
+    const path = `/health/measurements/${body.recordId}`;
+    const reading = { kind: "blood_pressure", systolic: 121, diastolic: 79 };
+    // Saving it as it is changes nothing.
+    const same = (await send(me, "patch", path, { reading }).expect(200)).body;
+    expect(same).toMatchObject({ source: "clinician_reported", changedByUser: false });
+    const before = JSON.stringify(await view(secret));
+    expect(before).toContain("written by a clinician, not verified");
+    expect(before).not.toContain("changed by the patient");
+
+    const other = { reading: { ...reading, systolic: 111 } };
+    const changed = (await send(me, "patch", path, other).expect(200)).body;
+    expect(changed).toMatchObject({ source: "clinician_reported", changedByUser: true });
+    expect((await send(me, "get", "/health/measurements").expect(200)).body).toEqual([changed]);
+    const after = JSON.stringify(await view(secret));
+    expect(after).toContain("111 over 79");
+    expect(after).toContain('"written by a clinician, not verified","changed by the patient"');
+    // One of their own is theirs, also after a change.
+    const own = { reading, measuredOn: DAY, draftId: randomUUID() };
+    const { id } = (await send(me, "post", "/health/measurements", own).expect(201)).body;
+    const mineNow = await send(me, "patch", `/health/measurements/${id}`, other).expect(200);
+    expect(mineNow.body).toMatchObject({ source: "manual", changedByUser: false });
   });
 
   it("can be kept as a note, or dismissed for good", async () => {

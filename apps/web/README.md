@@ -71,7 +71,7 @@ Production does not start while a legal text (`packages/copy/src/legal.ts`) is a
 
 ## Visit shares
 
-`/d` is for a doctor who has a link and its code. As on `/e`, nobody signs in and the token is behind the "#". The code and what the page shows are only in its memory, so loading it again asks for the code again. Its text comes from the API in words, without IDs. The person's side is `/me/doctor`: the link and the code are on the screen only until they close it, and never in an address or in storage. Say "not verified" wherever a doctor's name is shown.
+`/d` is for a doctor who has a link and its code. As on `/e`, nobody signs in and the token is behind the "#". The code and what the page shows are only in its memory, so loading it again asks for the code again. The records leave the page when the time is up, or when sending a note finds that the share is over; what the doctor typed stays. Its text comes from the API in words, without IDs. The person's side is `/me/doctor`: the link and the code are on the screen only until they close it, and never in an address or in storage. Say "not verified" wherever a doctor's name is shown.
 
 ## Timeline
 

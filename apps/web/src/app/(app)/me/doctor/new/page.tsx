@@ -99,6 +99,7 @@ export default function NewDoctorSharePage() {
       <Text emphasis="secondary" className="mt-2">
         {t("en", "doctor.new.neverIn")}
       </Text>
+      <Text className="mt-2 font-medium">{t("en", "doctor.new.alwaysIn")}</Text>
       <Card className="mt-6">
         <form onSubmit={(e) => void onMake(e)} className="flex flex-col gap-3">
           <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
@@ -123,6 +124,9 @@ export default function NewDoctorSharePage() {
                   {sectionInWords(section)}
                 </label>
               ))}
+              <Text emphasis="secondary" className="text-sm">
+                {t("en", "doctor.new.notes.about")}
+              </Text>
             </fieldset>
             {loadFailed ? (
               <LoadFailed message={t("en", "doctor.loadFailed")} onRetry={() => void load()} />

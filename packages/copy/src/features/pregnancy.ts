@@ -81,7 +81,7 @@ export const pregnancy = {
   "pregnancy.checkIn.note": "Anything else (optional)",
   "pregnancy.checkIn.tellDoctor": "I want to tell my doctor about this",
   "pregnancy.checkIn.tellDoctorAbout":
-    "This is a mark for you, so that you find it at your visit. Nothing is sent to anyone.",
+    "This is a mark for you, so that you find it at your visit. A doctor sees it only while you show them your pregnancy with a link and a code.",
   "pregnancy.checkIn.save": "Save check-in",
   "pregnancy.checkIn.changedSince":
     "This day's check-in was changed in another place, so yours isn't saved yet. If you save again, yours takes its place.",

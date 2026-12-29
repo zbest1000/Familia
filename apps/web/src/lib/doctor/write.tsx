@@ -24,7 +24,7 @@ type Fields = {
 };
 
 /** What a doctor writes back, one thing at a time. It is kept nowhere but here until it is sent. */
-export function Write({ token, code }: Secret) {
+export function Write({ token, code, onOver }: Secret & { onOver: () => void }) {
   const [form, setForm] = useState<Form>(() => emptyForm());
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,8 +66,10 @@ export function Write({ token, code }: Secret) {
     } catch (err) {
       const isFull = (await doctorShareProblem(err)) === "too_many_notes";
       if (isFull) setError(t("en", "doctor.write.tooMany"));
-      else if (isNotFound(err)) setError(t("en", "doctor.write.gone"));
-      else setError(whyNotSaved(err, t("en", "doctor.write.failed")));
+      else if (isNotFound(err)) {
+        setError(t("en", "doctor.write.gone"));
+        onOver();
+      } else setError(whyNotSaved(err, t("en", "doctor.write.failed")));
     }
     setBusy(false);
     refocus(isSent ? null : button.current);

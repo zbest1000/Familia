@@ -189,7 +189,7 @@ function measurementSection(
   const entries = shown.map((one) => ({
     name: labelled(words(`measurements.kind.${one.reading.kind}`), readingInWords(one)),
     details: [dayInWords(dates, one.measuredOn)],
-    marks: [sourceInWords(one.source)],
+    marks: [sourceInWords(one.source), ...(one.changedByUser ? [words("pdf.changed")] : [])],
     notes: withNotes ? (one.notes ?? "") : "",
   }));
   return {
@@ -258,6 +258,7 @@ function pregnancySection(
   pregnancy: PregnancyRow | undefined,
   today: string,
   dates: Dates,
+  withNotes: boolean,
 ): DoctorViewSection {
   const title = words("doctor.view.pregnancy");
   if (!pregnancy) return { title, blocks: [text(words("doctor.view.pregnancy.none"))] };
@@ -287,7 +288,7 @@ function pregnancySection(
         : []),
     ],
     marks: [],
-    notes: one.note ?? "",
+    notes: withNotes ? (one.note ?? "") : "",
   }));
   return {
     title,
@@ -349,7 +350,7 @@ export function doctorView(
   // Nothing says that these two exist and were not chosen: they would raise a question that the
   // person may not want to answer.
   if (checkIns) sections.push(checkInSection(checkIns, today, dayOf));
-  if (pregnancy !== null) sections.push(pregnancySection(pregnancy, today, dates));
+  if (pregnancy !== null) sections.push(pregnancySection(pregnancy, today, dates, withNotes));
   if (leftOut.length > 0) {
     sections.push({ title: words("doctor.view.leftOut"), blocks: leftOut.map(text) });
   }
@@ -368,6 +369,7 @@ export function doctorView(
       results.length < possible.length ||
       isTooMuch,
     openUntil: dates.madeOn(share.expiresAt),
+    openForMs: Math.max(0, share.expiresAt.getTime() - now.getTime()),
     sections,
   };
 }

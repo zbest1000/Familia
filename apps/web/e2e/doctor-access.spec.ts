@@ -72,6 +72,12 @@ test("a doctor sees what was chosen, writes back, and it is over when its person
   await expect(page.getByRole("button", { name: "Show them and choose" })).toBeVisible();
   await expect(page.locator('input[type="checkbox"]:checked')).toHaveCount(0);
   await expect(page.getByText("Epilepsy")).toHaveCount(0);
+  await expect(
+    page.getByText("Your name is always shown, and your date of birth too if you have saved it."),
+  ).toBeVisible();
+  // The notes are about all the others, so they come after them.
+  const parts = page.getByRole("group", { name: "Parts" }).getByRole("checkbox");
+  await expect(parts.last()).toHaveAccessibleName("Your notes on all of these");
   await page.getByRole("button", { name: "Make the link" }).click();
   await expect(page.getByText("Choose at least one part.", { exact: true })).toBeVisible();
   await page.getByLabel("Allergies", { exact: true }).check();
@@ -191,6 +197,11 @@ test("a doctor sees what was chosen, writes back, and it is over when its person
   await doctor.getByRole("button", { name: "Send to the patient" }).click();
   await expect(doctor.getByText(/^It wasn't sent\./)).toBeVisible();
   await expect(doctor.getByLabel("Your note")).toHaveValue("Too late");
+  // The records are gone at once, also without loading the page again.
+  await expect(doctor.getByRole("heading", { name: "This is closed" })).toBeVisible();
+  await expect(view(doctor)).toHaveCount(0);
+  await expect(doctor.getByText("Penicillin")).toHaveCount(0);
+  await expect(doctor.getByText(/Ada/)).toHaveCount(0);
   await doctor.reload();
   await expect(view(doctor)).toHaveCount(0);
   await open(doctor, code);
@@ -241,4 +252,62 @@ test("the doctor's page fits a small screen with large text", async ({ page, bro
     await fits();
   }
   await small.close();
+});
+
+test("the records leave the doctor's screen when the time is up", async ({ page, browser }) => {
+  await signUp(page, "doctor-time@example.com");
+  await addHealth(page);
+  const { url, code } = await make(page, ["Allergies"]);
+  const elsewhere = await browser.newContext();
+  const doctor = await elsewhere.newPage();
+  await doctor.clock.install();
+  await doctor.goto(url);
+  await open(doctor, code);
+  await expect(view(doctor)).toContainText("Penicillin");
+  await doctor.getByLabel("Your note").fill("Half a sentence");
+  await doctor.clock.fastForward(23 * 3_600_000);
+  await expect(view(doctor)).toContainText("Penicillin");
+  await doctor.clock.fastForward(3_600_000);
+  await expect(doctor.getByRole("heading", { name: "This is closed" })).toBeVisible();
+  await expect(view(doctor)).toHaveCount(0);
+  await expect(doctor.getByLabel("Your note")).toHaveValue("Half a sentence");
+  await expect(doctor.getByLabel("Your note")).toBeFocused();
+  await elsewhere.close();
+});
+
+test("a measurement from a doctor has their name, and says when it was changed", async ({
+  page,
+  browser,
+}) => {
+  await signUp(page, "doctor-measure@example.com");
+  const { url, code } = await make(page, ["Weight, blood pressure and resting heart rate"]);
+  const elsewhere = await browser.newContext();
+  const doctor = await elsewhere.newPage();
+  await doctor.goto(url);
+  await open(doctor, code);
+  await doctor.getByLabel("Your name").fill("Dr. Eva Test");
+  await doctor.getByLabel("What do you want to write?").selectOption("Measurement");
+  await doctor.getByLabel("Resting heart rate").check();
+  await doctor.getByLabel("Beats a minute").fill("61");
+  await doctor.getByRole("button", { name: "Send to the patient" }).click();
+  await expect(doctor.getByText(/^Sent\./)).toBeVisible();
+
+  await page.goto(`${PAGE}/notes`);
+  await page.getByRole("button", { name: "Add to my records" }).click();
+  await expect(page.getByText("It's in your records now.")).toBeFocused();
+  await page.getByRole("link", { name: "See the record" }).click();
+  await expect(page.getByText("Written by a clinician, not verified")).toBeVisible();
+  await expect(page.getByText("The name they typed: Dr. Eva Test")).toBeVisible();
+  await expect(page.getByText(/changed by you/)).toHaveCount(0);
+  await page.getByRole("link", { name: /^Change 61/ }).click();
+  await page.getByLabel("Beats a minute", { exact: true }).fill("66");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByText("Written by a clinician, not verified · changed by you"),
+  ).toBeVisible();
+  await doctor.reload();
+  await open(doctor, code);
+  await expect(view(doctor)).toContainText("66 beats a minute");
+  await expect(view(doctor)).toContainText("changed by the patient");
+  await elsewhere.close();
 });

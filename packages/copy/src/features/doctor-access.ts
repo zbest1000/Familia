@@ -48,11 +48,15 @@ export const doctorAccess = {
   "doctor.new.parts": "Parts",
   "doctor.new.neverIn":
     "Your period calendar, your documents and your insurance are never shown here.",
+  "doctor.new.alwaysIn":
+    "Your name is always shown, and your date of birth too if you have saved it.",
   "doctor.section.labResults": "Lab results",
   "doctor.section.measurements": "Weight, blood pressure and resting heart rate",
   "doctor.section.checkIns": "A summary of your check-ins of the last 30 days",
   "doctor.section.pregnancy": "Week by week, with the check-ins that you marked for your doctor",
-  "doctor.section.notes": "Your notes on the records above",
+  "doctor.section.notes": "Your notes on all of these",
+  "doctor.new.notes.about":
+    "Your notes include what you wrote in the pregnancy check-ins that you marked. What you wrote in your other check-ins is never shown.",
   "doctor.new.needed": "Choose at least one part.",
   "doctor.new.sensitive.about":
     "These are left out unless you choose them, one by one. The doctor's page doesn't say what is missing, only that it may not be complete.",
@@ -119,6 +123,7 @@ export const doctorAccess = {
   "doctor.note.tooManyMeasurements":
     "You have as many measurements as we can keep. Remove one to add this.",
   "doctor.record.by": "Written by",
+  "doctor.record.nameGiven": "The name they typed: {name}",
 
   // In the records and the PDF
   "record.source.clinician_reported": "Written by a clinician, not verified",
@@ -144,6 +149,9 @@ export const doctorAccess = {
   "doctor.view.until": "You can open it until {time}.",
   "doctor.view.close": "Close this page",
   "doctor.view.closed": "It's closed. To see it again, type the code.",
+  "doctor.view.over.title": "This is closed",
+  "doctor.view.over":
+    "The time is up or the patient ended it, so their records are no longer shown. If you were writing something, it is still here and you can copy it.",
   "doctor.view.leftOut": "Left out by the patient",
   "doctor.view.noResults": "No lab results recorded.",
   "doctor.view.lab.result": "Result",

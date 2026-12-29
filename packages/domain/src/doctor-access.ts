@@ -10,13 +10,15 @@ import { z } from "./zod.js";
 
 /** What can be shown: the parts of the PDF for a doctor, and four that the PDF doesn't have. */
 export const DoctorShareSection = z.enum([
-  ...PacketSection.options,
+  ...PacketSection.exclude(["notes"]).options,
   "labResults",
   "measurements",
   /** Counts and quotes of the last days, and never the check-ins themselves. */
   "checkIns",
   /** Only the pregnancy check-ins that the person marked for their doctor. */
   "pregnancy",
+  /** On everything above but `checkIns`. The last, because it is about all of them. */
+  "notes",
 ]);
 export type DoctorShareSection = z.infer<typeof DoctorShareSection>;
 
@@ -67,7 +69,8 @@ export const DoctorShareInput = z.strictObject({
     .array(DoctorShareSection)
     .min(1)
     .max(50)
-    .transform((sections) => [...new Set(sections)]),
+    // In the order above, however they were chosen.
+    .transform((sections) => DoctorShareSection.options.filter((one) => sections.includes(one))),
   includeSensitive: z.array(DoctorShareItemRef).max(500).default([]),
   hours: z
     .int()
@@ -132,6 +135,8 @@ export type DoctorView = {
   isIncomplete: boolean;
   /** Until when it can be opened. */
   openUntil: string;
+  /** For how long from now, so that the clock of the doctor's computer doesn't matter. */
+  openForMs: number;
   sections: DoctorViewSection[];
 };
 

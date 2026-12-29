@@ -9,6 +9,7 @@ import {
   DoctorNoteInput,
   DoctorNotes,
   DoctorShareInput,
+  DoctorShareSection,
   doctorShareState,
   MOST_WRONG_DOCTOR_CODES,
   plainDoctorCode,
@@ -38,6 +39,12 @@ describe("what is chosen", () => {
     expect(DoctorShareInput.parse(input)).toEqual({
       ...{ sections: ["labResults", "notes"], includeSensitive: [], hours: 24 },
     });
+  });
+
+  it("keeps the order of the parts, with the notes as the last", () => {
+    expect(DoctorShareSection.options.at(-1)).toBe("notes");
+    const { sections } = DoctorShareInput.parse({ sections: ["notes", "pregnancy", "allergies"] });
+    expect(sections).toEqual(["allergies", "pregnancy", "notes"]);
   });
 
   it("offers only times that are allowed", () => {
