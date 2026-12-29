@@ -53,6 +53,9 @@ for (const [width, textSize] of [
     const bad: Record<string, string[]> = {};
     const check = async (name: string) => {
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), textSize);
+      // A form that takes the focus when it opens can scroll the page a little, sooner or
+      // later. Where the banner is in the page is what counts, so look from the top.
+      await page.evaluate(() => window.scrollTo(0, 0));
       const found = await problems(page);
       if (found.length > 0) bad[name] = found;
     };
